@@ -57,4 +57,5 @@ Start here:
 - Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
 - Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
 - Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
-- T1-T24 are done; the vertical-slice DB is next.
+- Vertical slice: 500 puts, WAL replay to 515, 0.051 MB MYCS3, Node top-1.
+- T1-T25 are done; the codec/lane registry is next.

@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T25 (vertical-slice DB).
+Current focus: T26 (codec/lane registry).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -31,7 +31,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T22 | Node delete/tombstone | done | 918 -> 917, 29.9 ms save, no ghost hit |
 | T23 | Batch Node deletes | done | 918 -> 818, 27.5 ms save, 0 ghost hits |
 | T24 | Durable snapshot saves | done | MYCS3 sha256; fsync +6.7 ms; corrupt rejected |
-| T25 | Vertical-slice DB | todo | open/put/get/search/delete/replay/export |
+| T25 | Vertical-slice DB | done | 500 puts, WAL replay 515, Node MYCS3 read |
+| T26 | Codec/lane registry | todo | add a second geometry lane |
 
 ## T5 - Real embeddings benchmark
 
@@ -429,14 +430,82 @@ payloads are physically gone.
 
 ## T24 - Durable snapshot saves
 
-`save` writes a temp file and renames it, but never fsyncs the file or directory,
-and the format carries no checksum. Add fsync-before-rename and an integrity
-check. Acceptance: save/reload works, a truncated or bit-flipped snapshot is
-rejected, and the save overhead is measured.
+Acceptance criteria:
+
+- Save/reload works.
+- A truncated or bit-flipped snapshot is rejected.
+- The save overhead is measured.
+
+`MYCS3` appends a SHA-256 over the manifest-length prefix, compressed manifest,
+codes-length prefix, and raw codes. Save writes to a temp file, fsyncs it,
+renames it, then fsyncs the directory. `MYCS1`/`MYCS2` remain readable. Python
+export uses the same checksum and atomic write.
+
+Results (918 vectors, 384D, source `MYCS2` -> target `MYCS3`):
+
+| metric | value |
+| --- | --- |
+| save with fsync | 38.6 ms |
+| save without fsync | 31.9 ms |
+| fsync overhead | 6.7 ms |
+| reload load | 12.4 ms |
+| truncated snapshot | rejected |
+| bit-flipped snapshot | rejected |
+| file | 0.747 MB |
+| checksum | SHA-256 |
+
+Python reads the Node-written `MYCS3`; Node reads the Python-written `MYCS3`.
+A one-byte truncation fails with "truncated"; a one-byte code flip fails with
+"checksum mismatch".
+
+## T25 - Vertical-slice DB
+
+Acceptance criteria:
+
+- Open, batch put, exact get, and vector search.
+- Delete and make unsaved changes.
+- Reopen with WAL replay.
+- Flush, export `MYCS3`, and read it in Node.
+- Exact get matches; the query self-hits; replay restores the count.
+
+Added `mycelium/db.py` (`MyceliumDB`) over `MyceliumKV`, plus
+`experiments/vertical_slice.py` and `tests/test_db.py`.
+
+Results (64D, 500 initial vectors):
+
+| metric | value |
+| --- | --- |
+| batch put 500 | 16.9 ms |
+| single put | 2.35 ms (WAL fsync) |
+| get | 0.003 ms |
+| search | 0.385 ms |
+| delete | 1.70 ms each |
+| initial flush | 276 ms |
+| reopen + replay | 30.2 ms |
+| WAL before reopen | 3.2 KB |
+| count after replay | 515 |
+| replay flush | 6.2 ms |
+| export | 39.0 ms |
+| portable file | 0.051 MB |
+| Node load | 10 ms |
+| Node search | 2 ms |
+| Node top-1 | `doc-500` |
+
+The WAL replayed 25 adds and 10 deletes; the deleted key raised `KeyError`; the
+search self-hit; Python and Node both read 515 vectors. `get` is exact before
+flush; after compact save it returns the quantized vector.
+
+## T26 - Codec/lane registry
+
+The DB already accepts `index`/`compact` options, but the portable codec is
+still selected by name and Node only implements E8. Add a lane registry that
+records `codec` + parameters in the manifest and dispatches encode/decode by
+lane. First second lane: D4 or flat-float. Acceptance: create two DBs in
+different lanes, export both, read both by lane, and keep E8 as the default.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (102 tests).
+- [x] `python -m pytest -q` passes (104 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -453,24 +522,25 @@ rejected, and the save overhead is measured.
 - [x] `labs/data/vant_delete_report.json` is committed.
 - [x] `labs/data/vant_batch_delete_report.json` is committed.
 - [x] `labs/data/durable_report.json` is committed.
+- [x] `labs/data/vertical_slice_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T24 is done. Results are in `LAWS.md` (L27), `labs/data/durable_report.json`, and
-`integrations/vant/demo/durable-save.js`. Next: T25 (vertical-slice DB).
-Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
-(L7), encode residuals inside IVF cells (L9), compare at equal density or
-matched bits (L10), share the E8 parity bit across the block (L14), keep writes
-replayable (L16), refine a lattice base with a packed residual (L17), encode
-new vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
-language boundary at the connector (L20), keep the read side portable (L21),
-compress metadata without touching random-access codes (L22), let Node write
-the same blob (L23), batch writes into one save (L24), remove vectors without
-ghosts (L25), batch deletes into one rebuild (L26), and checksum + fsync the
-snapshot (L27).
+T25 is done. Results are in `LAWS.md` (L28), `labs/data/vertical_slice_report.json`,
+`mycelium/db.py`, and `experiments/vertical_slice.py`. Next: T26 (codec/lane
+registry). Geometry forks T10/T11 remain open. Carry forward: fit per-block
+center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
+density or matched bits (L10), share the E8 parity bit across the block (L14),
+keep writes replayable (L16), refine a lattice base with a packed residual
+(L17), encode new vectors against a fixed base (L18), frame/group WAL commits
+(L19), cross the language boundary at the connector (L20), keep the read side
+portable (L21), compress metadata without touching random-access codes (L22),
+let Node write the same blob (L23), batch writes into one save (L24), remove
+vectors without ghosts (L25), batch deletes into one rebuild (L26), checksum +
+fsync the snapshot (L27), and run the whole slice end to end (L28).
 
 ## Session log
 
@@ -547,3 +617,7 @@ snapshot (L27).
   file and directory before rename. fsync save 38.6 ms vs 31.9 ms without;
   overhead 6.7 ms. Reload 12.4 ms; truncation and bit-flips rejected;
   cross-language Python/Node reads work. 102 tests + 6 sidecar tests.
+- 2026-12-08: T25 vertical-slice DB. `MyceliumDB` facade + end-to-end run: 500
+  batch puts (16.9 ms), get 0.003 ms, search 0.385 ms, initial flush 276 ms;
+  reopen/replay 30.2 ms restored 515 vectors; export 39.0 ms to 0.051 MB MYCS3;
+  Node load 10 ms, search 2 ms, top-1 doc-500. 104 tests + 6 sidecar tests.

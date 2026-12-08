@@ -20,6 +20,7 @@ experiments/         reproducible experiments and the static site builder
 web/                 static site (Cloudflare Pages ready)
 tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
+docs/LANES.md        geometry/model lanes and how to add another codec
 labs/                task log, PRD, theorems, empirical laws, decisions
 ```
 
@@ -102,6 +103,8 @@ the 4D objects.
 - Batch delete: 100 IDs in one save, 30 ms batch, 27.5 ms save, zero ghost
   hits, 50/50 remaining self-hits.
 - Durable save: fsync costs 6.7 ms; `MYCS3` rejects truncation and bit-flips.
+- Vertical slice: 500 batch puts, delete, WAL replay to 515, export, and Node
+  top-1 read; 0.385 ms search at 64D.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

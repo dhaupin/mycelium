@@ -399,6 +399,15 @@ took 12.4 ms. A one-byte truncation was rejected as truncated, and a one-byte
 code flip was rejected as a checksum mismatch. `MYCS1`/`MYCS2` remain readable,
 and Python and Node read each other's `MYCS3` files.
 
+## Result 27: Vertical-slice database
+
+`MyceliumDB` runs open -> batch put -> get -> search -> delete -> WAL replay ->
+flush -> MYCS3 export -> Node read. On 500 64D vectors: batch put 16.9 ms, get
+0.003 ms, search 0.385 ms, initial flush 276 ms. A 3.2 KB WAL replayed 25 adds
+and 10 deletes on reopen in 30.2 ms and restored 515 vectors. Export took 39.0 ms
+to 0.051 MB; Node loaded in 10 ms, searched in 2 ms, and returned `doc-500` as
+top-1.
+
 ## Reproduce
 
 ```bash

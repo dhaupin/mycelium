@@ -80,3 +80,5 @@
   tombstone left to filter.
 - **Batch delete**: removing many vectors with one keep-list rebuild and one
   snapshot save.
+- **Vertical slice**: one end-to-end DB path from open and put through WAL
+  replay, compact flush, portable export, and a Node read.

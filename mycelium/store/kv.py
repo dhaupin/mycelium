@@ -500,6 +500,15 @@ class MyceliumKV:
             if self.fsync:
                 os.fsync(handle.fileno())
         os.replace(temporary, target)
+        if self.fsync:
+            try:
+                directory = os.open(target.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
+            except OSError:
+                pass
         self.path = target
         if self.log_enabled:
             if not self._log_path_explicit:

@@ -299,3 +299,13 @@ The fsync save took 38.6 ms versus 31.9 ms without: 6.7 ms overhead. Reload took
 12.4 ms. A one-byte truncation was rejected as truncated; a one-byte code flip
 was rejected as a checksum mismatch. `MYCS1` and `MYCS2` still load, and Python
 and Node verify each other's `MYCS3` files.
+
+## L28 - The vertical slice works end to end
+
+`MyceliumDB` wraps the KV, WAL, compact codec, and portable export. On 500 64D
+vectors: batch put 16.9 ms, get 0.003 ms, search 0.385 ms, initial flush 276 ms.
+Twenty-five unsaved adds and ten unsaved deletes sat in a 3.2 KB WAL; reopen
+replayed them in 30.2 ms and restored 515 vectors. Flush plus export took 39.0 ms
+to a 0.051 MB `MYCS3`; Node loaded it in 10 ms, searched in 2 ms, and returned
+`doc-500` as top-1. Individual puts cost 2.35 ms because each appends and fsyncs
+the WAL; batch puts amortize one append.

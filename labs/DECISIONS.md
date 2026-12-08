@@ -279,3 +279,14 @@ save to write `MYCS3` by default.
 Why: fsync save 38.6 ms versus 31.9 ms without (6.7 ms overhead); reload 12.4 ms;
 truncation and bit-flips rejected; cross-language reads work.
 Consequences: T25 builds the vertical-slice DB on the checksummed format.
+
+## ADR-26 - Add a database facade, not another store
+
+Context: the KV, WAL, codec, snapshot, and Node reader were only exercised by
+separate demos.
+Decision: add `MyceliumDB` as a thin facade over `MyceliumKV`; keep index/codec
+options flowing through instead of duplicating storage logic.
+Why: 500 puts in 16.9 ms, get 0.003 ms, search 0.385 ms; reopen/replay restored
+515 vectors in 30.2 ms; export 39.0 ms to 0.051 MB; Node read top-1 correctly.
+Consequences: T26 makes the codec lane explicit so D4/flat and future geometry
+can share the same facade.

@@ -790,6 +790,23 @@ Truncated rejected: {durable['truncated_rejected']}; bit-flip rejected:
 {durable['bitflip_rejected']}; {durable['file_mb']} MB.</p>
 """
 
+    vertical_section = ""
+    vertical_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vertical_slice_report.json"
+    )
+    if vertical_path.exists():
+        vertical = json.loads(vertical_path.read_text(encoding="utf-8"))
+        vertical_section = f"""
+<h3>Vertical slice</h3>
+<p>{vertical['initial_count']} puts, {vertical['added_unsaved']} adds and
+{vertical['deleted_unsaved']} deletes replayed from {vertical['wal_bytes_before_reopen']}
+bytes of WAL: {vertical['count_after_replay']} vectors. Batch put
+{vertical['put_batch_ms']} ms, get {vertical['get_ms_avg']} ms, search
+{vertical['search_ms_avg']} ms, replay {vertical['reopen_ms']} ms, export
+{vertical['portable_mb']} MB. Node load {vertical['node_load_ms']} ms, search
+{vertical['node_search_ms']} ms, top {vertical['node_top_id']}.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -857,6 +874,7 @@ missing.</p>
 {vant_delete_section}
 {vant_batch_delete_section}
 {durable_section}
+{vertical_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 
