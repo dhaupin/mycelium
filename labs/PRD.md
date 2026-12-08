@@ -1,75 +1,167 @@
 # PRD - mycelium
 
-## Vision
+**Version:** 0.1.0 research preview  
+**Status:** active research, working end to end  
+**Updated:** 2026-12-08
 
-Explore 4D geometry as a successor to dense vectors for a database/key-value
-store. The defining bet: put vectors on a dense 4D lattice (D4), so a vector
-becomes an exact integer key with an exact decoder, and the 24-cell Voronoi
-cell bounds the search.
+## North star
 
-Origin: intersecting two 12-5 duoprisms (`{5}x{12}`), a "toroid donut with hard
-edges". The duoprism work is the geometry lab; the D4 work is the store thread.
+Make vector storage a geometric, decodable, portable primitive, and make better
+geometry easy to discover, prove, and adopt.
 
-## Problem
+The store thread and the geometry lab stay connected:
 
-Vector databases are approximate and memory-heavy. Embeddings are high-D and
-grow; indexes (HNSW, IVF-PQ) trade recall for speed and store codes that are
-not exactly decodable. A lattice gives a principled alternative: dense packing,
-exact nearest-point decoding, compact integer keys, and a bounded cell.
+- the geometry lab explores 4D shapes, duoprisms, lattices, and projections;
+- the store thread turns a chosen geometry into a fixed-width codec lane with a
+  portable manifest;
+- the lane program turns codec discovery into a measurable, community-reviewable
+  Pareto frontier.
 
-## Thesis
+Origin: intersecting two 12-5 duoprisms (`{5}x{12}`), a toroid with hard edges.
+D4 and E8 are the first production lanes; the duoprism work is the long-range
+geometry bet.
 
-1. Quantize a vector to a dense lattice (D4 in 4D, E8 in 8D, or product
-   quantization over blocks).
-2. The lattice point is the key: an integer, exactly decodable.
-3. The Voronoi cell (24-cell for D4) defines which keys can be nearest.
-4. Search the query cell plus nearby cells, then rerank exactly.
-5. Compress fixed-width codes for storage; use variable-length integer keys for
-   hashing.
+## What ships now (0.1.0)
 
-## Users and use cases
+- Geometry core: duoprisms, intersections, Penrose/cut-and-project helpers,
+  regular polytopes, projections.
+- D4 and E8 quantizers; packed E8 residual and packed D4 codecs.
+- `MyceliumKV`: persistent put/get/delete/nearest with WAL, compact snapshots,
+  flat and PQ/IVF indexes.
+- `MyceliumDB`: open, put, get, delete, search, flush, portable export.
+- `MYCS3`: checksummed, fsynced, code-only portable snapshot.
+- Node/Vant connector: reads and writes E8 `MYCS3`, batch operations, durable
+  save, deletes.
+- Delta journal: `MYCD3` puts/tombstones, CRC32, auto-compaction, batched replay.
+- Python portable reader: reads Node `MYCS3` + `MYCD3` with tests.
+- Labs: task log, laws, experiments, decisions, glossary, codec-search framing.
 
-- Semantic search over embeddings (documents, images, code).
-- Deduplication and clustering by quantized key.
-- KV lookups keyed by a geometric cell.
-- Research: quasicrystal / cut-and-project geometry as an indexing structure.
+## Operating cadence
+
+The project needs a stable main thread as the idea space grows.
+
+1. **One active task at a time.** Tasks are numbered `T*` in `labs/TASKS.md`,
+   with explicit acceptance criteria and a handoff note.
+2. **PRD is intent, TASKS is execution.** Change the PRD only when the product
+   direction changes; change `TASKS.md` every session.
+3. **Evidence over claims.** `labs/LAWS.md` holds empirical regularities,
+   `labs/THEOREMS.md` holds math status, `labs/EXPERIMENTS.md` holds reproduce
+   commands. Negative results stay.
+4. **Decisions are durable.** Material choices go in `labs/DECISIONS.md` with
+   context, decision, why, and consequences.
+5. **Every release updates `CHANGELOG.md`, `pyproject.toml`, and the version
+   exposed by `mycelium.__version__`.** Release notes are user-facing, not a task
+   log.
+6. **Commit to `staging`, fast-forward `main`, push both.** No PR unless the user
+   asks. Main deploys the static site.
+7. **Design notes do not become side quests.** Capture the idea, queue one
+   concrete task, return to the active task.
+
+## Users
+
+- Researchers exploring lattice/quantization geometry.
+- Engineers who need compact, decodable vector storage.
+- Vant/Node users who need a local vector connector.
+- Future community contributors who want to propose, benchmark, and debate
+  codec lanes.
 
 ## Requirements
 
 Functional:
 
-- `encode(vector) -> key`, `decode(key) -> vector` (exact for lattice points).
-- `put/get/delete` by key; `nearest(vector, k)` with recall control.
-- Multi-probe search with a candidate budget.
-- Product quantization for dimensions that are multiples of 4.
-- Packed fixed-width codes with per-block scale/offset.
+- fixed-width `encode(vector) -> bytes`, `decode(bytes) -> vector`;
+- `put/get/delete/nearest`;
+- snapshot + delta persistence across Python and Node;
+- codec/params carried in the manifest; unknown codecs fail closed;
+- full-save compaction and delta replay;
+- deterministic experiments with committed reports.
 
 Non-functional:
 
-- Reproducible experiments with fixed seeds and committed reports.
-- Pure Python/numpy reference implementation; no hidden services.
-- Static site under `web/`, deployable to Cloudflare Pages with no build step.
-- Tests for every geometric claim that code depends on.
+- pure Python/numpy reference implementation;
+- Node reader/writer for portable snapshots;
+- no hidden services;
+- static site under `web/`, deployable without a build step;
+- tests for every codec/format claim the store relies on.
+
+## Codec lane program
+
+A lane is a codec plus a search profile:
+
+```text
+LaneProfile = CodecSpec + SearchSpec
+CodecSpec   = kernel + fit + quantizer + residual + packing
+SearchSpec  = flat/ADC/IVF/graph/... + candidate budget
+```
+
+Keep them separately versioned, then compose them into a default profile. A
+codec can be good under ADC and bad under exact search; a search policy can hide
+codec weaknesses. The leaderboard must state both.
+
+Lifecycle:
+
+```text
+proposed -> measured -> reproduced -> vetted -> accepted -> default
+                                                        \-> deprecated
+```
+
+Promotion to the default requires:
+
+- conformance tests in Python and Node;
+- fixed-corpus benchmark and reproducible report;
+- proof or a stated empirical claim;
+- review and community consensus;
+- a versioned release; old readers keep reading old lanes.
+
+The leaderboard is a Pareto frontier over bytes/code, reconstruction error,
+top-1/recall, build/encode/decode time, and memory. One scalar score is not
+enough.
+
+Community submissions are data-only: a `LaneSpec` plus result JSON, not an
+executable decoder. The server re-runs or verifies winners. New kernels arrive
+as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 
 ## Non-goals (for now)
 
-- A distributed, durable, production database.
-- GPU kernels or SIMD; a packed C/Rust core is a later step.
-- Beating HNSW on every workload; the first target is a credible, honest
-  baseline on real embeddings.
+- Running arbitrary community code.
+- A distributed production database.
+- GPU/SIMD kernels.
+- Replacing every vector index; the target is a credible, narrow lane.
+- Letting a leaderboard winner silently change an existing collection's codes.
 
 ## Success metrics
 
-- recall@10 at a fixed candidate budget on real embeddings.
-- query latency versus exact brute force.
-- bytes per vector (float32, variable-length keys, packed codes).
-- build time and index size.
-- exact decode round-trip and quantization error (normalized second moment).
+- recall@10 at fixed candidate budget on real embeddings;
+- query latency versus exact brute force;
+- bytes per vector and bytes per code;
+- exact decode/round-trip and quantization error;
+- build/encode/decode time;
+- Python/Node byte-for-byte compatibility;
+- lane frontier coverage: how many non-dominated lanes we can explain.
 
 ## Milestones
 
-- M1 (done): D4 quantizer, keys, 24-cell viewer, 4D index, D4-PQ.
-- M2 (current): real embeddings + packed codes; honest baseline numbers.
-- M3: IVF coarse quantizer for high-D; E8 comparison.
-- M4: KV API with persistence and a small end-to-end demo.
-- M5: geometry validation (3D/4D cut-and-project) and duoprism sweeps.
+- M1 (done): D4 quantizer, integer keys, 24-cell viewer, D4 index, D4-PQ.
+- M2 (done): real embeddings, packed codes, honest baseline.
+- M3 (done): IVF, E8 comparison, lane registry.
+- M4 (done): KV API, WAL, durable portable snapshots, Node connector, vertical
+  slice.
+- M5 (open): geometry validation and duoprism sweeps; not on the critical path.
+- M6 (next): lane search harness, leaderboard, promotion policy (T33/T34).
+- M7: community benchmark worker and visual codec explorer.
+
+## Release process
+
+1. Run `python -m pytest -q` and the sidecar tests.
+2. Rebuild committed reports and `web/`.
+3. Update `CHANGELOG.md` under `Unreleased`.
+4. Bump `pyproject.toml` and `mycelium.__version__` when releasing.
+5. Commit `staging`, fast-forward `main`, push both; main deploys.
+
+## Open forks
+
+- Does search belong inside the lane ID or alongside it? Current default: compose
+  `LaneProfile`, not one monolithic id.
+- How much fit cost is acceptable for static snapshots versus live writes?
+- Can 12-5 duoprism blocks mix with E8/D4 at a fixed code width?
+- What fixed corpus predicts full-corpus ranking without overfitting?

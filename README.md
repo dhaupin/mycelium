@@ -2,6 +2,9 @@
 
 Explorations in 4D geometry, toward a new kind of store.
 
+**0.1.0 research preview** · [PRD](labs/PRD.md) · [Changelog](CHANGELOG.md) ·
+[Codec search](labs/CODEC_SEARCH.md)
+
 The current line of inquiry: **duoprisms in R^4** (Cartesian products of two
 regular polygons) and what happens when two of them are intersected at
 different 4D orientations. The premise is that 4D geometry may offer a richer
@@ -21,7 +24,8 @@ web/                 static site (Cloudflare Pages ready)
 tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
 docs/LANES.md        geometry/model lanes and how to add another codec
-labs/                task log, PRD, theorems, empirical laws, decisions
+labs/                task log, PRD, theorems, empirical laws, decisions,
+                     codec-search framework
 ```
 
 ## Quick start

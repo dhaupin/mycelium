@@ -13,6 +13,7 @@ Start here:
 - [`EXPERIMENTS.md`](EXPERIMENTS.md) - experiment log and reproduce commands.
 - [`DECISIONS.md`](DECISIONS.md) - decisions and why we made them.
 - [`GLOSSARY.md`](GLOSSARY.md) - terms (D4, 24-cell, duoprism, ADC, PQ, ...).
+- [`../CHANGELOG.md`](../CHANGELOG.md) - release history (Keep a Changelog).
 
 ## Rules
 

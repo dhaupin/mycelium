@@ -40,6 +40,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T31 | Python delta replay | done | 938 keys match; 60 delta records |
 | T32 | Python delta writes | todo | write MYCD3 that Node reads |
 | T33 | Lane search harness | todo | LaneSpec + Pareto sweep |
+| T34 | Lane leaderboard | todo | submission + promotion policy |
 
 ## T5 - Real embeddings benchmark
 
@@ -700,6 +701,14 @@ a conformance gate, a small-corpus benchmark, and a JSONL Pareto scoreboard over
 E8/D4 bits, layout, fit, residual grouping, and packing. Acceptance: generate a
 deduplicated candidate set, run the funnel on fixed seeds, cache by spec/corpus
 hash, and expose the frontier. No new kernel in this task.
+
+## T34 - Lane leaderboard and promotion
+
+Publish the T33 Pareto report as a static leaderboard, define the data-only
+submission payload, and write the promotion rules (proposed -> measured ->
+reproduced -> vetted -> accepted -> default). Acceptance: one command validates
+a result, the site shows the frontier, and a promotion updates the documented
+default through a release. No community code execution.
 
 ## Handoff checklist
 

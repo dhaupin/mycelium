@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to Mycelium are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- Python `MYCD3` writer and Node round-trip (T32, in progress).
+
+## [0.1.0] - 2026-12-08
+
+Research preview: geometry core, persistent KV, portable snapshots, Node
+connector, delta journal, and Python portable reader.
+
+### Added
+
+- 4D geometry core: duoprisms, intersections, Penrose/cut-and-project helpers,
+  regular polytopes, quaternions, and projections.
+- D4 and E8 quantizers, D4 cell index, D4-PQ, E8-PQ, and IVF indexes.
+- Packed E8 residue and packed D4 codecs with a lane registry.
+- `MyceliumKV` with flat/PQ/IVF indexes, WAL replay, compact snapshots, and
+  `MyceliumDB` facade.
+- `MYCS3` checksummed, fsynced portable snapshots; `MYCS1`/`MYCS2` remain
+  readable.
+- Node/Vant connector: E8 read/write, batch add/delete, durable save, and
+  static snapshot demos.
+- Delta journal `MYCD3`: puts, tombstones, CRC32, auto-compaction, and batched
+  replay.
+- Python portable reader for `MYCS3` + `MYCD3`; `MyceliumKV.from_portable` and
+  `MyceliumDB.open_portable`.
+- Labs: PRD, task log, laws, experiments, decisions, glossary, codec-search
+  framework, and committed JSON reports.
+- Static Cloudflare Pages site built by `python -m experiments.build_web`.
+
+### Changed
+
+- Node appends now write only delta records instead of rewriting the full
+  snapshot; T27 reduced 100 appends to one small journal.
+- Codec dispatch is manifest-driven; unknown codecs fail closed.
+- Delta replay is batched in one rebuild (T30).
+
+### Fixed
+
+- Node E8 decoder residual bit offset: residuals started at bit 0 instead of
+  `base_nbytes * 8`; fixed before T27 self-hit measurements.
+- Corrupt and truncated delta journals now fail with clear checksum/truncation
+  errors.
+
+### Security
+
+- Community codec submissions are data-only; no arbitrary decoder execution is
+  planned.

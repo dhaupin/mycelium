@@ -45,6 +45,65 @@ Required behavior:
 - manifest round-trip (`lane` + legacy codec fields)
 - Python and Node decode the same bytes
 
+## Codec versus search
+
+Codecs and search are intertwined but separable.
+
+- A **codec** maps a vector to fixed-width bytes and back.
+- A **search policy** maps a query to candidate rows: flat ADC, IVF, graph, LSH,
+  or exact rerank.
+- A **lane profile** composes one codec with one search policy.
+
+They must be benchmarked together, because a codec can look good under ADC and
+bad under exact search. But they should not be fused in the spec: a user may want
+the same E8 codec with flat, IVF, or exact search. The default profile can bundle
+both; advanced users can swap the search half without changing stored bytes.
+
+The leaderboard should therefore publish profiles, not just codecs. The simplest
+user experience is:
+
+```text
+mycelium lane list
+mycelium lane bench <lane-or-profile>
+mycelium lane submit <result.json>
+```
+
+One command, one manifest, one validation path. Users should not need to write a
+Python and a Node decoder just to test a parameter sweep.
+
+## Leaderboard and promotion
+
+A leaderboard entry moves through:
+
+```text
+proposed -> measured -> reproduced -> vetted -> accepted -> default
+```
+
+Promotion requires:
+
+- a valid `LaneSpec` and conformance result;
+- fixed-corpus scores with the corpus hash and code version;
+- a reproducible command, not a screenshot;
+- a holdout or hidden validation set to reduce overfitting;
+- community review and maintainer sign-off;
+- a release that pins the new default while keeping old lanes readable.
+
+“Move the system to the Pareto frontier by default” means the **next release**
+ships the accepted profile as the default. It does not mean live databases are
+silently rewritten.
+
+Submission payload:
+
+```json
+{
+  "spec": {"...": "..."},
+  "corpus_hash": "sha256:...",
+  "metrics": {"bytes_per_code": 0, "mse": 0, "top1": 1.0},
+  "command": "python -m experiments.lane_sweep --spec ...",
+  "version": "0.1.0"
+}
+```
+
 ## Make the haystack finite
 
 Apply these constraints before generating candidates:
@@ -128,6 +187,10 @@ Phases:
 
 T33: `LaneSpec` dataclass, canonical spec hash, `experiments/lane_sweep.py`, and
 a JSONL scoreboard over E8/D4 parameters. Do not add a new kernel yet.
+
+T34: publish the scoreboard as a static/Pareto page, add the data-only submission
+format and verification flow, and write the promotion rules into the PRD. Do not
+run community code.
 
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around
