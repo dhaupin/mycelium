@@ -141,3 +141,15 @@ Why: cold query drops to 4-6 ms for a 10-20% size increase; no new dependency.
 Consequences: save is 0.16-0.25 s and load 0.23-0.59 s; snapshots are still
 whole-file rewrites (no WAL). A code-only snapshot and incremental log are
 future work.
+
+## ADR-14 - Append-only JSON-lines WAL
+
+Context: `auto_flush` rewrote the whole snapshot, and a crash between writes
+lost recent puts.
+Decision: append one JSON line per put/put_many/delete, fsync by default,
+replay on load, and truncate the log only after a durable snapshot replace.
+Replay stops at the first unparsable line.
+Why: simple, inspectable, and crash-safe without a new dependency. Replaying
+after a crash between snapshot replace and log truncation is idempotent.
+Consequences: ~1.26 ms per durable 32D put, 3.4 MB per 5k puts, 88 ms replay.
+Use `fsync=False` for bulk loads; a binary log and group commit are future work.

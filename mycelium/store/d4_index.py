@@ -83,7 +83,9 @@ class D4Index:
     def payload(self, index: int):
         return self._payloads[index]
 
-    def state_dict(self) -> dict:
+    def state_dict(self) -> dict | None:
+        if not self._vectors:
+            return None
         return {"type": self._kind, "probes": self.probes}
 
     def load_state(self, meta, arrays, vectors, payloads) -> "D4Index":
@@ -266,7 +268,9 @@ class D4PQIndex:
     def payload(self, index: int):
         return self._payloads[index]
 
-    def state_dict(self) -> dict:
+    def state_dict(self) -> dict | None:
+        if not self._vectors:
+            return None
         state = {
             "type": self._kind,
             "probes": self.probes,

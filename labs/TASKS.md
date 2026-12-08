@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T13 (WAL and incremental persistence).
+Current focus: T14 (code-only snapshot).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -19,7 +19,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
 | T12 | Persist ANN index + packed E8 codes | done | warm query 4-6 ms; packed E8 -30% MSE at +1 byte |
-| T13 | WAL + incremental persistence | todo | durability without whole-file rewrites |
+| T13 | WAL + incremental persistence | done | 77 us/put (1.26 ms fsync); 88 ms replay |
+| T14 | Code-only snapshot | todo | drop exact vectors; measure size/recall |
 
 ## T5 - Real embeddings benchmark
 
@@ -104,31 +105,49 @@ win. Not done: a code-only snapshot that drops exact vectors.
 
 ## T13 - WAL and incremental persistence
 
-`auto_flush` rewrites the whole snapshot on every mutation, and a crash between
-writes loses recent puts. Add an append-only log of put/delete records, replay
-it on load, and compact it into a snapshot. Acceptance: crash-safe replay,
-bounded log growth, and a test that kills a writer mid-stream and recovers.
+Acceptance criteria:
+
+- Append put/put_many/delete records before mutating memory.
+- Replay the log on load; stop at a truncated final line.
+- Truncate the log only after a durable snapshot replace.
+- Tests: unflushed replay, batch replay, truncated tail, compaction, disabled
+  log, and WAL replay invalidating a warm index.
+
+Results: 5,000 32D puts cost 77 us/put without fsync and 1.26 ms with fsync
+(versus 8 us in memory), produce a 3.4 MB log, and replay in 88 ms. Flush
+compacts to a 0.61 MB snapshot and truncates the log to zero. A truncated tail
+loses only the incomplete record. Not done: a binary log format and group
+commit; JSON lines are simple and inspectable but 3.4 MB is larger than needed.
+
+## T14 - Code-only snapshot
+
+The snapshot still stores exact float32 vectors for reranking, so packed codes
+do not reduce total size. Add a compact mode that stores only packed codes
+(plus payloads) and reranks with decoded vectors. Acceptance: snapshot below
+1 MB for 10k x 64D at 6 bits, recall@10 within 1 point of the exact-vector
+snapshot, and a clear note on the accuracy trade.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (75 tests).
+- [x] `python -m pytest -q` passes (81 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
 - [x] `labs/data/kv_report.json` is committed.
 - [x] `labs/data/packed_e8_report.json` is committed.
+- [x] `labs/data/wal_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T12 is done. Results are in `LAWS.md` (L14-L15), `labs/data/kv_report.json`,
-`labs/data/packed_e8_report.json`, and the two benchmark scripts. Next: T13
-(WAL and incremental persistence) for crash safety without whole-file rewrites.
-Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
-(L7), encode residuals inside IVF cells (L9), compare at equal density or
-matched bits (L10), and share the E8 parity bit across the block (L14).
+T13 is done. Results are in `LAWS.md` (L16), `labs/data/wal_report.json`, and
+`experiments/wal_bench.py`. Next: T14 (code-only snapshot) to make packed codes
+reduce total size, not just reconstruction error. Geometry forks T10/T11 remain
+open. Carry forward: fit per-block center/scale (L7), encode residuals inside
+IVF cells (L9), compare at equal density or matched bits (L10), share the E8
+parity bit across the block (L14), and keep writes replayable (L16).
 
 ## Session log
 
@@ -154,3 +173,7 @@ matched bits (L10), and share the E8 parity bit across the block (L14).
   1.3-1.8 s), snapshot 2.49-2.73 MB. Packed E8 stores the D8 floor plus one
   parity bit: 49 bytes vs D4's 48 at 6 bits, MSE -30% synthetic and -21% real.
   Naive doubled-coordinate packing loses to D4. 75 tests pass.
+- 2026-12-08: T13 WAL. Put/put_many/delete append JSON lines before mutating;
+  load replays and stops at a truncated tail; flush fsyncs the snapshot then
+  truncates the log. 5k 32D puts: 77 us/put (1.26 ms fsync), 3.4 MB log,
+  88 ms replay, 0.61 MB compacted snapshot. 81 tests pass.

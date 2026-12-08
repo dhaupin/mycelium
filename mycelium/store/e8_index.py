@@ -139,7 +139,9 @@ class E8PQIndex:
     def payload(self, index: int):
         return self._payloads[index]
 
-    def state_dict(self) -> dict:
+    def state_dict(self) -> dict | None:
+        if not self._vectors:
+            return None
         state = {
             "type": self._kind,
             "candidates": self.candidates,

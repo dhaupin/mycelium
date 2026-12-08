@@ -17,6 +17,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E10 | E8 vs D4 quantizer | `python -m experiments.e8_vs_d4` | synthetic + real 64D | G 6.4% lower; MSE -34%; 99.1% vs 96.8% |
 | E11 | KV store benchmark | `python -m experiments.kv_bench` | synthetic 64D | 0.27 ms IVF at 99.7%; warm query 4-6 ms; 2.5-2.7 MB |
 | E12 | Packed E8 at matched bytes | `python -m experiments.packed_e8` | synthetic + real 64D | 49 B vs 48 B; MSE -30% synth / -21% real |
+| E13 | WAL overhead | `python -m experiments.wal_bench` | 5k 32D puts | 77 us/put (1.26 ms fsync); 88 ms replay |
 
 ## Reproduce
 
@@ -28,6 +29,7 @@ python -m experiments.d4_real
 python -m experiments.e8_vs_d4
 python -m experiments.kv_bench
 python -m experiments.packed_e8
+python -m experiments.wal_bench
 python -m experiments.build_web
 ```
 

@@ -42,4 +42,6 @@ Start here:
   after load 4-6 ms (was 1.3-1.8 s).
 - Packed E8: 49 bytes vs D4's 48 at 6 bits; MSE -30% synthetic, -21% real LSA.
   Naive doubled-coordinate packing loses to D4; sharing the parity bit wins.
-- T1-T12 are done; WAL and incremental persistence are next.
+- WAL: put/put_many/delete records replay after a crash; 5k 32D puts = 3.4 MB,
+  88 ms replay, 1.26 ms per fsynced put.
+- T1-T13 are done; a code-only snapshot is next.

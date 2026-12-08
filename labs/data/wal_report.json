@@ -1,0 +1,14 @@
+{
+  "n": 5000,
+  "dim": 32,
+  "put_us_memory": 8.15,
+  "put_us_wal": 76.59,
+  "wal_mb": 3.405,
+  "flush_ms": 31.9,
+  "wal_bytes_after_flush": 0,
+  "snapshot_mb": 0.607,
+  "replay_ms": 88.0,
+  "replayed_keys": 5000,
+  "fsync_n": 200,
+  "put_us_wal_fsync": 1258.05
+}

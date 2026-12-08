@@ -77,6 +77,9 @@ the 4D objects.
 - Warm KV snapshots persist PQ centers, IVF centroids, codes, and labels, so the
   first query after load drops from 1.3-1.8 s to 4-6 ms for a 10-20% size
   increase.
+- Crash-safe writes: a JSON-lines WAL appends put/put_many/delete records,
+  replays on load, and truncates only after a durable snapshot. A 32D put costs
+  ~77 us (1.26 ms with fsync); 5k puts replay in 88 ms.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

@@ -562,6 +562,18 @@ unchanged because the 300-candidate rerank already saturates.</p>
             f"<td>{row['reload_query_ms']:.0f}</td></tr>"
             for name, row in kvr["indexes"].items()
         )
+        wal_note = ""
+        wal_path = Path(__file__).resolve().parent.parent / "labs/data/wal_report.json"
+        if wal_path.exists():
+            walr = json.loads(wal_path.read_text(encoding="utf-8"))
+            wal_note = (
+                f"<p>Writes append to a JSON-lines WAL before mutating memory: "
+                f"{walr['put_us_wal']:.0f} us per 32D put without fsync, "
+                f"{walr['put_us_wal_fsync'] / 1000:.2f} ms with fsync. "
+                f"{walr['n']:,} puts make a {walr['wal_mb']:.2f} MB log and replay "
+                f"in {walr['replay_ms']:.0f} ms; flush truncates it after the "
+                f"{walr['snapshot_mb']:.2f} MB snapshot.</p>"
+            )
         kv_section = f"""
 <h2>Persistent KV store</h2>
 <p><code>MyceliumKV</code> supports <code>put</code>, <code>get</code>,
@@ -584,6 +596,7 @@ accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots now
 carry the index state: the first query after load is 4-6 ms instead of
 1.3-1.8 s, for a 10-20% size increase (2.49-2.73 MB). A snapshot saved before
 the index is built still rebuilds lazily.</p>
+{wal_note}
 """
 
     body = f"""

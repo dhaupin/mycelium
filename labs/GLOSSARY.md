@@ -50,3 +50,5 @@
   at 6 bits).
 - **Warm snapshot**: a snapshot that includes index state, so the first query
   after load does not rebuild the index.
+- **WAL**: write-ahead log; append-only records replayed on load and truncated
+  after a durable snapshot.

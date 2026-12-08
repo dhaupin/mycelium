@@ -71,8 +71,8 @@ class FlatIndex:
     def payload(self, index: int):
         return self._payloads[index]
 
-    def state_dict(self) -> dict:
-        return {"type": self._kind}
+    def state_dict(self) -> dict | None:
+        return {"type": self._kind} if self._vectors else None
 
     def load_state(self, meta, arrays, vectors, payloads) -> "FlatIndex":
         self.add(np.asarray(vectors), list(payloads))
@@ -93,6 +93,9 @@ class MyceliumKV:
         path=None,
         metric: str = "l2",
         auto_flush: bool = True,
+        log: bool = True,
+        fsync: bool = True,
+        log_path=None,
         **index_kwargs,
     ):
         if dim <= 0:
@@ -105,6 +108,17 @@ class MyceliumKV:
         self.index_kwargs = dict(index_kwargs)
         self.path = Path(path) if path is not None else None
         self.auto_flush = auto_flush
+        self.log_enabled = log
+        self.fsync = fsync
+        self._log_path_explicit = log_path is not None
+        if not log:
+            self.log_path = None
+        elif log_path is not None:
+            self.log_path = Path(log_path)
+        elif self.path is not None:
+            self.log_path = self.path.parent / (self.path.name + ".wal")
+        else:
+            self.log_path = None
         self._keys: list[str] = []
         self._key_to_id: dict[str, int] = {}
         self._vectors: list[np.ndarray] = []
@@ -155,10 +169,65 @@ class MyceliumKV:
         self._ensure_index()
         return self
 
+    def _append_log(self, record: dict) -> None:
+        if self.log_path is None:
+            return
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, separators=(",", ":")) + "\n")
+            handle.flush()
+            if self.fsync:
+                os.fsync(handle.fileno())
+
+    def _replay_log(self) -> int:
+        if self.log_path is None or not self.log_path.exists():
+            return 0
+        applied = 0
+        with open(self.log_path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    break
+                operation = record.get("op")
+                if operation == "put":
+                    self._put_array(
+                        record["key"],
+                        self._vector(record["vector"]),
+                        record.get("payload"),
+                        flush=False,
+                    )
+                elif operation == "put_many":
+                    for item in record.get("items", []):
+                        self._put_array(
+                            item["key"],
+                            self._vector(item["vector"]),
+                            item.get("payload"),
+                            flush=False,
+                        )
+                elif operation == "delete":
+                    if record["key"] in self._key_to_id:
+                        self._delete(record["key"], flush=False)
+                applied += 1
+        if applied:
+            self._dirty = True
+        return applied
+
     def put(self, key: str, vector, payload=None) -> "MyceliumKV":
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
         array = self._vector(vector)
+        self._append_log(
+            {
+                "op": "put",
+                "key": key,
+                "vector": [float(value) for value in array],
+                "payload": payload,
+            }
+        )
+        return self._put_array(key, array, payload)
+
+    def _put_array(self, key, array, payload=None, flush: bool = True):
         if key in self._key_to_id:
             index = self._key_to_id[key]
             self._vectors[index] = array
@@ -171,7 +240,8 @@ class MyceliumKV:
             self._payloads.append(payload)
             if not self._dirty:
                 self._index.add(array[None, :], [key])
-        self._maybe_flush()
+        if flush:
+            self._maybe_flush()
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
@@ -187,18 +257,28 @@ class MyceliumKV:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
-        for key, vector, payload in zip(key_list, array, payloads):
-            vector = self._vector(vector)
-            if key in self._key_to_id:
-                index = self._key_to_id[key]
-                self._vectors[index] = vector
-                self._payloads[index] = payload
-            else:
-                self._key_to_id[key] = len(self._keys)
-                self._keys.append(key)
-                self._vectors.append(vector)
-                self._payloads.append(payload)
+        prepared = [
+            (key, self._vector(vector), payload)
+            for key, vector, payload in zip(key_list, array, payloads)
+        ]
+        self._append_log(
+            {
+                "op": "put_many",
+                "items": [
+                    {
+                        "key": key,
+                        "vector": [float(value) for value in vector],
+                        "payload": payload,
+                    }
+                    for key, vector, payload in prepared
+                ],
+            }
+        )
+        # A batch may add or replace many vectors, so rebuild rather than
+        # feeding single vectors into an index that may need a fit.
         self._dirty = True
+        for key, vector, payload in prepared:
+            self._put_array(key, vector, payload, flush=False)
         self._maybe_flush()
         return self
 
@@ -210,6 +290,12 @@ class MyceliumKV:
         return self._vectors[index].copy(), self._payloads[index]
 
     def delete(self, key: str) -> "MyceliumKV":
+        if key not in self._key_to_id:
+            raise KeyError(key)
+        self._append_log({"op": "delete", "key": key})
+        return self._delete(key)
+
+    def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
         try:
             index = self._key_to_id.pop(key)
         except KeyError:
@@ -219,7 +305,8 @@ class MyceliumKV:
         del self._payloads[index]
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._dirty = True
-        self._maybe_flush()
+        if flush:
+            self._maybe_flush()
         return self
 
     def nearest(self, vector, k: int = 10, **search_kwargs) -> list[Match]:
@@ -288,8 +375,16 @@ class MyceliumKV:
                 index_meta=np.array(json.dumps(index_meta)),
                 **index_arrays,
             )
+            handle.flush()
+            if self.fsync:
+                os.fsync(handle.fileno())
         os.replace(temporary, target)
         self.path = target
+        if self.log_enabled:
+            if not self._log_path_explicit:
+                self.log_path = target.parent / (target.name + ".wal")
+            if self.log_path is not None:
+                self.log_path.write_bytes(b"")
         return target
 
     def save(self, path=None) -> Path:
@@ -336,4 +431,5 @@ class MyceliumKV:
                 index_meta, index_arrays, store._vectors, store._payloads
             )
             store._dirty = False
+        store._replay_log()
         return store

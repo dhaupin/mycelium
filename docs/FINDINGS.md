@@ -291,6 +291,14 @@ the first query after load drops from 1.3-1.8 s to 4-6 ms. `nearest` stays
 0.27 ms for IVF/E8-IVF and `get` stays ~0.5 us. Stale snapshots still rebuild
 lazily; a code-only snapshot that drops exact vectors is not implemented.
 
+## Result 15: Crash-safe writes with a WAL
+
+`MyceliumKV` appends put/put_many/delete records to a JSON-lines WAL before
+mutating memory, replays them on load, and truncates the log only after a
+durable snapshot replace. A truncated final line is ignored, so a crash loses
+only the incomplete record. 5,000 32D puts: 77 us/put without fsync, 1.26 ms
+with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
+
 ## Reproduce
 
 ```bash

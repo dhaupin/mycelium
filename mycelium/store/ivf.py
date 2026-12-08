@@ -193,7 +193,7 @@ class D4IVFPQIndex:
         return self._payloads[index]
 
     def state_dict(self) -> dict | None:
-        if self.centroids is None:
+        if self.centroids is None or not self._vectors:
             return None
         state = {
             "type": self._kind,

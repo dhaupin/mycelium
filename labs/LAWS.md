@@ -189,3 +189,12 @@ snapshot raises size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to
 (~300x). Save grows to 0.16-0.25 s. Flat stays 2.27 MB and ~6 ms. Stale
 snapshots (saved before the index was built) still rebuild lazily. This is the
 right trade for a read-mostly store; a WAL is the next durability step.
+
+## L16 - WAL makes writes durable at a measurable cost
+
+Appending a JSON line per mutation and fsyncing it costs ~1.26 ms/put for 32D
+vectors; without fsync it is ~77 us, versus ~8 us for an in-memory put. 5,000
+puts produce 3.4 MB of log and replay in 88 ms; flush compacts to a 0.61 MB
+snapshot and truncates the log to zero. Replay stops at a truncated tail, so a
+crash mid-write loses only the incomplete record. The log is JSON, so a binary
+format is the next size/replay win.
