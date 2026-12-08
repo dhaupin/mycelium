@@ -1,0 +1,77 @@
+{
+  "n": 10000,
+  "dim": 64,
+  "queries": 200,
+  "modes": {
+    "exact_flat": {
+      "compact": false,
+      "index": "flat",
+      "residual_bits": null,
+      "snapshot_mb": 2.378,
+      "bytes_per_vector": 237.8,
+      "mse": 0.0,
+      "recall_10": 1.0,
+      "build_ms": 4.4,
+      "save_ms": 110.4,
+      "load_ms": 23.3,
+      "first_query_ms": 6.9,
+      "query_ms": 238.9
+    },
+    "exact_e8pq": {
+      "compact": false,
+      "index": "e8pq",
+      "residual_bits": null,
+      "snapshot_mb": 2.759,
+      "bytes_per_vector": 275.9,
+      "mse": 0.0,
+      "recall_10": 0.991,
+      "build_ms": 1398.8,
+      "save_ms": 242.5,
+      "load_ms": 237.9,
+      "first_query_ms": 4.4,
+      "query_ms": 293.0
+    },
+    "compact_flat_6_5": {
+      "compact": true,
+      "index": "flat",
+      "residual_bits": 5,
+      "snapshot_mb": 0.925,
+      "bytes_per_vector": 92.5,
+      "mse": 0.000486,
+      "recall_10": 0.991,
+      "build_ms": 0.0,
+      "save_ms": 9995.5,
+      "load_ms": 550.6,
+      "first_query_ms": 6.6,
+      "query_ms": 243.9
+    },
+    "compact_e8pq_6_5": {
+      "compact": true,
+      "index": "e8pq",
+      "residual_bits": 5,
+      "snapshot_mb": 0.925,
+      "bytes_per_vector": 92.5,
+      "mse": 0.000486,
+      "recall_10": 0.984,
+      "build_ms": 0.0,
+      "save_ms": 9878.9,
+      "load_ms": 535.8,
+      "first_query_ms": 1414.0,
+      "query_ms": 278.2
+    },
+    "compact_flat_6_4": {
+      "compact": true,
+      "index": "flat",
+      "residual_bits": 4,
+      "snapshot_mb": 0.797,
+      "bytes_per_vector": 79.7,
+      "mse": 0.002227,
+      "recall_10": 0.972,
+      "build_ms": 0.0,
+      "save_ms": 9999.4,
+      "load_ms": 559.5,
+      "first_query_ms": 7.1,
+      "query_ms": 242.2
+    }
+  }
+}

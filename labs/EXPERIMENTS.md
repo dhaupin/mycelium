@@ -18,6 +18,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E11 | KV store benchmark | `python -m experiments.kv_bench` | synthetic 64D | 0.27 ms IVF at 99.7%; warm query 4-6 ms; 2.5-2.7 MB |
 | E12 | Packed E8 at matched bytes | `python -m experiments.packed_e8` | synthetic + real 64D | 49 B vs 48 B; MSE -30% synth / -21% real |
 | E13 | WAL overhead | `python -m experiments.wal_bench` | 5k 32D puts | 77 us/put (1.26 ms fsync); 88 ms replay |
+| E14 | Code-only compact snapshot | `python -m experiments.compact_snapshot` | 10k x 64D | 0.925 MB, recall 99.1% (exact 100%) |
 
 ## Reproduce
 
@@ -30,6 +31,7 @@ python -m experiments.e8_vs_d4
 python -m experiments.kv_bench
 python -m experiments.packed_e8
 python -m experiments.wal_bench
+python -m experiments.compact_snapshot
 python -m experiments.build_web
 ```
 

@@ -52,3 +52,6 @@
   after load does not rebuild the index.
 - **WAL**: write-ahead log; append-only records replayed on load and truncated
   after a durable snapshot.
+- **Compact snapshot**: a snapshot that stores packed codes instead of exact
+  vectors; `get` and rerank use decoded vectors.
+- **Residual code**: a few extra bits per coordinate refining a lattice base.

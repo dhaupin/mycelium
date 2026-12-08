@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T14 (code-only snapshot).
+Current focus: T15 (incremental compact persistence).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -20,7 +20,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
 | T12 | Persist ANN index + packed E8 codes | done | warm query 4-6 ms; packed E8 -30% MSE at +1 byte |
 | T13 | WAL + incremental persistence | done | 77 us/put (1.26 ms fsync); 88 ms replay |
-| T14 | Code-only snapshot | todo | drop exact vectors; measure size/recall |
+| T14 | Code-only snapshot | done | 0.925 MB, recall 99.1% vs 100% flat |
+| T15 | Incremental compact persistence | todo | append codes; avoid full re-encode |
 
 ## T5 - Real embeddings benchmark
 
@@ -121,33 +122,64 @@ commit; JSON lines are simple and inspectable but 3.4 MB is larger than needed.
 
 ## T14 - Code-only snapshot
 
-The snapshot still stores exact float32 vectors for reranking, so packed codes
-do not reduce total size. Add a compact mode that stores only packed codes
-(plus payloads) and reranks with decoded vectors. Acceptance: snapshot below
-1 MB for 10k x 64D at 6 bits, recall@10 within 1 point of the exact-vector
-snapshot, and a clear note on the accuracy trade.
+Acceptance criteria:
+
+- Snapshot below 1 MB for 10k x 64D at 6 bits.
+- Recall@10 within 1 point of the exact-vector snapshot.
+- A clear note on the accuracy and cold-start trade.
+
+Design: a 6-bit E8 base plus a 5-bit packed residual per coordinate, with one
+global residual scale. The code is 93 bytes per 64D vector (0.925 MB for 10k),
+MSE 0.000486, and code-only recall 99.1% on clustered 64D.
+
+Results (10k x 64D, 200 queries):
+
+| mode | MB | B/vec | recall@10 | first query | save |
+| --- | --- | --- | --- | --- | --- |
+| exact flat | 2.378 | 237.8 | 100.0% | 6.9 ms | 0.11 s |
+| exact E8-PQ | 2.759 | 275.9 | 99.1% | 4.4 ms | 0.24 s |
+| compact flat, 6+5 | 0.925 | 92.5 | 99.1% | 6.6 ms | 10.0 s |
+| compact E8-PQ, 6+5 | 0.925 | 92.5 | 98.4% | 1414 ms | 9.9 s |
+| compact flat, 6+4 | 0.797 | 79.7 | 97.2% | 7.1 ms | 10.0 s |
+
+Compact flat is the sweet spot: 2.6x smaller than exact flat, recall 0.9
+points lower, and the same first-query latency. Compact E8-PQ is cold because
+compact snapshots skip index state; 4-bit residuals lose 2.8 points, so 5 bits
+is the floor. Not done: incremental encoding. Saving 10k vectors takes ~10 s
+because the codec encodes one vector at a time, and every flush re-encodes the
+whole store; compact mode disables auto-flush when a path is set.
+
+## T15 - Incremental compact persistence
+
+Compact `flush` re-encodes every vector, and `auto_flush` would do that on
+every put. Append encoded codes for new or changed keys to the WAL, replay them
+on load, and compact only when the log grows past a threshold. Acceptance:
+a 1k-put batch on a 10k store encodes only 1k vectors, crash replay restores
+the codes, and the snapshot stays below 1 MB.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (81 tests).
+- [x] `python -m pytest -q` passes (87 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
 - [x] `labs/data/kv_report.json` is committed.
 - [x] `labs/data/packed_e8_report.json` is committed.
 - [x] `labs/data/wal_report.json` is committed.
+- [x] `labs/data/compact_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T13 is done. Results are in `LAWS.md` (L16), `labs/data/wal_report.json`, and
-`experiments/wal_bench.py`. Next: T14 (code-only snapshot) to make packed codes
-reduce total size, not just reconstruction error. Geometry forks T10/T11 remain
-open. Carry forward: fit per-block center/scale (L7), encode residuals inside
-IVF cells (L9), compare at equal density or matched bits (L10), share the E8
-parity bit across the block (L14), and keep writes replayable (L16).
+T14 is done. Results are in `LAWS.md` (L17), `labs/data/compact_report.json`,
+and `experiments/compact_snapshot.py`. Next: T15 (incremental compact
+persistence) so a 1k-put batch does not re-encode 10k vectors. Geometry forks
+T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
+residuals inside IVF cells (L9), compare at equal density or matched bits
+(L10), share the E8 parity bit across the block (L14), keep writes replayable
+(L16), and refine a lattice base with a packed residual (L17).
 
 ## Session log
 
@@ -177,3 +209,7 @@ parity bit across the block (L14), and keep writes replayable (L16).
   load replays and stops at a truncated tail; flush fsyncs the snapshot then
   truncates the log. 5k 32D puts: 77 us/put (1.26 ms fsync), 3.4 MB log,
   88 ms replay, 0.61 MB compacted snapshot. 81 tests pass.
+- 2026-12-08: T14 compact snapshot. E8 6-bit base + 5-bit packed residual = 93
+  bytes/vector. 10k x 64D: 0.925 MB vs 2.378 MB exact flat, recall 99.1% vs
+  100%, first query 6.6 ms. Compact E8-PQ is 98.4% but cold (1.4 s) because
+  index state is skipped. 4-bit residual drops to 97.2%. 87 tests pass.

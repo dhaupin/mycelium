@@ -80,6 +80,9 @@ the 4D objects.
 - Crash-safe writes: a JSON-lines WAL appends put/put_many/delete records,
   replays on load, and truncates only after a durable snapshot. A 32D put costs
   ~77 us (1.26 ms with fsync); 5k puts replay in 88 ms.
+- Code-only compact snapshots: `compact=True` stores a 6-bit E8 base plus a
+  5-bit residual at 93 bytes/vector; 10k x 64D fits in 0.93 MB at 99.1% recall
+  (exact vectors: 2.38 MB, 100%).
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

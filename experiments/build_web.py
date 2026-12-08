@@ -595,8 +595,49 @@ store.save("data/mycelium.npz")
 accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots now
 carry the index state: the first query after load is 4-6 ms instead of
 1.3-1.8 s, for a 10-20% size increase (2.49-2.73 MB). A snapshot saved before
-the index is built still rebuilds lazily.</p>
+the index is built still rebuilds lazily. Set <code>compact=True</code> for a
+code-only snapshot (below).</p>
 {wal_note}
+"""
+
+    compact_section = ""
+    compact_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/compact_report.json"
+    )
+    if compact_path.exists():
+        compact = json.loads(compact_path.read_text(encoding="utf-8"))
+        labels = {
+            "exact_flat": "exact flat",
+            "exact_e8pq": "exact E8-PQ",
+            "compact_flat_6_5": "compact flat, 6+5",
+            "compact_e8pq_6_5": "compact E8-PQ, 6+5",
+            "compact_flat_6_4": "compact flat, 6+4",
+        }
+        rows_compact = "".join(
+            f"<tr><td>{labels.get(name, name)}</td>"
+            f"<td>{row['snapshot_mb']:.3f}</td>"
+            f"<td>{row['bytes_per_vector']:.1f}</td>"
+            f"<td>{row['mse']:.6f}</td>"
+            f"<td>{row['recall_10'] * 100:.1f}%</td>"
+            f"<td>{row['first_query_ms']:.1f}</td></tr>"
+            for name, row in compact["modes"].items()
+        )
+        compact_section = f"""
+<h2>Code-only compact snapshots</h2>
+<p><code>compact=True</code> stores a 6-bit E8 base plus a 5-bit packed residual
+per coordinate instead of float32 vectors. The code is 93 bytes per 64D vector;
+<code>get</code> and rerank use the decoded vector. {compact['n']:,} vectors,
+{compact['dim']}D, {compact['queries']} queries.</p>
+<table>
+<tr><th>mode</th><th>snapshot MB</th><th>bytes/vector</th><th>MSE</th><th>recall@10</th><th>first query ms</th></tr>
+{rows_compact}
+</table>
+<p>Compact flat is the sweet spot: 0.925 MB, 99.1% recall versus 100% for exact
+flat, and the same 6.6 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm
+(4.4 ms); compact E8-PQ is 0.925 MB at 98.4% but cold (1.4 s) because compact
+snapshots skip index state. A 4-bit residual drops to 97.2%, so five bits is the
+floor. Saving 10k vectors takes ~10 s because encoding is per-vector; making it
+incremental is the next task.</p>
 """
 
     body = f"""
@@ -657,6 +698,7 @@ missing.</p>
 {e8_section}
 {packed_section}
 {kv_section}
+{compact_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

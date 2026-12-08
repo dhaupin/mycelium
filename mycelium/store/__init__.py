@@ -9,6 +9,7 @@ from .packed import (
     PackedD4PQIndex,
     PackedE8Codec,
     PackedE8PQIndex,
+    PackedResidualE8Codec,
 )
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "PackedD4PQIndex",
     "PackedE8Codec",
     "PackedE8PQIndex",
+    "PackedResidualE8Codec",
     "code_bits",
     "kmeans",
 ]

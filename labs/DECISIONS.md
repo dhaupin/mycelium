@@ -153,3 +153,15 @@ Why: simple, inspectable, and crash-safe without a new dependency. Replaying
 after a crash between snapshot replace and log truncation is idempotent.
 Consequences: ~1.26 ms per durable 32D put, 3.4 MB per 5k puts, 88 ms replay.
 Use `fsync=False` for bulk loads; a binary log and group commit are future work.
+
+## ADR-15 - Compact snapshots store codes, not vectors
+
+Context: exact float32 vectors dominate snapshot size (2.38 MB for 10k x 64D),
+so packed codes did not reduce total size.
+Decision: add `compact=True`, which stores a 6-bit E8 base plus a 5-bit packed
+residual per coordinate (93 bytes/vector) and rebuilds vectors on load. Compact
+snapshots skip index state; the first query rebuilds the index.
+Why: 0.925 MB, 99.1% recall vs 100% exact flat, 6.6 ms first query on flat.
+Consequences: `get` returns decoded vectors; compact E8-PQ is cold (1.4 s);
+saving 10k takes ~10 s and every flush re-encodes all vectors; compact mode
+disables auto-flush when a path is set. T15 makes encoding incremental.

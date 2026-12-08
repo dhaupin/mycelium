@@ -198,3 +198,14 @@ puts produce 3.4 MB of log and replay in 88 ms; flush compacts to a 0.61 MB
 snapshot and truncates the log to zero. Replay stops at a truncated tail, so a
 crash mid-write loses only the incomplete record. The log is JSON, so a binary
 format is the next size/replay win.
+
+## L17 - Refine a lattice base with a packed residual
+
+A 6-bit packed E8 code alone loses ~10 points of code-only recall@10 (90.2% vs
+100% on clustered 64D). Adding a 5-bit signed residual per coordinate, with one
+global scale, restores 99.1% at 93 bytes/vector (0.925 MB for 10k). Four
+residual bits (79.7 bytes) reach only 97.2%, so five is the floor. Raising the
+base code to 8 bits (65 bytes) reaches 97.0%, so the residual is the cheaper
+accuracy lever. A 10-bit scalar code is 80 bytes and 99.2%, slightly better than
+the lattice residual at the same size; the lattice advantage is in the index,
+not in scalar code-only storage.

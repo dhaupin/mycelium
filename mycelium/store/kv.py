@@ -21,6 +21,7 @@ import numpy as np
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
+from .packed import PackedResidualE8Codec
 
 SNAPSHOT_VERSION = 1
 
@@ -96,18 +97,30 @@ class MyceliumKV:
         log: bool = True,
         fsync: bool = True,
         log_path=None,
+        compact: bool = False,
+        compact_bits: int = 6,
+        residual_bits: int = 5,
         **index_kwargs,
     ):
         if dim <= 0:
             raise ValueError("dim must be positive")
         if metric != "l2":
             raise ValueError("only squared L2 distance is supported")
+        if compact and dim % 8:
+            raise ValueError("compact mode requires dim divisible by 8")
         self.dim = dim
         self.index_name = index
         self.metric = metric
+        self.compact = compact
+        self.compact_bits = compact_bits
+        self.residual_bits = residual_bits
         self.index_kwargs = dict(index_kwargs)
         self.path = Path(path) if path is not None else None
         self.auto_flush = auto_flush
+        # A compact flush re-encodes every vector, so auto-flush would be
+        # quadratic in the number of puts.
+        if compact and auto_flush and self.path is not None:
+            self.auto_flush = False
         self.log_enabled = log
         self.fsync = fsync
         self._log_path_explicit = log_path is not None
@@ -351,14 +364,40 @@ class MyceliumKV:
             "payloads": self._payloads,
             "updated": datetime.now(timezone.utc).isoformat(),
         }
-        vectors = (
-            np.asarray(self._vectors, dtype=np.float32)
-            if self._vectors
-            else np.empty((0, self.dim), dtype=np.float32)
-        )
+        arrays: dict = {}
+        if self.compact:
+            codec = PackedResidualE8Codec(
+                self.dim, self.compact_bits, self.residual_bits
+            )
+            if self._vectors:
+                codec.fit(np.asarray(self._vectors))
+                encoded = codec.encode_batch(self._vectors)
+                arrays["codes"] = np.frombuffer(
+                    b"".join(encoded), dtype=np.uint8
+                ).reshape(len(encoded), codec.nbytes)
+                arrays["compact_center"] = np.asarray(
+                    codec.base.center, dtype=np.float32
+                )
+                arrays["compact_scale"] = np.asarray(
+                    codec.base.scale, dtype=np.float32
+                )
+            else:
+                arrays["codes"] = np.empty((0, codec.nbytes), dtype=np.uint8)
+            meta["compact"] = {
+                "codec": "e8_residual",
+                "base_bits": self.compact_bits,
+                "residual_bits": self.residual_bits,
+                "nbytes": codec.nbytes,
+            }
+        else:
+            arrays["vectors"] = (
+                np.asarray(self._vectors, dtype=np.float32)
+                if self._vectors
+                else np.empty((0, self.dim), dtype=np.float32)
+            )
         index_meta: dict = {}
         index_arrays: dict = {}
-        if not self._dirty and self._index is not None:
+        if not self.compact and not self._dirty and self._index is not None:
             state = self._index.state_dict()
             if state:
                 for key, value in state.items():
@@ -371,8 +410,8 @@ class MyceliumKV:
             np.savez_compressed(
                 handle,
                 meta=np.array(json.dumps(meta)),
-                vectors=vectors,
                 index_meta=np.array(json.dumps(index_meta)),
+                **arrays,
                 **index_arrays,
             )
             handle.flush()
@@ -395,7 +434,26 @@ class MyceliumKV:
         source = Path(path)
         with np.load(source, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
-            vectors = np.asarray(data["vectors"], dtype=float)
+            compact_meta = meta.get("compact") or {}
+            if "codes" in data.files:
+                codes = np.asarray(data["codes"], dtype=np.uint8)
+                if len(codes):
+                    codec = PackedResidualE8Codec(
+                        meta["dim"],
+                        compact_meta.get("base_bits", 6),
+                        compact_meta.get("residual_bits", 5),
+                    )
+                    codec.base.center = np.asarray(
+                        data["compact_center"], dtype=float
+                    )
+                    codec.base.scale = np.asarray(
+                        data["compact_scale"], dtype=float
+                    )
+                    vectors = codec.decode_batch([bytes(row) for row in codes])
+                else:
+                    vectors = np.empty((0, meta["dim"]), dtype=float)
+            else:
+                vectors = np.asarray(data["vectors"], dtype=float)
             index_meta = (
                 json.loads(str(data["index_meta"]))
                 if "index_meta" in data.files
@@ -416,6 +474,9 @@ class MyceliumKV:
             "metric": meta["metric"],
             "path": source,
             "auto_flush": True,
+            "compact": bool(compact_meta),
+            "compact_bits": compact_meta.get("base_bits", 6),
+            "residual_bits": compact_meta.get("residual_bits", 5),
             **meta.get("index_kwargs", {}),
         }
         options.update(overrides)
@@ -425,7 +486,7 @@ class MyceliumKV:
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
         store._dirty = True
-        if index_meta.get("type"):
+        if not compact_meta and index_meta.get("type"):
             store._index = store._make_index()
             store._index.load_state(
                 index_meta, index_arrays, store._vectors, store._payloads

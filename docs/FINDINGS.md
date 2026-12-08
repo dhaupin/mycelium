@@ -299,6 +299,15 @@ durable snapshot replace. A truncated final line is ignored, so a crash loses
 only the incomplete record. 5,000 32D puts: 77 us/put without fsync, 1.26 ms
 with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
 
+## Result 16: Code-only compact snapshots
+
+A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in 0.925 MB
+(93 bytes/vector) and keeps 99.1% recall@10 versus 100% for exact float32
+vectors; compact flat first query is 6.6 ms. Compact E8-PQ is 0.925 MB at 98.4%
+but cold (1.4 s) because index state is skipped. A 4-bit residual (0.797 MB)
+drops to 97.2%. A 10-bit scalar baseline is 80 bytes/vector and 99.2%, slightly
+better than the lattice residual; the lattice advantage is in the index.
+
 ## Reproduce
 
 ```bash
