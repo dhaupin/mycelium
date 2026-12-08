@@ -345,3 +345,15 @@ Why: 200 records (100 puts, 100 tombstones) load in 26.3 ms versus 145.6 ms
 sequential, with identical keys; T27 reload fell from 127.6 ms to 35.9 ms.
 Consequences: replay now allocates the full final arrays once; full-save
 compaction and legacy journal loading are unchanged.
+
+## ADR-32 - Python reads portable snapshots directly
+
+Context: Node writes `MYCS3` plus `MYCD3`, while Python only knew its `.npz`
+format, so cross-language deltas were invisible.
+Decision: add a Python delta parser and `PortableSnapshot` reader; expose
+`load_portable`, `MyceliumKV.from_portable`, and `MyceliumDB.open_portable`.
+Why: a Node fixture with 60 delta records (20 tombstones) loads in Python with
+938 matching keys, the deleted IDs absent, and a correct self-hit.
+Consequences: Python opens portable snapshots read-through; use
+`store.save(path)` to write a full Python snapshot. Python replay is 409.9 ms
+versus Node's 21.7 ms on the same fixture.

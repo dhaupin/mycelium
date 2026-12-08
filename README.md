@@ -118,4 +118,4 @@ See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
 Early research, working end to end. The geometry core, durable KV, WAL replay,
 checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, and a
-tombstone-aware delta journal are tested. Next: Python delta replay.
+tombstone-aware delta journal are tested. Next: Python delta writes.

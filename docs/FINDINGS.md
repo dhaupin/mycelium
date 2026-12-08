@@ -453,6 +453,15 @@ identical keys and a final count of 918. T27's reload fell from 127.6 ms to
 35.9 ms; T29's tombstone reload fell from 75.1 ms to 21.7 ms. Manual save still
 compacts in 38.6 ms.
 
+## Result 33: Python reads Node deltas
+
+`portable_reader.py` decodes a Node `MYCS3` snapshot, validates the `MYCD3`
+sidecar CRC, and applies puts/tombstones in one rebuild. A fixture with 40 puts
+and 20 tombstones loaded in Python with 938 keys, exactly matching Node; deleted
+IDs were absent, and the surviving `py-39` self-hit. Python load took 409.9 ms,
+full save 133.5 ms to 0.751 MB, and reload 334.5 ms. `MyceliumDB.open_portable`
+also returned 938 rows.
+
 ## Reproduce
 
 ```bash

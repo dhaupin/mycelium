@@ -132,6 +132,54 @@ def _slice(raw: bytes, offset: int, length: int) -> bytes:
     return raw[offset : offset + length]
 
 
+def read_snapshot(path) -> tuple[dict, bytes, bytes]:
+    """Read a portable snapshot and return its manifest, codes, and magic."""
+    raw = Path(path).read_bytes()
+    if raw.startswith(MAGIC):
+        magic = MAGIC
+        offset = len(magic)
+        manifest_length = _read_uint32(raw, offset)
+        offset += 4
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        codes = _slice(raw, offset, codes_length)
+        end = offset + codes_length
+        if len(raw) < end + 32:
+            raise ValueError("truncated mycelium portable snapshot")
+        digest = raw[end : end + 32]
+        expected = hashlib.sha256(raw[len(magic) : end]).digest()
+        if not hmac.compare_digest(digest, expected):
+            raise ValueError("mycelium portable snapshot checksum mismatch")
+        payload = zlib.decompress(manifest_bytes)
+    elif raw.startswith(MAGIC_V2):
+        magic = MAGIC_V2
+        offset = len(magic)
+        manifest_length = _read_uint32(raw, offset)
+        offset += 4
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        codes = _slice(raw, offset, codes_length)
+        payload = zlib.decompress(manifest_bytes)
+    elif raw.startswith(MAGIC_V1):
+        magic = MAGIC_V1
+        offset = len(magic)
+        manifest_length = _read_uint32(raw, offset)
+        offset += 4
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        codes = _slice(raw, offset, codes_length)
+        payload = manifest_bytes
+    else:
+        raise ValueError("not a mycelium portable snapshot")
+    return json.loads(payload.decode("utf-8")), codes, magic
+
+
 def read_manifest(path) -> dict:
     raw = Path(path).read_bytes()
     if raw.startswith(MAGIC):

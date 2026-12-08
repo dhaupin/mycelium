@@ -528,6 +528,12 @@ class MyceliumKV:
         return self.flush(path)
 
     @classmethod
+    def from_portable(cls, path, **overrides) -> "MyceliumKV":
+        from ..portable_reader import load_portable
+
+        return load_portable(path).to_store(**overrides)
+
+    @classmethod
     def load(cls, path, **overrides) -> "MyceliumKV":
         source = Path(path)
         with np.load(source, allow_pickle=False) as data:

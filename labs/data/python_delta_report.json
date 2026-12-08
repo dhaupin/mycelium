@@ -1,0 +1,23 @@
+{
+  "generated_at": "2026-12-08T22:27:50.042517+00:00",
+  "fixture_path": "integrations/vant/demo/data/vant-demo-python.mycs",
+  "node_count": 938,
+  "python_count": 938,
+  "keys_match": true,
+  "delta_version": 3,
+  "delta_records": 60,
+  "delta_deletes": 20,
+  "delta_mb": 0.065,
+  "tombstone_absent": true,
+  "surviving_present": true,
+  "top_key": "py-39",
+  "format": "MYCS3",
+  "codec": "packed-residual-e8",
+  "load_ms": 409.9,
+  "db_count": 938,
+  "save_ms": 133.5,
+  "saved_count": 938,
+  "saved_keys_match": true,
+  "reload_ms": 334.5,
+  "saved_mb": 0.751
+}

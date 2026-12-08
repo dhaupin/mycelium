@@ -39,6 +39,17 @@ class MyceliumDB:
     def open(cls, path, dim: int | None = None, **options) -> "MyceliumDB":
         return cls(path, dim=dim, **options)
 
+    @classmethod
+    def open_portable(cls, path, **options) -> "MyceliumDB":
+        """Open a Node ``MYCS3`` plus delta read-only; use ``store.save`` to write."""
+        store = MyceliumKV.from_portable(path, **options)
+        database = cls.__new__(cls)
+        database.path = Path(path)
+        database.store = store
+        database.dim = store.dim
+        database.portable = True
+        return database
+
     def __len__(self) -> int:
         return len(self.store)
 

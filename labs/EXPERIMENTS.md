@@ -35,6 +35,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E28 | Delta integrity | `node integrations/vant/demo/delta-integrity.js` | 918 -> 1008 x 384D | CRC reject, auto-compact 42.7 ms |
 | E29 | Delta tombstones | `node integrations/vant/demo/delta-delete.js` | 918 -> 933 x 384D | 20 deletes 5.3 ms, reload 21.7 ms, 20/20 survivors |
 | E30 | Batched replay | `node integrations/vant/demo/delta-replay.js` | 200 records, 100 tombstones | 26.3 ms vs 145.6 ms sequential (5.5x) |
+| E31 | Python delta replay | `python -m experiments.python_delta` | 938 x 384D | 938 keys match, 60 records, 20 tombstones |
 
 ## Reproduce
 

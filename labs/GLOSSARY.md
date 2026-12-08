@@ -90,3 +90,5 @@
 tombstone) and CRC32. Earlier `MYCD1`/`MYCD2` journals load read-only.
 - **Batched delta replay**: one rebuild that applies a delta's puts and
   tombstones while preserving their order.
+- **PortableSnapshot**: the Python reader for a Node `MYCS3` file plus its
+  `MYCD3` delta sidecar.

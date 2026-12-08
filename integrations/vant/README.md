@@ -265,6 +265,19 @@ node integrations/vant/demo/delta-replay.js
 145.6 ms sequential, 5.5x faster, with identical keys. T27 reload fell from
 127.6 ms to 35.9 ms; T29 reload from 75.1 ms to 21.7 ms.
 
+### Python reader (T31)
+
+`mycelium/store/delta.py` and `mycelium/portable_reader.py` read a Node `MYCS3`
+plus `MYCD3` sidecar in Python.
+
+```bash
+python -m experiments.python_delta
+```
+
+A Node fixture with 40 puts and 20 tombstones loads in Python with 938 matching
+keys; deleted IDs are absent. Python load 409.9 ms, full save 133.5 ms, reload
+334.5 ms.
+
 ## Install into Vant
 
 Copy the JS files into Vant:

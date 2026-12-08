@@ -418,3 +418,28 @@ T30 at 918 base vectors, 384D:
 
 The same change dropped T27's 100-put reload from 127.6 ms to 35.9 ms and T29's
 tombstone reload from 75.1 ms to 21.7 ms.
+
+## L34 - Python reads the Node delta journal
+
+`mycelium/store/delta.py` parses `MYCD1`/`MYCD2`/`MYCD3`; `portable_reader.py`
+decodes the `MYCS3` codec and applies puts/tombstones in one rebuild. APIs:
+`load_portable()`, `MyceliumKV.from_portable()`, `MyceliumDB.open_portable()`.
+
+T31 against a Node `MYCS3` fixture with 40 puts and 20 tombstones:
+
+| metric | value |
+| --- | --- |
+| Node count | 938 |
+| Python count | 938 |
+| keys match | true |
+| delta records | 60 (20 tombstones) |
+| delta file | 0.065 MB |
+| tombstone absent | true |
+| Python load | 409.9 ms |
+| Python full save | 133.5 ms |
+| saved file | 0.751 MB |
+| save reload | 334.5 ms |
+| DB facade count | 938 |
+
+Python's decode/encode is slower than Node's typed-array path, but the keys and
+tombstone semantics match exactly.

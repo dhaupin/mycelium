@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T31 (Python delta replay).
+Current focus: T32 (Python delta writes).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -37,7 +37,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T28 | Delta integrity | done | MYCD2 CRC; auto-compaction |
 | T29 | Delta deletes | done | MYCD3 tombstones; replay + compaction |
 | T30 | Batched replay | done | 200 records: 26 ms vs 146 ms |
-| T31 | Python delta replay | todo | read Node deltas from Python |
+| T31 | Python delta replay | done | 938 keys match; 60 delta records |
+| T32 | Python delta writes | todo | write MYCD3 that Node reads |
 
 ## T5 - Real embeddings benchmark
 
@@ -651,15 +652,47 @@ unchanged.
 
 ## T31 - Python delta replay
 
-The Python `MyceliumKV`/`MyceliumDB` still loads only the base `MYCS3`; Node
-deltas are invisible to Python. Parse `MYCD3` in Python, apply puts and
-tombstones, and expose the same count/keys as Node. Acceptance: load a Node
-snapshot with a mixed delta in Python, match keys/count, and keep full-save
-compaction.
+Acceptance criteria:
+
+- Load a Node snapshot with a mixed delta in Python.
+- Match keys/count.
+- Keep full-save compaction.
+
+Added `mycelium/store/delta.py`, `mycelium/portable_reader.py`,
+`MyceliumKV.from_portable()`, and `MyceliumDB.open_portable()`. Python validates
+the delta CRC, applies puts/tombstones in one rebuild, and decodes the portable
+codec.
+
+Results (Node fixture, 918 base + 40 puts - 20 deletes):
+
+| metric | value |
+| --- | --- |
+| Node count | 938 |
+| Python count | 938 |
+| keys match | true |
+| delta records | 60 (20 tombstones) |
+| delta file | 0.065 MB |
+| tombstone absent | true |
+| Python load | 409.9 ms |
+| Python full save | 133.5 ms |
+| saved file | 0.751 MB |
+| save reload | 334.5 ms |
+| DB facade count | 938 |
+
+The reader accepts `MYCS1`/`MYCS2`/`MYCS3` and `MYCD1`/`MYCD2`/`MYCD3`.
+`MyceliumDB.open_portable()` is read-through; use `store.save(path)` for a full
+Python snapshot.
+
+## T32 - Python delta writes
+
+Python can read Node deltas but cannot write them. Add an append/delete writer
+that emits `MYCD3` with CRC32, exposes the same auto-compaction policy, and lets
+Node load the result. Acceptance: Python appends and tombstones, Node reloads the
+same count/keys, and manual compaction still works.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (107 tests).
+- [x] `python -m pytest -q` passes (110 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -682,27 +715,28 @@ compaction.
 - [x] `labs/data/delta_integrity_report.json` is committed.
 - [x] `labs/data/delta_delete_report.json` is committed.
 - [x] `labs/data/delta_replay_report.json` is committed.
+- [x] `labs/data/python_delta_report.json` and fixture are committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T30 is done. Results are in `LAWS.md` (L33), `labs/data/delta_replay_report.json`,
-and `integrations/vant/demo/delta-replay.js`. Next: T31 (Python delta replay).
-Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
-(L7), encode residuals inside IVF cells (L9), compare at equal density or matched
-bits (L10), share the E8 parity bit across the block (L14), keep writes
-replayable (L16), refine a lattice base with a packed residual (L17), encode new
-vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
-language boundary at the connector (L20), keep the read side portable (L21),
-compress metadata without touching random-access codes (L22), let Node write the
-same blob (L23), batch writes into one save (L24), remove vectors without ghosts
-(L25), batch deletes into one rebuild (L26), checksum + fsync the snapshot
-(L27), run the whole slice end to end (L28), dispatch codecs by lane (L29),
-append through a delta journal (L30), checksum + auto-compact that journal
-(L31), tombstone deletes in that journal (L32), and replay that journal in one
-pass (L33).
+T31 is done. Results are in `LAWS.md` (L34), `labs/data/python_delta_report.json`,
+and `experiments/python_delta.py`. Next: T32 (Python delta writes). Geometry
+forks T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
+residuals inside IVF cells (L9), compare at equal density or matched bits (L10),
+share the E8 parity bit across the block (L14), keep writes replayable (L16),
+refine a lattice base with a packed residual (L17), encode new vectors against a
+fixed base (L18), frame/group WAL commits (L19), cross the language boundary at
+the connector (L20), keep the read side portable (L21), compress metadata without
+touching random-access codes (L22), let Node write the same blob (L23), batch
+writes into one save (L24), remove vectors without ghosts (L25), batch deletes
+into one rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice
+end to end (L28), dispatch codecs by lane (L29), append through a delta journal
+(L30), checksum + auto-compact that journal (L31), tombstone deletes in that
+journal (L32), replay that journal in one pass (L33), and read it from Python
+(L34).
 
 ## Session log
 
@@ -795,6 +829,9 @@ pass (L33).
   delete auto-compaction 38.1 ms, manual save 37.3 ms, final 933.
 - 2026-12-08: T30 batched replay. 200 records (100 puts, 100 tombstones); batch
   load 26.3 ms vs 145.6 ms sequential (5.5x), same keys, final 918.
+- 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
+  60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
+  334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.
 - 2026-12-08: T26 codec/lane registry. E8 and D4 manifests carry codec ids;
   Node dispatches both. 256 x 64D: E8 93 B/code, 0.026 MB, 180 ms; D4 48 B/code,
   0.015 MB, 85 ms. Both top-1 lane-000; unknown codec rejected; E8 default.
