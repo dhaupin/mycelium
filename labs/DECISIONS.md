@@ -257,3 +257,14 @@ Why: 918 -> 917, 55 ms including save, 29.9 ms save, 20.8 ms reload, deleted ID
 absent, 50/50 remaining self-hits.
 Consequences: delete is O(n) and rewrites the file; T23 batches multiple deletes
 into one save.
+
+## ADR-24 - Batch deletes rebuild and save once
+
+Context: single deletes rebuild the snapshot once per ID, and Vant has no batch
+delete surface.
+Decision: expose connector `deleteBulk`, which calls `deleteMany` once and saves
+once; the demo uses the connector directly.
+Why: 100 IDs, 918 -> 818, 30 ms batch, 27.5 ms save, 0.3 ms/ID, zero ghost
+hits, 50/50 remaining self-hits, 0.664 MB.
+Consequences: Vant still needs a `deleteBulk` surface if it wants one; T24 adds
+durable saves and integrity checks.

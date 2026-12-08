@@ -76,3 +76,5 @@
   one snapshot save.
 - **Physical delete**: removing a vector by rewriting the packed rows, with no
   tombstone left to filter.
+- **Batch delete**: removing many vectors with one keep-list rebuild and one
+  snapshot save.

@@ -27,6 +27,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E20 | Node-written snapshot | `node integrations/vant/demo/write-snapshot.js` | 918 -> 919 chunks x 384D | 58 ms add, 30.5 ms save, self-hit true |
 | E21 | Node batch write | `node integrations/vant/demo/batch-write.js` | 918 -> 1018 chunks x 384D | 75 ms batch, 32.4 ms save, 100/100 self-hits |
 | E22 | Node delete | `node integrations/vant/demo/delete-snapshot.js` | 918 -> 917 chunks x 384D | 55 ms delete, 29.9 ms save, no ghost hit |
+| E23 | Node batch delete | `node integrations/vant/demo/batch-delete.js` | 918 -> 818 chunks x 384D | 30 ms batch, 27.5 ms save, 0 ghost hits |
 
 ## Reproduce
 

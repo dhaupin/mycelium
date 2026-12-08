@@ -56,4 +56,5 @@ Start here:
   reload self-hit true.
 - Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
 - Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
-- T1-T22 are done; batch Node deletes are next.
+- Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
+- T1-T23 are done; durable snapshot saves are next.

@@ -757,6 +757,24 @@ ms reload. Deleted ID removed: {deleted['deleted_removed']}; remaining self-hits
 {deleted['snapshot_mb']} MB.</p>
 """
 
+    vant_batch_delete_section = ""
+    batch_delete_path = (
+        Path(__file__).resolve().parent.parent
+        / "labs/data/vant_batch_delete_report.json"
+    )
+    if batch_delete_path.exists():
+        batch_delete = json.loads(batch_delete_path.read_text(encoding="utf-8"))
+        vant_batch_delete_section = f"""
+<h3>Batch delete</h3>
+<p>{batch_delete['batch_size']} IDs in one save: {batch_delete['batch_ms']} ms
+batch, {batch_delete['save_ms']} ms save ({batch_delete['per_id_ms']} ms/ID),
+{batch_delete['count_before']} -> {batch_delete['count_after']} vectors.
+Deleted IDs still present: {batch_delete['still_present']}; deleted IDs in
+top-5: {batch_delete['deleted_query_hits']}; remaining self-hits:
+{batch_delete['remaining_self_hits']}/{batch_delete['remaining_checked']};
+{batch_delete['snapshot_mb']} MB file.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -822,6 +840,7 @@ missing.</p>
 {vant_writable_section}
 {vant_batch_section}
 {vant_delete_section}
+{vant_batch_delete_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

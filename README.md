@@ -99,6 +99,8 @@ the 4D objects.
   0.75 ms/vector, 100/100 self-hits.
 - Delete: 918 -> 917, 55 ms including save, deleted ID absent, 50/50 remaining
   self-hits.
+- Batch delete: 100 IDs in one save, 30 ms batch, 27.5 ms save, zero ghost
+  hits, 50/50 remaining self-hits.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

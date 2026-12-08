@@ -281,3 +281,12 @@ including the save; the save alone was 29.9 ms. Reload took 20.8 ms, the deleted
 ID vanished from keys and hits, and 50/50 remaining sample vectors still
 self-hit. This is a physical delete and an O(n) rebuild; there is no tombstone
 to filter later.
+
+## L26 - Batch deletion is one rebuild and one save
+
+`deleteBulk` builds the keep-list once, rewrites codes/matrix/norms/keys/
+payloads once, and saves once. Removing 100 of 918 vectors took 30 ms including
+the save (27.5 ms save), 0.3 ms per ID. Reload took 15.1 ms, zero deleted IDs
+remained, zero appeared in the deleted vectors' top-5, and 50/50 sampled
+survivors still self-hit. The file fell to 0.664 MB because the rows were
+physically removed.

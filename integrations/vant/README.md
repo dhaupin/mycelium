@@ -26,6 +26,7 @@ integrations/vant/
     write-snapshot.js                Node-only snapshot append/save
     batch-write.js                   Node-only 100-vector batch write
     delete-snapshot.js               Node-only snapshot delete/reload check
+    batch-delete.js                  Node-only 100-ID batch delete
 ```
 
 ## Wire contract
@@ -172,6 +173,19 @@ Deleting one of 918 vectors: 55 ms including save, 29.9 ms save, 20.8 ms
 reload, 917 vectors left. The deleted ID is absent from keys and search; 50/50
 sampled remaining vectors still self-hit. The nearest sibling answers the
 deleted vector's query. This is a physical rewrite; T23 batches deletes.
+
+### Batch delete (T23)
+
+Vant has no batch-delete surface, so call `connector.deleteBulk` directly:
+
+```bash
+node integrations/vant/demo/batch-delete.js
+```
+
+Removing 100 of 918 vectors: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms
+reload, 818 vectors left. Zero deleted IDs remain in keys or in the deleted
+vectors' top-5; 50/50 sampled survivors still self-hit. The file falls to
+0.664 MB because the rows are physically removed.
 
 ## Install into Vant
 

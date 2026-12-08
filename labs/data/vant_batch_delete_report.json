@@ -1,0 +1,18 @@
+{
+  "generated_at": "2026-12-08T21:07:05.396Z",
+  "encoder": "node",
+  "surface": "connector.deleteBulk",
+  "batch_size": 100,
+  "count_before": 918,
+  "count_after": 818,
+  "batch_ms": 30,
+  "save_ms": 27.5,
+  "per_id_ms": 0.3,
+  "reload_load_ms": 15.1,
+  "removed": 100,
+  "still_present": 0,
+  "deleted_query_hits": 0,
+  "remaining_checked": 50,
+  "remaining_self_hits": 50,
+  "snapshot_mb": 0.664
+}

@@ -383,6 +383,14 @@ copy, then one save. Deleting one of 918 vectors through Vant's
 results, and 50/50 sampled remaining vectors still self-hit. The nearest
 surviving sibling answered the deleted vector's query.
 
+## Result 25: Batch Node deletion
+
+One connector `deleteBulk` call removes 100 of 918 vectors with one rebuild and
+one save: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms reload, 818 vectors
+left, file 0.664 MB. No deleted ID remains in keys, and no deleted ID appears in
+the deleted vectors' top-5; 50/50 sampled survivors still self-hit. Vant has no
+batch-delete surface, so the demo calls the connector directly.
+
 ## Reproduce
 
 ```bash
