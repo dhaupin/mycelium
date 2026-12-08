@@ -84,25 +84,54 @@ class D4Index:
 
 
 class D4ProductQuantizer:
-    """Split a ``dim``-vector into 4D blocks and quantize each block to D4."""
+    """Split a ``dim``-vector into 4D blocks and quantize each block to D4.
 
-    def __init__(self, dim: int):
+    With ``affine=True``, ``fit`` learns a per-block center and scalar scale.
+    This is required for real embeddings: unscaled data often sits inside a
+    single lattice cell, which makes the code nearly constant.
+    """
+
+    def __init__(self, dim: int, affine: bool = False):
         if dim % 4:
             raise ValueError("dim must be a multiple of 4")
         self.dim = dim
         self.n_blocks = dim // 4
+        self.affine = affine
+        self.center: np.ndarray | None = None
+        self.scale: np.ndarray | None = None
+
+    def fit(self, vectors) -> "D4ProductQuantizer":
+        if not self.affine:
+            return self
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        blocks = array.reshape(len(array), self.n_blocks, 4)
+        self.center = blocks.mean(axis=0)
+        self.scale = np.maximum(blocks.std(axis=(0, 2)), 1e-9)
+        return self
+
+    def _prepare(self, blocks: np.ndarray) -> np.ndarray:
+        if not self.affine:
+            return blocks
+        if self.center is None:
+            raise RuntimeError("fit the quantizer before encoding")
+        return (blocks - self.center) / self.scale[:, None]
 
     def encode(self, vector) -> tuple[int, ...]:
         blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 4)
-        quantized = d4.quantize_batch(blocks)
+        quantized = d4.quantize_batch(self._prepare(blocks))
         return tuple(int(d4.encode(block)) for block in quantized)
 
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
             raise ValueError("code length must equal the number of blocks")
-        return np.concatenate(
-            [d4.decode(key).astype(float) for key in code]
-        )
+        blocks = np.array([d4.decode(key).astype(float) for key in code])
+        if self.affine:
+            if self.center is None:
+                raise RuntimeError("fit the quantizer before decoding")
+            blocks = blocks * self.scale[:, None] + self.center
+        return blocks.reshape(self.dim)
 
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
@@ -120,8 +149,14 @@ class D4PQIndex:
     ``mode="voting"`` uses the per-block inverted lists as a cheaper shortlist.
     """
 
-    def __init__(self, dim: int, probes: float = 1.5, candidates: int = 300):
-        self.pq = D4ProductQuantizer(dim)
+    def __init__(
+        self,
+        dim: int,
+        probes: float = 1.5,
+        candidates: int = 300,
+        affine: bool = True,
+    ):
+        self.pq = D4ProductQuantizer(dim, affine=affine)
         self.probes = probes
         self.candidates = candidates
         self._vectors: list[np.ndarray] = []
@@ -145,6 +180,8 @@ class D4PQIndex:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
+        if self.pq.affine and self.pq.center is None:
+            self.pq.fit(array)
         for vector, payload in zip(array, payloads):
             index = len(self._vectors)
             code = self.pq.encode(vector)

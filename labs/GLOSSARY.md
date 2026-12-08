@@ -1,0 +1,36 @@
+# GLOSSARY
+
+- **D4**: the 4D lattice `{x in Z^4 : sum(x) even}`; densest lattice packing in
+  4D, kissing number 24.
+- **24-cell**: the regular 4-polytope with 24 octahedral cells; the Voronoi cell
+  of D4.
+- **Kissing vectors**: the 24 minimal nonzero D4 vectors `+-e_i +- e_j`.
+- **Voronoi cell**: points closer to a lattice point than to any other; for D4
+  it is the 24-cell.
+- **Normalized second moment (G)**: scale-free quantization error
+  `MSE / (d * det^(2/d))`; compares lattices at equal density.
+- **Quantization**: mapping a real vector to the nearest lattice point.
+- **Encode/decode**: bijection between integer 4-vectors (hence D4 points) and
+  integers via zigzag + Cantor pairing.
+- **Multi-probe**: searching several cells around the query cell, not just one.
+- **Cell offset**: a D4 vector added to the query cell to reach a nearby cell.
+- **ADC**: asymmetric distance computation; distance from the query to the
+  decoded code, not to the original vector.
+- **PQ**: product quantization; split a vector into blocks and quantize each.
+- **D4-PQ**: PQ with 4D blocks quantized to D4, one integer per block.
+- **Packed code**: fixed-width bits per coordinate (with per-block center and
+  scale), for O(1) random access and real memory savings.
+- **IVF**: inverted file index; a coarse quantizer (k-means) selects cells to
+  scan. Planned for T7.
+- **E8**: the densest lattice in 8D; candidate 8D block quantizer (T8).
+- **Duoprism**: Cartesian product of two regular polygons; `{p}x{q}` lives in
+  4D.
+- **Duoprism intersection**: intersection of a duoprism and a rotated copy;
+  origin of the "toroid donut with hard edges".
+- **Cut-and-project**: build a tiling by slicing a higher-D lattice with an
+  irrational plane; Penrose is 5D -> 2D.
+- **Quasicrystal**: aperiodic, long-range ordered point set (e.g. Penrose).
+- **600-cell**: regular 4-polytope with 120 vertices; its vertices are the unit
+  quaternions.
+- **Recall@k**: fraction of true top-k neighbours returned.
+- **Candidate fraction**: share of the dataset examined before reranking.

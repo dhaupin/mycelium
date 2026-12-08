@@ -1,0 +1,81 @@
+{
+  "dataset": {
+    "source": "20newsgroups-lsa",
+    "documents": 11314,
+    "dim": 64,
+    "explained_variance": 0.0855,
+    "train": 8000,
+    "queries": 300,
+    "seed": 7
+  },
+  "index_4d": {
+    "n": 8000,
+    "brute_ms": 0.544,
+    "explained_variance": 0.1464,
+    "probes_0.0": {
+      "recall": 0.644,
+      "avg_candidates": 150.26,
+      "candidate_fraction": 0.01878,
+      "ms_per_query": 0.051
+    },
+    "probes_1.5": {
+      "recall": 0.964,
+      "avg_candidates": 1716.01,
+      "candidate_fraction": 0.2145,
+      "ms_per_query": 0.309
+    },
+    "probes_2.5": {
+      "recall": 0.9653,
+      "avg_candidates": 4450.34,
+      "candidate_fraction": 0.55629,
+      "ms_per_query": 0.783
+    }
+  },
+  "pq_64d": {
+    "n": 8000,
+    "dim": 64,
+    "blocks": 16,
+    "reconstruction_mse": 0.0978,
+    "mean_code_bits": 131.4,
+    "compression_ratio": 15.59,
+    "brute_ms": 0.92,
+    "adc_100": {
+      "recall": 0.9597,
+      "avg_candidates": 100.0,
+      "candidate_fraction": 0.0125,
+      "ms_per_query": 1.02
+    },
+    "adc_300": {
+      "recall": 0.971,
+      "avg_candidates": 300.0,
+      "candidate_fraction": 0.0375,
+      "ms_per_query": 1.176
+    }
+  },
+  "packed_64d": {
+    "bits_6": {
+      "bytes_per_vector": 48,
+      "compression_ratio": 5.33,
+      "reconstruction_mse": 0.0025,
+      "adc_300": {
+        "recall": 0.9687,
+        "avg_candidates": 300.0,
+        "candidate_fraction": 0.0375,
+        "ms_per_query": 1.109
+      },
+      "packed_bytes_total": 384000
+    },
+    "bits_8": {
+      "bytes_per_vector": 64,
+      "compression_ratio": 4.0,
+      "reconstruction_mse": 0.0001,
+      "adc_300": {
+        "recall": 0.9683,
+        "avg_candidates": 300.0,
+        "candidate_fraction": 0.0375,
+        "ms_per_query": 1.102
+      },
+      "packed_bytes_total": 512000
+    }
+  }
+}

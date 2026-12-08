@@ -64,8 +64,10 @@ def run_benchmark(n4=20000, q4=300, n64=10000, q64=200, seed=7):
 
     data64 = clustered(rng, n64, 64, 100, 0.25, 2.0)
     queries64 = clustered(rng, q64, 64, 100, 0.25, 2.0)
-    pq = D4ProductQuantizer(64)
-    index64 = D4PQIndex(64, candidates=300).add(data64, list(range(n64)))
+    pq = D4ProductQuantizer(64, affine=True).fit(data64)
+    index64 = D4PQIndex(64, candidates=300, affine=True).add(
+        data64, list(range(n64))
+    )
 
     sample = data64[:1000]
     code_bits = [

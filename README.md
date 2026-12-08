@@ -20,12 +20,13 @@ experiments/         reproducible experiments and the static site builder
 web/                 static site (Cloudflare Pages ready)
 tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
+labs/                task log, PRD, theorems, empirical laws, decisions
 ```
 
 ## Quick start
 
 ```bash
-pip install -e ".[dev,plot]"
+pip install -e ".[dev,plot,experiments]"
 
 python -m experiments.duoprism_intersection   # 4D duoprism viewers
 python -m experiments.duoprism_family_scan    # verify the doubling theorem
@@ -33,6 +34,7 @@ python -m experiments.penrose_tiling          # Penrose tiling viewer
 python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
 python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.d4_store                # 4D index + D4-PQ benchmark
+python -m experiments.d4_real                 # real 20 Newsgroups embeddings
 python -m experiments.build_web               # static site in web/
 python -m pytest -q
 ```
@@ -54,8 +56,11 @@ the 4D objects.
 - D4 quantization is exact (0/300 mismatches), beats Z^4 by 8.6% at equal
   density, and supports a 25-cell ANN search at 99% recall@1.
 - D4 indexing keeps 99.7% recall@10 while touching 8.8% of 20k vectors (~3x
-  faster than brute force); D4-PQ compresses 64D vectors 11.8x at 98.6%
+  faster than brute force); D4-PQ compresses 64D vectors 13.5x at 96.0%
   recall@10.
+- On real 20 Newsgroups embeddings, D4-PQ reaches 97.1% recall@10 at 3.75%
+  candidates (15.6x compression); packed 6-bit codes use 48 bytes/vector
+  (5.3x) at MSE 0.0025. See `labs/` for the task log, PRD, theorems, and laws.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

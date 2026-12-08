@@ -1,0 +1,35 @@
+# Labs
+
+Working notes for the mycelium research program. The goal is to keep a
+long-running, exploratory repo coherent across sessions: what we are building,
+what we have shown, what we only believe, and what to do next.
+
+Start here:
+
+- [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
+- [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
+- [`THEOREMS.md`](THEOREMS.md) - mathematical claims and their status.
+- [`LAWS.md`](LAWS.md) - empirical regularities with parameters and caveats.
+- [`EXPERIMENTS.md`](EXPERIMENTS.md) - experiment log and reproduce commands.
+- [`DECISIONS.md`](DECISIONS.md) - decisions and why we made them.
+- [`GLOSSARY.md`](GLOSSARY.md) - terms (D4, 24-cell, duoprism, ADC, PQ, ...).
+
+## Rules
+
+1. A claim is either **proved**, **known** (with a reference), **verified**
+   (test/experiment), or **open**. Do not upgrade status without a check.
+2. Every number in `LAWS.md` names its dataset, parameters, and command.
+3. Negative results stay in the record. They are the most useful part.
+4. `TASKS.md` is the handoff document. Update it before stopping.
+5. `labs/data/` holds small committed reports the site can read without
+   rerunning a download.
+
+## Current state (2026-12-08)
+
+- D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
+- D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
+  faster than brute force; 96.4% at 21.5% on real PCA-4 embeddings.
+- D4-PQ: 13.5x variable-length compression, 96.0% recall@10 on synthetic 64D;
+  15.6x and 97.1% on real 64D LSA embeddings with affine normalization.
+- Packed 6-bit codes: 48 bytes/vector (5.3x), MSE 0.0025, 96.9% recall@10.
+- Real-data and packed-code work is done (T5/T6); IVF and E8 are next.

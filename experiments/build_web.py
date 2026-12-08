@@ -8,6 +8,7 @@ Pages can serve the ``web/`` directory directly.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -351,12 +352,80 @@ def build_d4_store() -> str:
         )
     )
 
+    real_section = ""
+    real_path = Path(__file__).resolve().parent.parent / "labs/data/d4_real_report.json"
+    if real_path.exists():
+        real = json.loads(real_path.read_text(encoding="utf-8"))
+        meta = real["dataset"]
+        four_real = real["index_4d"]
+        pq_real = real["pq_64d"]
+        packed_real = real["packed_64d"]
+        rows_real4 = "".join(
+            f"<tr><td>{p}</td><td>{four_real[f'probes_{p}']['recall'] * 100:.1f}%</td>"
+            f"<td>{four_real[f'probes_{p}']['avg_candidates']:.0f}</td>"
+            f"<td>{four_real[f'probes_{p}']['candidate_fraction'] * 100:.1f}%</td>"
+            f"<td>{four_real[f'probes_{p}']['ms_per_query']:.3f}</td></tr>"
+            for p in (0.0, 1.5, 2.5)
+        )
+        rows_realpq = "".join(
+            f"<tr><td>ADC, {cap} candidates</td>"
+            f"<td>{pq_real[f'adc_{cap}']['recall'] * 100:.1f}%</td>"
+            f"<td>{pq_real[f'adc_{cap}']['avg_candidates']:.0f}</td>"
+            f"<td>{pq_real[f'adc_{cap}']['candidate_fraction'] * 100:.1f}%</td>"
+            f"<td>{pq_real[f'adc_{cap}']['ms_per_query']:.2f}</td></tr>"
+            for cap in (100, 300)
+        )
+        rows_packed = "".join(
+            f"<tr><td>{int(key.split('_')[1])} bits</td>"
+            f"<td>{packed_real[key]['bytes_per_vector']}</td>"
+            f"<td>{packed_real[key]['compression_ratio']:.1f}x</td>"
+            f"<td>{packed_real[key]['reconstruction_mse']:.4f}</td>"
+            f"<td>{packed_real[key]['adc_300']['recall'] * 100:.1f}%</td></tr>"
+            for key in ("bits_6", "bits_8")
+        )
+        real_section = f"""
+<h2>Real embeddings (20 Newsgroups LSA)</h2>
+<p>{meta['documents']:,} documents, {meta['dim']}D LSA embeddings
+(explained variance {meta['explained_variance'] * 100:.1f}%);
+{meta['train']:,} train, {meta['queries']} held-out queries, seed
+{meta['seed']}. This is real text, not synthetic clusters.</p>
+
+<h3>4D index on a PCA-4 projection</h3>
+<p>PCA-4 explains {four_real['explained_variance'] * 100:.1f}% of the variance.
+Brute force is {four_real['brute_ms']:.2f} ms/query.</p>
+<table>
+<tr><th>probes</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
+{rows_real4}
+</table>
+
+<h3>64D D4-PQ with affine per-block normalization</h3>
+<p>Mean code {pq_real['mean_code_bits']:.0f} bits versus 2048 bits for float32
+({pq_real['compression_ratio']:.1f}x); reconstruction MSE
+{pq_real['reconstruction_mse']:.3f}. Brute force is
+{pq_real['brute_ms']:.2f} ms/query.</p>
+<table>
+<tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
+{rows_realpq}
+</table>
+
+<h3>Fixed-width packed codes</h3>
+<table>
+<tr><th>bits/coordinate</th><th>bytes/vector</th><th>compression</th><th>MSE</th><th>recall@10 (300)</th></tr>
+{rows_packed}
+</table>
+<p>The affine fit is not optional. Raw D4-PQ on these embeddings produced a
+mean code of 0.1 bits and 5% recall, because all coordinates fell inside one
+lattice cell and the code was nearly constant. Per-block center/scale fixes it.
+Packed codes are larger than the variable-length keys but much more accurate at
+6 bits and allow O(1) random access.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
 product-quantized index for higher dimensions (each 4D block becomes one D4
-integer). Synthetic clustered data; recall is against exact brute force.
-Timings are pure Python/numpy on one core.</p>
+integer). Synthetic clustered data first, then real text embeddings; recall is
+against exact brute force. Timings are pure Python/numpy on one core.</p>
 
 <h2>4D index (20,000 vectors)</h2>
 <table>
@@ -384,9 +453,10 @@ float32, a {six['compression_ratio']:.1f}x compression. Brute force is
 <tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
 {pq_rows}
 </table>
-<p>ADC over decoded blocks plus exact rerank keeps 98.6% recall@10 at 300
+<p>ADC over decoded blocks plus exact rerank keeps 96.0% recall@10 at 300
 candidates. Naive block voting is a negative result: it shortlists most of the
 data and still loses recall. The win here is memory, not wall-clock.</p>
+{real_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

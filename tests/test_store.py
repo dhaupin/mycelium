@@ -55,3 +55,23 @@ def test_pq_reconstruction_is_reasonable():
     data = rng.uniform(-1, 1, (200, 32))
     pq = D4ProductQuantizer(32)
     assert pq.reconstruction_mse(data) < np.mean(np.sum(data**2, axis=1))
+
+
+def test_affine_pq_handles_offset_data():
+    rng = np.random.default_rng(4)
+    # All coordinates sit near the middle of one lattice cell, where raw D4
+    # quantization is worst. Affine normalization should recover accuracy.
+    data = rng.normal(10.5, 0.01, (300, 16))
+    raw = D4ProductQuantizer(16)
+    affine = D4ProductQuantizer(16, affine=True).fit(data)
+    assert affine.reconstruction_mse(data[:100]) < raw.reconstruction_mse(data[:100])
+
+
+def test_affine_pq_index_exact_with_full_candidates():
+    rng = np.random.default_rng(5)
+    data = rng.normal(10.5, 0.1, (200, 16))
+    index = D4PQIndex(16, affine=True).add(data)
+    for query in data[:10]:
+        truth = int(np.argmin(np.sum((data - query) ** 2, axis=1)))
+        found, _ = index.search(query, k=1, candidates=len(data), mode="adc")
+        assert found[0] == truth

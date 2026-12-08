@@ -1,0 +1,34 @@
+# EXPERIMENTS
+
+Run everything from the repo root. Reports land in `experiments/out/`
+(gitignored) unless noted.
+
+| ID | Experiment | Command | Data | Key result |
+| --- | --- | --- | --- | --- |
+| E1 | Duoprism intersections | `python -m experiments.duoprism_intersection` | `{5}x{12}` rotations | 120/240-vertex families; viewers |
+| E2 | Duoprism family scan | `python -m experiments.duoprism_family_scan` | 120 cases | doubling theorem check |
+| E3 | Penrose tiling | `python -m experiments.penrose_tiling` | pentagrid | thick/thin -> phi |
+| E4 | Regular polytopes | `python -m experiments.regular_polytopes` | 600-cell, 24-cell | viewers, quaternion closure |
+| E5 | D4 quantization | `python -m experiments.d4_quantization` | synthetic | 0/300 decoder mismatches; 8.6% gain |
+| E6 | D4 store | `python -m experiments.d4_store` | synthetic 4D/64D | 99.7% recall@10 at 8.8%; 13.5x |
+| E7 | Real embeddings | `python -m experiments.d4_real` | 20 Newsgroups LSA 64D | 96.4% at 21.5% (4D); 97.1% at 3.75% (64D) |
+| E8 | Packed codes | `python -m experiments.d4_real` | real 64D | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
+
+## Reproduce
+
+```bash
+python -m pytest -q
+python -m experiments.d4_quantization
+python -m experiments.d4_store
+python -m experiments.d4_real
+python -m experiments.build_web
+```
+
+## Notes
+
+- `experiments/out/` is gitignored. Small reports meant for the site go in
+  `labs/data/`.
+- `build_web` runs the synthetic store benchmark for `d4-store.html`. Real-data
+  numbers are read from `labs/data/d4_real_report.json` when present.
+- Downloads: 20 Newsgroups is about 13 MB and is cached by scikit-learn under
+  `~/scikit_learn_data`.

@@ -158,20 +158,47 @@ fraction stays near 10% as N grows from 20k to 400k, so the speedup holds.
 D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
 (10k vectors, 16 blocks):
 
-- 11.8x compression (174 bits versus 2048 bits for float32).
-- 98.6% recall@10 at 300 candidates (3% of the data).
-- Reconstruction MSE 6.9.
-- Negative result: naive block voting shortlists 76% of the data and reaches
-  only 29.6% recall; ADC is the right mode.
+- 13.5x compression (151 bits versus 2048 bits for float32).
+- 96.0% recall@10 at 300 candidates (3% of the data).
+- Reconstruction MSE 9.7.
+- Negative result: naive block voting shortlists 83% of the data and reaches
+  only 30.9% recall; ADC is the right mode.
 - Pure-Python ADC is not faster than numpy brute force; the win is memory.
+
+## Result 9: Real embeddings and packed codes
+
+**Real data.** 20 Newsgroups (11,314 documents) -> TF-IDF (20k features) ->
+TruncatedSVD 64D. 8,000 train, 300 held-out queries, seed 7. Explained variance
+8.6% across 64 components.
+
+- 4D index on a PCA-4 projection (14.6% variance): 96.4% recall@10 at 21.5%
+  candidates, 0.31 ms versus 0.54 ms brute force (~1.8x). Probes=0 gives 64.4%
+  recall at 1.9% candidates and a 10x speedup; the real data is less clustered
+  than the synthetic set, so the full-recall point costs more candidates.
+- 64D D4-PQ with affine per-block normalization: 15.6x compression (131 bits
+  versus 2048), reconstruction MSE 0.098, 97.1% recall@10 at 300 candidates.
+- Fixed-width packed codes: 6 bits/coordinate gives 48 bytes/vector (5.3x),
+  MSE 0.0025, 96.9% recall@10 at 300 candidates; 8 bits gives 64 bytes (4x),
+  MSE 0.0001, 96.8% recall.
+
+**Failure mode worth recording.** Raw D4-PQ (no affine fit) collapsed on real
+embeddings: mean code 0.1 bits, 5% recall. LSA coordinates sit inside a single
+lattice cell, so the code was nearly constant. Per-block center/scale is
+required, not optional. The packed codec already did this; the variable-length
+quantizer now does too.
+
+**Tradeoff.** Variable-length keys compress more (15.6x) but use a coarser
+unit-scale lattice (~2 bits/coordinate). Packed 6-bit codes are larger (5.3x)
+but about 40x lower reconstruction MSE and O(1) random access. Pick by whether
+memory or accuracy dominates.
 
 ## Open questions
 
 1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a
-   multi-probe 4D index, and a D4-PQ index are implemented and tested
-   (Results 7-8). Next: benchmark on real embeddings, add an IVF coarse
-   quantizer for high-D, and compare against IVF-PQ/HNSW on recall, memory,
-   build time, and packed-code throughput.
+   multi-probe 4D index, a D4-PQ index, real-embedding checks, and packed codes
+   are implemented and tested (Results 7-9). Next: add an IVF coarse quantizer
+   for high-D and compare against IVF-PQ/HNSW on recall, memory, build time,
+   and packed-code throughput.
 2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
    check the point set against known icosahedral diffraction peaks.
 3. **Exceptional polytopes from deeper intersections.** Intersect three or more
