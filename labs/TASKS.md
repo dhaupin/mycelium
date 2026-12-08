@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T19 (compressed portable snapshot).
+Current focus: T20 (writable JS snapshot).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -25,7 +25,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T16 | Binary WAL + group commit | done | 0.749 MB, 43 ms replay, one batch fsync |
 | T17 | Vant sidecar prototype | done | 918 chunks, 287 ms, 0.746 MB |
 | T18 | Portable JS snapshot | done | 918 chunks, Node load 16.8 ms, 0.4 ms search |
-| T19 | Compressed portable snapshot | todo | shrink 1.315 MB manifest + codes |
+| T19 | Compressed portable snapshot | done | 0.747 MB, 21.5 ms load, 0.8 ms search |
+| T20 | Writable JS snapshot | todo | Node encodes/appends E8 codes |
 
 ## T5 - Real embeddings benchmark
 
@@ -273,14 +274,44 @@ Manifest payload text is 62% of the file, so T19 targets compression.
 
 ## T19 - Compressed portable snapshot
 
-The `MYCS1` file is 1.315 MB, mostly payload text in the manifest. Compress the
-manifest (zlib/gzip) or split payloads into a binary table, keeping the code
-blob random-access. Acceptance: file under 0.8 MB, Node load under 50 ms, and
-the exact-chunk self-hit stays true.
+Acceptance criteria:
+
+- File under 0.8 MB.
+- Node load under 50 ms.
+- Exact-chunk self-hit stays true.
+
+Design: `MYCS2` zlib-compresses the JSON manifest (payload text dominates) and
+keeps the code blob raw for random access. `MYCS1` remains readable. The Node
+reader uses synchronous file I/O to avoid waiting behind Vant's startup work,
+and a direct two-byte bit reader cuts decode time.
+
+Results (918 chunks, 384D):
+
+| metric | value |
+| --- | --- |
+| portable file | 0.747 MB (was 1.315 MB) |
+| compressed manifest | 0.253 MB (raw 0.821 MB) |
+| raw codes | 0.494 MB |
+| Node load | 21.5 ms |
+| exact-chunk self-hit | true |
+| average search | 0.8 ms |
+| search range | 0-1 ms |
+
+The file is 43% smaller. The code blob is the floor at 0.494 MB; the manifest
+compressed by 69%. `MYCS1` still loads. Next is a Node encoder so writes stop
+needing Python.
+
+## T20 - Writable JS snapshot
+
+Node can read and search `MYCS2`, but encoding and export still need Python.
+Port the E8 base quantization, parity fix, residual packing, and per-vector
+scale to JS; append codes and payloads; write a valid `MYCS2` file. Acceptance:
+Node adds a vector without Python, reloads the snapshot, and returns it on an
+exact self-hit.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (99 tests).
+- [x] `python -m pytest -q` passes (100 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -293,20 +324,21 @@ the exact-chunk self-hit stays true.
 - [x] `labs/data/vant_sidecar_report.json` is committed.
 - [x] `labs/data/vant_snapshot_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T18 is done. Results are in `LAWS.md` (L21), `labs/data/vant_snapshot_report.json`,
-and `integrations/vant/lib/mycelium-snapshot.js`. Next: T19 (compressed
-portable snapshot). Geometry forks T10/T11 remain open. Carry forward: fit
-per-block center/scale (L7), encode residuals inside IVF cells (L9), compare at
-equal density or matched bits (L10), share the E8 parity bit across the block
-(L14), keep writes replayable (L16), refine a lattice base with a packed
-residual (L17), encode new vectors against a fixed base (L18), frame/group WAL
-commits (L19), cross the language boundary at the connector (L20), and keep the
-read side portable (L21).
+T19 is done. Results are in `LAWS.md` (L22), `labs/data/vant_snapshot_report.json`,
+and `integrations/vant/lib/mycelium-snapshot.js`. Next: T20 (writable JS
+snapshot) so Node can encode as well as read. Geometry forks T10/T11 remain
+open. Carry forward: fit per-block center/scale (L7), encode residuals inside
+IVF cells (L9), compare at equal density or matched bits (L10), share the E8
+parity bit across the block (L14), keep writes replayable (L16), refine a
+lattice base with a packed residual (L17), encode new vectors against a fixed
+base (L18), frame/group WAL commits (L19), cross the language boundary at the
+connector (L20), keep the read side portable (L21), and compress metadata
+without touching random-access codes (L22).
 
 ## Session log
 
@@ -358,3 +390,7 @@ read side portable (L21).
   (manifest + codes); Node decodes E8 base/residual and searches. 918 chunks at
   384D: 1.315 MB file, 16.8 ms load, 0.4 ms average search, self-hit true.
   Read-only Vant snapshot connector added. 99 tests + 6 sidecar tests.
+- 2026-12-08: T19 compressed portable snapshot. MYCS2 zlib-compresses the
+  manifest (0.821 -> 0.253 MB) and keeps codes raw (0.494 MB). File 1.315 ->
+  0.747 MB; Node load 21.5 ms; search 0.8 ms; self-hit true. MYCS1 still reads.
+  Sync read and a direct bit reader keep load under the 50 ms target. 100 tests.

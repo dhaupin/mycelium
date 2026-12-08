@@ -52,9 +52,7 @@ async function ensureSnapshot() {
 }
 
 async function main() {
-    if (process.env.MYCELIUM_SKIP_EXPORT === '1') {
-        await fs.access(SNAPSHOT_PATH);
-    } else {
+    if (process.env.MYCELIUM_SKIP_EXPORT !== '1') {
         await ensureSnapshot();
     }
     const connector = new MyceliumSnapshotConnector({

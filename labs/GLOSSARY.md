@@ -68,3 +68,5 @@
   Python Mycelium index behind Vant's connector.
 - **Portable snapshot**: a `MYCS1` manifest plus packed codes that a non-Python
   reader can decode and search.
+- **MYCS2**: the compressed portable snapshot format: zlib manifest plus raw
+  E8 codes.

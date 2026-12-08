@@ -6,18 +6,17 @@
  * Python process or a sidecar.
  */
 
-const fs = require('fs/promises');
+const fs = require('fs');
+const zlib = require('zlib');
 
-const MAGIC = Buffer.from('MYCS1\n');
+const MAGIC = Buffer.from('MYCS2\n');
+const MAGIC_V1 = Buffer.from('MYCS1\n');
 
 function readBits(buffer, bitOffset, count) {
-    let value = 0;
-    let bit = bitOffset;
-    for (let index = 0; index < count; index += 1) {
-        value |= ((buffer[bit >> 3] >> (bit & 7)) & 1) << index;
-        bit += 1;
-    }
-    return value;
+    const byte = bitOffset >> 3;
+    const shift = bitOffset & 7;
+    const value = (buffer[byte] >> shift) | (buffer[byte + 1] << (8 - shift));
+    return value & ((1 << count) - 1);
 }
 
 function decodeInto(code, out, offset, manifest) {
@@ -61,8 +60,9 @@ function decodeInto(code, out, offset, manifest) {
 }
 
 class MyceliumSnapshot {
-    constructor(buffer, manifest, codes) {
+    constructor(buffer, manifest, codes, compressed = false) {
         this.manifest = manifest;
+        this.compressed = compressed;
         this.keys = manifest.keys;
         this.payloads = manifest.payloads || [];
         this.dim = manifest.dim;
@@ -108,21 +108,39 @@ class MyceliumSnapshot {
     }
 
     static async load(file) {
-        const raw = await fs.readFile(file);
-        if (!raw.subarray(0, MAGIC.length).equals(MAGIC)) {
+        const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const raw = fs.readFileSync(file);
+        let offset;
+        let manifest;
+        let compressed = false;
+        if (raw.subarray(0, MAGIC.length).equals(MAGIC)) {
+            offset = MAGIC.length;
+            const manifestLength = raw.readUInt32LE(offset);
+            offset += 4;
+            manifest = JSON.parse(
+                zlib.inflateSync(raw.subarray(offset, offset + manifestLength)).toString('utf8')
+            );
+            offset += manifestLength;
+            compressed = true;
+        } else if (raw.subarray(0, MAGIC_V1.length).equals(MAGIC_V1)) {
+            offset = MAGIC_V1.length;
+            const manifestLength = raw.readUInt32LE(offset);
+            offset += 4;
+            manifest = JSON.parse(
+                raw.subarray(offset, offset + manifestLength).toString('utf8')
+            );
+            offset += manifestLength;
+        } else {
             throw new Error('not a mycelium portable snapshot');
         }
-        let offset = MAGIC.length;
-        const manifestLength = raw.readUInt32LE(offset);
-        offset += 4;
-        const manifest = JSON.parse(
-            raw.subarray(offset, offset + manifestLength).toString('utf8')
-        );
-        offset += manifestLength;
         const codesLength = raw.readUInt32LE(offset);
         offset += 4;
         const codes = raw.subarray(offset, offset + codesLength);
-        return new MyceliumSnapshot(raw, manifest, codes);
+        const snapshot = new MyceliumSnapshot(raw, manifest, codes, compressed);
+        snapshot.load_ms = Number(
+            ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
+        );
+        return snapshot;
     }
 
     record(index) {
@@ -182,4 +200,4 @@ class MyceliumSnapshot {
     }
 }
 
-module.exports = { MAGIC, MyceliumSnapshot, decodeInto, readBits };
+module.exports = { MAGIC, MAGIC_V1, MyceliumSnapshot, decodeInto, readBits };

@@ -347,6 +347,14 @@ step; reads and searches are Python-free. The read-only connector refuses
 writes instead of pretending a local map is the index. Payload text is 62% of
 the file, which T19 targets.
 
+## Result 21: Compressed portable snapshot
+
+`MYCS2` compresses the 0.821 MB JSON manifest to 0.253 MB with zlib and keeps
+the 0.494 MB code blob raw, cutting the portable file from 1.315 MB to
+0.747 MB (43% smaller). Node loads 918 chunks at 384D in 21.5 ms, returns the
+exact self-hit, and searches in 0.8 ms on average. `MYCS1` remains readable.
+The code blob is the random-access floor; payload text is what compresses.
+
 ## Reproduce
 
 ```bash

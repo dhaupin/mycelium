@@ -245,3 +245,12 @@ in 0.4 ms without a sidecar, with an exact-chunk self-hit. The E8 base/residual
 layout ports directly: an LSB-first bit reader over per-block 6-bit units plus
 parity, a 5-bit residual, and a per-vector float scale. The write side remains
 the Python sidecar.
+
+## L22 - Compress metadata, keep codes random-access
+
+`MYCS2` zlib-compressed the 0.821 MB JSON manifest to 0.253 MB while leaving the
+0.494 MB code blob raw. The portable file fell from 1.315 MB to 0.747 MB (43%
+smaller); Node loaded it in 21.5 ms, searched in 0.8 ms, and kept the exact
+self-hit. Codes must stay sliceable: they are the random-access floor. Payload
+text is the compressible part. Synchronous file reads and a direct two-byte bit
+reader avoid Vant's startup delay.

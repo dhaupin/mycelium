@@ -1,17 +1,17 @@
 {
-  "generated_at": "2026-12-08T19:57:08.475Z",
+  "generated_at": "2026-12-08T20:23:10.145Z",
   "vant_root": "../vant",
   "snapshot": "integrations/vant/demo/data/vant-demo.mycs",
-  "snapshot_mb": 1.315,
+  "snapshot_mb": 0.747,
   "count": 918,
   "dim": 384,
-  "load_ms": 16.8,
+  "load_ms": 21.5,
   "self_hit": true,
-  "search_ms_avg": 0.4,
+  "search_ms_avg": 0.8,
   "queries": [
     {
       "query": "How does Vant persist memory across restarts?",
-      "ms": 0,
+      "ms": 1,
       "hits": [
         {
           "id": "reference/cli.md#6",
@@ -35,7 +35,7 @@
     },
     {
       "query": "write-ahead log replay and snapshots",
-      "ms": 0,
+      "ms": 1,
       "hits": [
         {
           "id": "reference/rls.md#1",

@@ -94,14 +94,19 @@ python3 -m mycelium.portable \
 node integrations/vant/demo/search-snapshot.js
 ```
 
+`MYCS2` zlib-compresses the manifest and keeps codes raw; `MYCS1` remains
+readable. Use `--no-compress` to write the old variant.
+
 Measured over the same 918 chunks at 384D:
 
 | metric | value |
 | --- | --- |
-| portable file | 1.315 MB (0.821 MB manifest + 0.494 MB codes) |
-| Node load | 16.8 ms |
+| portable file | 0.747 MB (was 1.315 MB) |
+| compressed manifest | 0.253 MB (raw 0.821 MB) |
+| raw codes | 0.494 MB |
+| Node load | 21.5 ms |
 | exact-chunk self-hit | true |
-| average search | 0.4 ms |
+| average search | 0.8 ms |
 | search range | 0-1 ms |
 
 Use `MyceliumSnapshotConnector` with Vant's `VectorStorage` for local reads. It

@@ -50,6 +50,6 @@ Start here:
   than a full save; 0.165 MB code WAL, 99.4% recall after replay.
 - Vant sidecar: 918 Vant doc chunks at 384D, 287 ms batch index, 0.746 MB
   compact snapshot, 26.6 ms average search.
-- Portable snapshot: `MYCS1` loads in Node in 16.8 ms and searches in 0.4 ms
-  without the sidecar.
-- T1-T18 are done; a compressed portable snapshot is next.
+- Portable snapshot: `MYCS2` is 0.747 MB, loads in Node in 21.5 ms, and
+  searches in 0.8 ms without the sidecar.
+- T1-T19 are done; a writable JS snapshot is next.

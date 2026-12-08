@@ -213,3 +213,13 @@ into Vant's `VectorStorage`. Writes stay on the sidecar.
 Why: 1.315 MB file, 16.8 ms load, 0.4 ms search, exact self-hit.
 Consequences: one Python export step; payload text dominates the file; T19
 compresses it.
+
+## ADR-20 - Compress the portable manifest, not the codes
+
+Context: the `MYCS1` file was 1.315 MB; 62% was payload text in the manifest.
+Decision: write `MYCS2` with a zlib-compressed manifest and raw codes; keep the
+`MYCS1` reader for compatibility. Node reads with sync file I/O and a direct
+bit reader.
+Why: 0.747 MB file, 21.5 ms load, 0.8 ms search, exact self-hit.
+Consequences: codes are the 0.494 MB floor; T20 ports the encoder to JS so
+writes stop needing Python.
