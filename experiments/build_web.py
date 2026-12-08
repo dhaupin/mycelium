@@ -18,6 +18,7 @@ from mycelium.geometry.penrose import PHI, penrose_tiling
 from mycelium.geometry.regular_polytopes import cell24, cell600
 from mycelium.geometry.rotation import isoclinic
 from mycelium.viz import save_html, save_penrose_html
+from experiments.d4_quantization import build_viewer as build_d4_viewer
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -57,6 +58,25 @@ ul{max-width:78ch}
 .note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
 .k{color:var(--dim)}
 footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+.links{display:flex;gap:18px;align-items:center}
+.burger{display:none;margin-left:auto;background:none;border:1px solid var(--line);
+  color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;cursor:pointer}
+@media (max-width:720px){
+  nav{padding:10px 14px}
+  .burger{display:block}
+  .links{display:none;position:absolute;left:0;right:0;top:100%;
+    background:#0b0d12;border-bottom:1px solid var(--line);
+    box-shadow:0 14px 28px rgba(0,0,0,.55);
+    flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
+  .links.open{display:flex}
+  .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
+  main{padding:26px 16px 60px}
+  h1{font-size:26px}
+  .lead{font-size:15px}
+  .grid{grid-template-columns:1fr}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  pre{font-size:12px}
+}
 """
 
 
@@ -71,15 +91,33 @@ def _page(title: str, body: str, active: str = "") -> str:
 <title>{title}</title><style>{CSS}</style></head>
 <body>
 <nav><span class="brand">mycelium</span>
+<button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
+<div class="links" id="links">
 {link('index.html', 'home')}
 {link('penrose.html', 'penrose')}
 {link('duoprism.html', 'duoprisms')}
 {link('600cell.html', '600-cell')}
 {link('24cell.html', '24-cell')}
+{link('d4.html', 'D4')}
 {link('findings.html', 'findings')}
+</div>
 </nav>
 <main>{body}</main>
 <footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+<script>
+(function(){{
+  var b=document.getElementById('burger'),l=document.getElementById('links');
+  if(b&&l){{
+    b.addEventListener('click',function(){{
+      var open=l.classList.toggle('open');
+      b.setAttribute('aria-expanded',open?'true':'false');
+    }});
+    l.addEventListener('click',function(e){{
+      if(e.target.tagName==='A'){{l.classList.remove('open');b.setAttribute('aria-expanded','false');}}
+    }});
+  }}
+}})();
+</script>
 </body></html>"""
 
 
@@ -98,6 +136,7 @@ def build_index() -> str:
             _card("duoprism.html", "Duoprism intersections", "{5}x{12} in 4D, rotated copies", "#4aa3ff"),
             _card("600cell.html", "600-cell", "120 vertices = the unit quaternions", "#c792ff"),
             _card("24cell.html", "24-cell", "the D4 lattice cell (densest 4D packing)", "#8affc1"),
+            _card("d4.html", "D4 quantizer", "exact 4D nearest-point keys, 24-cell cells", "#4aa3ff"),
             _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
         ]
     )
@@ -168,7 +207,25 @@ a vertex at <code>P(k) = sum k_j xi_j</code>.</p>
 irrational, so the pattern never repeats, yet the matching rules force a perfect
 tiling with no gaps.</p>
 
-<h2>3. Higher dimensions</h2>
+<h2>3. D4 vector quantization (the store thread)</h2>
+<p>D4 = <code>{x in Z^4 : sum(x) even}</code> is the densest lattice packing in
+4D: kissing number 24, Voronoi cell the 24-cell. We implemented an exact
+nearest-point decoder and an integer key for every lattice point.</p>
+<ul>
+<li><b>Exact decoder.</b> 0 mismatches against brute force on 300 random
+queries. Quantizing is O(1) per vector.</li>
+<li><b>Better error than Z^4.</b> The scale-free second moment is 0.0767 versus
+0.0839 for Z^4, an 8.6% reduction at equal point density.</li>
+<li><b>Integer keys.</b> A bijective encode/decode maps each D4 point to one
+integer; 20,000 quantized vectors produced 19,967 unique keys (max bucket 2).</li>
+<li><b>ANN index.</b> Quantize the query to a cell, search that cell plus its 24
+neighbours: 99% recall@1 while examining 36 candidates out of 20,000 (0.18%).
+Brute force is 0.52 ms/query.</li>
+</ul>
+<p>This is the concrete database primitive: keys are integers, decoding is
+exact, and the search is bounded by the 24-cell's 24 facets.</p>
+
+<h2>4. Higher dimensions</h2>
 <p>A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension count is
 <code>n = d + (number of internal dimensions)</code>:</p>
 <ul>
@@ -187,7 +244,7 @@ icosahedral quasicrystal (its coordination statistics look sparse). Treat the
 3D/4D cut-and-project as a framework, not a confirmed result. The 2D pentagrid
 and the 600-cell/24-cell are confirmed.</p>
 
-<h2>4. Negative results</h2>
+<h2>5. Negative results</h2>
 <ul>
 <li>The 120-vertex duoprism intersection is <em>not</em> the 600-cell: quaternion
 multiplication is not closed on it (14,400/14,400 products leave the set), and
@@ -268,6 +325,9 @@ def main() -> None:
         rep, B, iv, metrics = analyze(slug, A, R)
         intersections[slug] = iv
         duoprism_viewer(WEB / f"duoprism-{slug}.html", f"{{5}}x{{12}} - {slug}", A, B, iv)
+
+    # D4 quantizer viewer
+    build_d4_viewer(WEB / "d4.html")
 
     # 600-cell and 24-cell
     p600 = cell600()

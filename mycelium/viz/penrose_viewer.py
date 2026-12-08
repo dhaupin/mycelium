@@ -17,25 +17,38 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <style>
   html,body{margin:0;height:100%;background:#0b0d12;color:#cfd6e4;
     font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
-  #c{display:block;width:100vw;height:100vh;cursor:grab}
+  #c{display:block;width:100vw;height:100vh;cursor:grab;touch-action:none}
   #c:active{cursor:grabbing}
-  #hud{position:fixed;top:12px;left:12px;background:rgba(15,18,26,.85);
-    border:1px solid #232a3a;border-radius:8px;padding:10px 12px;max-width:340px}
-  #hud h1{font-size:13px;margin:0 0 6px;color:#e8edf7;font-weight:600}
+  #hud{position:fixed;top:12px;left:12px;background:rgba(15,18,26,.88);
+    border:1px solid #232a3a;border-radius:8px;padding:10px 12px;
+    max-width:min(340px,calc(100vw - 24px))}
+  #hud h1{font-size:13px;margin:0 0 6px;color:#e8edf7;font-weight:600;
+    display:flex;justify-content:space-between;gap:10px;align-items:center}
+  #hudToggle{background:none;border:1px solid #232a3a;color:#cfd6e4;border-radius:6px;
+    font:inherit;line-height:1;padding:2px 7px;cursor:pointer}
+  #homeLink{color:#cfd6e4;text-decoration:none;border:1px solid #232a3a;border-radius:6px;
+    padding:2px 7px;line-height:1;font-size:13px}
+  #homeLink:hover{color:#fff;border-color:#3a4a6a;text-decoration:none}
+  #hud.collapsed #hudBody{display:none}
   .k{color:#7f8ba3}
   .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
   label{display:block;margin-top:6px}
+  @media (max-width:520px){ #hud{font-size:12px} }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <h1>__TITLE__</h1>
-  <div><span class="dot" style="background:#ffb347"></span>thick (72&deg;)</div>
-  <div><span class="dot" style="background:#4aa3ff"></span>thin (36&deg;)</div>
-  <div class="k" id="stats"></div>
-  <label><input id="grid" type="checkbox"> show pentagrid</label>
-  <div class="k" style="margin-top:6px">drag = pan &middot; scroll = zoom</div>
+  <h1><span>__TITLE__</span><span style="display:flex;gap:6px;align-items:center">
+    <a id="homeLink" href="index.html" aria-label="Home" title="Home">&#8962;</a>
+    <button id="hudToggle" aria-label="Toggle panel">&#9776;</button></span></h1>
+  <div id="hudBody">
+    <div><span class="dot" style="background:#ffb347"></span>thick (72&deg;)</div>
+    <div><span class="dot" style="background:#4aa3ff"></span>thin (36&deg;)</div>
+    <div class="k" id="stats"></div>
+    <label><input id="grid" type="checkbox"> show pentagrid</label>
+    <div class="k" style="margin-top:6px">drag = pan &middot; pinch/scroll = zoom</div>
+  </div>
 </div>
 <script>
 const DATA = __DATA__;
@@ -83,6 +96,42 @@ canvas.addEventListener('wheel', e=>{
   ox = mx + (ox-mx)*f; oy = my + (oy-my)*f; scale*=f;
   draw();
 }, {passive:false});
+
+// touch: one finger pans, two fingers pinch-zoom
+let pinchDist=0;
+function tdist(t){ return Math.hypot(t[0].clientX-t[1].clientX, t[0].clientY-t[1].clientY); }
+canvas.addEventListener('touchstart', e=>{
+  if(e.touches.length===1){
+    drag=true; lx=e.touches[0].clientX; ly=e.touches[0].clientY; pinchDist=0;
+  } else if(e.touches.length===2){
+    drag=false; pinchDist=tdist(e.touches);
+  }
+  e.preventDefault();
+}, {passive:false});
+canvas.addEventListener('touchmove', e=>{
+  if(e.touches.length===1 && drag){
+    const t=e.touches[0];
+    ox += (t.clientX-lx)*DPR; oy += (t.clientY-ly)*DPR;
+    lx=t.clientX; ly=t.clientY; draw();
+  } else if(e.touches.length===2){
+    const d=tdist(e.touches);
+    const mx=(e.touches[0].clientX+e.touches[1].clientX)/2*DPR;
+    const my=(e.touches[0].clientY+e.touches[1].clientY)/2*DPR;
+    if(pinchDist>0){
+      const f=d/pinchDist;
+      ox = mx + (ox-mx)*f; oy = my + (oy-my)*f; scale*=f;
+      draw();
+    }
+    pinchDist=d;
+  }
+  e.preventDefault();
+}, {passive:false});
+canvas.addEventListener('touchend', e=>{ if(e.touches.length===0){ drag=false; pinchDist=0; } });
+
+// collapsible HUD (default collapsed on narrow screens)
+const hud=document.getElementById('hud');
+document.getElementById('hudToggle').addEventListener('click', ()=>hud.classList.toggle('collapsed'));
+if(window.innerWidth<560) hud.classList.add('collapsed');
 
 function drawGrid(){
   const n=DATA.grid.normals, off=DATA.grid.offsets;

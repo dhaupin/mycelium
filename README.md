@@ -13,6 +13,7 @@ computational primitive than the ordinary vector.
 mycelium/geometry/   polytopes, duoprisms, Penrose tilings, cut-and-project
                      quasicrystals, regular 4-polytopes, SO(4) + quaternions,
                      projections, convex intersection analysis
+mycelium/lattice/    D4 quantization, integer keys, and ANN cell indexing
 mycelium/viz/        self-contained interactive 2D/4D viewers (HTML canvas)
 experiments/         reproducible experiments and the static site builder
 web/                 static site (Cloudflare Pages ready)
@@ -29,6 +30,7 @@ python -m experiments.duoprism_intersection   # 4D duoprism viewers
 python -m experiments.duoprism_family_scan    # verify the doubling theorem
 python -m experiments.penrose_tiling          # Penrose tiling viewer
 python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
+python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.build_web               # static site in web/
 python -m pytest -q
 ```
@@ -47,6 +49,8 @@ the 4D objects.
   `phi`.
 - The 600-cell's 120 vertices are the unit quaternions and are closed under
   quaternion multiplication. The 24-cell is the D4 lattice cell.
+- D4 quantization is exact (0/300 mismatches), beats Z^4 by 8.6% at equal
+  density, and supports a 25-cell ANN search at 99% recall@1.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

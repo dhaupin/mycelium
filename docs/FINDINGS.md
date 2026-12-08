@@ -117,13 +117,33 @@ Contrast with Result 4: the 120-vertex duoprism intersection is *not* the
 600-cell, even though both have 120 vertices on a sphere. Both are now viewable
 side by side.
 
+## Result 7: D4 vector quantization (the store thread)
+
+`D4 = {x in Z^4 : sum(x) even}` is the densest lattice packing in 4D (kissing
+number 24, Voronoi cell the 24-cell). `mycelium.lattice.d4` provides an exact
+nearest-point decoder, the 24 minimal vectors, the Voronoi cell, and a bijective
+integer encoding.
+
+- **Exact decoder:** 0 mismatches against brute force on 300 random queries.
+  Quantizing is O(1) per vector.
+- **Scale-free error:** second moment `G` is 0.0767 for D4 versus 0.0839 for
+  Z^4, an 8.6% reduction at equal point density (raw MSE is not comparable
+  because D4 has covolume 2).
+- **Integer keys:** 20,000 quantized vectors produced 19,967 unique keys
+  (max bucket 2), with exact encode/decode round-trips.
+- **ANN index:** quantize the query to a cell, search that cell plus its 24
+  neighbours: 99% recall@1 while examining 36 candidates out of 20,000 (0.18%).
+  Brute force is 0.52 ms/query.
+
+This is the first concrete store primitive: integer keys, exact decoding, and a
+bounded 25-cell search.
+
 ## Open questions
 
-1. **D4 lattice / 24-cell as a vector primitive.** D4 is the densest lattice in
-   4D (kissing number 24, Voronoi cell the 24-cell). If the goal is a
-   vector-successor for a store (quantization, nearest-neighbour keys, LSH),
-   this is the most concrete thread: decode/quantize keys with D4 and use the
-   24-cell as the cell.
+1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, and a
+   25-cell ANN index are implemented and tested (Result 7). Next: benchmark on
+   real embeddings, add multi-probe/ring search for sparse cells, and compare
+   against IVF-PQ/HNSW on recall, memory, and build time.
 2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
    check the point set against known icosahedral diffraction peaks.
 3. **Exceptional polytopes from deeper intersections.** Intersect three or more
@@ -147,6 +167,7 @@ python -m experiments.duoprism_intersection   # viewers + report.json
 python -m experiments.duoprism_family_scan    # 120-case theorem check + CSV
 python -m experiments.penrose_tiling          # Penrose viewer + stats
 python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
+python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.build_web               # static site in web/
 python -m pytest -q                           # geometry test suite
 ```
