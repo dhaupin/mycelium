@@ -126,6 +126,23 @@ at nprobe=1 on the same data.
 Same lesson as L7 (affine normalization): the quantizer must see the local
 variation it is asked to rank. A global code plus a coarse cell is not enough.
 
+## L10 - E8 is 6.4% denser than D4 at equal density
+
+E8 is the densest lattice in 8D. On 40k uniform points its normalized second
+moment is 0.0716 versus 0.0765 for D4 (6.4% lower), matching the known values
+(0.0717 and 0.0766). At the same cell scale E8's raw MSE is lower by much more
+(~34%) because its unit cell has half the volume; compare at matched density
+(E8 scale `2**(1/8)` = 1.0905) or use G.
+
+## L11 - E8-PQ wins on synthetic recall, saturates on real LSA
+
+64D synthetic clusters, 10k vectors, 300 candidates: D4-PQ 96.8% recall@10,
+E8-PQ 99.1%; at 100 candidates 83.1% vs 88.9%. Reconstruction MSE at the same
+cell scale is 9.79 vs 6.44 (-34%); at matched density 9.79 vs 7.64 (-22%).
+Real 20 Newsgroups LSA (8k train, 300 queries): MSE 0.097 vs 0.066, but recall
+at 300 candidates is 97.1% for both; E8 gains 0.4 points at 100 candidates.
+The quantizer is better, but the rerank ceiling hides it on this corpus.
+
 ## Caveats
 
 - All numbers are pure Python/numpy on one core; absolute timings are not

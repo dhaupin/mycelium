@@ -454,6 +454,59 @@ Packed codes are larger than the variable-length keys but much more accurate at
 the data, 2.1x faster. nprobe=4 is 4.8x faster at 90.6% recall.</p>
 """
 
+    e8_section = ""
+    e8_path = Path(__file__).resolve().parent.parent / "labs/data/e8_report.json"
+    if e8_path.exists():
+        e8r = json.loads(e8_path.read_text(encoding="utf-8"))
+        theory = e8r["theory"]
+        syn = e8r["synthetic"]
+        real8 = e8r["real"]
+
+        def _e8_row(label, row):
+            return (
+                f"<tr><td>{label}</td><td>{row['blocks']}</td>"
+                f"<td>{row['mse']:.4f}</td><td>{row['bits']:.1f}</td>"
+                f"<td>{row['recall_100']['recall'] * 100:.1f}%</td>"
+                f"<td>{row['recall_300']['recall'] * 100:.1f}%</td></tr>"
+            )
+
+        rows_e8_syn = (
+            _e8_row("D4 (4D blocks)", syn["d4"])
+            + _e8_row("E8, same scale", syn["e8"]["same_scale"])
+            + _e8_row("E8, matched density", syn["e8"]["matched_density"])
+        )
+        rows_e8_real = (
+            _e8_row("D4 (4D blocks)", real8["d4"])
+            + _e8_row("E8, same scale", real8["e8"]["same_scale"])
+            + _e8_row("E8, matched density", real8["e8"]["matched_density"])
+        )
+        e8_section = f"""
+<h2>E8 vs D4 for 8D product quantization</h2>
+<p>E8 is the densest lattice in 8D. At equal point density its normalized
+second moment is {theory['g_e8']:.4f} versus {theory['g_d4']:.4f} for D4, a
+{theory['e8_advantage_pct']:.1f}% lower reconstruction error. Matched density
+uses an E8 cell scale of 2^(1/8) = 1.0905.</p>
+
+<h3>Synthetic 64D</h3>
+<table>
+<tr><th>quantizer</th><th>blocks</th><th>MSE</th><th>bits</th><th>recall@10 (100)</th><th>recall@10 (300)</th></tr>
+{rows_e8_syn}
+</table>
+
+<h3>Real LSA 64D</h3>
+<table>
+<tr><th>quantizer</th><th>blocks</th><th>MSE</th><th>bits</th><th>recall@10 (100)</th><th>recall@10 (300)</th></tr>
+{rows_e8_real}
+</table>
+<p>E8 cuts reconstruction error by about a third at the same cell scale and
+lifts synthetic recall at 300 candidates from 96.8% to 99.1%. On real LSA the
+300-candidate rerank already saturates near 97%, so the gain there is small.
+Code size is not directly comparable: D4's variable-length key uses Cantor
+pairing ({syn['d4']['bits']:.0f} bits) while the E8 code stores doubled
+coordinates ({syn['e8']['same_scale']['bits']:.0f} bits); D4's raw coordinate
+sum is {syn['d4']['coord_bits']:.0f} bits. A packed E8 codec is the next step.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -509,6 +562,7 @@ missing.</p>
 {rows_ivf_scale}
 </table>
 {real_section}
+{e8_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

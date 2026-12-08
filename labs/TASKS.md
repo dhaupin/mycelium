@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T5 (real embeddings) and T6 (packed codes).
+Current focus: T9 (KV API + persistence).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -14,7 +14,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T5 | Real embeddings benchmark | done | 96.4% at 21.5% (4D); 97.1% at 3.75% (64D) |
 | T6 | Packed fixed-width D4 codes | done | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
 | T7 | IVF coarse quantizer for high-D | done | 99.9% at 5.9% scanned (synth); 96.9% at 28% (real) |
-| T8 | E8 (8D) vs D4 (4D) for product quantization | todo | E8 is denser in 8D |
+| T8 | E8 (8D) vs D4 (4D) for product quantization | done | G 6.4% lower; MSE -34%; 99.1% vs 96.8% (synth) |
 | T9 | KV API + persistence | todo | put/get/delete/nearest, on-disk format |
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
@@ -47,22 +47,39 @@ Acceptance criteria:
 - Tests: pack/unpack, clipping, parity, round-trip error, compression ratio,
   and exact search with full candidates.
 
+## T8 - E8 vs D4 for 8D product quantization
+
+Acceptance criteria:
+
+- Exact E8 decoder (D8 plus half-coset), batch quantizer, bijective point key.
+- `E8ProductQuantizer` with 8D blocks and affine per-block center/scale.
+- `E8PQIndex`: flat ADC plus exact rerank, same interface as `D4PQIndex`.
+- Compare at the same cell scale and at matched density (E8 scale `2**(1/8)`).
+- Report MSE, code bits (key and raw-coordinate metrics), and recall@10.
+- Tests: lattice validity, brute-force nearest check, key round-trip, G,
+  round-trip MSE, exact search with full candidates.
+
+Results: G 0.0716 vs 0.0765 (6.4% lower). Synthetic 64D: MSE 6.44 vs 9.79
+(-34%), recall@10 99.1% vs 96.8% at 300 candidates. Real LSA: MSE 0.066 vs
+0.097, but recall at 300 is 97.1% for both. Code size needs a packed E8 codec.
+
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (53 tests).
+- [x] `python -m pytest -q` passes (59 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
+- [x] `labs/data/e8_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Push to `main`. CF Pages serves `web/` with pretty URLs (`.html` is
-      stripped, links 308-redirect).
+- [x] Pushed T8 to `e8-vs-d4` (no PR, per request); CF Pages serves `main`,
+      so the E8 section deploys after merge. Pretty URLs strip `.html`.
 
 ## Next action
 
-T7 is done. Results are in `LAWS.md` (L6-L9), `labs/data/d4_real_report.json`,
-and `experiments/out/d4_store_report.json`. Next: T8 (E8 vs D4 for 8D product
-quantization), then T9 (KV API + persistence). Carry forward two lessons:
-always fit per-block center/scale (L7), and encode residuals, not raw vectors,
-inside an IVF cell (L9).
+T8 is done. Results are in `LAWS.md` (L10-L11), `labs/data/e8_report.json`, and
+`experiments/e8_vs_d4.py`. Next: T9 (KV API + persistence): `put`/`get`/
+`delete`/`nearest`, an on-disk format, and one index that combines E8-PQ with
+IVF. Carry forward: fit per-block center/scale (L7), encode residuals inside
+IVF cells (L9), and compare lattices at equal density or matched bits (L10).
 
 ## Session log
 
@@ -74,3 +91,8 @@ inside an IVF cell (L9).
   failed on separated blobs (20% recall); residual encoding fixed it. Synthetic
   IVF: 99.9% recall@10 at 5.9% scanned (4.3x). Real IVF: 96.9% at 28% scanned
   (2.1x faster than flat ADC). 53 tests pass.
+- 2026-12-08: T8 E8 vs D4. Exact E8 decoder (D8 + half-coset), E8-PQ, flat
+  ADC index. G is 6.4% lower than D4; same-scale MSE -34%; synthetic recall
+  99.1% vs 96.8% at 300. Real LSA recall saturates (97.1% both). 59 tests.
+  Code size caveat: Cantor pairing is unusable for 8 coordinates (1856 bits),
+  so E8 uses a raw doubled-coordinate code; a packed codec is next.

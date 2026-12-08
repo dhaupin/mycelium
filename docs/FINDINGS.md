@@ -226,6 +226,18 @@ global PQ made every point inside a coarse cell share a code; recall was ~20%
 even with all cells probed. Encoding `x - centroid` fixed it. The quantizer must
 see local variation, the same lesson as the affine fit.
 
+## Result 11: E8 beats D4 per dimension, but real recall is saturated
+
+E8's normalized second moment is 0.0716 versus 0.0765 for D4 (6.4% lower),
+matching theory. In 64D product quantization, E8 blocks (8D) cut reconstruction
+MSE from 9.79 to 6.44 (-34%) at the same cell scale, or to 7.64 (-22%) at
+matched density. On synthetic clusters E8 improves recall@10 at 300 candidates
+from 96.8% to 99.1%, and at 100 from 83.1% to 88.9%. On real 20 Newsgroups LSA
+the 300-candidate rerank already reaches 97.1% for both; E8 gains 0.4 points at
+100 candidates. Code size needs a unified packed codec before any compression
+claim: D4's Cantor key is 129-151 bits, E8's raw-coordinate code 79-93 bits,
+and D4's coordinate sum 44-54 bits.
+
 ## Open questions
 
 1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a

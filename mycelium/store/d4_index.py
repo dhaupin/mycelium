@@ -91,12 +91,13 @@ class D4ProductQuantizer:
     single lattice cell, which makes the code nearly constant.
     """
 
-    def __init__(self, dim: int, affine: bool = False):
+    def __init__(self, dim: int, affine: bool = False, cell_scale: float = 1.0):
         if dim % 4:
             raise ValueError("dim must be a multiple of 4")
         self.dim = dim
         self.n_blocks = dim // 4
         self.affine = affine
+        self.cell_scale = cell_scale
         self.center: np.ndarray | None = None
         self.scale: np.ndarray | None = None
 
@@ -116,7 +117,7 @@ class D4ProductQuantizer:
             return blocks
         if self.center is None:
             raise RuntimeError("fit the quantizer before encoding")
-        return (blocks - self.center) / self.scale[:, None]
+        return (blocks - self.center) / (self.scale[:, None] * self.cell_scale)
 
     def encode(self, vector) -> tuple[int, ...]:
         blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 4)
@@ -130,7 +131,7 @@ class D4ProductQuantizer:
         if self.affine:
             if self.center is None:
                 raise RuntimeError("fit the quantizer before decoding")
-            blocks = blocks * self.scale[:, None] + self.center
+            blocks = blocks * (self.scale[:, None] * self.cell_scale) + self.center
         return blocks.reshape(self.dim)
 
     def reconstruction_mse(self, vectors) -> float:
@@ -155,8 +156,9 @@ class D4PQIndex:
         probes: float = 1.5,
         candidates: int = 300,
         affine: bool = True,
+        cell_scale: float = 1.0,
     ):
-        self.pq = D4ProductQuantizer(dim, affine=affine)
+        self.pq = D4ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
         self.probes = probes
         self.candidates = candidates
         self._vectors: list[np.ndarray] = []

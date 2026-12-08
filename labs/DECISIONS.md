@@ -72,6 +72,20 @@ data's cluster count: too small and cells are heterogeneous, too large and
 cells are sparse and need more probes. Report the recall/scan curve, not one
 point.
 
+## ADR-10 - E8 for the 8D block layer
+
+Context: D4 quantizes 4D blocks; E8 is the densest 8D lattice and should reduce
+error at the same density.
+Decision: add `E8ProductQuantizer` and `E8PQIndex` with exact D8-plus-coset
+decoding, affine per-block center/scale, and a raw doubled-coordinate code.
+Report both the same-scale and matched-density (`2**(1/8)`) comparisons.
+Why: E8's G is 6.4% lower than D4's, and 8D blocks improve synthetic recall.
+Consequences: E8's code is a tuple of doubled coordinates, not a single Cantor
+key; pairing 8 integers inflates the key to ~1856 bits, so the D4 key encoding
+cannot be reused. A packed E8 codec is required before claiming compression.
+On real LSA the 300-candidate rerank saturates, so E8's recall gain is small;
+use it where the candidate budget is tight or the data is cluster-heavy.
+
 ## ADR-8 - Affine normalization before D4 quantization
 
 Context: raw D4-PQ collapsed on real LSA embeddings (mean code 0.1 bits, 5%

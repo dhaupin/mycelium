@@ -64,6 +64,9 @@ the 4D objects.
 - IVF + residual D4-PQ makes 64D search sublinear: 99.9% recall@10 while
   scanning 5.9% of 10k synthetic vectors (4.3x), and 96.9% on real embeddings
   at 28% scanned (2.1x faster than flat ADC).
+- E8 (8D) product quantization: 6.4% denser than D4 at equal density; cuts
+  reconstruction MSE by a third at the same scale and lifts synthetic 64D
+  recall@10 from 96.8% to 99.1%. Real-data recall is already saturated.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

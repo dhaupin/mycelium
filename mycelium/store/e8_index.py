@@ -1,0 +1,136 @@
+"""Product quantization with 8D E8 blocks.
+
+E8 is denser than D4, so at equal bit rate it should quantize with lower error.
+Codes store ``2 * point`` so every coordinate is an integer.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..lattice import e8
+
+
+def code_bits(code) -> int:
+    return sum(int(abs(value)).bit_length() for block in code for value in block)
+
+
+class E8ProductQuantizer:
+    def __init__(self, dim: int, affine: bool = True, cell_scale: float = 1.0):
+        if dim % 8:
+            raise ValueError("dim must be a multiple of 8")
+        self.dim = dim
+        self.n_blocks = dim // 8
+        self.affine = affine
+        self.cell_scale = cell_scale
+        self.center: np.ndarray | None = None
+        self.scale: np.ndarray | None = None
+
+    def fit(self, vectors) -> "E8ProductQuantizer":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        if not self.affine:
+            return self
+        blocks = array.reshape(len(array), self.n_blocks, 8)
+        self.center = blocks.mean(axis=0)
+        self.scale = np.maximum(blocks.std(axis=(0, 2)), 1e-9)
+        return self
+
+    def _prepare(self, blocks: np.ndarray) -> np.ndarray:
+        if not self.affine:
+            return blocks
+        if self.center is None:
+            raise RuntimeError("fit the quantizer before encoding")
+        return (blocks - self.center) / (self.scale[:, None] * self.cell_scale)
+
+    def encode(self, vector) -> tuple[tuple[int, ...], ...]:
+        blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 8)
+        points = e8.quantize_batch(self._prepare(blocks))
+        return tuple(
+            tuple(int(round(2.0 * coordinate)) for coordinate in point)
+            for point in points
+        )
+
+    def decode(self, code) -> np.ndarray:
+        if len(code) != self.n_blocks:
+            raise ValueError("code length must equal the number of blocks")
+        points = np.asarray(code, dtype=float) / 2.0
+        if self.affine:
+            if self.center is None:
+                raise RuntimeError("fit the quantizer before decoding")
+            points = points * (self.scale[:, None] * self.cell_scale)
+            points = points + self.center
+        return points.reshape(self.dim)
+
+    def reconstruction_mse(self, vectors) -> float:
+        array = np.asarray(vectors, dtype=float)
+        errors = [
+            float(np.sum((vector - self.decode(self.encode(vector))) ** 2))
+            for vector in array
+        ]
+        return float(np.mean(errors))
+
+
+class E8PQIndex:
+    """Flat ADC index over E8 product codes."""
+
+    def __init__(
+        self,
+        dim: int,
+        candidates: int = 300,
+        affine: bool = True,
+        cell_scale: float = 1.0,
+    ):
+        self.pq = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
+        self.candidates = candidates
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._decoded: list[np.ndarray] = []
+        self._decoded_matrix: np.ndarray | None = None
+        self.last_candidate_count = 0
+        self.last_scanned = 0
+
+    def __len__(self) -> int:
+        return len(self._vectors)
+
+    def add(self, vectors, payloads=None) -> "E8PQIndex":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.pq.dim:
+            raise ValueError(f"E8PQIndex expects an (N, {self.pq.dim}) array")
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        if self.pq.affine and self.pq.center is None:
+            self.pq.fit(array)
+        for vector, payload in zip(array, payloads):
+            code = self.pq.encode(vector)
+            self._vectors.append(np.asarray(vector, dtype=float))
+            self._payloads.append(payload)
+            self._decoded.append(self.pq.decode(code))
+        self._decoded_matrix = None
+        return self
+
+    def _decoded_array(self) -> np.ndarray:
+        if self._decoded_matrix is None:
+            self._decoded_matrix = np.asarray(self._decoded)
+        return self._decoded_matrix
+
+    def search(self, query, k: int = 1, candidates: int | None = None):
+        limit = self.candidates if candidates is None else candidates
+        query_array = np.asarray(query, dtype=float)
+        decoded = self._decoded_array()
+        adc = np.sum((decoded - query_array) ** 2, axis=1)
+        top = np.argsort(adc)[:limit]
+        self.last_candidate_count = len(top)
+        self.last_scanned = len(decoded)
+        if len(top) == 0:
+            return [], []
+        vectors = np.asarray([self._vectors[i] for i in top])
+        distances = np.sum((vectors - query_array) ** 2, axis=1)
+        order = np.argsort(distances)[:k]
+        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+
+    def payload(self, index: int):
+        return self._payloads[index]

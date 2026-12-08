@@ -34,4 +34,6 @@ Start here:
 - Packed 6-bit codes: 48 bytes/vector (5.3x), MSE 0.0025, 96.9% recall@10.
 - IVF coarse quantizer: 99.9% recall@10 at 5.9% scanned on synthetic 64D;
   96.9% at 28% scanned on real 64D (2.1x faster than flat ADC).
-- T1-T7 are done; E8 vs D4 and the KV API are next.
+- E8-PQ: 6.4% lower G than D4; MSE -34% at the same scale, synthetic recall
+  99.1% vs 96.8% at 300 candidates; real LSA recall saturated.
+- T1-T8 are done; the KV API and persistence are next.

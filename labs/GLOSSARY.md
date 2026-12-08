@@ -25,7 +25,11 @@
 - **nprobe**: number of coarse cells scanned at search time.
 - **Residual encoding**: storing `x - coarse_centroid` in the product
   quantizer instead of `x`, so the code captures variation inside a cell.
-- **E8**: the densest lattice in 8D; candidate 8D block quantizer (T8).
+- **E8**: the densest lattice in 8D; implemented as an 8D block quantizer.
+- **E8-PQ**: product quantization with 8D E8 blocks; code is a tuple of
+  doubled coordinates.
+- **Matched density**: comparing lattices after scaling cells to the same
+  volume; E8 uses `2**(1/8)` relative to unit D4.
 - **Duoprism**: Cartesian product of two regular polygons; `{p}x{q}` lives in
   4D.
 - **Duoprism intersection**: intersection of a duoprism and a rotated copy;

@@ -14,6 +14,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E7 | Real embeddings | `python -m experiments.d4_real` | 20 Newsgroups LSA 64D | 96.4% at 21.5% (4D); 97.1% at 3.75% (64D) |
 | E8 | Packed codes | `python -m experiments.d4_real` | real 64D | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
 | E9 | IVF coarse quantizer | `python -m experiments.d4_store` / `d4_real` | synthetic + real 64D | 99.9% at 5.9% scanned; 96.9% at 28% |
+| E10 | E8 vs D4 quantizer | `python -m experiments.e8_vs_d4` | synthetic + real 64D | G 6.4% lower; MSE -34%; 99.1% vs 96.8% |
 
 ## Reproduce
 
@@ -22,6 +23,7 @@ python -m pytest -q
 python -m experiments.d4_quantization
 python -m experiments.d4_store
 python -m experiments.d4_real
+python -m experiments.e8_vs_d4
 python -m experiments.build_web
 ```
 
