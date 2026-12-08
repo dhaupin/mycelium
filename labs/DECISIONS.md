@@ -268,3 +268,14 @@ Why: 100 IDs, 918 -> 818, 30 ms batch, 27.5 ms save, 0.3 ms/ID, zero ghost
 hits, 50/50 remaining self-hits, 0.664 MB.
 Consequences: Vant still needs a `deleteBulk` surface if it wants one; T24 adds
 durable saves and integrity checks.
+
+## ADR-25 - Checksum the portable snapshot
+
+Context: `MYCS2` had no integrity check, and saves relied on temp+rename without
+fsync.
+Decision: add `MYCS3` with SHA-256 over the manifest/codes body; fsync the temp
+file and directory; keep `MYCS1`/`MYCS2` readers; update Python export and Node
+save to write `MYCS3` by default.
+Why: fsync save 38.6 ms versus 31.9 ms without (6.7 ms overhead); reload 12.4 ms;
+truncation and bit-flips rejected; cross-language reads work.
+Consequences: T25 builds the vertical-slice DB on the checksummed format.

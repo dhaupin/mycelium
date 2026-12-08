@@ -1,12 +1,20 @@
 """Tests for the portable snapshot export."""
 
+import hashlib
 import json
 import struct
 import zlib
 
 import numpy as np
+import pytest
 
-from mycelium.portable import MAGIC, MAGIC_V1, export_snapshot, read_manifest
+from mycelium.portable import (
+    MAGIC,
+    MAGIC_V1,
+    MAGIC_V2,
+    export_snapshot,
+    read_manifest,
+)
 from mycelium.store import MyceliumKV
 
 
@@ -43,8 +51,10 @@ def test_export_portable_snapshot(tmp_path):
 
     raw = output.read_bytes()
     assert raw.startswith(MAGIC)
+    assert stats["format"] == "MYCS3"
+    assert stats["checksum"] is True
+    assert stats["durable"] is True
     assert json.loads(zlib.decompress(_codes_offset(raw, MAGIC)[2]))["count"] == 20
-    assert manifest["format"] == "mycelium-snapshot"
     assert manifest["count"] == 20
     assert manifest["dim"] == 16
     assert len(manifest["base_center"]) == 16
@@ -54,7 +64,9 @@ def test_export_portable_snapshot(tmp_path):
     assert stats["manifest_mb"] < stats["manifest_raw_mb"]
     codes_offset, codes_len, _ = _codes_offset(raw, MAGIC)
     assert codes_len == 20 * manifest["code_nbytes"]
-    assert len(raw) == codes_offset + codes_len
+    assert len(raw) == codes_offset + codes_len + 32
+    digest = hashlib.sha256(raw[len(MAGIC) : codes_offset + codes_len]).digest()
+    assert raw[codes_offset + codes_len :] == digest
 
 
 def test_export_uncompressed_variant(tmp_path):
@@ -66,8 +78,43 @@ def test_export_uncompressed_variant(tmp_path):
     assert raw.startswith(MAGIC_V1)
     assert stats["format"] == "MYCS1"
     assert stats["compressed"] is False
+    assert stats["checksum"] is False
     manifest = read_manifest(output)
     assert manifest["count"] == 20
     codes_offset, codes_len, _ = _codes_offset(raw, MAGIC_V1)
     assert codes_len == 20 * manifest["code_nbytes"]
     assert len(raw) == codes_offset + codes_len
+
+
+def test_legacy_mycs2_still_reads(tmp_path):
+    snapshot = _store(tmp_path)
+    output = tmp_path / "s-v2.mycs"
+    stats = export_snapshot(snapshot, output, checksum=False)
+
+    raw = output.read_bytes()
+    assert raw.startswith(MAGIC_V2)
+    assert stats["format"] == "MYCS2"
+    assert stats["checksum"] is False
+    manifest = read_manifest(output)
+    codes_offset, codes_len, _ = _codes_offset(raw, MAGIC_V2)
+    assert len(raw) == codes_offset + codes_len
+
+
+def test_checksum_rejects_truncated_and_bitflip(tmp_path):
+    snapshot = _store(tmp_path)
+    output = tmp_path / "s.mycs"
+    export_snapshot(snapshot, output)
+    raw = output.read_bytes()
+
+    truncated = tmp_path / "truncated.mycs"
+    truncated.write_bytes(raw[:-1])
+    with pytest.raises(ValueError, match="truncated|checksum"):
+        read_manifest(truncated)
+
+    codes_offset, _, _ = _codes_offset(raw, MAGIC)
+    corrupted = bytearray(raw)
+    corrupted[codes_offset + 5] ^= 0xFF
+    bitflip = tmp_path / "bitflip.mycs"
+    bitflip.write_bytes(bytes(corrupted))
+    with pytest.raises(ValueError, match="checksum"):
+        read_manifest(bitflip)

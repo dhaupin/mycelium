@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T21: add 100 vectors in one connector batch and one MYCS2 save.
+ * T21: add 100 vectors in one connector batch and one MYCS3 save.
  *
  * Uses Vant's VectorStorage.addBulk when the local patch delegates to a
  * connector batch method; otherwise calls connector.addBulk directly. No

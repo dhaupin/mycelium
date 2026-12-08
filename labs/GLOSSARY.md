@@ -68,9 +68,11 @@
   Python Mycelium index behind Vant's connector.
 - **Portable snapshot**: a `MYCS1` manifest plus packed codes that a non-Python
   reader can decode and search.
-- **MYCS2**: the compressed portable snapshot format: zlib manifest plus raw
-  E8 codes.
-- **Writable snapshot**: a `MYCS2` file that Node can append to and rewrite
+- **MYCS2**: the legacy compressed portable snapshot format: zlib manifest plus
+  raw E8 codes, no checksum.
+- **MYCS3**: the current portable snapshot format: zlib manifest, raw E8 codes,
+  and a trailing SHA-256.
+- **Writable snapshot**: a `MYCS3` file that Node can append to and rewrite
   without Python.
 - **Batch append**: adding many vectors with one code/matrix allocation and
   one snapshot save.

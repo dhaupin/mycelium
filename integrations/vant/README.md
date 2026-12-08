@@ -17,7 +17,7 @@ integrations/vant/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1/MYCS2 decoder, encoder, search
+    mycelium-snapshot.js             Node MYCS1/MYCS2/MYCS3 codec + search
   patches/
     0001-addbulk-connector.patch     Vant addBulk -> connector.addBulk
   demo/
@@ -26,6 +26,7 @@ integrations/vant/
     write-snapshot.js                Node-only snapshot append/save
     batch-write.js                   Node-only 100-vector batch write
     delete-snapshot.js               Node-only snapshot delete/reload check
+    durable-save.js                  Node-only fsync/checksum demo
     batch-delete.js                  Node-only 100-ID batch delete
 ```
 
@@ -100,8 +101,9 @@ python3 -m mycelium.portable \
 node integrations/vant/demo/search-snapshot.js
 ```
 
-`MYCS2` zlib-compresses the manifest and keeps codes raw; `MYCS1` remains
-readable. Use `--no-compress` to write the old variant.
+`MYCS3` zlib-compresses the manifest, keeps codes raw, and appends a SHA-256;
+`MYCS1`/`MYCS2` remain readable. Use `--no-compress` for MYCS1 or
+`--no-checksum` for MYCS2.
 
 Measured over the same 918 chunks at 384D:
 
@@ -121,7 +123,7 @@ It is read-only by default and throws `MYCELIUM_READ_ONLY` on writes; set
 
 ### Writable snapshot (T20)
 
-Node encodes the same E8 base/residual and rewrites `MYCS2` itself:
+Node encodes the same E8 base/residual and rewrites `MYCS3` itself:
 
 ```bash
 node integrations/vant/demo/write-snapshot.js
@@ -186,6 +188,17 @@ Removing 100 of 918 vectors: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms
 reload, 818 vectors left. Zero deleted IDs remain in keys or in the deleted
 vectors' top-5; 50/50 sampled survivors still self-hit. The file falls to
 0.664 MB because the rows are physically removed.
+
+### Durable save (T24)
+
+```bash
+node integrations/vant/demo/durable-save.js
+```
+
+`MYCS3` adds SHA-256 and fsyncs the temp file and directory. Saving the 918-vector
+snapshot took 38.6 ms with fsync versus 31.9 ms without (6.7 ms overhead); reload
+was 12.4 ms. A truncated copy and a bit-flipped copy were both rejected. Python
+and Node read each other's `MYCS3` files.
 
 ## Install into Vant
 

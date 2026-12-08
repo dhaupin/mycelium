@@ -2,19 +2,24 @@
 
 Format:
 
-    b"MYCS2\\n"
+    b"MYCS3\\n"
     <uint32 compressed manifest length><zlib manifest JSON>
     <uint32 codes length><concatenated codes>
+    <32-byte SHA-256 of manifest bytes + codes>
 
-``MYCS1`` was the uncompressed manifest variant. The codes stay raw so a reader
-can slice the blob without inflating the whole index; only the JSON manifest
+``MYCS2`` was the compressed variant without a checksum; ``MYCS1`` was the
+uncompressed variant. Both remain readable. The codes stay raw so a reader can
+slice the blob without inflating the whole index; only the JSON manifest
 (base center/scale, keys, payloads) is compressed.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
+import os
 import struct
 import zlib
 from datetime import datetime, timezone
@@ -24,11 +29,41 @@ import numpy as np
 
 from .store import MyceliumKV
 
-MAGIC = b"MYCS2\n"
+MAGIC = b"MYCS3\n"
+MAGIC_V2 = b"MYCS2\n"
 MAGIC_V1 = b"MYCS1\n"
 
 
-def export_snapshot(snapshot_path, output_path, compress: bool = True) -> dict:
+def _atomic_write(path: Path, data: bytes, fsync: bool) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    try:
+        with open(temporary, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        if fsync:
+            try:
+                directory = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
+            except OSError:
+                pass
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def export_snapshot(
+    snapshot_path,
+    output_path,
+    compress: bool = True,
+    checksum: bool = True,
+    fsync: bool = True,
+) -> dict:
     store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact or store._codec is None:
         raise ValueError("portable export needs a compact snapshot with codes")
@@ -64,19 +99,27 @@ def export_snapshot(snapshot_path, output_path, compress: bool = True) -> dict:
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in store._codes)
     output = Path(output_path)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    magic = MAGIC if compress else MAGIC_V1
-    output.write_bytes(
+    if compress and checksum:
+        magic = MAGIC
+    elif compress:
+        magic = MAGIC_V2
+    else:
+        magic = MAGIC_V1
+    body = (
         magic
         + struct.pack("<I", len(manifest_bytes))
         + manifest_bytes
         + struct.pack("<I", len(codes))
         + codes
     )
+    digest = hashlib.sha256(body[len(magic) :]).digest() if magic == MAGIC else b""
+    _atomic_write(output, body + digest, fsync)
     return {
         "path": str(output),
         "format": magic.strip().decode("ascii"),
         "compressed": compress,
+        "checksum": magic == MAGIC,
+        "durable": fsync,
         "count": manifest["count"],
         "dim": manifest["dim"],
         "code_nbytes": manifest["code_nbytes"],
@@ -87,18 +130,57 @@ def export_snapshot(snapshot_path, output_path, compress: bool = True) -> dict:
     }
 
 
+def _read_uint32(raw: bytes, offset: int) -> int:
+    if offset + 4 > len(raw):
+        raise ValueError("truncated mycelium portable snapshot")
+    return struct.unpack("<I", raw[offset : offset + 4])[0]
+
+
+def _slice(raw: bytes, offset: int, length: int) -> bytes:
+    if length < 0 or offset + length > len(raw):
+        raise ValueError("truncated mycelium portable snapshot")
+    return raw[offset : offset + length]
+
+
 def read_manifest(path) -> dict:
     raw = Path(path).read_bytes()
     if raw.startswith(MAGIC):
-        offset = len(MAGIC)
-        length = struct.unpack("<I", raw[offset : offset + 4])[0]
+        magic = MAGIC
+        offset = len(magic)
+        manifest_length = _read_uint32(raw, offset)
         offset += 4
-        payload = zlib.decompress(raw[offset : offset + length])
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        end = offset + codes_length
+        if len(raw) < end + 32:
+            raise ValueError("truncated mycelium portable snapshot")
+        digest = raw[end : end + 32]
+        expected = hashlib.sha256(raw[len(magic) : end]).digest()
+        if not hmac.compare_digest(digest, expected):
+            raise ValueError("mycelium portable snapshot checksum mismatch")
+        payload = zlib.decompress(manifest_bytes)
+    elif raw.startswith(MAGIC_V2):
+        offset = len(MAGIC_V2)
+        manifest_length = _read_uint32(raw, offset)
+        offset += 4
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        _slice(raw, offset, codes_length)
+        payload = zlib.decompress(manifest_bytes)
     elif raw.startswith(MAGIC_V1):
         offset = len(MAGIC_V1)
-        length = struct.unpack("<I", raw[offset : offset + 4])[0]
+        manifest_length = _read_uint32(raw, offset)
         offset += 4
-        payload = raw[offset : offset + length]
+        manifest_bytes = _slice(raw, offset, manifest_length)
+        offset += manifest_length
+        codes_length = _read_uint32(raw, offset)
+        offset += 4
+        _slice(raw, offset, codes_length)
+        payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
     return json.loads(payload.decode("utf-8"))
@@ -115,11 +197,25 @@ def main() -> None:
         action="store_true",
         help="write the uncompressed MYCS1 manifest variant",
     )
+    parser.add_argument(
+        "--no-checksum",
+        action="store_true",
+        help="write the legacy MYCS2 compressed variant without SHA-256",
+    )
+    parser.add_argument(
+        "--no-fsync",
+        action="store_true",
+        help="skip fsync (benchmark only)",
+    )
     args = parser.parse_args()
     print(
         json.dumps(
             export_snapshot(
-                args.snapshot, args.output, compress=not args.no_compress
+                args.snapshot,
+                args.output,
+                compress=not args.no_compress,
+                checksum=not args.no_checksum,
+                fsync=not args.no_fsync,
             ),
             indent=2,
         )

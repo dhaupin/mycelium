@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T20: add a vector through Vant's VectorStorage, save MYCS2 from Node, reload,
+ * T20: add a vector through Vant's VectorStorage, save MYCS3 from Node, reload,
  * and search it. No Python process is used once the source snapshot exists.
  *
  *   node integrations/vant/demo/write-snapshot.js

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T22: delete one vector through Vant's VectorStorage, save MYCS2 from Node,
+ * T22: delete one vector through Vant's VectorStorage, save MYCS3 from Node,
  * reload, and verify the deleted vector is gone while remaining vectors still
  * self-hit.
  *

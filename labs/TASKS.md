@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T24 (durable snapshot saves).
+Current focus: T25 (vertical-slice DB).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -30,7 +30,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T21 | Batch Node writes | done | 100 vectors, 75 ms batch, 32.4 ms save |
 | T22 | Node delete/tombstone | done | 918 -> 917, 29.9 ms save, no ghost hit |
 | T23 | Batch Node deletes | done | 918 -> 818, 27.5 ms save, 0 ghost hits |
-| T24 | Durable snapshot saves | todo | fsync + integrity check |
+| T24 | Durable snapshot saves | done | MYCS3 sha256; fsync +6.7 ms; corrupt rejected |
+| T25 | Vertical-slice DB | todo | open/put/get/search/delete/replay/export |
 
 ## T5 - Real embeddings benchmark
 
@@ -435,7 +436,7 @@ rejected, and the save overhead is measured.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (100 tests).
+- [x] `python -m pytest -q` passes (102 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -451,23 +452,25 @@ rejected, and the save overhead is measured.
 - [x] `labs/data/vant_batch_report.json` is committed.
 - [x] `labs/data/vant_delete_report.json` is committed.
 - [x] `labs/data/vant_batch_delete_report.json` is committed.
+- [x] `labs/data/durable_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T23 is done. Results are in `LAWS.md` (L26), `labs/data/vant_batch_delete_report.json`,
-and `integrations/vant/demo/batch-delete.js`. Next: T24 (durable snapshot
-saves). Geometry forks T10/T11 remain open. Carry forward: fit per-block
-center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
-density or matched bits (L10), share the E8 parity bit across the block (L14),
-keep writes replayable (L16), refine a lattice base with a packed residual
-(L17), encode new vectors against a fixed base (L18), frame/group WAL commits
-(L19), cross the language boundary at the connector (L20), keep the read side
-portable (L21), compress metadata without touching random-access codes (L22),
-let Node write the same blob (L23), batch writes into one save (L24), remove
-vectors without ghosts (L25), and batch deletes into one rebuild (L26).
+T24 is done. Results are in `LAWS.md` (L27), `labs/data/durable_report.json`, and
+`integrations/vant/demo/durable-save.js`. Next: T25 (vertical-slice DB).
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or
+matched bits (L10), share the E8 parity bit across the block (L14), keep writes
+replayable (L16), refine a lattice base with a packed residual (L17), encode
+new vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
+language boundary at the connector (L20), keep the read side portable (L21),
+compress metadata without touching random-access codes (L22), let Node write
+the same blob (L23), batch writes into one save (L24), remove vectors without
+ghosts (L25), batch deletes into one rebuild (L26), and checksum + fsync the
+snapshot (L27).
 
 ## Session log
 
@@ -540,3 +543,7 @@ vectors without ghosts (L25), and batch deletes into one rebuild (L26).
   100 IDs: 918 -> 818; 30 ms batch; 27.5 ms save; 0.3 ms/ID; reload 15.1 ms;
   0 still present; 0 deleted IDs in top-5; remaining 50/50 self-hits; file 0.664
   MB. 100 tests + 6 sidecar tests.
+- 2026-12-08: T24 durable snapshot saves. `MYCS3` adds SHA-256; save fsyncs the
+  file and directory before rename. fsync save 38.6 ms vs 31.9 ms without;
+  overhead 6.7 ms. Reload 12.4 ms; truncation and bit-flips rejected;
+  cross-language Python/Node reads work. 102 tests + 6 sidecar tests.

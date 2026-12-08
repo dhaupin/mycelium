@@ -391,6 +391,14 @@ left, file 0.664 MB. No deleted ID remains in keys, and no deleted ID appears in
 the deleted vectors' top-5; 50/50 sampled survivors still self-hit. Vant has no
 batch-delete surface, so the demo calls the connector directly.
 
+## Result 26: Durable checksummed snapshots
+
+`MYCS3` adds a SHA-256 over the length-prefixed manifest and raw codes. Saving
+with fsync took 38.6 ms versus 31.9 ms without, a 6.7 ms durability cost; reload
+took 12.4 ms. A one-byte truncation was rejected as truncated, and a one-byte
+code flip was rejected as a checksum mismatch. `MYCS1`/`MYCS2` remain readable,
+and Python and Node read each other's `MYCS3` files.
+
 ## Reproduce
 
 ```bash

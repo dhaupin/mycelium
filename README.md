@@ -90,10 +90,10 @@ the 4D objects.
 - Vant sidecar: a local HTTP index behind Vant's `VectorStorage` connector.
   120 Vant docs became 918 chunks at 384D: 287 ms batch index, 0.746 MB compact
   snapshot, 26.6 ms average search. See `integrations/vant/`.
-- Portable snapshot: `MYCS2` compresses the manifest to 0.253 MB and keeps
-  codes raw. The 0.747 MB file loads 918 chunks at 384D in 21.5 ms and searches
-  in 0.8 ms without the sidecar.
-- Writable snapshot: Node encodes E8 and saves `MYCS2` itself. One vector:
+- Portable snapshot: `MYCS3` compresses the manifest to 0.253 MB, keeps codes
+  raw, and appends a SHA-256. The 0.747 MB file loads 918 chunks at 384D in
+  21.5 ms and searches in 0.8 ms without the sidecar.
+- Writable snapshot: Node encodes E8 and saves `MYCS3` itself. One vector:
   918 -> 919, 58 ms add, 30.5 ms save, reload 14 ms, exact self-hit.
 - Batch write: 100 vectors in one save, 75 ms batch, 32.4 ms save,
   0.75 ms/vector, 100/100 self-hits.
@@ -101,6 +101,7 @@ the 4D objects.
   self-hits.
 - Batch delete: 100 IDs in one save, 30 ms batch, 27.5 ms save, zero ghost
   hits, 50/50 remaining self-hits.
+- Durable save: fsync costs 6.7 ms; `MYCS3` rejects truncation and bit-flips.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

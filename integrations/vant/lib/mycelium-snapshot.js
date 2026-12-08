@@ -1,16 +1,66 @@
 /**
  * Portable Mycelium snapshot reader for Node.
  *
- * Reads and writes `MYCS1`/`MYCS2` snapshots. Node decodes the packed E8
- * base/residual, searches, appends vectors, and saves a valid `MYCS2` file
- * without a Python process or a sidecar.
+ * Reads and writes `MYCS1`/`MYCS2`/`MYCS3` snapshots. Node decodes the packed
+ * E8 base/residual, searches, appends vectors, and saves a checksummed `MYCS3`
+ * file without a Python process or a sidecar.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 
-const MAGIC = Buffer.from('MYCS2\n');
+const MAGIC = Buffer.from('MYCS3\n');
+const MAGIC_V2 = Buffer.from('MYCS2\n');
 const MAGIC_V1 = Buffer.from('MYCS1\n');
+
+function readUInt32(buffer, offset) {
+    if (offset + 4 > buffer.length) {
+        throw new Error('truncated mycelium portable snapshot');
+    }
+    return buffer.readUInt32LE(offset);
+}
+
+function writeDurable(file, contents, durable) {
+    const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;
+    try {
+        if (durable) {
+            const descriptor = fs.openSync(temporary, 'w');
+            try {
+                let written = 0;
+                while (written < contents.length) {
+                    written += fs.writeSync(
+                        descriptor,
+                        contents,
+                        written,
+                        contents.length - written
+                    );
+                }
+                fs.fsyncSync(descriptor);
+            } finally {
+                fs.closeSync(descriptor);
+            }
+        } else {
+            fs.writeFileSync(temporary, contents);
+        }
+        fs.renameSync(temporary, file);
+    } finally {
+        if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+    }
+    if (durable) {
+        try {
+            const descriptor = fs.openSync(path.dirname(file), 'r');
+            try {
+                fs.fsyncSync(descriptor);
+            } finally {
+                fs.closeSync(descriptor);
+            }
+        } catch (error) {
+            if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
+        }
+    }
+}
 
 function readBits(buffer, bitOffset, count) {
     const byte = bitOffset >> 3;
@@ -268,33 +318,54 @@ class MyceliumSnapshot {
     static async load(file) {
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const raw = fs.readFileSync(file);
-        let offset;
-        let manifest;
+        let magic;
         let compressed = false;
+        let checksum = false;
         if (raw.subarray(0, MAGIC.length).equals(MAGIC)) {
-            offset = MAGIC.length;
-            const manifestLength = raw.readUInt32LE(offset);
-            offset += 4;
-            manifest = JSON.parse(
-                zlib.inflateSync(raw.subarray(offset, offset + manifestLength)).toString('utf8')
-            );
-            offset += manifestLength;
+            magic = MAGIC;
+            compressed = true;
+            checksum = true;
+        } else if (raw.subarray(0, MAGIC_V2.length).equals(MAGIC_V2)) {
+            magic = MAGIC_V2;
             compressed = true;
         } else if (raw.subarray(0, MAGIC_V1.length).equals(MAGIC_V1)) {
-            offset = MAGIC_V1.length;
-            const manifestLength = raw.readUInt32LE(offset);
-            offset += 4;
-            manifest = JSON.parse(
-                raw.subarray(offset, offset + manifestLength).toString('utf8')
-            );
-            offset += manifestLength;
+            magic = MAGIC_V1;
         } else {
             throw new Error('not a mycelium portable snapshot');
         }
-        const codesLength = raw.readUInt32LE(offset);
+        let offset = magic.length;
+        const manifestLength = readUInt32(raw, offset);
         offset += 4;
-        const codes = raw.subarray(offset, offset + codesLength);
+        if (offset + manifestLength > raw.length) {
+            throw new Error('truncated mycelium portable snapshot');
+        }
+        const manifestBytes = raw.subarray(offset, offset + manifestLength);
+        offset += manifestLength;
+        const manifest = JSON.parse(
+            (compressed ? zlib.inflateSync(manifestBytes) : manifestBytes).toString('utf8')
+        );
+        const codesLength = readUInt32(raw, offset);
+        offset += 4;
+        const codesEnd = offset + codesLength;
+        if (codesEnd > raw.length) {
+            throw new Error('truncated mycelium portable snapshot');
+        }
+        if (checksum) {
+            if (codesEnd + 32 > raw.length) {
+                throw new Error('truncated mycelium portable snapshot');
+            }
+            const actual = raw.subarray(codesEnd, codesEnd + 32);
+            const expected = crypto
+                .createHash('sha256')
+                .update(raw.subarray(magic.length, codesEnd))
+                .digest();
+            if (!crypto.timingSafeEqual(actual, expected)) {
+                throw new Error('mycelium portable snapshot checksum mismatch');
+            }
+        }
+        const codes = raw.subarray(offset, codesEnd);
         const snapshot = new MyceliumSnapshot(raw, manifest, codes, compressed);
+        snapshot.checksum = checksum ? 'sha256' : null;
         snapshot.load_ms = Number(
             ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
         );
@@ -437,8 +508,9 @@ class MyceliumSnapshot {
         return removed;
     }
 
-    save(file) {
+    save(file, options = {}) {
         if (!file) throw new Error('snapshot.save needs a file path');
+        const durable = options.fsync !== false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const manifest = {
             ...this.manifest,
@@ -454,15 +526,23 @@ class MyceliumSnapshot {
         header.writeUInt32LE(compressed.length, MAGIC.length);
         const length = Buffer.alloc(4);
         length.writeUInt32LE(this.codes.length, 0);
-        const contents = Buffer.concat([header, compressed, length, this.codes]);
-        const temporary = `${file}.tmp-${process.pid}`;
-        fs.writeFileSync(temporary, contents);
-        fs.renameSync(temporary, file);
+        const digest = crypto
+            .createHash('sha256')
+            .update(header.subarray(MAGIC.length))
+            .update(compressed)
+            .update(length)
+            .update(this.codes)
+            .digest();
+        const contents = Buffer.concat([header, compressed, length, this.codes, digest]);
+        writeDurable(file, contents, durable);
         this.manifest = manifest;
         this.compressed = true;
         this.dirty = false;
         return {
             path: file,
+            format: 'MYCS3',
+            checksum: 'sha256',
+            durable,
             count: this.count,
             dim: this.dim,
             file_mb: Number((contents.length / 1e6).toFixed(3)),
@@ -529,6 +609,7 @@ class MyceliumSnapshot {
 
 module.exports = {
     MAGIC,
+    MAGIC_V2,
     MAGIC_V1,
     MyceliumSnapshot,
     decodeInto,

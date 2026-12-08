@@ -775,6 +775,21 @@ top-5: {batch_delete['deleted_query_hits']}; remaining self-hits:
 {batch_delete['snapshot_mb']} MB file.</p>
 """
 
+    durable_section = ""
+    durable_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/durable_report.json"
+    )
+    if durable_path.exists():
+        durable = json.loads(durable_path.read_text(encoding="utf-8"))
+        durable_section = f"""
+<h3>Durable save</h3>
+<p>{durable['target_format']} adds {durable['checksum']}. Save with fsync:
+{durable['save_ms_fsync']} ms; without: {durable['save_ms_no_fsync']} ms
+({durable['fsync_overhead_ms']} ms overhead). Reload {durable['load_ms']} ms.
+Truncated rejected: {durable['truncated_rejected']}; bit-flip rejected:
+{durable['bitflip_rejected']}; {durable['file_mb']} MB.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -841,6 +856,7 @@ missing.</p>
 {vant_batch_section}
 {vant_delete_section}
 {vant_batch_delete_section}
+{durable_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

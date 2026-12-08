@@ -290,3 +290,12 @@ the save (27.5 ms save), 0.3 ms per ID. Reload took 15.1 ms, zero deleted IDs
 remained, zero appeared in the deleted vectors' top-5, and 50/50 sampled
 survivors still self-hit. The file fell to 0.664 MB because the rows were
 physically removed.
+
+## L27 - Checksum and fsync, not just temp+rename
+
+`MYCS3` appends a SHA-256 over the length-prefixed compressed manifest and raw
+codes. Save writes a temp file, fsyncs it, renames it, then fsyncs the directory.
+The fsync save took 38.6 ms versus 31.9 ms without: 6.7 ms overhead. Reload took
+12.4 ms. A one-byte truncation was rejected as truncated; a one-byte code flip
+was rejected as a checksum mismatch. `MYCS1` and `MYCS2` still load, and Python
+and Node verify each other's `MYCS3` files.

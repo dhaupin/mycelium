@@ -1,0 +1,16 @@
+{
+  "generated_at": "2026-12-08T21:18:13.309Z",
+  "source_format": "MYCS2",
+  "target_format": "MYCS3",
+  "checksum": "sha256",
+  "count": 918,
+  "save_ms_fsync": 38.6,
+  "save_ms_no_fsync": 31.9,
+  "fsync_overhead_ms": 6.7,
+  "load_ms": 12.4,
+  "truncated_rejected": true,
+  "truncated_error": "truncated mycelium portable snapshot",
+  "bitflip_rejected": true,
+  "bitflip_error": "mycelium portable snapshot checksum mismatch",
+  "file_mb": 0.747
+}

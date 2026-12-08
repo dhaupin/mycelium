@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * T23: delete 100 vectors in one connector batch and one MYCS2 save, then
+ * T23: delete 100 vectors in one connector batch and one MYCS3 save, then
  * verify none are searchable while sampled survivors still self-hit.
  *
  *   node integrations/vant/demo/batch-delete.js

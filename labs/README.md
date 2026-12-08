@@ -50,11 +50,11 @@ Start here:
   than a full save; 0.165 MB code WAL, 99.4% recall after replay.
 - Vant sidecar: 918 Vant doc chunks at 384D, 287 ms batch index, 0.746 MB
   compact snapshot, 26.6 ms average search.
-- Portable snapshot: `MYCS2` is 0.747 MB, loads in Node in 21.5 ms, and
-  searches in 0.8 ms without the sidecar.
-- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS2` (30.5 ms);
+- Portable snapshot: `MYCS3` is 0.747 MB with SHA-256, loads in Node in 21.5 ms,
+  and searches in 0.8 ms without the sidecar.
+- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS3` (30.5 ms);
   reload self-hit true.
 - Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
 - Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
 - Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
-- T1-T23 are done; durable snapshot saves are next.
+- T1-T24 are done; the vertical-slice DB is next.
