@@ -847,6 +847,20 @@ Auto-compaction at {integrity['auto_records_before']} records in
 {integrity['auto_save_ms']} ms; manual save {integrity['manual_save_ms']} ms.</p>
 """
 
+    delete_section = ""
+    delete_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/delta_delete_report.json"
+    )
+    if delete_path.exists():
+        deleted = json.loads(delete_path.read_text(encoding="utf-8"))
+        delete_section = f"""
+<h3>Delta tombstones</h3>
+<p>{deleted['tombstoned']} tombstones in {deleted['delete_ms']} ms; reload
+{deleted['reload_count']} vectors, deleted absent {deleted['deleted_absent']},
+survivor self-hits {deleted['survivor_hits']}. Auto-compaction
+{deleted['auto_save_ms']} ms, manual save {deleted['manual_save_ms']} ms.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -918,6 +932,7 @@ missing.</p>
 {lane_section}
 {delta_section}
 {integrity_section}
+{delete_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

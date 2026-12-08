@@ -223,23 +223,34 @@ and `save()` compacts it back into a full `MYCS3`.
 node integrations/vant/demo/delta-write.js
 ```
 
-918 -> 1018 at 384D: 100 appends in 30.7 ms, 0.160 MB delta, 100/100 self-hits;
-a full save compacts to 0.802 MB in 39.9 ms. The delta is append-only and
+918 -> 1018 at 384D: 100 appends in 28.4 ms, 0.160 MB delta, 100/100 self-hits;
+a full save compacts to 0.802 MB in 39.0 ms. The delta is append-only and
 E8-only in Node.
 
-### Delta integrity (T28)
+### Delta integrity (T28) and tombstones (T29)
 
-`MYCD2` writes CRC32 per record; `MYCD1` journals load but cannot be appended
-until `save()` compacts them. `append()` auto-compacts at 256 records or 1 MB by
-default, and accepts `compact_records`, `compact_bytes`, and `auto_compact`.
+`MYCD3` writes an op byte and CRC32 per record: puts and tombstones share one
+journal. `MYCD1`/`MYCD2` journals load but cannot be appended until `save()`
+compacts them. `append()` and `deleteBulk()` auto-compact at 256 records or 1 MB
+by default, and accept `compact_records`, `compact_bytes`, and `auto_compact`.
 
 ```bash
 node integrations/vant/demo/delta-integrity.js
 ```
 
-40 appends cost 21.3 ms and 0.064 MB; a flipped byte and a truncated file are
-rejected; auto-compaction fires at 80 records in 42.2 ms; manual save compacts
-10 more in 38.7 ms.
+40 appends cost 17.1 ms and 0.064 MB; a flipped byte and a truncated file are
+rejected; auto-compaction fires at 80 records in 43.2 ms; manual save compacts
+10 more in 39.5 ms.
+
+Tombstones:
+
+```bash
+node integrations/vant/demo/delta-delete.js
+```
+
+40 appends plus 20 deletes produce 60 records / 0.065 MB; reload returns 938
+vectors with deleted IDs absent and 20/20 survivor self-hits; delete
+auto-compaction takes 37.9 ms and manual save 38.6 ms.
 
 ## Install into Vant
 

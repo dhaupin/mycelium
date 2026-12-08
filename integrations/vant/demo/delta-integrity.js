@@ -123,7 +123,7 @@ async function main() {
     fs.writeFileSync(REPORT_PATH, `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report, null, 2));
 
-    if (magic !== 'MYCD2\n' || report.delta_version !== 2) {
+    if (!['MYCD2\n', 'MYCD3\n'].includes(magic) || ![2, 3].includes(report.delta_version)) {
         throw new Error(`unexpected delta format: ${magic}`);
     }
     if (!report.corrupt_rejected || !String(corruptError).includes('checksum')) {

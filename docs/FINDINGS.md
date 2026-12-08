@@ -421,9 +421,9 @@ reconstruction error.
 
 `MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and
 avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus
-took 30.7 ms and 0.160 MB; reload applied the delta to 1018 vectors in 32.1 ms
-with 100/100 self-hits. A full save compacted to 0.802 MB in 39.9 ms and reloaded
-in 14.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
+took 28.4 ms and 0.160 MB; reload applied the delta to 1018 vectors in 127.6 ms
+with 100/100 self-hits. A full save compacted to 0.802 MB in 39.0 ms and reloaded
+in 17.6 ms. The demo also fixed a Node E8 residual offset bug: residual bits
 started at 0 instead of `base_nbytes * 8`.
 
 ## Result 30: Checksummed delta and auto-compaction
@@ -431,9 +431,18 @@ started at 0 instead of `base_nbytes * 8`.
 `MYCD2` adds a CRC32 trailer to every delta record. A flipped byte fails with
 "checksum mismatch" and a truncated journal fails with "truncated". At a 64-record
 threshold, appending 40 records to an existing 40-record delta triggered a full
-compaction in 42.2 ms and left 998 vectors. A later manual save compacted 10 more
-appends in 38.7 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
+compaction in 43.2 ms and left 998 vectors. A later manual save compacted 10 more
+appends in 39.5 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
 must be compacted before further appends.
+
+## Result 31: Delta tombstones
+
+`MYCD3` adds an operation byte: puts and tombstones share one checksummed
+journal. `deleteBulk(file, ids)` writes tombstones and removes in memory. At 918
+base vectors, 40 appends plus 20 deletes produced 60 records and 0.065 MB; reload
+returned 938 vectors with every deleted ID absent and 20/20 survivor self-hits in
+75.1 ms. Auto-compaction at 70 records took 37.9 ms and left 928 vectors; a manual
+save took 38.6 ms and left 933.
 
 ## Reproduce
 

@@ -86,4 +86,5 @@
   `packed-residual-e8` or `packed-d4`.
 - **Delta journal**: the `MYCD1` sidecar beside a snapshot that holds appended
   records until a full save compacts it.
-- **MYCD2**: the checksummed delta journal format; each record carries CRC32.
+- **MYCD3**: the current delta journal; each record carries an op byte (put or
+tombstone) and CRC32. Earlier `MYCD1`/`MYCD2` journals load read-only.

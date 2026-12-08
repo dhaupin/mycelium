@@ -337,16 +337,16 @@ auto-applies the delta; full `save()` compacts it away.
 
 | metric | value |
 | --- | --- |
-| append 100 | 30.7 ms |
+| append 100 | 28.4 ms |
 | delta file | 0.160 MB |
 | reload count | 1018 |
-| reload with delta | 32.1 ms |
+| reload with delta | 127.6 ms |
 | self-hits | 100 / 100 |
-| full save | 39.9 ms |
+| full save | 39.0 ms |
 | compacted file | 0.802 MB |
-| compacted reload | 14.0 ms |
+| compacted reload | 17.6 ms |
 
-The delta is 5x smaller than the full snapshot and 23% faster than the full save
+The delta is 5x smaller than the full snapshot and 27% faster than the full save
 in this run. The demo also exposed a Node E8 decoder bug: residual bits started
 at 0 instead of `base_nbytes * 8`, so residuals were garbage; with the offset
 fixed, delta self-hits are 100/100.
@@ -360,14 +360,37 @@ T28 at 918 base vectors, 384D:
 
 | metric | value |
 | --- | --- |
-| 40 appends | 21.3 ms |
+| 40 appends | 17.1 ms |
 | delta | 0.064 MB |
 | flipped delta byte | rejected: checksum mismatch |
 | truncated delta | rejected: truncated |
-| auto-compaction | 80 records, 42.2 ms |
+| auto-compaction | 80 records, 43.2 ms |
 | count after auto | 998 |
-| manual save | 38.7 ms |
+| manual save | 39.5 ms |
 | final count | 1008 |
 
 Auto-compaction defaults to 256 records or 1 MB; `append()` can override with
 `compact_records`, `compact_bytes`, and `auto_compact`.
+
+## L32 - Delta records can tombstone
+
+`MYCD3` adds an operation byte: `1` put, `2` tombstone. `deleteBulk(file, ids)`
+writes tombstones, removes in memory, and shares the same auto-compaction policy.
+Legacy `MYCD2`/`MYCD1` journals load, but cannot be appended until compacted.
+
+T29 at 918 base vectors, 384D:
+
+| metric | value |
+| --- | --- |
+| append 40 | 19.8 ms |
+| delete 20 | 5.4 ms |
+| delta | 60 records, 0.065 MB |
+| reload count | 938 |
+| reload time | 75.1 ms |
+| deleted absent | true |
+| deleted search hits | 0 |
+| survivor self-hits | 20 / 20 |
+| auto-compaction | 70 records, 37.9 ms |
+| count after auto | 928 |
+| manual save | 38.6 ms |
+| final count | 933 |

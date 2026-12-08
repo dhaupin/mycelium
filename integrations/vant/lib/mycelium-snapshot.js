@@ -14,7 +14,8 @@ const zlib = require('zlib');
 const MAGIC = Buffer.from('MYCS3\n');
 const MAGIC_V2 = Buffer.from('MYCS2\n');
 const MAGIC_V1 = Buffer.from('MYCS1\n');
-const DELTA_MAGIC = Buffer.from('MYCD2\n');
+const DELTA_MAGIC = Buffer.from('MYCD3\n');
+const DELTA_MAGIC_V2 = Buffer.from('MYCD2\n');
 const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 
 function readUInt32(buffer, offset) {
@@ -115,8 +116,8 @@ function appendDelta(file, items, durable) {
         } finally {
             fs.closeSync(headerFd);
         }
-        if (header.equals(DELTA_MAGIC_V1)) {
-            throw new Error('legacy MYCD1 delta: run save() to compact before appending');
+        if (header.equals(DELTA_MAGIC_V1) || header.equals(DELTA_MAGIC_V2)) {
+            throw new Error('legacy delta journal: run save() to compact before appending');
         }
         if (!header.equals(DELTA_MAGIC)) {
             throw new Error('not a mycelium delta journal');
@@ -128,15 +129,24 @@ function appendDelta(file, items, durable) {
             writeAll(descriptor, DELTA_MAGIC);
         }
         for (const item of items) {
+            const op = item.op || 1;
+            if (op !== 1 && op !== 2) {
+                throw new Error(`unknown delta operation: ${op}`);
+            }
             const key = Buffer.from(item.id, 'utf8');
-            const payload = Buffer.from(JSON.stringify(item.payload || {}), 'utf8');
-            const vector = item.vector instanceof Float32Array
-                ? item.vector
-                : Float32Array.from(item.vector);
-            const header = Buffer.alloc(10);
-            header.writeUInt16LE(key.length, 0);
-            header.writeUInt32LE(payload.length, 2);
-            header.writeUInt32LE(vector.length, 6);
+            const payload = op === 2
+                ? Buffer.alloc(0)
+                : Buffer.from(JSON.stringify(item.payload || {}), 'utf8');
+            const vector = op === 2
+                ? new Float32Array(0)
+                : (item.vector instanceof Float32Array
+                    ? item.vector
+                    : Float32Array.from(item.vector));
+            const header = Buffer.alloc(11);
+            header.writeUInt8(op, 0);
+            header.writeUInt16LE(key.length, 1);
+            header.writeUInt32LE(payload.length, 3);
+            header.writeUInt32LE(vector.length, 7);
             const body = Buffer.alloc(vector.length * 4);
             for (let index = 0; index < vector.length; index += 1) {
                 body.writeFloatLE(vector[index], index * 4);
@@ -158,6 +168,8 @@ function readDelta(file) {
     const raw = fs.readFileSync(file);
     let version;
     if (raw.length >= DELTA_MAGIC.length && raw.subarray(0, DELTA_MAGIC.length).equals(DELTA_MAGIC)) {
+        version = 3;
+    } else if (raw.length >= DELTA_MAGIC_V2.length && raw.subarray(0, DELTA_MAGIC_V2.length).equals(DELTA_MAGIC_V2)) {
         version = 2;
     } else if (raw.length >= DELTA_MAGIC_V1.length && raw.subarray(0, DELTA_MAGIC_V1.length).equals(DELTA_MAGIC_V1)) {
         version = 1;
@@ -168,17 +180,36 @@ function readDelta(file) {
     let offset = 6;
     while (offset < raw.length) {
         const recordStart = offset;
-        if (offset + 10 > raw.length) {
-            throw new Error('truncated mycelium delta journal');
+        let op = 1;
+        let headerLength = 10;
+        let keyLength;
+        let payloadLength;
+        let dim;
+        if (version === 3) {
+            if (offset + 11 > raw.length) {
+                throw new Error('truncated mycelium delta journal');
+            }
+            op = raw.readUInt8(offset);
+            if (op !== 1 && op !== 2) {
+                throw new Error(`unknown delta operation: ${op}`);
+            }
+            keyLength = raw.readUInt16LE(offset + 1);
+            payloadLength = raw.readUInt32LE(offset + 3);
+            dim = raw.readUInt32LE(offset + 7);
+            headerLength = 11;
+        } else {
+            if (offset + 10 > raw.length) {
+                throw new Error('truncated mycelium delta journal');
+            }
+            keyLength = raw.readUInt16LE(offset);
+            payloadLength = raw.readUInt32LE(offset + 2);
+            dim = raw.readUInt32LE(offset + 6);
         }
-        const keyLength = raw.readUInt16LE(offset);
-        const payloadLength = raw.readUInt32LE(offset + 2);
-        const dim = raw.readUInt32LE(offset + 6);
-        const recordEnd = offset + 10 + keyLength + payloadLength + dim * 4;
+        const recordEnd = offset + headerLength + keyLength + payloadLength + dim * 4;
         if (recordEnd > raw.length) {
             throw new Error('truncated mycelium delta journal');
         }
-        if (version === 2) {
+        if (version >= 2) {
             if (recordEnd + 4 > raw.length) {
                 throw new Error('truncated mycelium delta journal');
             }
@@ -188,20 +219,26 @@ function readDelta(file) {
                 throw new Error('mycelium delta checksum mismatch');
             }
         }
-        offset += 10;
+        offset += headerLength;
         const id = raw.subarray(offset, offset + keyLength).toString('utf8');
         offset += keyLength;
-        const payload = JSON.parse(raw.subarray(offset, offset + payloadLength).toString('utf8'));
+        const payload = payloadLength
+            ? JSON.parse(raw.subarray(offset, offset + payloadLength).toString('utf8'))
+            : null;
         offset += payloadLength;
-        const vector = new Float32Array(dim);
-        for (let index = 0; index < dim; index += 1) {
-            vector[index] = raw.readFloatLE(offset + index * 4);
+        let vector = null;
+        if (dim > 0) {
+            vector = new Float32Array(dim);
+            for (let index = 0; index < dim; index += 1) {
+                vector[index] = raw.readFloatLE(offset + index * 4);
+            }
         }
-        offset = recordEnd + (version === 2 ? 4 : 0);
-        records.push({ id, vector, payload });
+        offset = recordEnd + (version >= 2 ? 4 : 0);
+        records.push({ op, id, vector, payload });
     }
     records.version = version;
     records.bytes = raw.length;
+    records.deletes = records.filter((record) => record.op === 2).length;
     return records;
 }
 
@@ -450,6 +487,8 @@ class MyceliumSnapshot {
         this.codec = manifest.codec || 'packed-residual-e8';
         this.delta_compact_records = 256;
         this.delta_compact_bytes = 1000000;
+        this.delta_deletes = 0;
+        this.delta_version = null;
         this.count = manifest.count;
         this.codeNbytes = manifest.code_nbytes;
         const expected = this.count * this.codeNbytes;
@@ -547,14 +586,20 @@ class MyceliumSnapshot {
         snapshot.checksum = checksum ? 'sha256' : null;
         snapshot.delta_path = `${file}.delta`;
         snapshot.delta_records = 0;
+        snapshot.delta_deletes = 0;
         snapshot.delta_version = null;
         if (fs.existsSync(snapshot.delta_path)) {
             const records = readDelta(snapshot.delta_path);
-            if (records.length) {
-                snapshot.addMany(records);
-                snapshot.dirty = false;
+            for (const record of records) {
+                if (record.op === 2) {
+                    snapshot.deleteMany([record.id]);
+                } else {
+                    snapshot.addMany([record]);
+                }
             }
+            snapshot.dirty = false;
             snapshot.delta_records = records.length;
+            snapshot.delta_deletes = records.deletes;
             snapshot.delta_version = records.version;
         }
         snapshot.load_ms = Number(
@@ -719,22 +764,23 @@ class MyceliumSnapshot {
                 throw new Error('snapshot.append needs a string id for every item');
             }
             return {
-            id: item.id,
-            vector: item.vector instanceof Float32Array
-                ? item.vector
-                : Float32Array.from(item.vector),
-            payload: item.payload || {
-                text: item.text || '',
-                metadata: item.metadata || {}
-            }
-        };
+                op: 1,
+                id: item.id,
+                vector: item.vector instanceof Float32Array
+                    ? item.vector
+                    : Float32Array.from(item.vector),
+                payload: item.payload || {
+                    text: item.text || '',
+                    metadata: item.metadata || {}
+                }
+            };
         });
         const deltaPath = `${file}.delta`;
         appendDelta(deltaPath, normalized, options.fsync !== false);
         this.addMany(normalized);
         this.delta_path = deltaPath;
         this.delta_records = (this.delta_records || 0) + normalized.length;
-        this.delta_version = 2;
+        this.delta_version = 3;
         const deltaBytes = fs.statSync(deltaPath).size;
         const result = {
             path: file,
@@ -742,6 +788,7 @@ class MyceliumSnapshot {
             mode: 'delta',
             appended: normalized.length,
             delta_records: this.delta_records,
+            delta_deletes: this.delta_deletes,
             delta_version: this.delta_version,
             delta_mb: Number((deltaBytes / 1e6).toFixed(3)),
             count: this.count,
@@ -749,6 +796,54 @@ class MyceliumSnapshot {
                 ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
             )
         };
+        return this._compactIfNeeded(file, options, result, deltaBytes);
+    }
+
+    deleteBulk(file, ids, options = {}) {
+        if (!Array.isArray(ids)) {
+            throw new Error('snapshot.deleteBulk needs an array of ids');
+        }
+        if (ids.length === 0) return { count: this.count, tombstoned: 0 };
+        if (!fs.existsSync(file)) {
+            throw new Error('snapshot.deleteBulk needs an existing base snapshot');
+        }
+        if (this.codec !== 'packed-residual-e8') {
+            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
+        }
+        const normalized = ids.map((id) => {
+            if (typeof id !== 'string' || !id) {
+                throw new Error('snapshot.deleteBulk needs a string id for every item');
+            }
+            return { op: 2, id };
+        });
+        const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const deltaPath = `${file}.delta`;
+        appendDelta(deltaPath, normalized, options.fsync !== false);
+        const removed = this.deleteMany(normalized.map((item) => item.id));
+        this.delta_path = deltaPath;
+        this.delta_records = (this.delta_records || 0) + normalized.length;
+        this.delta_deletes = (this.delta_deletes || 0) + normalized.length;
+        this.delta_version = 3;
+        const deltaBytes = fs.statSync(deltaPath).size;
+        const result = {
+            path: file,
+            delta_path: deltaPath,
+            mode: 'delta',
+            tombstoned: normalized.length,
+            removed: removed.length,
+            delta_records: this.delta_records,
+            delta_deletes: this.delta_deletes,
+            delta_version: this.delta_version,
+            delta_mb: Number((deltaBytes / 1e6).toFixed(3)),
+            count: this.count,
+            delete_ms: Number(
+                ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
+            )
+        };
+        return this._compactIfNeeded(file, options, result, deltaBytes);
+    }
+
+    _compactIfNeeded(file, options, result, deltaBytes) {
         const compactRecords = options.compact_records ?? this.delta_compact_records;
         const compactBytes = options.compact_bytes ?? this.delta_compact_bytes;
         if (
@@ -810,6 +905,8 @@ class MyceliumSnapshot {
         }
         this.delta_path = deltaPath;
         this.delta_records = 0;
+        this.delta_deletes = 0;
+        this.delta_version = null;
         this.manifest = manifest;
         this.compressed = true;
         this.dirty = false;
@@ -892,6 +989,7 @@ module.exports = {
     CRC_TABLE,
     DELTA_MAGIC,
     DELTA_MAGIC_V1,
+    DELTA_MAGIC_V2,
     appendDelta,
     crc32,
     decodeD4Into,
