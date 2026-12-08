@@ -272,6 +272,25 @@ are the next step.
    but "successor to vectors" needs a concrete algebraic or algorithmic win.
    Candidates: quaternion multiplication (600-cell) and exact D4 decoding.
 
+## Result 13: Packed E8 at matched bytes
+
+Fixed-width E8 codes only win if the shared parity is stored once. Packing
+doubled coordinates at `bits` each wastes one bit per coordinate and loses to
+D4 (6-bit MSE 0.167 vs 0.060). Storing the D8 floor plus one parity bit per 8D
+block costs 49 bytes per 64D vector (D4: 48) and lowers MSE 30% on synthetic
+64D (0.0417 vs 0.0599) and 21% on real LSA (0.0019 vs 0.0024); at 8 bits it is
+65 vs 64 bytes and 31% lower. Recall is unchanged (~97.5% real, 100%
+synthetic). The lesson is to exploit the lattice's shared parity, not just its
+density.
+
+## Result 14: Warm KV snapshots
+
+Persisting PQ centers, IVF centroids, codes, and labels in the snapshot raises
+size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to 0.23-0.59 s, but
+the first query after load drops from 1.3-1.8 s to 4-6 ms. `nearest` stays
+0.27 ms for IVF/E8-IVF and `get` stays ~0.5 us. Stale snapshots still rebuild
+lazily; a code-only snapshot that drops exact vectors is not implemented.
+
 ## Reproduce
 
 ```bash

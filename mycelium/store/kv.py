@@ -36,6 +36,7 @@ class FlatIndex:
 
     def __init__(self, dim: int):
         self.dim = dim
+        self._kind = "flat"
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
         self._matrix: np.ndarray | None = None
@@ -69,6 +70,13 @@ class FlatIndex:
 
     def payload(self, index: int):
         return self._payloads[index]
+
+    def state_dict(self) -> dict:
+        return {"type": self._kind}
+
+    def load_state(self, meta, arrays, vectors, payloads) -> "FlatIndex":
+        self.add(np.asarray(vectors), list(payloads))
+        return self
 
 
 class MyceliumKV:
@@ -142,6 +150,10 @@ class MyceliumKV:
     def _maybe_flush(self) -> None:
         if self.auto_flush and self.path is not None:
             self.flush()
+
+    def build_index(self) -> "MyceliumKV":
+        self._ensure_index()
+        return self
 
     def put(self, key: str, vector, payload=None) -> "MyceliumKV":
         if not isinstance(key, str):
@@ -257,10 +269,24 @@ class MyceliumKV:
             if self._vectors
             else np.empty((0, self.dim), dtype=np.float32)
         )
+        index_meta: dict = {}
+        index_arrays: dict = {}
+        if not self._dirty and self._index is not None:
+            state = self._index.state_dict()
+            if state:
+                for key, value in state.items():
+                    if isinstance(value, np.ndarray):
+                        index_arrays[f"idx_{key}"] = value
+                    else:
+                        index_meta[key] = value
         temporary = target.parent / (target.name + ".tmp")
         with open(temporary, "wb") as handle:
             np.savez_compressed(
-                handle, meta=np.array(json.dumps(meta)), vectors=vectors
+                handle,
+                meta=np.array(json.dumps(meta)),
+                vectors=vectors,
+                index_meta=np.array(json.dumps(index_meta)),
+                **index_arrays,
             )
         os.replace(temporary, target)
         self.path = target
@@ -275,6 +301,16 @@ class MyceliumKV:
         with np.load(source, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
             vectors = np.asarray(data["vectors"], dtype=float)
+            index_meta = (
+                json.loads(str(data["index_meta"]))
+                if "index_meta" in data.files
+                else {}
+            )
+            index_arrays = {
+                key[4:]: data[key]
+                for key in data.files
+                if key.startswith("idx_")
+            }
         if meta.get("version") != SNAPSHOT_VERSION:
             raise ValueError("unsupported snapshot version")
         if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
@@ -294,4 +330,10 @@ class MyceliumKV:
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
         store._dirty = True
+        if index_meta.get("type"):
+            store._index = store._make_index()
+            store._index.load_state(
+                index_meta, index_arrays, store._vectors, store._payloads
+            )
+            store._dirty = False
         return store

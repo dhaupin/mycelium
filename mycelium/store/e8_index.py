@@ -85,8 +85,10 @@ class E8PQIndex:
     ):
         self.pq = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
         self.candidates = candidates
+        self._kind = "e8pq"
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
+        self._codes: list = []
         self._decoded: list[np.ndarray] = []
         self._decoded_matrix: np.ndarray | None = None
         self.last_candidate_count = 0
@@ -107,6 +109,7 @@ class E8PQIndex:
             self.pq.fit(array)
         for vector, payload in zip(array, payloads):
             code = self.pq.encode(vector)
+            self._codes.append(code)
             self._vectors.append(np.asarray(vector, dtype=float))
             self._payloads.append(payload)
             self._decoded.append(self.pq.decode(code))
@@ -136,6 +139,36 @@ class E8PQIndex:
     def payload(self, index: int):
         return self._payloads[index]
 
+    def state_dict(self) -> dict:
+        state = {
+            "type": self._kind,
+            "candidates": self.candidates,
+            "affine": self.pq.affine,
+            "cell_scale": self.pq.cell_scale,
+            "codes": np.asarray(self._codes, dtype=np.int64),
+        }
+        if self.pq.center is not None:
+            state["center"] = self.pq.center
+            state["scale"] = self.pq.scale
+        return state
+
+    def load_state(self, meta, arrays, vectors, payloads) -> "E8PQIndex":
+        self.candidates = meta["candidates"]
+        self.pq.affine = meta["affine"]
+        self.pq.cell_scale = meta["cell_scale"]
+        if self.pq.affine:
+            self.pq.center = np.asarray(arrays["center"], dtype=float)
+            self.pq.scale = np.asarray(arrays["scale"], dtype=float)
+        self._codes = [
+            tuple(tuple(int(value) for value in block) for block in row)
+            for row in arrays["codes"]
+        ]
+        self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
+        self._payloads = list(payloads)
+        self._decoded = [self.pq.decode(code) for code in self._codes]
+        self._decoded_matrix = None
+        return self
+
 
 class E8IVFPQIndex(D4IVFPQIndex):
     """E8-PQ with a k-means inverted-file coarse quantizer."""
@@ -143,3 +176,4 @@ class E8IVFPQIndex(D4IVFPQIndex):
     def __init__(self, dim: int, cell_scale: float = 1.0, affine: bool = True, **kwargs):
         quantizer = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
         super().__init__(dim, quantizer=quantizer, affine=affine, **kwargs)
+        self._kind = "e8ivf"

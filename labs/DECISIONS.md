@@ -119,3 +119,25 @@ Decision: keep `labs/TASKS.md`, `PRD.md`, `THEOREMS.md`, `LAWS.md`,
 `EXPERIMENTS.md`, `DECISIONS.md`, and `GLOSSARY.md` in the repo.
 Why: a fresh agent or human can resume from the task list and statuses.
 Consequences: update `TASKS.md` before stopping; keep claims honest.
+
+## ADR-12 - Parity-aware packed E8
+
+Context: fixed-width E8 codes must be compared with D4 at matched bytes.
+Decision: store the D8 floor of each E8 point at `bits` bits per coordinate
+plus one shared parity bit per 8D block (49 bytes per 64D vector at 6 bits).
+Why: doubling coordinates makes a naive per-coordinate packing spend one bit
+per coordinate on the same parity; that loses to D4 (0.167 vs 0.060 MSE).
+Sharing the parity keeps the lattice advantage.
+Consequences: +1 byte versus D4 packed at both 6 and 8 bits; MSE -30% synthetic,
+-21% real. Compare MSE at matched bytes, not raw key bit lengths.
+
+## ADR-13 - Persist index state in the KV snapshot
+
+Context: the first query after load paid a 1.3-1.8 s PQ/IVF rebuild.
+Decision: serialize PQ centers/scales, IVF centroids, codes, and labels in the
+same NPZ when the index is clean; restore them in `load_state`. Stale snapshots
+store no state and rebuild.
+Why: cold query drops to 4-6 ms for a 10-20% size increase; no new dependency.
+Consequences: save is 0.16-0.25 s and load 0.23-0.59 s; snapshots are still
+whole-file rewrites (no WAL). A code-only snapshot and incremental log are
+future work.

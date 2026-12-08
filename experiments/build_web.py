@@ -504,7 +504,48 @@ lifts synthetic recall at 300 candidates from 96.8% to 99.1%. On real LSA the
 Code size is not directly comparable: D4's variable-length key uses Cantor
 pairing ({syn['d4']['bits']:.0f} bits) while the E8 code stores doubled
 coordinates ({syn['e8']['same_scale']['bits']:.0f} bits); D4's raw coordinate
-sum is {syn['d4']['coord_bits']:.0f} bits. A packed E8 codec is the next step.</p>
+sum is {syn['d4']['coord_bits']:.0f} bits. The packed E8 section below compares
+the two at matched bytes.</p>
+"""
+
+    packed_section = ""
+    packed_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/packed_e8_report.json"
+    )
+    if packed_path.exists():
+        packed = json.loads(packed_path.read_text(encoding="utf-8"))
+
+        def _packed_rows(dataset):
+            return "".join(
+                f"<tr><td>{name}</td><td>{row['bytes']}</td>"
+                f"<td>{row['compression']:.2f}x</td>"
+                f"<td>{row['mse']:.5f}</td>"
+                f"<td>{row['recall_10'] * 100:.1f}%</td>"
+                f"<td>{row['search_ms']:.2f}</td></tr>"
+                for name, row in dataset["codecs"].items()
+            )
+
+        packed_section = f"""
+<h2>Packed E8 at matched bytes</h2>
+<p>A fixed-width E8 code has to be compared with packed D4 at the same bytes.
+Naively packing doubled coordinates spends one bit per coordinate on a parity
+that all eight coordinates share, and loses. Storing the D8 floor plus one
+parity bit per 8D block costs 49 bytes per 64D vector (D4: 48) and wins.</p>
+
+<h3>Synthetic 64D</h3>
+<table>
+<tr><th>codec</th><th>bytes</th><th>compression</th><th>MSE</th><th>recall@10</th><th>ms/query</th></tr>
+{_packed_rows(packed['synthetic'])}
+</table>
+
+<h3>Real LSA 64D ({packed['real']['n']:,} vectors)</h3>
+<table>
+<tr><th>codec</th><th>bytes</th><th>compression</th><th>MSE</th><th>recall@10</th><th>ms/query</th></tr>
+{_packed_rows(packed['real'])}
+</table>
+<p>At 6 bits E8 lowers MSE 30% on synthetic data and 21% on real LSA for one
+extra byte; at 8 bits it is 65 versus 64 bytes and 31% lower. Recall is
+unchanged because the 300-candidate rerank already saturates.</p>
 """
 
     kv_section = ""
@@ -539,9 +580,10 @@ store.save("data/mycelium.npz")
 {rows_kv}
 </table>
 <p>IVF is the latency choice: 0.27 ms per query at 99.7% recall. E8-PQ is the
-accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. The snapshot
-stores exact vectors for reranking, so load is ~20 ms but the first ANN query
-rebuilds the index (1.3-1.8 s). Persisting centroids and codes is next.</p>
+accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots now
+carry the index state: the first query after load is 4-6 ms instead of
+1.3-1.8 s, for a 10-20% size increase (2.49-2.73 MB). A snapshot saved before
+the index is built still rebuilds lazily.</p>
 """
 
     body = f"""
@@ -600,6 +642,7 @@ missing.</p>
 </table>
 {real_section}
 {e8_section}
+{packed_section}
 {kv_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")

@@ -45,3 +45,8 @@
   quaternions.
 - **Recall@k**: fraction of true top-k neighbours returned.
 - **Candidate fraction**: share of the dataset examined before reranking.
+- **Packed E8**: fixed-width E8 code storing the D8 floor at `bits` bits per
+  coordinate plus one shared parity bit per 8D block (49 bytes per 64D vector
+  at 6 bits).
+- **Warm snapshot**: a snapshot that includes index state, so the first query
+  after load does not rebuild the index.

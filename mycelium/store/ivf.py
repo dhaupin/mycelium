@@ -74,6 +74,7 @@ class D4IVFPQIndex:
             quantizer if quantizer is not None else D4ProductQuantizer(dim, affine=affine)
         )
         self.dim = dim
+        self._kind = "ivf"
         self.nlist = nlist
         self.nprobe = nprobe
         self.candidates = candidates
@@ -81,6 +82,7 @@ class D4IVFPQIndex:
         self.train_sample = train_sample
         self.centroids: np.ndarray | None = None
         self._lists: list[list[int]] = []
+        self._labels: list[int] = []
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
         self._codes: list[tuple[int, ...]] = []
@@ -109,6 +111,7 @@ class D4IVFPQIndex:
         labels = self._assign(sample)
         self.pq.fit(sample - self.centroids[labels])
         self._lists = [[] for _ in range(self.nlist)]
+        self._labels = []
         return self
 
     def _assign(self, array: np.ndarray) -> np.ndarray:
@@ -139,6 +142,7 @@ class D4IVFPQIndex:
             self._vectors.append(np.asarray(vector, dtype=float))
             self._payloads.append(payload)
             self._lists[int(label)].append(index)
+            self._labels.append(int(label))
         self._matrix = None
         self._decoded_matrix = None
         return self
@@ -187,3 +191,54 @@ class D4IVFPQIndex:
 
     def payload(self, index: int):
         return self._payloads[index]
+
+    def state_dict(self) -> dict | None:
+        if self.centroids is None:
+            return None
+        state = {
+            "type": self._kind,
+            "nlist": self.nlist,
+            "nprobe": self.nprobe,
+            "candidates": self.candidates,
+            "affine": self.pq.affine,
+            "cell_scale": self.pq.cell_scale,
+            "centroids": self.centroids,
+            "codes": np.asarray(self._codes, dtype=np.int64),
+            "labels": np.asarray(self._labels, dtype=np.int32),
+        }
+        if self.pq.center is not None:
+            state["center"] = self.pq.center
+            state["scale"] = self.pq.scale
+        return state
+
+    def load_state(self, meta, arrays, vectors, payloads) -> "D4IVFPQIndex":
+        self.nlist = meta["nlist"]
+        self.nprobe = meta["nprobe"]
+        self.candidates = meta["candidates"]
+        self.pq.affine = meta["affine"]
+        self.pq.cell_scale = meta["cell_scale"]
+        if self.pq.affine:
+            self.pq.center = np.asarray(arrays["center"], dtype=float)
+            self.pq.scale = np.asarray(arrays["scale"], dtype=float)
+        self.centroids = np.asarray(arrays["centroids"], dtype=float)
+        codes = arrays["codes"]
+        if codes.ndim == 2:
+            self._codes = [tuple(int(value) for value in row) for row in codes]
+        else:
+            self._codes = [
+                tuple(tuple(int(value) for value in block) for block in row)
+                for row in codes
+            ]
+        self._labels = [int(value) for value in arrays["labels"]]
+        self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
+        self._payloads = list(payloads)
+        self._decoded = [
+            self.centroids[label] + self.pq.decode(code)
+            for code, label in zip(self._codes, self._labels)
+        ]
+        self._lists = [[] for _ in range(self.nlist)]
+        for index, label in enumerate(self._labels):
+            self._lists[label].append(index)
+        self._matrix = None
+        self._decoded_matrix = None
+        return self

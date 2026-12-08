@@ -170,3 +170,22 @@ E8-PQ when the index is small or the candidate budget is tight.
   bound.
 - LSA is a classic text embedding, not a modern neural embedding. Add a neural
   set before generalizing.
+
+## L14 - Packed E8 must share the parity bit
+
+Naive packing of doubled E8 coordinates spends one bit per coordinate on a
+parity that is shared across the 8D block; at 6 bits it loses to D4 (MSE 0.167
+vs 0.060). Storing the D8 floor at `bits` bits plus one parity bit per block
+costs 49 bytes per 64D vector (D4: 48) and wins: 6-bit MSE 0.0417 vs 0.0599
+synthetic (-30%), 0.0019 vs 0.0024 real LSA (-21%); 8-bit is 65 vs 64 bytes and
+0.0025 vs 0.0036 (-31%). Recall is unchanged (~97.5% real, 100% synthetic).
+The lattice advantage survives packing only when the shared parity is exploited.
+
+## L15 - Persist the index state to kill the cold start
+
+Serializing PQ centers/scales, IVF centroids, codes, and labels in the KV
+snapshot raises size 10-20% (2.27 -> 2.49-2.73 MB for 10k x 64D) and load to
+0.23-0.59 s, but the first query after load drops from 1.3-1.8 s to 4-6 ms
+(~300x). Save grows to 0.16-0.25 s. Flat stays 2.27 MB and ~6 ms. Stale
+snapshots (saved before the index was built) still rebuild lazily. This is the
+right trade for a read-mostly store; a WAL is the next durability step.

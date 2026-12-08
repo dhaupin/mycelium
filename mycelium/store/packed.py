@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..lattice import d4
+from ..lattice import d4, e8
 
 
 class PackedD4Codec:
@@ -121,6 +121,176 @@ class PackedD4PQIndex:
         return self
 
     def add(self, vectors, payloads=None) -> "PackedD4PQIndex":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.codec.dim:
+            raise ValueError(f"expected an (N, {self.codec.dim}) array")
+        if self.codec.center is None:
+            self.codec.fit(array)
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        for vector, payload in zip(array, payloads):
+            code = self.codec.encode(vector)
+            self._codes.append(code)
+            self._decoded.append(self.codec.decode(code))
+            self._vectors.append(np.asarray(vector, dtype=float))
+            self._payloads.append(payload)
+        self._decoded_matrix = None
+        return self
+
+    def _decoded_array(self) -> np.ndarray:
+        if self._decoded_matrix is None:
+            self._decoded_matrix = np.asarray(self._decoded)
+        return self._decoded_matrix
+
+    @property
+    def packed_bytes(self) -> int:
+        return len(self._codes) * self.codec.nbytes
+
+    def search(self, query, k: int = 1, candidates: int | None = None):
+        limit = self.candidates if candidates is None else candidates
+        query_array = np.asarray(query, dtype=float)
+        decoded = self._decoded_array()
+        adc = np.sum((decoded - query_array) ** 2, axis=1)
+        top = np.argsort(adc)[:limit]
+        self.last_candidate_count = len(top)
+        self.last_scanned = len(decoded)
+        if len(top) == 0:
+            return [], []
+        vectors = np.asarray([self._vectors[i] for i in top])
+        distances = np.sum((vectors - query_array) ** 2, axis=1)
+        order = np.argsort(distances)[:k]
+        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+
+    def payload(self, index: int):
+        return self._payloads[index]
+
+
+class PackedE8Codec:
+    """Fixed-width packed E8 codes at ``bits`` bits per unit coordinate.
+
+    E8 points have integer or half-integer coordinates, all of the same parity.
+    The codec stores the floor of each coordinate plus one shared parity bit,
+    which is exactly the D8-plus-parity form of E8. At 6 bits this costs
+    49 bytes per 64D vector, about 2% more than D4's 48 bytes.
+    """
+
+    def __init__(self, dim: int, bits: int = 6):
+        if dim % 8:
+            raise ValueError("dim must be a multiple of 8")
+        if not 2 <= bits <= 8:
+            raise ValueError("bits must be between 2 and 8")
+        self.dim = dim
+        self.bits = bits
+        self.n_blocks = dim // 8
+        self.limit = (1 << (bits - 1)) - 1
+        self.mask = (1 << bits) - 1
+        self.offset = 1 << (bits - 1)
+        self.bits_per_block = 8 * bits + 1
+        self.bits_per_vector = self.n_blocks * self.bits_per_block
+        self.nbytes = (self.bits_per_vector + 7) // 8
+        self.center: np.ndarray | None = None
+        self.scale: np.ndarray | None = None
+
+    def fit(self, vectors) -> "PackedE8Codec":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        blocks = array.reshape(len(array), self.n_blocks, 8)
+        self.center = blocks.mean(axis=0)
+        max_abs = np.abs(blocks - self.center[None]).max(axis=(0, 2))
+        self.scale = np.maximum(max_abs / self.limit, 1e-9)
+        return self
+
+    def _quantize_block(self, block: np.ndarray, index: int):
+        scaled = (block - self.center[index]) / self.scale[index]
+        point = e8.nearest_e8(scaled)
+        parity = 1 if np.any(np.abs(point - np.round(point)) > 1e-9) else 0
+        units = np.floor(point).astype(np.int64)
+        units = np.clip(units, -self.limit, self.limit)
+        if int(units.sum()) % 2:
+            for coordinate in np.argsort(-np.abs(units)):
+                if units[coordinate] < self.limit:
+                    units[coordinate] += 1
+                    break
+                if units[coordinate] > -self.limit:
+                    units[coordinate] -= 1
+                    break
+        return units, parity
+
+    def encode(self, vector) -> bytes:
+        if self.center is None:
+            raise RuntimeError("fit the codec before encoding")
+        blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 8)
+        accumulator = 0
+        shift = 0
+        for index in range(self.n_blocks):
+            units, parity = self._quantize_block(blocks[index], index)
+            for coordinate in units:
+                accumulator |= (int(coordinate) + self.offset) << shift
+                shift += self.bits
+            accumulator |= parity << shift
+            shift += 1
+        return accumulator.to_bytes(self.nbytes, "little")
+
+    def decode(self, code: bytes) -> np.ndarray:
+        if self.center is None:
+            raise RuntimeError("fit the codec before decoding")
+        accumulator = int.from_bytes(code, "little")
+        result = np.empty((self.n_blocks, 8), dtype=float)
+        shift = 0
+        for index in range(self.n_blocks):
+            units = np.empty(8, dtype=float)
+            for coordinate in range(8):
+                value = (accumulator >> shift) & self.mask
+                units[coordinate] = value - self.offset
+                shift += self.bits
+            parity = (accumulator >> shift) & 1
+            shift += 1
+            result[index] = (
+                (units + parity / 2.0) * self.scale[index] + self.center[index]
+            )
+        return result.reshape(self.dim)
+
+    def encode_batch(self, vectors) -> list[bytes]:
+        return [self.encode(vector) for vector in np.asarray(vectors, dtype=float)]
+
+    def decode_batch(self, codes) -> np.ndarray:
+        return np.asarray([self.decode(code) for code in codes])
+
+    def reconstruction_mse(self, vectors) -> float:
+        array = np.asarray(vectors, dtype=float)
+        decoded = self.decode_batch(self.encode_batch(array))
+        return float(np.mean(np.sum((array - decoded) ** 2, axis=1)))
+
+    @property
+    def compression_ratio(self) -> float:
+        return (self.dim * 32) / (self.nbytes * 8)
+
+
+class PackedE8PQIndex:
+    """E8-PQ index that stores fixed-width packed codes and searches with ADC."""
+
+    def __init__(self, dim: int, bits: int = 6, candidates: int = 300):
+        self.codec = PackedE8Codec(dim, bits)
+        self.candidates = candidates
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._codes: list[bytes] = []
+        self._decoded: list[np.ndarray] = []
+        self._decoded_matrix: np.ndarray | None = None
+        self.last_candidate_count = 0
+        self.last_scanned = 0
+
+    def __len__(self) -> int:
+        return len(self._vectors)
+
+    def fit(self, vectors) -> "PackedE8PQIndex":
+        self.codec.fit(vectors)
+        return self
+
+    def add(self, vectors, payloads=None) -> "PackedE8PQIndex":
         array = np.asarray(vectors, dtype=float)
         if array.ndim != 2 or array.shape[1] != self.codec.dim:
             raise ValueError(f"expected an (N, {self.codec.dim}) array")

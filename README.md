@@ -70,11 +70,18 @@ the 4D objects.
 - Persistent KV store: `put`/`get`/`delete`/`nearest` over flat, D4-PQ, E8-PQ,
   IVF, or E8-IVF indexes; 0.27 ms IVF search at 99.7% recall@10 and a 2.27 MB
   snapshot for 10k 64D vectors.
+- Packed E8 at matched bytes: 49 bytes/vector vs D4's 48, with 30% lower MSE on
+  synthetic 64D and 21% lower on real LSA. The win comes from storing the D8
+  floor plus one shared parity bit per 8D block, not from packing doubled
+  coordinates.
+- Warm KV snapshots persist PQ centers, IVF centroids, codes, and labels, so the
+  first query after load drops from 1.3-1.8 s to 4-6 ms for a 10-20% size
+  increase.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
 ## Status
 
-Early research. The geometry core is tested; the store itself does not exist
-yet. Next candidate direction: the D4 lattice / 24-cell as a vector-quantization
-primitive for keys.
+Early research. The geometry core and a persistent KV prototype are tested.
+Next: a write-ahead log for crash-safe writes and a code-only snapshot that
+drops the exact float32 vectors.

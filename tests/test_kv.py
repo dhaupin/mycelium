@@ -109,6 +109,30 @@ def test_put_many_duplicate_keys():
     assert np.allclose(store.get("a")[0], [1, 1, 1, 1])
 
 
+def test_warm_snapshot_restores_index(tmp_path):
+    data = _data(200, 16, seed=7)
+    store = MyceliumKV(
+        16, index="e8ivf", auto_flush=False, nlist=4, nprobe=2, candidates=50
+    )
+    store.put_many(_keys(len(data)), data)
+    store.build_index()
+    path = store.save(tmp_path / "warm.npz")
+    loaded = MyceliumKV.load(path)
+    assert loaded._dirty is False
+    assert type(loaded._index).__name__ == "E8IVFPQIndex"
+    assert loaded.nearest(data[0], k=3)[0].key == "k0"
+
+
+def test_stale_snapshot_rebuilds(tmp_path):
+    data = _data(120, 16, seed=8)
+    store = MyceliumKV(16, index="e8pq", auto_flush=False, candidates=50)
+    store.put_many(_keys(len(data)), data)
+    path = store.save(tmp_path / "cold.npz")
+    loaded = MyceliumKV.load(path)
+    assert loaded._dirty is True
+    assert loaded.nearest(data[0], k=3)[0].key == "k0"
+
+
 def test_validation():
     with pytest.raises(ValueError):
         MyceliumKV(16, index="d4")

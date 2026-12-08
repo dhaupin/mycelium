@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T12 (persist the ANN index and packed E8 codes).
+Current focus: T13 (WAL and incremental persistence).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -18,7 +18,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T9 | KV API + persistence | done | 0.27 ms IVF at 99.7%; 2.27 MB snapshot |
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
-| T12 | Persist ANN index + packed E8 codes | todo | cut cold start; real compression |
+| T12 | Persist ANN index + packed E8 codes | done | warm query 4-6 ms; packed E8 -30% MSE at +1 byte |
+| T13 | WAL + incremental persistence | todo | durability without whole-file rewrites |
 
 ## T5 - Real embeddings benchmark
 
@@ -84,31 +85,50 @@ load ~20 ms; first ANN query after load 1.3-1.8 s.
 
 ## T12 - Persist the ANN index and packed E8 codes
 
-The KV snapshot stores exact vectors and rebuilds the ANN index on the first
-search. Persist centroids, codes, and per-block scales so load is warm, and add
-a packed E8 codec to compare bytes at equal bits. Acceptance: cold query under
-100 ms; snapshot smaller than float32 for the code-only path; tests for
-round-trip and recall parity.
+Acceptance criteria:
+
+- Persist PQ centers/scales, IVF centroids, codes, and labels in the KV
+  snapshot; restore them without refitting or re-encoding.
+- Keep stale snapshots correct: if the index was never built, load rebuilds.
+- Add a fixed-width packed E8 codec and compare with packed D4 at matched bytes.
+- Tests: packed layout, round-trip, MSE versus D4, full-candidate rerank,
+  warm-snapshot restore, stale-snapshot rebuild.
+
+Results: warm snapshots cut the first query after load from 1.3-1.8 s to
+4-6 ms, for a 10-20% size increase (2.27 -> 2.49-2.73 MB for 10k x 64D) and
+0.23-0.59 s load. Packed E8 at 6 bits is 49 bytes versus D4's 48 and lowers MSE
+30% on synthetic 64D (0.0417 vs 0.0599) and 21% on real LSA (0.0019 vs 0.0024);
+at 8 bits it is 65 versus 64 bytes and 31% lower MSE. Naive packing of doubled
+coordinates loses to D4; sharing one parity bit per 8D block is what makes E8
+win. Not done: a code-only snapshot that drops exact vectors.
+
+## T13 - WAL and incremental persistence
+
+`auto_flush` rewrites the whole snapshot on every mutation, and a crash between
+writes loses recent puts. Add an append-only log of put/delete records, replay
+it on load, and compact it into a snapshot. Acceptance: crash-safe replay,
+bounded log growth, and a test that kills a writer mid-stream and recovers.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (68 tests).
+- [x] `python -m pytest -q` passes (75 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
 - [x] `labs/data/kv_report.json` is committed.
+- [x] `labs/data/packed_e8_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9 to `e8-vs-d4` (no PR, per request); CF Pages serves `main`,
-      so the new sections deploy after merge. Pretty URLs strip `.html`.
+- [x] Pushed T8/T9/T12 to `staging`; `main` is fast-forwarded to match, so CF
+      Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T9 is done. Results are in `LAWS.md` (L12-L13), `labs/data/kv_report.json`, and
-`experiments/kv_bench.py`. Next: T12 (persist the ANN index and packed E8
-codes) to cut the 1.3-1.8 s cold-start rebuild and make the compression claim
-real. Geometry forks T10/T11 remain open. Carry forward: fit per-block
-center/scale (L7), encode residuals inside IVF cells (L9), and compare lattices
-at equal density or matched bits (L10).
+T12 is done. Results are in `LAWS.md` (L14-L15), `labs/data/kv_report.json`,
+`labs/data/packed_e8_report.json`, and the two benchmark scripts. Next: T13
+(WAL and incremental persistence) for crash safety without whole-file rewrites.
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or
+matched bits (L10), and share the E8 parity bit across the block (L14).
 
 ## Session log
 
@@ -129,3 +149,8 @@ at equal density or matched bits (L10).
   E8-PQ, IVF, and E8-IVF backends; single-NPZ snapshots; lazy index rebuild.
   10k x 64D: get ~0.5 us, IVF 0.27 ms at 99.7%, E8-PQ 99.1% flat, snapshot
   2.27 MB, load ~20 ms. 68 tests pass.
+- 2026-12-08: T12 index state + packed E8. PQ/IVF snapshots now include
+  centers, centroids, codes, and labels; first query after load 4-6 ms (was
+  1.3-1.8 s), snapshot 2.49-2.73 MB. Packed E8 stores the D8 floor plus one
+  parity bit: 49 bytes vs D4's 48 at 6 bits, MSE -30% synthetic and -21% real.
+  Naive doubled-coordinate packing loses to D4. 75 tests pass.

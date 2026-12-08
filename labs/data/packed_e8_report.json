@@ -1,0 +1,81 @@
+{
+  "synthetic": {
+    "n": 5000,
+    "queries": 200,
+    "dim": 64,
+    "codecs": {
+      "d4_6": {
+        "bits": 6,
+        "bytes": 48,
+        "compression": 5.333,
+        "mse": 0.05986,
+        "recall_10": 1.0,
+        "search_ms": 0.737
+      },
+      "d4_8": {
+        "bits": 8,
+        "bytes": 64,
+        "compression": 4.0,
+        "mse": 0.00357,
+        "recall_10": 1.0,
+        "search_ms": 0.742
+      },
+      "e8_6": {
+        "bits": 6,
+        "bytes": 49,
+        "compression": 5.224,
+        "mse": 0.04169,
+        "recall_10": 1.0,
+        "search_ms": 0.742
+      },
+      "e8_8": {
+        "bits": 8,
+        "bytes": 65,
+        "compression": 3.938,
+        "mse": 0.00248,
+        "recall_10": 1.0,
+        "search_ms": 0.748
+      }
+    }
+  },
+  "real": {
+    "source": "20newsgroups-lsa",
+    "n": 11114,
+    "queries": 200,
+    "dim": 64,
+    "codecs": {
+      "d4_6": {
+        "bits": 6,
+        "bytes": 48,
+        "compression": 5.333,
+        "mse": 0.00241,
+        "recall_10": 0.9755,
+        "search_ms": 1.619
+      },
+      "d4_8": {
+        "bits": 8,
+        "bytes": 64,
+        "compression": 4.0,
+        "mse": 0.00015,
+        "recall_10": 0.974,
+        "search_ms": 1.593
+      },
+      "e8_6": {
+        "bits": 6,
+        "bytes": 49,
+        "compression": 5.224,
+        "mse": 0.0019,
+        "recall_10": 0.976,
+        "search_ms": 1.599
+      },
+      "e8_8": {
+        "bits": 8,
+        "bytes": 65,
+        "compression": 3.938,
+        "mse": 0.00011,
+        "recall_10": 0.976,
+        "search_ms": 1.679
+      }
+    }
+  }
+}

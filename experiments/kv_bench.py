@@ -67,6 +67,7 @@ def run():
                 lambda: [store.get(key) for key in keys[:1000]]
             )
 
+            store.build_index()
             path = Path(temporary) / f"{name}.npz"
             _, save_seconds = _elapsed(lambda: store.save(path))
             loaded, load_seconds = _elapsed(lambda: MyceliumKV.load(path))

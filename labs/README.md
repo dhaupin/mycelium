@@ -37,5 +37,9 @@ Start here:
 - E8-PQ: 6.4% lower G than D4; MSE -34% at the same scale, synthetic recall
   99.1% vs 96.8% at 300 candidates; real LSA recall saturated.
 - KV store: `put`/`get`/`delete`/`nearest` with flat, D4-PQ, E8-PQ, IVF, and
-  E8-IVF backends; 0.27 ms IVF at 99.7% recall, 2.27 MB snapshot, ~20 ms load.
-- T1-T9 are done; persisting the ANN index and a packed E8 codec are next.
+  E8-IVF backends; 0.27 ms IVF at 99.7% recall.
+- Warm snapshots persist index state: 2.49-2.73 MB for 10k x 64D, first query
+  after load 4-6 ms (was 1.3-1.8 s).
+- Packed E8: 49 bytes vs D4's 48 at 6 bits; MSE -30% synthetic, -21% real LSA.
+  Naive doubled-coordinate packing loses to D4; sharing the parity bit wins.
+- T1-T12 are done; WAL and incremental persistence are next.

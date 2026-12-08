@@ -4,7 +4,12 @@ from .d4_index import D4Index, D4PQIndex, D4ProductQuantizer
 from .e8_index import E8IVFPQIndex, E8PQIndex, E8ProductQuantizer, code_bits
 from .ivf import D4IVFPQIndex, kmeans
 from .kv import FlatIndex, Match, MyceliumKV
-from .packed import PackedD4Codec, PackedD4PQIndex
+from .packed import (
+    PackedD4Codec,
+    PackedD4PQIndex,
+    PackedE8Codec,
+    PackedE8PQIndex,
+)
 
 __all__ = [
     "D4Index",
@@ -19,6 +24,8 @@ __all__ = [
     "MyceliumKV",
     "PackedD4Codec",
     "PackedD4PQIndex",
+    "PackedE8Codec",
+    "PackedE8PQIndex",
     "code_bits",
     "kmeans",
 ]

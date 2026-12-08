@@ -24,6 +24,7 @@ class D4Index:
 
     def __init__(self, probes: float = 1.5):
         self.probes = probes
+        self._kind = "d4"
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
         self._cells: dict[tuple[int, ...], list[int]] = {}
@@ -82,6 +83,13 @@ class D4Index:
     def payload(self, index: int):
         return self._payloads[index]
 
+    def state_dict(self) -> dict:
+        return {"type": self._kind, "probes": self.probes}
+
+    def load_state(self, meta, arrays, vectors, payloads) -> "D4Index":
+        self.probes = meta["probes"]
+        self.add(np.asarray(vectors), list(payloads))
+        return self
 
 class D4ProductQuantizer:
     """Split a ``dim``-vector into 4D blocks and quantize each block to D4.
@@ -161,8 +169,10 @@ class D4PQIndex:
         self.pq = D4ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
         self.probes = probes
         self.candidates = candidates
+        self._kind = "d4pq"
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
+        self._codes: list = []
         self._decoded: list[np.ndarray] = []
         self._decoded_matrix: np.ndarray | None = None
         self._block_cells: list[dict[int, list[int]]] = [
@@ -187,6 +197,7 @@ class D4PQIndex:
         for vector, payload in zip(array, payloads):
             index = len(self._vectors)
             code = self.pq.encode(vector)
+            self._codes.append(code)
             for block, key in enumerate(code):
                 self._block_cells[block].setdefault(key, []).append(index)
             self._vectors.append(np.asarray(vector, dtype=float))
@@ -254,3 +265,36 @@ class D4PQIndex:
 
     def payload(self, index: int):
         return self._payloads[index]
+
+    def state_dict(self) -> dict:
+        state = {
+            "type": self._kind,
+            "probes": self.probes,
+            "candidates": self.candidates,
+            "affine": self.pq.affine,
+            "cell_scale": self.pq.cell_scale,
+            "codes": np.asarray(self._codes, dtype=np.int64),
+        }
+        if self.pq.center is not None:
+            state["center"] = self.pq.center
+            state["scale"] = self.pq.scale
+        return state
+
+    def load_state(self, meta, arrays, vectors, payloads) -> "D4PQIndex":
+        self.probes = meta["probes"]
+        self.candidates = meta["candidates"]
+        self.pq.affine = meta["affine"]
+        self.pq.cell_scale = meta["cell_scale"]
+        if self.pq.affine:
+            self.pq.center = np.asarray(arrays["center"], dtype=float)
+            self.pq.scale = np.asarray(arrays["scale"], dtype=float)
+        self._codes = [tuple(int(value) for value in row) for row in arrays["codes"]]
+        self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
+        self._payloads = list(payloads)
+        self._decoded = [self.pq.decode(code) for code in self._codes]
+        self._block_cells = [{} for _ in range(self.pq.n_blocks)]
+        for index, code in enumerate(self._codes):
+            for block, key in enumerate(code):
+                self._block_cells[block].setdefault(key, []).append(index)
+        self._decoded_matrix = None
+        return self
