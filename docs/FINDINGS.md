@@ -74,6 +74,49 @@ not hold:
 The 120-count is a coincidence of `2pq` with 120, not an exceptional-group
 identity.
 
+## Result 5: Penrose tilings (exact, 2D)
+
+The Penrose rhombus tiling is generated exactly as the dual of de Bruijn's
+pentagrid: five families of equally spaced parallel lines. A pentagonal cell
+with line indices `k` becomes a vertex at `P(k) = sum_j k_j xi_j`, where `xi_j`
+are the five 5th roots of unity. Every edge has length 1, every rhombus has
+acute angle 72 degrees (thick) or 36 degrees (thin), and the thick/thin ratio
+converges to `phi`.
+
+At radius 34: 4,465 vertices, 4,293 rhombi, thick/thin 1.6289 (phi 1.6180).
+This is the "everything fits" property: the golden ratio is irrational, so the
+pattern never repeats, yet the matching rules force a gap-free tiling.
+
+## Result 6: what happens in 3D and 4D
+
+A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension rule is
+`n = d + (number of internal dimensions)`:
+
+| physical | lattice | internal | object |
+|---|---|---|---|
+| 2D | 5D | 3D | Penrose tiling (5-fold, phi) |
+| 3D | 6D | 3D | icosahedral quasicrystal |
+| 4D | 8D | 4D | H4 / 600-cell analogue |
+
+The cut-and-project engine (`mycelium.geometry.quasicrystal`) implements this
+general recipe. The 2D case is exact via the pentagrid; the 3D and 4D
+projections run but are **not yet validated** (the 3D point set's coordination
+statistics look sparse, so the window or scaling still needs work).
+
+The confirmed 4D objects are the regular polytopes:
+
+- **600-cell**: 120 vertices, 720 edges. Its vertices are exactly the unit
+  quaternions of the binary icosahedral group, and they are **closed under
+  quaternion multiplication** (0 bad products out of 14,400). Edge length is
+  `1/phi`. This is the strongest concrete "successor to vectors" result so far:
+  in 4D, rotations are numbers you can multiply.
+- **24-cell**: 24 vertices (the D4 roots), 96 edges. D4 is the densest lattice
+  packing in 4D and the 24-cell is its Voronoi cell.
+
+Contrast with Result 4: the 120-vertex duoprism intersection is *not* the
+600-cell, even though both have 120 vertices on a sphere. Both are now viewable
+side by side.
+
 ## Open questions
 
 1. **D4 lattice / 24-cell as a vector primitive.** D4 is the densest lattice in
@@ -81,23 +124,29 @@ identity.
    vector-successor for a store (quantization, nearest-neighbour keys, LSH),
    this is the most concrete thread: decode/quantize keys with D4 and use the
    24-cell as the cell.
-2. **Exceptional polytopes from deeper intersections.** Intersect three or more
+2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
+   check the point set against known icosahedral diffraction peaks.
+3. **Exceptional polytopes from deeper intersections.** Intersect three or more
    duoprisms, or use `{3}x{3}`, `{4}x{4}`, `{3}x{5}` etc., and look for the
    24-cell, 120-cell, or 600-cell.
-3. **Algebraic field.** The intersection vertices of `{5}x{12}` should live in
+4. **Algebraic field.** The intersection vertices of `{5}x{12}` should live in
    `Q(zeta_5, zeta_12)` (contains both `sqrt(5)` and `sqrt(3)`). Determine the
    exact ring and whether it supports a useful multiplication.
-4. **Classify the generic 240-vertex polytopes.** Are any uniform? Compute
+5. **Classify the generic 240-vertex polytopes.** Are any uniform? Compute
    f-vectors and compare against the uniform polychora tables.
-5. **What operation is actually better than a vector?** The geometry is rich,
+6. **Parameter sweeps.** Vary p, q, radii, and rotations; score candidates on
+   symmetry, volume ratio, vertex count, and computation cost.
+7. **What operation is actually better than a vector?** The geometry is rich,
    but "successor to vectors" needs a concrete algebraic or algorithmic win.
-   Candidate: an exact nearest-neighbour metric on a lattice derived from these
-   polytopes.
+   Candidates: quaternion multiplication (600-cell) and exact D4 decoding.
 
 ## Reproduce
 
 ```bash
 python -m experiments.duoprism_intersection   # viewers + report.json
 python -m experiments.duoprism_family_scan    # 120-case theorem check + CSV
+python -m experiments.penrose_tiling          # Penrose viewer + stats
+python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
+python -m experiments.build_web               # static site in web/
 python -m pytest -q                           # geometry test suite
 ```

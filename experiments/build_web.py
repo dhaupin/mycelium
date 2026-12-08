@@ -1,0 +1,311 @@
+"""Build the static site in /web (Cloudflare Pages ready).
+
+Run: python -m experiments.build_web
+
+The output is plain HTML/JS with no build step or server code, so Cloudflare
+Pages can serve the ``web/`` directory directly.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from mycelium.geometry.duoprism import duoprism
+from mycelium.geometry.intersection import hull_edges
+from mycelium.geometry.penrose import PHI, penrose_tiling
+from mycelium.geometry.regular_polytopes import cell24, cell600
+from mycelium.geometry.rotation import isoclinic
+from mycelium.viz import save_html, save_penrose_html
+from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+
+CSS = """
+:root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
+--blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,monospace}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid var(--line);
+  padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
+nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
+nav a{color:var(--dim);font-size:14px}
+nav a.active{color:var(--hi)}
+main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
+h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:15px;color:var(--hi);margin:22px 0 6px}
+p{max-width:78ch}
+.lead{font-size:17px;color:#b9c2d4;max-width:78ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
+  transition:border-color .15s,transform .15s;display:block}
+.card:hover{border-color:#3a4a6a;transform:translateY(-2px);text-decoration:none}
+.card .bar{height:3px;border-radius:2px;margin-bottom:10px}
+.card h3{margin:0 0 4px;color:var(--hi);font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:13px}
+code{background:#0f131c;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px}
+pre{background:#0f131c;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:13px}
+table{border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+ul{max-width:78ch}
+.note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
+.k{color:var(--dim)}
+footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+"""
+
+
+def _page(title: str, body: str, active: str = "") -> str:
+    def link(href, label):
+        cls = " class='active'" if href == active else ""
+        return f"<a href='{href}'{cls}>{label}</a>"
+
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><style>{CSS}</style></head>
+<body>
+<nav><span class="brand">mycelium</span>
+{link('index.html', 'home')}
+{link('penrose.html', 'penrose')}
+{link('duoprism.html', 'duoprisms')}
+{link('600cell.html', '600-cell')}
+{link('24cell.html', '24-cell')}
+{link('findings.html', 'findings')}
+</nav>
+<main>{body}</main>
+<footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+</body></html>"""
+
+
+def _card(href: str, title: str, subtitle: str, color: str) -> str:
+    return (
+        f"<a class='card' href='{href}'>"
+        f"<div class='bar' style='background:{color}'></div>"
+        f"<h3>{title}</h3><p>{subtitle}</p></a>"
+    )
+
+
+def build_index() -> str:
+    cards = "".join(
+        [
+            _card("penrose.html", "Penrose tiling", "2D aperiodic, 5-fold, golden ratio", "#ffb347"),
+            _card("duoprism.html", "Duoprism intersections", "{5}x{12} in 4D, rotated copies", "#4aa3ff"),
+            _card("600cell.html", "600-cell", "120 vertices = the unit quaternions", "#c792ff"),
+            _card("24cell.html", "24-cell", "the D4 lattice cell (densest 4D packing)", "#8affc1"),
+            _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
+        ]
+    )
+    body = f"""
+<h1>mycelium</h1>
+<p class="lead">Experiments in 4D geometry, looking for a computational primitive
+richer than the ordinary vector. Everything here is a real, interactive view
+built from exact coordinates &mdash; drag to orbit, scroll to zoom.</p>
+
+<h2>Explore</h2>
+<div class="grid">{cards}</div>
+
+<h2>The idea</h2>
+<p>A Penrose tiling &ldquo;makes everything fit&rdquo; because it is a slice of a
+5D cubic lattice. The same recipe runs in other dimensions: 3D icosahedral
+quasicrystals are slices of 6D, and the 4D analogue is tied to the 600-cell and
+the unit quaternions. The 600-cell is the cleanest &ldquo;successor to
+vectors&rdquo; candidate here: its 120 vertices are numbers you can multiply,
+and they close under multiplication.</p>
+<p class="note">Honest status: the 2D Penrose tiling, the duoprism doubling
+theorem, and the 600-cell/24-cell constructions are verified exactly. The 3D and
+4D cut-and-project quasicrystals are a first pass and still need validation
+against known diffraction data. See <a href="findings.html">findings</a>.</p>
+
+<h2>Headline results</h2>
+<ul>
+<li>Intersecting a duoprism <code>{{p}}x{{q}}</code> with a half-step rotation
+gives the duoprism <code>{{2p}}x{{q}}</code>; half steps in both planes give
+<code>{{2p}}x{{2q}}</code>. Verified on 120 cases.</li>
+<li>Generic rotations give new 240-vertex polytopes; the combinatorics are
+quantized to 60/120/240 vertices and 17/22/29/34 facets.</li>
+<li>The duoprism intersection with 120 vertices is <em>not</em> the 600-cell and
+<em>not</em> a quaternion group. The real 600-cell is, and you can see both.</li>
+</ul>
+"""
+    return _page("mycelium - 4D geometry experiments", body, "index.html")
+
+
+def build_findings() -> str:
+    body = """
+<h1>Findings &amp; roadmap</h1>
+<p class="lead">What the experiments actually show, including the negative
+results. Reproduce everything with the commands at the bottom.</p>
+
+<h2>1. Duoprism intersections in 4D</h2>
+<p>A duoprism <code>{5}x{12}</code> has 60 vertices, 120 edges, 17 facets.
+Intersecting it with a rotated copy gives a convex polytope whose combinatorics
+are strongly quantized.</p>
+<table>
+<tr><th>rotation</th><th>intersection</th><th>vertices</th><th>facets</th></tr>
+<tr><td>half step in the p-plane (pi/p)</td><td>{2p} x {q}</td><td>2pq</td><td>2p+q</td></tr>
+<tr><td>half steps in both planes</td><td>{2p} x {2q}</td><td>4pq</td><td>2p+2q</td></tr>
+<tr><td>generic (e.g. isoclinic 6 deg)</td><td>new polytope</td><td>240</td><td>34</td></tr>
+</table>
+<p>The half-step result is exact: a regular p-gon intersected with its pi/p
+rotation is a regular 2p-gon. All 120 tested <code>{p}x{q}</code> cases match on
+vertex count, facet count, volume, and the fact that every vertex lies on a
+common 3-sphere. The generic 240-vertex polytopes are genuinely new and not
+duoprisms.</p>
+
+<h2>2. Penrose tilings</h2>
+<p>The Penrose rhombus tiling is generated exactly from de Bruijn's pentagrid:
+five families of equally spaced lines. Every edge has length 1, every rhombus is
+72&deg; (thick) or 36&deg; (thin), and the thick/thin ratio converges to
+&phi; = 1.618. The tiling is the dual of the grid: each pentagonal cell becomes
+a vertex at <code>P(k) = sum k_j xi_j</code>.</p>
+<p>This is the &ldquo;everything fits&rdquo; property: the golden ratio is
+irrational, so the pattern never repeats, yet the matching rules force a perfect
+tiling with no gaps.</p>
+
+<h2>3. Higher dimensions</h2>
+<p>A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension count is
+<code>n = d + (number of internal dimensions)</code>:</p>
+<ul>
+<li><b>2D Penrose</b>: 5D &rarr; 2D (3 internal dimensions).</li>
+<li><b>3D icosahedral quasicrystal</b>: 6D &rarr; 3D (3 internal dimensions).</li>
+<li><b>4D H4 / 600-cell</b>: 8D &rarr; 4D (4 internal dimensions).</li>
+</ul>
+<p>The 600-cell is the discrete backbone of the 4D case: its 120 vertices are
+exactly the unit quaternions of the binary icosahedral group, and they are closed
+under quaternion multiplication (0 bad products out of 14,400). This is the
+strongest concrete version of &ldquo;4D as a successor to vectors&rdquo; we have
+found so far.</p>
+<p class="note">Caveat: the cut-and-project code for 3D/4D is implemented and
+runs, but the generated 3D point set has not yet been validated as the standard
+icosahedral quasicrystal (its coordination statistics look sparse). Treat the
+3D/4D cut-and-project as a framework, not a confirmed result. The 2D pentagrid
+and the 600-cell/24-cell are confirmed.</p>
+
+<h2>4. Negative results</h2>
+<ul>
+<li>The 120-vertex duoprism intersection is <em>not</em> the 600-cell: quaternion
+multiplication is not closed on it (14,400/14,400 products leave the set), and
+its minimum angular separation is 22.7&deg; versus 36&deg; for the 600-cell.</li>
+<li>The 120-count is a coincidence of 2pq, not an exceptional-group identity.</li>
+<li>Generic duoprism intersections are not duoprisms.</li>
+</ul>
+
+<h2>Roadmap</h2>
+<ul>
+<li><b>D4 / 24-cell vector quantization.</b> D4 is the densest lattice in 4D and
+the 24-cell is its Voronoi cell. This is the most store-relevant thread:
+quantize keys to D4, decode nearest neighbours exactly.</li>
+<li><b>Validate the 3D/4D cut-and-project.</b> Fix the window/density and check
+against known icosahedral diffraction peaks.</li>
+<li><b>Parameter sweeps.</b> Vary p, q, radii, and rotations; score candidates on
+symmetry, volume ratio, vertex count, and computation cost.</li>
+<li><b>Find the exceptional polytopes.</b> Intersect three or more duoprisms and
+look for the 24-cell, 120-cell, or 600-cell.</li>
+<li><b>Define an operation.</b> A real &ldquo;vector successor&rdquo; needs an
+algebra or algorithm that beats vector math. Quaternion multiplication and D4
+decoding are the two candidates.</li>
+</ul>
+
+<h2>Reproduce</h2>
+<pre>python -m experiments.duoprism_intersection
+python -m experiments.duoprism_family_scan
+python -m experiments.penrose_tiling
+python -m experiments.regular_polytopes
+python -m experiments.build_web
+python -m pytest -q</pre>
+"""
+    return _page("mycelium - findings", body, "findings.html")
+
+
+def build_duoprism_hub() -> str:
+    cards = "".join(
+        [
+            _card("duoprism-halfstep-p.html", "half-step (p-plane)",
+                  "intersection is the duoprism {10}x{12}", "#4aa3ff"),
+            _card("duoprism-halfstep-both.html", "half-step (both planes)",
+                  "intersection is the duoprism {10}x{24}", "#4aa3ff"),
+            _card("duoprism-generic-6deg.html", "generic 6 degrees",
+                  "a new 240-vertex polytope, not a duoprism", "#ff5d8f"),
+            _card("compare120.html", "120 vs 120",
+                  "600-cell and the duoprism intersection side by side", "#c792ff"),
+        ]
+    )
+    body = f"""
+<h1>Duoprisms in 4D</h1>
+<p class="lead">Two copies of the <code>{{5}}x{{12}}</code> duoprism at different
+4D orientations. Blue and orange are the inputs; gold is their convex
+intersection.</p>
+<div class="grid">{cards}</div>
+<p class="note">Each viewer is a self-contained canvas renderer: a 4D rotation,
+then a perspective projection to 3D, then to the screen. Drag to orbit, scroll
+to zoom, and slide the xy/zw controls.</p>
+"""
+    return _page("mycelium - duoprisms", body, "duoprism.html")
+
+
+def main() -> None:
+    WEB.mkdir(parents=True, exist_ok=True)
+
+    # Penrose
+    tiling = penrose_tiling(radius=34.0)
+    save_penrose_html(WEB / "penrose.html", tiling, "Penrose tiling (pentagrid)")
+
+    # Duoprism viewers
+    A = duoprism(5, 12)
+    cases = {
+        "halfstep-p": rot_xy_zw(np.pi / 5, 0.0),
+        "halfstep-both": rot_xy_zw(np.pi / 5, np.pi / 12),
+        "generic-6deg": isoclinic(2 * np.pi / 60, "right"),
+    }
+    intersections = {}
+    for slug, R in cases.items():
+        rep, B, iv, metrics = analyze(slug, A, R)
+        intersections[slug] = iv
+        duoprism_viewer(WEB / f"duoprism-{slug}.html", f"{{5}}x{{12}} - {slug}", A, B, iv)
+
+    # 600-cell and 24-cell
+    p600 = cell600()
+    save_html(
+        WEB / "600cell.html",
+        groups=[{"name": "600-cell", "color": "#c792ff", "alpha": 0.5,
+                 "vertices": p600.vertices, "edges": p600.edges}],
+        title="600-cell (120 vertices = unit quaternions)",
+    )
+    p24 = cell24()
+    save_html(
+        WEB / "24cell.html",
+        groups=[{"name": "24-cell (D4 roots)", "color": "#8affc1", "alpha": 0.7,
+                 "vertices": p24.vertices, "edges": p24.edges}],
+        title="24-cell (D4 lattice cell)",
+    )
+
+    # 120 vs 120 comparison
+    iv = intersections["halfstep-p"]
+    save_html(
+        WEB / "compare120.html",
+        groups=[
+            {"name": "600-cell (closed under quaternions)", "color": "#c792ff",
+             "alpha": 0.35, "vertices": p600.vertices, "edges": p600.edges},
+            {"name": "duoprism intersection (not a group)", "color": "#ffb347",
+             "alpha": 0.45, "vertices": iv, "edges": hull_edges(iv)},
+        ],
+        title="120 vertices: 600-cell vs duoprism intersection",
+    )
+
+    (WEB / "index.html").write_text(build_index(), encoding="utf-8")
+    (WEB / "findings.html").write_text(build_findings(), encoding="utf-8")
+    (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
+
+    print(f"built static site in {WEB}")
+    for path in sorted(WEB.glob("*.html")):
+        print(f"  {path.name:32} {path.stat().st_size//1024:5d} KB")
+
+
+if __name__ == "__main__":
+    main()

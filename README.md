@@ -10,11 +10,13 @@ computational primitive than the ordinary vector.
 ## What is here
 
 ```
-mycelium/geometry/   polytopes, duoprisms, SO(4) rotations + quaternions,
+mycelium/geometry/   polytopes, duoprisms, Penrose tilings, cut-and-project
+                     quasicrystals, regular 4-polytopes, SO(4) + quaternions,
                      projections, convex intersection analysis
-mycelium/viz/        self-contained interactive 4D viewer (HTML canvas)
-experiments/         reproducible experiments and their outputs
-tests/               correctness tests for the geometry core
+mycelium/viz/        self-contained interactive 2D/4D viewers (HTML canvas)
+experiments/         reproducible experiments and the static site builder
+web/                 static site (Cloudflare Pages ready)
+tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
 ```
 
@@ -23,22 +25,30 @@ docs/FINDINGS.md     results so far (including negative results)
 ```bash
 pip install -e ".[dev,plot]"
 
-python -m experiments.duoprism_intersection   # write interactive viewers
+python -m experiments.duoprism_intersection   # 4D duoprism viewers
 python -m experiments.duoprism_family_scan    # verify the doubling theorem
+python -m experiments.penrose_tiling          # Penrose tiling viewer
+python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
+python -m experiments.build_web               # static site in web/
 python -m pytest -q
 ```
 
-Then open `experiments/out/index.html` (or serve that directory) to explore the
-intersections in 4D: drag to orbit, scroll to zoom, and slide the two plane
-controls to rotate the whole configuration.
+Then serve `web/` (for example `python -m http.server -d web 8000`) and open
+the index. Drag to orbit, scroll to zoom, and slide the plane controls to rotate
+the 4D objects.
 
-## Headline result
+## Headline results
 
-For a duoprism `{p}x{q}`, intersecting it with a copy rotated by half a polygon
-step (`pi/p`) in one plane yields the duoprism `{2p}x{q}`; half steps in both
-planes yield `{2p}x{2q}`. Generic rotations instead produce new 240-vertex
-polytopes that are not duoprisms. See `docs/FINDINGS.md` for details, formulas,
-and the open questions.
+- For a duoprism `{p}x{q}`, intersecting it with a copy rotated by half a
+  polygon step (`pi/p`) in one plane yields the duoprism `{2p}x{q}`; half steps
+  in both planes yield `{2p}x{2q}`. Verified on 120 cases.
+- Generic rotations produce new 240-vertex polytopes that are not duoprisms.
+- Penrose tilings are generated exactly from the pentagrid; thick/thin tends to
+  `phi`.
+- The 600-cell's 120 vertices are the unit quaternions and are closed under
+  quaternion multiplication. The 24-cell is the D4 lattice cell.
+
+See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
 ## Status
 

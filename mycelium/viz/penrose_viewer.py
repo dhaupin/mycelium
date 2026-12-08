@@ -1,0 +1,167 @@
+"""Self-contained interactive viewer for a 2D Penrose tiling."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+
+from ..geometry.penrose import PenroseTiling, pentagrid_vectors, default_gamma
+
+_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0d12;color:#cfd6e4;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+  #c{display:block;width:100vw;height:100vh;cursor:grab}
+  #c:active{cursor:grabbing}
+  #hud{position:fixed;top:12px;left:12px;background:rgba(15,18,26,.85);
+    border:1px solid #232a3a;border-radius:8px;padding:10px 12px;max-width:340px}
+  #hud h1{font-size:13px;margin:0 0 6px;color:#e8edf7;font-weight:600}
+  .k{color:#7f8ba3}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+  label{display:block;margin-top:6px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <h1>__TITLE__</h1>
+  <div><span class="dot" style="background:#ffb347"></span>thick (72&deg;)</div>
+  <div><span class="dot" style="background:#4aa3ff"></span>thin (36&deg;)</div>
+  <div class="k" id="stats"></div>
+  <label><input id="grid" type="checkbox"> show pentagrid</label>
+  <div class="k" style="margin-top:6px">drag = pan &middot; scroll = zoom</div>
+</div>
+<script>
+const DATA = __DATA__;
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W=0,H=0,DPR=window.devicePixelRatio||1;
+function resize(){ W=canvas.width=Math.floor(canvas.clientWidth*DPR); H=canvas.height=Math.floor(canvas.clientHeight*DPR); }
+window.addEventListener('resize', ()=>{ resize(); draw(); });
+
+// fit tiling to the screen
+let scale=1, ox=0, oy=0;
+(function fit(){
+  let minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  for(const v of DATA.vertices){
+    if(v[0]<minx)minx=v[0]; if(v[0]>maxx)maxx=v[0];
+    if(v[1]<miny)miny=v[1]; if(v[1]>maxy)maxy=v[1];
+  }
+  const cx=(minx+maxx)/2, cy=(miny+maxy)/2;
+  DATA._cx=cx; DATA._cy=cy;
+  DATA._extent=Math.max(maxx-minx, maxy-miny, 1e-9);
+})();
+
+function resetView(){
+  resize();
+  scale = Math.min(W,H)*0.92 / DATA._extent;
+  ox = W/2 - DATA._cx*scale;
+  oy = H/2 + DATA._cy*scale;
+}
+window.addEventListener('load', ()=>{ resetView(); draw(); });
+
+function toScreen(x,y){ return [x*scale+ox, -y*scale+oy]; }
+
+let drag=false, lx=0, ly=0;
+canvas.addEventListener('mousedown', e=>{ drag=true; lx=e.clientX; ly=e.clientY; });
+window.addEventListener('mouseup', ()=> drag=false);
+window.addEventListener('mousemove', e=>{
+  if(!drag) return;
+  ox += (e.clientX-lx)*DPR; oy += (e.clientY-ly)*DPR;
+  lx=e.clientX; ly=e.clientY; draw();
+});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const mx=e.clientX*DPR, my=e.clientY*DPR;
+  const f=Math.exp(-e.deltaY*0.0015);
+  ox = mx + (ox-mx)*f; oy = my + (oy-my)*f; scale*=f;
+  draw();
+}, {passive:false});
+
+function drawGrid(){
+  const n=DATA.grid.normals, off=DATA.grid.offsets;
+  const R=DATA._extent*1.2+2;
+  ctx.lineWidth=1*DPR;
+  for(let j=0;j<n.length;j++){
+    ctx.strokeStyle=DATA.grid.colors[j];
+    ctx.globalAlpha=0.35;
+    const nx=n[j][0], ny=n[j][1];
+    const px=-ny, py=nx; // direction along the line
+    for(let k=-60;k<=60;k++){
+      const c=(k+off[j]);
+      // point on line closest to origin, then extend
+      const bx=nx*c, by=ny*c;
+      const A=toScreen(bx-px*R, by-py*R);
+      const B=toScreen(bx+px*R, by+py*R);
+      ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(B[0],B[1]); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  if(document.getElementById('grid').checked) drawGrid();
+  const V=DATA.vertices;
+  ctx.lineWidth=0.6*DPR;
+  ctx.strokeStyle='#0b0d12';
+  for(const r of DATA.rhombi){
+    const [a,b,c,d,t]=r;
+    const A=toScreen(V[a][0],V[a][1]);
+    const B=toScreen(V[b][0],V[b][1]);
+    const C=toScreen(V[c][0],V[c][1]);
+    const D=toScreen(V[d][0],V[d][1]);
+    ctx.beginPath();
+    ctx.moveTo(A[0],A[1]); ctx.lineTo(B[0],B[1]); ctx.lineTo(C[0],C[1]); ctx.lineTo(D[0],D[1]);
+    ctx.closePath();
+    ctx.fillStyle = t ? 'rgba(255,179,71,0.78)' : 'rgba(74,163,255,0.72)';
+    ctx.fill();
+    ctx.stroke();
+  }
+  document.getElementById('stats').textContent =
+    DATA.rhombi.length+' rhombi, '+DATA.vertices.length+' vertices, thick/thin '+
+    DATA.ratio.toFixed(4)+' (phi '+(1.618034).toFixed(4)+')';
+}
+document.getElementById('grid').addEventListener('change', draw);
+window.addEventListener('resize', draw);
+</script>
+</body>
+</html>
+"""
+
+
+def render_penrose_html(tiling: PenroseTiling, title: str = "Penrose tiling") -> str:
+    thick_thin = []
+    for a, b, c, d in tiling.rhombi:
+        u = tiling.vertices[b] - tiling.vertices[a]
+        v = tiling.vertices[d] - tiling.vertices[a]
+        cosang = u @ v / (np.linalg.norm(u) * np.linalg.norm(v))
+        ang = np.degrees(np.arccos(np.clip(cosang, -1, 1)))
+        thick_thin.append(1 if min(ang, 180.0 - ang) > 54.0 else 0)
+
+    xi = pentagrid_vectors()
+    gamma = default_gamma()
+    data = {
+        "vertices": np.asarray(tiling.vertices).round(6).tolist(),
+        "rhombi": [list(map(int, r)) + [int(t)] for r, t in zip(tiling.rhombi, thick_thin)],
+        "ratio": float(tiling.thick_thin_ratio()),
+        "grid": {
+            "normals": xi.round(9).tolist(),
+            "offsets": gamma.tolist(),
+            "colors": ["#ff5d8f", "#ffd166", "#7cc7ff", "#8affc1", "#c792ff"],
+        },
+    }
+    return _TEMPLATE.replace("__TITLE__", title).replace("__DATA__", json.dumps(data))
+
+
+def save_penrose_html(path: str | Path, tiling: PenroseTiling, title: str = "Penrose tiling") -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_penrose_html(tiling, title), encoding="utf-8")
+    return path

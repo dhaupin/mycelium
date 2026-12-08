@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mycelium - 4D geometry experiments</title><style>
+:root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
+--blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,monospace}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid var(--line);
+  padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
+nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
+nav a{color:var(--dim);font-size:14px}
+nav a.active{color:var(--hi)}
+main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
+h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:15px;color:var(--hi);margin:22px 0 6px}
+p{max-width:78ch}
+.lead{font-size:17px;color:#b9c2d4;max-width:78ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
+  transition:border-color .15s,transform .15s;display:block}
+.card:hover{border-color:#3a4a6a;transform:translateY(-2px);text-decoration:none}
+.card .bar{height:3px;border-radius:2px;margin-bottom:10px}
+.card h3{margin:0 0 4px;color:var(--hi);font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:13px}
+code{background:#0f131c;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px}
+pre{background:#0f131c;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:13px}
+table{border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+ul{max-width:78ch}
+.note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
+.k{color:var(--dim)}
+footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+</style></head>
+<body>
+<nav><span class="brand">mycelium</span>
+<a href='index.html' class='active'>home</a>
+<a href='penrose.html'>penrose</a>
+<a href='duoprism.html'>duoprisms</a>
+<a href='600cell.html'>600-cell</a>
+<a href='24cell.html'>24-cell</a>
+<a href='findings.html'>findings</a>
+</nav>
+<main>
+<h1>mycelium</h1>
+<p class="lead">Experiments in 4D geometry, looking for a computational primitive
+richer than the ordinary vector. Everything here is a real, interactive view
+built from exact coordinates &mdash; drag to orbit, scroll to zoom.</p>
+
+<h2>Explore</h2>
+<div class="grid"><a class='card' href='penrose.html'><div class='bar' style='background:#ffb347'></div><h3>Penrose tiling</h3><p>2D aperiodic, 5-fold, golden ratio</p></a><a class='card' href='duoprism.html'><div class='bar' style='background:#4aa3ff'></div><h3>Duoprism intersections</h3><p>{5}x{12} in 4D, rotated copies</p></a><a class='card' href='600cell.html'><div class='bar' style='background:#c792ff'></div><h3>600-cell</h3><p>120 vertices = the unit quaternions</p></a><a class='card' href='24cell.html'><div class='bar' style='background:#8affc1'></div><h3>24-cell</h3><p>the D4 lattice cell (densest 4D packing)</p></a><a class='card' href='findings.html'><div class='bar' style='background:#ff5d8f'></div><h3>Findings & roadmap</h3><p>what worked, what didn't, what's next</p></a></div>
+
+<h2>The idea</h2>
+<p>A Penrose tiling &ldquo;makes everything fit&rdquo; because it is a slice of a
+5D cubic lattice. The same recipe runs in other dimensions: 3D icosahedral
+quasicrystals are slices of 6D, and the 4D analogue is tied to the 600-cell and
+the unit quaternions. The 600-cell is the cleanest &ldquo;successor to
+vectors&rdquo; candidate here: its 120 vertices are numbers you can multiply,
+and they close under multiplication.</p>
+<p class="note">Honest status: the 2D Penrose tiling, the duoprism doubling
+theorem, and the 600-cell/24-cell constructions are verified exactly. The 3D and
+4D cut-and-project quasicrystals are a first pass and still need validation
+against known diffraction data. See <a href="findings.html">findings</a>.</p>
+
+<h2>Headline results</h2>
+<ul>
+<li>Intersecting a duoprism <code>{p}x{q}</code> with a half-step rotation
+gives the duoprism <code>{2p}x{q}</code>; half steps in both planes give
+<code>{2p}x{2q}</code>. Verified on 120 cases.</li>
+<li>Generic rotations give new 240-vertex polytopes; the combinatorics are
+quantized to 60/120/240 vertices and 17/22/29/34 facets.</li>
+<li>The duoprism intersection with 120 vertices is <em>not</em> the 600-cell and
+<em>not</em> a quaternion group. The real 600-cell is, and you can see both.</li>
+</ul>
+</main>
+<footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+</body></html>
