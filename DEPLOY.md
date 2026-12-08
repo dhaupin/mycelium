@@ -123,7 +123,115 @@ budget, disable the edge route rather than letting it exhaust the project.
 Do not add a backend just to make the edge stateful. If persistence is needed,
 add an explicit KV/R2/D1 binding and document the migration.
 
-## 3. Coreforge rigging
+## 3. T36 preflight and deploy
+
+T36 is **blocked** on access, not on code. The edge function and guards are
+implemented; this is what the deploy needs.
+
+### Required access
+
+- Cloudflare account with the Pages project that serves this repo.
+- Cloudflare Pages project name and account ID.
+- A Pages/Workers API token for CLI deploy, or dashboard access for Git-integrated
+  deploy. Never commit the token.
+- Permission to create/bind a KV namespace.
+- Dashboard access for the optional rate-limiting rule / Bot Fight Mode.
+
+### Required configuration
+
+1. Confirm the Pages project:
+   - production branch: `main`
+   - preview branch: `staging`
+   - output directory: `web`
+   - build command: empty for the committed-site path
+2. Create the KV namespace:
+   ```bash
+   npx wrangler kv namespace create LANE_EDGE_KV
+   ```
+3. Bind it to the Pages project for production and preview:
+   - Pages project -> Settings -> Functions -> KV namespace bindings
+   - variable: `LANE_EDGE_KV`
+4. Confirm the function is detected. The route should be:
+   ```text
+   /api/lanes/validate
+   ```
+5. Add a dashboard rate-limiting rule for that path (for example 10
+   requests/minute/IP), and Bot Fight Mode if the free plan exposes it.
+   Turnstile is optional and not required for the API-only route.
+
+### Preview
+
+From the repo root:
+
+```bash
+npx wrangler pages dev web
+```
+
+Then:
+
+```bash
+curl -i http://127.0.0.1:8788/api/lanes/validate
+curl -i -X POST http://127.0.0.1:8788/api/lanes/validate \
+  -H 'content-type: application/json' \
+  --data @labs/data/lane_worker_submission.json
+```
+
+Expected:
+
+- GET: `200`, `{ "status": "ready", ... }`
+- POST: `200`, receipt status `measured`
+- a second POST inside 60 seconds: `429` with `Retry-After`
+- a body over 64 KiB: `413`
+- non-JSON content type: `415`
+- three failed validations over time: `403` denylist
+
+Local preview may not have the real `CF-Connecting-IP`; it falls back to a local
+client key. Use separate preview sessions or clear the local limit state when
+testing cooldowns.
+
+### Production
+
+If the Pages project is Git-integrated, push `main` and confirm the deployment.
+For a direct upload, deploy from the repo root so the `functions/` tree is
+included:
+
+```bash
+npx wrangler pages deploy web --project-name <project-name>
+```
+
+Then verify:
+
+```bash
+curl -i https://<host>/api/lanes/validate
+curl -i https://<host>/lanes.html
+curl -i -X POST https://<host>/api/lanes/validate \
+  -H 'content-type: application/json' \
+  --data @labs/data/lane_worker_submission.json
+```
+
+The static page must still return `200`. The edge receipt is `measured`; the
+Python batch validator remains the only reproduction authority.
+
+### Free-tier budget
+
+- Keep validation tiny; no Python, numpy, or sweep on the edge.
+- KV reads/writes count against the free plan; the 60s cooldown limits writes,
+  but monitor the namespace.
+- If the budget or abuse threshold is hit, disable the edge route or remove the
+  dashboard rule; do not let the edge exhaust the project.
+- The heavy worker stays in `experiments/lane_worker.py` or CI.
+
+### T36 acceptance
+
+- [ ] Pages project settings confirmed
+- [ ] `LANE_EDGE_KV` created and bound to production + preview
+- [ ] preview GET/POST works
+- [ ] production GET/POST works
+- [ ] static `lanes.html` still 200
+- [ ] 64 KiB / 415 / 429 paths observed
+- [ ] dashboard rate limit configured or explicitly deferred
+
+## 4. Coreforge rigging
 
 [dhaupin/coreforge](https://github.com/dhaupin/coreforge) is the family’s site
 rig: a landing shell, a Jekyll docs rig, and CI/release plumbing driven from one
@@ -149,7 +257,7 @@ site shell or add its Jekyll/React rig without a separate task and a diff that
 shows only brand/content changes. Follow-ups: #146 (prebuilt static output),
 #147 (optional edge scaffold), #148 (language-agnostic bridge/flow).
 
-## 4. Release
+## 5. Release
 
 Current version: **0.1.0**. The release surfaces are:
 
@@ -182,7 +290,7 @@ Then:
 No npm package exists yet. When the Node side becomes one, use coreforge’s OIDC
 Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 
-## 5. Deploy checklist
+## 6. Deploy checklist
 
 - [ ] tests pass (Python + sidecar)
 - [ ] `python -m experiments.build_web` is clean
@@ -196,7 +304,7 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] Cloudflare Pages production deploy is for `main`
 - [ ] Pages Functions, if any, are preview-tested and bounded
 
-## 6. Links
+## 7. Links
 
 - [Creadev.org](https://creadev.org) - the workshop behind coreforge
 - [dhaupin/coreforge](https://github.com/dhaupin/coreforge)
