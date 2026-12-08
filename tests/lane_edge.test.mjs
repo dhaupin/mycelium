@@ -49,3 +49,38 @@ test("edge handlers return readiness and a bounded receipt", async () => {
   });
   assert.equal((await onRequestPost({ request: tooLarge })).status, 413);
 });
+
+test("edge cooldown blocks a second request and denies repeat failures", async () => {
+  const { EdgeLimiter } = await import("../functions/api/lanes/validate.js");
+  const store = new Map();
+  const kv = {
+    async get(key) { return store.get(key) ?? null; },
+    async put(key, value) { store.set(key, value); },
+    async delete(key) { store.delete(key); },
+  };
+  const env = { LANE_EDGE_KV: kv };
+  const call = () => new Request("https://example.test/api/lanes/validate", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
+    body: JSON.stringify(submission),
+  });
+  assert.equal((await onRequestPost({ request: call(), env })).status, 200);
+  assert.equal((await onRequestPost({ request: call(), env })).status, 429);
+
+  const limiter = new EdgeLimiter(null, { cooldownSeconds: 0, failureLimit: 2, denySeconds: 60 });
+  assert.equal((await limiter.check("bad-client")).ok, true);
+  await limiter.record("bad-client", false);
+  await limiter.record("bad-client", false);
+  const denied = await limiter.check("bad-client");
+  assert.equal(denied.ok, false);
+  assert.equal(denied.status, 403);
+});
+
+test("edge rejects a non-JSON content type", async () => {
+  const request = new Request("https://example.test/api/lanes/validate", {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "{}",
+  });
+  assert.equal((await onRequestPost({ request })).status, 415);
+});

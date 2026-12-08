@@ -63,7 +63,7 @@ The split implemented in T35:
 
 | lane | where | job |
 | --- | --- | --- |
-| edge API | Cloudflare Pages Function (`functions/api/lanes/validate.js`, JS) | validate a data-only submission, size-bound it, return a receipt |
+| edge API | Cloudflare Pages Function (`functions/api/lanes/validate.js`, JS) | validate a bounded data-only submission, cooldown, denylist, return a receipt |
 | batch worker | `experiments/lane_worker.py` (CI/local) | run the fixed-corpus sweep and emit submission JSON |
 
 Do not try to run the full E8/D4 sweep in a Pages Function. The edge lane should:
@@ -87,8 +87,41 @@ npx wrangler pages dev web
 ```
 
 The edge receipt is `measured`; reproduction stays in the Python batch validator.
-T36 is the preview/deploy pass. If persistence is needed later, add an explicit
-binding (KV/R2/D1) and document the migration; do not hide state in the function.
+T36 is the preview/deploy pass; the guards are implemented, while the KV binding
+and dashboard rule are still pending. The function is intentionally stateless
+except for the optional abuse-control KV binding below.
+
+### Free-tier abuse controls
+
+The edge is deliberately cheap and bounded. The code does not run Python, does
+not execute submitted commands, and does not read or write the database.
+
+- **Body cap:** 64 KiB, checked before parse.
+- **Content type:** JSON only.
+- **Cooldown:** one POST per hashed client per 60 seconds.
+- **Denylisting:** three failed validations in the window deny the client for
+  10 minutes.
+- **Privacy:** the IP is hashed; raw IPs are not stored.
+- **No body storage:** only a receipt is returned.
+- **Retry-After** is returned on 429/403.
+
+For production, bind a KV namespace named `LANE_EDGE_KV` to the Pages project
+(Settings -> Functions -> KV namespace bindings). The 60-second/10-minute TTLs
+respect KV's minimum expiration. Without the binding, the limiter is isolate-local
+and must not be treated as a production control.
+
+Also configure, at the Cloudflare dashboard level:
+
+- a rate-limiting rule for `/api/lanes/validate` (for example, 10 requests/min/IP)
+- Bot Fight Mode if the free plan exposes it
+- optional Turnstile for a browser submission form
+
+KV is on the free-tier budget: monitor reads/writes, keep accepted submissions
+rare, and keep all heavy work in the batch worker. If traffic exceeds the free
+budget, disable the edge route rather than letting it exhaust the project.
+
+Do not add a backend just to make the edge stateful. If persistence is needed,
+add an explicit KV/R2/D1 binding and document the migration.
 
 ## 3. Coreforge rigging
 
@@ -113,7 +146,8 @@ What it does **not** give us:
 Mycelium currently uses its own Python-generated static site. Coreforge is a
 reference and an adoption path, not a vendored dependency. Do not replace the
 site shell or add its Jekyll/React rig without a separate task and a diff that
-shows only brand/content changes.
+shows only brand/content changes. Follow-ups: #146 (prebuilt static output),
+#147 (optional edge scaffold), #148 (language-agnostic bridge/flow).
 
 ## 4. Release
 
@@ -155,6 +189,7 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] `git diff --exit-code -- web` is clean
 - [ ] `web/lanes.html` and `web/data/` are present
 - [ ] `/api/lanes/validate` GET/POST works in preview (T36)
+- [ ] `LANE_EDGE_KV` binding + dashboard rate limit configured
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree
 - [ ] `main` and `staging` point at the same commit

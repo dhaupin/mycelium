@@ -94,9 +94,12 @@ git diff --check
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
-  edge validator is in `functions/api/lanes/validate.js`. Next is T36 preview and
-  deploy. Pages Functions do not provide Python/numpy; the sweep stays batch.
+  edge validator is in `functions/api/lanes/validate.js`.
+- T36: in progress. Edge guards are implemented (64 KiB, JSON only, 60s
+  cooldown, 3-failure 10-minute denylist, hashed client key, optional
+  `LANE_EDGE_KV`); 6 Node tests; preview/deploy pending. Pages Functions do not provide
+  Python/numpy; the sweep stays batch.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
-  [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile) and #147
-  (edge scaffold).
+  [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147
+  (edge scaffold), and #148 (language-agnostic bridge/flow).

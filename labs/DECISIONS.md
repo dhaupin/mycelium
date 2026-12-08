@@ -426,3 +426,22 @@ non-finite metrics.
 Consequences: T36 can preview/deploy the edge route without putting Python or the
 sweep on Workers. Coreforge follow-ups are #146 (prebuilt static output) and #147
 (optional Pages Functions scaffold).
+
+## ADR-38 - Edge abuse controls are local and cheap; heavy work stays batch
+
+Context: the edge route sits on Cloudflare Pages free-tier limits. A public
+validator can be abused with oversized bodies, repeated requests, or invalid
+traffic.
+Decision: enforce a 64 KiB body cap, JSON-only content type, a 60s per-hashed-client
+cooldown, and a 10-minute denylist after three failed validations. The optional
+`LANE_EDGE_KV` binding makes counters cross-isolate; without it the limiter is
+isolate-local. Dashboard rules (rate limit, Bot Fight Mode, optional Turnstile)
+are the outer layer. No request bodies are stored, no submitted commands run, and
+the heavy sweep stays in `experiments/lane_worker.py`.
+Why: KV's minimum expiration is 60s, so the cooldown must respect it. Six Node
+tests cover hash parity, acceptance, tampering, non-finite metrics, readiness,
+the size cap, cooldown, denylisting, and content type.
+Consequences: T36 can preview/deploy without turning Pages into a backend. KV
+reads/writes consume the free-tier budget; if traffic exceeds it, disable the edge
+route rather than exhaust the project. Coreforge follow-up #148 tracks the
+language-agnostic bridge/flow need.

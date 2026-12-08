@@ -497,6 +497,15 @@ schema/hash/metric validation and returns `measured`; it never executes the
 command or requires a network. Four Node tests cover the canonical hash,
 acceptance, tampering, non-finite metrics, readiness, and the 64 KiB cap.
 
+## Result 38: Free-tier edge guards
+
+The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB
+body cap, JSON-only content type, 60s per-hashed-client cooldown, and a
+10-minute denylist after three failed validations. `LANE_EDGE_KV` is the optional
+cross-isolate binding; without it the limiter is isolate-local. No bodies are
+stored, no commands run, and the heavy sweep stays in `experiments/lane_worker.py`.
+Six Node tests cover the guard paths.
+
 ## Reproduce
 
 ```bash

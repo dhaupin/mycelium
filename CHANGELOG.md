@@ -16,6 +16,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Root `DEPLOY.md` and `AGENTS.md` runbooks, with Pages Functions and coreforge
   guidance.
 - Fixed-corpus lane worker and bounded Pages Function edge validator.
+- Edge free-tier guards: 60s cooldown, failure denylist, optional `LANE_EDGE_KV`.
 
 ## [0.1.0] - 2026-12-08
 

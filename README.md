@@ -130,7 +130,8 @@ the 4D objects.
 - Lane leaderboard: 15 frontier rows; data-only validator reproduces a reference
   submission; default lane is documented.
 - Community worker: one command emits a submission; E8 6+5 reproduces at 93 B.
-- Edge validator: `/api/lanes/validate` bounded at 64 KiB; 4 Node tests.
+- Edge validator: `/api/lanes/validate` bounded at 64 KiB, 60s cooldown, denylist;
+  6 Node tests.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

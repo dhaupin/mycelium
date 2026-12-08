@@ -1,6 +1,9 @@
 export const SCHEMA = "mycelium-lane-submission@1";
 export const RECEIPT_SCHEMA = "mycelium-lane-edge-receipt@1";
 export const MAX_BODY_BYTES = 64 * 1024;
+export const COOLDOWN_SECONDS = 60;
+export const FAILURE_LIMIT = 3;
+export const DENY_SECONDS = 600;
 
 const KERNEL_BLOCKS = { d4: 4, e8: 8 };
 const REQUIRED_METRICS = [
@@ -133,6 +136,77 @@ export async function validatePayload(payload) {
   };
 }
 
+
+export class EdgeLimiter {
+  constructor(env, options = {}) {
+    this.kv = env?.LANE_EDGE_KV || null;
+    this.memory = new Map();
+    this.cooldownSeconds = options.cooldownSeconds ?? COOLDOWN_SECONDS;
+    this.failureLimit = options.failureLimit ?? FAILURE_LIMIT;
+    this.denySeconds = options.denySeconds ?? DENY_SECONDS;
+  }
+
+  async _get(key) {
+    if (this.kv) return this.kv.get(key);
+    const entry = this.memory.get(key);
+    if (!entry) return null;
+    if (entry.expires <= Date.now()) {
+      this.memory.delete(key);
+      return null;
+    }
+    return entry.value;
+  }
+
+  async _put(key, value, ttl) {
+    if (ttl <= 0) return;
+    if (this.kv) {
+      await this.kv.put(key, value, { expirationTtl: ttl });
+      return;
+    }
+    this.memory.set(key, { value, expires: Date.now() + ttl * 1000 });
+  }
+
+  async _delete(key) {
+    if (this.kv) {
+      await this.kv.delete(key);
+      return;
+    }
+    this.memory.delete(key);
+  }
+
+  async check(clientKey) {
+    if (await this._get(`deny:${clientKey}`)) {
+      return { ok: false, status: 403, retry_after: this.denySeconds };
+    }
+    if (await this._get(`cool:${clientKey}`)) {
+      return { ok: false, status: 429, retry_after: this.cooldownSeconds };
+    }
+    return { ok: true };
+  }
+
+  async record(clientKey, valid) {
+    await this._put(`cool:${clientKey}`, "1", this.cooldownSeconds);
+    if (valid) {
+      await this._delete(`fail:${clientKey}`);
+      return;
+    }
+    const failures = Number(await this._get(`fail:${clientKey}`) || 0) + 1;
+    if (failures >= this.failureLimit) {
+      await this._put(`deny:${clientKey}`, "1", this.denySeconds);
+    } else {
+      await this._put(`fail:${clientKey}`, String(failures), this.denySeconds);
+    }
+  }
+}
+
+const isolateLimiter = new EdgeLimiter(null);
+
+async function clientKey(request) {
+  const ip = request.headers.get("cf-connecting-ip") || "local";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -149,17 +223,35 @@ export async function onRequestGet() {
   });
 }
 
-export async function onRequestPost({ request }) {
+export async function onRequestPost({ request, env }) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
+  if (!(request.headers.get("content-type") || "").includes("application/json")) {
+    return json({ error: "content-type must be application/json" }, 415);
+  }
+  const limiter = env?.LANE_EDGE_KV ? new EdgeLimiter(env) : isolateLimiter;
+  const key = await clientKey(request);
+  const gate = await limiter.check(key);
+  if (!gate.ok) {
+    return new Response(JSON.stringify({ error: gate.status === 403 ? "client denied" : "cooldown" }), {
+      status: gate.status,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": String(gate.retry_after),
+      },
+    });
+  }
   let payload;
   try {
     const text = await request.text();
     if (text.length > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
     payload = JSON.parse(text);
   } catch {
+    await limiter.record(key, false);
     return json({ error: "invalid JSON" }, 400);
   }
   const receipt = await validatePayload(payload);
+  await limiter.record(key, receipt.valid);
   return json(receipt, receipt.valid ? 200 : 400);
 }
