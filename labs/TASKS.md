@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T21 (batch Node writes).
+Current focus: T22 (Node delete/tombstone).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -26,8 +26,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T17 | Vant sidecar prototype | done | 918 chunks, 287 ms, 0.746 MB |
 | T18 | Portable JS snapshot | done | 918 chunks, Node load 16.8 ms, 0.4 ms search |
 | T19 | Compressed portable snapshot | done | 0.747 MB, 21.5 ms load, 0.8 ms search |
-| T20 | Writable JS snapshot | done | 918 -> 919, 58 ms add, 30.1 ms save |
-| T21 | Batch Node writes | todo | one save per batch |
+| T20 | Writable JS snapshot | done | 918 -> 919, 58 ms add, 30.5 ms save |
+| T21 | Batch Node writes | done | 100 vectors, 75 ms batch, 32.4 ms save |
+| T22 | Node delete/tombstone | todo | remove vectors, reload, no ghost hit |
 
 ## T5 - Real embeddings benchmark
 
@@ -320,9 +321,9 @@ Results (918 -> 919 vectors, 384D):
 | metric | value |
 | --- | --- |
 | add (embed + encode + save) | 58 ms |
-| save | 30.1 ms |
+| save | 30.5 ms |
 | live self-hit | true |
-| reload load | 13.7 ms |
+| reload load | 14 ms |
 | reload self-hit | true |
 | file | 0.748 MB |
 | encoder | Node, no Python |
@@ -332,10 +333,40 @@ Python still reads the Node-written manifest. The next gap is batch writes:
 
 ## T21 - Batch Node writes
 
-`addBulk` calls `_write` per document, so each vector pays a full manifest
-compress + file write. Add one bulk append that allocates codes and matrices
-once and saves once. Acceptance: 100 vectors in one save, all self-hit after
-reload, save under 100 ms.
+Acceptance criteria:
+
+- 100 vectors in one save.
+- All 100 self-hit after reload.
+- Save under 100 ms.
+
+`MyceliumSnapshot.addMany` encodes everything first, allocates codes/matrices
+once, and appends payloads in one pass. The connector's `addBulk` embeds in
+parallel and calls `save` once. Vant's `VectorStorage.addBulk` did not delegate
+to connectors, so `patches/0001-addbulk-connector.patch` adds that capability
+and is reported upstream.
+
+Results (918 -> 1018 vectors, 384D):
+
+| metric | value |
+| --- | --- |
+| batch | 100 vectors |
+| surface | `VectorStorage.addBulk` (patched Vant) |
+| batch time | 75 ms |
+| save | 32.4 ms |
+| per vector | 0.75 ms |
+| reload load | 16.6 ms |
+| self-hits | 100 / 100 |
+| file | 0.803 MB |
+
+One save covers the whole batch. The Vant patch is the difference between
+N connector round-trips (or N saves) and one.
+
+## T22 - Node delete/tombstone
+
+The writable snapshot is append-only. Add deletion that removes keys and
+payloads, rewrites the code blob, saves, and reloads. Acceptance: delete a
+vector, count drops, search no longer returns it, and remaining self-hits stay
+true.
 
 ## Handoff checklist
 
@@ -352,22 +383,24 @@ reload, save under 100 ms.
 - [x] `labs/data/vant_sidecar_report.json` is committed.
 - [x] `labs/data/vant_snapshot_report.json` is committed.
 - [x] `labs/data/vant_writable_report.json` is committed.
+- [x] `labs/data/vant_batch_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T20 is done. Results are in `LAWS.md` (L23), `labs/data/vant_writable_report.json`,
-and `integrations/vant/lib/mycelium-snapshot.js`. Next: T21 (batch Node writes)
-so a bulk append pays one save. Geometry forks T10/T11 remain open. Carry
-forward: fit per-block center/scale (L7), encode residuals inside IVF cells
-(L9), compare at equal density or matched bits (L10), share the E8 parity bit
-across the block (L14), keep writes replayable (L16), refine a lattice base with
-a packed residual (L17), encode new vectors against a fixed base (L18),
-frame/group WAL commits (L19), cross the language boundary at the connector
-(L20), keep the read side portable (L21), compress metadata without touching
-random-access codes (L22), and let Node write the same blob (L23).
+T21 is done. Results are in `LAWS.md` (L24), `labs/data/vant_batch_report.json`,
+and `integrations/vant/patches/0001-addbulk-connector.patch`. Next: T22 (Node
+delete/tombstone). Geometry forks T10/T11 remain open. Carry forward: fit
+per-block center/scale (L7), encode residuals inside IVF cells (L9), compare at
+equal density or matched bits (L10), share the E8 parity bit across the block
+(L14), keep writes replayable (L16), refine a lattice base with a packed
+residual (L17), encode new vectors against a fixed base (L18), frame/group WAL
+commits (L19), cross the language boundary at the connector (L20), keep the
+read side portable (L21), compress metadata without touching random-access
+codes (L22), let Node write the same blob (L23), and batch writes into one
+save (L24).
 
 ## Session log
 
@@ -425,6 +458,10 @@ random-access codes (L22), and let Node write the same blob (L23).
   Sync read and a direct bit reader keep load under the 50 ms target. 100 tests.
 - 2026-12-08: T20 writable JS snapshot. Ported nearest-E8, parity fix, base
   packing, and residual quantization to Node. Vant `VectorStorage.addAsync`
-  added one vector: 918 -> 919, 58 ms include embed/save, 30.1 ms save. Reload
-  load 13.7 ms; live and reload self-hits true; file 0.748 MB. Python reads the
+  added one vector: 918 -> 919, 58 ms include embed/save, 30.5 ms save. Reload
+  load 14 ms; live and reload self-hits true; file 0.748 MB. Python reads the
   Node-written manifest. 100 tests + 6 sidecar tests.
+- 2026-12-08: T21 batch Node writes. `addMany` + connector `addBulk`; Vant
+  `VectorStorage.addBulk` patched to delegate. 100 vectors: 75 ms batch, 32.4
+  ms save, 0.75 ms/vector, reload 16.6 ms, 100/100 self-hits, file 0.803 MB.
+  Vant issue filed for the missing delegation. 100 tests + 6 sidecar tests.

@@ -72,3 +72,5 @@
   E8 codes.
 - **Writable snapshot**: a `MYCS2` file that Node can append to and rewrite
   without Python.
+- **Batch append**: adding many vectors with one code/matrix allocation and
+  one snapshot save.

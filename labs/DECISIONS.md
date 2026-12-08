@@ -230,7 +230,18 @@ Context: Node could read `MYCS2` but Python still had to encode and export.
 Decision: port nearest-E8, the parity fix, base packing, residual quantization,
 and per-vector scale to JS; add append/save to `MyceliumSnapshot`; opt into
 writes with `write: true` on the Vant snapshot connector.
-Why: 918 -> 919 vectors, 58 ms add, 30.1 ms save, 13.7 ms reload, exact
+Why: 918 -> 919 vectors, 58 ms add, 30.5 ms save, 14 ms reload, exact
 self-hit, no Python.
 Consequences: `addBulk` still saves per document (T21); deletes are not yet
 supported.
+
+## ADR-22 - Delegate Vant addBulk to connectors
+
+Context: `VectorStorage.addBulk(docs)` looped `addAsync`, so a connector batch
+method was never used. Mycelium's sidecar measured 19.9 s for 918 chunks versus
+287 ms through its connector batch.
+Decision: add `MyceliumSnapshot.addMany` and connector `addBulk` with one save;
+patch Vant's `addBulk` to delegate to `connector.addBulk` when present.
+Why: 100 vectors, 75 ms batch, 32.4 ms save, 0.75 ms/vector, 100/100 self-hits.
+Consequences: the patch lives in `integrations/vant/patches/`; an upstream
+issue carries the benchmark and proposed change. T22 adds deletion.

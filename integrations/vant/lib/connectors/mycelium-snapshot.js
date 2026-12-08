@@ -104,7 +104,9 @@ class MyceliumSnapshotConnector {
             );
         }
         const snapshot = await this._ensure();
-        let vector = metadata && metadata.vector;
+        const payloadMetadata = { ...(metadata || {}) };
+        let vector = payloadMetadata.vector;
+        delete payloadMetadata.vector;
         if (!vector) {
             if (typeof this.embed !== 'function') {
                 throw new MyceliumSnapshotError(
@@ -114,7 +116,7 @@ class MyceliumSnapshotConnector {
             }
             vector = await this.embed(text);
         }
-        const added = snapshot.add(vector, { id, text, metadata });
+        const added = snapshot.add(vector, { id, text, metadata: payloadMetadata });
         const saved = snapshot.save(this.path);
         return { success: true, id, index: added.index, ...saved };
     }
@@ -129,13 +131,45 @@ class MyceliumSnapshotConnector {
 
     async addBulk(documents) {
         if (!this.write) return _readOnly();
-        const results = [];
-        for (const document of documents) {
-            results.push(
-                await this._write(document.id, document.text, document.metadata || {})
+        if (!Array.isArray(documents)) {
+            throw new MyceliumSnapshotError(
+                'snapshot.addBulk needs an array',
+                'MYCELIUM_BAD_BATCH'
             );
         }
-        return results;
+        if (documents.length === 0) return [];
+        const snapshot = await this._ensure();
+        const items = await Promise.all(
+            documents.map(async (document) => {
+                if (typeof document.id !== 'string' || !document.id) {
+                    throw new MyceliumSnapshotError(
+                        'snapshot.addBulk needs a string id for every document',
+                        'MYCELIUM_BAD_ID'
+                    );
+                }
+                const metadata = { ...(document.metadata || {}) };
+                let vector = metadata.vector;
+                delete metadata.vector;
+                if (!vector) {
+                    if (typeof this.embed !== 'function') {
+                        throw new MyceliumSnapshotError(
+                            'snapshot connector needs config.embed(text) or metadata.vector',
+                            'MYCELIUM_NO_EMBEDDER'
+                        );
+                    }
+                    vector = await this.embed(document.text);
+                }
+                return { id: document.id, vector, text: document.text, metadata };
+            })
+        );
+        const added = snapshot.addMany(items);
+        const saved = snapshot.save(this.path);
+        return added.map((result) => ({
+            success: true,
+            id: result.id,
+            index: result.index,
+            ...saved
+        }));
     }
 
     delete() {

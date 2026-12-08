@@ -1,0 +1,16 @@
+diff --git a/lib/storage/vector.js b/lib/storage/vector.js
+index 68252a8..14941cb 100644
+--- a/lib/storage/vector.js
++++ b/lib/storage/vector.js
+@@ -257,6 +257,11 @@ class VectorStorage {
+      * Batch add with embeddings
+      */
+     async addBulk(docs) {
++        _._checkWriteSafe();
++        if (this.connector && typeof this.connector.addBulk === 'function') {
++            return this.connector.addBulk(docs);
++        }
++
+         const results = [];
+ 
+         for (const { id, text, metadata } of docs) {

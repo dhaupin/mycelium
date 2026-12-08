@@ -52,6 +52,7 @@ Start here:
   compact snapshot, 26.6 ms average search.
 - Portable snapshot: `MYCS2` is 0.747 MB, loads in Node in 21.5 ms, and
   searches in 0.8 ms without the sidecar.
-- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS2` (30.1 ms);
+- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS2` (30.5 ms);
   reload self-hit true.
-- T1-T20 are done; batch Node writes are next.
+- Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
+- T1-T21 are done; Node delete/tombstone is next.

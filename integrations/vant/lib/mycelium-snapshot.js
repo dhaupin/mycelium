@@ -306,55 +306,75 @@ class MyceliumSnapshot {
     }
 
     add(vector, record = {}) {
-        const id = record.id;
-        if (typeof id !== 'string' || !id) {
-            throw new Error('snapshot.add needs a string record.id');
+        return this.addMany([{ ...record, vector }])[0];
+    }
+
+    addMany(items) {
+        if (!Array.isArray(items)) {
+            throw new Error('snapshot.addMany needs an array');
         }
-        const values = vector instanceof Float32Array ? vector : Float32Array.from(vector);
-        const code = encodeVector(values, this.manifest);
-        const index = this.count;
-        const nextCodes = Buffer.alloc(this.codes.length + this.codeNbytes);
-        this.codes.copy(nextCodes);
-        code.copy(nextCodes, this.codes.length);
-        this.codes = nextCodes;
-
-        const nextMatrix = new Float32Array((this.count + 1) * this.dim);
-        nextMatrix.set(this.matrix);
-        decodeInto(code, nextMatrix, index * this.dim, this.manifest);
-        this.matrix = nextMatrix;
-
-        const nextNorms = new Float32Array(this.count + 1);
-        nextNorms.set(this.norms);
-        let norm = 0;
-        const base = index * this.dim;
-        for (let coord = 0; coord < this.dim; coord += 1) {
-            const value = this.matrix[base + coord];
-            norm += value * value;
-        }
-        nextNorms[index] = Math.sqrt(norm);
-        this.norms = nextNorms;
-
-        const payload = record.payload || {
-            text: record.text || '',
-            metadata: record.metadata || {}
-        };
-        this.keys.push(id);
-        this.payloads.push(payload);
-        this.records.push({
-            id,
-            text: payload.text || '',
-            metadata: payload.metadata || {}
+        if (items.length === 0) return [];
+        const prepared = items.map((item) => {
+            const id = item.id;
+            if (typeof id !== 'string' || !id) {
+                throw new Error('snapshot.addMany needs a string id for every item');
+            }
+            const values = item.vector instanceof Float32Array
+                ? item.vector
+                : Float32Array.from(item.vector);
+            return {
+                id,
+                code: encodeVector(values, this.manifest),
+                payload: item.payload || {
+                    text: item.text || '',
+                    metadata: item.metadata || {}
+                }
+            };
         });
-        this.count += 1;
+
+        const startIndex = this.count;
+        const count = prepared.length;
+        const nextCodes = Buffer.alloc(this.codes.length + count * this.codeNbytes);
+        this.codes.copy(nextCodes);
+        const nextMatrix = new Float32Array((this.count + count) * this.dim);
+        nextMatrix.set(this.matrix);
+        const nextNorms = new Float32Array(this.count + count);
+        nextNorms.set(this.norms);
+
+        for (let offset = 0; offset < count; offset += 1) {
+            const index = startIndex + offset;
+            const { id, code, payload } = prepared[offset];
+            code.copy(nextCodes, this.codes.length + offset * this.codeNbytes);
+            decodeInto(code, nextMatrix, index * this.dim, this.manifest);
+            let norm = 0;
+            const base = index * this.dim;
+            for (let coord = 0; coord < this.dim; coord += 1) {
+                const value = nextMatrix[base + coord];
+                norm += value * value;
+            }
+            nextNorms[index] = Math.sqrt(norm);
+            this.keys.push(id);
+            this.payloads.push(payload);
+            this.records.push({
+                id,
+                text: payload.text || '',
+                metadata: payload.metadata || {}
+            });
+        }
+
+        this.codes = nextCodes;
+        this.matrix = nextMatrix;
+        this.norms = nextNorms;
+        this.count += count;
         this.manifest.count = this.count;
         this.manifest.keys = this.keys;
         this.manifest.payloads = this.payloads;
         this.dirty = true;
-        return { id, index, code_nbytes: code.length };
-    }
-
-    addMany(items) {
-        return items.map((item) => this.add(item.vector, item));
+        return prepared.map((item, offset) => ({
+            id: item.id,
+            index: startIndex + offset,
+            code_nbytes: item.code.length
+        }));
     }
 
     save(file) {

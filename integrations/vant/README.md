@@ -18,10 +18,13 @@ integrations/vant/
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
     mycelium-snapshot.js             Node MYCS1/MYCS2 decoder, encoder, search
+  patches/
+    0001-addbulk-connector.patch     Vant addBulk -> connector.addBulk
   demo/
     index-vant.js                    real end-to-end run over Vant docs
     search-snapshot.js               Node-only snapshot read/search
     write-snapshot.js                Node-only snapshot append/save
+    batch-write.js                   Node-only 100-vector batch write
 ```
 
 ## Wire contract
@@ -124,9 +127,9 @@ node integrations/vant/demo/write-snapshot.js
 
 This copies the read snapshot, adds one vector through `VectorStorage.addAsync`
 with a writable connector, saves, reloads, and searches. Measured 918 -> 919
-vectors: 58 ms add including embedding, 30.1 ms save, 13.7 ms reload, live and
+vectors: 58 ms add including embedding, 30.5 ms save, 14 ms reload, live and
 reloaded self-hits true, 0.748 MB file. Python still reads the Node-written
-manifest. `addBulk` currently saves once per document; T21 batches it.
+manifest. T21 batches `addBulk`; see below.
 
 ```js
 const connector = new MyceliumSnapshotConnector({
@@ -137,6 +140,24 @@ const connector = new MyceliumSnapshotConnector({
 const store = new VectorStorage({ connector });
 await store.addAsync('doc-1', 'written by Node');
 ```
+
+### Batch write (T21)
+
+Vant's `VectorStorage.addBulk` loops `addAsync` by default, so a connector batch
+method is never used. Apply the local patch for the batch path:
+
+```bash
+cd ../vant
+git apply ../mycelium/integrations/vant/patches/0001-addbulk-connector.patch
+cd ../mycelium
+node integrations/vant/demo/batch-write.js
+```
+
+The patched `addBulk` delegates to `connector.addBulk`; the connector embeds in
+parallel, appends all vectors with one code/matrix allocation, and saves once.
+Measured 918 -> 1018 vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector,
+16.6 ms reload, 100/100 exact self-hits, 0.803 MB file. An upstream issue
+carries the benchmark and proposed fix.
 
 ## Install into Vant
 

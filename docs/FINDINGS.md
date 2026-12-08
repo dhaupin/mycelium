@@ -359,10 +359,19 @@ The code blob is the random-access floor; payload text is what compresses.
 
 Node encodes the E8 base plus residual, appends one vector to a `MYCS2`
 snapshot, and writes the file itself. Starting from 918 vectors: add (embed +
-encode + save) 58 ms, save 30.1 ms, reload 13.7 ms, live and reloaded
+encode + save) 58 ms, save 30.5 ms, reload 14 ms, live and reloaded
 self-hits true, count 919, file 0.748 MB. Python still reads the Node-written
 manifest. No Python or sidecar is involved once the source snapshot exists.
 `addBulk` currently saves once per document, which T21 targets.
+
+## Result 23: Node batch writes
+
+Node appends 100 vectors in one connector batch and one `MYCS2` save. With
+Vant's `VectorStorage.addBulk` delegating to the connector batch: 75 ms batch,
+32.4 ms save, 0.75 ms per vector, 16.6 ms reload, 100/100 exact self-hits, and
+a 0.803 MB file (918 -> 1018 vectors). The Vant default `addBulk` loops
+`addAsync` per document and never calls a connector batch method; a local patch
+adds the delegation and the finding is filed upstream.
 
 ## Reproduce
 

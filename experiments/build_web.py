@@ -727,6 +727,21 @@ add including embedding, {writable['save_ms']} ms save. Reload took
 sidecar is involved.</p>
 """
 
+    vant_batch_section = ""
+    batch_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vant_batch_report.json"
+    )
+    if batch_path.exists():
+        batch = json.loads(batch_path.read_text(encoding="utf-8"))
+        vant_batch_section = f"""
+<h3>Batch write</h3>
+<p>{batch['batch_size']} vectors in one save: {batch['batch_ms']} ms batch,
+{batch['save_ms']} ms save ({batch['per_vector_ms']} ms/vector). Reload took
+{batch['reload_load_ms']} ms; {batch['self_hits']}/{batch['batch_size']} exact
+self-hits; {batch['snapshot_mb']} MB file. Vant's <code>addBulk</code> delegates
+to the connector batch after the local patch.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -790,6 +805,7 @@ missing.</p>
 {vant_section}
 {vant_snapshot_section}
 {vant_writable_section}
+{vant_batch_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

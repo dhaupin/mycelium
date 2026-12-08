@@ -258,7 +258,16 @@ reader avoid Vant's startup delay.
 ## L23 - Node can write the same portable blob
 
 Node encoded E8 base/residual, appended one vector, wrote a 0.748 MB `MYCS2`,
-reloaded it in 13.7 ms, and returned an exact self-hit. The add, including the
-hash embedding, took 58 ms; the save alone took 30.1 ms. The fitted base is
+reloaded it in 14 ms, and returned an exact self-hit. The add, including the
+hash embedding, took 58 ms; the save alone took 30.5 ms. The fitted base is
 fixed, so appended vectors quantize against the existing center/scale. Writes
 now need neither Python nor a sidecar. Bulk writes still save once per document.
+
+## L24 - Batch append pays one save
+
+`MyceliumSnapshot.addMany` encodes every vector first, allocates the code blob
+and matrices once, then appends all payloads. The connector embeds in parallel
+and calls `save` once. One hundred vectors: 75 ms batch, 32.4 ms save, 0.75 ms
+per vector, 16.6 ms reload, 100/100 self-hits, 0.803 MB file. Vant's
+`VectorStorage.addBulk` looped `addAsync` and never offered connectors a batch
+call; the local patch delegates to `connector.addBulk`.

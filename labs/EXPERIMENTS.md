@@ -24,7 +24,8 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E17 | Vant sidecar end-to-end | `node integrations/vant/demo/index-vant.js` | 120 docs / 918 chunks x 384D | 287 ms index, 0.746 MB, self-hit true |
 | E18 | Portable Node snapshot | `node integrations/vant/demo/search-snapshot.js` | 918 chunks x 384D | 1.315 MB, 16.8 ms load, 0.4 ms search |
 | E19 | Compressed snapshot | `node integrations/vant/demo/search-snapshot.js` | 918 chunks x 384D | 0.747 MB, 21.5 ms load, 0.8 ms search |
-| E20 | Node-written snapshot | `node integrations/vant/demo/write-snapshot.js` | 918 -> 919 chunks x 384D | 58 ms add, 30.1 ms save, self-hit true |
+| E20 | Node-written snapshot | `node integrations/vant/demo/write-snapshot.js` | 918 -> 919 chunks x 384D | 58 ms add, 30.5 ms save, self-hit true |
+| E21 | Node batch write | `node integrations/vant/demo/batch-write.js` | 918 -> 1018 chunks x 384D | 75 ms batch, 32.4 ms save, 100/100 self-hits |
 
 ## Reproduce
 

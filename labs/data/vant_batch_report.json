@@ -1,0 +1,16 @@
+{
+  "generated_at": "2026-12-08T20:56:21.079Z",
+  "encoder": "node",
+  "surface": "VectorStorage.addBulk",
+  "batch_size": 100,
+  "count_before": 918,
+  "count_after": 1018,
+  "batch_ms": 75,
+  "save_ms": 32.4,
+  "per_vector_ms": 0.75,
+  "reload_load_ms": 16.6,
+  "self_hits": 100,
+  "self_hit_ratio": 1,
+  "misses": [],
+  "snapshot_mb": 0.803
+}
