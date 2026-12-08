@@ -15,6 +15,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E8 | Packed codes | `python -m experiments.d4_real` | real 64D | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
 | E9 | IVF coarse quantizer | `python -m experiments.d4_store` / `d4_real` | synthetic + real 64D | 99.9% at 5.9% scanned; 96.9% at 28% |
 | E10 | E8 vs D4 quantizer | `python -m experiments.e8_vs_d4` | synthetic + real 64D | G 6.4% lower; MSE -34%; 99.1% vs 96.8% |
+| E11 | KV store benchmark | `python -m experiments.kv_bench` | synthetic 64D | 0.27 ms IVF at 99.7%; 2.27 MB snapshot |
 
 ## Reproduce
 
@@ -24,6 +25,7 @@ python -m experiments.d4_quantization
 python -m experiments.d4_store
 python -m experiments.d4_real
 python -m experiments.e8_vs_d4
+python -m experiments.kv_bench
 python -m experiments.build_web
 ```
 

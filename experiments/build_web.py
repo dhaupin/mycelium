@@ -507,6 +507,43 @@ coordinates ({syn['e8']['same_scale']['bits']:.0f} bits); D4's raw coordinate
 sum is {syn['d4']['coord_bits']:.0f} bits. A packed E8 codec is the next step.</p>
 """
 
+    kv_section = ""
+    kv_path = Path(__file__).resolve().parent.parent / "labs/data/kv_report.json"
+    if kv_path.exists():
+        kvr = json.loads(kv_path.read_text(encoding="utf-8"))
+        rows_kv = "".join(
+            f"<tr><td>{name}</td><td>{row['build_ms']:.0f}</td>"
+            f"<td>{row['nearest_ms']:.2f}</td>"
+            f"<td>{row['recall_10'] * 100:.1f}%</td>"
+            f"<td>{row['get_us']:.2f}</td>"
+            f"<td>{row['snapshot_mb']:.2f}</td>"
+            f"<td>{row['load_ms']:.0f}</td>"
+            f"<td>{row['reload_query_ms']:.0f}</td></tr>"
+            for name, row in kvr["indexes"].items()
+        )
+        kv_section = f"""
+<h2>Persistent KV store</h2>
+<p><code>MyceliumKV</code> supports <code>put</code>, <code>get</code>,
+<code>delete</code>, <code>nearest</code>, and bulk <code>put_many</code>.
+Snapshots are one compressed <code>.npz</code>: float32 vectors plus a JSON
+manifest. {kvr['dataset']['n']:,} vectors, {kvr['dataset']['dim']}D,
+{kvr['dataset']['queries']} queries.</p>
+<pre><code>store = MyceliumKV(64, index="e8ivf", nlist=128, nprobe=8)
+store.put("doc-1", vector, {{"title": "..."}})
+vector, payload = store.get("doc-1")
+hits = store.nearest(query, k=10)
+store.save("data/mycelium.npz")
+</code></pre>
+<table>
+<tr><th>index</th><th>build ms</th><th>nearest ms</th><th>recall@10</th><th>get us</th><th>snapshot MB</th><th>load ms</th><th>first query after load ms</th></tr>
+{rows_kv}
+</table>
+<p>IVF is the latency choice: 0.27 ms per query at 99.7% recall. E8-PQ is the
+accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. The snapshot
+stores exact vectors for reranking, so load is ~20 ms but the first ANN query
+rebuilds the index (1.3-1.8 s). Persisting centroids and codes is next.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -563,6 +600,7 @@ missing.</p>
 </table>
 {real_section}
 {e8_section}
+{kv_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

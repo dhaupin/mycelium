@@ -80,16 +80,16 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <h2>4D index (20,000 vectors)</h2>
 <table>
 <tr><th>probes (cell radius)</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.033</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.106</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.402</td></tr>
+<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.034</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.101</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.399</td></tr>
 </table>
-<p>Brute force is 1.41 ms/query. At radius 2.5 the index keeps
+<p>Brute force is 1.42 ms/query. At radius 2.5 the index keeps
 99.7% recall@10 while touching 8.8% of the data, and is about
-3.5x faster.</p>
+3.6x faster.</p>
 
 <h2>Scaling (4D, radius 2.5)</h2>
 <table>
 <tr><th>vectors</th><th>recall@10</th><th>fraction</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.52</td><td>1.41</td><td>2.7x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.36</td><td>8.33</td><td>3.5x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>13.22</td><td>38.93</td><td>2.9x</td></tr>
+<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.52</td><td>1.38</td><td>2.7x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.54</td><td>8.29</td><td>3.3x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>13.81</td><td>39.34</td><td>2.8x</td></tr>
 </table>
 <p>The candidate fraction stays near 10% as N grows, so the speedup holds
 (2-3x): the index examines a fixed share of the data instead of all of it.</p>
@@ -98,10 +98,10 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <p>Reconstruction MSE 9.67; mean code length
 151 bits versus 2048 bits for
 float32, a 13.5x compression. Brute force is
-1.16 ms/query.</p>
+1.18 ms/query.</p>
 <table>
 <tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.27</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.43</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>5.58</td></tr>
+<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.32</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.43</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>5.68</td></tr>
 </table>
 <p>ADC over decoded blocks plus exact rerank keeps 96.0% recall@10 at 300
 candidates. Naive block voting is a negative result: it shortlists most of the
@@ -110,10 +110,10 @@ data and still loses recall. The win here is memory, not wall-clock.</p>
 <h2>IVF coarse quantizer (64D)</h2>
 <p>A k-means coarse quantizer assigns vectors to 128 cells. Search
 scans only the nearest cells with residual D4-PQ, then reranks.
-10,000 vectors; brute force is 1.14 ms/query.</p>
+10,000 vectors; brute force is 1.13 ms/query.</p>
 <table>
 <tr><th>nprobe</th><th>recall@10</th><th>scanned</th><th>scanned fraction</th><th>ms/query</th></tr>
-<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.104</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.116</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.181</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.256</td></tr>
+<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.103</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.116</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.212</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.264</td></tr>
 </table>
 <p>At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data,
 about 4.3x faster than brute force. This is the sublinear step flat ADC was
@@ -122,7 +122,7 @@ missing.</p>
 <h3>IVF scaling</h3>
 <table>
 <tr><th>vectors</th><th>nlist</th><th>recall@10</th><th>scanned</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.30</td><td>1.14</td><td>3.8x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.72</td><td>5.85</td><td>8.1x</td></tr>
+<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.44</td><td>1.22</td><td>2.7x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.72</td><td>5.91</td><td>8.2x</td></tr>
 </table>
 
 <h2>Real embeddings (20 Newsgroups LSA)</h2>
@@ -194,6 +194,28 @@ Code size is not directly comparable: D4's variable-length key uses Cantor
 pairing (151 bits) while the E8 code stores doubled
 coordinates (93 bits); D4's raw coordinate
 sum is 54 bits. A packed E8 codec is the next step.</p>
+
+
+<h2>Persistent KV store</h2>
+<p><code>MyceliumKV</code> supports <code>put</code>, <code>get</code>,
+<code>delete</code>, <code>nearest</code>, and bulk <code>put_many</code>.
+Snapshots are one compressed <code>.npz</code>: float32 vectors plus a JSON
+manifest. 10,000 vectors, 64D,
+200 queries.</p>
+<pre><code>store = MyceliumKV(64, index="e8ivf", nlist=128, nprobe=8)
+store.put("doc-1", vector, {"title": "..."})
+vector, payload = store.get("doc-1")
+hits = store.nearest(query, k=10)
+store.save("data/mycelium.npz")
+</code></pre>
+<table>
+<tr><th>index</th><th>build ms</th><th>nearest ms</th><th>recall@10</th><th>get us</th><th>snapshot MB</th><th>load ms</th><th>first query after load ms</th></tr>
+<tr><td>flat</td><td>33</td><td>1.21</td><td>100.0%</td><td>0.49</td><td>2.27</td><td>21</td><td>10</td></tr><tr><td>d4pq</td><td>28</td><td>1.37</td><td>96.8%</td><td>0.47</td><td>2.27</td><td>20</td><td>1529</td></tr><tr><td>e8pq</td><td>28</td><td>1.41</td><td>99.1%</td><td>0.44</td><td>2.27</td><td>20</td><td>1351</td></tr><tr><td>ivf</td><td>30</td><td>0.27</td><td>99.7%</td><td>0.47</td><td>2.27</td><td>19</td><td>1821</td></tr><tr><td>e8ivf</td><td>31</td><td>0.27</td><td>99.7%</td><td>0.55</td><td>2.27</td><td>19</td><td>1716</td></tr>
+</table>
+<p>IVF is the latency choice: 0.27 ms per query at 99.7% recall. E8-PQ is the
+accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. The snapshot
+stores exact vectors for reranking, so load is ~20 ms but the first ANN query
+rebuilds the index (1.3-1.8 s). Persisting centroids and codes is next.</p>
 
 </main>
 <footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>

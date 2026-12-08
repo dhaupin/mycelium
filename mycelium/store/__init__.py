@@ -1,8 +1,9 @@
 """In-memory vector indexes built on D4 cells."""
 
 from .d4_index import D4Index, D4PQIndex, D4ProductQuantizer
-from .e8_index import E8PQIndex, E8ProductQuantizer, code_bits
+from .e8_index import E8IVFPQIndex, E8PQIndex, E8ProductQuantizer, code_bits
 from .ivf import D4IVFPQIndex, kmeans
+from .kv import FlatIndex, Match, MyceliumKV
 from .packed import PackedD4Codec, PackedD4PQIndex
 
 __all__ = [
@@ -10,8 +11,12 @@ __all__ = [
     "D4IVFPQIndex",
     "D4PQIndex",
     "D4ProductQuantizer",
+    "E8IVFPQIndex",
     "E8PQIndex",
     "E8ProductQuantizer",
+    "FlatIndex",
+    "Match",
+    "MyceliumKV",
     "PackedD4Codec",
     "PackedD4PQIndex",
     "code_bits",

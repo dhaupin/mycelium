@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..lattice import e8
+from .ivf import D4IVFPQIndex
 
 
 def code_bits(code) -> int:
@@ -134,3 +135,11 @@ class E8PQIndex:
 
     def payload(self, index: int):
         return self._payloads[index]
+
+
+class E8IVFPQIndex(D4IVFPQIndex):
+    """E8-PQ with a k-means inverted-file coarse quantizer."""
+
+    def __init__(self, dim: int, cell_scale: float = 1.0, affine: bool = True, **kwargs):
+        quantizer = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
+        super().__init__(dim, quantizer=quantizer, affine=affine, **kwargs)

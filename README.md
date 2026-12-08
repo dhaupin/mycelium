@@ -67,6 +67,9 @@ the 4D objects.
 - E8 (8D) product quantization: 6.4% denser than D4 at equal density; cuts
   reconstruction MSE by a third at the same scale and lifts synthetic 64D
   recall@10 from 96.8% to 99.1%. Real-data recall is already saturated.
+- Persistent KV store: `put`/`get`/`delete`/`nearest` over flat, D4-PQ, E8-PQ,
+  IVF, or E8-IVF indexes; 0.27 ms IVF search at 99.7% recall@10 and a 2.27 MB
+  snapshot for 10k 64D vectors.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

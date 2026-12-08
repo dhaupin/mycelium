@@ -36,4 +36,6 @@ Start here:
   96.9% at 28% scanned on real 64D (2.1x faster than flat ADC).
 - E8-PQ: 6.4% lower G than D4; MSE -34% at the same scale, synthetic recall
   99.1% vs 96.8% at 300 candidates; real LSA recall saturated.
-- T1-T8 are done; the KV API and persistence are next.
+- KV store: `put`/`get`/`delete`/`nearest` with flat, D4-PQ, E8-PQ, IVF, and
+  E8-IVF backends; 0.27 ms IVF at 99.7% recall, 2.27 MB snapshot, ~20 ms load.
+- T1-T9 are done; persisting the ANN index and a packed E8 codec are next.

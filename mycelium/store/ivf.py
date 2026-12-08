@@ -68,8 +68,11 @@ class D4IVFPQIndex:
         affine: bool = True,
         seed: int = 0,
         train_sample: int = 10000,
+        quantizer=None,
     ):
-        self.pq = D4ProductQuantizer(dim, affine=affine)
+        self.pq = (
+            quantizer if quantizer is not None else D4ProductQuantizer(dim, affine=affine)
+        )
         self.dim = dim
         self.nlist = nlist
         self.nprobe = nprobe

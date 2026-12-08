@@ -143,6 +143,24 @@ Real 20 Newsgroups LSA (8k train, 300 queries): MSE 0.097 vs 0.066, but recall
 at 300 candidates is 97.1% for both; E8 gains 0.4 points at 100 candidates.
 The quantizer is better, but the rerank ceiling hides it on this corpus.
 
+## L12 - Snapshot exact vectors, rebuild the ANN index lazily
+
+The KV snapshot is one compressed `.npz`: float32 vectors plus a JSON manifest
+(keys, payloads, index config). 10k x 64D is 2.27 MB; save ~110 ms, load ~20 ms.
+The ANN index is not serialized, so the first search after load pays the build:
+1.3-1.8 s for PQ/IVF, ~10 ms for flat. `get` is a dict lookup plus a copy
+(~0.5 us). Deletes and updates mark the index stale and rebuild it on the next
+search. This keeps snapshots simple and consistent at the cost of a cold-start
+rebuild; persisting centroids and codes is the next step.
+
+## L13 - IVF is the KV latency choice; E8-PQ is the accuracy choice
+
+10k synthetic 64D, 200 queries: flat 1.21 ms (100%), D4-PQ 1.37 ms (96.8%),
+E8-PQ 1.41 ms (99.1%), D4-IVF 0.27 ms (99.7%), E8-IVF 0.27 ms (99.7%). IVF
+wins on latency; E8-PQ wins on flat-index recall. E8-IVF builds slightly faster
+than D4-IVF (1.68 s vs 1.76 s) at the same recall. Choose IVF for the store,
+E8-PQ when the index is small or the candidate budget is tight.
+
 ## Caveats
 
 - All numbers are pure Python/numpy on one core; absolute timings are not

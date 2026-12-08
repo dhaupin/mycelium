@@ -238,6 +238,17 @@ the 300-candidate rerank already reaches 97.1% for both; E8 gains 0.4 points at
 claim: D4's Cantor key is 129-151 bits, E8's raw-coordinate code 79-93 bits,
 and D4's coordinate sum 44-54 bits.
 
+## Result 12: A persistent KV store with pluggable indexes
+
+`MyceliumKV` supports `put`/`get`/`delete`/`nearest`, bulk `put_many`, and
+snapshots. On 10k synthetic 64D vectors: `get` ~0.5 us; flat search 1.21 ms
+(100%), D4-PQ 1.37 ms (96.8%), E8-PQ 1.41 ms (99.1%), D4-IVF 0.27 ms (99.7%),
+E8-IVF 0.27 ms (99.7%). A snapshot is 2.27 MB (exact float32 vectors plus a JSON
+manifest); save ~110 ms, load ~20 ms. The ANN index is rebuilt on the first
+search after load (1.3-1.8 s), so cold-start latency is the open issue. The
+snapshot keeps exact vectors for reranking; packed codes and a persisted index
+are the next step.
+
 ## Open questions
 
 1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a

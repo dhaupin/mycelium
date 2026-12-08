@@ -1,0 +1,297 @@
+"""A small persistent key-value store with nearest-neighbor lookup.
+
+Keys are strings. Each entry holds a vector and an optional JSON-serializable
+payload. The store keeps exact vectors for reranking and builds an ANN index on
+demand. Deletes and updates mark the index stale; the next search rebuilds it.
+
+Snapshots are a single compressed ``.npz`` file containing the vectors and a
+JSON manifest (keys, payloads, index configuration).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, NamedTuple
+
+import numpy as np
+
+from .d4_index import D4Index, D4PQIndex
+from .e8_index import E8IVFPQIndex, E8PQIndex
+from .ivf import D4IVFPQIndex
+
+SNAPSHOT_VERSION = 1
+
+
+class Match(NamedTuple):
+    key: str
+    distance: float
+    payload: Any
+
+
+class FlatIndex:
+    """Exact brute-force index. Always correct; used as the baseline."""
+
+    def __init__(self, dim: int):
+        self.dim = dim
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._matrix: np.ndarray | None = None
+
+    def __len__(self) -> int:
+        return len(self._vectors)
+
+    def add(self, vectors, payloads=None) -> "FlatIndex":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"FlatIndex expects an (N, {self.dim}) array")
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        self._vectors.extend(np.asarray(vector, dtype=float) for vector in array)
+        self._payloads.extend(payloads)
+        self._matrix = None
+        return self
+
+    def search(self, query, k: int = 1):
+        if not self._vectors:
+            return [], []
+        if self._matrix is None:
+            self._matrix = np.asarray(self._vectors)
+        distances = np.sum(
+            (self._matrix - np.asarray(query, dtype=float)) ** 2, axis=1
+        )
+        order = np.argsort(distances)[:k]
+        return [int(i) for i in order], [float(distances[i]) for i in order]
+
+    def payload(self, index: int):
+        return self._payloads[index]
+
+
+class MyceliumKV:
+    """Persistent key-value store with vector search.
+
+    ``index`` is one of ``flat``, ``d4``, ``d4pq``, ``e8pq``, ``ivf``, or
+    ``e8ivf``. Extra keyword arguments go to the index constructor.
+    """
+
+    def __init__(
+        self,
+        dim: int,
+        index: str = "flat",
+        path=None,
+        metric: str = "l2",
+        auto_flush: bool = True,
+        **index_kwargs,
+    ):
+        if dim <= 0:
+            raise ValueError("dim must be positive")
+        if metric != "l2":
+            raise ValueError("only squared L2 distance is supported")
+        self.dim = dim
+        self.index_name = index
+        self.metric = metric
+        self.index_kwargs = dict(index_kwargs)
+        self.path = Path(path) if path is not None else None
+        self.auto_flush = auto_flush
+        self._keys: list[str] = []
+        self._key_to_id: dict[str, int] = {}
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._index = self._make_index()
+        self._dirty = False
+
+    def _make_index(self):
+        if self.index_name == "flat":
+            return FlatIndex(self.dim)
+        if self.index_name == "d4":
+            if self.dim != 4:
+                raise ValueError("the d4 index requires dim=4")
+            return D4Index(**self.index_kwargs)
+        if self.index_name == "d4pq":
+            return D4PQIndex(self.dim, **self.index_kwargs)
+        if self.index_name == "e8pq":
+            return E8PQIndex(self.dim, **self.index_kwargs)
+        if self.index_name == "ivf":
+            return D4IVFPQIndex(self.dim, **self.index_kwargs)
+        if self.index_name == "e8ivf":
+            return E8IVFPQIndex(self.dim, **self.index_kwargs)
+        raise ValueError(
+            "index must be one of flat, d4, d4pq, e8pq, ivf, e8ivf"
+        )
+
+    def _vector(self, vector) -> np.ndarray:
+        array = np.asarray(vector, dtype=float).reshape(-1)
+        if array.shape != (self.dim,):
+            raise ValueError(f"expected a {self.dim}-vector")
+        if not np.all(np.isfinite(array)):
+            raise ValueError("vector must contain finite values")
+        return array
+
+    def _ensure_index(self) -> None:
+        if not self._dirty:
+            return
+        self._index = self._make_index()
+        if self._vectors:
+            self._index.add(np.asarray(self._vectors), list(self._keys))
+        self._dirty = False
+
+    def _maybe_flush(self) -> None:
+        if self.auto_flush and self.path is not None:
+            self.flush()
+
+    def put(self, key: str, vector, payload=None) -> "MyceliumKV":
+        if not isinstance(key, str):
+            raise TypeError("keys must be strings")
+        array = self._vector(vector)
+        if key in self._key_to_id:
+            index = self._key_to_id[key]
+            self._vectors[index] = array
+            self._payloads[index] = payload
+            self._dirty = True
+        else:
+            self._key_to_id[key] = len(self._keys)
+            self._keys.append(key)
+            self._vectors.append(array)
+            self._payloads.append(payload)
+            if not self._dirty:
+                self._index.add(array[None, :], [key])
+        self._maybe_flush()
+        return self
+
+    def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
+        key_list = list(keys)
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        if len(key_list) != len(array):
+            raise ValueError("keys must match the number of vectors")
+        if any(not isinstance(key, str) for key in key_list):
+            raise TypeError("keys must be strings")
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        for key, vector, payload in zip(key_list, array, payloads):
+            vector = self._vector(vector)
+            if key in self._key_to_id:
+                index = self._key_to_id[key]
+                self._vectors[index] = vector
+                self._payloads[index] = payload
+            else:
+                self._key_to_id[key] = len(self._keys)
+                self._keys.append(key)
+                self._vectors.append(vector)
+                self._payloads.append(payload)
+        self._dirty = True
+        self._maybe_flush()
+        return self
+
+    def get(self, key: str):
+        try:
+            index = self._key_to_id[key]
+        except KeyError:
+            raise KeyError(key) from None
+        return self._vectors[index].copy(), self._payloads[index]
+
+    def delete(self, key: str) -> "MyceliumKV":
+        try:
+            index = self._key_to_id.pop(key)
+        except KeyError:
+            raise KeyError(key) from None
+        del self._keys[index]
+        del self._vectors[index]
+        del self._payloads[index]
+        self._key_to_id = {item: position for position, item in enumerate(self._keys)}
+        self._dirty = True
+        self._maybe_flush()
+        return self
+
+    def nearest(self, vector, k: int = 10, **search_kwargs) -> list[Match]:
+        if k <= 0:
+            raise ValueError("k must be positive")
+        if not self._keys:
+            return []
+        query = self._vector(vector)
+        self._ensure_index()
+        ids, distances = self._index.search(query, k=k, **search_kwargs)
+        return [
+            Match(self._keys[int(i)], float(d), self._payloads[int(i)])
+            for i, d in zip(ids, distances)
+        ]
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._key_to_id
+
+    def keys(self) -> list[str]:
+        return list(self._keys)
+
+    def items(self):
+        for key, vector, payload in zip(self._keys, self._vectors, self._payloads):
+            yield key, vector.copy(), payload
+
+    def flush(self, path=None) -> Path:
+        target = Path(path) if path is not None else self.path
+        if target is None:
+            raise ValueError("no path configured; call save(path) or set path=")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "version": SNAPSHOT_VERSION,
+            "dim": self.dim,
+            "metric": self.metric,
+            "index": self.index_name,
+            "index_kwargs": self.index_kwargs,
+            "count": len(self._keys),
+            "keys": self._keys,
+            "payloads": self._payloads,
+            "updated": datetime.now(timezone.utc).isoformat(),
+        }
+        vectors = (
+            np.asarray(self._vectors, dtype=np.float32)
+            if self._vectors
+            else np.empty((0, self.dim), dtype=np.float32)
+        )
+        temporary = target.parent / (target.name + ".tmp")
+        with open(temporary, "wb") as handle:
+            np.savez_compressed(
+                handle, meta=np.array(json.dumps(meta)), vectors=vectors
+            )
+        os.replace(temporary, target)
+        self.path = target
+        return target
+
+    def save(self, path=None) -> Path:
+        return self.flush(path)
+
+    @classmethod
+    def load(cls, path, **overrides) -> "MyceliumKV":
+        source = Path(path)
+        with np.load(source, allow_pickle=False) as data:
+            meta = json.loads(str(data["meta"]))
+            vectors = np.asarray(data["vectors"], dtype=float)
+        if meta.get("version") != SNAPSHOT_VERSION:
+            raise ValueError("unsupported snapshot version")
+        if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
+            raise ValueError("snapshot count mismatch")
+        options = {
+            "dim": meta["dim"],
+            "index": meta["index"],
+            "metric": meta["metric"],
+            "path": source,
+            "auto_flush": True,
+            **meta.get("index_kwargs", {}),
+        }
+        options.update(overrides)
+        store = cls(**options)
+        store._keys = list(meta["keys"])
+        store._key_to_id = {key: index for index, key in enumerate(store._keys)}
+        store._vectors = [vectors[index] for index in range(len(vectors))]
+        store._payloads = list(meta["payloads"])
+        store._dirty = True
+        return store

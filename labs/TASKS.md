@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T9 (KV API + persistence).
+Current focus: T12 (persist the ANN index and packed E8 codes).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -15,9 +15,10 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T6 | Packed fixed-width D4 codes | done | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
 | T7 | IVF coarse quantizer for high-D | done | 99.9% at 5.9% scanned (synth); 96.9% at 28% (real) |
 | T8 | E8 (8D) vs D4 (4D) for product quantization | done | G 6.4% lower; MSE -34%; 99.1% vs 96.8% (synth) |
-| T9 | KV API + persistence | todo | put/get/delete/nearest, on-disk format |
+| T9 | KV API + persistence | done | 0.27 ms IVF at 99.7%; 2.27 MB snapshot |
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
+| T12 | Persist ANN index + packed E8 codes | todo | cut cold start; real compression |
 
 ## T5 - Real embeddings benchmark
 
@@ -63,23 +64,51 @@ Results: G 0.0716 vs 0.0765 (6.4% lower). Synthetic 64D: MSE 6.44 vs 9.79
 (-34%), recall@10 99.1% vs 96.8% at 300 candidates. Real LSA: MSE 0.066 vs
 0.097, but recall at 300 is 97.1% for both. Code size needs a packed E8 codec.
 
+## T9 - KV API and persistence
+
+Acceptance criteria:
+
+- `MyceliumKV`: `put`/`get`/`delete`/`nearest`/`put_many`, string keys,
+  vectors plus JSON-serializable payloads.
+- Backends: flat, D4, D4-PQ, E8-PQ, IVF, E8-IVF; deletes/updates rebuild
+  lazily.
+- Snapshot: one compressed `.npz` with float32 vectors and a JSON manifest;
+  `save`/`load`/`auto_flush`.
+- Benchmark: build, get, nearest, recall, snapshot size, load, cold query.
+- Tests: CRUD, updates, exact flat search, ANN recall, persistence round-trip,
+  auto-flush, validation.
+
+Results: `get` ~0.5 us; flat 1.21 ms (100%), D4-PQ 1.37 ms (96.8%), E8-PQ
+1.41 ms (99.1%), IVF/E8-IVF 0.27 ms (99.7%). Snapshot 2.27 MB, save ~110 ms,
+load ~20 ms; first ANN query after load 1.3-1.8 s.
+
+## T12 - Persist the ANN index and packed E8 codes
+
+The KV snapshot stores exact vectors and rebuilds the ANN index on the first
+search. Persist centroids, codes, and per-block scales so load is warm, and add
+a packed E8 codec to compare bytes at equal bits. Acceptance: cold query under
+100 ms; snapshot smaller than float32 for the code-only path; tests for
+round-trip and recall parity.
+
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (59 tests).
+- [x] `python -m pytest -q` passes (68 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
+- [x] `labs/data/kv_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8 to `e8-vs-d4` (no PR, per request); CF Pages serves `main`,
-      so the E8 section deploys after merge. Pretty URLs strip `.html`.
+- [x] Pushed T8/T9 to `e8-vs-d4` (no PR, per request); CF Pages serves `main`,
+      so the new sections deploy after merge. Pretty URLs strip `.html`.
 
 ## Next action
 
-T8 is done. Results are in `LAWS.md` (L10-L11), `labs/data/e8_report.json`, and
-`experiments/e8_vs_d4.py`. Next: T9 (KV API + persistence): `put`/`get`/
-`delete`/`nearest`, an on-disk format, and one index that combines E8-PQ with
-IVF. Carry forward: fit per-block center/scale (L7), encode residuals inside
-IVF cells (L9), and compare lattices at equal density or matched bits (L10).
+T9 is done. Results are in `LAWS.md` (L12-L13), `labs/data/kv_report.json`, and
+`experiments/kv_bench.py`. Next: T12 (persist the ANN index and packed E8
+codes) to cut the 1.3-1.8 s cold-start rebuild and make the compression claim
+real. Geometry forks T10/T11 remain open. Carry forward: fit per-block
+center/scale (L7), encode residuals inside IVF cells (L9), and compare lattices
+at equal density or matched bits (L10).
 
 ## Session log
 
@@ -96,3 +125,7 @@ IVF cells (L9), and compare lattices at equal density or matched bits (L10).
   99.1% vs 96.8% at 300. Real LSA recall saturates (97.1% both). 59 tests.
   Code size caveat: Cantor pairing is unusable for 8 coordinates (1856 bits),
   so E8 uses a raw doubled-coordinate code; a packed codec is next.
+- 2026-12-08: T9 KV API + persistence. `MyceliumKV` with flat, D4, D4-PQ,
+  E8-PQ, IVF, and E8-IVF backends; single-NPZ snapshots; lazy index rebuild.
+  10k x 64D: get ~0.5 us, IVF 0.27 ms at 99.7%, E8-PQ 99.1% flat, snapshot
+  2.27 MB, load ~20 ms. 68 tests pass.

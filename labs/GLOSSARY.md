@@ -30,6 +30,10 @@
   doubled coordinates.
 - **Matched density**: comparing lattices after scaling cells to the same
   volume; E8 uses `2**(1/8)` relative to unit D4.
+- **KV store**: string key to `(vector, payload)`, with nearest-neighbor lookup.
+- **Snapshot**: one compressed `.npz` with float32 vectors and a JSON manifest.
+- **Lazy rebuild**: deletes/updates mark the index stale; the next search
+  rebuilds it.
 - **Duoprism**: Cartesian product of two regular polygons; `{p}x{q}` lives in
   4D.
 - **Duoprism intersection**: intersection of a duoprism and a rotated copy;

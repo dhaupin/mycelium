@@ -72,6 +72,18 @@ data's cluster count: too small and cells are heterogeneous, too large and
 cells are sparse and need more probes. Report the recall/scan curve, not one
 point.
 
+## ADR-11 - Single-NPZ snapshot, lazy index rebuild
+
+Context: the KV store needs persistence without a database dependency.
+Decision: snapshot to one compressed `.npz` with float32 vectors and a JSON
+manifest (keys, payloads, index config). Rebuild the ANN index lazily on the
+first search after load. Deletes and updates mark the index stale.
+Why: simple, portable, and consistent; exact vectors are needed for reranking.
+Consequences: snapshots are dominated by exact vectors (2.27 MB for 10k x 64D);
+load is fast (~20 ms) but the first ANN query pays 1.3-1.8 s. No WAL or crash
+recovery; `auto_flush` rewrites the whole snapshot. Persisting centroids/codes
+and a packed codec are future work.
+
 ## ADR-10 - E8 for the 8D block layer
 
 Context: D4 quantizes 4D blocks; E8 is the densest 8D lattice and should reduce
