@@ -1,0 +1,98 @@
+# AGENTS.md - working conventions for agents on mycelium
+
+This file is the agent cheat sheet and persistent memory. Humans are the primary
+audience; this exists so the next session does not re-learn the same lessons.
+
+Read first:
+
+- [README.md](./README.md) - product, quick start, current results
+- [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
+- [labs/PRD.md](./labs/PRD.md) - intent, users, cadence, lane program
+- [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
+- [CHANGELOG.md](./CHANGELOG.md) - release history
+- [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
+- [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
+
+## What this repo is
+
+Mycelium is a 4D-geometry research project and a database/KV engine. The store
+thread turns lattice geometry into fixed-width codec lanes, portable snapshots,
+and cross-language delta journals. The geometry lab remains a separate research
+fork.
+
+The current public surface is a static site in `web/`, with Python and Node
+reference implementations behind it. There is no production backend service.
+
+## Layout
+
+```text
+mycelium/                 Python package
+  geometry/               duoprisms, Penrose, polytopes, projections
+  lattice/                D4 / E8 quantizers
+  store/                  KV, indexes, codecs, deltas, LaneSpec
+  portable.py             MYCS1/2/3 writer + reader
+  portable_reader.py      Python reader for Node snapshots + deltas
+  db.py                   MyceliumDB facade
+experiments/              reproducible benchmarks + static site builder
+integrations/vant/        Node/Vant connector and demos
+tests/                    Python tests
+labs/                     PRD, tasks, laws, decisions, reports, lane program
+docs/                     findings + lane documentation
+web/                      committed static site (generated)
+CHANGELOG.md              Keep a Changelog
+DEPLOY.md                 deploy/release runbook
+```
+
+## Commands
+
+```bash
+python -m pytest -q
+python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
+python -m experiments.build_web
+python -m experiments.lane_sweep
+python -m experiments.lane_submit --result labs/data/lane_submission_example.json
+node --check integrations/vant/lib/mycelium-snapshot.js
+git diff --check
+```
+
+`web/` is generated. Do not hand-edit generated HTML; edit
+`experiments/build_web.py`, run the builder, and commit the result.
+
+## Working rules
+
+1. **One active task at a time.** The current task is the first `in_progress`
+   row in `labs/TASKS.md`. Finish it, update the handoff, then stop.
+2. **PRD is intent; TASKS is execution.** Change `labs/PRD.md` only for product
+   direction. Change `labs/TASKS.md` every session.
+3. **Evidence over claims.** `labs/LAWS.md` holds measured regularities,
+   `labs/THEOREMS.md` holds math status, and `labs/EXPERIMENTS.md` holds
+   reproduce commands. Negative results stay.
+4. **Durability is a gate.** A codec/lane that wins bytes but corrupts recovery
+   is rejected. Storage, WAL, checksums, and snapshot compatibility are pass/fail.
+5. **No arbitrary community code.** Leaderboard submissions are data-only.
+   `experiments/lane_submit.py` validates; it never executes the submitted
+   command. Do not add `eval`/dynamic plugin execution.
+6. **Promotion is release-gated.** `labs/LANE_DEFAULT.md` is the checklist.
+   Never silently rewrite an existing collection's lane.
+7. **Version discipline.** A release bumps `pyproject.toml` and
+   `mycelium.__version__`, updates `CHANGELOG.md`, and keeps the PRD/default docs
+   truthful.
+8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
+   No PR unless the user asks.
+9. **Do not fork coreforge casually.** It is the site rig reference, not a
+   dependency. See `DEPLOY.md` before changing deployment or adopting its
+   landing/docs shell.
+10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
+
+## Current notes (2026-12-08)
+
+- Version: `0.1.0`.
+- T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
+- T34: `web/lanes.html`, data-only submission schema/validator, default lane
+  and promotion checklist.
+- T35: community benchmark worker. Edge validation may be a Cloudflare Pages
+  Function in JS; heavy fixed-corpus sweeps stay in Python/Node batch workers.
+  Pages Functions do not provide Python/numpy.
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
+  static landing/docs/CI rig; it explicitly has no server layer. See
+  [DEPLOY.md](./DEPLOY.md).

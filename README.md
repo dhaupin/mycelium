@@ -3,7 +3,7 @@
 Explorations in 4D geometry, toward a new kind of store.
 
 **0.1.0 research preview** · [PRD](labs/PRD.md) · [Changelog](CHANGELOG.md) ·
-[Codec search](labs/CODEC_SEARCH.md)
+[Codec search](labs/CODEC_SEARCH.md) · [Deploy](DEPLOY.md) · [Agents](AGENTS.md)
 
 The current line of inquiry: **duoprisms in R^4** (Cartesian products of two
 regular polygons) and what happens when two of them are intersected at
@@ -25,7 +25,9 @@ tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
 docs/LANES.md        geometry/model lanes and how to add another codec
 labs/                task log, PRD, theorems, empirical laws, decisions,
-                     codec-search framework
+                     codec-search framework, lane default
+DEPLOY.md            Pages deploy, release, coreforge adoption notes
+AGENTS.md            agent conventions and persistent repo memory
 ```
 
 ## Quick start
@@ -41,6 +43,8 @@ python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.d4_real                 # real 20 Newsgroups embeddings
 python -m experiments.build_web               # static site in web/
+python -m experiments.lane_sweep              # E8/D4 Pareto sweep
+python -m experiments.lane_submit --result labs/data/lane_submission_example.json
 python -m pytest -q
 ```
 
@@ -125,8 +129,20 @@ the 4D objects.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
+## Deploy and release
+
+The site is generated into `web/` and served by Cloudflare Pages from `main`.
+See [DEPLOY.md](DEPLOY.md) for the Pages settings, branch flow, Pages Functions
+constraints, and release ritual. Agent working rules live in [AGENTS.md](AGENTS.md).
+The static site rig reference is [coreforge](https://github.com/dhaupin/coreforge),
+made at [Creadev.org](https://creadev.org).
+
 ## Status
 
 Early research, working end to end. The geometry core, durable KV, WAL replay,
-checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, and a
-tombstone-aware delta journal are tested. Next: community benchmark worker.
+checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, tombstone
+journal, Python/Node delta round-trip, and a 15-lane Pareto leaderboard are
+tested. Next: community benchmark worker, with edge validation and a separate
+batch sweep.
+
+Built in the open at [Creadev.org](https://creadev.org).

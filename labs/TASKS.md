@@ -784,6 +784,11 @@ CI or by a community contributor. Acceptance: one command produces a submission,
 the validator reproduces it, and the worker does not execute arbitrary code or
 require a network by default.
 
+Deployment split: edge validation can be a Cloudflare Pages Function in JS/TS
+(bounded JSON, no code execution), while the heavy fixed-corpus sweep runs in
+GitHub Actions or a Node/Python batch worker. Pages Functions do not provide
+Python/numpy. See `DEPLOY.md` and ADR-36.
+
 ## Handoff checklist
 
 - [x] `python -m pytest -q` passes (118 tests).

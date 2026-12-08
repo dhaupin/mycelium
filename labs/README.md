@@ -71,4 +71,5 @@ Start here:
 - Lane sweep: 56 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - Lane leaderboard: 15 rows; validator + default/promotion docs.
 - T1-T34 are done; community benchmark worker is next.
+- Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

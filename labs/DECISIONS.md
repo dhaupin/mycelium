@@ -394,3 +394,20 @@ Why: the reference submission validates as `reproduced`; tampered metrics stay
 executes the submitted command.
 Consequences: promotion still requires holdout work, Python/Node conformance,
 review, and a release. Existing collections keep their original lane.
+
+## ADR-36 - Coreforge is the site rig; Pages Functions are edge-only
+
+Context: coreforge 1.3.2 (`8d1ca85`) is the family's static landing/docs/CI rig.
+Its own deploy runbook says there is no server layer. mycelium has a custom
+Python-generated static site and a T35 worker requirement.
+Decision: keep the Python static site as the deploy path, use coreforge as the
+reference for Pages settings, staging fast-forward, release/version discipline,
+and agent policy, and do not vendor its React/Jekyll shell without a separate
+migration task. For T35, split edge validation (Cloudflare Pages Function, JS/TS,
+bounded JSON) from the heavy fixed-corpus sweep (GitHub Actions or a Node/Python
+batch worker).
+Why: Pages Functions run on Workers, not Python/numpy; a full codec sweep there
+would exceed the lane's purpose and limits. This keeps the deploy static and the
+benchmark reproducible.
+Consequences: T35 can ship an edge receipt API and a batch worker independently.
+Coreforge adoption is explicit, not implicit.

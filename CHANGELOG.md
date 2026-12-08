@@ -13,6 +13,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Static lane leaderboard, data-only submission schema/validator, and default
   lane/promotion policy.
 - Hobbyist, developer, and agent user-flow framing.
+- Root `DEPLOY.md` and `AGENTS.md` runbooks, with Pages Functions and coreforge
+  guidance.
 
 ## [0.1.0] - 2026-12-08
 
