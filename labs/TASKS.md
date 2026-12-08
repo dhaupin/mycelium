@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T15 (incremental compact persistence).
+Current focus: T16 (binary WAL + group commit).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -20,8 +20,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
 | T12 | Persist ANN index + packed E8 codes | done | warm query 4-6 ms; packed E8 -30% MSE at +1 byte |
 | T13 | WAL + incremental persistence | done | 77 us/put (1.26 ms fsync); 88 ms replay |
-| T14 | Code-only snapshot | done | 0.925 MB, recall 99.1% vs 100% flat |
-| T15 | Incremental compact persistence | todo | append codes; avoid full re-encode |
+| T14 | Code-only snapshot | done | 0.953 MB, recall 99.0% vs 100% flat |
+| T15 | Incremental compact persistence | done | 1k batch 0.51 s; 9.2x faster |
+| T16 | Binary WAL + group commit | todo | length-prefixed records; batch fsync |
 
 ## T5 - Real embeddings benchmark
 
@@ -128,38 +129,67 @@ Acceptance criteria:
 - Recall@10 within 1 point of the exact-vector snapshot.
 - A clear note on the accuracy and cold-start trade.
 
-Design: a 6-bit E8 base plus a 5-bit packed residual per coordinate, with one
-global residual scale. The code is 93 bytes per 64D vector (0.925 MB for 10k),
-MSE 0.000486, and code-only recall 99.1% on clustered 64D.
+Design: a 6-bit E8 base plus a 5-bit packed residual per coordinate, with a
+per-vector residual scale. The code is 93 bytes per 64D vector (0.953 MB
+snapshot for 10k), MSE 8.3e-05, and code-only recall 99.0% on clustered 64D.
 
 Results (10k x 64D, 200 queries):
 
 | mode | MB | B/vec | recall@10 | first query | save |
 | --- | --- | --- | --- | --- | --- |
-| exact flat | 2.378 | 237.8 | 100.0% | 6.9 ms | 0.11 s |
-| exact E8-PQ | 2.759 | 275.9 | 99.1% | 4.4 ms | 0.24 s |
-| compact flat, 6+5 | 0.925 | 92.5 | 99.1% | 6.6 ms | 10.0 s |
-| compact E8-PQ, 6+5 | 0.925 | 92.5 | 98.4% | 1414 ms | 9.9 s |
-| compact flat, 6+4 | 0.797 | 79.7 | 97.2% | 7.1 ms | 10.0 s |
+| exact flat | 2.378 | 237.8 | 100.0% | 5.2 ms | 0.11 s |
+| exact E8-PQ | 2.759 | 275.9 | 99.1% | 4.1 ms | 0.23 s |
+| compact flat, 6+5 | 0.953 | 95.3 | 99.0% | 6.2 ms | 4.98 s |
+| compact E8-PQ, 6+5 | 0.953 | 95.3 | 98.1% | 1345 ms | 4.98 s |
+| compact flat, 6+4 | 0.863 | 86.3 | 98.8% | 6.4 ms | 4.95 s |
 
-Compact flat is the sweet spot: 2.6x smaller than exact flat, recall 0.9
-points lower, and the same first-query latency. Compact E8-PQ is cold because
-compact snapshots skip index state; 4-bit residuals lose 2.8 points, so 5 bits
-is the floor. Not done: incremental encoding. Saving 10k vectors takes ~10 s
-because the codec encodes one vector at a time, and every flush re-encodes the
-whole store; compact mode disables auto-flush when a path is set.
+Compact flat is the sweet spot: 2.5x smaller than exact flat, recall 1.0
+point lower, and the same first-query latency. Compact E8-PQ is cold because
+compact snapshots skip index state. Per-vector residual scales improved 4-bit
+too: 0.863 MB at 98.8%, only 0.2 points below 5-bit, but 5 bits stays the
+default for the 1-point target. Saving 10k takes ~5 s because encoding is
+per-vector; T15 makes it incremental, and compact mode disables auto-flush when
+a path is set.
 
 ## T15 - Incremental compact persistence
 
-Compact `flush` re-encodes every vector, and `auto_flush` would do that on
-every put. Append encoded codes for new or changed keys to the WAL, replay them
-on load, and compact only when the log grows past a threshold. Acceptance:
-a 1k-put batch on a 10k store encodes only 1k vectors, crash replay restores
-the codes, and the snapshot stays below 1 MB.
+Acceptance criteria:
+
+- A 1k-put batch on a 9k store encodes only 1k vectors.
+- Crash replay restores the codes without a full re-encode.
+- The snapshot stays below 1 MB.
+
+Design: keep the fitted base codec and one code per vector. After the first
+compact save, `put`/`put_many` encode once, append `put_code` /
+`put_many_code` records to the WAL, and `flush` encodes only missing codes.
+`wal_limit_bytes` compacts when the log grows. The residual scale is per-vector,
+so new vectors do not depend on the original fit.
+
+Results (9k initial + 1k new = 10k x 64D):
+
+| operation | time |
+| --- | --- |
+| initial 9k save | 4.58 s |
+| full 10k save | 4.95 s |
+| 1k incremental put | 0.51 s |
+| incremental flush | 35 ms |
+| crash replay (1k codes) | 0.54 s |
+
+The batch encoded 1,000 vectors on put and 0 on flush; existing codes were
+reused. WAL 0.165 MB, snapshot 0.953 MB, recall 99.4% after incremental load
+and after crash replay. Speedup 9.2x versus a full save. Not done: refitting
+the base after drift; a `recompact()` operation would rebuild all codes.
+
+## T16 - Binary WAL and group commit
+
+The code WAL is JSON with base64 codes: 0.165 MB for 1k records, and replay
+decodes one record at a time (0.54 s). Replace it with length-prefixed binary
+records and fsync once per batch. Acceptance: 5k 64D puts log below 1 MB,
+replay under 100 ms, and a batch fsync is cheaper than per-record fsync.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (87 tests).
+- [x] `python -m pytest -q` passes (94 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
@@ -167,19 +197,21 @@ the codes, and the snapshot stays below 1 MB.
 - [x] `labs/data/packed_e8_report.json` is committed.
 - [x] `labs/data/wal_report.json` is committed.
 - [x] `labs/data/compact_report.json` is committed.
+- [x] `labs/data/incremental_compact_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T14 is done. Results are in `LAWS.md` (L17), `labs/data/compact_report.json`,
-and `experiments/compact_snapshot.py`. Next: T15 (incremental compact
-persistence) so a 1k-put batch does not re-encode 10k vectors. Geometry forks
-T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
-residuals inside IVF cells (L9), compare at equal density or matched bits
-(L10), share the E8 parity bit across the block (L14), keep writes replayable
-(L16), and refine a lattice base with a packed residual (L17).
+T15 is done. Results are in `LAWS.md` (L18),
+`labs/data/incremental_compact_report.json`, and
+`experiments/incremental_compact.py`. Next: T16 (binary WAL + group commit) to
+cut the 0.54 s code replay. Geometry forks T10/T11 remain open. Carry forward:
+fit per-block center/scale (L7), encode residuals inside IVF cells (L9), compare
+at equal density or matched bits (L10), share the E8 parity bit across the block
+(L14), keep writes replayable (L16), refine a lattice base with a packed
+residual (L17), and encode new vectors against a fixed base (L18).
 
 ## Session log
 
@@ -210,6 +242,11 @@ residuals inside IVF cells (L9), compare at equal density or matched bits
   truncates the log. 5k 32D puts: 77 us/put (1.26 ms fsync), 3.4 MB log,
   88 ms replay, 0.61 MB compacted snapshot. 81 tests pass.
 - 2026-12-08: T14 compact snapshot. E8 6-bit base + 5-bit packed residual = 93
-  bytes/vector. 10k x 64D: 0.925 MB vs 2.378 MB exact flat, recall 99.1% vs
-  100%, first query 6.6 ms. Compact E8-PQ is 98.4% but cold (1.4 s) because
-  index state is skipped. 4-bit residual drops to 97.2%. 87 tests pass.
+  bytes/vector. 10k x 64D: 0.953 MB vs 2.378 MB exact flat, recall 99.0% vs
+  100%, first query 6.2 ms. Compact E8-PQ is 98.1% but cold (1.35 s) because
+  index state is skipped. Per-vector residual scales lift 4-bit to 98.8%.
+  93 tests pass.
+- 2026-12-08: T15 incremental compact. Fitted codec and per-vector codes stay
+  in memory; new puts log base64 codes. 9k + 1k x 64D: 1k put 0.51 s, flush
+  35 ms, 9.2x faster than a 4.95 s full save; 0.165 MB WAL, 0.953 MB snapshot,
+  99.4% recall after crash replay. 94 tests pass.

@@ -632,12 +632,32 @@ per coordinate instead of float32 vectors. The code is 93 bytes per 64D vector;
 <tr><th>mode</th><th>snapshot MB</th><th>bytes/vector</th><th>MSE</th><th>recall@10</th><th>first query ms</th></tr>
 {rows_compact}
 </table>
-<p>Compact flat is the sweet spot: 0.925 MB, 99.1% recall versus 100% for exact
-flat, and the same 6.6 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm
-(4.4 ms); compact E8-PQ is 0.925 MB at 98.4% but cold (1.4 s) because compact
-snapshots skip index state. A 4-bit residual drops to 97.2%, so five bits is the
-floor. Saving 10k vectors takes ~10 s because encoding is per-vector; making it
-incremental is the next task.</p>
+<p>Compact flat is the sweet spot: 0.953 MB, 99.0% recall versus 100% for exact
+flat, and the same 6.2 ms first query. Exact E8-PQ is 2.76 MB at 99.1% and warm
+(4.1 ms); compact E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because compact
+snapshots skip index state. A 4-bit residual reaches 98.8% at 0.863 MB, only
+0.2 points below 5-bit. Saving 10k takes ~5 s; incremental writes are below.</p>
+"""
+
+    incremental_section = ""
+    incremental_path = (
+        Path(__file__).resolve().parent.parent
+        / "labs/data/incremental_compact_report.json"
+    )
+    if incremental_path.exists():
+        incremental = json.loads(incremental_path.read_text(encoding="utf-8"))
+        incremental_section = f"""
+<h3>Incremental compact writes</h3>
+<p>After the first compact save, new vectors encode once against the fitted base
+and append <code>put_code</code> records to the WAL; flush encodes only missing
+codes. A {incremental['n_new']:,}-vector batch on a {incremental['n_initial']:,}-
+vector store took {incremental['incremental_put_ms'] / 1000:.2f} s plus a
+{incremental['incremental_flush_ms']:.0f} ms flush, {incremental['speedup_vs_full_save']:.1f}x
+faster than a full {incremental['full_save_10k_ms'] / 1000:.2f} s save. The code
+WAL was {incremental['wal_mb']:.3f} MB, the snapshot
+{incremental['snapshot_mb']:.3f} MB, and crash replay restored
+{incremental['replay_count']:,} codes in {incremental['replay_ms'] / 1000:.2f} s
+at {incremental['replay_recall_10'] * 100:.1f}% recall.</p>
 """
 
     body = f"""
@@ -699,6 +719,7 @@ missing.</p>
 {packed_section}
 {kv_section}
 {compact_section}
+{incremental_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

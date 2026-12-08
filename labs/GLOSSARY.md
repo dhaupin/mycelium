@@ -55,3 +55,7 @@
 - **Compact snapshot**: a snapshot that stores packed codes instead of exact
   vectors; `get` and rerank use decoded vectors.
 - **Residual code**: a few extra bits per coordinate refining a lattice base.
+- **Code WAL**: a write-ahead log whose put records carry packed codes instead
+  of raw vectors.
+- **Incremental compaction**: encoding only vectors without a code and reusing
+  existing codes when a compact snapshot is flushed.

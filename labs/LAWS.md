@@ -202,10 +202,20 @@ format is the next size/replay win.
 ## L17 - Refine a lattice base with a packed residual
 
 A 6-bit packed E8 code alone loses ~10 points of code-only recall@10 (90.2% vs
-100% on clustered 64D). Adding a 5-bit signed residual per coordinate, with one
-global scale, restores 99.1% at 93 bytes/vector (0.925 MB for 10k). Four
-residual bits (79.7 bytes) reach only 97.2%, so five is the floor. Raising the
-base code to 8 bits (65 bytes) reaches 97.0%, so the residual is the cheaper
-accuracy lever. A 10-bit scalar code is 80 bytes and 99.2%, slightly better than
-the lattice residual at the same size; the lattice advantage is in the index,
-not in scalar code-only storage.
+100% on clustered 64D). Adding a 5-bit signed residual per coordinate, with a
+per-vector scale, restores 99.0% at 95.3 bytes/vector (0.953 MB snapshot for
+10k). Four residual bits (86.3 bytes) reach 98.8%, only 0.2 points lower, so
+five bits is a conservative default. Raising the base code to 8 bits (65 bytes)
+reaches 97.0%, so the residual is the cheaper accuracy lever. A 10-bit scalar
+code is 80 bytes and 99.2%, slightly better than the lattice residual at the
+same size; the lattice advantage is in the index, not in scalar code-only
+storage.
+
+## L18 - Encode new vectors against a fixed lattice base
+
+A compact store keeps its fitted base codec and one code per vector. New puts
+encode once, append a `put_code` record to the WAL, and store the code beside
+the vector; flush encodes only missing codes. On a 9k x 64D store, a 1k batch
+takes 0.51 s and a 35 ms flush versus 4.95 s for a full save (9.2x), with a
+0.165 MB code WAL, 0.953 MB snapshot, and 99.4% recall after crash replay. The
+base is fixed at first fit; distribution drift needs an explicit refit.

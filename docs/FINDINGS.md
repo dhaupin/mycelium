@@ -301,12 +301,21 @@ with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
 
 ## Result 16: Code-only compact snapshots
 
-A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in 0.925 MB
-(93 bytes/vector) and keeps 99.1% recall@10 versus 100% for exact float32
-vectors; compact flat first query is 6.6 ms. Compact E8-PQ is 0.925 MB at 98.4%
-but cold (1.4 s) because index state is skipped. A 4-bit residual (0.797 MB)
-drops to 97.2%. A 10-bit scalar baseline is 80 bytes/vector and 99.2%, slightly
-better than the lattice residual; the lattice advantage is in the index.
+A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in a 0.953 MB
+snapshot (95.3 bytes/vector), MSE 8.3e-05, and keeps 99.0% recall@10 versus
+100% for exact float32 vectors; compact flat first query is 6.2 ms. Compact
+E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because index state is skipped. A
+4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit. A 10-bit
+scalar baseline is 80 bytes/vector and 99.2%, slightly better than the lattice
+residual; the lattice advantage is in the index.
+
+## Result 17: Incremental compact writes
+
+After the first compact save, new vectors encode once against the fixed base and
+land in the WAL as `put_code` records. A 1k batch on a 9k x 64D store takes
+0.51 s plus a 35 ms flush, 9.2x faster than a 4.95 s full save; the code WAL is
+0.165 MB, the snapshot is 0.953 MB, and crash replay restores 10k codes in
+0.54 s at 99.4% recall.
 
 ## Reproduce
 

@@ -1,0 +1,24 @@
+{
+  "dim": 64,
+  "n_initial": 9000,
+  "n_new": 1000,
+  "n_total": 10000,
+  "initial_save_ms": 4575.9,
+  "full_save_10k_ms": 4952.3,
+  "incremental_put_ms": 505.0,
+  "incremental_flush_ms": 34.7,
+  "speedup_vs_full_save": 9.2,
+  "existing_codes_reused": true,
+  "codes_encoded_on_put": 1000,
+  "codes_encoded_on_flush": 0,
+  "wal_mb": 0.165,
+  "wal_ops": [
+    "put_many_code"
+  ],
+  "replay_ms": 541.3,
+  "replay_count": 10000,
+  "snapshot_mb": 0.953,
+  "bytes_per_vector": 95.3,
+  "incremental_recall_10": 0.994,
+  "replay_recall_10": 0.994
+}

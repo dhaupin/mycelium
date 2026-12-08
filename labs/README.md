@@ -44,6 +44,8 @@ Start here:
   Naive doubled-coordinate packing loses to D4; sharing the parity bit wins.
 - WAL: put/put_many/delete records replay after a crash; 5k 32D puts = 3.4 MB,
   88 ms replay, 1.26 ms per fsynced put.
-- Compact snapshots: 0.925 MB for 10k x 64D at 99.1% recall; exact is 2.38 MB.
-  Compact E8-PQ is cold; compact flat keeps the 6.6 ms first query.
-- T1-T14 are done; incremental compact persistence is next.
+- Compact snapshots: 0.953 MB for 10k x 64D at 99.0% recall; exact is 2.38 MB.
+  Compact E8-PQ is cold; compact flat keeps the 6.2 ms first query.
+- Incremental compact writes: 1k new vectors in 0.51 s, 35 ms flush, 9.2x faster
+  than a full save; 0.165 MB code WAL, 99.4% recall after replay.
+- T1-T15 are done; a binary WAL with group commit is next.

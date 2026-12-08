@@ -161,7 +161,20 @@ so packed codes did not reduce total size.
 Decision: add `compact=True`, which stores a 6-bit E8 base plus a 5-bit packed
 residual per coordinate (93 bytes/vector) and rebuilds vectors on load. Compact
 snapshots skip index state; the first query rebuilds the index.
-Why: 0.925 MB, 99.1% recall vs 100% exact flat, 6.6 ms first query on flat.
-Consequences: `get` returns decoded vectors; compact E8-PQ is cold (1.4 s);
-saving 10k takes ~10 s and every flush re-encodes all vectors; compact mode
-disables auto-flush when a path is set. T15 makes encoding incremental.
+Why: 0.953 MB, 99.0% recall vs 100% exact flat, 6.2 ms first query on flat.
+Consequences: `get` returns decoded vectors; compact E8-PQ is cold (1.3 s);
+saving 10k takes ~5 s; compact mode disables auto-flush when a path is set.
+T15/ADR-16 makes encoding incremental.
+
+## ADR-16 - Code WAL and incremental compact snapshots
+
+Context: a compact flush re-encoded every vector (~5 s for 10k), and auto-flush
+would be quadratic.
+Decision: keep the fitted codec and one code per vector. After the first compact
+save, `put`/`put_many` encode once and append `put_code` / `put_many_code`
+records (base64) to the WAL; replay decodes them. `flush` encodes only missing
+codes, and `wal_limit_bytes` compacts when the log grows.
+Why: a 1k batch on 9k takes 0.51 s plus a 35 ms flush, 9.2x faster than a full
+save; 0.165 MB WAL, 0.953 MB snapshot, 99.4% recall after replay.
+Consequences: the base codec is fixed at first fit; per-vector residual scales
+keep new vectors from saturating. A future `recompact()` would refit after drift.

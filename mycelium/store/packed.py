@@ -341,9 +341,9 @@ class PackedResidualE8Codec:
     """E8 base code plus a packed residual refinement.
 
     The base code is a ``PackedE8Codec``; the residual is quantized to
-    ``residual_bits`` signed bits per coordinate with one global scale. At
-    6 + 5 bits a 64D vector takes 93 bytes (930 KB for 10k) and code-only
-    rerank recall matches the exact-vector snapshot.
+    ``residual_bits`` signed bits per coordinate with a per-vector scale. At
+    6 + 5 bits a 64D vector takes 93 bytes (0.953 MB snapshot for 10k) and
+    code-only rerank recall is 99.0% on clustered 64D.
     """
 
     def __init__(self, dim: int, base_bits: int = 6, residual_bits: int = 5):
@@ -369,15 +369,12 @@ class PackedResidualE8Codec:
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
         self.base.fit(array)
-        base = self.base.decode_batch(self.base.encode_batch(array))
-        residual = array - base
-        max_abs = float(np.abs(residual).max())
-        self.scale = max(max_abs / self.residual_limit, 1e-12)
+        self.scale = None
         return self
 
-    def _pack_residual(self, residual: np.ndarray) -> bytes:
+    def _pack_residual(self, residual: np.ndarray, scale: float) -> bytes:
         quantized = np.clip(
-            np.rint(residual / self.scale),
+            np.rint(residual / scale),
             -self.residual_limit - 1,
             self.residual_limit,
         ).astype(np.int64)
@@ -389,12 +386,11 @@ class PackedResidualE8Codec:
         return accumulator.to_bytes(self.residual_nbytes, "little")
 
     def encode(self, vector) -> bytes:
-        if self.scale is None:
-            raise RuntimeError("fit the codec before encoding")
         base_code = self.base.encode(vector)
         base = self.base.decode(base_code)
         residual = np.asarray(vector, dtype=float) - base
-        return base_code + self._pack_residual(residual) + np.float32(self.scale).tobytes()
+        scale = max(float(np.abs(residual).max()) / self.residual_limit, 1e-12)
+        return base_code + self._pack_residual(residual, scale) + np.float32(scale).tobytes()
 
     def decode(self, code: bytes) -> np.ndarray:
         base = self.base.decode(code[: self.base.nbytes])
@@ -432,7 +428,7 @@ class PackedResidualE8Codec:
     def load_state(self, state) -> "PackedResidualE8Codec":
         self.base.center = np.asarray(state["base_center"], dtype=float)
         self.base.scale = np.asarray(state["base_scale"], dtype=float)
-        self.scale = float(state.get("scale", 1.0))
+        self.scale = None
         return self
 
     @property

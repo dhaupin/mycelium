@@ -10,6 +10,7 @@ JSON manifest (keys, payloads, index configuration).
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from datetime import datetime, timezone
@@ -100,6 +101,7 @@ class MyceliumKV:
         compact: bool = False,
         compact_bits: int = 6,
         residual_bits: int = 5,
+        wal_limit_bytes: int | None = None,
         **index_kwargs,
     ):
         if dim <= 0:
@@ -114,6 +116,7 @@ class MyceliumKV:
         self.compact = compact
         self.compact_bits = compact_bits
         self.residual_bits = residual_bits
+        self.wal_limit_bytes = wal_limit_bytes
         self.index_kwargs = dict(index_kwargs)
         self.path = Path(path) if path is not None else None
         self.auto_flush = auto_flush
@@ -136,6 +139,8 @@ class MyceliumKV:
         self._key_to_id: dict[str, int] = {}
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
+        self._codec: PackedResidualE8Codec | None = None
+        self._codes: list[bytes | None] | None = [] if compact else None
         self._index = self._make_index()
         self._dirty = False
 
@@ -176,6 +181,15 @@ class MyceliumKV:
 
     def _maybe_flush(self) -> None:
         if self.auto_flush and self.path is not None:
+            self.flush()
+            return
+        if (
+            self.wal_limit_bytes is not None
+            and self.path is not None
+            and self.log_path is not None
+            and self.log_path.exists()
+            and self.log_path.stat().st_size >= self.wal_limit_bytes
+        ):
             self.flush()
 
     def build_index(self) -> "MyceliumKV":
@@ -218,6 +232,29 @@ class MyceliumKV:
                             item.get("payload"),
                             flush=False,
                         )
+                elif operation == "put_code":
+                    if self._codec is None:
+                        raise ValueError("compact WAL record without a codec")
+                    code = base64.b64decode(record["code"])
+                    self._put_array(
+                        record["key"],
+                        self._codec.decode(code),
+                        record.get("payload"),
+                        flush=False,
+                        code=code,
+                    )
+                elif operation == "put_many_code":
+                    if self._codec is None:
+                        raise ValueError("compact WAL record without a codec")
+                    for item in record.get("items", []):
+                        code = base64.b64decode(item["code"])
+                        self._put_array(
+                            item["key"],
+                            self._codec.decode(code),
+                            item.get("payload"),
+                            flush=False,
+                            code=code,
+                        )
                 elif operation == "delete":
                     if record["key"] in self._key_to_id:
                         self._delete(record["key"], flush=False)
@@ -230,27 +267,43 @@ class MyceliumKV:
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
         array = self._vector(vector)
-        self._append_log(
-            {
-                "op": "put",
-                "key": key,
-                "vector": [float(value) for value in array],
-                "payload": payload,
-            }
-        )
-        return self._put_array(key, array, payload)
+        code = None
+        if self.compact and self._codec is not None:
+            code = self._codec.encode(array)
+            self._append_log(
+                {
+                    "op": "put_code",
+                    "key": key,
+                    "code": base64.b64encode(code).decode("ascii"),
+                    "payload": payload,
+                }
+            )
+        else:
+            self._append_log(
+                {
+                    "op": "put",
+                    "key": key,
+                    "vector": [float(value) for value in array],
+                    "payload": payload,
+                }
+            )
+        return self._put_array(key, array, payload, code=code)
 
-    def _put_array(self, key, array, payload=None, flush: bool = True):
+    def _put_array(self, key, array, payload=None, flush: bool = True, code=None):
         if key in self._key_to_id:
             index = self._key_to_id[key]
             self._vectors[index] = array
             self._payloads[index] = payload
+            if self.compact and self._codes is not None:
+                self._codes[index] = code
             self._dirty = True
         else:
             self._key_to_id[key] = len(self._keys)
             self._keys.append(key)
             self._vectors.append(array)
             self._payloads.append(payload)
+            if self.compact and self._codes is not None:
+                self._codes.append(code)
             if not self._dirty:
                 self._index.add(array[None, :], [key])
         if flush:
@@ -274,24 +327,47 @@ class MyceliumKV:
             (key, self._vector(vector), payload)
             for key, vector, payload in zip(key_list, array, payloads)
         ]
-        self._append_log(
-            {
-                "op": "put_many",
-                "items": [
-                    {
-                        "key": key,
-                        "vector": [float(value) for value in vector],
-                        "payload": payload,
-                    }
-                    for key, vector, payload in prepared
-                ],
-            }
-        )
+        codes = None
+        if self.compact and self._codec is not None:
+            codes = [self._codec.encode(vector) for _, vector, _ in prepared]
+            self._append_log(
+                {
+                    "op": "put_many_code",
+                    "items": [
+                        {
+                            "key": key,
+                            "code": base64.b64encode(code).decode("ascii"),
+                            "payload": payload,
+                        }
+                        for (key, _, payload), code in zip(prepared, codes)
+                    ],
+                }
+            )
+        else:
+            self._append_log(
+                {
+                    "op": "put_many",
+                    "items": [
+                        {
+                            "key": key,
+                            "vector": [float(value) for value in vector],
+                            "payload": payload,
+                        }
+                        for key, vector, payload in prepared
+                    ],
+                }
+            )
         # A batch may add or replace many vectors, so rebuild rather than
         # feeding single vectors into an index that may need a fit.
         self._dirty = True
-        for key, vector, payload in prepared:
-            self._put_array(key, vector, payload, flush=False)
+        for position, (key, vector, payload) in enumerate(prepared):
+            self._put_array(
+                key,
+                vector,
+                payload,
+                flush=False,
+                code=codes[position] if codes is not None else None,
+            )
         self._maybe_flush()
         return self
 
@@ -316,6 +392,8 @@ class MyceliumKV:
         del self._keys[index]
         del self._vectors[index]
         del self._payloads[index]
+        if self.compact and self._codes is not None:
+            del self._codes[index]
         self._key_to_id = {item: position for position, item in enumerate(self._keys)}
         self._dirty = True
         if flush:
@@ -366,12 +444,21 @@ class MyceliumKV:
         }
         arrays: dict = {}
         if self.compact:
-            codec = PackedResidualE8Codec(
-                self.dim, self.compact_bits, self.residual_bits
-            )
+            codec = self._codec
+            if codec is None:
+                codec = PackedResidualE8Codec(
+                    self.dim, self.compact_bits, self.residual_bits
+                )
+                if self._vectors:
+                    codec.fit(np.asarray(self._vectors))
+                    self._codec = codec
             if self._vectors:
-                codec.fit(np.asarray(self._vectors))
-                encoded = codec.encode_batch(self._vectors)
+                if self._codes is None or len(self._codes) != len(self._vectors):
+                    self._codes = [None] * len(self._vectors)
+                for index, vector in enumerate(self._vectors):
+                    if self._codes[index] is None:
+                        self._codes[index] = codec.encode(vector)
+                encoded = [bytes(code) for code in self._codes]
                 arrays["codes"] = np.frombuffer(
                     b"".join(encoded), dtype=np.uint8
                 ).reshape(len(encoded), codec.nbytes)
@@ -382,6 +469,7 @@ class MyceliumKV:
                     codec.base.scale, dtype=np.float32
                 )
             else:
+                self._codes = []
                 arrays["codes"] = np.empty((0, codec.nbytes), dtype=np.uint8)
             meta["compact"] = {
                 "codec": "e8_residual",
@@ -435,6 +523,8 @@ class MyceliumKV:
         with np.load(source, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
             compact_meta = meta.get("compact") or {}
+            compact_codes = None
+            compact_codec = None
             if "codes" in data.files:
                 codes = np.asarray(data["codes"], dtype=np.uint8)
                 if len(codes):
@@ -449,8 +539,11 @@ class MyceliumKV:
                     codec.base.scale = np.asarray(
                         data["compact_scale"], dtype=float
                     )
-                    vectors = codec.decode_batch([bytes(row) for row in codes])
+                    compact_codes = [bytes(row) for row in codes]
+                    compact_codec = codec
+                    vectors = codec.decode_batch(compact_codes)
                 else:
+                    compact_codes = []
                     vectors = np.empty((0, meta["dim"]), dtype=float)
             else:
                 vectors = np.asarray(data["vectors"], dtype=float)
@@ -485,6 +578,15 @@ class MyceliumKV:
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
+        store._codec = compact_codec
+        if store.compact:
+            store._codes = (
+                compact_codes
+                if compact_codes is not None
+                else [None] * len(store._vectors)
+            )
+        else:
+            store._codes = None
         store._dirty = True
         if not compact_meta and index_meta.get("type"):
             store._index = store._make_index()
