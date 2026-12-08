@@ -479,6 +479,15 @@ MSE 7e-08. Mid-range E8 q6+r5 is 93 B and MSE 0.000081. The JSONL cache reused
 56/56 rows on the second run. This is a harness baseline, not a universal
 ranking: transform, layout, and permutation are not yet swept.
 
+## Result 36: Data-only lane leaderboard
+
+The T33 frontier is published at `web/lanes.html` with 15 Pareto lanes. A
+data-only submission schema and validator were added; the reference frontier
+submission validates as `reproduced`, tampered metrics remain `measured`, and
+bad hashes or non-finite metrics are rejected. The validator never executes the
+submitted command. Promotion remains a release action, documented in
+`labs/LANE_DEFAULT.md`.
+
 ## Reproduce
 
 ```bash

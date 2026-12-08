@@ -120,6 +120,8 @@ the 4D objects.
 - Python reader: 938 keys match Node; 60 delta records, 20 tombstones.
 - Python writer: 40 records / 0.033 MB; Node 918 keys match and compacts.
 - Lane sweep: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
+- Lane leaderboard: 15 frontier rows; data-only validator reproduces a reference
+  submission; default lane is documented.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
@@ -127,4 +129,4 @@ See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
 Early research, working end to end. The geometry core, durable KV, WAL replay,
 checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, and a
-tombstone-aware delta journal are tested. Next: lane leaderboard.
+tombstone-aware delta journal are tested. Next: community benchmark worker.

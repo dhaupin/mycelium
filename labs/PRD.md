@@ -153,7 +153,8 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 - M4 (done): KV API, WAL, durable portable snapshots, Node connector, vertical
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
-- M6 (in progress): T33 lane harness done; T34 leaderboard and promotion next.
+- M6 (done): T33 lane harness and T34 leaderboard/promotion.
+- M7 (next): community benchmark worker and visual codec explorer.
 - M7: community benchmark worker and visual codec explorer.
 
 ## Release process

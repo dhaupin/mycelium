@@ -1,0 +1,10 @@
+{
+  "schema": "mycelium-lane-default@1",
+  "codec": "packed-residual-e8",
+  "base_bits": 6,
+  "residual_bits": 5,
+  "status": "baseline",
+  "since": "0.1.0",
+  "example_lane_id": "e8.v1.d64.b8.q6.r5",
+  "note": "Dimension-agnostic default; the lane ID includes dim for a concrete corpus."
+}

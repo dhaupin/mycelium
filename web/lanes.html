@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mycelium - lane leaderboard</title><style>
+:root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
+--blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,monospace}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid var(--line);
+  padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
+nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
+nav a{color:var(--dim);font-size:14px}
+nav a.active{color:var(--hi)}
+main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
+h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:15px;color:var(--hi);margin:22px 0 6px}
+p{max-width:78ch}
+.lead{font-size:17px;color:#b9c2d4;max-width:78ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
+  transition:border-color .15s,transform .15s;display:block}
+.card:hover{border-color:#3a4a6a;transform:translateY(-2px);text-decoration:none}
+.card .bar{height:3px;border-radius:2px;margin-bottom:10px}
+.card h3{margin:0 0 4px;color:var(--hi);font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:13px}
+code{background:#0f131c;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px}
+pre{background:#0f131c;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:13px}
+table{border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+ul{max-width:78ch}
+.note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
+.k{color:var(--dim)}
+footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+.links{display:flex;gap:18px;align-items:center}
+.burger{display:none;margin-left:auto;background:none;border:1px solid var(--line);
+  color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;cursor:pointer}
+@media (max-width:720px){
+  nav{padding:10px 14px}
+  .burger{display:block}
+  .links{display:none;position:absolute;left:0;right:0;top:100%;
+    background:#0b0d12;border-bottom:1px solid var(--line);
+    box-shadow:0 14px 28px rgba(0,0,0,.55);
+    flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
+  .links.open{display:flex}
+  .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
+  main{padding:26px 16px 60px}
+  h1{font-size:26px}
+  .lead{font-size:15px}
+  .grid{grid-template-columns:1fr}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  pre{font-size:12px}
+}
+</style></head>
+<body>
+<nav><span class="brand">mycelium</span>
+<button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
+<div class="links" id="links">
+<a href='index.html'>home</a>
+<a href='penrose.html'>penrose</a>
+<a href='duoprism.html'>duoprisms</a>
+<a href='600cell.html'>600-cell</a>
+<a href='24cell.html'>24-cell</a>
+<a href='d4.html'>D4</a>
+<a href='d4-store.html'>store</a>
+<a href='lanes.html' class='active'>lanes</a>
+<a href='findings.html'>findings</a>
+</div>
+</nav>
+<main>
+<h1>Lane leaderboard</h1>
+<p class="lead">The current Pareto frontier from the fixed-corpus E8/D4 sweep.
+This is a reproducible harness result, not a universal ranking. A lane enters
+only after conformance passes; promotion to the default requires review and a
+release.</p>
+
+<p><span class="k">corpus</span> <code>e2c290bab8c926e6</code>
+&middot; <span class="k">dim</span> 64
+&middot; <span class="k">samples</span> 128
+&middot; <span class="k">code</span> 0.1.0
+&middot; <span class="k">passed</span> 56/56</p>
+
+<table>
+<tr><th>lane</th><th>kernel</th><th>bytes</th><th>MSE</th><th>self-hit</th>
+<th>encode ms</th><th>decode ms</th><th>spec</th></tr>
+<tr><td><code>d4.v1.d64.b4.q2</code></td><td>d4</td><td>16</td><td>44.31901520</td><td>1.000</td><td>24.8</td><td>5.6</td><td><code>c7de4e598971</code></td></tr><tr><td><code>d4.v1.d64.b4.q3</code></td><td>d4</td><td>24</td><td>5.43156264</td><td>1.000</td><td>25.6</td><td>5.9</td><td><code>0c2a7f3cdd81</code></td></tr><tr><td><code>d4.v1.d64.b4.q4</code></td><td>d4</td><td>32</td><td>0.99649914</td><td>1.000</td><td>24.9</td><td>5.7</td><td><code>d2edcf67c7a8</code></td></tr><tr><td><code>d4.v1.d64.b4.q5</code></td><td>d4</td><td>40</td><td>0.21683920</td><td>1.000</td><td>26.2</td><td>6.0</td><td><code>45ea82c22e84</code></td></tr><tr><td><code>d4.v1.d64.b4.q6</code></td><td>d4</td><td>48</td><td>0.05064255</td><td>1.000</td><td>25.6</td><td>5.9</td><td><code>36fe72f121ee</code></td></tr><tr><td><code>d4.v1.d64.b4.q7</code></td><td>d4</td><td>56</td><td>0.01239375</td><td>1.000</td><td>34.9</td><td>5.9</td><td><code>4aae89e0fb75</code></td></tr><tr><td><code>d4.v1.d64.b4.q8</code></td><td>d4</td><td>64</td><td>0.00301211</td><td>1.000</td><td>25.8</td><td>6.2</td><td><code>2cc18dcac2c7</code></td></tr><tr><td><code>e8.v1.d64.b8.q4.r5</code></td><td>e8</td><td>77</td><td>0.00156944</td><td>1.000</td><td>67.8</td><td>6.4</td><td><code>052eca185f46</code></td></tr><tr><td><code>e8.v1.d64.b8.q5.r5</code></td><td>e8</td><td>85</td><td>0.00035187</td><td>1.000</td><td>63.9</td><td>6.4</td><td><code>1ed5094ba7e8</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r5</code></td><td>e8</td><td>93</td><td>0.00008066</td><td>1.000</td><td>92.6</td><td>7.4</td><td><code>b39cb4f08f02</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r6</code></td><td>e8</td><td>101</td><td>0.00001869</td><td>1.000</td><td>64.4</td><td>6.7</td><td><code>0e2ca05448e4</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r7</code></td><td>e8</td><td>109</td><td>0.00000450</td><td>1.000</td><td>61.7</td><td>6.7</td><td><code>c1348205813c</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r6</code></td><td>e8</td><td>117</td><td>0.00000111</td><td>1.000</td><td>60.9</td><td>7.4</td><td><code>5f46effdd100</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r7</code></td><td>e8</td><td>125</td><td>0.00000027</td><td>1.000</td><td>63.4</td><td>7.0</td><td><code>b46d4572a468</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r8</code></td><td>e8</td><td>133</td><td>0.00000007</td><td>1.000</td><td>64.2</td><td>6.7</td><td><code>c91c6252c811</code></td></tr>
+</table>
+
+<h2>Status ladder</h2>
+<pre><code>proposed -> measured -> reproduced -> vetted -> accepted -> default
+                                                     &rarr; deprecated</code></pre>
+<p><b>measured</b> means a schema-valid data submission. <b>reproduced</b> means
+the fixed-corpus metrics match a known score row. <b>vetted</b> requires review,
+a holdout check, and conformance in Python and Node. <b>accepted</b> and
+<b>default</b> require a release, never a silent rewrite of existing collections.</p>
+
+<h2>Submit a result</h2>
+<p>Submit data, not code. The validator never executes the command.</p>
+<pre><code>python -m experiments.lane_submit --result path/to/submission.json</code></pre>
+<p>Reference payload:
+<a href="data/lane_submission_example.json">lane_submission_example.json</a>.
+Full scores: <a href="data/lane_scores.jsonl">lane_scores.jsonl</a>.
+Raw report: <a href="data/lane_sweep_report.json">lane_sweep_report.json</a>.
+Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</a>.</p>
+
+<h2>Current default</h2>
+<p><code>packed-residual-e8</code>, base 6 + residual 5. See
+<code>labs/LANE_DEFAULT.md</code> for the promotion checklist.</p>
+</main>
+<footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+<script>
+(function(){
+  var b=document.getElementById('burger'),l=document.getElementById('links');
+  if(b&&l){
+    b.addEventListener('click',function(){
+      var open=l.classList.toggle('open');
+      b.setAttribute('aria-expanded',open?'true':'false');
+    });
+    l.addEventListener('click',function(e){
+      if(e.target.tagName==='A'){l.classList.remove('open');b.setAttribute('aria-expanded','false');}
+    });
+  }
+})();
+</script>
+</body></html>

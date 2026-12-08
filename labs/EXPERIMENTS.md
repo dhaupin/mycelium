@@ -38,6 +38,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E31 | Python delta replay | `python -m experiments.python_delta` | 938 x 384D | 938 keys match, 60 records, 20 tombstones |
 | E32 | Python delta write | `python -m experiments.python_delta_write` | 918 x 384D | 40 records, Node 918 keys, compaction |
 | E33 | Lane Pareto sweep | `python -m experiments.lane_sweep` | 56 lanes, 128 x 64D | 56 passed, 15 frontier, cache 56/56 |
+| E34 | Lane submission validation | `python -m experiments.lane_submit --result labs/data/lane_submission_example.json` | reference lane | valid, reproduced; no execution |
 
 ## Reproduce
 

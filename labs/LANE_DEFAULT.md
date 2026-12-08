@@ -1,0 +1,59 @@
+# Default lane and promotion
+
+## Current default
+
+- codec: `packed-residual-e8`
+- base bits: 6
+- residual bits: 5
+- since: `0.1.0`
+- machine-readable: `labs/data/lane_default.json`
+- 64D example: `e8.v1.d64.b8.q6.r5`
+
+The default is dimension-agnostic at the codec level; a concrete lane ID includes
+the dimension and block size.
+
+## Promotion states
+
+```text
+proposed -> measured -> reproduced -> vetted -> accepted -> default
+                                                     \-> deprecated
+```
+
+- **proposed**: a `LaneSpec` and a reason.
+- **measured**: `python -m experiments.lane_submit --result ...` accepts the
+  data-only payload.
+- **reproduced**: the fixed-corpus metrics match a score row.
+- **vetted**: Python and Node decode the same bytes; holdout/real-corpus check
+  passes; a maintainer reviews the tradeoff.
+- **accepted**: a release notes entry and changelog entry exist.
+- **default**: the release changes the default codec constant, the PRD, this
+  file, and `labs/data/lane_default.json`.
+
+Promotion is never automatic and never rewrites an existing collection. Old
+lanes remain readable; a database that wants the new lane creates a new
+collection or explicitly re-encodes.
+
+## Validation command
+
+```bash
+python -m experiments.lane_sweep --force
+python -m experiments.lane_submit --result labs/data/lane_submission_example.json
+```
+
+The validator recomputes the spec hash, checks the fixed corpus/version, checks
+metric ranges, and compares against the cached score. It does not execute the
+submitter's command.
+
+## Release checklist for a promoted lane
+
+- [ ] valid data submission
+- [ ] reproduced metrics
+- [ ] Python conformance test
+- [ ] Node decode/interop test
+- [ ] holdout or real-corpus benchmark
+- [ ] reviewer sign-off and rationale
+- [ ] changelog + release notes
+- [ ] `pyproject.toml` and `mycelium.__version__` bumped
+- [ ] `labs/PRD.md`, `labs/LANE_DEFAULT.md`, and
+      `labs/data/lane_default.json` updated
+- [ ] old collections remain on their original lane

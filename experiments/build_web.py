@@ -103,6 +103,7 @@ def _page(title: str, body: str, active: str = "") -> str:
 {link('24cell.html', '24-cell')}
 {link('d4.html', 'D4')}
 {link('d4-store.html', 'store')}
+{link('lanes.html', 'lanes')}
 {link('findings.html', 'findings')}
 </div>
 </nav>
@@ -142,6 +143,7 @@ def build_index() -> str:
             _card("24cell.html", "24-cell", "the D4 lattice cell (densest 4D packing)", "#8affc1"),
             _card("d4.html", "D4 quantizer", "exact 4D nearest-point keys, 24-cell cells", "#4aa3ff"),
             _card("d4-store.html", "D4 store benchmark", "recall, candidates, speed vs brute force", "#ffd166"),
+            _card("lanes.html", "Lane leaderboard", "Pareto frontier of E8/D4 codecs", "#8affc1"),
             _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
         ]
     )
@@ -807,13 +809,13 @@ bytes of WAL: {vertical['count_after_replay']} vectors. Batch put
 {vertical['node_search_ms']} ms, top {vertical['node_top_id']}.</p>
 """
 
-    lane_section = ""
+    codec_lane_section = ""
     lane_path = Path(__file__).resolve().parent.parent / "labs/data/lane_report.json"
     if lane_path.exists():
         lanes = json.loads(lane_path.read_text(encoding="utf-8"))
         e8 = lanes["lanes"]["e8"]
         d4 = lanes["lanes"]["d4"]
-        lane_section = f"""
+        codec_lane_section = f"""
 <h3>Codec lanes</h3>
 <p>E8 residual: {e8['code_nbytes']} bytes/code, {e8['file_mb']} MB, Node top
 {e8['node_top']}. D4: {d4['code_nbytes']} bytes/code, {d4['file_mb']} MB, Node top
@@ -912,7 +914,7 @@ records / {writer['delta_mb']} MB; Node count {writer['node_count']}, keys match
 <h3>Lane frontier</h3>
 <p>{lane['passed']} / {lane['candidates']} candidates passed conformance;
 {lane['pareto_count']} are Pareto non-dominated. Frontier runs
-{low['metrics']['bytes_per_code']} B to {high['metrics']['bytes_per_code']} B per code.</p>
+{low['metrics']['bytes_per_code']} B to {high['metrics']['bytes_per_code']} B per code. <a href='lanes.html'>Open the leaderboard</a>.</p>
 """
 
     body = f"""
@@ -983,6 +985,7 @@ missing.</p>
 {vant_batch_delete_section}
 {durable_section}
 {vertical_section}
+{codec_lane_section}
 {lane_section}
 {delta_section}
 {integrity_section}
@@ -990,9 +993,72 @@ missing.</p>
 {replay_section}
 {python_section}
 {writer_section}
-{lane_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
+
+
+def build_lanes() -> str:
+    report = json.loads(
+        (Path(__file__).resolve().parent.parent / "labs/data/lane_sweep_report.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rows = ""
+    for row in report.get("pareto", []):
+        metrics = row["metrics"]
+        rows += (
+            "<tr>"
+            f"<td><code>{html.escape(row['lane_id'])}</code></td>"
+            f"<td>{html.escape(row['spec']['kernel'])}</td>"
+            f"<td>{metrics['bytes_per_code']}</td>"
+            f"<td>{metrics['mse']:.8f}</td>"
+            f"<td>{metrics['self_hit']:.3f}</td>"
+            f"<td>{metrics['encode_ms']:.1f}</td>"
+            f"<td>{metrics['decode_ms']:.1f}</td>"
+            f"<td><code>{html.escape(row['spec_hash'][:12])}</code></td>"
+            "</tr>"
+        )
+    body = f"""
+<h1>Lane leaderboard</h1>
+<p class="lead">The current Pareto frontier from the fixed-corpus E8/D4 sweep.
+This is a reproducible harness result, not a universal ranking. A lane enters
+only after conformance passes; promotion to the default requires review and a
+release.</p>
+
+<p><span class="k">corpus</span> <code>{html.escape(report['corpus']['hash'][:16])}</code>
+&middot; <span class="k">dim</span> {report['corpus']['dim']}
+&middot; <span class="k">samples</span> {report['corpus']['samples']}
+&middot; <span class="k">code</span> {html.escape(report['code_version'])}
+&middot; <span class="k">passed</span> {report['passed']}/{report['candidates']}</p>
+
+<table>
+<tr><th>lane</th><th>kernel</th><th>bytes</th><th>MSE</th><th>self-hit</th>
+<th>encode ms</th><th>decode ms</th><th>spec</th></tr>
+{rows}
+</table>
+
+<h2>Status ladder</h2>
+<pre><code>proposed -> measured -> reproduced -> vetted -> accepted -> default
+                                                     &rarr; deprecated</code></pre>
+<p><b>measured</b> means a schema-valid data submission. <b>reproduced</b> means
+the fixed-corpus metrics match a known score row. <b>vetted</b> requires review,
+a holdout check, and conformance in Python and Node. <b>accepted</b> and
+<b>default</b> require a release, never a silent rewrite of existing collections.</p>
+
+<h2>Submit a result</h2>
+<p>Submit data, not code. The validator never executes the command.</p>
+<pre><code>python -m experiments.lane_submit --result path/to/submission.json</code></pre>
+<p>Reference payload:
+<a href="data/lane_submission_example.json">lane_submission_example.json</a>.
+Full scores: <a href="data/lane_scores.jsonl">lane_scores.jsonl</a>.
+Raw report: <a href="data/lane_sweep_report.json">lane_sweep_report.json</a>.
+Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</a>.</p>
+
+<h2>Current default</h2>
+<p><code>packed-residual-e8</code>, base 6 + residual 5. See
+<code>labs/LANE_DEFAULT.md</code> for the promotion checklist.</p>
+"""
+    return _page("mycelium - lane leaderboard", body, "lanes.html")
 
 
 def main() -> None:
@@ -1051,6 +1117,14 @@ def main() -> None:
     (WEB / "findings.html").write_text(build_findings(), encoding="utf-8")
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
     (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
+    (WEB / "lanes.html").write_text(build_lanes(), encoding="utf-8")
+
+    data_dir = WEB / "data"
+    data_dir.mkdir(exist_ok=True)
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json"):
+        source = Path(__file__).resolve().parent.parent / "labs/data" / name
+        if source.exists():
+            (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
     print(f"built static site in {WEB}")
     for path in sorted(WEB.glob("*.html")):

@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T34 (lane leaderboard).
+Current focus: T35 (community benchmark worker).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -40,7 +40,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T31 | Python delta replay | done | 938 keys match; 60 delta records |
 | T32 | Python delta writes | done | 40 records; Node 918 keys match |
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
-| T34 | Lane leaderboard | todo | submission + promotion policy |
+| T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
+| T35 | Community benchmark worker | todo | fixed-corpus submission worker |
 
 ## T5 - Real embeddings benchmark
 
@@ -751,15 +752,41 @@ in this sweep yet. That is deliberate.
 
 ## T34 - Lane leaderboard and promotion
 
-Publish the T33 Pareto report as a static leaderboard, define the data-only
-submission payload, and write the promotion rules (proposed -> measured ->
-reproduced -> vetted -> accepted -> default). Acceptance: one command validates
-a result, the site shows the frontier, and a promotion updates the documented
-default through a release. No community code execution.
+Acceptance criteria:
+
+- One command validates a result.
+- The site shows the frontier.
+- Promotion updates the documented default through a release.
+- No community code execution.
+
+Added `experiments/lane_submit.py`, the submission schema/example, `web/lanes.html`,
+and `labs/LANE_DEFAULT.md` plus `labs/data/lane_default.json`.
+
+Results:
+
+| metric | value |
+| --- | --- |
+| leaderboard rows | 15 Pareto lanes |
+| reference submission | valid, `reproduced` |
+| tampered metrics | valid, `measured` |
+| bad spec/hash/non-finite metrics | rejected |
+| default | `packed-residual-e8`, 6+5, since 0.1.0 |
+| validator execution | none; command is data only |
+
+The site now has a dedicated `lanes.html` page with the frontier, links to the
+JSONL scores, raw report, schema, and example submission. Promotion remains a
+release action, never a silent rewrite.
+
+## T35 - Community benchmark worker
+
+Package a fixed-corpus worker that emits a valid submission JSON and can run in
+CI or by a community contributor. Acceptance: one command produces a submission,
+the validator reproduces it, and the worker does not execute arbitrary code or
+require a network by default.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (115 tests).
+- [x] `python -m pytest -q` passes (118 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -785,14 +812,16 @@ default through a release. No community code execution.
 - [x] `labs/data/python_delta_report.json` and fixture are committed.
 - [x] `labs/data/python_delta_write_report.json` is committed.
 - [x] `labs/data/lane_sweep_report.json` and `lane_scores.jsonl` are committed.
+- [x] `labs/data/lane_submission.schema.json`, example, and `lane_default.json` are committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T33 is done. Results are in `LAWS.md` (L36), `labs/data/lane_sweep_report.json`,
-and `experiments/lane_sweep.py`. Next: T34 (lane leaderboard). Geometry forks
+T34 is done. Results are in `labs/data/lane_sweep_report.json`,
+`labs/data/lane_submission_example.json`, `web/lanes.html`, and
+`labs/LANE_DEFAULT.md`. Next: T35 (community benchmark worker). Geometry forks
 T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
 residuals inside IVF cells (L9), compare at equal density or matched bits (L10),
 share the E8 parity bit across the block (L14), keep writes replayable (L16),
@@ -805,7 +834,8 @@ into one rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice
 end to end (L28), dispatch codecs by lane (L29), append through a delta journal
 (L30), checksum + auto-compact that journal (L31), tombstone deletes in that
 journal (L32), replay that journal in one pass (L33), read it from Python (L34),
-write it from Python (L35), and sweep the lane space (L36).
+write it from Python (L35), sweep the lane space (L36), and publish the
+leaderboard (L37).
 
 ## Session log
 
@@ -903,6 +933,8 @@ write it from Python (L35), and sweep the lane space (L36).
   read 31.8 ms, compaction 38.8 ms; reload 918 with 0 delta records.
 - 2026-12-08: T33 lane sweep. 56 candidates, 56 passed, 15 Pareto lanes;
   16 B to 133 B, MSE 44.319 to 7e-08; 56/56 cache reuse.
+- 2026-12-08: T34 lane leaderboard. 15 frontier rows on the site; validator
+  reproduces the reference submission; default/promotion docs published.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.

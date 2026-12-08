@@ -381,3 +381,16 @@ Why: 56 candidates passed; 15 are non-dominated; the second run reused 56/56
 rows. The frontier spans 16 B/MSE 44.319 to 133 B/MSE 7e-08.
 Consequences: T34 can publish a leaderboard without inventing identity or
 reproducibility. New kernels still require reviewed code, not spec-only data.
+
+## ADR-35 - Leaderboard promotion is data-only and release-gated
+
+Context: a frontier needs community submissions without accepting arbitrary
+decoder code or silently changing live databases.
+Decision: publish `web/lanes.html`, require the data-only
+`mycelium-lane-submission@1` payload, validate it with `experiments.lane_submit.py`,
+and document promotion in `labs/LANE_DEFAULT.md` plus a machine-readable default.
+Why: the reference submission validates as `reproduced`; tampered metrics stay
+`measured`; bad hashes and non-finite metrics are rejected; the validator never
+executes the submitted command.
+Consequences: promotion still requires holdout work, Python/Node conformance,
+review, and a release. Existing collections keep their original lane.

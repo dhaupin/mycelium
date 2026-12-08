@@ -14,6 +14,7 @@ Start here:
 - [`DECISIONS.md`](DECISIONS.md) - decisions and why we made them.
 - [`GLOSSARY.md`](GLOSSARY.md) - terms (D4, 24-cell, duoprism, ADC, PQ, ...).
 - [`USER_FLOWS.md`](USER_FLOWS.md) - hobbyist, developer, and agent surfaces.
+- [`LANE_DEFAULT.md`](LANE_DEFAULT.md) - default lane and promotion checklist.
 - [`../CHANGELOG.md`](../CHANGELOG.md) - release history (Keep a Changelog).
 
 ## Rules
@@ -68,5 +69,6 @@ Start here:
 - Python reader: 938 keys match Node; 60 delta records / 20 tombstones.
 - Python writer: 40 records / 20 tombstones; Node 918 keys match and compacts.
 - Lane sweep: 56 candidates, 15 Pareto lanes, 56/56 cache reuse.
-- T1-T33 are done; lane leaderboard is next.
+- Lane leaderboard: 15 rows; validator + default/promotion docs.
+- T1-T34 are done; community benchmark worker is next.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

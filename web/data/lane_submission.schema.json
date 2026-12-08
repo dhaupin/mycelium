@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.example/schemas/lane-submission@1.json",
+  "title": "Mycelium data-only lane submission",
+  "type": "object",
+  "required": [
+    "schema",
+    "spec",
+    "spec_hash",
+    "corpus_hash",
+    "code_version",
+    "harness_version",
+    "metrics",
+    "command"
+  ],
+  "properties": {
+    "schema": {"const": "mycelium-lane-submission@1"},
+    "submitter": {"type": "string"},
+    "spec": {"type": "object"},
+    "spec_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "corpus_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "code_version": {"type": "string"},
+    "harness_version": {"type": "string"},
+    "metrics": {
+      "type": "object",
+      "required": [
+        "bytes_per_code",
+        "compression_ratio",
+        "mse",
+        "self_hit",
+        "fit_ms",
+        "encode_ms",
+        "decode_ms",
+        "search_ms"
+      ],
+      "additionalProperties": true
+    },
+    "command": {"type": "string", "minLength": 1},
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": true
+}

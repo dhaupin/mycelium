@@ -258,7 +258,8 @@ format and verification flow, and write the promotion rules into the PRD. Do not
 run community code.
 
 T33 landed: 56 E8/D4 candidates, 56 conformance passes, 15 Pareto lanes, and
-56/56 cache reuse. The next step is presentation and promotion, not a new kernel.
+56/56 cache reuse. T34 landed the static leaderboard (web/lanes.html), the
+data-only validator, and the promotion checklist (labs/LANE_DEFAULT.md).
 
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around
