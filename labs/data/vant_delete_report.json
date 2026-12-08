@@ -1,0 +1,17 @@
+{
+  "generated_at": "2026-12-08T21:02:30.051Z",
+  "encoder": "node",
+  "surface": "VectorStorage.delete",
+  "count_before": 918,
+  "count_after": 917,
+  "deleted_id": "advanced/audit.md#1",
+  "deleted_before_self_hit": true,
+  "deleted_removed": true,
+  "deleted_query_top": "advanced/audit.md#0",
+  "delete_ms": 55,
+  "save_ms": 29.9,
+  "reload_load_ms": 20.8,
+  "remaining_checked": 50,
+  "remaining_self_hits": 50,
+  "snapshot_mb": 0.747
+}

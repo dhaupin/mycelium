@@ -245,3 +245,15 @@ patch Vant's `addBulk` to delegate to `connector.addBulk` when present.
 Why: 100 vectors, 75 ms batch, 32.4 ms save, 0.75 ms/vector, 100/100 self-hits.
 Consequences: the patch lives in `integrations/vant/patches/`; upstream issue:
 https://github.com/dhaupin/vant/issues/708. T22 adds deletion.
+
+## ADR-23 - Physically rewrite on delete
+
+Context: the writable snapshot was append-only, so deleted IDs would remain
+searchable without a removal path.
+Decision: `MyceliumSnapshot.deleteMany` keeps surviving rows, copies codes and
+matrix rows once, and rewrites keys/payloads; the writable connector exposes
+sync `delete`, plus `deleteAsync` and `deleteBulk`.
+Why: 918 -> 917, 55 ms including save, 29.9 ms save, 20.8 ms reload, deleted ID
+absent, 50/50 remaining self-hits.
+Consequences: delete is O(n) and rewrites the file; T23 batches multiple deletes
+into one save.

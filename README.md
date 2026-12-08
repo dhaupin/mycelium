@@ -97,6 +97,8 @@ the 4D objects.
   918 -> 919, 58 ms add, 30.5 ms save, reload 14 ms, exact self-hit.
 - Batch write: 100 vectors in one save, 75 ms batch, 32.4 ms save,
   0.75 ms/vector, 100/100 self-hits.
+- Delete: 918 -> 917, 55 ms including save, deleted ID absent, 50/50 remaining
+  self-hits.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

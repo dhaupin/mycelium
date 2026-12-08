@@ -374,6 +374,15 @@ a 0.803 MB file (918 -> 1018 vectors). The Vant default `addBulk` loops
 adds the delegation and the finding is filed upstream:
 https://github.com/dhaupin/vant/issues/708.
 
+## Result 24: Node deletion
+
+The writable snapshot physically removes a vector: keep-list, code copy, matrix
+copy, then one save. Deleting one of 918 vectors through Vant's
+`VectorStorage.delete` took 55 ms including save (29.9 ms save), reloaded in
+20.8 ms, and left 917 vectors. The deleted ID is absent from keys and search
+results, and 50/50 sampled remaining vectors still self-hit. The nearest
+surviving sibling answered the deleted vector's query.
+
 ## Reproduce
 
 ```bash

@@ -55,4 +55,5 @@ Start here:
 - Writable snapshot: Node adds a vector (58 ms) and saves `MYCS2` (30.5 ms);
   reload self-hit true.
 - Batch write: 100 vectors, 75 ms batch, 32.4 ms save, 100/100 self-hits.
-- T1-T21 are done; Node delete/tombstone is next.
+- Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
+- T1-T22 are done; batch Node deletes are next.

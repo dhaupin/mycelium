@@ -377,6 +377,66 @@ class MyceliumSnapshot {
         }));
     }
 
+    delete(id) {
+        return this.deleteMany([id])[0] || null;
+    }
+
+    deleteMany(ids) {
+        if (!Array.isArray(ids)) {
+            throw new Error('snapshot.deleteMany needs an array');
+        }
+        const wanted = new Set(ids);
+        const keep = [];
+        const removed = [];
+        for (let index = 0; index < this.count; index += 1) {
+            if (wanted.has(this.keys[index])) {
+                removed.push({ id: this.keys[index], index });
+            } else {
+                keep.push(index);
+            }
+        }
+        if (removed.length === 0) return [];
+
+        const nextCount = keep.length;
+        const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
+        const nextMatrix = new Float32Array(nextCount * this.dim);
+        const nextNorms = new Float32Array(nextCount);
+        const nextKeys = [];
+        const nextPayloads = [];
+        const nextRecords = [];
+        for (let nextIndex = 0; nextIndex < nextCount; nextIndex += 1) {
+            const oldIndex = keep[nextIndex];
+            const codeStart = oldIndex * this.codeNbytes;
+            this.codes.copy(
+                nextCodes,
+                nextIndex * this.codeNbytes,
+                codeStart,
+                codeStart + this.codeNbytes
+            );
+            nextMatrix.set(
+                this.matrix.subarray(oldIndex * this.dim, (oldIndex + 1) * this.dim),
+                nextIndex * this.dim
+            );
+            nextNorms[nextIndex] = this.norms[oldIndex];
+            nextKeys.push(this.keys[oldIndex]);
+            nextPayloads.push(this.payloads[oldIndex]);
+            nextRecords.push(this.records[oldIndex]);
+        }
+
+        this.codes = nextCodes;
+        this.matrix = nextMatrix;
+        this.norms = nextNorms;
+        this.keys = nextKeys;
+        this.payloads = nextPayloads;
+        this.records = nextRecords;
+        this.count = nextCount;
+        this.manifest.count = this.count;
+        this.manifest.keys = this.keys;
+        this.manifest.payloads = this.payloads;
+        this.dirty = true;
+        return removed;
+    }
+
     save(file) {
         if (!file) throw new Error('snapshot.save needs a file path');
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();

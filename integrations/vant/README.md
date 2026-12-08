@@ -25,6 +25,7 @@ integrations/vant/
     search-snapshot.js               Node-only snapshot read/search
     write-snapshot.js                Node-only snapshot append/save
     batch-write.js                   Node-only 100-vector batch write
+    delete-snapshot.js               Node-only snapshot delete/reload check
 ```
 
 ## Wire contract
@@ -157,6 +158,20 @@ The patched `addBulk` delegates to `connector.addBulk`; the connector embeds in
 parallel, appends all vectors with one code/matrix allocation, and saves once.
 Measured 918 -> 1018 vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector,
 16.6 ms reload, 100/100 exact self-hits, 0.803 MB file. Upstream issue: https://github.com/dhaupin/vant/issues/708.
+
+### Delete (T22)
+
+`VectorStorage.delete` forwards to the connector's synchronous `delete`; the
+connector removes the row and saves.
+
+```bash
+node integrations/vant/demo/delete-snapshot.js
+```
+
+Deleting one of 918 vectors: 55 ms including save, 29.9 ms save, 20.8 ms
+reload, 917 vectors left. The deleted ID is absent from keys and search; 50/50
+sampled remaining vectors still self-hit. The nearest sibling answers the
+deleted vector's query. This is a physical rewrite; T23 batches deletes.
 
 ## Install into Vant
 

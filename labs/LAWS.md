@@ -272,3 +272,12 @@ per vector, 16.6 ms reload, 100/100 self-hits, 0.803 MB file. Vant's
 `VectorStorage.addBulk` looped `addAsync` and never offered connectors a batch
 call; the local patch delegates to `connector.addBulk`
 (https://github.com/dhaupin/vant/issues/708).
+
+## L25 - Deletion rewrites the packed rows
+
+`deleteMany` builds a keep-list, then copies the surviving codes, matrix rows,
+norms, keys, and payloads into new arrays. Deleting one of 918 vectors took 55 ms
+including the save; the save alone was 29.9 ms. Reload took 20.8 ms, the deleted
+ID vanished from keys and hits, and 50/50 remaining sample vectors still
+self-hit. This is a physical delete and an O(n) rebuild; there is no tombstone
+to filter later.

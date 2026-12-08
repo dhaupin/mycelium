@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T22 (Node delete/tombstone).
+Current focus: T23 (batch Node deletes).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -28,7 +28,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T19 | Compressed portable snapshot | done | 0.747 MB, 21.5 ms load, 0.8 ms search |
 | T20 | Writable JS snapshot | done | 918 -> 919, 58 ms add, 30.5 ms save |
 | T21 | Batch Node writes | done | 100 vectors, 75 ms batch, 32.4 ms save |
-| T22 | Node delete/tombstone | todo | remove vectors, reload, no ghost hit |
+| T22 | Node delete/tombstone | done | 918 -> 917, 29.9 ms save, no ghost hit |
+| T23 | Batch Node deletes | todo | 100 deletes, one save |
 
 ## T5 - Real embeddings benchmark
 
@@ -363,10 +364,40 @@ N connector round-trips (or N saves) and one.
 
 ## T22 - Node delete/tombstone
 
-The writable snapshot is append-only. Add deletion that removes keys and
-payloads, rewrites the code blob, saves, and reloads. Acceptance: delete a
-vector, count drops, search no longer returns it, and remaining self-hits stay
-true.
+Acceptance criteria:
+
+- Delete a vector.
+- Count drops.
+- Search no longer returns it.
+- Remaining self-hits stay true.
+
+`MyceliumSnapshot.delete`/`deleteMany` build a keep-list, then rewrite the code
+blob, matrix, norms, keys, and payloads without the removed rows. The writable
+connector exposes sync `delete` (for Vant's `VectorStorage.delete`), plus
+`deleteAsync` and `deleteBulk`.
+
+Results (918 -> 917 vectors, 384D):
+
+| metric | value |
+| --- | --- |
+| deleted id | `advanced/audit.md#1` |
+| delete including save | 55 ms |
+| save | 29.9 ms |
+| reload load | 20.8 ms |
+| deleted still present | false |
+| deleted query top | `advanced/audit.md#0` (sibling chunk) |
+| remaining self-hits | 50 / 50 |
+| file | 0.747 MB |
+
+The deleted ID is gone from keys and search results; the nearest remaining
+sibling still answers. Next is batch deletion.
+
+## T23 - Batch Node deletes
+
+`deleteMany` already rebuilds once, but the Vant surface calls one delete at a
+time. Add a batch delete path that removes 100 IDs and saves once. Acceptance:
+count drops by 100, deleted IDs are absent, remaining self-hits stay true, and
+save stays under 100 ms.
 
 ## Handoff checklist
 
@@ -384,23 +415,24 @@ true.
 - [x] `labs/data/vant_snapshot_report.json` is committed.
 - [x] `labs/data/vant_writable_report.json` is committed.
 - [x] `labs/data/vant_batch_report.json` is committed.
+- [x] `labs/data/vant_delete_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T21 is done. Results are in `LAWS.md` (L24), `labs/data/vant_batch_report.json`,
-and `integrations/vant/patches/0001-addbulk-connector.patch`. Next: T22 (Node
-delete/tombstone). Geometry forks T10/T11 remain open. Carry forward: fit
-per-block center/scale (L7), encode residuals inside IVF cells (L9), compare at
-equal density or matched bits (L10), share the E8 parity bit across the block
-(L14), keep writes replayable (L16), refine a lattice base with a packed
-residual (L17), encode new vectors against a fixed base (L18), frame/group WAL
-commits (L19), cross the language boundary at the connector (L20), keep the
-read side portable (L21), compress metadata without touching random-access
-codes (L22), let Node write the same blob (L23), and batch writes into one
-save (L24).
+T22 is done. Results are in `LAWS.md` (L25), `labs/data/vant_delete_report.json`,
+and `integrations/vant/demo/delete-snapshot.js`. Next: T23 (batch Node deletes).
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or
+matched bits (L10), share the E8 parity bit across the block (L14), keep writes
+replayable (L16), refine a lattice base with a packed residual (L17), encode
+new vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
+language boundary at the connector (L20), keep the read side portable (L21),
+compress metadata without touching random-access codes (L22), let Node write
+the same blob (L23), batch writes into one save (L24), and remove vectors
+without ghosts (L25).
 
 ## Session log
 
@@ -465,3 +497,7 @@ save (L24).
   `VectorStorage.addBulk` patched to delegate. 100 vectors: 75 ms batch, 32.4
   ms save, 0.75 ms/vector, reload 16.6 ms, 100/100 self-hits, file 0.803 MB.
   Vant issue filed: https://github.com/dhaupin/vant/issues/708. 100 tests + 6 sidecar tests.
+- 2026-12-08: T22 Node delete/tombstone. Snapshot deletion rewrites codes,
+  matrix, norms, keys, and payloads. Vant `VectorStorage.delete`: 918 -> 917;
+  55 ms including save; 29.9 ms save; reload 20.8 ms; deleted id absent;
+  remaining 50/50 self-hits; file 0.747 MB. 100 tests + 6 sidecar tests.

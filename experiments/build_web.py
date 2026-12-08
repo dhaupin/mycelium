@@ -742,6 +742,21 @@ self-hits; {batch['snapshot_mb']} MB file. Vant's <code>addBulk</code> delegates
 to the connector batch after the local patch.</p>
 """
 
+    vant_delete_section = ""
+    delete_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vant_delete_report.json"
+    )
+    if delete_path.exists():
+        deleted = json.loads(delete_path.read_text(encoding="utf-8"))
+        vant_delete_section = f"""
+<h3>Delete</h3>
+<p>{deleted['count_before']} -> {deleted['count_after']} vectors: {deleted['delete_ms']}
+ms delete including save, {deleted['save_ms']} ms save, {deleted['reload_load_ms']}
+ms reload. Deleted ID removed: {deleted['deleted_removed']}; remaining self-hits:
+{deleted['remaining_self_hits']}/{deleted['remaining_checked']}; file
+{deleted['snapshot_mb']} MB.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -806,6 +821,7 @@ missing.</p>
 {vant_snapshot_section}
 {vant_writable_section}
 {vant_batch_section}
+{vant_delete_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

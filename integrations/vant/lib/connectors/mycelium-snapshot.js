@@ -172,12 +172,48 @@ class MyceliumSnapshotConnector {
         }));
     }
 
-    delete() {
-        return _readOnly();
+    delete(id) {
+        if (!this.write) return _readOnly();
+        if (!this.snapshot) {
+            throw new MyceliumSnapshotError(
+                'connect the snapshot connector before deleting',
+                'MYCELIUM_NOT_CONNECTED'
+            );
+        }
+        const removed = this.snapshot.delete(id);
+        if (!removed) return { success: false, id, error: 'not found' };
+        const saved = this.snapshot.save(this.path);
+        return { success: true, id, index: removed.index, ...saved };
     }
 
-    async deleteAsync() {
-        return _readOnly();
+    async deleteAsync(id) {
+        if (!this.write) return _readOnly();
+        const snapshot = await this._ensure();
+        const removed = snapshot.delete(id);
+        if (!removed) return { success: false, id, error: 'not found' };
+        const saved = snapshot.save(this.path);
+        return { success: true, id, index: removed.index, ...saved };
+    }
+
+    async deleteBulk(ids) {
+        if (!this.write) return _readOnly();
+        if (!Array.isArray(ids)) {
+            throw new MyceliumSnapshotError(
+                'snapshot.deleteBulk needs an array',
+                'MYCELIUM_BAD_BATCH'
+            );
+        }
+        if (ids.length === 0) return [];
+        const snapshot = await this._ensure();
+        const removed = snapshot.deleteMany(ids);
+        if (removed.length === 0) return [];
+        const saved = snapshot.save(this.path);
+        return removed.map((item) => ({
+            success: true,
+            id: item.id,
+            index: item.index,
+            ...saved
+        }));
     }
 
     async close() {

@@ -74,3 +74,5 @@
   without Python.
 - **Batch append**: adding many vectors with one code/matrix allocation and
   one snapshot save.
+- **Physical delete**: removing a vector by rewriting the packed rows, with no
+  tombstone left to filter.
