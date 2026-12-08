@@ -445,3 +445,17 @@ Consequences: T36 can preview/deploy without turning Pages into a backend. KV
 reads/writes consume the free-tier budget; if traffic exceeds it, disable the edge
 route rather than exhaust the project. Coreforge follow-up #148 tracks the
 language-agnostic bridge/flow need.
+
+## ADR-39 - Shard by stable key hash, not by vector space
+
+Context: the store needs a shard boundary before web, worker, and leaderboard
+assumptions harden. Vector-space partitions already exist as IVF cells and must
+not be conflated with durable storage shards.
+Decision: `ShardedDB` routes document keys by `sha256(key)[:8] % shard_count`,
+keeps one normal `MyceliumKV` per shard, writes a checksummed top-level manifest,
+and fans out global top-k. A `ShardSpec` hash pins dim, count, and key algorithm.
+Why: 512 x 64D on 4 shards gives recall@10 1.0, reload 3.89 ms, 0.116 MB, and
+clean delete/reload. The fanout costs 4.12 ms vs 2.30 ms flat; that is acceptable
+for the first contract.
+Consequences: T38 can export per-shard `MYCS3` and prove Node fanout. No
+cross-shard transactions, replication, rebalancing, or network calls are implied.

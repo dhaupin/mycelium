@@ -12,6 +12,7 @@ Read first:
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
+- [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 
 ## What this repo is
 
@@ -29,7 +30,7 @@ reference implementations behind it. There is no production backend service.
 mycelium/                 Python package
   geometry/               duoprisms, Penrose, polytopes, projections
   lattice/                D4 / E8 quantizers
-  store/                  KV, indexes, codecs, deltas, LaneSpec
+  store/                  KV, indexes, codecs, deltas, LaneSpec, sharding
   portable.py             MYCS1/2/3 writer + reader
   portable_reader.py      Python reader for Node snapshots + deltas
   db.py                   MyceliumDB facade
@@ -51,6 +52,7 @@ python -m pytest -q
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m experiments.build_web
 python -m experiments.lane_sweep
+python -m experiments.sharded_db
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
 node --test tests/lane_edge.test.mjs
@@ -95,10 +97,12 @@ git diff --check
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `functions/api/lanes/validate.js`.
-- T36: in progress. Edge guards are implemented (64 KiB, JSON only, 60s
-  cooldown, 3-failure 10-minute denylist, hashed client key, optional
-  `LANE_EDGE_KV`); 6 Node tests; preview/deploy pending. Pages Functions do not provide
-  Python/numpy; the sweep stays batch.
+- T36: **blocked** on Cloudflare project/KV access. Edge guards are implemented
+  (64 KiB, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed client
+  key, optional `LANE_EDGE_KV`); 6 Node tests.
+- T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
+  per-shard snapshots, checksummed manifest, global top-k fanout. Next is T38
+  (portable shard export + Node fanout).
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

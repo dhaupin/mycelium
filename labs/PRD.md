@@ -35,6 +35,8 @@ geometry bet.
 - Delta journal: `MYCD3` puts/tombstones, CRC32, auto-compaction, batched replay.
 - Python portable reader: reads Node `MYCS3` + `MYCD3` with tests.
 - Python delta writer: appends puts/tombstones that Node reads and compacts.
+- Local shard contract: deterministic key routing, checksummed manifest, global
+  top-k fanout.
 - Labs: task log, laws, experiments, decisions, glossary, codec-search framing.
 
 ## Operating cadence
@@ -154,7 +156,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 community worker done; T36 Pages Function preview/deploy next.
+- M7 (in progress): T35 worker done; T36 edge preview/deploy blocked; T37 local shard contract done; T38 portable shard export next.
 - M7: community benchmark worker and visual codec explorer.
 
 ## Release process

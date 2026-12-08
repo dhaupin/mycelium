@@ -5,6 +5,7 @@ from .e8_index import E8IVFPQIndex, E8PQIndex, E8ProductQuantizer, code_bits
 from .ivf import D4IVFPQIndex, kmeans
 from .kv import FlatIndex, Match, MyceliumKV
 from .lane_spec import LaneSpec
+from .sharding import ShardedDB, ShardedMatch, ShardSpec
 from .packed import (
     PackedD4Codec,
     PackedD4PQIndex,
@@ -23,6 +24,9 @@ __all__ = [
     "E8ProductQuantizer",
     "FlatIndex",
     "LaneSpec",
+    "ShardedDB",
+    "ShardedMatch",
+    "ShardSpec",
     "Match",
     "MyceliumKV",
     "PackedD4Codec",

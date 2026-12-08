@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T36 (Pages Function preview + deploy).
+Current focus: T38 (shard-aware portable export).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -42,7 +42,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
 | T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
-| T36 | Pages Function preview + deploy | in_progress | edge guards done; preview/deploy pending |
+| T36 | Pages Function preview + deploy | blocked | guards done; awaiting Cloudflare access |
+| T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
+| T38 | Shard-aware portable export | todo | manifest + per-shard MYCS3; Node fanout |
 
 ## T5 - Real embeddings benchmark
 
@@ -810,7 +812,7 @@ Function has not been deployed yet; T36 is the preview/deploy task.
 
 ## T36 - Pages Function preview + deploy
 
-Status: **in progress**. Edge guards are implemented and tested; preview/deploy
+Status: **blocked**. Edge guards are implemented and tested; preview/deploy
 needs the Cloudflare project/account. `LANE_EDGE_KV` and dashboard rate limiting
 are not configured yet.
 
@@ -827,9 +829,45 @@ Free-tier guards:
 - dashboard rate limit + Bot Fight Mode; optional Turnstile
 - heavy sweeps stay in `experiments/lane_worker.py`
 
+## T37 - Local shard contract
+
+Acceptance criteria:
+
+- Stable key routing.
+- Per-shard files and a top-level manifest.
+- Global top-k fanout.
+- Persistence, reload, delete, and checksum verification.
+
+Added `mycelium/store/sharding.py` and `experiments/sharded_db.py`.
+
+Results (512 x 64D, 4 shards, flat per shard):
+
+| metric | value |
+| --- | --- |
+| distribution | [137, 117, 136, 122] |
+| put | 20.55 ms |
+| flush | 20.66 ms |
+| reload | 3.89 ms |
+| search (24 queries) | 4.12 ms vs 2.30 ms flat |
+| recall@10 | **1.0** |
+| size | 0.116 MB |
+| delete/reload | 20 deleted, 492 remain, all absent |
+| manifest | checksummed per shard |
+
+The first win is the contract, not latency: one fanout plus merge costs about
+1.8x flat at four shards. No cross-shard transactions, replication, rebalancing,
+or network calls yet.
+
+## T38 - Shard-aware portable export
+
+Export a `ShardedDB` as a top-level shard manifest plus per-shard `MYCS3`
+snapshots, then read/fanout in Node. Acceptance: Python export is deterministic,
+the Node reader returns the same global top-k keys as Python, and shard
+checksums remain verifiable. No network shards.
+
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (120 tests).
+- [x] `python -m pytest -q` passes (125 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -857,32 +895,33 @@ Free-tier guards:
 - [x] `labs/data/lane_sweep_report.json` and `lane_scores.jsonl` are committed.
 - [x] `labs/data/lane_submission.schema.json`, example, and `lane_default.json` are committed.
 - [x] `labs/data/lane_worker_submission.json` is committed.
+- [x] `labs/data/shard_report.json` is committed.
 - [x] `node --test tests/lane_edge.test.mjs` passes (6 tests).
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T35 is done. Results are in `labs/data/lane_worker_submission.json`,
-`experiments/lane_worker.py`, and `functions/api/lanes/validate.js`. Next: T36
-(Pages Function preview + deploy). Coreforge follow-ups: #146 (prebuilt static
-output profile), #147 (optional Pages Functions edge scaffold), and #148
-(language-agnostic bridge/flow). Geometry
-forks T10/T11 remain open. Carry forward: fit per-block center/scale (L7),
-encode residuals inside IVF cells (L9), compare at equal density or matched bits
-(L10), share the E8 parity bit across the block (L14), keep writes replayable
-(L16), refine a lattice base with a packed residual (L17), encode new vectors
-against a fixed base (L18), frame/group WAL commits (L19), cross the language
-boundary at the connector (L20), keep the read side portable (L21), compress
-metadata without touching random-access codes (L22), let Node write the same blob
-(L23), batch writes into one save (L24), remove vectors without ghosts (L25),
-batch deletes into one rebuild (L26), checksum + fsync the snapshot (L27), run
-the whole slice end to end (L28), dispatch codecs by lane (L29), append through a
-delta journal (L30), checksum + auto-compact that journal (L31), tombstone
-deletes in that journal (L32), replay that journal in one pass (L33), read it
-from Python (L34), write it from Python (L35), sweep the lane space (L36), and
-publish the leaderboard (L37).
+T37 is done. Results are in `labs/data/shard_report.json`,
+`mycelium/store/sharding.py`, and `docs/SHARDING.md`. Next: T38 (shard-aware
+portable export + Node fanout). T36 is blocked on Cloudflare project/KV access.
+Coreforge follow-ups: #146 (prebuilt static output profile), #147 (optional
+Pages Functions edge scaffold), and #148 (language-agnostic bridge/flow).
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or
+matched bits (L10), share the E8 parity bit across the block (L14), keep writes
+replayable (L16), refine a lattice base with a packed residual (L17), encode new
+vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
+language boundary at the connector (L20), keep the read side portable (L21),
+compress metadata without touching random-access codes (L22), let Node write the
+same blob (L23), batch writes into one save (L24), remove vectors without ghosts
+(L25), batch deletes into one rebuild (L26), checksum + fsync the snapshot (L27),
+run the whole slice end to end (L28), dispatch codecs by lane (L29), append
+through a delta journal (L30), checksum + auto-compact that journal (L31),
+tombstone deletes in that journal (L32), replay that journal in one pass (L33),
+read it from Python (L34), write it from Python (L35), sweep the lane space
+(L36), publish the leaderboard (L37), and route keys across shards (L38).
 
 ## Session log
 
@@ -985,7 +1024,10 @@ publish the leaderboard (L37).
 - 2026-12-08: T35 community worker. One command emits a submission; validator
   reproduces E8 6+5 at 93 B; Pages Function edge validator passes 4 Node tests.
 - 2026-12-08: T36 edge guards. 60s cooldown, 3-failure 10-minute denylist,
-  64 KiB cap, KV binding path; 6 Node tests. Preview/deploy pending.
+  64 KiB cap, KV binding path; 6 Node tests. Preview/deploy blocked.
+- 2026-12-08: T37 shard contract. 4 shards, 512 x 64D, distribution
+  [137,117,136,122], recall@10 1.0, reload 3.89 ms, 0.116 MB; checksummed
+  manifest and delete/reload verified.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.

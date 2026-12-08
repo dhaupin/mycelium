@@ -17,7 +17,7 @@ mycelium/geometry/   polytopes, duoprisms, Penrose tilings, cut-and-project
                      quasicrystals, regular 4-polytopes, SO(4) + quaternions,
                      projections, convex intersection analysis
 mycelium/lattice/    D4 quantization, integer keys, and cell offsets
-mycelium/store/      D4 cell index (4D) and D4 product-quantized index (D=4m)
+mycelium/store/      D4/E8 indexes, deltas, LaneSpec, local sharding
 mycelium/viz/        self-contained interactive 2D/4D viewers (HTML canvas)
 experiments/         reproducible experiments and the static site builder
 web/                 static site (Cloudflare Pages ready)
@@ -25,6 +25,7 @@ functions/           bounded Pages Function edge validator
 tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
 docs/LANES.md        geometry/model lanes and how to add another codec
+docs/SHARDING.md     local shard contract, manifest, and fanout
 labs/                task log, PRD, theorems, empirical laws, decisions,
                      codec-search framework, lane default
 DEPLOY.md            Pages deploy, release, coreforge adoption notes
@@ -45,6 +46,7 @@ python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.d4_real                 # real 20 Newsgroups embeddings
 python -m experiments.build_web               # static site in web/
 python -m experiments.lane_sweep              # E8/D4 Pareto sweep
+python -m experiments.sharded_db                     # local 4-shard fanout
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_submission_example.json
 node --test tests/lane_edge.test.mjs
@@ -132,6 +134,8 @@ the 4D objects.
 - Community worker: one command emits a submission; E8 6+5 reproduces at 93 B.
 - Edge validator: `/api/lanes/validate` bounded at 64 KiB, 60s cooldown, denylist;
   6 Node tests.
+- Shard contract: 4 local shards, 512 x 64D, recall@10 **1.0**, reload 3.89 ms,
+  delete/reload clean, 0.116 MB.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
@@ -148,8 +152,9 @@ made at [Creadev.org](https://creadev.org).
 Early research, working end to end. The geometry core, durable KV, WAL replay,
 checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, tombstone
 journal, Python/Node delta round-trip, and a 15-lane Pareto leaderboard are
-tested. The community worker emits reproducible submissions, and a bounded
-Pages Function edge validator is in place. Next: preview and deploy the edge
-function (T36).
+tested. The community worker emits reproducible submissions, a bounded Pages
+Function edge validator is in place, and local shards have a checksummed
+manifest. T36 deploy is blocked on Cloudflare access; next is shard-aware
+portable export (T38).
 
 Built in the open at [Creadev.org](https://creadev.org).

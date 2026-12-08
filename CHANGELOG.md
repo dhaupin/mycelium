@@ -17,6 +17,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   guidance.
 - Fixed-corpus lane worker and bounded Pages Function edge validator.
 - Edge free-tier guards: 60s cooldown, failure denylist, optional `LANE_EDGE_KV`.
+- Local shard contract: SHA-256 key routing, per-shard snapshots, checksummed
+  manifest, global top-k fanout.
 
 ## [0.1.0] - 2026-12-08
 

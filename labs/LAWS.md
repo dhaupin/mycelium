@@ -490,3 +490,22 @@ conformance gate; only after that does it enter the frontier.
 `self_hit` was 1.000 for every frontier lane on this clustered corpus, so the
 first ranking is bytes-vs-MSE. This is a harness result, not a universal lane
 ranking: transform, layout, and permutation axes are deliberately excluded.
+
+## L37 - Local key shards preserve global top-k exactly
+
+`ShardedDB` routes keys by `sha256(key)[:8] % shard_count`, stores one normal
+`MyceliumKV` per shard, and fans out top-k. On 512 x 64D with 4 shards:
+
+| metric | value |
+| --- | --- |
+| distribution | [137, 117, 136, 122] |
+| put | 20.55 ms |
+| flush | 20.66 ms |
+| reload | 3.89 ms |
+| search (24 queries) | 4.12 ms vs 2.30 ms flat |
+| recall@10 | 1.0 |
+| size | 0.116 MB |
+| delete/reload | 20 deleted, 492 remain, absent |
+
+The fanout is about 1.8x flat at four shards; the win is the contract and
+durability, not latency. Shards are storage routing, not IVF/search partitions.

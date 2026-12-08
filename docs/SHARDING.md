@@ -1,0 +1,72 @@
+# Sharding contract (T37)
+
+The first shard design is deliberately local and boring: route by a stable key
+hash, keep one normal `MyceliumKV` per shard, fan out a query, merge top-k.
+
+## What is a shard?
+
+A **storage shard** owns a subset of document keys.
+
+```text
+shard = int(sha256(key)[:8], "big") % shard_count
+```
+
+That is:
+
+- deterministic across processes and languages
+- independent of Python's randomized `hash()`
+- stable while `shard_count` is unchanged
+
+A **search partition** (an IVF cell, graph neighborhood, etc.) is a different
+thing. It partitions vector space for search. Do not call that a shard.
+
+## Layout
+
+```text
+db/
+  manifest.json
+  shard-000.myc
+  shard-001.myc
+  ...
+```
+
+`manifest.json` carries:
+
+- manifest schema + `ShardSpec` schema
+- `dim`, `shard_count`, `key_hash`
+- `ShardSpec` hash
+- storage options
+- per-shard file name, count, SHA-256
+
+Each shard is a normal `MyceliumKV` snapshot with its own WAL.
+
+## Operations
+
+- `put` / `get` / `delete` route to one shard by key.
+- `put_many` groups by shard and writes each group once.
+- `search` asks every shard for `k`, merges by distance, returns top-k with the
+  shard id.
+- `flush` saves every shard and then writes the manifest.
+
+Exact sharded search currently costs one fanout plus merge. On 512 x 64D,
+4 shards: recall@10 **1.0**, 4.12 ms vs 2.30 ms flat. The first win is the
+boundary and durability, not latency.
+
+## Guarantees
+
+- stable key-to-shard routing for a fixed `ShardSpec`
+- per-shard checksum verification on load
+- exact global top-k merge on local flat shards
+- deleted keys stay absent after reload
+
+## Not guaranteed yet
+
+- cross-shard transactions
+- atomic multi-shard flush
+- online rebalancing
+- replication or consensus
+- network shard calls
+- a single query snapshot across shards
+
+Those are future layers. The manifest and `ShardSpec` hash are the stable
+contract they will extend.

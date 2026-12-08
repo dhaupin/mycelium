@@ -506,6 +506,15 @@ cross-isolate binding; without it the limiter is isolate-local. No bodies are
 stored, no commands run, and the heavy sweep stays in `experiments/lane_worker.py`.
 Six Node tests cover the guard paths.
 
+## Result 39: Local key shards, exact fanout
+
+`ShardedDB` routes keys with SHA-256, writes one normal `MyceliumKV` per shard,
+and keeps a checksummed manifest. On 512 x 64D with 4 shards, distribution is
+[137, 117, 136, 122], global recall@10 is 1.0, reload is 3.89 ms, and the shard
+set is 0.116 MB. Twenty deletes disappear after reload; 492 keys remain. The
+first fanout costs 4.12 ms versus 2.30 ms flat, so this is a boundary/durability
+win, not a latency win.
+
 ## Reproduce
 
 ```bash

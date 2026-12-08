@@ -71,6 +71,7 @@ Start here:
 - Lane sweep: 56 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - Lane leaderboard: 15 rows; validator + default/promotion docs.
 - Community worker: E8 6+5 reproduced; edge validator in `functions/`.
-- T1-T35 are done; Pages Function preview/deploy is next.
+- Shard contract: 4 local shards, exact global top-k, checksummed manifest.
+- T1-T35 and T37 are done; T36 is blocked; shard-aware portable export is next.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

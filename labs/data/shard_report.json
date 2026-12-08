@@ -1,0 +1,23 @@
+{
+  "schema": "mycelium-shard-report@1",
+  "shards": 4,
+  "dim": 64,
+  "vectors": 512,
+  "put_ms": 20.55,
+  "flush_ms": 20.66,
+  "reload_ms": 3.89,
+  "distribution": [
+    137,
+    117,
+    136,
+    122
+  ],
+  "search_ms": 4.116,
+  "flat_search_ms": 2.299,
+  "recall_at_10": 1.0,
+  "deleted": 20,
+  "deleted_absent": true,
+  "reloaded_count": 492,
+  "size_mb": 0.1163,
+  "spec_hash": "e07863198de00fa4e23544786faa752a784bb33acbd58b053ca2f4891f2a99e9"
+}

@@ -1,0 +1,237 @@
+"""T37: a small, local, shard-aware database contract.
+
+Shards are assigned by a stable hash of the document key. This is storage
+routing, not vector-space partitioning (IVF cells remain a search concern).
+Each shard is a normal ``MyceliumKV`` snapshot; the directory adds a checksummed
+manifest and a global top-k fanout.
+
+Deliberately not here yet: network shards, replication, cross-shard
+transactions, online rebalancing, or consistency protocols.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from .kv import MyceliumKV
+
+MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
+SHARD_SCHEMA = "mycelium-shard@1"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class ShardSpec:
+    dim: int
+    shards: int
+    key_hash: str = "sha256"
+    spec: int = 1
+
+    def __post_init__(self) -> None:
+        if self.spec != 1:
+            raise ValueError("unsupported shard spec version")
+        if self.dim <= 0:
+            raise ValueError("dim must be positive")
+        if self.shards <= 0:
+            raise ValueError("shards must be positive")
+        if self.key_hash != "sha256":
+            raise ValueError("only sha256 shard routing is supported")
+
+    def shard_for(self, key: str) -> int:
+        if not isinstance(key, str):
+            raise TypeError("keys must be strings")
+        digest = hashlib.sha256(key.encode("utf-8")).digest()
+        return int.from_bytes(digest[:8], "big") % self.shards
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": SHARD_SCHEMA,
+            "spec": self.spec,
+            "dim": self.dim,
+            "shards": self.shards,
+            "key_hash": self.key_hash,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "ShardSpec":
+        return cls(
+            dim=int(data["dim"]),
+            shards=int(data["shards"]),
+            key_hash=data.get("key_hash", "sha256"),
+            spec=int(data.get("spec", 1)),
+        )
+
+    def spec_hash(self) -> str:
+        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+class ShardedMatch(NamedTuple):
+    key: str
+    distance: float
+    payload: Any
+    shard: int
+
+
+class ShardedDB:
+    """Local multi-shard database with deterministic key routing."""
+
+    def __init__(
+        self,
+        root,
+        dim: int | None = None,
+        shards: int | None = None,
+        index: str = "flat",
+        **options,
+    ):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.manifest_path = self.root / "manifest.json"
+        if self.manifest_path.exists():
+            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("schema") != MANIFEST_SCHEMA:
+                raise ValueError("unsupported shard manifest schema")
+            if manifest.get("spec_hash") != ShardSpec.from_dict(manifest["spec"]).spec_hash():
+                raise ValueError("shard spec hash mismatch")
+            self.spec = ShardSpec.from_dict(manifest["spec"])
+            if dim is not None and dim != self.spec.dim:
+                raise ValueError(f"shard dimension is {self.spec.dim}, not {dim}")
+            if shards is not None and shards != self.spec.shards:
+                raise ValueError(f"shard count is {self.spec.shards}, not {shards}")
+            self.dim = self.spec.dim
+            self._storage = dict(manifest["storage"])
+            self.shards: list[MyceliumKV] = []
+            for entry in manifest["shards"]:
+                path = self.root / entry["file"]
+                if not path.exists():
+                    raise ValueError(f"missing shard file: {path}")
+                if _sha256_file(path) != entry["sha256"]:
+                    raise ValueError(f"shard checksum mismatch: {path}")
+                store = MyceliumKV.load(path, **self._storage)
+                store.auto_flush = False
+                if store.dim != self.dim:
+                    raise ValueError(f"shard dimension mismatch: {path}")
+                self.shards.append(store)
+            if len(self.shards) != self.spec.shards:
+                raise ValueError("manifest shard count mismatch")
+        else:
+            if dim is None:
+                raise ValueError("dim is required when creating a sharded database")
+            self.spec = ShardSpec(dim, 4 if shards is None else shards)
+            self.dim = dim
+            self._storage = {"index": index, **options}
+            self._storage.pop("auto_flush", None)
+            self.shards = [
+                MyceliumKV(
+                    dim,
+                    path=self.root / f"shard-{number:03d}.myc",
+                    auto_flush=False,
+                    **self._storage,
+                )
+                for number in range(self.spec.shards)
+            ]
+
+    def shard_for(self, key: str) -> int:
+        return self.spec.shard_for(key)
+
+    def __len__(self) -> int:
+        return sum(len(shard) for shard in self.shards)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.shards[self.shard_for(key)]
+
+    def keys(self) -> list[str]:
+        return sorted(key for shard in self.shards for key in shard.keys())
+
+    def put(self, key: str, vector, payload=None) -> "ShardedDB":
+        self.shards[self.shard_for(key)].put(key, vector, payload)
+        return self
+
+    def put_many(self, keys, vectors, payloads=None) -> "ShardedDB":
+        key_list = list(keys)
+        if len(key_list) != len(vectors):
+            raise ValueError("keys must match the number of vectors")
+        if payloads is None:
+            payloads = [None] * len(key_list)
+        if len(payloads) != len(key_list):
+            raise ValueError("payloads must match the number of vectors")
+        groups: dict[int, tuple[list[str], list, list]] = {
+            number: ([], [], []) for number in range(self.spec.shards)
+        }
+        for key, vector, payload in zip(key_list, vectors, payloads):
+            number = self.shard_for(key)
+            groups[number][0].append(key)
+            groups[number][1].append(vector)
+            groups[number][2].append(payload)
+        for number, (group_keys, group_vectors, group_payloads) in groups.items():
+            if group_keys:
+                self.shards[number].put_many(
+                    group_keys, group_vectors, group_payloads
+                )
+        return self
+
+    def get(self, key: str):
+        return self.shards[self.shard_for(key)].get(key)
+
+    def delete(self, key: str) -> "ShardedDB":
+        self.shards[self.shard_for(key)].delete(key)
+        return self
+
+    def search(self, vector, k: int = 10, **search_kwargs) -> list[ShardedMatch]:
+        matches = []
+        for number, shard in enumerate(self.shards):
+            for match in shard.nearest(vector, k=k, **search_kwargs):
+                matches.append(
+                    ShardedMatch(match.key, match.distance, match.payload, number)
+                )
+        matches.sort(key=lambda match: (match.distance, match.key))
+        return matches[:k]
+
+    def flush(self) -> Path:
+        entries = []
+        for number, shard in enumerate(self.shards):
+            path = shard.flush()
+            entries.append(
+                {
+                    "id": number,
+                    "file": path.name,
+                    "count": len(shard),
+                    "sha256": _sha256_file(path),
+                }
+            )
+        manifest = {
+            "schema": MANIFEST_SCHEMA,
+            "spec": self.spec.to_dict(),
+            "spec_hash": self.spec.spec_hash(),
+            "storage": self._storage,
+            "shards": entries,
+        }
+        temporary = self.manifest_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, self.manifest_path)
+        return self.manifest_path
+
+    def stats(self) -> dict:
+        return {
+            "dim": self.dim,
+            "shards": self.spec.shards,
+            "count": len(self),
+            "spec_hash": self.spec.spec_hash(),
+            "distribution": [len(shard) for shard in self.shards],
+            "manifest": str(self.manifest_path),
+        }
+
+    def close(self) -> Path:
+        return self.flush()
