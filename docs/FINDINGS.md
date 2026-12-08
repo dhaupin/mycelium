@@ -138,12 +138,40 @@ integer encoding.
 This is the first concrete store primitive: integer keys, exact decoding, and a
 bounded 25-cell search.
 
+## Result 8: D4 index and product quantization
+
+`mycelium.store` turns the quantizer into two indexes.
+
+**D4Index (4D).** Quantize to a cell, probe the query cell plus nearby cells
+(`cell_offsets`), then rerank candidates exactly. On 20k clustered 4D vectors:
+
+| probes | recall@10 | candidates | fraction | ms/query |
+| --- | --- | --- | --- | --- |
+| 0.0 | 26.4% | 16 | 0.08% | 0.04 |
+| 1.5 | 86.8% | 364 | 1.8% | 0.16 |
+| 2.5 | 99.7% | 1,758 | 8.8% | 0.47 |
+
+Brute force is 1.47 ms/query, so radius 2.5 is about 3.1x faster. The candidate
+fraction stays near 10% as N grows from 20k to 400k, so the speedup holds.
+
+**D4PQIndex (D = 4m).** Split a vector into 4D blocks, encode each block as one
+D4 integer, and use ADC over decoded blocks plus exact rerank. On 64D data
+(10k vectors, 16 blocks):
+
+- 11.8x compression (174 bits versus 2048 bits for float32).
+- 98.6% recall@10 at 300 candidates (3% of the data).
+- Reconstruction MSE 6.9.
+- Negative result: naive block voting shortlists 76% of the data and reaches
+  only 29.6% recall; ADC is the right mode.
+- Pure-Python ADC is not faster than numpy brute force; the win is memory.
+
 ## Open questions
 
-1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, and a
-   25-cell ANN index are implemented and tested (Result 7). Next: benchmark on
-   real embeddings, add multi-probe/ring search for sparse cells, and compare
-   against IVF-PQ/HNSW on recall, memory, and build time.
+1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a
+   multi-probe 4D index, and a D4-PQ index are implemented and tested
+   (Results 7-8). Next: benchmark on real embeddings, add an IVF coarse
+   quantizer for high-D, and compare against IVF-PQ/HNSW on recall, memory,
+   build time, and packed-code throughput.
 2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
    check the point set against known icosahedral diffraction peaks.
 3. **Exceptional polytopes from deeper intersections.** Intersect three or more
@@ -168,6 +196,7 @@ python -m experiments.duoprism_family_scan    # 120-case theorem check + CSV
 python -m experiments.penrose_tiling          # Penrose viewer + stats
 python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
 python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
+python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.build_web               # static site in web/
 python -m pytest -q                           # geometry test suite
 ```

@@ -127,6 +127,33 @@ def decode(key: int) -> np.ndarray:
     return np.array([_unzigzag(value) for value in z], dtype=np.int64)
 
 
+_OFFSET_CACHE: dict[float, np.ndarray] = {}
+
+
+def cell_offsets(max_norm: float) -> np.ndarray:
+    """D4 cell offsets with Euclidean norm <= ``max_norm``, sorted by norm.
+
+    Used for multi-probe search: the query cell plus nearby cells. For example
+    ``max_norm=1.5`` returns the origin and the 24 kissing vectors.
+    """
+    key = round(float(max_norm), 9)
+    cached = _OFFSET_CACHE.get(key)
+    if cached is not None:
+        return cached
+    radius = int(np.ceil(max_norm))
+    offsets = []
+    for index in np.ndindex(*(2 * radius + 1,) * 4):
+        v = np.array(index, dtype=np.int64) - radius
+        if int(v.sum()) % 2:
+            continue
+        if float(np.linalg.norm(v)) <= max_norm + 1e-9:
+            offsets.append(v)
+    offsets.sort(key=lambda v: (float(np.linalg.norm(v)), tuple(int(c) for c in v)))
+    result = np.array(offsets, dtype=np.int64)
+    _OFFSET_CACHE[key] = result
+    return result
+
+
 def quantization_mse(vectors, lattice: str = "d4") -> float:
     """Mean squared error of quantizing ``vectors`` to D4 or Z^4."""
     arr = np.asarray(vectors, dtype=float)

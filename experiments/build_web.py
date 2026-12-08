@@ -19,6 +19,7 @@ from mycelium.geometry.regular_polytopes import cell24, cell600
 from mycelium.geometry.rotation import isoclinic
 from mycelium.viz import save_html, save_penrose_html
 from experiments.d4_quantization import build_viewer as build_d4_viewer
+from experiments.d4_store import run_benchmark as d4_store_benchmark
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -99,6 +100,7 @@ def _page(title: str, body: str, active: str = "") -> str:
 {link('600cell.html', '600-cell')}
 {link('24cell.html', '24-cell')}
 {link('d4.html', 'D4')}
+{link('d4-store.html', 'store')}
 {link('findings.html', 'findings')}
 </div>
 </nav>
@@ -137,6 +139,7 @@ def build_index() -> str:
             _card("600cell.html", "600-cell", "120 vertices = the unit quaternions", "#c792ff"),
             _card("24cell.html", "24-cell", "the D4 lattice cell (densest 4D packing)", "#8affc1"),
             _card("d4.html", "D4 quantizer", "exact 4D nearest-point keys, 24-cell cells", "#4aa3ff"),
+            _card("d4-store.html", "D4 store benchmark", "recall, candidates, speed vs brute force", "#ffd166"),
             _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
         ]
     )
@@ -224,6 +227,15 @@ Brute force is 0.52 ms/query.</li>
 </ul>
 <p>This is the concrete database primitive: keys are integers, decoding is
 exact, and the search is bounded by the 24-cell's 24 facets.</p>
+<p><b>From quantizer to index.</b> <code>D4Index</code> searches the query cell
+plus nearby cells and reranks exactly. On 20k clustered 4D vectors: 86.8%
+recall@10 at 1.8% of candidates (radius 1.5), 99.7% at 8.8% (radius 2.5), and
+about 3x faster than brute force. For higher dimensions, <code>D4PQIndex</code>
+splits a vector into 4D blocks and stores one D4 integer per block; on 64D data
+(16 codes/vector, 11.8x compression) ADC plus exact rerank keeps 98.6%
+recall@10 at 300 candidates. Naive block voting is a negative result: it
+shortlists 76% of the data and still loses recall. Pure-Python ADC is not
+faster than numpy brute force; the win there is memory.</p>
 
 <h2>4. Higher dimensions</h2>
 <p>A Penrose tiling is a 2D slice of a 5D cubic lattice. The dimension count is
@@ -306,6 +318,79 @@ to zoom, and slide the xy/zw controls.</p>
     return _page("mycelium - duoprisms", body, "duoprism.html")
 
 
+def build_d4_store() -> str:
+    report = d4_store_benchmark()
+    four = report["index_4d"]
+    scaling = report["scaling_4d"]
+    six = report["pq_64d"]
+
+    rows4 = "".join(
+        f"<tr><td>{p}</td><td>{four[f'probes_{p}']['recall'] * 100:.1f}%</td>"
+        f"<td>{four[f'probes_{p}']['avg_candidates']:.0f}</td>"
+        f"<td>{four[f'probes_{p}']['candidate_fraction'] * 100:.2f}%</td>"
+        f"<td>{four[f'probes_{p}']['ms_per_query']:.3f}</td></tr>"
+        for p in (0.0, 1.5, 2.5)
+    )
+    rows_scale = "".join(
+        f"<tr><td>{int(n):,}</td><td>{scaling[str(n)]['recall'] * 100:.1f}%</td>"
+        f"<td>{scaling[str(n)]['candidate_fraction'] * 100:.1f}%</td>"
+        f"<td>{scaling[str(n)]['ms_per_query']:.2f}</td>"
+        f"<td>{scaling[str(n)]['brute_ms']:.2f}</td>"
+        f"<td>{scaling[str(n)]['brute_ms'] / scaling[str(n)]['ms_per_query']:.1f}x</td></tr>"
+        for n in (20000, 100000, 400000)
+    )
+    pq_rows = "".join(
+        f"<tr><td>{label}</td><td>{six[key]['recall'] * 100:.1f}%</td>"
+        f"<td>{six[key]['avg_candidates']:.0f}</td>"
+        f"<td>{six[key]['candidate_fraction'] * 100:.1f}%</td>"
+        f"<td>{six[key]['ms_per_query']:.2f}</td></tr>"
+        for label, key in (
+            ("ADC, 100 candidates", "adc_100"),
+            ("ADC, 300 candidates", "adc_300"),
+            ("block voting, 300", "voting_300"),
+        )
+    )
+
+    body = f"""
+<h1>D4 store benchmark</h1>
+<p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
+product-quantized index for higher dimensions (each 4D block becomes one D4
+integer). Synthetic clustered data; recall is against exact brute force.
+Timings are pure Python/numpy on one core.</p>
+
+<h2>4D index (20,000 vectors)</h2>
+<table>
+<tr><th>probes (cell radius)</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
+{rows4}
+</table>
+<p>Brute force is {four['brute_ms']:.2f} ms/query. At radius 2.5 the index keeps
+99.7% recall@10 while touching 8.8% of the data, and is about
+{four['brute_ms'] / four['probes_2.5']['ms_per_query']:.1f}x faster.</p>
+
+<h2>Scaling (4D, radius 2.5)</h2>
+<table>
+<tr><th>vectors</th><th>recall@10</th><th>fraction</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
+{rows_scale}
+</table>
+<p>The candidate fraction stays near 10% as N grows, so the speedup holds
+(2-3x): the index examines a fixed share of the data instead of all of it.</p>
+
+<h2>64D product quantization (10,000 vectors, 16 blocks)</h2>
+<p>Reconstruction MSE {six['reconstruction_mse']:.2f}; mean code length
+{six['mean_code_bits']:.0f} bits versus {six['raw_bits_float32']} bits for
+float32, a {six['compression_ratio']:.1f}x compression. Brute force is
+{six['brute_ms']:.2f} ms/query.</p>
+<table>
+<tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
+{pq_rows}
+</table>
+<p>ADC over decoded blocks plus exact rerank keeps 98.6% recall@10 at 300
+candidates. Naive block voting is a negative result: it shortlists most of the
+data and still loses recall. The win here is memory, not wall-clock.</p>
+"""
+    return _page("mycelium - D4 store", body, "d4-store.html")
+
+
 def main() -> None:
     WEB.mkdir(parents=True, exist_ok=True)
 
@@ -361,6 +446,7 @@ def main() -> None:
     (WEB / "index.html").write_text(build_index(), encoding="utf-8")
     (WEB / "findings.html").write_text(build_findings(), encoding="utf-8")
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
+    (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
 
     print(f"built static site in {WEB}")
     for path in sorted(WEB.glob("*.html")):

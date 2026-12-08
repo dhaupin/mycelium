@@ -1,6 +1,7 @@
 """Lattice quantizers for vector keys."""
 
 from .d4 import (
+    cell_offsets,
     decode,
     encode,
     is_d4,
@@ -14,6 +15,7 @@ from .d4 import (
 )
 
 __all__ = [
+    "cell_offsets",
     "decode",
     "encode",
     "is_d4",

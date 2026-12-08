@@ -1,0 +1,217 @@
+"""D4-backed vector indexes.
+
+``D4Index`` handles 4D vectors directly: each vector is quantized to a D4 cell,
+and a query searches the query cell plus nearby cells (multi-probe), then
+reranks the candidates exactly.
+
+``D4PQIndex`` handles higher-dimensional vectors by splitting them into 4D
+blocks (product quantization), quantizing each block to D4, and using one
+inverted list per block. Queries vote across blocks and the top candidates are
+reranked with the full vectors.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+import numpy as np
+
+from ..lattice import d4
+
+
+class D4Index:
+    """Exact-reranked D4 cell index for 4D vectors."""
+
+    def __init__(self, probes: float = 1.5):
+        self.probes = probes
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._cells: dict[tuple[int, ...], list[int]] = {}
+        self._matrix: np.ndarray | None = None
+        self.last_candidate_count = 0
+
+    def __len__(self) -> int:
+        return len(self._vectors)
+
+    def add(self, vectors, payloads=None) -> "D4Index":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != 4:
+            raise ValueError("D4Index expects an (N, 4) array")
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        cells = d4.quantize_batch(array)
+        for vector, payload, cell in zip(array, payloads, cells):
+            key = tuple(int(c) for c in cell)
+            self._cells.setdefault(key, []).append(len(self._vectors))
+            self._vectors.append(np.asarray(vector, dtype=float))
+            self._payloads.append(payload)
+        self._matrix = None
+        return self
+
+    def _matrix_array(self) -> np.ndarray:
+        if self._matrix is None:
+            self._matrix = np.asarray(self._vectors)
+        return self._matrix
+
+    def search(self, query, k: int = 1, probes: float | None = None):
+        """Return (ids, squared distances) for the nearest ``k`` vectors."""
+        radius = self.probes if probes is None else probes
+        cell = d4.nearest_d4(query)
+        base = tuple(int(c) for c in cell)
+        ids: list[int] = []
+        for offset in d4.cell_offsets(radius):
+            key = (
+                base[0] + int(offset[0]),
+                base[1] + int(offset[1]),
+                base[2] + int(offset[2]),
+                base[3] + int(offset[3]),
+            )
+            ids.extend(self._cells.get(key, ()))
+        if not ids:
+            self.last_candidate_count = 0
+            return [], []
+        ids = list(dict.fromkeys(ids))
+        self.last_candidate_count = len(ids)
+        vectors = self._matrix_array()[ids]
+        distances = np.sum((vectors - np.asarray(query, dtype=float)) ** 2, axis=1)
+        order = np.argsort(distances)[:k]
+        return [ids[i] for i in order], [float(distances[i]) for i in order]
+
+    def payload(self, index: int):
+        return self._payloads[index]
+
+
+class D4ProductQuantizer:
+    """Split a ``dim``-vector into 4D blocks and quantize each block to D4."""
+
+    def __init__(self, dim: int):
+        if dim % 4:
+            raise ValueError("dim must be a multiple of 4")
+        self.dim = dim
+        self.n_blocks = dim // 4
+
+    def encode(self, vector) -> tuple[int, ...]:
+        blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 4)
+        quantized = d4.quantize_batch(blocks)
+        return tuple(int(d4.encode(block)) for block in quantized)
+
+    def decode(self, code) -> np.ndarray:
+        if len(code) != self.n_blocks:
+            raise ValueError("code length must equal the number of blocks")
+        return np.concatenate(
+            [d4.decode(key).astype(float) for key in code]
+        )
+
+    def reconstruction_mse(self, vectors) -> float:
+        array = np.asarray(vectors, dtype=float)
+        errors = [
+            float(np.sum((v - self.decode(self.encode(v))) ** 2)) for v in array
+        ]
+        return float(np.mean(errors))
+
+
+class D4PQIndex:
+    """Product-quantized D4 index for vectors whose dimension is a multiple of 4.
+
+    ``mode="adc"`` scans the decoded codes (standard asymmetric distance
+    computation) and reranks the top candidates with the original vectors.
+    ``mode="voting"`` uses the per-block inverted lists as a cheaper shortlist.
+    """
+
+    def __init__(self, dim: int, probes: float = 1.5, candidates: int = 300):
+        self.pq = D4ProductQuantizer(dim)
+        self.probes = probes
+        self.candidates = candidates
+        self._vectors: list[np.ndarray] = []
+        self._payloads: list = []
+        self._decoded: list[np.ndarray] = []
+        self._decoded_matrix: np.ndarray | None = None
+        self._block_cells: list[dict[int, list[int]]] = [
+            {} for _ in range(self.pq.n_blocks)
+        ]
+        self.last_candidate_count = 0
+        self.last_scanned = 0
+
+    def __len__(self) -> int:
+        return len(self._vectors)
+
+    def add(self, vectors, payloads=None) -> "D4PQIndex":
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.pq.dim:
+            raise ValueError(f"D4PQIndex expects an (N, {self.pq.dim}) array")
+        if payloads is None:
+            payloads = [None] * len(array)
+        if len(payloads) != len(array):
+            raise ValueError("payloads must match the number of vectors")
+        for vector, payload in zip(array, payloads):
+            index = len(self._vectors)
+            code = self.pq.encode(vector)
+            for block, key in enumerate(code):
+                self._block_cells[block].setdefault(key, []).append(index)
+            self._vectors.append(np.asarray(vector, dtype=float))
+            self._payloads.append(payload)
+            self._decoded.append(self.pq.decode(code))
+        self._decoded_matrix = None
+        return self
+
+    def _decoded_array(self) -> np.ndarray:
+        if self._decoded_matrix is None:
+            self._decoded_matrix = np.asarray(self._decoded)
+        return self._decoded_matrix
+
+    def search(
+        self,
+        query,
+        k: int = 1,
+        probes: float | None = None,
+        candidates: int | None = None,
+        mode: str = "adc",
+    ):
+        if mode == "voting":
+            return self._search_voting(query, k, probes, candidates)
+        if mode != "adc":
+            raise ValueError("mode must be 'adc' or 'voting'")
+
+        limit = self.candidates if candidates is None else candidates
+        query_array = np.asarray(query, dtype=float)
+        decoded = self._decoded_array()
+        adc = np.sum((decoded - query_array) ** 2, axis=1)
+        top = np.argsort(adc)[:limit]
+        self.last_candidate_count = len(top)
+        self.last_scanned = len(decoded)
+        if len(top) == 0:
+            return [], []
+        vectors = np.asarray([self._vectors[i] for i in top])
+        distances = np.sum((vectors - query_array) ** 2, axis=1)
+        order = np.argsort(distances)[:k]
+        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+
+    def _search_voting(self, query, k, probes, candidates):
+        radius = self.probes if probes is None else probes
+        limit = self.candidates if candidates is None else candidates
+        blocks = np.asarray(query, dtype=float).reshape(self.pq.n_blocks, 4)
+        query_cells = d4.quantize_batch(blocks)
+        offsets = d4.cell_offsets(radius)
+
+        votes: Counter[int] = Counter()
+        for block in range(self.pq.n_blocks):
+            base = query_cells[block]
+            for offset in offsets:
+                key = int(d4.encode(base + offset))
+                for index in self._block_cells[block].get(key, ()):
+                    votes[index] += 1
+
+        self.last_candidate_count = len(votes)
+        self.last_scanned = len(self._vectors)
+        if not votes:
+            return [], []
+        top = [index for index, _ in votes.most_common(limit)]
+        vectors = np.asarray([self._vectors[i] for i in top])
+        distances = np.sum((vectors - np.asarray(query, dtype=float)) ** 2, axis=1)
+        order = np.argsort(distances)[:k]
+        return [top[i] for i in order], [float(distances[i]) for i in order]
+
+    def payload(self, index: int):
+        return self._payloads[index]
