@@ -278,6 +278,14 @@ A Node fixture with 40 puts and 20 tombstones loads in Python with 938 matching
 keys; deleted IDs are absent. Python load 409.9 ms, full save 133.5 ms, reload
 334.5 ms.
 
+### Python writer (T32)
+Python writes `MYCD3` puts/tombstones; Node reads and compacts.
+```bash
+python -m experiments.python_delta_write
+```
+20 puts + 20 tombstones = 40 records / 0.033 MB; Node count 918, keys match,
+deleted absent, 10/10 survivors; Node read 31.8 ms, compaction 38.8 ms.
+
 ## Install into Vant
 
 Copy the JS files into Vant:

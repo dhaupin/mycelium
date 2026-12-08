@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import binascii
 import json
+import os
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -100,6 +101,61 @@ def _read_delta(path) -> DeltaJournal:
         version=version,
         records=tuple(records),
         nbytes=len(raw),
+        deletes=sum(1 for record in records if record.op == 2),
+    )
+
+
+def _encode_record(record: DeltaRecord) -> bytes:
+    key = record.key.encode("utf-8")
+    if record.op == 2:
+        payload = b""
+        vector = b""
+        dim = 0
+    else:
+        payload = json.dumps(record.payload or {}, separators=(",", ":")).encode("utf-8")
+        vector = np.asarray(record.vector, dtype="<f4").tobytes()
+        dim = len(record.vector)
+    header = struct.pack("<BHII", record.op, len(key), len(payload), dim)
+    body = header + key + payload + vector
+    return body + struct.pack("<I", binascii.crc32(body) & 0xFFFFFFFF)
+
+
+def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
+    """Append MYCD3 records, creating the header on a new journal."""
+    path = Path(path)
+    created = not path.exists() or path.stat().st_size == 0
+    if not created:
+        with path.open("rb") as handle:
+            header = handle.read(6)
+        if header in (MAGIC_V1, MAGIC_V2):
+            raise ValueError("legacy delta journal: compact before appending")
+        if header != MAGIC:
+            raise ValueError("not a mycelium delta journal")
+    records = tuple(records)
+    payloads = ([MAGIC] if created else []) + [_encode_record(record) for record in records]
+    data = b"".join(payloads)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    try:
+        written = 0
+        while written < len(data):
+            written += os.write(descriptor, data[written:])
+        if fsync:
+            os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    if fsync and created:
+        try:
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass
+    return DeltaJournal(
+        version=3,
+        records=records,
+        nbytes=path.stat().st_size,
         deletes=sum(1 for record in records if record.op == 2),
     )
 

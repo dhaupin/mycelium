@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T32 (Python delta writes).
+Current focus: T33 (lane search harness).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -38,7 +38,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T29 | Delta deletes | done | MYCD3 tombstones; replay + compaction |
 | T30 | Batched replay | done | 200 records: 26 ms vs 146 ms |
 | T31 | Python delta replay | done | 938 keys match; 60 delta records |
-| T32 | Python delta writes | todo | write MYCD3 that Node reads |
+| T32 | Python delta writes | done | 40 records; Node 918 keys match |
 | T33 | Lane search harness | todo | LaneSpec + Pareto sweep |
 | T34 | Lane leaderboard | todo | submission + promotion policy |
 
@@ -687,10 +687,37 @@ Python snapshot.
 
 ## T32 - Python delta writes
 
-Python can read Node deltas but cannot write them. Add an append/delete writer
-that emits `MYCD3` with CRC32, exposes the same auto-compaction policy, and lets
-Node load the result. Acceptance: Python appends and tombstones, Node reloads the
-same count/keys, and manual compaction still works.
+Acceptance criteria:
+
+- Python appends and tombstones.
+- Node reloads the same count/keys.
+- Manual compaction still works.
+
+Added `append_delta()` and `PortableSnapshot.append()`/`delete_bulk()`. Python
+writes `MYCD3` with CRC32; Node reads and compacts the base. Python never
+rewrites the Node `MYCS3` base.
+
+Results (918 base, 384D):
+
+| metric | value |
+| --- | --- |
+| append 20 | 74.8 ms |
+| delete 20 | 5.2 ms |
+| delta records | 40 (20 tombstones) |
+| delta file | 0.033 MB |
+| Python count | 918 |
+| Node count | 918 |
+| keys match | true |
+| deleted absent | true |
+| appended survivors | 10 / 10 |
+| Node read | 31.8 ms |
+| Node compaction | 38.8 ms |
+| final count | 918 |
+| delta after compaction | removed |
+| Python reload | 918, 0 delta records |
+
+Python append is slower because it encodes each vector in Python; the format and
+keys match Node exactly.
 
 ## T33 - Lane search harness
 
@@ -712,7 +739,7 @@ default through a release. No community code execution.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (110 tests).
+- [x] `python -m pytest -q` passes (112 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -736,27 +763,28 @@ default through a release. No community code execution.
 - [x] `labs/data/delta_delete_report.json` is committed.
 - [x] `labs/data/delta_replay_report.json` is committed.
 - [x] `labs/data/python_delta_report.json` and fixture are committed.
+- [x] `labs/data/python_delta_write_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T31 is done. Results are in `LAWS.md` (L34), `labs/data/python_delta_report.json`,
-and `experiments/python_delta.py`. Next: T32 (Python delta writes). Geometry
-forks T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
-residuals inside IVF cells (L9), compare at equal density or matched bits (L10),
-share the E8 parity bit across the block (L14), keep writes replayable (L16),
-refine a lattice base with a packed residual (L17), encode new vectors against a
-fixed base (L18), frame/group WAL commits (L19), cross the language boundary at
-the connector (L20), keep the read side portable (L21), compress metadata without
-touching random-access codes (L22), let Node write the same blob (L23), batch
-writes into one save (L24), remove vectors without ghosts (L25), batch deletes
-into one rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice
-end to end (L28), dispatch codecs by lane (L29), append through a delta journal
-(L30), checksum + auto-compact that journal (L31), tombstone deletes in that
-journal (L32), replay that journal in one pass (L33), and read it from Python
-(L34).
+T32 is done. Results are in `LAWS.md` (L35), `labs/data/python_delta_write_report.json`,
+and `experiments/python_delta_write.py`. Next: T33 (lane search harness).
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or matched
+bits (L10), share the E8 parity bit across the block (L14), keep writes
+replayable (L16), refine a lattice base with a packed residual (L17), encode new
+vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
+language boundary at the connector (L20), keep the read side portable (L21),
+compress metadata without touching random-access codes (L22), let Node write the
+same blob (L23), batch writes into one save (L24), remove vectors without ghosts
+(L25), batch deletes into one rebuild (L26), checksum + fsync the snapshot
+(L27), run the whole slice end to end (L28), dispatch codecs by lane (L29),
+append through a delta journal (L30), checksum + auto-compact that journal
+(L31), tombstone deletes in that journal (L32), replay that journal in one pass
+(L33), read it from Python (L34), and write it from Python (L35).
 
 ## Session log
 
@@ -849,6 +877,9 @@ journal (L32), replay that journal in one pass (L33), and read it from Python
   delete auto-compaction 38.1 ms, manual save 37.3 ms, final 933.
 - 2026-12-08: T30 batched replay. 200 records (100 puts, 100 tombstones); batch
   load 26.3 ms vs 145.6 ms sequential (5.5x), same keys, final 918.
+- 2026-12-08: T32 Python delta writer. 20 puts/20 tombstones = 40 records /
+  0.033 MB; Node count 918, keys match, deleted absent, 10/10 survivors; Node
+  read 31.8 ms, compaction 38.8 ms; reload 918 with 0 delta records.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.

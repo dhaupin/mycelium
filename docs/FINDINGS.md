@@ -462,6 +462,14 @@ IDs were absent, and the surviving `py-39` self-hit. Python load took 409.9 ms,
 full save 133.5 ms to 0.751 MB, and reload 334.5 ms. `MyceliumDB.open_portable`
 also returned 938 rows.
 
+## Result 34: Python writes Node deltas
+
+`append_delta()` and `PortableSnapshot.append()`/`delete_bulk()` write `MYCD3`
+records from Python. A test wrote 20 puts and 20 tombstones to a Node `MYCS3`
+base. Node loaded the result with 918 matching keys, the deleted IDs absent, and
+all 10 appended survivors present. The journal was 0.033 MB; Node read it in
+30.7 ms and compacted it in 44.8 ms. Python reloaded 918 rows with no delta.
+
 ## Reproduce
 
 ```bash

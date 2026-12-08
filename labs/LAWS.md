@@ -443,3 +443,29 @@ T31 against a Node `MYCS3` fixture with 40 puts and 20 tombstones:
 
 Python's decode/encode is slower than Node's typed-array path, but the keys and
 tombstone semantics match exactly.
+
+## L35 - Python can write the Node delta journal
+
+`append_delta()` and `PortableSnapshot.append()`/`delete_bulk()` emit `MYCD3`
+records with CRC32. Node reads the Python journal and compacts the base; Python
+never rewrites the Node `MYCS3` base.
+
+T32 at 918 base vectors, 384D:
+
+| metric | value |
+| --- | --- |
+| append 20 | 74.8 ms |
+| delete 20 | 5.2 ms |
+| delta | 40 records, 0.033 MB |
+| Python count | 918 |
+| Node count | 918 |
+| keys match | true |
+| deleted absent | true |
+| appended survivors | 10 / 10 |
+| Node read | 31.8 ms |
+| Node compaction | 38.8 ms |
+| final count | 918 |
+| Python reload | 918, 0 delta records |
+
+Python append costs more because it encodes each vector in Python; the bytes and
+keys match Node exactly.

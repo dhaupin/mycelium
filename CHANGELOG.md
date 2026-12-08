@@ -7,9 +7,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- Python `MYCD3` writer and Node round-trip (T32, in progress).
+Nothing yet.
 
 ## [0.1.0] - 2026-12-08
 
@@ -32,6 +30,8 @@ connector, delta journal, and Python portable reader.
   replay.
 - Python portable reader for `MYCS3` + `MYCD3`; `MyceliumKV.from_portable` and
   `MyceliumDB.open_portable`.
+- Python `MYCD3` writer: `append_delta`, `PortableSnapshot.append`/`delete_bulk`,
+  and Node write/read/compact round-trip.
 - Labs: PRD, task log, laws, experiments, decisions, glossary, codec-search
   framework, and committed JSON reports.
 - Static Cloudflare Pages site built by `python -m experiments.build_web`.

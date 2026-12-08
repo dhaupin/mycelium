@@ -887,6 +887,19 @@ survivor self-hits {deleted['survivor_hits']}. Auto-compaction
 load {python_delta['load_ms']} ms, full save {python_delta['save_ms']} ms.</p>
 """
 
+    writer_section = ""
+    writer_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/python_delta_write_report.json"
+    )
+    if writer_path.exists():
+        writer = json.loads(writer_path.read_text(encoding="utf-8"))
+        writer_section = f"""
+<h3>Python delta writer</h3>
+<p>{writer['appended']} puts + {writer['deleted']} tombstones = {writer['delta_records']}
+records / {writer['delta_mb']} MB; Node count {writer['node_count']}, keys match
+{writer['keys_match']}; Node compaction {writer['node_save_ms']} ms.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -961,6 +974,7 @@ missing.</p>
 {delete_section}
 {replay_section}
 {python_section}
+{writer_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

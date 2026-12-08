@@ -34,6 +34,7 @@ geometry bet.
   save, deletes.
 - Delta journal: `MYCD3` puts/tombstones, CRC32, auto-compaction, batched replay.
 - Python portable reader: reads Node `MYCS3` + `MYCD3` with tests.
+- Python delta writer: appends puts/tombstones that Node reads and compacts.
 - Labs: task log, laws, experiments, decisions, glossary, codec-search framing.
 
 ## Operating cadence

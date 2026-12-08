@@ -15,7 +15,7 @@ import numpy as np
 from .portable import read_snapshot
 from .store import Match
 from .store.codecs import codec_from_metadata
-from .store.delta import DeltaJournal, read_delta
+from .store.delta import DeltaJournal, DeltaRecord, append_delta, read_delta
 
 
 class PortableSnapshot:
@@ -111,6 +111,45 @@ class PortableSnapshot:
         )
         self.count = len(keys)
         self._key_to_id = {key: index for index, key in enumerate(keys)}
+
+    def append(self, items, *, fsync: bool = True) -> dict:
+        """Append puts to the Node-style delta journal and apply them."""
+        records = []
+        for item in items:
+            key = item.get("key", item.get("id"))
+            if not isinstance(key, str) or not key:
+                raise ValueError("every delta put needs a string key")
+            vector = np.asarray(item["vector"], dtype=float).reshape(-1)
+            if vector.shape != (self.dim,):
+                raise ValueError(f"expected a {self.dim}-vector")
+            records.append(
+                DeltaRecord(op=1, key=key, vector=vector, payload=item.get("payload"))
+            )
+        if not records:
+            return {"appended": 0, "count": self.count}
+        journal = append_delta(self.delta_path, records, fsync=fsync)
+        self._apply_delta(journal)
+        self.delta_version = 3
+        self.delta_records += len(records)
+        self.delta_bytes = journal.nbytes
+        return {"appended": len(records), "count": self.count, "delta_bytes": journal.nbytes}
+
+    def delete_bulk(self, keys, *, fsync: bool = True) -> dict:
+        """Append tombstones to the delta journal and apply them."""
+        records = []
+        for key in keys:
+            if not isinstance(key, str) or not key:
+                raise ValueError("every delta tombstone needs a string key")
+            records.append(DeltaRecord(op=2, key=key, vector=None, payload=None))
+        if not records:
+            return {"deleted": 0, "count": self.count}
+        journal = append_delta(self.delta_path, records, fsync=fsync)
+        self._apply_delta(journal)
+        self.delta_version = 3
+        self.delta_records += len(records)
+        self.delta_deletes += len(records)
+        self.delta_bytes = journal.nbytes
+        return {"deleted": len(records), "count": self.count, "delta_bytes": journal.nbytes}
 
     def __len__(self) -> int:
         return self.count

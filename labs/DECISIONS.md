@@ -357,3 +357,15 @@ Why: a Node fixture with 60 delta records (20 tombstones) loads in Python with
 Consequences: Python opens portable snapshots read-through; use
 `store.save(path)` to write a full Python snapshot. Python replay is 409.9 ms
 versus Node's 21.7 ms on the same fixture.
+
+## ADR-33 - Python writes the sidecar, Node compacts
+
+Context: Python could read Node deltas but could not participate in writes.
+Decision: add a Python `MYCD3` writer and `PortableSnapshot` mutation methods;
+Python writes only the delta sidecar, while Node owns full-save compaction of the
+`MYCS3` base.
+Why: 20 puts and 20 tombstones produced 40 records / 0.033 MB; Node matched all
+918 keys, the deleted IDs were absent, 10/10 appended survivors were present, and
+Node compacted in 44.8 ms.
+Consequences: Python does not need a portable writer yet; the full-save fallback
+stays Node-owned and the delta format remains shared.
