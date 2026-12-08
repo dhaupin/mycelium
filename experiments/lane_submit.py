@@ -97,8 +97,10 @@ def validate_submission(submission: dict, report: dict, scores: dict) -> dict:
 
     errors.extend(_metric_errors(submission.get("metrics")))
     command = submission.get("command")
-    if not isinstance(command, str) or "lane_sweep" not in command:
-        errors.append("command must name a lane_sweep reproduction command")
+    if not isinstance(command, str) or not any(
+        tool in command for tool in ("lane_sweep", "lane_worker")
+    ):
+        errors.append("command must name a lane_sweep or lane_worker reproduction command")
     if not isinstance(submission.get("submitter", ""), str):
         errors.append("submitter must be a string")
 

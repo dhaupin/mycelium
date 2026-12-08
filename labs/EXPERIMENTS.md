@@ -39,6 +39,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E32 | Python delta write | `python -m experiments.python_delta_write` | 918 x 384D | 40 records, Node 918 keys, compaction |
 | E33 | Lane Pareto sweep | `python -m experiments.lane_sweep` | 56 lanes, 128 x 64D | 56 passed, 15 frontier, cache 56/56 |
 | E34 | Lane submission validation | `python -m experiments.lane_submit --result labs/data/lane_submission_example.json` | reference lane | valid, reproduced; no execution |
+| E35 | Community worker + edge validator | `python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5`; `node --test tests/lane_edge.test.mjs` | fixed 128 x 64D | E8 6+5 reproduced; 4 edge tests |
 
 ## Reproduce
 

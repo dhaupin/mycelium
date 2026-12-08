@@ -154,7 +154,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (next): community benchmark worker and visual codec explorer.
+- M7 (in progress): T35 community worker done; T36 Pages Function preview/deploy next.
 - M7: community benchmark worker and visual codec explorer.
 
 ## Release process

@@ -1,0 +1,165 @@
+export const SCHEMA = "mycelium-lane-submission@1";
+export const RECEIPT_SCHEMA = "mycelium-lane-edge-receipt@1";
+export const MAX_BODY_BYTES = 64 * 1024;
+
+const KERNEL_BLOCKS = { d4: 4, e8: 8 };
+const REQUIRED_METRICS = [
+  "bytes_per_code",
+  "compression_ratio",
+  "mse",
+  "self_hit",
+  "fit_ms",
+  "encode_ms",
+  "decode_ms",
+  "search_ms",
+];
+
+function normalizeSpec(raw) {
+  if (!raw || typeof raw !== "object") throw new Error("spec must be an object");
+  const kernel = String(raw.kernel || "").toLowerCase();
+  const expectedBlock = KERNEL_BLOCKS[kernel];
+  if (!expectedBlock) throw new Error("unsupported lane kernel");
+  const block = Number(raw.block ?? 0);
+  if (block !== 0 && block !== expectedBlock) throw new Error(`kernel uses block ${expectedBlock}`);
+  const dim = Number(raw.dim);
+  if (!Number.isInteger(dim) || dim <= 0 || dim % expectedBlock) {
+    throw new Error(`dim must be a positive multiple of ${expectedBlock}`);
+  }
+  const baseBits = Number(raw.base_bits);
+  if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8) {
+    throw new Error("base_bits must be between 2 and 8");
+  }
+  const residualBits = Number(raw.residual_bits ?? 0);
+  if (kernel === "d4" && residualBits !== 0) throw new Error("d4 lanes have no residual bits");
+  if (kernel === "e8" && (!Number.isInteger(residualBits) || residualBits < 2 || residualBits > 8)) {
+    throw new Error("e8 residual_bits must be between 2 and 8");
+  }
+  const spec = Number(raw.spec ?? 1);
+  if (spec !== 1) throw new Error("unsupported lane spec version");
+  const fit = raw.fit ?? "per-block-center-scale";
+  const packing = raw.packing ?? "little-endian-contiguous";
+  if (fit !== "per-block-center-scale") throw new Error("unsupported fit");
+  if (packing !== "little-endian-contiguous") throw new Error("unsupported packing");
+  return {
+    spec,
+    kernel,
+    dim,
+    block: expectedBlock,
+    base_bits: baseBits,
+    residual_bits: residualBits,
+    fit,
+    packing,
+  };
+}
+
+export function laneId(spec) {
+  const suffix = spec.kernel === "e8" ? `.r${spec.residual_bits}` : "";
+  return `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
+}
+
+function canonicalJson(spec) {
+  const keys = Object.keys(spec).sort();
+  return JSON.stringify(spec, keys);
+}
+
+export async function specHash(spec) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(canonicalJson(spec)),
+  );
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function metricErrors(metrics) {
+  const errors = [];
+  if (!metrics || typeof metrics !== "object") return ["metrics must be an object"];
+  for (const name of REQUIRED_METRICS) {
+    const value = metrics[name];
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      errors.push(`metric ${name} must be a finite number`);
+      continue;
+    }
+    if (name === "self_hit" && (value < 0 || value > 1)) errors.push("self_hit must be in [0, 1]");
+    if (name === "bytes_per_code" && (!Number.isInteger(value) || value < 1)) {
+      errors.push("bytes_per_code must be a positive integer");
+    }
+    if (name !== "self_hit" && name !== "bytes_per_code" && value < 0) {
+      errors.push(`metric ${name} must be non-negative`);
+    }
+  }
+  return errors;
+}
+
+export async function validatePayload(payload) {
+  const errors = [];
+  let spec = null;
+  if (!payload || typeof payload !== "object") {
+    return { schema: RECEIPT_SCHEMA, valid: false, status: "invalid", errors: ["payload must be an object"] };
+  }
+  if (payload.schema !== SCHEMA) errors.push(`schema must be ${SCHEMA}`);
+  try {
+    spec = normalizeSpec(payload.spec);
+  } catch (error) {
+    errors.push(`invalid spec: ${error.message}`);
+  }
+  if (spec) {
+    const hash = await specHash(spec);
+    if (payload.spec_hash !== hash) errors.push("spec_hash does not match the canonical spec");
+    if (!/^[0-9a-f]{64}$/.test(String(payload.corpus_hash || ""))) {
+      errors.push("corpus_hash must be 64 lowercase hex characters");
+    }
+  }
+  if (typeof payload.code_version !== "string" || !payload.code_version) {
+    errors.push("code_version must be a non-empty string");
+  }
+  if (typeof payload.harness_version !== "string" || !payload.harness_version) {
+    errors.push("harness_version must be a non-empty string");
+  }
+  const command = payload.command;
+  if (typeof command !== "string" || !/(lane_sweep|lane_worker)/.test(command)) {
+    errors.push("command must name a lane_sweep or lane_worker reproduction command");
+  }
+  if (payload.submitter !== undefined && typeof payload.submitter !== "string") {
+    errors.push("submitter must be a string");
+  }
+  errors.push(...metricErrors(payload.metrics));
+  return {
+    schema: RECEIPT_SCHEMA,
+    valid: errors.length === 0,
+    status: errors.length === 0 ? "measured" : "invalid",
+    lane_id: spec ? laneId(spec) : null,
+    spec_hash: spec ? await specHash(spec) : null,
+    errors,
+  };
+}
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+export async function onRequestGet() {
+  return json({
+    schema: RECEIPT_SCHEMA,
+    status: "ready",
+    max_body_bytes: MAX_BODY_BYTES,
+    note: "Data-only validation. No command is executed.",
+  });
+}
+
+export async function onRequestPost({ request }) {
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
+  let payload;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
+    payload = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid JSON" }, 400);
+  }
+  const receipt = await validatePayload(payload);
+  return json(receipt, receipt.valid ? 200 : 400);
+}

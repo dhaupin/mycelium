@@ -21,6 +21,7 @@ mycelium/store/      D4 cell index (4D) and D4 product-quantized index (D=4m)
 mycelium/viz/        self-contained interactive 2D/4D viewers (HTML canvas)
 experiments/         reproducible experiments and the static site builder
 web/                 static site (Cloudflare Pages ready)
+functions/           bounded Pages Function edge validator
 tests/               correctness tests
 docs/FINDINGS.md     results so far (including negative results)
 docs/LANES.md        geometry/model lanes and how to add another codec
@@ -44,7 +45,9 @@ python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.d4_real                 # real 20 Newsgroups embeddings
 python -m experiments.build_web               # static site in web/
 python -m experiments.lane_sweep              # E8/D4 Pareto sweep
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_submission_example.json
+node --test tests/lane_edge.test.mjs
 python -m pytest -q
 ```
 
@@ -126,6 +129,8 @@ the 4D objects.
 - Lane sweep: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - Lane leaderboard: 15 frontier rows; data-only validator reproduces a reference
   submission; default lane is documented.
+- Community worker: one command emits a submission; E8 6+5 reproduces at 93 B.
+- Edge validator: `/api/lanes/validate` bounded at 64 KiB; 4 Node tests.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
@@ -142,7 +147,8 @@ made at [Creadev.org](https://creadev.org).
 Early research, working end to end. The geometry core, durable KV, WAL replay,
 checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, tombstone
 journal, Python/Node delta round-trip, and a 15-lane Pareto leaderboard are
-tested. Next: community benchmark worker, with edge validation and a separate
-batch sweep.
+tested. The community worker emits reproducible submissions, and a bounded
+Pages Function edge validator is in place. Next: preview and deploy the edge
+function (T36).
 
 Built in the open at [Creadev.org](https://creadev.org).

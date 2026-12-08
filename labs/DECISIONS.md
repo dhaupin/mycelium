@@ -411,3 +411,18 @@ would exceed the lane's purpose and limits. This keeps the deploy static and the
 benchmark reproducible.
 Consequences: T35 can ship an edge receipt API and a batch worker independently.
 Coreforge adoption is explicit, not implicit.
+
+## ADR-37 - One command, two lanes: batch reproduces, edge measures
+
+Context: T34 needed community submissions; T35 needed a worker that could run
+without handing it arbitrary code or a network.
+Decision: `experiments/lane_worker.py` runs one `LaneSpec` on the fixed corpus
+and emits the same data-only submission schema. The Python validator is the
+reproduction authority. The Pages Function at `/api/lanes/validate` validates
+schema/hash/ranges and returns `measured`; it never reproduces or executes code.
+Why: the worker reproduced E8 6+5 at 93 B/code, MSE 0.00008066. The edge function
+passes 4 Node tests, matches the Python canonical hash, and rejects tampering and
+non-finite metrics.
+Consequences: T36 can preview/deploy the edge route without putting Python or the
+sweep on Workers. Coreforge follow-ups are #146 (prebuilt static output) and #147
+(optional Pages Functions scaffold).

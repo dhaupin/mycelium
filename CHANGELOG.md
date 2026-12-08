@@ -15,6 +15,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Hobbyist, developer, and agent user-flow framing.
 - Root `DEPLOY.md` and `AGENTS.md` runbooks, with Pages Functions and coreforge
   guidance.
+- Fixed-corpus lane worker and bounded Pages Function edge validator.
 
 ## [0.1.0] - 2026-12-08
 

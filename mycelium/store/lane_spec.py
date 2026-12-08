@@ -88,6 +88,28 @@ class LaneSpec:
             spec=int(data.get("spec", 1)),
         )
 
+    @classmethod
+    def from_lane_id(cls, lane_id: str) -> "LaneSpec":
+        parts = lane_id.split(".")
+        if len(parts) not in (5, 6):
+            raise ValueError(f"invalid lane id: {lane_id}")
+        kernel, version, dim, block, base = parts[:5]
+        if not version.startswith("v"):
+            raise ValueError(f"invalid lane version: {version}")
+        if not dim.startswith("d") or not block.startswith("b") or not base.startswith("q"):
+            raise ValueError(f"invalid lane id: {lane_id}")
+        residual = parts[5] if len(parts) == 6 else "r0"
+        if not residual.startswith("r"):
+            raise ValueError(f"invalid lane residual: {residual}")
+        return cls(
+            kernel=kernel,
+            dim=int(dim[1:]),
+            block=int(block[1:]),
+            base_bits=int(base[1:]),
+            residual_bits=int(residual[1:]),
+            spec=int(version[1:]),
+        )
+
     def canonical_json(self) -> str:
         return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
 

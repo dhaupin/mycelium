@@ -70,6 +70,7 @@ Start here:
 - Python writer: 40 records / 20 tombstones; Node 918 keys match and compacts.
 - Lane sweep: 56 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - Lane leaderboard: 15 rows; validator + default/promotion docs.
-- T1-T34 are done; community benchmark worker is next.
+- Community worker: E8 6+5 reproduced; edge validator in `functions/`.
+- T1-T35 are done; Pages Function preview/deploy is next.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

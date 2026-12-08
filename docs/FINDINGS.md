@@ -488,6 +488,15 @@ bad hashes or non-finite metrics are rejected. The validator never executes the
 submitted command. Promotion remains a release action, documented in
 `labs/LANE_DEFAULT.md`.
 
+## Result 37: Worker + edge validator
+
+`experiments/lane_worker.py` emits a data-only submission for one lane on the
+fixed corpus. The default E8 6+5 lane reproduces at 93 B/code and
+MSE 0.00008066. The Pages Function at `/api/lanes/validate` performs bounded
+schema/hash/metric validation and returns `measured`; it never executes the
+command or requires a network. Four Node tests cover the canonical hash,
+acceptance, tampering, non-finite metrics, readiness, and the 64 KiB cap.
+
 ## Reproduce
 
 ```bash

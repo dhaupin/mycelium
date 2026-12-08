@@ -35,6 +35,7 @@ mycelium/                 Python package
   db.py                   MyceliumDB facade
 experiments/              reproducible benchmarks + static site builder
 integrations/vant/        Node/Vant connector and demos
+functions/                Pages Function edge validator
 tests/                    Python tests
 labs/                     PRD, tasks, laws, decisions, reports, lane program
 docs/                     findings + lane documentation
@@ -50,7 +51,9 @@ python -m pytest -q
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m experiments.build_web
 python -m experiments.lane_sweep
-python -m experiments.lane_submit --result labs/data/lane_submission_example.json
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+node --test tests/lane_edge.test.mjs
 node --check integrations/vant/lib/mycelium-snapshot.js
 git diff --check
 ```
@@ -90,9 +93,10 @@ git diff --check
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
-- T35: community benchmark worker. Edge validation may be a Cloudflare Pages
-  Function in JS; heavy fixed-corpus sweeps stay in Python/Node batch workers.
-  Pages Functions do not provide Python/numpy.
+- T35: fixed-corpus worker emits reproducible submissions; the Pages Function
+  edge validator is in `functions/api/lanes/validate.js`. Next is T36 preview and
+  deploy. Pages Functions do not provide Python/numpy; the sweep stays batch.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
-  [DEPLOY.md](./DEPLOY.md).
+  [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile) and #147
+  (edge scaffold).

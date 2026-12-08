@@ -54,17 +54,17 @@ builder is drift.
 - No PR unless the user explicitly asks.
 - `staging` is an integration mirror, not a second history.
 
-## 2. Cloudflare Pages Functions and T35
+## 2. Cloudflare Pages Functions (T35 edge lane)
 
 Pages Functions run on the Workers runtime. They are useful for small,
 stateless validation and API routes; they are not a Python/numpy batch runtime.
 
-Recommended split for **T35 - community benchmark worker**:
+The split implemented in T35:
 
 | lane | where | job |
 | --- | --- | --- |
-| edge API | Cloudflare Pages Function (`functions/api/...`, JS/TS) | validate a data-only submission, enforce size/rate limits, return a receipt |
-| batch worker | GitHub Actions or a Node/Python worker | run the fixed-corpus sweep and emit submission JSON |
+| edge API | Cloudflare Pages Function (`functions/api/lanes/validate.js`, JS) | validate a data-only submission, size-bound it, return a receipt |
+| batch worker | `experiments/lane_worker.py` (CI/local) | run the fixed-corpus sweep and emit submission JSON |
 
 Do not try to run the full E8/D4 sweep in a Pages Function. The edge lane should:
 
@@ -75,16 +75,20 @@ Do not try to run the full E8/D4 sweep in a Pages Function. The edge lane should
 - return a deterministic receipt
 - avoid secrets in the browser
 
-Pages Functions are picked up from a root `functions/` directory when Pages
-builds the project. A local preview is:
+The T35 route is `/api/lanes/validate` (GET readiness, POST bounded JSON). It is
+picked up from the root `functions/` directory when Pages builds the project.
+Local checks:
 
 ```bash
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+node --test tests/lane_edge.test.mjs
 npx wrangler pages dev web
 ```
 
-When adding a function, verify it in preview before production. If persistence is
-needed later, add an explicit binding (KV/R2/D1) and document the migration; do
-not hide state in the function.
+The edge receipt is `measured`; reproduction stays in the Python batch validator.
+T36 is the preview/deploy pass. If persistence is needed later, add an explicit
+binding (KV/R2/D1) and document the migration; do not hide state in the function.
 
 ## 3. Coreforge rigging
 
@@ -127,7 +131,9 @@ python -m pytest -q
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m experiments.build_web
 python -m experiments.lane_sweep
-python -m experiments.lane_submit --result labs/data/lane_submission_example.json
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+node --test tests/lane_edge.test.mjs
 git diff --check
 ```
 
@@ -148,6 +154,7 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] `python -m experiments.build_web` is clean
 - [ ] `git diff --exit-code -- web` is clean
 - [ ] `web/lanes.html` and `web/data/` are present
+- [ ] `/api/lanes/validate` GET/POST works in preview (T36)
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree
 - [ ] `main` and `staging` point at the same commit

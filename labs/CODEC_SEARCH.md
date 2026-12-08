@@ -260,6 +260,8 @@ run community code.
 T33 landed: 56 E8/D4 candidates, 56 conformance passes, 15 Pareto lanes, and
 56/56 cache reuse. T34 landed the static leaderboard (web/lanes.html), the
 data-only validator, and the promotion checklist (labs/LANE_DEFAULT.md).
+T35 added a fixed-corpus worker and a bounded Pages Function edge validator;
+the heavy sweep stays off the edge.
 
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around

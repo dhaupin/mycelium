@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T35 (community benchmark worker).
+Current focus: T36 (Pages Function preview + deploy).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -41,7 +41,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T32 | Python delta writes | done | 40 records; Node 918 keys match |
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
-| T35 | Community benchmark worker | todo | fixed-corpus submission worker |
+| T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
+| T36 | Pages Function preview + deploy | todo | /api/lanes/validate on Pages |
 
 ## T5 - Real embeddings benchmark
 
@@ -779,19 +780,44 @@ release action, never a silent rewrite.
 
 ## T35 - Community benchmark worker
 
-Package a fixed-corpus worker that emits a valid submission JSON and can run in
-CI or by a community contributor. Acceptance: one command produces a submission,
-the validator reproduces it, and the worker does not execute arbitrary code or
-require a network by default.
+Acceptance criteria:
 
-Deployment split: edge validation can be a Cloudflare Pages Function in JS/TS
-(bounded JSON, no code execution), while the heavy fixed-corpus sweep runs in
-GitHub Actions or a Node/Python batch worker. Pages Functions do not provide
-Python/numpy. See `DEPLOY.md` and ADR-36.
+- One command produces a submission.
+- The validator reproduces it.
+- The worker does not execute arbitrary code or require a network by default.
+- Edge validation and heavy execution are separate.
+
+Added `experiments/lane_worker.py`, the `LaneSpec.from_lane_id()` parser, and
+`functions/api/lanes/validate.js` (a bounded Pages Function).
+
+Results:
+
+| metric | value |
+| --- | --- |
+| worker command | `python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5` |
+| worker output | `labs/data/lane_worker_submission.json` |
+| lane | E8 6+5, 93 B/code, MSE 0.00008066 |
+| Python validator | **reproduced** |
+| edge route | `/api/lanes/validate` |
+| edge body cap | 64 KiB |
+| edge status | `measured`, no command execution |
+| Node edge tests | 4 passed |
+| network | none |
+
+The edge function validates schema, canonical `LaneSpec` hash, metrics, and the
+command label. Reproduction stays in the Python batch validator. The Pages
+Function has not been deployed yet; T36 is the preview/deploy task.
+
+## T36 - Pages Function preview + deploy
+
+Run `npx wrangler pages dev web`, exercise GET/POST `/api/lanes/validate`, then
+deploy the function to the Cloudflare Pages project. Acceptance: the edge route
+returns readiness and a bounded receipt in preview and production, the static
+site still serves, and no secrets or persistence are added.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (118 tests).
+- [x] `python -m pytest -q` passes (120 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -818,29 +844,32 @@ Python/numpy. See `DEPLOY.md` and ADR-36.
 - [x] `labs/data/python_delta_write_report.json` is committed.
 - [x] `labs/data/lane_sweep_report.json` and `lane_scores.jsonl` are committed.
 - [x] `labs/data/lane_submission.schema.json`, example, and `lane_default.json` are committed.
+- [x] `labs/data/lane_worker_submission.json` is committed.
+- [x] `node --test tests/lane_edge.test.mjs` passes (4 tests).
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T34 is done. Results are in `labs/data/lane_sweep_report.json`,
-`labs/data/lane_submission_example.json`, `web/lanes.html`, and
-`labs/LANE_DEFAULT.md`. Next: T35 (community benchmark worker). Geometry forks
-T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
-residuals inside IVF cells (L9), compare at equal density or matched bits (L10),
-share the E8 parity bit across the block (L14), keep writes replayable (L16),
-refine a lattice base with a packed residual (L17), encode new vectors against a
-fixed base (L18), frame/group WAL commits (L19), cross the language boundary at
-the connector (L20), keep the read side portable (L21), compress metadata without
-touching random-access codes (L22), let Node write the same blob (L23), batch
-writes into one save (L24), remove vectors without ghosts (L25), batch deletes
-into one rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice
-end to end (L28), dispatch codecs by lane (L29), append through a delta journal
-(L30), checksum + auto-compact that journal (L31), tombstone deletes in that
-journal (L32), replay that journal in one pass (L33), read it from Python (L34),
-write it from Python (L35), sweep the lane space (L36), and publish the
-leaderboard (L37).
+T35 is done. Results are in `labs/data/lane_worker_submission.json`,
+`experiments/lane_worker.py`, and `functions/api/lanes/validate.js`. Next: T36
+(Pages Function preview + deploy). Coreforge follow-ups: #146 (prebuilt static
+output profile) and #147 (optional Pages Functions edge scaffold). Geometry
+forks T10/T11 remain open. Carry forward: fit per-block center/scale (L7),
+encode residuals inside IVF cells (L9), compare at equal density or matched bits
+(L10), share the E8 parity bit across the block (L14), keep writes replayable
+(L16), refine a lattice base with a packed residual (L17), encode new vectors
+against a fixed base (L18), frame/group WAL commits (L19), cross the language
+boundary at the connector (L20), keep the read side portable (L21), compress
+metadata without touching random-access codes (L22), let Node write the same blob
+(L23), batch writes into one save (L24), remove vectors without ghosts (L25),
+batch deletes into one rebuild (L26), checksum + fsync the snapshot (L27), run
+the whole slice end to end (L28), dispatch codecs by lane (L29), append through a
+delta journal (L30), checksum + auto-compact that journal (L31), tombstone
+deletes in that journal (L32), replay that journal in one pass (L33), read it
+from Python (L34), write it from Python (L35), sweep the lane space (L36), and
+publish the leaderboard (L37).
 
 ## Session log
 
@@ -940,6 +969,8 @@ leaderboard (L37).
   16 B to 133 B, MSE 44.319 to 7e-08; 56/56 cache reuse.
 - 2026-12-08: T34 lane leaderboard. 15 frontier rows on the site; validator
   reproduces the reference submission; default/promotion docs published.
+- 2026-12-08: T35 community worker. One command emits a submission; validator
+  reproduces E8 6+5 at 93 B; Pages Function edge validator passes 4 Node tests.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.
