@@ -369,3 +369,15 @@ Why: 20 puts and 20 tombstones produced 40 records / 0.033 MB; Node matched all
 Node compacted in 44.8 ms.
 Consequences: Python does not need a portable writer yet; the full-save fallback
 stays Node-owned and the delta format remains shared.
+
+## ADR-34 - Make lane search data-only and cacheable
+
+Context: codec discovery was one-off experiments with no canonical identity or
+repeatable frontier.
+Decision: add versioned `LaneSpec`, derive canonical JSON and SHA-256, generate a
+finite E8/D4 parameter set, run conformance before metrics, and cache by
+`spec_hash + corpus_hash + code_version`.
+Why: 56 candidates passed; 15 are non-dominated; the second run reused 56/56
+rows. The frontier spans 16 B/MSE 44.319 to 133 B/MSE 7e-08.
+Consequences: T34 can publish a leaderboard without inventing identity or
+reproducibility. New kernels still require reviewed code, not spec-only data.

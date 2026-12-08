@@ -7,7 +7,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- `LaneSpec` plus fixed-corpus E8/D4 sweep, JSONL score cache, and Pareto report.
+- Hobbyist, developer, and agent user-flow framing.
 
 ## [0.1.0] - 2026-12-08
 

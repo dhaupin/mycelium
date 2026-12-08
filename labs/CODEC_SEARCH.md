@@ -257,6 +257,9 @@ T34: publish the scoreboard as a static/Pareto page, add the data-only submissio
 format and verification flow, and write the promotion rules into the PRD. Do not
 run community code.
 
+T33 landed: 56 E8/D4 candidates, 56 conformance passes, 15 Pareto lanes, and
+56/56 cache reuse. The next step is presentation and promotion, not a new kernel.
+
 That gives us a reusable harness before we chase exotic geometry. The first
 question is not "is there a better shape?" It is "which lane parameters around
 the kernels we already trust are on the Pareto frontier?"

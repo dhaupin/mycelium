@@ -469,3 +469,24 @@ T32 at 918 base vectors, 384D:
 
 Python append costs more because it encodes each vector in Python; the bytes and
 keys match Node exactly.
+
+## L36 - The first lane frontier is 16 B to 133 B
+
+`LaneSpec` + `experiments/lane_sweep.py` sweeps E8/D4 bit parameters on a fixed
+64D corpus (128 samples, 8 clusters, seed 33). Every candidate passes the
+conformance gate; only after that does it enter the frontier.
+
+| metric | value |
+| --- | --- |
+| candidates | 56 |
+| passed | 56 |
+| failed | 0 |
+| Pareto lanes | 15 |
+| cache reuse | 56 / 56 |
+| smallest frontier lane | D4 q2: 16 B, MSE 44.319 |
+| mid frontier lane | E8 q6+r5: 93 B, MSE 0.000081 |
+| lowest MSE | E8 q8+r8: 133 B, MSE 7e-08 |
+
+`self_hit` was 1.000 for every frontier lane on this clustered corpus, so the
+first ranking is bytes-vs-MSE. This is a harness result, not a universal lane
+ranking: transform, layout, and permutation axes are deliberately excluded.

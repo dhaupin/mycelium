@@ -73,3 +73,11 @@ packing) composes with `SearchSpec` (flat/ADC/IVF/graph, candidate budget) into 
 `LaneProfile`. The leaderboard ranks profiles on a Pareto frontier; promotion to
 the default requires conformance, fixed-corpus benchmarks, review, and a release.
 See `labs/CODEC_SEARCH.md` and `labs/PRD.md`.
+
+## Lane specs and the first sweep (T33)
+
+`mycelium/store/lane_spec.py` now gives lanes a canonical, data-only identity:
+kernel, dimension, block, bits, fit, and packing. `experiments/lane_sweep.py`
+runs conformance before metrics, caches by spec/corpus hash, and emits a Pareto
+frontier. The first 56-candidate E8/D4 sweep has 15 frontier lanes; transform,
+layout, and permutation axes are intentionally excluded from this first pass.

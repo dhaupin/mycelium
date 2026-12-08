@@ -58,6 +58,11 @@ The project needs a stable main thread as the idea space grows.
 7. **Design notes do not become side quests.** Capture the idea, queue one
    concrete task, return to the active task.
 
+## Users and flows
+
+Three surfaces share one engine: hobbyist, developer, agent. See
+`labs/USER_FLOWS.md` for the onboarding, vocabulary, and marketing starter.
+
 ## Users
 
 - Researchers exploring lattice/quantization geometry.
@@ -148,7 +153,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 - M4 (done): KV API, WAL, durable portable snapshots, Node connector, vertical
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
-- M6 (next): lane search harness, leaderboard, promotion policy (T33/T34).
+- M6 (in progress): T33 lane harness done; T34 leaderboard and promotion next.
 - M7: community benchmark worker and visual codec explorer.
 
 ## Release process

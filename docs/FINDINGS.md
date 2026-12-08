@@ -470,6 +470,15 @@ base. Node loaded the result with 918 matching keys, the deleted IDs absent, and
 all 10 appended survivors present. The journal was 0.033 MB; Node read it in
 30.7 ms and compacted it in 44.8 ms. Python reloaded 918 rows with no delta.
 
+## Result 35: First lane Pareto sweep
+
+Versioned `LaneSpec` plus a conformance-first sweep produced 56 E8/D4 candidates;
+all passed and 15 were Pareto non-dominated on the fixed 64D corpus. The frontier
+runs from D4 q2 at 16 B/code and MSE 44.319 to E8 q8+r8 at 133 B/code and
+MSE 7e-08. Mid-range E8 q6+r5 is 93 B and MSE 0.000081. The JSONL cache reused
+56/56 rows on the second run. This is a harness baseline, not a universal
+ranking: transform, layout, and permutation are not yet swept.
+
 ## Reproduce
 
 ```bash

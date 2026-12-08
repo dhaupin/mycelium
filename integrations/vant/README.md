@@ -286,6 +286,11 @@ python -m experiments.python_delta_write
 20 puts + 20 tombstones = 40 records / 0.033 MB; Node count 918, keys match,
 deleted absent, 10/10 survivors; Node read 31.8 ms, compaction 38.8 ms.
 
+### Lane sweep (T33)
+`python -m experiments.lane_sweep` generates 56 E8/D4 candidates, runs
+conformance first, and writes `labs/data/lane_scores.jsonl` plus a Pareto report.
+First run: 56/56 passed, 15 Pareto lanes, 16 B to 133 B, 56/56 cache reuse.
+
 ## Install into Vant
 
 Copy the JS files into Vant:

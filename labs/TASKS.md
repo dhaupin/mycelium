@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T33 (lane search harness).
+Current focus: T34 (lane leaderboard).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -39,7 +39,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T30 | Batched replay | done | 200 records: 26 ms vs 146 ms |
 | T31 | Python delta replay | done | 938 keys match; 60 delta records |
 | T32 | Python delta writes | done | 40 records; Node 918 keys match |
-| T33 | Lane search harness | todo | LaneSpec + Pareto sweep |
+| T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | todo | submission + promotion policy |
 
 ## T5 - Real embeddings benchmark
@@ -721,13 +721,33 @@ keys match Node exactly.
 
 ## T33 - Lane search harness
 
-Design note: `labs/CODEC_SEARCH.md`.
+Acceptance criteria:
 
-Turn codec discovery into a finite, data-driven sweep: a canonical `LaneSpec`,
-a conformance gate, a small-corpus benchmark, and a JSONL Pareto scoreboard over
-E8/D4 bits, layout, fit, residual grouping, and packing. Acceptance: generate a
-deduplicated candidate set, run the funnel on fixed seeds, cache by spec/corpus
-hash, and expose the frontier. No new kernel in this task.
+- Generate a deduplicated candidate set.
+- Run the funnel on fixed seeds.
+- Cache by spec/corpus hash.
+- Expose the Pareto frontier.
+- No new kernel.
+
+Added `LaneSpec`, `generate_specs()`, conformance checks, `run_spec()`, a JSONL
+score cache, and `labs/data/lane_sweep_report.json`.
+
+Results (64D, 128 samples, 8 clusters, seed 33):
+
+| metric | value |
+| --- | --- |
+| candidates | 56 |
+| conformance passed | 56 |
+| failed | 0 |
+| Pareto lanes | 15 |
+| smallest frontier lane | D4 q2, 16 B, MSE 44.319 |
+| mid frontier lane | E8 q6+r5, 93 B, MSE 0.000081 |
+| lowest MSE | E8 q8+r8, 133 B, MSE 7e-08 |
+| cache reuse | 56 / 56 on second run |
+
+`self_hit` was 1.000 for every frontier lane on this clustered corpus, so the
+first frontier is bytes-vs-MSE. Layout, transform, and permutation axes are not
+in this sweep yet. That is deliberate.
 
 ## T34 - Lane leaderboard and promotion
 
@@ -739,7 +759,7 @@ default through a release. No community code execution.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (112 tests).
+- [x] `python -m pytest -q` passes (115 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -764,27 +784,28 @@ default through a release. No community code execution.
 - [x] `labs/data/delta_replay_report.json` is committed.
 - [x] `labs/data/python_delta_report.json` and fixture are committed.
 - [x] `labs/data/python_delta_write_report.json` is committed.
+- [x] `labs/data/lane_sweep_report.json` and `lane_scores.jsonl` are committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T32 is done. Results are in `LAWS.md` (L35), `labs/data/python_delta_write_report.json`,
-and `experiments/python_delta_write.py`. Next: T33 (lane search harness).
-Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
-(L7), encode residuals inside IVF cells (L9), compare at equal density or matched
-bits (L10), share the E8 parity bit across the block (L14), keep writes
-replayable (L16), refine a lattice base with a packed residual (L17), encode new
-vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
-language boundary at the connector (L20), keep the read side portable (L21),
-compress metadata without touching random-access codes (L22), let Node write the
-same blob (L23), batch writes into one save (L24), remove vectors without ghosts
-(L25), batch deletes into one rebuild (L26), checksum + fsync the snapshot
-(L27), run the whole slice end to end (L28), dispatch codecs by lane (L29),
-append through a delta journal (L30), checksum + auto-compact that journal
-(L31), tombstone deletes in that journal (L32), replay that journal in one pass
-(L33), read it from Python (L34), and write it from Python (L35).
+T33 is done. Results are in `LAWS.md` (L36), `labs/data/lane_sweep_report.json`,
+and `experiments/lane_sweep.py`. Next: T34 (lane leaderboard). Geometry forks
+T10/T11 remain open. Carry forward: fit per-block center/scale (L7), encode
+residuals inside IVF cells (L9), compare at equal density or matched bits (L10),
+share the E8 parity bit across the block (L14), keep writes replayable (L16),
+refine a lattice base with a packed residual (L17), encode new vectors against a
+fixed base (L18), frame/group WAL commits (L19), cross the language boundary at
+the connector (L20), keep the read side portable (L21), compress metadata without
+touching random-access codes (L22), let Node write the same blob (L23), batch
+writes into one save (L24), remove vectors without ghosts (L25), batch deletes
+into one rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice
+end to end (L28), dispatch codecs by lane (L29), append through a delta journal
+(L30), checksum + auto-compact that journal (L31), tombstone deletes in that
+journal (L32), replay that journal in one pass (L33), read it from Python (L34),
+write it from Python (L35), and sweep the lane space (L36).
 
 ## Session log
 
@@ -880,6 +901,8 @@ append through a delta journal (L30), checksum + auto-compact that journal
 - 2026-12-08: T32 Python delta writer. 20 puts/20 tombstones = 40 records /
   0.033 MB; Node count 918, keys match, deleted absent, 10/10 survivors; Node
   read 31.8 ms, compaction 38.8 ms; reload 918 with 0 delta records.
+- 2026-12-08: T33 lane sweep. 56 candidates, 56 passed, 15 Pareto lanes;
+  16 B to 133 B, MSE 44.319 to 7e-08; 56/56 cache reuse.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.

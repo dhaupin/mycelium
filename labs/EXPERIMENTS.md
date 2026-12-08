@@ -37,6 +37,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E30 | Batched replay | `node integrations/vant/demo/delta-replay.js` | 200 records, 100 tombstones | 26.3 ms vs 145.6 ms sequential (5.5x) |
 | E31 | Python delta replay | `python -m experiments.python_delta` | 938 x 384D | 938 keys match, 60 records, 20 tombstones |
 | E32 | Python delta write | `python -m experiments.python_delta_write` | 918 x 384D | 40 records, Node 918 keys, compaction |
+| E33 | Lane Pareto sweep | `python -m experiments.lane_sweep` | 56 lanes, 128 x 64D | 56 passed, 15 frontier, cache 56/56 |
 
 ## Reproduce
 

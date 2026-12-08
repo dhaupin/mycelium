@@ -1,0 +1,118 @@
+"""Versioned, data-only codec lane specifications.
+
+A LaneSpec is the manifest-level description of a parameterized codec lane. It
+is intentionally smaller than a plugin: kernel, dimension, bits, fit, and packing
+must all be implemented by the reader before a spec can be encoded.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+
+from .codecs import make_codec
+
+KERNEL_BLOCKS = {"d4": 4, "e8": 8}
+SUPPORTED_FITS = {"per-block-center-scale"}
+SUPPORTED_PACKING = {"little-endian-contiguous"}
+
+
+@dataclass(frozen=True)
+class LaneSpec:
+    kernel: str
+    dim: int
+    base_bits: int
+    residual_bits: int = 0
+    block: int = 0
+    fit: str = "per-block-center-scale"
+    packing: str = "little-endian-contiguous"
+    spec: int = 1
+
+    def __post_init__(self) -> None:
+        kernel = self.kernel.lower()
+        object.__setattr__(self, "kernel", kernel)
+        if kernel not in KERNEL_BLOCKS:
+            raise ValueError(f"unsupported lane kernel: {self.kernel}")
+        expected_block = KERNEL_BLOCKS[kernel]
+        if self.block not in (0, expected_block):
+            raise ValueError(f"{kernel} lanes use block={expected_block}")
+        object.__setattr__(self, "block", expected_block)
+        if self.spec != 1:
+            raise ValueError(f"unsupported lane spec version: {self.spec}")
+        if self.dim <= 0 or self.dim % expected_block:
+            raise ValueError(f"dim must be a positive multiple of {expected_block}")
+        if not 2 <= int(self.base_bits) <= 8:
+            raise ValueError("base_bits must be between 2 and 8")
+        if kernel == "d4":
+            if self.residual_bits not in (0, None):
+                raise ValueError("packed-d4 does not support residual bits")
+            object.__setattr__(self, "residual_bits", 0)
+        elif not 2 <= int(self.residual_bits) <= 8:
+            raise ValueError("e8 residual_bits must be between 2 and 8")
+        if self.fit not in SUPPORTED_FITS:
+            raise ValueError(f"unsupported fit: {self.fit}")
+        if self.packing not in SUPPORTED_PACKING:
+            raise ValueError(f"unsupported packing: {self.packing}")
+
+    @property
+    def codec_name(self) -> str:
+        return "packed-d4" if self.kernel == "d4" else "packed-residual-e8"
+
+    @property
+    def codec_id(self) -> str:
+        return self.codec_name
+
+    def to_dict(self) -> dict:
+        return {
+            "spec": self.spec,
+            "kernel": self.kernel,
+            "dim": self.dim,
+            "block": self.block,
+            "base_bits": self.base_bits,
+            "residual_bits": self.residual_bits,
+            "fit": self.fit,
+            "packing": self.packing,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "LaneSpec":
+        return cls(
+            kernel=data["kernel"],
+            dim=int(data["dim"]),
+            base_bits=int(data["base_bits"]),
+            residual_bits=int(data.get("residual_bits", 0)),
+            block=int(data.get("block", 0)),
+            fit=data.get("fit", "per-block-center-scale"),
+            packing=data.get("packing", "little-endian-contiguous"),
+            spec=int(data.get("spec", 1)),
+        )
+
+    def canonical_json(self) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+
+    def spec_hash(self) -> str:
+        return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+
+    def lane_id(self) -> str:
+        suffix = f".r{self.residual_bits}" if self.kernel == "e8" else ""
+        return (
+            f"{self.kernel}.v{self.spec}.d{self.dim}.b{self.block}"
+            f".q{self.base_bits}{suffix}"
+        )
+
+    def make_codec(self):
+        return make_codec(
+            self.codec_name, self.dim, self.base_bits, self.residual_bits
+        )
+
+    def to_manifest(self) -> dict:
+        manifest = self.to_dict()
+        manifest.update(
+            {
+                "lane_id": self.lane_id(),
+                "spec_hash": self.spec_hash(),
+                "codec": self.codec_name,
+            }
+        )
+        return manifest

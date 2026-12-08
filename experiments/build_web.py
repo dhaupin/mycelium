@@ -900,6 +900,21 @@ records / {writer['delta_mb']} MB; Node count {writer['node_count']}, keys match
 {writer['keys_match']}; Node compaction {writer['node_save_ms']} ms.</p>
 """
 
+    lane_section = ""
+    lane_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/lane_sweep_report.json"
+    )
+    if lane_path.exists():
+        lane = json.loads(lane_path.read_text(encoding="utf-8"))
+        low = lane["pareto"][0] if lane.get("pareto") else None
+        high = lane["pareto"][-1] if lane.get("pareto") else None
+        lane_section = f"""
+<h3>Lane frontier</h3>
+<p>{lane['passed']} / {lane['candidates']} candidates passed conformance;
+{lane['pareto_count']} are Pareto non-dominated. Frontier runs
+{low['metrics']['bytes_per_code']} B to {high['metrics']['bytes_per_code']} B per code.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -975,6 +990,7 @@ missing.</p>
 {replay_section}
 {python_section}
 {writer_section}
+{lane_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

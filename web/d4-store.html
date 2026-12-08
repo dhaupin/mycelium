@@ -80,16 +80,16 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <h2>4D index (20,000 vectors)</h2>
 <table>
 <tr><th>probes (cell radius)</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.034</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.110</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.406</td></tr>
+<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.033</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.103</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.411</td></tr>
 </table>
-<p>Brute force is 1.40 ms/query. At radius 2.5 the index keeps
+<p>Brute force is 1.41 ms/query. At radius 2.5 the index keeps
 99.7% recall@10 while touching 8.8% of the data, and is about
 3.4x faster.</p>
 
 <h2>Scaling (4D, radius 2.5)</h2>
 <table>
 <tr><th>vectors</th><th>recall@10</th><th>fraction</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.48</td><td>1.40</td><td>2.9x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.34</td><td>8.18</td><td>3.5x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>12.64</td><td>39.04</td><td>3.1x</td></tr>
+<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.48</td><td>1.39</td><td>2.9x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.59</td><td>8.40</td><td>3.2x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>13.11</td><td>39.44</td><td>3.0x</td></tr>
 </table>
 <p>The candidate fraction stays near 10% as N grows, so the speedup holds
 (2-3x): the index examines a fixed share of the data instead of all of it.</p>
@@ -98,10 +98,10 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <p>Reconstruction MSE 9.67; mean code length
 151 bits versus 2048 bits for
 float32, a 13.5x compression. Brute force is
-1.14 ms/query.</p>
+1.18 ms/query.</p>
 <table>
 <tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.25</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.33</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>5.70</td></tr>
+<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.26</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.35</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>5.78</td></tr>
 </table>
 <p>ADC over decoded blocks plus exact rerank keeps 96.0% recall@10 at 300
 candidates. Naive block voting is a negative result: it shortlists most of the
@@ -110,10 +110,10 @@ data and still loses recall. The win here is memory, not wall-clock.</p>
 <h2>IVF coarse quantizer (64D)</h2>
 <p>A k-means coarse quantizer assigns vectors to 128 cells. Search
 scans only the nearest cells with residual D4-PQ, then reranks.
-10,000 vectors; brute force is 1.13 ms/query.</p>
+10,000 vectors; brute force is 1.19 ms/query.</p>
 <table>
 <tr><th>nprobe</th><th>recall@10</th><th>scanned</th><th>scanned fraction</th><th>ms/query</th></tr>
-<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.108</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.125</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.179</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.259</td></tr>
+<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.111</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.117</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.175</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.244</td></tr>
 </table>
 <p>At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data,
 about 4.3x faster than brute force. This is the sublinear step flat ADC was
@@ -122,7 +122,7 @@ missing.</p>
 <h3>IVF scaling</h3>
 <table>
 <tr><th>vectors</th><th>nlist</th><th>recall@10</th><th>scanned</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.31</td><td>1.16</td><td>3.8x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.71</td><td>5.92</td><td>8.3x</td></tr>
+<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.32</td><td>1.15</td><td>3.6x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.69</td><td>5.66</td><td>8.2x</td></tr>
 </table>
 
 <h2>Real embeddings (20 Newsgroups LSA)</h2>
@@ -353,11 +353,10 @@ bytes of WAL: 515 vectors. Batch put
 2 ms, top doc-500.</p>
 
 
-<h3>Codec lanes</h3>
-<p>E8 residual: 93 bytes/code, 0.026 MB, Node top
-lane-000. D4: 48 bytes/code, 0.015 MB, Node top
-lane-000. Both checksummed; unknown codec rejected:
-True.</p>
+<h3>Lane frontier</h3>
+<p>56 / 56 candidates passed conformance;
+15 are Pareto non-dominated. Frontier runs
+16 B to 133 B per code.</p>
 
 
 <h3>Delta journal</h3>
@@ -397,6 +396,12 @@ load 409.9 ms, full save 133.5 ms.</p>
 <p>20 puts + 20 tombstones = 40
 records / 0.033 MB; Node count 918, keys match
 True; Node compaction 38.8 ms.</p>
+
+
+<h3>Lane frontier</h3>
+<p>56 / 56 candidates passed conformance;
+15 are Pareto non-dominated. Frontier runs
+16 B to 133 B per code.</p>
 
 </main>
 <footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
