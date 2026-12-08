@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mycelium.store import D4Index, D4PQIndex, D4ProductQuantizer
+from mycelium.store import D4IVFPQIndex, D4Index, D4PQIndex, D4ProductQuantizer
 
 OUT = Path(__file__).resolve().parent / "out"
 
@@ -29,18 +29,26 @@ def _measure(index, queries, data, k=10, **search_kwargs):
     ]
     hits = 0
     candidates = 0
+    scanned = 0
+    tracks_scanned = hasattr(index, "last_scanned")
     t0 = time.time()
     for query, truth in zip(queries, truths):
         found, _ = index.search(query, k=k, **search_kwargs)
         hits += len(truth & set(found))
         candidates += index.last_candidate_count
+        if tracks_scanned:
+            scanned += index.last_scanned
     elapsed = time.time() - t0
-    return {
+    result = {
         "recall": round(hits / (k * len(queries)), 4),
         "avg_candidates": round(candidates / len(queries), 2),
         "candidate_fraction": round(candidates / len(queries) / len(data), 5),
         "ms_per_query": round(elapsed / len(queries) * 1000, 3),
     }
+    if tracks_scanned:
+        result["avg_scanned"] = round(scanned / len(queries), 2)
+        result["scanned_fraction"] = round(scanned / len(queries) / len(data), 5)
+    return result
 
 
 def _brute_ms(queries, data, k=10):
@@ -102,7 +110,43 @@ def run_benchmark(n4=20000, q4=300, n64=10000, q64=200, seed=7):
         row["brute_ms"] = _brute_ms(queries, data)
         scaling[str(n)] = row
 
-    return {"index_4d": four, "scaling_4d": scaling, "pq_64d": six}
+    ivf = D4IVFPQIndex(
+        64, nlist=128, nprobe=8, candidates=300, affine=True, seed=seed
+    ).fit(data64)
+    ivf.add(data64, list(range(n64)))
+    ivf_report = {
+        "n": n64,
+        "queries": q64,
+        "nlist": 128,
+        "candidates": 300,
+        "brute_ms": _brute_ms(queries64, data64),
+    }
+    for nprobe in (1, 2, 4, 8):
+        ivf_report[f"nprobe_{nprobe}"] = _measure(
+            ivf, queries64, data64, nprobe=nprobe, candidates=300
+        )
+
+    ivf_scaling = {}
+    for n in (10000, 40000):
+        data = clustered(rng, n, 64, 100, 0.25, 2.0)
+        queries = clustered(rng, 150, 64, 100, 0.25, 2.0)
+        nlist = 128 if n <= 20000 else 256
+        index = D4IVFPQIndex(
+            64, nlist=nlist, nprobe=8, candidates=300, affine=True, seed=seed
+        )
+        index.fit(data).add(data, list(range(n)))
+        row = _measure(index, queries, data, nprobe=8, candidates=300)
+        row["brute_ms"] = _brute_ms(queries, data)
+        row["nlist"] = nlist
+        ivf_scaling[str(n)] = row
+
+    return {
+        "index_4d": four,
+        "scaling_4d": scaling,
+        "pq_64d": six,
+        "ivf_64d": ivf_report,
+        "ivf_scaling": ivf_scaling,
+    }
 
 
 def main() -> None:

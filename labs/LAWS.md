@@ -88,6 +88,44 @@ Packed 6-bit codes fit the same affine transform and reach MSE 0.0025 (versus
 bits/coordinate covers a finer lattice than the ~2 bits/coordinate that the
 unit-scale code uses. Larger codes, lower error; choose by the memory budget.
 
+## L8 - IVF makes high-D search sublinear
+
+Data: synthetic clustered 64D, 10k vectors, 128 coarse cells, 200 queries.
+Command: `python -m experiments.d4_store`.
+
+| nprobe | recall@10 | scanned | fraction | ms/query |
+| --- | --- | --- | --- | --- |
+| 1 | 72.0% | 83 | 0.8% | 0.10 |
+| 2 | 88.5% | 160 | 1.6% | 0.12 |
+| 4 | 97.3% | 304 | 3.0% | 0.18 |
+| 8 | 99.9% | 594 | 5.9% | 0.27 |
+
+Brute force is 1.14 ms. Scaling: 10k/128 -> 99.9% at 7.1% scanned, 3.6x;
+40k/256 -> 98.8% at 3.3% scanned, 8.0x.
+
+Real LSA, 8k vectors, 64 coarse cells, 300 queries, brute 0.92 ms:
+
+| nprobe | recall@10 | scanned | fraction | ms/query |
+| --- | --- | --- | --- | --- |
+| 2 | 84.3% | 291 | 3.6% | 0.20 |
+| 4 | 90.6% | 604 | 7.6% | 0.24 |
+| 8 | 94.1% | 1,194 | 14.9% | 0.34 |
+| 16 | 96.9% | 2,243 | 28.0% | 0.55 |
+
+Flat ADC at 300 candidates scans every code (1.18 ms) for 97.1%. IVF at
+nprobe=16 matches it at 2.1x the speed; nprobe=4 is 4.8x faster at 90.6%.
+
+## L9 - Encode residuals, not raw vectors
+
+The first IVF attempt encoded raw vectors with a global D4-PQ. On separated 4D
+blobs every point inside a coarse cell quantized to the same code, so the
+candidate shortlist was arbitrary: 20% recall even with all cells probed.
+Encoding `x - centroid` and fitting the PQ on residuals fixed it: 98% recall@10
+at nprobe=1 on the same data.
+
+Same lesson as L7 (affine normalization): the quantizer must see the local
+variation it is asked to rank. A global code plus a coarse cell is not enough.
+
 ## Caveats
 
 - All numbers are pure Python/numpy on one core; absolute timings are not

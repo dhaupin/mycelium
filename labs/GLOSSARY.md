@@ -21,7 +21,10 @@
 - **Packed code**: fixed-width bits per coordinate (with per-block center and
   scale), for O(1) random access and real memory savings.
 - **IVF**: inverted file index; a coarse quantizer (k-means) selects cells to
-  scan. Planned for T7.
+  scan. Implemented in `mycelium/store/ivf.py`.
+- **nprobe**: number of coarse cells scanned at search time.
+- **Residual encoding**: storing `x - coarse_centroid` in the product
+  quantizer instead of `x`, so the code captures variation inside a cell.
 - **E8**: the densest lattice in 8D; candidate 8D block quantizer (T8).
 - **Duoprism**: Cartesian product of two regular polygons; `{p}x{q}` lives in
   4D.

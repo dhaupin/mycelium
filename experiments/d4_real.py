@@ -16,6 +16,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from experiments.d4_store import _brute_ms, _measure
 from mycelium.store import (
+    D4IVFPQIndex,
     D4Index,
     D4PQIndex,
     D4ProductQuantizer,
@@ -129,11 +130,28 @@ def main() -> None:
             "packed_bytes_total": packed_index.packed_bytes,
         }
 
+    ivf = D4IVFPQIndex(
+        64, nlist=64, nprobe=8, candidates=300, affine=True, seed=seed
+    )
+    ivf.fit(train).add(train)
+    ivf_report = {
+        "n": len(train),
+        "queries": len(queries),
+        "nlist": 64,
+        "candidates": 300,
+        "brute_ms": six["brute_ms"],
+    }
+    for nprobe in (2, 4, 8, 16):
+        ivf_report[f"nprobe_{nprobe}"] = _measure(
+            ivf, queries, train, nprobe=nprobe, candidates=300
+        )
+
     report = {
         "dataset": meta,
         "index_4d": four,
         "pq_64d": six,
         "packed_64d": packed,
+        "ivf_64d": ivf_report,
     }
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "d4_real_report.json").write_text(

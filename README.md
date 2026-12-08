@@ -61,6 +61,9 @@ the 4D objects.
 - On real 20 Newsgroups embeddings, D4-PQ reaches 97.1% recall@10 at 3.75%
   candidates (15.6x compression); packed 6-bit codes use 48 bytes/vector
   (5.3x) at MSE 0.0025. See `labs/` for the task log, PRD, theorems, and laws.
+- IVF + residual D4-PQ makes 64D search sublinear: 99.9% recall@10 while
+  scanning 5.9% of 10k synthetic vectors (4.3x), and 96.9% on real embeddings
+  at 28% scanned (2.1x faster than flat ADC).
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

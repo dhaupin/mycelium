@@ -59,6 +59,19 @@ Why: no large download, deterministic, real text, and a standard pipeline.
 Consequences: LSA is not a neural embedding; results are a sanity check, not a
 claim about modern embedding workloads. Add a neural embedding set later.
 
+## ADR-9 - IVFADC with residual D4-PQ
+
+Context: flat ADC scans every code, so high-dimensional search is linear.
+Decision: k-means coarse quantizer (`nlist` cells); encode `x - centroid` with
+D4-PQ; probe `nprobe` cells, ADC-shortlist, then rerank exactly.
+Why: coarse cells cut the scan set, and residual encoding keeps within-cell
+variation visible to the quantizer. Encoding raw vectors made codes constant
+inside a cell and destroyed recall.
+Consequences: `nlist` and `nprobe` are tuning knobs. `nlist` should track the
+data's cluster count: too small and cells are heterogeneous, too large and
+cells are sparse and need more probes. Report the recall/scan curve, not one
+point.
+
 ## ADR-8 - Affine normalization before D4 quantization
 
 Context: raw D4-PQ collapsed on real LSA embeddings (mean code 0.1 bits, 5%

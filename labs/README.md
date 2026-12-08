@@ -32,4 +32,6 @@ Start here:
 - D4-PQ: 13.5x variable-length compression, 96.0% recall@10 on synthetic 64D;
   15.6x and 97.1% on real 64D LSA embeddings with affine normalization.
 - Packed 6-bit codes: 48 bytes/vector (5.3x), MSE 0.0025, 96.9% recall@10.
-- Real-data and packed-code work is done (T5/T6); IVF and E8 are next.
+- IVF coarse quantizer: 99.9% recall@10 at 5.9% scanned on synthetic 64D;
+  96.9% at 28% scanned on real 64D (2.1x faster than flat ADC).
+- T1-T7 are done; E8 vs D4 and the KV API are next.

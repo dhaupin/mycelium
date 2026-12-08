@@ -352,6 +352,23 @@ def build_d4_store() -> str:
         )
     )
 
+    ivf = report["ivf_64d"]
+    rows_ivf = "".join(
+        f"<tr><td>{p}</td><td>{ivf[f'nprobe_{p}']['recall'] * 100:.1f}%</td>"
+        f"<td>{ivf[f'nprobe_{p}']['avg_scanned']:.0f}</td>"
+        f"<td>{ivf[f'nprobe_{p}']['scanned_fraction'] * 100:.1f}%</td>"
+        f"<td>{ivf[f'nprobe_{p}']['ms_per_query']:.3f}</td></tr>"
+        for p in (1, 2, 4, 8)
+    )
+    rows_ivf_scale = "".join(
+        f"<tr><td>{int(n):,}</td><td>{row['nlist']}</td>"
+        f"<td>{row['recall'] * 100:.1f}%</td>"
+        f"<td>{row['scanned_fraction'] * 100:.1f}%</td>"
+        f"<td>{row['ms_per_query']:.2f}</td><td>{row['brute_ms']:.2f}</td>"
+        f"<td>{row['brute_ms'] / row['ms_per_query']:.1f}x</td></tr>"
+        for n, row in sorted(report["ivf_scaling"].items(), key=lambda kv: int(kv[0]))
+    )
+
     real_section = ""
     real_path = Path(__file__).resolve().parent.parent / "labs/data/d4_real_report.json"
     if real_path.exists():
@@ -360,6 +377,14 @@ def build_d4_store() -> str:
         four_real = real["index_4d"]
         pq_real = real["pq_64d"]
         packed_real = real["packed_64d"]
+        ivf_real = real["ivf_64d"]
+        rows_ivf_real = "".join(
+            f"<tr><td>{p}</td><td>{ivf_real[f'nprobe_{p}']['recall'] * 100:.1f}%</td>"
+            f"<td>{ivf_real[f'nprobe_{p}']['avg_scanned']:.0f}</td>"
+            f"<td>{ivf_real[f'nprobe_{p}']['scanned_fraction'] * 100:.1f}%</td>"
+            f"<td>{ivf_real[f'nprobe_{p}']['ms_per_query']:.3f}</td></tr>"
+            for p in (2, 4, 8, 16)
+        )
         rows_real4 = "".join(
             f"<tr><td>{p}</td><td>{four_real[f'probes_{p}']['recall'] * 100:.1f}%</td>"
             f"<td>{four_real[f'probes_{p}']['avg_candidates']:.0f}</td>"
@@ -418,6 +443,15 @@ mean code of 0.1 bits and 5% recall, because all coordinates fell inside one
 lattice cell and the code was nearly constant. Per-block center/scale fixes it.
 Packed codes are larger than the variable-length keys but much more accurate at
 6 bits and allow O(1) random access.</p>
+
+<h3>IVF coarse quantizer</h3>
+<p>nlist={ivf_real['nlist']}, brute force {ivf_real['brute_ms']:.2f} ms/query.</p>
+<table>
+<tr><th>nprobe</th><th>recall@10</th><th>scanned</th><th>scanned fraction</th><th>ms/query</th></tr>
+{rows_ivf_real}
+</table>
+<p>nprobe=16 matches flat ADC recall (96.9% versus 97.1%) while scanning 28% of
+the data, 2.1x faster. nprobe=4 is 4.8x faster at 90.6% recall.</p>
 """
 
     body = f"""
@@ -456,6 +490,24 @@ float32, a {six['compression_ratio']:.1f}x compression. Brute force is
 <p>ADC over decoded blocks plus exact rerank keeps 96.0% recall@10 at 300
 candidates. Naive block voting is a negative result: it shortlists most of the
 data and still loses recall. The win here is memory, not wall-clock.</p>
+
+<h2>IVF coarse quantizer (64D)</h2>
+<p>A k-means coarse quantizer assigns vectors to {ivf['nlist']} cells. Search
+scans only the nearest cells with residual D4-PQ, then reranks.
+{ivf['n']:,} vectors; brute force is {ivf['brute_ms']:.2f} ms/query.</p>
+<table>
+<tr><th>nprobe</th><th>recall@10</th><th>scanned</th><th>scanned fraction</th><th>ms/query</th></tr>
+{rows_ivf}
+</table>
+<p>At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data,
+about 4.3x faster than brute force. This is the sublinear step flat ADC was
+missing.</p>
+
+<h3>IVF scaling</h3>
+<table>
+<tr><th>vectors</th><th>nlist</th><th>recall@10</th><th>scanned</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
+{rows_ivf_scale}
+</table>
 {real_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")

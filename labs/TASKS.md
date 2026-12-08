@@ -13,7 +13,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T4 | D4 product-quantized index for D=4m | done | 13.5x compression, 96.0% recall@10 |
 | T5 | Real embeddings benchmark | done | 96.4% at 21.5% (4D); 97.1% at 3.75% (64D) |
 | T6 | Packed fixed-width D4 codes | done | 48 bytes, 5.3x, MSE 0.0025, 96.9% |
-| T7 | IVF coarse quantizer for high-D | todo | makes high-D ADC sublinear |
+| T7 | IVF coarse quantizer for high-D | done | 99.9% at 5.9% scanned (synth); 96.9% at 28% (real) |
 | T8 | E8 (8D) vs D4 (4D) for product quantization | todo | E8 is denser in 8D |
 | T9 | KV API + persistence | todo | put/get/delete/nearest, on-disk format |
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
@@ -49,7 +49,7 @@ Acceptance criteria:
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (48 tests).
+- [x] `python -m pytest -q` passes (53 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
@@ -58,11 +58,11 @@ Acceptance criteria:
 
 ## Next action
 
-T5 and T6 are done. Results are in `LAWS.md` (L6, L7) and
-`labs/data/d4_real_report.json`. Next: T7 (IVF coarse quantizer) to make
-high-D ADC sublinear, then T8 (E8 vs D4). The affine-normalization failure mode
-in L7 is the main lesson to carry forward: always fit per-block center/scale
-before quantizing real embeddings.
+T7 is done. Results are in `LAWS.md` (L6-L9), `labs/data/d4_real_report.json`,
+and `experiments/out/d4_store_report.json`. Next: T8 (E8 vs D4 for 8D product
+quantization), then T9 (KV API + persistence). Carry forward two lessons:
+always fit per-block center/scale (L7), and encode residuals, not raw vectors,
+inside an IVF cell (L9).
 
 ## Session log
 
@@ -70,3 +70,7 @@ before quantizing real embeddings.
   Newsgroups embeddings and fixed-width packed codes; 48 tests pass. Site
   rebuilt with a real-data section. Cloudflare deploy verified (`/d4`,
   `/d4-store`; `.html` is stripped by pretty URLs).
+- 2026-12-08: T7 IVF coarse quantizer. First version encoded raw vectors and
+  failed on separated blobs (20% recall); residual encoding fixed it. Synthetic
+  IVF: 99.9% recall@10 at 5.9% scanned (4.3x). Real IVF: 96.9% at 28% scanned
+  (2.1x faster than flat ADC). 53 tests pass.

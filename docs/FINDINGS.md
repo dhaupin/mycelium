@@ -192,12 +192,46 @@ unit-scale lattice (~2 bits/coordinate). Packed 6-bit codes are larger (5.3x)
 but about 40x lower reconstruction MSE and O(1) random access. Pick by whether
 memory or accuracy dominates.
 
+## Result 10: IVF makes high-dimensional search sublinear
+
+A k-means coarse quantizer (`nlist` cells) plus residual D4-PQ. Search probes
+the `nprobe` nearest cells, runs ADC on their codes, then reranks exactly.
+
+Synthetic 64D (10k, nlist=128), brute force 1.14 ms:
+
+| nprobe | recall@10 | scanned | ms |
+| --- | --- | --- | --- |
+| 1 | 72.0% | 0.8% | 0.10 |
+| 2 | 88.5% | 1.6% | 0.12 |
+| 4 | 97.3% | 3.0% | 0.18 |
+| 8 | 99.9% | 5.9% | 0.27 |
+
+Scaling: 10k/128 -> 99.9% at 7.1% scanned (3.6x); 40k/256 -> 98.8% at 3.3%
+scanned (8.0x).
+
+Real LSA (8k, nlist=64), brute 0.92 ms:
+
+| nprobe | recall@10 | scanned | ms |
+| --- | --- | --- | --- |
+| 2 | 84.3% | 3.6% | 0.20 |
+| 4 | 90.6% | 7.6% | 0.24 |
+| 8 | 94.1% | 14.9% | 0.34 |
+| 16 | 96.9% | 28.0% | 0.55 |
+
+Flat ADC at 300 candidates gets 97.1% at 1.18 ms; IVF matches it at nprobe=16
+in 0.55 ms (2.1x), and nprobe=4 is 4.8x faster at 90.6% recall.
+
+**Design lesson.** Residual encoding is required. Encoding raw vectors with a
+global PQ made every point inside a coarse cell share a code; recall was ~20%
+even with all cells probed. Encoding `x - centroid` fixed it. The quantizer must
+see local variation, the same lesson as the affine fit.
+
 ## Open questions
 
 1. **D4 lattice / 24-cell as a vector primitive.** Decoder, integer keys, a
    multi-probe 4D index, a D4-PQ index, real-embedding checks, and packed codes
-   are implemented and tested (Results 7-9). Next: add an IVF coarse quantizer
-   for high-D and compare against IVF-PQ/HNSW on recall, memory, build time,
+   are implemented and tested (Results 7-10). IVF now makes high-D search
+   sublinear. Next: compare against IVF-PQ/HNSW on recall, memory, build time,
    and packed-code throughput.
 2. **Validate the 3D/4D cut-and-project.** Fix the window and density, then
    check the point set against known icosahedral diffraction peaks.

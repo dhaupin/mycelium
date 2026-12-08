@@ -10,7 +10,7 @@
   },
   "index_4d": {
     "n": 8000,
-    "brute_ms": 0.544,
+    "brute_ms": 0.543,
     "explained_variance": 0.1464,
     "probes_0.0": {
       "recall": 0.644,
@@ -22,13 +22,13 @@
       "recall": 0.964,
       "avg_candidates": 1716.01,
       "candidate_fraction": 0.2145,
-      "ms_per_query": 0.309
+      "ms_per_query": 0.337
     },
     "probes_2.5": {
       "recall": 0.9653,
       "avg_candidates": 4450.34,
       "candidate_fraction": 0.55629,
-      "ms_per_query": 0.783
+      "ms_per_query": 0.805
     }
   },
   "pq_64d": {
@@ -38,18 +38,22 @@
     "reconstruction_mse": 0.0978,
     "mean_code_bits": 131.4,
     "compression_ratio": 15.59,
-    "brute_ms": 0.92,
+    "brute_ms": 0.924,
     "adc_100": {
       "recall": 0.9597,
       "avg_candidates": 100.0,
       "candidate_fraction": 0.0125,
-      "ms_per_query": 1.02
+      "ms_per_query": 1.067,
+      "avg_scanned": 8000.0,
+      "scanned_fraction": 1.0
     },
     "adc_300": {
       "recall": 0.971,
       "avg_candidates": 300.0,
       "candidate_fraction": 0.0375,
-      "ms_per_query": 1.176
+      "ms_per_query": 1.126,
+      "avg_scanned": 8000.0,
+      "scanned_fraction": 1.0
     }
   },
   "packed_64d": {
@@ -61,7 +65,9 @@
         "recall": 0.9687,
         "avg_candidates": 300.0,
         "candidate_fraction": 0.0375,
-        "ms_per_query": 1.109
+        "ms_per_query": 1.099,
+        "avg_scanned": 8000.0,
+        "scanned_fraction": 1.0
       },
       "packed_bytes_total": 384000
     },
@@ -73,9 +79,50 @@
         "recall": 0.9683,
         "avg_candidates": 300.0,
         "candidate_fraction": 0.0375,
-        "ms_per_query": 1.102
+        "ms_per_query": 1.144,
+        "avg_scanned": 8000.0,
+        "scanned_fraction": 1.0
       },
       "packed_bytes_total": 512000
+    }
+  },
+  "ivf_64d": {
+    "n": 8000,
+    "queries": 300,
+    "nlist": 64,
+    "candidates": 300,
+    "brute_ms": 0.924,
+    "nprobe_2": {
+      "recall": 0.8433,
+      "avg_candidates": 263.4,
+      "candidate_fraction": 0.03292,
+      "ms_per_query": 0.201,
+      "avg_scanned": 291.31,
+      "scanned_fraction": 0.03641
+    },
+    "nprobe_4": {
+      "recall": 0.9063,
+      "avg_candidates": 300.0,
+      "candidate_fraction": 0.0375,
+      "ms_per_query": 0.244,
+      "avg_scanned": 604.23,
+      "scanned_fraction": 0.07553
+    },
+    "nprobe_8": {
+      "recall": 0.9413,
+      "avg_candidates": 300.0,
+      "candidate_fraction": 0.0375,
+      "ms_per_query": 0.338,
+      "avg_scanned": 1193.89,
+      "scanned_fraction": 0.14924
+    },
+    "nprobe_16": {
+      "recall": 0.969,
+      "avg_candidates": 300.0,
+      "candidate_fraction": 0.0375,
+      "ms_per_query": 0.548,
+      "avg_scanned": 2242.76,
+      "scanned_fraction": 0.28035
     }
   }
 }
