@@ -63,3 +63,4 @@ Start here:
 - Delta integrity: CRC32 per record; corrupt/truncated rejected; auto-compaction.
 - Delta tombstones: 20 deletes in 5.4 ms; reload 938; 20/20 survivors.
 - T1-T31 are done; Python delta writes are next.
+- Codec-search framing: `labs/CODEC_SEARCH.md`.

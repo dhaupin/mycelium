@@ -1,0 +1,142 @@
+# Codec/Lane Search: the haystack framework
+
+## Premise
+
+There are infinitely many geometric shapes, but the useful codec space is much
+smaller. A codec is not a shape alone. It is a **lane**:
+
+```text
+kernel geometry + fit + quantizer + residual + packing + search policy
+```
+
+E8 and D4 are kernels. `packed-residual-e8` and `packed-d4` are lanes built from
+those kernels. One kernel can produce many lanes by changing block layout, bits,
+residual grouping, packing order, fit, and parity handling.
+
+So the haystack is not "all shapes." It is the parameterized lanes around a small
+set of kernels, plus a rare new kernel when one earns its way in.
+
+## Candidate contract
+
+A lane should be data, not arbitrary code:
+
+```json
+{
+  "spec": 1,
+  "id": "e8.block8.base6.res5.le",
+  "kernel": "e8",
+  "dim": 384,
+  "block": 8,
+  "base_bits": 6,
+  "residual_bits": 5,
+  "residual_group": 8,
+  "fit": "per-block-center-scale",
+  "packing": "little-endian-contiguous",
+  "parity": "explicit"
+}
+```
+
+Required behavior:
+
+- deterministic `fit(vectors)` and `describe()`
+- `encode(vector) -> bytes`
+- `decode(code) -> vector`
+- fixed `code_nbytes`
+- manifest round-trip (`lane` + legacy codec fields)
+- Python and Node decode the same bytes
+
+## Make the haystack finite
+
+Apply these constraints before generating candidates:
+
+- fixed dimension and block size
+- fixed code-byte budget
+- O(1) random access
+- decode in Python and Node
+- bounded fit cost
+- one manifest, no hidden state
+
+A practical sweep is roughly:
+
+```text
+kernel:       e8, d4, mixed-block
+block layout: contiguous, interleaved, rotated, permuted
+base bits:    2..8
+residual bits: 0..8
+residual group: per-block, per-vector, shared
+fit:          global, per-block, per-cell
+packing:      little/big endian, coordinate order
+parity:       explicit, shared
+```
+
+That is a large but finite space, and most combinations can be pruned cheaply.
+
+## The funnel
+
+Do not run the full corpus on every candidate.
+
+1. **Schema check** - spec validates, numbers are in range.
+2. **Conformance** - round-trip a handful of adversarial vectors.
+3. **Proxy** - predicted bytes, scale, and quantization error.
+4. **Small benchmark** - 64-256 vectors, fixed seeds.
+5. **Full corpus** - top candidates only.
+6. **Interop** - Python encode, Node decode, and the reverse.
+7. **Robustness** - zeros, duplicates, outliers, odd dimensions.
+
+Failures are recorded, not silently dropped.
+
+## Ranking and cache
+
+Report a Pareto frontier, not one score:
+
+- bytes per code
+- reconstruction MSE / top-1 self-hit
+- build/encode/decode time
+- search time and memory
+- Node compatibility
+
+Every result carries:
+
+```text
+spec_hash + corpus_hash + code_version + metrics + timestamp
+```
+
+Cache results in JSONL or SQLite. Symmetric or semantically identical specs are
+canonicalized and deduplicated.
+
+## Community version (MVP)
+
+The SETI/amino-folding analogy works if candidates are **data-only**:
+
+- contributors run a signed worker with a fixed corpus
+- they submit JSON results, not arbitrary executables
+- the server re-runs or verifies the winning candidates
+- a leaderboard shows the Pareto frontier
+- a visualizer projects lattice points and residuals so the search is legible
+
+Do not `eval` community code or accept arbitrary decoder plugins. Parameter sweeps
+can be generic and safe. New kernels should arrive as reviewed code plus
+conformance tests.
+
+Phases:
+
+1. **Parameter sweep** - E8/D4 bits, layout, residual grouping; web leaderboard.
+2. **Kernel proposals** - reviewed Python/Node implementations with tests.
+3. **Visual search** - 4D/8D projections, residual heatmaps, folding-style UI.
+
+## What to build first
+
+T33: `LaneSpec` dataclass, canonical spec hash, `experiments/lane_sweep.py`, and
+a JSONL scoreboard over E8/D4 parameters. Do not add a new kernel yet.
+
+That gives us a reusable harness before we chase exotic geometry. The first
+question is not "is there a better shape?" It is "which lane parameters around
+the kernels we already trust are on the Pareto frontier?"
+
+## Open questions
+
+- Are rotations/permutations of E8 genuinely different lanes or one lane?
+- Can 12-5 duoprism blocks mix cleanly with E8/D4 blocks at fixed code width?
+- Should the search index be part of the lane or a separate axis?
+- How much fit cost is acceptable for a static snapshot versus a live write path?
+- What is the smallest corpus that predicts full-corpus ranking?

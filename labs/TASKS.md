@@ -39,6 +39,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T30 | Batched replay | done | 200 records: 26 ms vs 146 ms |
 | T31 | Python delta replay | done | 938 keys match; 60 delta records |
 | T32 | Python delta writes | todo | write MYCD3 that Node reads |
+| T33 | Lane search harness | todo | LaneSpec + Pareto sweep |
 
 ## T5 - Real embeddings benchmark
 
@@ -689,6 +690,16 @@ Python can read Node deltas but cannot write them. Add an append/delete writer
 that emits `MYCD3` with CRC32, exposes the same auto-compaction policy, and lets
 Node load the result. Acceptance: Python appends and tombstones, Node reloads the
 same count/keys, and manual compaction still works.
+
+## T33 - Lane search harness
+
+Design note: `labs/CODEC_SEARCH.md`.
+
+Turn codec discovery into a finite, data-driven sweep: a canonical `LaneSpec`,
+a conformance gate, a small-corpus benchmark, and a JSONL Pareto scoreboard over
+E8/D4 bits, layout, fit, residual grouping, and packing. Acceptance: generate a
+deduplicated candidate set, run the funnel on fixed seeds, cache by spec/corpus
+hash, and expose the frontier. No new kernel in this task.
 
 ## Handoff checklist
 
