@@ -178,3 +178,14 @@ Why: a 1k batch on 9k takes 0.51 s plus a 35 ms flush, 9.2x faster than a full
 save; 0.165 MB WAL, 0.953 MB snapshot, 99.4% recall after replay.
 Consequences: the base codec is fixed at first fit; per-vector residual scales
 keep new vectors from saturating. A future `recompact()` would refit after drift.
+
+## ADR-17 - Binary WAL with group commit
+
+Context: JSON lines were 3.4 MB for 5k x 32D puts, replay took 88 ms, and every
+put fsynced.
+Decision: magic-prefixed, uint32 length-delimited frames; a `put_many` batch is
+one frame; one write and at most one fsync per append call. Detect and preserve
+legacy JSON WALs.
+Why: 0.75 MB, 43 ms replay, 5k-batch fsync 62 ms; code WAL 0.549 MB.
+Consequences: payloads remain JSON inside frames; codec decode dominates compact
+replay; legacy WALs stay JSON until flushed.

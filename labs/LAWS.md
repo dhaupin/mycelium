@@ -219,3 +219,11 @@ the vector; flush encodes only missing codes. On a 9k x 64D store, a 1k batch
 takes 0.51 s and a 35 ms flush versus 4.95 s for a full save (9.2x), with a
 0.165 MB code WAL, 0.953 MB snapshot, and 99.4% recall after crash replay. The
 base is fixed at first fit; distribution drift needs an explicit refit.
+
+## L19 - Frame the WAL and commit in groups
+
+Length-prefixed binary frames cut a 5k x 32D WAL from 3.4 MB to 0.75 MB and
+replay from 88 ms to 43 ms. A 5k batch is one frame and one fsync: 62 ms versus
+about 6.6 s for 5k fsyncs. Compact 5k x 64D codes fit in 0.549 MB; parsing the
+frames takes 15.6 ms, while decoding the codes adds ~0.26 s. Legacy JSON WALs
+remain readable and are appended in JSON until the next flush.

@@ -51,8 +51,13 @@ def test_wal_truncated_tail_is_ignored(tmp_path):
     store.put("a", [1, 1, 1, 1])
     store.flush()
     store.put("b", [2, 2, 2, 2])
-    with open(tmp_path / "s.npz.wal", "a", encoding="utf-8") as handle:
-        handle.write('{"op":"put","key":"c"')
+    from mycelium.store.wal import encode_record
+
+    frame = encode_record(
+        {"op": "put", "key": "c", "vector": np.zeros(4), "payload": None}
+    )
+    with open(tmp_path / "s.npz.wal", "ab") as handle:
+        handle.write(frame[: len(frame) // 2])
 
     loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
     assert "b" in loaded
@@ -108,3 +113,65 @@ def test_wal_replay_invalidates_warm_index(tmp_path):
     loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
     assert loaded._dirty is True
     assert loaded.nearest(np.ones(16), k=1)[0].key == "new"
+
+
+def test_binary_wal_starts_with_magic(tmp_path):
+    from mycelium.store.wal import MAGIC
+
+    store = _store(tmp_path)
+    store.put("a", [1, 1, 1, 1])
+    raw = (tmp_path / "s.npz.wal").read_bytes()
+    assert raw.startswith(MAGIC)
+
+
+def test_group_commit_fsyncs_once(tmp_path, monkeypatch):
+    import mycelium.store.wal as wal_module
+
+    calls = []
+    monkeypatch.setattr(wal_module.os, "fsync", lambda handle: calls.append(handle))
+    store = MyceliumKV(
+        4,
+        path=tmp_path / "batch.npz",
+        auto_flush=False,
+        fsync=True,
+    )
+    store.put_many(
+        [f"k{i}" for i in range(100)],
+        np.zeros((100, 4)),
+    )
+    assert len(calls) == 1
+
+    calls.clear()
+    for i in range(10):
+        store.put(f"p{i}", [i, i, i, i])
+    assert len(calls) == 10
+
+
+def test_legacy_json_wal_replays(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    (tmp_path / "s.npz.wal").write_text(
+        '{"op":"put","key":"legacy","vector":[3,3,3,3],"payload":null}\n',
+        encoding="utf-8",
+    )
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
+    assert "legacy" in loaded
+    assert np.allclose(loaded.get("legacy")[0], [3, 3, 3, 3])
+
+
+def test_legacy_wal_keeps_appending_json(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    wal_path = tmp_path / "s.npz.wal"
+    wal_path.write_text(
+        '{"op":"put","key":"legacy","vector":[3,3,3,3],"payload":null}\n',
+        encoding="utf-8",
+    )
+    store.put("new", [4, 4, 4, 4])
+
+    assert wal_path.read_text(encoding="utf-8").count("\n") == 2
+    loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
+    assert {"seed", "legacy", "new"} <= set(loaded.keys())

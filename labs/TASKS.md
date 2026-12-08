@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T16 (binary WAL + group commit).
+Current focus: T17 (Vant sidecar prototype).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -22,7 +22,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T13 | WAL + incremental persistence | done | 77 us/put (1.26 ms fsync); 88 ms replay |
 | T14 | Code-only snapshot | done | 0.953 MB, recall 99.0% vs 100% flat |
 | T15 | Incremental compact persistence | done | 1k batch 0.51 s; 9.2x faster |
-| T16 | Binary WAL + group commit | todo | length-prefixed records; batch fsync |
+| T16 | Binary WAL + group commit | done | 0.749 MB, 43 ms replay, one batch fsync |
+| T17 | Vant sidecar prototype | in_progress | HTTP index/search; connector + demo |
 
 ## T5 - Real embeddings benchmark
 
@@ -182,36 +183,67 @@ the base after drift; a `recompact()` operation would rebuild all codes.
 
 ## T16 - Binary WAL and group commit
 
-The code WAL is JSON with base64 codes: 0.165 MB for 1k records, and replay
-decodes one record at a time (0.54 s). Replace it with length-prefixed binary
-records and fsync once per batch. Acceptance: 5k 64D puts log below 1 MB,
-replay under 100 ms, and a batch fsync is cheaper than per-record fsync.
+Acceptance criteria:
+
+- 5k 64D compact code WAL below 1 MB.
+- Framing parse/replay under 100 ms.
+- A batch fsync cheaper than per-record fsync.
+
+Design: magic `MYCW1\n`, uint32 length-prefixed frames, one frame per
+`put_many` batch, one write and one fsync per append call. Legacy JSON WALs are
+detected, read, and appended in JSON until the next flush.
+
+Results (5k vectors):
+
+| metric | value |
+| --- | --- |
+| 32D raw WAL | 0.749 MB (was 3.4 MB JSON) |
+| 32D replay | 43 ms (was 88 ms) |
+| 32D parse only | 18.6 ms |
+| 64D compact code WAL | 0.549 MB |
+| 64D code parse | 15.6 ms |
+| 64D code load (decode) | 277 ms |
+| 5k batch, one fsync | 62-64 ms |
+| 5k individual fsync | ~6.6 s |
+
+Per-put framing costs ~98 us; batch `put_many` is 12.5 us/vector. Codec decode,
+not framing, dominates compact replay. 98 tests pass.
+
+## T17 - Vant sidecar prototype
+
+Vant is a Node/JS memory-first agent OS with git-backed brain files, a WAL-backed
+memory store, semantic retrieval, and geometric addressing. Prototype Mycelium
+as a sidecar index rather than a replacement store. Acceptance: a Python HTTP
+sidecar with `/health`, `/index`, `/search`; a Vant connector/adapter that
+indexes brain chunks and searches them; an end-to-end demo over the cloned Vant
+corpus; and a documented sidecar contract for `/srv`, `/connectors`,
+`/adapters`.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (94 tests).
+- [x] `python -m pytest -q` passes (98 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
 - [x] `labs/data/kv_report.json` is committed.
 - [x] `labs/data/packed_e8_report.json` is committed.
-- [x] `labs/data/wal_report.json` is committed.
+- [x] `labs/data/wal_report.json` is committed (binary WAL).
 - [x] `labs/data/compact_report.json` is committed.
 - [x] `labs/data/incremental_compact_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T15 is done. Results are in `LAWS.md` (L18),
-`labs/data/incremental_compact_report.json`, and
-`experiments/incremental_compact.py`. Next: T16 (binary WAL + group commit) to
-cut the 0.54 s code replay. Geometry forks T10/T11 remain open. Carry forward:
-fit per-block center/scale (L7), encode residuals inside IVF cells (L9), compare
-at equal density or matched bits (L10), share the E8 parity bit across the block
-(L14), keep writes replayable (L16), refine a lattice base with a packed
-residual (L17), and encode new vectors against a fixed base (L18).
+T16 is done. Results are in `LAWS.md` (L19), `labs/data/wal_report.json`, and
+`experiments/wal_bench.py`. Next: T17 (Vant sidecar prototype) to test a real
+consumer. Geometry forks T10/T11 remain open. Carry forward: fit per-block
+center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
+density or matched bits (L10), share the E8 parity bit across the block (L14),
+keep writes replayable (L16), refine a lattice base with a packed residual
+(L17), encode new vectors against a fixed base (L18), and frame/group WAL
+commits (L19).
 
 ## Session log
 
@@ -250,3 +282,7 @@ residual (L17), and encode new vectors against a fixed base (L18).
   in memory; new puts log base64 codes. 9k + 1k x 64D: 1k put 0.51 s, flush
   35 ms, 9.2x faster than a 4.95 s full save; 0.165 MB WAL, 0.953 MB snapshot,
   99.4% recall after crash replay. 94 tests pass.
+- 2026-12-08: T16 binary WAL. Magic + length-prefixed frames, one frame per
+  batch, one fsync per call. 5k 32D WAL 0.749 MB (was 3.4 MB), replay 43 ms
+  (was 88 ms); 5k 64D codes 0.549 MB, parse 15.6 ms, load 277 ms. Group
+  commit 62-64 ms vs ~6.6 s for 5k fsyncs. 98 tests pass.

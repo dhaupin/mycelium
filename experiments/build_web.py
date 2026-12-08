@@ -567,12 +567,13 @@ unchanged because the 300-candidate rerank already saturates.</p>
         if wal_path.exists():
             walr = json.loads(wal_path.read_text(encoding="utf-8"))
             wal_note = (
-                f"<p>Writes append to a JSON-lines WAL before mutating memory: "
+                f"<p>Writes append to a binary WAL before mutating memory: "
                 f"{walr['put_us_wal']:.0f} us per 32D put without fsync, "
                 f"{walr['put_us_wal_fsync'] / 1000:.2f} ms with fsync. "
-                f"{walr['n']:,} puts make a {walr['wal_mb']:.2f} MB log and replay "
-                f"in {walr['replay_ms']:.0f} ms; flush truncates it after the "
-                f"{walr['snapshot_mb']:.2f} MB snapshot.</p>"
+                f"{walr['n']:,} puts make a {walr['wal_mb']:.3f} MB log and replay "
+                f"in {walr['replay_ms']:.0f} ms; a 5k batch is one frame and one "
+                f"fsync ({walr['put_many_fsync_ms']:.0f} ms). The "
+                f"{walr['snapshot_mb']:.2f} MB snapshot truncates the log.</p>"
             )
         kv_section = f"""
 <h2>Persistent KV store</h2>
@@ -657,7 +658,10 @@ faster than a full {incremental['full_save_10k_ms'] / 1000:.2f} s save. The code
 WAL was {incremental['wal_mb']:.3f} MB, the snapshot
 {incremental['snapshot_mb']:.3f} MB, and crash replay restored
 {incremental['replay_count']:,} codes in {incremental['replay_ms'] / 1000:.2f} s
-at {incremental['replay_recall_10'] * 100:.1f}% recall.</p>
+at {incremental['replay_recall_10'] * 100:.1f}% recall. The binary code WAL
+holds 5k x 64D in {walr['compact_wal_mb']:.3f} MB and parses in
+{walr['compact_parse_ms']:.1f} ms; decoding codes dominates the
+{walr['compact_load_ms']:.0f} ms load.</p>
 """
 
     body = f"""

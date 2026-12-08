@@ -59,3 +59,6 @@
   of raw vectors.
 - **Incremental compaction**: encoding only vectors without a code and reusing
   existing codes when a compact snapshot is flushed.
+- **Binary WAL**: magic-prefixed length-delimited frames carrying keys,
+  payload JSON, and float32 vectors or packed codes.
+- **Group commit**: writing a whole batch as one WAL frame and fsyncing once.

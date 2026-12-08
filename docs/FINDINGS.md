@@ -317,6 +317,14 @@ land in the WAL as `put_code` records. A 1k batch on a 9k x 64D store takes
 0.165 MB, the snapshot is 0.953 MB, and crash replay restores 10k codes in
 0.54 s at 99.4% recall.
 
+## Result 18: Binary WAL with group commit
+
+Length-prefixed frames shrink a 5k x 32D WAL from 3.4 MB to 0.749 MB and replay
+from 88 ms to 43 ms. A 5k batch is one frame and one fsync: 62-64 ms versus
+about 6.6 s for 5k individual fsyncs. A 5k x 64D compact code WAL is 0.549 MB
+and parses in 15.6 ms; decoding the codes dominates the 277 ms load. Legacy
+JSON WALs still load and are appended in JSON until the next flush.
+
 ## Reproduce
 
 ```bash

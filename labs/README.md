@@ -42,8 +42,8 @@ Start here:
   after load 4-6 ms (was 1.3-1.8 s).
 - Packed E8: 49 bytes vs D4's 48 at 6 bits; MSE -30% synthetic, -21% real LSA.
   Naive doubled-coordinate packing loses to D4; sharing the parity bit wins.
-- WAL: put/put_many/delete records replay after a crash; 5k 32D puts = 3.4 MB,
-  88 ms replay, 1.26 ms per fsynced put.
+- Binary WAL: 5k x 32D puts = 0.749 MB, 43 ms replay; a 5k batch is one frame
+  and one fsync (62 ms). Legacy JSON WALs still load.
 - Compact snapshots: 0.953 MB for 10k x 64D at 99.0% recall; exact is 2.38 MB.
   Compact E8-PQ is cold; compact flat keeps the 6.2 ms first query.
 - Incremental compact writes: 1k new vectors in 0.51 s, 35 ms flush, 9.2x faster

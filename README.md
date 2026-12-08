@@ -77,9 +77,10 @@ the 4D objects.
 - Warm KV snapshots persist PQ centers, IVF centroids, codes, and labels, so the
   first query after load drops from 1.3-1.8 s to 4-6 ms for a 10-20% size
   increase.
-- Crash-safe writes: a JSON-lines WAL appends put/put_many/delete records,
-  replays on load, and truncates only after a durable snapshot. A 32D put costs
-  ~77 us (1.26 ms with fsync); 5k puts replay in 88 ms.
+- Crash-safe writes: a binary WAL with length-prefixed frames appends
+  put/put_many/delete records, replays on load, and truncates only after a
+  durable snapshot. 5k x 32D puts make a 0.75 MB log and replay in 43 ms; a 5k
+  batch is one frame and one fsync (62 ms). Legacy JSON WALs still load.
 - Code-only compact snapshots: `compact=True` stores a 6-bit E8 base plus a
   5-bit residual at 95 bytes/vector; 10k x 64D fits in 0.95 MB at 99.0% recall
   (exact vectors: 2.38 MB, 100%).

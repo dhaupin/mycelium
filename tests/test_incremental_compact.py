@@ -1,12 +1,11 @@
 """Tests for incremental compact persistence."""
 
-import json
-
 import numpy as np
 import pytest
 
 from mycelium.store import MyceliumKV
 from mycelium.store.packed import PackedResidualE8Codec
+from mycelium.store.wal import read_records
 
 
 def _store(tmp_path, count, name="c.npz", **kwargs):
@@ -37,10 +36,7 @@ def test_incremental_put_encodes_only_new_codes(tmp_path):
     assert len(store._codes) == 350
     assert all(id(store._codes[i]) == before[i] for i in range(300))
     assert all(store._codes[i] is not None for i in range(300, 350))
-    operations = [
-        json.loads(line)["op"]
-        for line in store.log_path.read_text().splitlines()
-    ]
+    operations = [record["op"] for record in read_records(store.log_path)]
     assert operations[-1] == "put_many_code"
 
 
@@ -50,10 +46,7 @@ def test_code_wal_replays_without_flush(tmp_path):
     new = rng.normal(size=16)
     store.put("new", new)
 
-    operations = [
-        json.loads(line)["op"]
-        for line in store.log_path.read_text().splitlines()
-    ]
+    operations = [record["op"] for record in read_records(store.log_path)]
     assert operations[-1] == "put_code"
 
     loaded = MyceliumKV.load(tmp_path / "c.npz", fsync=False)

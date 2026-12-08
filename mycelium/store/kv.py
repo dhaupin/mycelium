@@ -23,6 +23,7 @@ from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
 from .packed import PackedResidualE8Codec
+from .wal import append_records, read_records
 
 SNAPSHOT_VERSION = 1
 
@@ -196,69 +197,62 @@ class MyceliumKV:
         self._ensure_index()
         return self
 
-    def _append_log(self, record: dict) -> None:
+    def _append_records(self, records) -> None:
         if self.log_path is None:
             return
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.log_path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, separators=(",", ":")) + "\n")
-            handle.flush()
-            if self.fsync:
-                os.fsync(handle.fileno())
+        append_records(self.log_path, records, fsync=self.fsync)
+
+    def _append_log(self, record: dict) -> None:
+        self._append_records([record])
 
     def _replay_log(self) -> int:
         if self.log_path is None or not self.log_path.exists():
             return 0
         applied = 0
-        with open(self.log_path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    break
-                operation = record.get("op")
-                if operation == "put":
+        for record in read_records(self.log_path):
+            operation = record.get("op")
+            if operation == "put":
+                self._put_array(
+                    record["key"],
+                    self._vector(record["vector"]),
+                    record.get("payload"),
+                    flush=False,
+                )
+            elif operation == "put_many":
+                for item in record.get("items", []):
                     self._put_array(
-                        record["key"],
-                        self._vector(record["vector"]),
-                        record.get("payload"),
+                        item["key"],
+                        self._vector(item["vector"]),
+                        item.get("payload"),
                         flush=False,
                     )
-                elif operation == "put_many":
-                    for item in record.get("items", []):
-                        self._put_array(
-                            item["key"],
-                            self._vector(item["vector"]),
-                            item.get("payload"),
-                            flush=False,
-                        )
-                elif operation == "put_code":
-                    if self._codec is None:
-                        raise ValueError("compact WAL record without a codec")
-                    code = base64.b64decode(record["code"])
+            elif operation == "put_code":
+                if self._codec is None:
+                    raise ValueError("compact WAL record without a codec")
+                code = base64.b64decode(record["code"])
+                self._put_array(
+                    record["key"],
+                    self._codec.decode(code),
+                    record.get("payload"),
+                    flush=False,
+                    code=code,
+                )
+            elif operation == "put_many_code":
+                if self._codec is None:
+                    raise ValueError("compact WAL record without a codec")
+                for item in record.get("items", []):
+                    code = base64.b64decode(item["code"])
                     self._put_array(
-                        record["key"],
+                        item["key"],
                         self._codec.decode(code),
-                        record.get("payload"),
+                        item.get("payload"),
                         flush=False,
                         code=code,
                     )
-                elif operation == "put_many_code":
-                    if self._codec is None:
-                        raise ValueError("compact WAL record without a codec")
-                    for item in record.get("items", []):
-                        code = base64.b64decode(item["code"])
-                        self._put_array(
-                            item["key"],
-                            self._codec.decode(code),
-                            item.get("payload"),
-                            flush=False,
-                            code=code,
-                        )
-                elif operation == "delete":
-                    if record["key"] in self._key_to_id:
-                        self._delete(record["key"], flush=False)
-                applied += 1
+            elif operation == "delete":
+                if record["key"] in self._key_to_id:
+                    self._delete(record["key"], flush=False)
+            applied += 1
         if applied:
             self._dirty = True
         return applied
