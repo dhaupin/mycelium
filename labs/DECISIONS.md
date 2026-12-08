@@ -202,3 +202,14 @@ Why: 918 chunks indexed in 287 ms, 0.746 MB compact snapshot, exact self-hit,
 26.6 ms search, zero Vant core changes.
 Consequences: the sidecar needs Python; Vant's hash embedder is lexical;
 portable JS snapshot loading is T18.
+
+## ADR-19 - Export a portable snapshot for Node reads
+
+Context: the Vant sidecar needs Python; a Node consumer should be able to read
+and search a local index without a process.
+Decision: `mycelium.portable` writes a `MYCS1` manifest plus raw codes; a Node
+reader decodes the E8 base/residual and searches; a read-only connector plugs
+into Vant's `VectorStorage`. Writes stay on the sidecar.
+Why: 1.315 MB file, 16.8 ms load, 0.4 ms search, exact self-hit.
+Consequences: one Python export step; payload text dominates the file; T19
+compresses it.

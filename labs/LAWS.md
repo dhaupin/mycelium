@@ -236,3 +236,12 @@ touching Vant's storage: 120 Markdown files became 918 chunks at 384D, with a
 26.6 ms average search. Vant's per-document `addBulk` path took 19.9 s; one
 batch request is 69x faster. The connector must be async: a Promise on a sync
 surface should refuse, not silently fall back to local data.
+
+## L21 - Keep the read side portable
+
+A 918-chunk, 384D compact index exports to a 1.315 MB `MYCS1` file: 0.821 MB
+manifest/payloads and 0.494 MB codes. Node decodes it in 16.8 ms and searches
+in 0.4 ms without a sidecar, with an exact-chunk self-hit. The E8 base/residual
+layout ports directly: an LSB-first bit reader over per-block 6-bit units plus
+parity, a 5-bit residual, and a per-vector float scale. The write side remains
+the Python sidecar.

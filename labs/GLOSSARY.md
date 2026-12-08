@@ -66,3 +66,5 @@
   `addAsync`/`searchAsync` and owns the remote store.
 - **Sidecar**: a long-lived localhost process beside the host runtime, here the
   Python Mycelium index behind Vant's connector.
+- **Portable snapshot**: a `MYCS1` manifest plus packed codes that a non-Python
+  reader can decode and search.

@@ -337,6 +337,16 @@ surfaces instead of silently using local memory. The hash embedder is lexical,
 so relevance is modest; T18 is a portable JS snapshot to remove the Python
 process from reads.
 
+## Result 20: Portable Node snapshot
+
+A 918-chunk, 384D compact index exports to a 1.315 MB `MYCS1` file: 0.821 MB
+manifest/payloads and 0.494 MB packed codes. Node decodes the E8 base plus
+residual in 16.8 ms, returns the exact-chunk self-hit, and searches in 0.4 ms
+on average (0-1 ms per query) with no sidecar. The export is a one-time Python
+step; reads and searches are Python-free. The read-only connector refuses
+writes instead of pretending a local map is the index. Payload text is 62% of
+the file, which T19 targets.
+
 ## Reproduce
 
 ```bash

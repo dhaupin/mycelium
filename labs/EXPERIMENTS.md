@@ -22,6 +22,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E15 | Incremental compact writes | `python -m experiments.incremental_compact` | 9k + 1k x 64D | 0.51 s put, 35 ms flush, 9.2x |
 | E16 | Binary WAL + group commit | `python -m experiments.wal_bench` | 5k x 32D / 64D | 0.749 MB, 43 ms replay, 62 ms batch fsync |
 | E17 | Vant sidecar end-to-end | `node integrations/vant/demo/index-vant.js` | 120 docs / 918 chunks x 384D | 287 ms index, 0.746 MB, self-hit true |
+| E18 | Portable Node snapshot | `node integrations/vant/demo/search-snapshot.js` | 918 chunks x 384D | 1.315 MB, 16.8 ms load, 0.4 ms search |
 
 ## Reproduce
 

@@ -697,6 +697,20 @@ T18 targets a portable JS snapshot so reads no longer need the Python
 sidecar.</p>
 """
 
+    vant_snapshot_section = ""
+    snapshot_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vant_snapshot_report.json"
+    )
+    if snapshot_path.exists():
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        vant_snapshot_section = f"""
+<h3>Portable snapshot</h3>
+<p>The same index exports to a {snapshot['snapshot_mb']:.3f} MB
+<code>MYCS1</code> file; Node loads it in {snapshot['load_ms']} ms and searches
+in {snapshot['search_ms_avg']} ms without the sidecar. Exact-chunk self-hit:
+{snapshot['self_hit']}. The export is one Python step; reads are Python-free.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -758,6 +772,7 @@ missing.</p>
 {compact_section}
 {incremental_section}
 {vant_section}
+{vant_snapshot_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

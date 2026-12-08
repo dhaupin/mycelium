@@ -14,10 +14,13 @@ integrations/vant/
     README.md
     mycelium-sidecar/     stdlib HTTP sidecar, tests, contract
   lib/
-    connectors/mycelium.js  Vant connector (async VectorStorage surface)
-    adapters/mycelium.js    brain/docs chunker + adapter
+    connectors/mycelium.js           Vant connector (async VectorStorage surface)
+    connectors/mycelium-snapshot.js  read-only portable-snapshot connector
+    adapters/mycelium.js             brain/docs chunker + adapter
+    mycelium-snapshot.js             Node MYCS1 decoder + search
   demo/
-    index-vant.js           real end-to-end run over Vant docs
+    index-vant.js                    real end-to-end run over Vant docs
+    search-snapshot.js               Node-only snapshot read/search
 ```
 
 ## Wire contract
@@ -78,6 +81,33 @@ The compact snapshot stores the code plus the chunk text and metadata. The
 sidecar uses `MyceliumKV(..., compact=True)` when `dim % 8 == 0`; otherwise it
 falls back to exact vectors.
 
+## Portable snapshot (T18)
+
+The compact index exports to a `MYCS1` file so Node can read and search it
+without the sidecar. The export is a one-time Python step; the read path is
+Python-free.
+
+```bash
+python3 -m mycelium.portable \
+  integrations/vant/srv/mycelium-sidecar/data/vant-demo.npz \
+  integrations/vant/demo/data/vant-demo.mycs
+node integrations/vant/demo/search-snapshot.js
+```
+
+Measured over the same 918 chunks at 384D:
+
+| metric | value |
+| --- | --- |
+| portable file | 1.315 MB (0.821 MB manifest + 0.494 MB codes) |
+| Node load | 16.8 ms |
+| exact-chunk self-hit | true |
+| average search | 0.4 ms |
+| search range | 0-1 ms |
+
+Use `MyceliumSnapshotConnector` with Vant's `VectorStorage` for local reads. It
+is read-only and throws `MYCELIUM_READ_ONLY` on writes; keep the sidecar
+connector for indexing and mutations.
+
 ## Install into Vant
 
 Copy the two JS files into Vant:
@@ -135,8 +165,9 @@ to the local map or returning an empty result.
 
 - Vant's hash embedder is lexical; relevance is modest. Point the connector at
   Vant's active embedder (hash, local, or OpenAI) and keep one width per store.
-- The sidecar is a Python process. If Vant runs without Python, this is not a
-  fit; a native JS codec or a portable binary snapshot would be the next step.
+- The sidecar is a Python process. Reads can use the portable snapshot (T18);
+  indexing and writes still need Python. If Vant runs without Python at all,
+  a writable native codec is the next boundary.
 - Vant's `lib/geometry` is 3D icosahedral addressing; Mycelium is an 8D E8
   vector index. They compose: geometry gives stable addresses, Mycelium gives
   approximate nearest-neighbor lookup over the addressed content.

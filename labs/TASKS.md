@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T18 (portable JS snapshot).
+Current focus: T19 (compressed portable snapshot).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -24,7 +24,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T15 | Incremental compact persistence | done | 1k batch 0.51 s; 9.2x faster |
 | T16 | Binary WAL + group commit | done | 0.749 MB, 43 ms replay, one batch fsync |
 | T17 | Vant sidecar prototype | done | 918 chunks, 287 ms, 0.746 MB |
-| T18 | Portable JS snapshot | todo | Node reads compact index without Python |
+| T18 | Portable JS snapshot | done | 918 chunks, Node load 16.8 ms, 0.4 ms search |
+| T19 | Compressed portable snapshot | todo | shrink 1.315 MB manifest + codes |
 
 ## T5 - Real embeddings benchmark
 
@@ -240,19 +241,46 @@ The adapter chunks Markdown, the connector embeds via Vant's `HashEmbedder`, and
 the sidecar stores `{text, metadata}` payloads. The batch path is 69x faster than
 Vant's per-document loop. The hash embedder is lexical, so relevance is modest;
 the geometry query ("icosahedral geometry addressing") does return
-`memory/geometry.md` first. Not done: a Python-free snapshot reader (T18).
+`memory/geometry.md` first. The Python-free reader landed in T18.
 
 ## T18 - Portable JS snapshot
 
-The sidecar needs Python. Export the compact codec base, per-vector codes, and
-payload JSON as a length-prefixed binary blob plus a manifest, and add a Node
-reader that decodes and searches it. Acceptance: Node loads the 918-chunk Vant
-index without Python, returns the exact-chunk self-hit, and loads in under
-100 ms.
+Acceptance criteria:
+
+- Node loads the 918-chunk Vant index without a Python process.
+- The exact-chunk self-hit still passes.
+- Load under 100 ms.
+
+Format: `MYCS1`, a manifest JSON (codec parameters, fitted base center/scale,
+keys, payloads) and a raw code blob. `mycelium.portable` writes it from a compact
+`.npz`; `lib/mycelium-snapshot.js` decodes the E8 base plus residual in Node and
+searches over the decoded matrix. The read-only connector plugs into Vant's
+`VectorStorage` and refuses writes.
+
+Results (918 chunks, 384D):
+
+| metric | value |
+| --- | --- |
+| portable file | 1.315 MB |
+| manifest / codes | 0.821 MB / 0.494 MB |
+| Node load | 16.8 ms |
+| exact-chunk self-hit | true |
+| average search | 0.4 ms |
+| search range | 0-1 ms |
+
+The export is a one-time Python step; reads and searches are Python-free.
+Manifest payload text is 62% of the file, so T19 targets compression.
+
+## T19 - Compressed portable snapshot
+
+The `MYCS1` file is 1.315 MB, mostly payload text in the manifest. Compress the
+manifest (zlib/gzip) or split payloads into a binary table, keeping the code
+blob random-access. Acceptance: file under 0.8 MB, Node load under 50 ms, and
+the exact-chunk self-hit stays true.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (98 tests).
+- [x] `python -m pytest -q` passes (99 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -263,21 +291,22 @@ index without Python, returns the exact-chunk self-hit, and loads in under
 - [x] `labs/data/compact_report.json` is committed.
 - [x] `labs/data/incremental_compact_report.json` is committed.
 - [x] `labs/data/vant_sidecar_report.json` is committed.
+- [x] `labs/data/vant_snapshot_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T17 is done. Results are in `LAWS.md` (L20), `labs/data/vant_sidecar_report.json`,
-and `integrations/vant/`. Next: T18 (portable JS snapshot) so Vant can read the
-compact index without a Python process. Geometry forks T10/T11 remain open.
-Carry forward: fit per-block center/scale (L7), encode residuals inside IVF
-cells (L9), compare at equal density or matched bits (L10), share the E8 parity
-bit across the block (L14), keep writes replayable (L16), refine a lattice base
-with a packed residual (L17), encode new vectors against a fixed base (L18),
-frame/group WAL commits (L19), and cross the language boundary at the connector
-(L20).
+T18 is done. Results are in `LAWS.md` (L21), `labs/data/vant_snapshot_report.json`,
+and `integrations/vant/lib/mycelium-snapshot.js`. Next: T19 (compressed
+portable snapshot). Geometry forks T10/T11 remain open. Carry forward: fit
+per-block center/scale (L7), encode residuals inside IVF cells (L9), compare at
+equal density or matched bits (L10), share the E8 parity bit across the block
+(L14), keep writes replayable (L16), refine a lattice base with a packed
+residual (L17), encode new vectors against a fixed base (L18), frame/group WAL
+commits (L19), cross the language boundary at the connector (L20), and keep the
+read side portable (L21).
 
 ## Session log
 
@@ -325,3 +354,7 @@ frame/group WAL commits (L19), and cross the language boundary at the connector
   connector/adapter, and a real demo. 120 doc files -> 918 chunks at 384D:
   batch index 287 ms, compact snapshot 0.746 MB, self-hit true, search avg
   26.6 ms. Vant's per-document path was 19.9 s. Sidecar 6 tests pass.
+- 2026-12-08: T18 portable snapshot. `mycelium.portable` writes MYCS1
+  (manifest + codes); Node decodes E8 base/residual and searches. 918 chunks at
+  384D: 1.315 MB file, 16.8 ms load, 0.4 ms average search, self-hit true.
+  Read-only Vant snapshot connector added. 99 tests + 6 sidecar tests.

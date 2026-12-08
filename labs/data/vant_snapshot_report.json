@@ -1,0 +1,133 @@
+{
+  "generated_at": "2026-12-08T19:57:08.475Z",
+  "vant_root": "../vant",
+  "snapshot": "integrations/vant/demo/data/vant-demo.mycs",
+  "snapshot_mb": 1.315,
+  "count": 918,
+  "dim": 384,
+  "load_ms": 16.8,
+  "self_hit": true,
+  "search_ms_avg": 0.4,
+  "queries": [
+    {
+      "query": "How does Vant persist memory across restarts?",
+      "ms": 0,
+      "hits": [
+        {
+          "id": "reference/cli.md#6",
+          "score": 0.444554,
+          "title": "CLI Reference",
+          "path": "reference/cli.md"
+        },
+        {
+          "id": "reference/cli.md#5",
+          "score": 0.42621,
+          "title": "CLI Reference",
+          "path": "reference/cli.md"
+        },
+        {
+          "id": "memory/geometry.md#1",
+          "score": 0.439502,
+          "title": "Geometry",
+          "path": "memory/geometry.md"
+        }
+      ]
+    },
+    {
+      "query": "write-ahead log replay and snapshots",
+      "ms": 0,
+      "hits": [
+        {
+          "id": "reference/rls.md#1",
+          "score": 0.367233,
+          "title": "RLS (Row-Level Security)",
+          "path": "reference/rls.md"
+        },
+        {
+          "id": "integrations/repos.md#0",
+          "score": 0.33411,
+          "title": "Vant Multi-Repo",
+          "path": "integrations/repos.md"
+        },
+        {
+          "id": "operations/events.md#0",
+          "score": 0.331567,
+          "title": "Events",
+          "path": "operations/events.md"
+        }
+      ]
+    },
+    {
+      "query": "sidecar contract token health endpoint",
+      "ms": 1,
+      "hits": [
+        {
+          "id": "advanced/troubleshooting.md#3",
+          "score": 0.371109,
+          "title": "Troubleshooting",
+          "path": "advanced/troubleshooting.md"
+        },
+        {
+          "id": "operations/qos.md#0",
+          "score": 0.35609,
+          "title": "QoS",
+          "path": "operations/qos.md"
+        },
+        {
+          "id": "reference/mcp-tools.md#62",
+          "score": 0.339491,
+          "title": "MCP Tools Reference",
+          "path": "reference/mcp-tools.md"
+        }
+      ]
+    },
+    {
+      "query": "icosahedral geometry addressing",
+      "ms": 0,
+      "hits": [
+        {
+          "id": "memory/geometry.md#0",
+          "score": 0.357081,
+          "title": "Geometry",
+          "path": "memory/geometry.md"
+        },
+        {
+          "id": "integrations/repos.md#1",
+          "score": 0.34695,
+          "title": "Vant Multi-Repo",
+          "path": "integrations/repos.md"
+        },
+        {
+          "id": "integrations/repos.md#2",
+          "score": 0.295146,
+          "title": "Vant Multi-Repo",
+          "path": "integrations/repos.md"
+        }
+      ]
+    },
+    {
+      "query": "agent crews and MCP doors",
+      "ms": 1,
+      "hits": [
+        {
+          "id": "multi-agent/index.md#0",
+          "score": 0.553047,
+          "title": "Multi-agent",
+          "path": "multi-agent/index.md"
+        },
+        {
+          "id": "advanced/agent-contributors.md#8",
+          "score": 0.467945,
+          "title": "Agent Contributors",
+          "path": "advanced/agent-contributors.md"
+        },
+        {
+          "id": "integrations/agent-skills.md#3",
+          "score": 0.46164,
+          "title": "Agent Skills",
+          "path": "integrations/agent-skills.md"
+        }
+      ]
+    }
+  ]
+}
