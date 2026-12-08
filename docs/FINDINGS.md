@@ -355,6 +355,15 @@ the 0.494 MB code blob raw, cutting the portable file from 1.315 MB to
 exact self-hit, and searches in 0.8 ms on average. `MYCS1` remains readable.
 The code blob is the random-access floor; payload text is what compresses.
 
+## Result 22: Node-written portable snapshot
+
+Node encodes the E8 base plus residual, appends one vector to a `MYCS2`
+snapshot, and writes the file itself. Starting from 918 vectors: add (embed +
+encode + save) 58 ms, save 30.1 ms, reload 13.7 ms, live and reloaded
+self-hits true, count 919, file 0.748 MB. Python still reads the Node-written
+manifest. No Python or sidecar is involved once the source snapshot exists.
+`addBulk` currently saves once per document, which T21 targets.
+
 ## Reproduce
 
 ```bash

@@ -1,0 +1,19 @@
+{
+  "generated_at": "2026-12-08T20:47:27.804Z",
+  "encoder": "node",
+  "source": "integrations/vant/demo/data/vant-demo.mycs",
+  "target": "integrations/vant/demo/data/vant-demo-written.mycs",
+  "snapshot_mb": 0.748,
+  "count_before": 918,
+  "count_after": 919,
+  "add_ms": 58,
+  "save_ms": 30.1,
+  "live_self_hit": true,
+  "reload_load_ms": 13.7,
+  "reload_self_hit": true,
+  "search_ms": 5,
+  "added": {
+    "id": "t20-node-probe",
+    "text": "T20 writable snapshot probe: an E8 code written and saved by Node."
+  }
+}

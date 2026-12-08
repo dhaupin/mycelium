@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T20 (writable JS snapshot).
+Current focus: T21 (batch Node writes).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -26,7 +26,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T17 | Vant sidecar prototype | done | 918 chunks, 287 ms, 0.746 MB |
 | T18 | Portable JS snapshot | done | 918 chunks, Node load 16.8 ms, 0.4 ms search |
 | T19 | Compressed portable snapshot | done | 0.747 MB, 21.5 ms load, 0.8 ms search |
-| T20 | Writable JS snapshot | todo | Node encodes/appends E8 codes |
+| T20 | Writable JS snapshot | done | 918 -> 919, 58 ms add, 30.1 ms save |
+| T21 | Batch Node writes | todo | one save per batch |
 
 ## T5 - Real embeddings benchmark
 
@@ -303,11 +304,38 @@ needing Python.
 
 ## T20 - Writable JS snapshot
 
-Node can read and search `MYCS2`, but encoding and export still need Python.
-Port the E8 base quantization, parity fix, residual packing, and per-vector
-scale to JS; append codes and payloads; write a valid `MYCS2` file. Acceptance:
-Node adds a vector without Python, reloads the snapshot, and returns it on an
-exact self-hit.
+Acceptance criteria:
+
+- Node adds a vector without Python.
+- Node writes a valid `MYCS2` file.
+- Reloading returns the added vector on an exact self-hit.
+
+Design: port `nearest_e8` (D8 plus half-coset), the parity fix, base packing,
+residual quantization, and per-vector float32 scale to JS. `MyceliumSnapshot`
+appends codes/payloads and writes a zlib manifest plus raw codes. The Vant
+connector gains `write: true`; writes go through `VectorStorage.addAsync`.
+
+Results (918 -> 919 vectors, 384D):
+
+| metric | value |
+| --- | --- |
+| add (embed + encode + save) | 58 ms |
+| save | 30.1 ms |
+| live self-hit | true |
+| reload load | 13.7 ms |
+| reload self-hit | true |
+| file | 0.748 MB |
+| encoder | Node, no Python |
+
+Python still reads the Node-written manifest. The next gap is batch writes:
+`addBulk` currently saves once per document.
+
+## T21 - Batch Node writes
+
+`addBulk` calls `_write` per document, so each vector pays a full manifest
+compress + file write. Add one bulk append that allocates codes and matrices
+once and saves once. Acceptance: 100 vectors in one save, all self-hit after
+reload, save under 100 ms.
 
 ## Handoff checklist
 
@@ -323,22 +351,23 @@ exact self-hit.
 - [x] `labs/data/incremental_compact_report.json` is committed.
 - [x] `labs/data/vant_sidecar_report.json` is committed.
 - [x] `labs/data/vant_snapshot_report.json` is committed.
+- [x] `labs/data/vant_writable_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T19 is done. Results are in `LAWS.md` (L22), `labs/data/vant_snapshot_report.json`,
-and `integrations/vant/lib/mycelium-snapshot.js`. Next: T20 (writable JS
-snapshot) so Node can encode as well as read. Geometry forks T10/T11 remain
-open. Carry forward: fit per-block center/scale (L7), encode residuals inside
-IVF cells (L9), compare at equal density or matched bits (L10), share the E8
-parity bit across the block (L14), keep writes replayable (L16), refine a
-lattice base with a packed residual (L17), encode new vectors against a fixed
-base (L18), frame/group WAL commits (L19), cross the language boundary at the
-connector (L20), keep the read side portable (L21), and compress metadata
-without touching random-access codes (L22).
+T20 is done. Results are in `LAWS.md` (L23), `labs/data/vant_writable_report.json`,
+and `integrations/vant/lib/mycelium-snapshot.js`. Next: T21 (batch Node writes)
+so a bulk append pays one save. Geometry forks T10/T11 remain open. Carry
+forward: fit per-block center/scale (L7), encode residuals inside IVF cells
+(L9), compare at equal density or matched bits (L10), share the E8 parity bit
+across the block (L14), keep writes replayable (L16), refine a lattice base with
+a packed residual (L17), encode new vectors against a fixed base (L18),
+frame/group WAL commits (L19), cross the language boundary at the connector
+(L20), keep the read side portable (L21), compress metadata without touching
+random-access codes (L22), and let Node write the same blob (L23).
 
 ## Session log
 
@@ -394,3 +423,8 @@ without touching random-access codes (L22).
   manifest (0.821 -> 0.253 MB) and keeps codes raw (0.494 MB). File 1.315 ->
   0.747 MB; Node load 21.5 ms; search 0.8 ms; self-hit true. MYCS1 still reads.
   Sync read and a direct bit reader keep load under the 50 ms target. 100 tests.
+- 2026-12-08: T20 writable JS snapshot. Ported nearest-E8, parity fix, base
+  packing, and residual quantization to Node. Vant `VectorStorage.addAsync`
+  added one vector: 918 -> 919, 58 ms include embed/save, 30.1 ms save. Reload
+  load 13.7 ms; live and reload self-hits true; file 0.748 MB. Python reads the
+  Node-written manifest. 100 tests + 6 sidecar tests.

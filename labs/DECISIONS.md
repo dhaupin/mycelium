@@ -223,3 +223,14 @@ bit reader.
 Why: 0.747 MB file, 21.5 ms load, 0.8 ms search, exact self-hit.
 Consequences: codes are the 0.494 MB floor; T20 ports the encoder to JS so
 writes stop needing Python.
+
+## ADR-21 - Port the E8 encoder to Node
+
+Context: Node could read `MYCS2` but Python still had to encode and export.
+Decision: port nearest-E8, the parity fix, base packing, residual quantization,
+and per-vector scale to JS; add append/save to `MyceliumSnapshot`; opt into
+writes with `write: true` on the Vant snapshot connector.
+Why: 918 -> 919 vectors, 58 ms add, 30.1 ms save, 13.7 ms reload, exact
+self-hit, no Python.
+Consequences: `addBulk` still saves per document (T21); deletes are not yet
+supported.

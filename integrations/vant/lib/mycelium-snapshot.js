@@ -1,9 +1,9 @@
 /**
  * Portable Mycelium snapshot reader for Node.
  *
- * Reads the `MYCS1` manifest + raw packed-residual-E8 codes written by
- * `python -m mycelium.portable`, decodes every vector, and searches without a
- * Python process or a sidecar.
+ * Reads and writes `MYCS1`/`MYCS2` snapshots. Node decodes the packed E8
+ * base/residual, searches, appends vectors, and saves a valid `MYCS2` file
+ * without a Python process or a sidecar.
  */
 
 const fs = require('fs');
@@ -59,12 +59,167 @@ function decodeInto(code, out, offset, manifest) {
     }
 }
 
+function roundEven(value) {
+    const floor = Math.floor(value);
+    const fraction = value - floor;
+    if (fraction < 0.5) return floor;
+    if (fraction > 0.5) return floor + 1;
+    return floor % 2 === 0 ? floor : floor + 1;
+}
+
+function nearestD8(point) {
+    const rounded = new Float64Array(8);
+    let maxAbs = -1;
+    let maxIndex = 0;
+    let sum = 0;
+    for (let index = 0; index < 8; index += 1) {
+        const value = roundEven(point[index]);
+        rounded[index] = value;
+        sum += value;
+        const deviation = Math.abs(point[index] - value);
+        if (deviation > maxAbs) {
+            maxAbs = deviation;
+            maxIndex = index;
+        }
+    }
+    if (sum % 2 !== 0) {
+        rounded[maxIndex] += point[maxIndex] - rounded[maxIndex] >= 0 ? 1 : -1;
+    }
+    return rounded;
+}
+
+function nearestE8(point) {
+    const integer = nearestD8(point);
+    const shifted = new Float64Array(8);
+    for (let index = 0; index < 8; index += 1) {
+        shifted[index] = point[index] - 0.5;
+    }
+    const halfRaw = nearestD8(shifted);
+    const half = new Float64Array(8);
+    let integerDistance = 0;
+    let halfDistance = 0;
+    for (let index = 0; index < 8; index += 1) {
+        half[index] = halfRaw[index] + 0.5;
+        const integerDelta = point[index] - integer[index];
+        const halfDelta = point[index] - half[index];
+        integerDistance += integerDelta * integerDelta;
+        halfDistance += halfDelta * halfDelta;
+    }
+    return integerDistance <= halfDistance ? integer : half;
+}
+
+function writeBits(buffer, bitOffset, value, count) {
+    for (let index = 0; index < count; index += 1) {
+        if ((value >> index) & 1) {
+            const bit = bitOffset + index;
+            buffer[bit >> 3] |= 1 << (bit & 7);
+        }
+    }
+}
+
+function encodeVector(vector, manifest) {
+    const {
+        dim,
+        base_bits: baseBits,
+        residual_bits: residualBits,
+        base_nbytes: baseNbytes,
+        residual_nbytes: residualNbytes,
+        code_nbytes: codeNbytes,
+        base_offset: baseOffset,
+        residual_offset: residualOffset,
+        base_center: baseCenter,
+        base_scale: baseScale
+    } = manifest;
+    if (!vector || vector.length !== dim) {
+        throw new Error(`vector must be ${dim}D, got ${vector ? vector.length : 0}D`);
+    }
+    for (let index = 0; index < dim; index += 1) {
+        if (!Number.isFinite(vector[index])) {
+            throw new Error(`vector contains a non-finite value at ${index}`);
+        }
+    }
+    const code = Buffer.alloc(codeNbytes);
+    const blocks = dim / 8;
+    const baseLimit = (1 << (baseBits - 1)) - 1;
+    const residualLimit = (1 << (residualBits - 1)) - 1;
+    const base = new Float64Array(dim);
+    const units = new Int32Array(8);
+    const scaled = new Float64Array(8);
+    let bit = 0;
+
+    for (let block = 0; block < blocks; block += 1) {
+        const baseIndex = block * 8;
+        const scale = baseScale[block];
+        for (let coord = 0; coord < 8; coord += 1) {
+            scaled[coord] = (vector[baseIndex + coord] - baseCenter[baseIndex + coord]) / scale;
+        }
+        const point = nearestE8(scaled);
+        let parity = 0;
+        for (let coord = 0; coord < 8; coord += 1) {
+            if (Math.abs(point[coord] - Math.round(point[coord])) > 1e-9) parity = 1;
+            units[coord] = Math.max(
+                -baseLimit,
+                Math.min(baseLimit, Math.floor(point[coord]))
+            );
+        }
+        let sum = 0;
+        for (let coord = 0; coord < 8; coord += 1) sum += units[coord];
+        if (sum % 2 !== 0) {
+            const order = Array.from({ length: 8 }, (_, index) => index).sort(
+                (a, b) => Math.abs(units[b]) - Math.abs(units[a])
+            );
+            for (const coord of order) {
+                if (units[coord] < baseLimit) {
+                    units[coord] += 1;
+                    break;
+                }
+                if (units[coord] > -baseLimit) {
+                    units[coord] -= 1;
+                    break;
+                }
+            }
+        }
+        for (let coord = 0; coord < 8; coord += 1) {
+            writeBits(code, bit, units[coord] + baseOffset, baseBits);
+            bit += baseBits;
+        }
+        writeBits(code, bit, parity, 1);
+        bit += 1;
+        for (let coord = 0; coord < 8; coord += 1) {
+            base[baseIndex + coord] =
+                (units[coord] + parity * 0.5) * scale + baseCenter[baseIndex + coord];
+        }
+    }
+    if (bit !== baseNbytes * 8) {
+        throw new Error(`base packing wrote ${bit} bits, expected ${baseNbytes * 8}`);
+    }
+
+    const residual = new Float64Array(dim);
+    let maxAbs = 0;
+    for (let index = 0; index < dim; index += 1) {
+        residual[index] = vector[index] - base[index];
+        maxAbs = Math.max(maxAbs, Math.abs(residual[index]));
+    }
+    const residualScale = Math.max(maxAbs / residualLimit, 1e-12);
+    let residualBit = bit;
+    for (let index = 0; index < dim; index += 1) {
+        const quantized = Math.max(
+            -residualLimit - 1,
+            Math.min(residualLimit, roundEven(residual[index] / residualScale))
+        );
+        writeBits(code, residualBit, quantized + residualOffset, residualBits);
+        residualBit += residualBits;
+    }
+    code.writeFloatLE(residualScale, baseNbytes + residualNbytes);
+    return code;
+}
+
 class MyceliumSnapshot {
     constructor(buffer, manifest, codes, compressed = false) {
         this.manifest = manifest;
         this.compressed = compressed;
-        this.keys = manifest.keys;
-        this.payloads = manifest.payloads || [];
+        this.keys = [...manifest.keys];
+        this.payloads = [...(manifest.payloads || [])];
         this.dim = manifest.dim;
         this.count = manifest.count;
         this.codeNbytes = manifest.code_nbytes;
@@ -74,6 +229,9 @@ class MyceliumSnapshot {
                 `codes length ${codes.length} does not match ${this.count} x ${this.codeNbytes}`
             );
         }
+        this.codes = Buffer.from(codes);
+        this.manifest.keys = this.keys;
+        this.manifest.payloads = this.payloads;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.matrix = new Float32Array(this.count * this.dim);
         for (let index = 0; index < this.count; index += 1) {
@@ -147,6 +305,95 @@ class MyceliumSnapshot {
         return this.records[index] || null;
     }
 
+    add(vector, record = {}) {
+        const id = record.id;
+        if (typeof id !== 'string' || !id) {
+            throw new Error('snapshot.add needs a string record.id');
+        }
+        const values = vector instanceof Float32Array ? vector : Float32Array.from(vector);
+        const code = encodeVector(values, this.manifest);
+        const index = this.count;
+        const nextCodes = Buffer.alloc(this.codes.length + this.codeNbytes);
+        this.codes.copy(nextCodes);
+        code.copy(nextCodes, this.codes.length);
+        this.codes = nextCodes;
+
+        const nextMatrix = new Float32Array((this.count + 1) * this.dim);
+        nextMatrix.set(this.matrix);
+        decodeInto(code, nextMatrix, index * this.dim, this.manifest);
+        this.matrix = nextMatrix;
+
+        const nextNorms = new Float32Array(this.count + 1);
+        nextNorms.set(this.norms);
+        let norm = 0;
+        const base = index * this.dim;
+        for (let coord = 0; coord < this.dim; coord += 1) {
+            const value = this.matrix[base + coord];
+            norm += value * value;
+        }
+        nextNorms[index] = Math.sqrt(norm);
+        this.norms = nextNorms;
+
+        const payload = record.payload || {
+            text: record.text || '',
+            metadata: record.metadata || {}
+        };
+        this.keys.push(id);
+        this.payloads.push(payload);
+        this.records.push({
+            id,
+            text: payload.text || '',
+            metadata: payload.metadata || {}
+        });
+        this.count += 1;
+        this.manifest.count = this.count;
+        this.manifest.keys = this.keys;
+        this.manifest.payloads = this.payloads;
+        this.dirty = true;
+        return { id, index, code_nbytes: code.length };
+    }
+
+    addMany(items) {
+        return items.map((item) => this.add(item.vector, item));
+    }
+
+    save(file) {
+        if (!file) throw new Error('snapshot.save needs a file path');
+        const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const manifest = {
+            ...this.manifest,
+            count: this.count,
+            keys: this.keys,
+            payloads: this.payloads,
+            updated: new Date().toISOString()
+        };
+        const raw = Buffer.from(JSON.stringify(manifest), 'utf8');
+        const compressed = zlib.deflateSync(raw, { level: 9 });
+        const header = Buffer.alloc(MAGIC.length + 4);
+        MAGIC.copy(header);
+        header.writeUInt32LE(compressed.length, MAGIC.length);
+        const length = Buffer.alloc(4);
+        length.writeUInt32LE(this.codes.length, 0);
+        const contents = Buffer.concat([header, compressed, length, this.codes]);
+        const temporary = `${file}.tmp-${process.pid}`;
+        fs.writeFileSync(temporary, contents);
+        fs.renameSync(temporary, file);
+        this.manifest = manifest;
+        this.compressed = true;
+        this.dirty = false;
+        return {
+            path: file,
+            count: this.count,
+            dim: this.dim,
+            file_mb: Number((contents.length / 1e6).toFixed(3)),
+            manifest_mb: Number((compressed.length / 1e6).toFixed(3)),
+            codes_mb: Number((this.codes.length / 1e6).toFixed(3)),
+            save_ms: Number(
+                ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
+            )
+        };
+    }
+
     search(vector, topK = 5) {
         const limit = Math.max(0, Math.min(Math.floor(Number(topK) || 5), this.count));
         if (limit === 0) return [];
@@ -200,4 +447,14 @@ class MyceliumSnapshot {
     }
 }
 
-module.exports = { MAGIC, MAGIC_V1, MyceliumSnapshot, decodeInto, readBits };
+module.exports = {
+    MAGIC,
+    MAGIC_V1,
+    MyceliumSnapshot,
+    decodeInto,
+    encodeVector,
+    nearestE8,
+    roundEven,
+    readBits,
+    writeBits
+};

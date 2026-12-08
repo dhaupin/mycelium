@@ -254,3 +254,11 @@ smaller); Node loaded it in 21.5 ms, searched in 0.8 ms, and kept the exact
 self-hit. Codes must stay sliceable: they are the random-access floor. Payload
 text is the compressible part. Synchronous file reads and a direct two-byte bit
 reader avoid Vant's startup delay.
+
+## L23 - Node can write the same portable blob
+
+Node encoded E8 base/residual, appended one vector, wrote a 0.748 MB `MYCS2`,
+reloaded it in 13.7 ms, and returned an exact self-hit. The add, including the
+hash embedding, took 58 ms; the save alone took 30.1 ms. The fitted base is
+fixed, so appended vectors quantize against the existing center/scale. Writes
+now need neither Python nor a sidecar. Bulk writes still save once per document.

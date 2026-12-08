@@ -93,6 +93,8 @@ the 4D objects.
 - Portable snapshot: `MYCS2` compresses the manifest to 0.253 MB and keeps
   codes raw. The 0.747 MB file loads 918 chunks at 384D in 21.5 ms and searches
   in 0.8 ms without the sidecar.
+- Writable snapshot: Node encodes E8 and saves `MYCS2` itself. One vector:
+  918 -> 919, 58 ms add, 30.1 ms save, reload 13.7 ms, exact self-hit.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

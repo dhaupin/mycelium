@@ -70,3 +70,5 @@
   reader can decode and search.
 - **MYCS2**: the compressed portable snapshot format: zlib manifest plus raw
   E8 codes.
+- **Writable snapshot**: a `MYCS2` file that Node can append to and rewrite
+  without Python.

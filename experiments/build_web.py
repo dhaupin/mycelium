@@ -711,6 +711,22 @@ in {snapshot['search_ms_avg']} ms without the sidecar. Exact-chunk self-hit:
 {snapshot['self_hit']}. The export is one Python step; reads are Python-free.</p>
 """
 
+    vant_writable_section = ""
+    writable_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vant_writable_report.json"
+    )
+    if writable_path.exists():
+        writable = json.loads(writable_path.read_text(encoding="utf-8"))
+        vant_writable_section = f"""
+<h3>Writable snapshot</h3>
+<p>Node encoded the E8 base/residual and rewrote the snapshot itself:
+{writable['count_before']} -> {writable['count_after']} vectors, {writable['add_ms']} ms
+add including embedding, {writable['save_ms']} ms save. Reload took
+{writable['reload_load_ms']} ms; live and reloaded self-hits are
+{writable['live_self_hit']} / {writable['reload_self_hit']}. No Python or
+sidecar is involved.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -773,6 +789,7 @@ missing.</p>
 {incremental_section}
 {vant_section}
 {vant_snapshot_section}
+{vant_writable_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

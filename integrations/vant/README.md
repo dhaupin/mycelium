@@ -15,12 +15,13 @@ integrations/vant/
     mycelium-sidecar/     stdlib HTTP sidecar, tests, contract
   lib/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
-    connectors/mycelium-snapshot.js  read-only portable-snapshot connector
+    connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1 decoder + search
+    mycelium-snapshot.js             Node MYCS1/MYCS2 decoder, encoder, search
   demo/
     index-vant.js                    real end-to-end run over Vant docs
     search-snapshot.js               Node-only snapshot read/search
+    write-snapshot.js                Node-only snapshot append/save
 ```
 
 ## Wire contract
@@ -81,7 +82,7 @@ The compact snapshot stores the code plus the chunk text and metadata. The
 sidecar uses `MyceliumKV(..., compact=True)` when `dim % 8 == 0`; otherwise it
 falls back to exact vectors.
 
-## Portable snapshot (T18)
+## Portable snapshot (T18-T20)
 
 The compact index exports to a `MYCS1` file so Node can read and search it
 without the sidecar. The export is a one-time Python step; the read path is
@@ -109,17 +110,43 @@ Measured over the same 918 chunks at 384D:
 | average search | 0.8 ms |
 | search range | 0-1 ms |
 
-Use `MyceliumSnapshotConnector` with Vant's `VectorStorage` for local reads. It
-is read-only and throws `MYCELIUM_READ_ONLY` on writes; keep the sidecar
-connector for indexing and mutations.
+Use `MyceliumSnapshotConnector` with Vant's `VectorStorage` for local reads.
+It is read-only by default and throws `MYCELIUM_READ_ONLY` on writes; set
+`write: true` for the Node write path below.
+
+### Writable snapshot (T20)
+
+Node encodes the same E8 base/residual and rewrites `MYCS2` itself:
+
+```bash
+node integrations/vant/demo/write-snapshot.js
+```
+
+This copies the read snapshot, adds one vector through `VectorStorage.addAsync`
+with a writable connector, saves, reloads, and searches. Measured 918 -> 919
+vectors: 58 ms add including embedding, 30.1 ms save, 13.7 ms reload, live and
+reloaded self-hits true, 0.748 MB file. Python still reads the Node-written
+manifest. `addBulk` currently saves once per document; T21 batches it.
+
+```js
+const connector = new MyceliumSnapshotConnector({
+  path: 'data/index.mycs',
+  embed: (text) => embedder.generate(text),
+  write: true
+});
+const store = new VectorStorage({ connector });
+await store.addAsync('doc-1', 'written by Node');
+```
 
 ## Install into Vant
 
-Copy the two JS files into Vant:
+Copy the JS files into Vant:
 
 ```text
 lib/connectors/mycelium.js
+lib/connectors/mycelium-snapshot.js
 lib/adapters/mycelium.js
+lib/mycelium-snapshot.js
 ```
 
 Then use either the connector directly:
@@ -170,9 +197,10 @@ to the local map or returning an empty result.
 
 - Vant's hash embedder is lexical; relevance is modest. Point the connector at
   Vant's active embedder (hash, local, or OpenAI) and keep one width per store.
-- The sidecar is a Python process. Reads can use the portable snapshot (T18);
-  indexing and writes still need Python. If Vant runs without Python at all,
-  a writable native codec is the next boundary.
+- The sidecar is a Python process. Reads can use the portable snapshot (T18)
+  and single-process writes can use the writable snapshot (T20). The sidecar
+  remains the durable WAL/group-commit path for multi-process or crash-heavy
+  writes.
 - Vant's `lib/geometry` is 3D icosahedral addressing; Mycelium is an 8D E8
   vector index. They compose: geometry gives stable addresses, Mycelium gives
   approximate nearest-neighbor lookup over the addressed content.

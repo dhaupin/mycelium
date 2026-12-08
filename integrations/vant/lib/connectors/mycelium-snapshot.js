@@ -1,9 +1,9 @@
 /**
- * Read-only Mycelium snapshot connector for Vant's VectorStorage.
+ * Mycelium snapshot connector for Vant's VectorStorage.
  *
- * No sidecar, no Python. Loads a `MYCS1` file exported by
- * `python -m mycelium.portable` and answers searches locally. Writes refuse
- * with MYCELIUM_READ_ONLY instead of pretending a local map is the index.
+ * No sidecar, no Python. Loads `MYCS1`/`MYCS2` snapshots and answers searches
+ * locally. Writes are opt-in (`write: true`); otherwise they refuse with
+ * MYCELIUM_READ_ONLY instead of pretending a local map is the index.
  */
 
 const { MyceliumSnapshot } = require('../mycelium-snapshot');
@@ -18,7 +18,7 @@ class MyceliumSnapshotError extends Error {
 
 function _readOnly() {
     throw new MyceliumSnapshotError(
-        'the Mycelium snapshot connector is read-only; write through the sidecar connector',
+        'the Mycelium snapshot connector is read-only; set write: true or use the sidecar connector',
         'MYCELIUM_READ_ONLY'
     );
 }
@@ -29,6 +29,7 @@ class MyceliumSnapshotConnector {
         this.path = config.path;
         this.embed = config.embed || null;
         this.dim = config.dim || null;
+        this.write = Boolean(config.write);
         this.snapshot = null;
     }
 
@@ -94,16 +95,47 @@ class MyceliumSnapshotConnector {
         );
     }
 
+    async _write(id, text, metadata = {}) {
+        if (!this.write) return _readOnly();
+        if (typeof id !== 'string' || !id) {
+            throw new MyceliumSnapshotError(
+                'snapshot.addAsync needs a string id',
+                'MYCELIUM_BAD_ID'
+            );
+        }
+        const snapshot = await this._ensure();
+        let vector = metadata && metadata.vector;
+        if (!vector) {
+            if (typeof this.embed !== 'function') {
+                throw new MyceliumSnapshotError(
+                    'snapshot connector needs config.embed(text) or metadata.vector',
+                    'MYCELIUM_NO_EMBEDDER'
+                );
+            }
+            vector = await this.embed(text);
+        }
+        const added = snapshot.add(vector, { id, text, metadata });
+        const saved = snapshot.save(this.path);
+        return { success: true, id, index: added.index, ...saved };
+    }
+
     add() {
         return _readOnly();
     }
 
-    async addAsync() {
-        return _readOnly();
+    async addAsync(id, text, metadata = {}) {
+        return this._write(id, text, metadata);
     }
 
-    async addBulk() {
-        return _readOnly();
+    async addBulk(documents) {
+        if (!this.write) return _readOnly();
+        const results = [];
+        for (const document of documents) {
+            results.push(
+                await this._write(document.id, document.text, document.metadata || {})
+            );
+        }
+        return results;
     }
 
     delete() {
@@ -115,6 +147,9 @@ class MyceliumSnapshotConnector {
     }
 
     async close() {
+        if (this.write && this.snapshot && this.snapshot.dirty) {
+            return this.snapshot.save(this.path);
+        }
         return { ok: true };
     }
 }

@@ -52,4 +52,6 @@ Start here:
   compact snapshot, 26.6 ms average search.
 - Portable snapshot: `MYCS2` is 0.747 MB, loads in Node in 21.5 ms, and
   searches in 0.8 ms without the sidecar.
-- T1-T19 are done; a writable JS snapshot is next.
+- Writable snapshot: Node adds a vector (58 ms) and saves `MYCS2` (30.1 ms);
+  reload self-hit true.
+- T1-T20 are done; batch Node writes are next.
