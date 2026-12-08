@@ -138,7 +138,7 @@ moment is 0.0716 versus 0.0765 for D4 (6.4% lower), matching the known values
 
 64D synthetic clusters, 10k vectors, 300 candidates: D4-PQ 96.8% recall@10,
 E8-PQ 99.1%; at 100 candidates 83.1% vs 88.9%. Reconstruction MSE at the same
-cell scale is 9.79 vs 6.44 (-34%); at matched density 9.79 vs 7.64 (-22%).
+cell scale is 9.79 vs 6.44 (-34%); at matched density 9.79 vs 7.64 (-23%).
 Real 20 Newsgroups LSA (8k train, 300 queries): MSE 0.097 vs 0.066, but recall
 at 300 candidates is 97.1% for both; E8 gains 0.4 points at 100 candidates.
 The quantizer is better, but the rerank ceiling hides it on this corpus.
@@ -337,16 +337,37 @@ auto-applies the delta; full `save()` compacts it away.
 
 | metric | value |
 | --- | --- |
-| append 100 | 32.3 ms |
+| append 100 | 30.7 ms |
 | delta file | 0.160 MB |
 | reload count | 1018 |
-| reload with delta | 33.5 ms |
+| reload with delta | 32.1 ms |
 | self-hits | 100 / 100 |
-| full save | 41.5 ms |
+| full save | 39.9 ms |
 | compacted file | 0.802 MB |
-| compacted reload | 13.0 ms |
+| compacted reload | 14.0 ms |
 
-The delta is 5x smaller than the full snapshot and 22% faster than the full save
+The delta is 5x smaller than the full snapshot and 23% faster than the full save
 in this run. The demo also exposed a Node E8 decoder bug: residual bits started
 at 0 instead of `base_nbytes * 8`, so residuals were garbage; with the offset
 fixed, delta self-hits are 100/100.
+
+## L31 - Delta records are checksummed and compact automatically
+
+`MYCD2` adds a CRC32 over every record. `MYCD1` journals still load, but appending
+to one is refused until a full `save()` compacts it.
+
+T28 at 918 base vectors, 384D:
+
+| metric | value |
+| --- | --- |
+| 40 appends | 21.3 ms |
+| delta | 0.064 MB |
+| flipped delta byte | rejected: checksum mismatch |
+| truncated delta | rejected: truncated |
+| auto-compaction | 80 records, 42.2 ms |
+| count after auto | 998 |
+| manual save | 38.7 ms |
+| final count | 1008 |
+
+Auto-compaction defaults to 256 records or 1 MB; `append()` can override with
+`compact_records`, `compact_bytes`, and `auto_compact`.

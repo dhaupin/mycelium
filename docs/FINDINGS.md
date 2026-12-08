@@ -230,7 +230,7 @@ see local variation, the same lesson as the affine fit.
 
 E8's normalized second moment is 0.0716 versus 0.0765 for D4 (6.4% lower),
 matching theory. In 64D product quantization, E8 blocks (8D) cut reconstruction
-MSE from 9.79 to 6.44 (-34%) at the same cell scale, or to 7.64 (-22%) at
+MSE from 9.79 to 6.44 (-34%) at the same cell scale, or to 7.64 (-23%) at
 matched density. On synthetic clusters E8 improves recall@10 at 300 candidates
 from 96.8% to 99.1%, and at 100 from 83.1% to 88.9%. On real 20 Newsgroups LSA
 the 300-candidate rerank already reaches 97.1% for both; E8 gains 0.4 points at
@@ -421,10 +421,19 @@ reconstruction error.
 
 `MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and
 avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus
-took 32.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 33.5 ms
-with 100/100 self-hits. A full save compacted to 0.802 MB in 41.5 ms and reloaded
-in 13.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
+took 30.7 ms and 0.160 MB; reload applied the delta to 1018 vectors in 32.1 ms
+with 100/100 self-hits. A full save compacted to 0.802 MB in 39.9 ms and reloaded
+in 14.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
 started at 0 instead of `base_nbytes * 8`.
+
+## Result 30: Checksummed delta and auto-compaction
+
+`MYCD2` adds a CRC32 trailer to every delta record. A flipped byte fails with
+"checksum mismatch" and a truncated journal fails with "truncated". At a 64-record
+threshold, appending 40 records to an existing 40-record delta triggered a full
+compaction in 42.2 ms and left 998 vectors. A later manual save compacted 10 more
+appends in 38.7 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
+must be compacted before further appends.
 
 ## Reproduce
 

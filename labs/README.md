@@ -59,5 +59,6 @@ Start here:
 - Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
 - Vertical slice: 500 puts, WAL replay to 515, 0.051 MB MYCS3, Node top-1.
 - Codec lanes: E8 93 B/code vs D4 48 B/code; both Node-readable.
-- Delta journal: 100 appends in 32.3 ms / 0.160 MB; full save compacts.
-- T1-T27 are done; delta integrity is next.
+- Delta journal: 100 appends in 30.7 ms / 0.160 MB; full save compacts.
+- Delta integrity: CRC32 per record; corrupt/truncated rejected; auto-compaction.
+- T1-T28 are done; delta deletes are next.

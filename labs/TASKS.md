@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T28 (delta integrity and compaction policy).
+Current focus: T29 (delta delete tombstones).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -34,7 +34,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T25 | Vertical-slice DB | done | 500 puts, WAL replay 515, Node MYCS3 read |
 | T26 | Codec/lane registry | done | E8 + D4 lanes, both Node reads |
 | T27 | Incremental persistence | done | 100 appends 32 ms; 0.16 MB delta |
-| T28 | Delta integrity | todo | checksum + auto-compaction |
+| T28 | Delta integrity | done | MYCD2 CRC; auto-compaction |
+| T29 | Delta deletes | todo | tombstone records in the journal |
 
 ## T5 - Real embeddings benchmark
 
@@ -539,16 +540,16 @@ Results (918 -> 1018 vectors, 384D):
 
 | metric | value |
 | --- | --- |
-| append 100 | 32.3 ms |
+| append 100 | 30.7 ms |
 | delta file | 0.160 MB |
 | reload count | 1018 |
-| reload with delta | 33.5 ms |
+| reload with delta | 32.1 ms |
 | self-hits | 100 / 100 |
-| full save (compaction) | 41.5 ms |
+| full save (compaction) | 39.9 ms |
 | compacted file | 0.802 MB |
-| compacted reload | 13.0 ms |
+| compacted reload | 14.0 ms |
 
-The delta write is 5x smaller than the full snapshot and about 22% faster than
+The delta write is 5x smaller than the full snapshot and about 23% faster than
 the full save in this run. Full save removes the delta and remains the fallback.
 
 The demo also exposed and fixed a Node E8 decoder bug: residual bits started at
@@ -557,11 +558,38 @@ the delta self-hit rate is 100/100.
 
 ## T28 - Delta integrity and compaction policy
 
-The delta journal has no checksum and grows until a full save. Add a checksum or
-CRC per record, reject truncated/corrupt deltas, and auto-compact when the delta
-crosses a configurable size or record count. Acceptance: corrupt a delta byte and
-get a clear error, append past the threshold and observe a full compaction, and
-keep manual `save()` working.
+Acceptance criteria:
+
+- Corrupt a delta byte and get a clear error.
+- Append past the threshold and observe a full compaction.
+- Keep manual `save()` working.
+
+`MYCD2` adds a CRC32 per record. Legacy `MYCD1` journals still load, but appending
+to one is refused until `save()` compacts it. Auto-compaction defaults to 256
+records or 1 MB; `append()` accepts `compact_records`, `compact_bytes`, and
+`auto_compact`.
+
+Results (918 base, 384D):
+
+| metric | value |
+| --- | --- |
+| 40 appends | 21.3 ms |
+| delta | 0.064 MB |
+| corrupt byte | rejected: checksum mismatch |
+| truncated delta | rejected: truncated |
+| auto-compaction | 80 records, 42.2 ms |
+| count after auto | 998 |
+| manual save | 38.7 ms, 1008 vectors |
+
+`MYCD2` is written by new appends; the manual full save still compacts and removes
+the delta. Auto-compaction triggers when the record or byte threshold is crossed.
+
+## T29 - Delta delete tombstones
+
+The delta journal only adds vectors, so deletes force a full save. Add tombstone
+records to the journal, apply them on load, and keep compaction. Acceptance:
+append then delete in the delta, reload with the ID absent, measure the delete
+write, and keep full-save fallback.
 
 ## Handoff checklist
 
@@ -585,25 +613,27 @@ keep manual `save()` working.
 - [x] `labs/data/vertical_slice_report.json` is committed.
 - [x] `labs/data/lane_report.json` is committed.
 - [x] `labs/data/delta_report.json` is committed.
+- [x] `labs/data/delta_integrity_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T27 is done. Results are in `LAWS.md` (L30), `labs/data/delta_report.json`, and
-`integrations/vant/demo/delta-write.js`. Next: T28 (delta integrity and
-compaction policy). Geometry forks T10/T11 remain open. Carry forward: fit
-per-block center/scale (L7), encode residuals inside IVF cells (L9), compare at
-equal density or matched bits (L10), share the E8 parity bit across the block
-(L14), keep writes replayable (L16), refine a lattice base with a packed
-residual (L17), encode new vectors against a fixed base (L18), frame/group WAL
-commits (L19), cross the language boundary at the connector (L20), keep the
-read side portable (L21), compress metadata without touching random-access
-codes (L22), let Node write the same blob (L23), batch writes into one save
-(L24), remove vectors without ghosts (L25), batch deletes into one rebuild
-(L26), checksum + fsync the snapshot (L27), run the whole slice end to end
-(L28), dispatch codecs by lane (L29), and append through a delta journal (L30).
+T28 is done. Results are in `LAWS.md` (L31), `labs/data/delta_integrity_report.json`,
+and `integrations/vant/demo/delta-integrity.js`. Next: T29 (delta delete
+tombstones). Geometry forks T10/T11 remain open. Carry forward: fit per-block
+center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
+density or matched bits (L10), share the E8 parity bit across the block (L14),
+keep writes replayable (L16), refine a lattice base with a packed residual
+(L17), encode new vectors against a fixed base (L18), frame/group WAL commits
+(L19), cross the language boundary at the connector (L20), keep the read side
+portable (L21), compress metadata without touching random-access codes (L22),
+let Node write the same blob (L23), batch writes into one save (L24), remove
+vectors without ghosts (L25), batch deletes into one rebuild (L26), checksum +
+fsync the snapshot (L27), run the whole slice end to end (L28), dispatch codecs
+by lane (L29), append through a delta journal (L30), and checksum + auto-compact
+that journal (L31).
 
 ## Session log
 
@@ -684,10 +714,13 @@ codes (L22), let Node write the same blob (L23), batch writes into one save
   batch puts (14.6 ms), get 0.004 ms, search 0.557 ms, initial flush 253 ms;
   reopen/replay 30.0 ms restored 515 vectors; export 37.6 ms to 0.051 MB MYCS3;
   Node load 8 ms, search 2 ms, top-1 doc-500. 104 tests + 6 sidecar tests.
-- 2026-12-08: T27 delta journal. 918 -> 1018; append 100 in 32.3 ms, 0.160 MB
-  delta, reload 33.5 ms, 100/100 self-hits; full save 41.5 ms compacts to
-  0.802 MB, reload 13.0 ms. Fixed Node E8 residual offset (was 0, now
+- 2026-12-08: T27 delta journal. 918 -> 1018; append 100 in 30.7 ms, 0.160 MB
+  delta, reload 32.1 ms, 100/100 self-hits; full save 39.9 ms compacts to
+  0.802 MB, reload 14.0 ms. Fixed Node E8 residual offset (was 0, now
   base_nbytes * 8).
+- 2026-12-08: T28 delta integrity. `MYCD2` CRC32; corrupt and truncated
+  deltas rejected. Auto-compaction at 80 records (42.2 ms), manual save 38.7 ms;
+  final 1008 vectors. Vant #708 verified fixed on axolotl `20e9a6b` and closed.
 - 2026-12-08: T26 codec/lane registry. E8 and D4 manifests carry codec ids;
   Node dispatches both. 256 x 64D: E8 93 B/code, 0.026 MB, 180 ms; D4 48 B/code,
   0.015 MB, 85 ms. Both top-1 lane-000; unknown codec rejected; E8 default.

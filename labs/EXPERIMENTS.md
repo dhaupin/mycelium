@@ -31,7 +31,8 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E24 | Durable snapshot | `node integrations/vant/demo/durable-save.js` | 918 chunks x 384D | 38.6 ms fsync save, +6.7 ms, corrupt rejected |
 | E25 | Vertical slice | `python -m experiments.vertical_slice` | 500-515 vectors x 64D | 14.6 ms batch put, 0.557 ms search, 30.0 ms replay |
 | E26 | Codec lanes | `python -m experiments.lane_registry` | 256 vectors x 64D | E8 93 B, D4 48 B; both Node top-1 |
-| E27 | Delta journal | `node integrations/vant/demo/delta-write.js` | 918 -> 1018 x 384D | 32.3 ms append, 0.160 MB, 100/100 self-hits |
+| E27 | Delta journal | `node integrations/vant/demo/delta-write.js` | 918 -> 1018 x 384D | 30.7 ms append, 0.160 MB, 100/100 self-hits |
+| E28 | Delta integrity | `node integrations/vant/demo/delta-integrity.js` | 918 -> 1008 x 384D | CRC reject, auto-compact 42.2 ms |
 
 ## Reproduce
 

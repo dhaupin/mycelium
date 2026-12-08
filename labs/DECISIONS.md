@@ -309,7 +309,18 @@ the slow write path.
 Decision: add `MYCD1` beside the base snapshot. `append()` writes raw float32
 vectors plus payloads and fsyncs; `load()` applies the delta automatically;
 `save()` writes the full `MYCS3` and removes the delta.
-Why: 100 appends cost 32.3 ms and 0.160 MB versus a 41.5 ms / 0.802 MB full save.
-Reload sees 1018 vectors and 100/100 self-hits; compaction reloads in 13.0 ms.
+Why: 100 appends cost 30.7 ms and 0.160 MB versus a 39.9 ms / 0.802 MB full save.
+Reload sees 1018 vectors and 100/100 self-hits; compaction reloads in 14.0 ms.
 Consequences: the delta is append-only, E8-only in Node, and lacks a checksum;
 T28 adds integrity and auto-compaction.
+
+## ADR-29 - CRC every delta record and compact on threshold
+
+Context: the T27 journal had no integrity check and grew until a manual save.
+Decision: write `MYCD2` records with a CRC32 trailer, keep `MYCD1` readable but
+not appendable, and auto-compact at 256 records or 1 MB by default.
+Why: a flipped byte fails with "checksum mismatch"; truncation fails with
+"truncated"; an 80-record delta compacts in 42.2 ms to 998 vectors; manual save
+still compacts in 38.7 ms to 1008.
+Consequences: new appends pay 4 bytes per record; legacy journals must be
+compacted once before further appends.

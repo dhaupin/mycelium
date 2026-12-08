@@ -833,6 +833,20 @@ vectors with {delta['self_hits']}/{delta['appended']} self-hits. Full save
 compacts in {delta['full_save_ms']} ms to {delta['compacted_mb']} MB.</p>
 """
 
+    integrity_section = ""
+    integrity_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/delta_integrity_report.json"
+    )
+    if integrity_path.exists():
+        integrity = json.loads(integrity_path.read_text(encoding="utf-8"))
+        integrity_section = f"""
+<h3>Delta integrity</h3>
+<p>{integrity['delta_magic'].strip()} CRC32: corrupt
+{integrity['corrupt_rejected']}, truncated {integrity['truncated_rejected']}.
+Auto-compaction at {integrity['auto_records_before']} records in
+{integrity['auto_save_ms']} ms; manual save {integrity['manual_save_ms']} ms.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -903,6 +917,7 @@ missing.</p>
 {vertical_section}
 {lane_section}
 {delta_section}
+{integrity_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 
