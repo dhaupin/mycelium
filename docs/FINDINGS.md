@@ -417,6 +417,15 @@ Python and Node return `lane-000`; E8 builds/exports in 180 ms, D4 in 85 ms.
 Unknown codec ids are rejected. E8 remains the default because it has the lower
 reconstruction error.
 
+## Result 29: Delta journal
+
+`MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and
+avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus
+took 32.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 33.5 ms
+with 100/100 self-hits. A full save compacted to 0.802 MB in 41.5 ms and reloaded
+in 13.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
+started at 0 instead of `base_nbytes * 8`.
+
 ## Reproduce
 
 ```bash

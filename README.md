@@ -107,11 +107,13 @@ the 4D objects.
   top-1 read; 0.557 ms search at 64D.
 - Codec lanes: E8 residual (93 B/code) and D4 (48 B/code); both export and read
   in Node, with unknown codecs rejected.
+- Delta journal: 100 appends cost 32.3 ms and 0.160 MB, then compact with a full
+  save; reload sees all 1018 vectors.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 
 ## Status
 
-Early research. The geometry core and a persistent KV prototype are tested.
-Next: a write-ahead log for crash-safe writes and a code-only snapshot that
-drops the exact float32 vectors.
+Early research, working end to end. The geometry core, durable KV, WAL replay,
+checksummed `MYCS3` snapshots, vertical-slice DB, E8/D4 codec lanes, and a delta
+journal are tested. Next: delta checksums and automatic compaction.

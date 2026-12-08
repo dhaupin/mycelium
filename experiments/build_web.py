@@ -821,6 +821,18 @@ bytes of WAL: {vertical['count_after_replay']} vectors. Batch put
 {lanes['unknown_codec_rejected']}.</p>
 """
 
+    delta_section = ""
+    delta_path = Path(__file__).resolve().parent.parent / "labs/data/delta_report.json"
+    if delta_path.exists():
+        delta = json.loads(delta_path.read_text(encoding="utf-8"))
+        delta_section = f"""
+<h3>Delta journal</h3>
+<p>{delta['appended']} appends in {delta['append_ms']} ms to a
+{delta['delta_mb']} MB journal; reload applies them to {delta['count_after_append']}
+vectors with {delta['self_hits']}/{delta['appended']} self-hits. Full save
+compacts in {delta['full_save_ms']} ms to {delta['compacted_mb']} MB.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -890,6 +902,7 @@ missing.</p>
 {durable_section}
 {vertical_section}
 {lane_section}
+{delta_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

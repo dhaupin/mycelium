@@ -326,3 +326,27 @@ At 256 x 64D:
 
 D4 halves the code size and is faster; E8 remains the default because it has the
 lower reconstruction error. Unknown codec construction is rejected.
+
+## L30 - The delta journal makes appends cheap
+
+`MyceliumSnapshot.append()` writes `MYCD1` records beside the base snapshot:
+raw float32 vectors plus payloads, fsynced, no rewrite of the base codes. Load
+auto-applies the delta; full `save()` compacts it away.
+
+918 -> 1018 at 384D:
+
+| metric | value |
+| --- | --- |
+| append 100 | 32.3 ms |
+| delta file | 0.160 MB |
+| reload count | 1018 |
+| reload with delta | 33.5 ms |
+| self-hits | 100 / 100 |
+| full save | 41.5 ms |
+| compacted file | 0.802 MB |
+| compacted reload | 13.0 ms |
+
+The delta is 5x smaller than the full snapshot and 22% faster than the full save
+in this run. The demo also exposed a Node E8 decoder bug: residual bits started
+at 0 instead of `base_nbytes * 8`, so residuals were garbage; with the offset
+fixed, delta self-hits are 100/100.

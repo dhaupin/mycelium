@@ -301,3 +301,15 @@ Why: E8 and D4 both export and read; 256 x 64D E8 is 93 B/code, D4 48 B/code;
 both return `lane-000`; unknown codecs fail closed.
 Consequences: E8 stays default; D4 is read-only in Node; T27 addresses the
 full-snapshot write cost.
+
+## ADR-28 - Append through a sidecar delta journal
+
+Context: every Node append rewrote all codes and payloads; the full snapshot is
+the slow write path.
+Decision: add `MYCD1` beside the base snapshot. `append()` writes raw float32
+vectors plus payloads and fsyncs; `load()` applies the delta automatically;
+`save()` writes the full `MYCS3` and removes the delta.
+Why: 100 appends cost 32.3 ms and 0.160 MB versus a 41.5 ms / 0.802 MB full save.
+Reload sees 1018 vectors and 100/100 self-hits; compaction reloads in 13.0 ms.
+Consequences: the delta is append-only, E8-only in Node, and lacks a checksum;
+T28 adds integrity and auto-compaction.

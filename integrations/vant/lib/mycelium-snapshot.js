@@ -14,6 +14,7 @@ const zlib = require('zlib');
 const MAGIC = Buffer.from('MYCS3\n');
 const MAGIC_V2 = Buffer.from('MYCS2\n');
 const MAGIC_V1 = Buffer.from('MYCS1\n');
+const DELTA_MAGIC = Buffer.from('MYCD1\n');
 
 function readUInt32(buffer, offset) {
     if (offset + 4 > buffer.length) {
@@ -60,6 +61,92 @@ function writeDurable(file, contents, durable) {
             if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
         }
     }
+}
+
+function fsyncDirectory(file) {
+    try {
+        const descriptor = fs.openSync(path.dirname(file), 'r');
+        try {
+            fs.fsyncSync(descriptor);
+        } finally {
+            fs.closeSync(descriptor);
+        }
+    } catch (error) {
+        if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
+    }
+}
+
+function writeAll(descriptor, buffer) {
+    let written = 0;
+    while (written < buffer.length) {
+        written += fs.writeSync(descriptor, buffer, written, buffer.length - written);
+    }
+}
+
+function appendDelta(file, items, durable) {
+    const created = !fs.existsSync(file);
+    const descriptor = fs.openSync(file, 'a');
+    try {
+        if (fs.fstatSync(descriptor).size === 0) {
+            writeAll(descriptor, DELTA_MAGIC);
+        }
+        for (const item of items) {
+            const key = Buffer.from(item.id, 'utf8');
+            const payload = Buffer.from(JSON.stringify(item.payload || {}), 'utf8');
+            const vector = item.vector instanceof Float32Array
+                ? item.vector
+                : Float32Array.from(item.vector);
+            const header = Buffer.alloc(10);
+            header.writeUInt16LE(key.length, 0);
+            header.writeUInt32LE(payload.length, 2);
+            header.writeUInt32LE(vector.length, 6);
+            const body = Buffer.alloc(vector.length * 4);
+            for (let index = 0; index < vector.length; index += 1) {
+                body.writeFloatLE(vector[index], index * 4);
+            }
+            writeAll(descriptor, header);
+            writeAll(descriptor, key);
+            writeAll(descriptor, payload);
+            writeAll(descriptor, body);
+        }
+        if (durable) fs.fsyncSync(descriptor);
+    } finally {
+        fs.closeSync(descriptor);
+    }
+    if (durable && created) fsyncDirectory(file);
+}
+
+function readDelta(file) {
+    const raw = fs.readFileSync(file);
+    if (raw.length < DELTA_MAGIC.length || !raw.subarray(0, DELTA_MAGIC.length).equals(DELTA_MAGIC)) {
+        throw new Error('not a mycelium delta journal');
+    }
+    const records = [];
+    let offset = DELTA_MAGIC.length;
+    while (offset < raw.length) {
+        if (offset + 10 > raw.length) {
+            throw new Error('truncated mycelium delta journal');
+        }
+        const keyLength = raw.readUInt16LE(offset);
+        const payloadLength = raw.readUInt32LE(offset + 2);
+        const dim = raw.readUInt32LE(offset + 6);
+        offset += 10;
+        const end = offset + keyLength + payloadLength + dim * 4;
+        if (end > raw.length) {
+            throw new Error('truncated mycelium delta journal');
+        }
+        const id = raw.subarray(offset, offset + keyLength).toString('utf8');
+        offset += keyLength;
+        const payload = JSON.parse(raw.subarray(offset, offset + payloadLength).toString('utf8'));
+        offset += payloadLength;
+        const vector = new Float32Array(dim);
+        for (let index = 0; index < dim; index += 1) {
+            vector[index] = raw.readFloatLE(offset + index * 4);
+        }
+        offset += dim * 4;
+        records.push({ id, vector, payload });
+    }
+    return records;
 }
 
 function readBits(buffer, bitOffset, count) {
@@ -124,7 +211,7 @@ function decodeE8Into(code, out, offset, manifest) {
     }
 
     const scale = code.readFloatLE(baseNbytes + residualNbytes);
-    let residualBit = 0;
+    let residualBit = baseNbytes * 8;
     for (let index = 0; index < dim; index += 1) {
         const value = readBits(code, residualBit, residualBits) - residualOffset;
         residualBit += residualBits;
@@ -400,6 +487,16 @@ class MyceliumSnapshot {
         const codes = raw.subarray(offset, codesEnd);
         const snapshot = new MyceliumSnapshot(raw, manifest, codes, compressed);
         snapshot.checksum = checksum ? 'sha256' : null;
+        snapshot.delta_path = `${file}.delta`;
+        snapshot.delta_records = 0;
+        if (fs.existsSync(snapshot.delta_path)) {
+            const records = readDelta(snapshot.delta_path);
+            if (records.length) {
+                snapshot.addMany(records);
+                snapshot.dirty = false;
+            }
+            snapshot.delta_records = records.length;
+        }
         snapshot.load_ms = Number(
             ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
         );
@@ -545,6 +642,53 @@ class MyceliumSnapshot {
         return removed;
     }
 
+    append(file, items, options = {}) {
+        if (!Array.isArray(items)) {
+            throw new Error('snapshot.append needs an array');
+        }
+        if (items.length === 0) return { count: this.count, appended: 0 };
+        if (!fs.existsSync(file)) {
+            throw new Error('snapshot.append needs an existing base snapshot');
+        }
+        if (this.codec !== 'packed-residual-e8') {
+            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
+        }
+        const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const normalized = items.map((item) => {
+            if (typeof item.id !== 'string' || !item.id) {
+                throw new Error('snapshot.append needs a string id for every item');
+            }
+            return {
+            id: item.id,
+            vector: item.vector instanceof Float32Array
+                ? item.vector
+                : Float32Array.from(item.vector),
+            payload: item.payload || {
+                text: item.text || '',
+                metadata: item.metadata || {}
+            }
+        };
+        });
+        const deltaPath = `${file}.delta`;
+        appendDelta(deltaPath, normalized, options.fsync !== false);
+        this.addMany(normalized);
+        this.delta_path = deltaPath;
+        this.delta_records = (this.delta_records || 0) + normalized.length;
+        const deltaBytes = fs.statSync(deltaPath).size;
+        return {
+            path: file,
+            delta_path: deltaPath,
+            mode: 'delta',
+            appended: normalized.length,
+            delta_records: this.delta_records,
+            delta_mb: Number((deltaBytes / 1e6).toFixed(3)),
+            count: this.count,
+            append_ms: Number(
+                ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
+            )
+        };
+    }
+
     save(file, options = {}) {
         if (!file) throw new Error('snapshot.save needs a file path');
         if (this.codec !== 'packed-residual-e8') {
@@ -575,6 +719,15 @@ class MyceliumSnapshot {
             .digest();
         const contents = Buffer.concat([header, compressed, length, this.codes, digest]);
         writeDurable(file, contents, durable);
+        const deltaPath = `${file}.delta`;
+        let deltaRemoved = false;
+        if (fs.existsSync(deltaPath)) {
+            fs.unlinkSync(deltaPath);
+            deltaRemoved = true;
+            if (durable) fsyncDirectory(file);
+        }
+        this.delta_path = deltaPath;
+        this.delta_records = 0;
         this.manifest = manifest;
         this.compressed = true;
         this.dirty = false;
@@ -583,6 +736,8 @@ class MyceliumSnapshot {
             format: 'MYCS3',
             checksum: 'sha256',
             durable,
+            mode: 'full',
+            delta_removed: deltaRemoved,
             count: this.count,
             dim: this.dim,
             file_mb: Number((contents.length / 1e6).toFixed(3)),
@@ -652,10 +807,13 @@ module.exports = {
     MAGIC_V2,
     MAGIC_V1,
     MyceliumSnapshot,
+    DELTA_MAGIC,
+    appendDelta,
     decodeD4Into,
     decodeE8Into,
     decodeInto,
     encodeVector,
+    readDelta,
     nearestE8,
     roundEven,
     readBits,

@@ -212,6 +212,20 @@ python -m experiments.lane_registry
 At 256 x 64D: E8 uses 93 bytes/code (0.026 MB), D4 uses 48 bytes/code
 (0.015 MB). Both read in Node and return `lane-000`; E8 stays the default.
 
+### Append delta (T27)
+
+`MyceliumSnapshot.append(file, items)` writes a `MYCD1` journal beside the base
+snapshot, fsyncs it, and updates memory. `load()` applies the delta automatically
+and `save()` compacts it back into a full `MYCS3`.
+
+```bash
+node integrations/vant/demo/delta-write.js
+```
+
+918 -> 1018 at 384D: 100 appends in 32.3 ms, 0.160 MB delta, 100/100 self-hits;
+a full save compacts to 0.802 MB in 41.5 ms. The delta is append-only and
+E8-only in Node.
+
 ## Install into Vant
 
 Copy the JS files into Vant:
