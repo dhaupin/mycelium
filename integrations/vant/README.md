@@ -223,8 +223,8 @@ and `save()` compacts it back into a full `MYCS3`.
 node integrations/vant/demo/delta-write.js
 ```
 
-918 -> 1018 at 384D: 100 appends in 28.4 ms, 0.160 MB delta, 100/100 self-hits;
-a full save compacts to 0.802 MB in 39.0 ms. The delta is append-only and
+918 -> 1018 at 384D: 100 appends in 30.3 ms, 0.160 MB delta, 100/100 self-hits;
+a full save compacts to 0.802 MB in 40.1 ms. The delta is append-only and
 E8-only in Node.
 
 ### Delta integrity (T28) and tombstones (T29)
@@ -238,9 +238,9 @@ by default, and accept `compact_records`, `compact_bytes`, and `auto_compact`.
 node integrations/vant/demo/delta-integrity.js
 ```
 
-40 appends cost 17.1 ms and 0.064 MB; a flipped byte and a truncated file are
-rejected; auto-compaction fires at 80 records in 43.2 ms; manual save compacts
-10 more in 39.5 ms.
+40 appends cost 18.0 ms and 0.064 MB; a flipped byte and a truncated file are
+rejected; auto-compaction fires at 80 records in 42.7 ms; manual save compacts
+10 more in 38.8 ms.
 
 Tombstones:
 
@@ -249,8 +249,21 @@ node integrations/vant/demo/delta-delete.js
 ```
 
 40 appends plus 20 deletes produce 60 records / 0.065 MB; reload returns 938
-vectors with deleted IDs absent and 20/20 survivor self-hits; delete
-auto-compaction takes 37.9 ms and manual save 38.6 ms.
+vectors in 21.7 ms with deleted IDs absent and 20/20 survivor self-hits; delete
+auto-compaction takes 38.1 ms and manual save 37.3 ms.
+
+### Batched replay (T30)
+
+`_applyDelta()` rebuilds the final arrays once instead of calling `addMany` /
+`deleteMany` per record.
+
+```bash
+node integrations/vant/demo/delta-replay.js
+```
+
+200 records (100 puts, 100 tombstones) at 0.163 MB: batched load 26.3 ms versus
+145.6 ms sequential, 5.5x faster, with identical keys. T27 reload fell from
+127.6 ms to 35.9 ms; T29 reload from 75.1 ms to 21.7 ms.
 
 ## Install into Vant
 

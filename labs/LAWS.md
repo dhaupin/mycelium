@@ -337,16 +337,16 @@ auto-applies the delta; full `save()` compacts it away.
 
 | metric | value |
 | --- | --- |
-| append 100 | 28.4 ms |
+| append 100 | 30.3 ms |
 | delta file | 0.160 MB |
 | reload count | 1018 |
-| reload with delta | 127.6 ms |
+| reload with delta | 35.9 ms |
 | self-hits | 100 / 100 |
-| full save | 39.0 ms |
+| full save | 40.1 ms |
 | compacted file | 0.802 MB |
-| compacted reload | 17.6 ms |
+| compacted reload | 18.0 ms |
 
-The delta is 5x smaller than the full snapshot and 27% faster than the full save
+The delta is 5x smaller than the full snapshot and 24% faster than the full save
 in this run. The demo also exposed a Node E8 decoder bug: residual bits started
 at 0 instead of `base_nbytes * 8`, so residuals were garbage; with the offset
 fixed, delta self-hits are 100/100.
@@ -360,13 +360,13 @@ T28 at 918 base vectors, 384D:
 
 | metric | value |
 | --- | --- |
-| 40 appends | 17.1 ms |
+| 40 appends | 18.0 ms |
 | delta | 0.064 MB |
 | flipped delta byte | rejected: checksum mismatch |
 | truncated delta | rejected: truncated |
-| auto-compaction | 80 records, 43.2 ms |
+| auto-compaction | 80 records, 42.7 ms |
 | count after auto | 998 |
-| manual save | 39.5 ms |
+| manual save | 38.8 ms |
 | final count | 1008 |
 
 Auto-compaction defaults to 256 records or 1 MB; `append()` can override with
@@ -382,15 +382,39 @@ T29 at 918 base vectors, 384D:
 
 | metric | value |
 | --- | --- |
-| append 40 | 19.8 ms |
-| delete 20 | 5.4 ms |
+| append 40 | 17.2 ms |
+| delete 20 | 5.3 ms |
 | delta | 60 records, 0.065 MB |
 | reload count | 938 |
-| reload time | 75.1 ms |
+| reload time | 21.7 ms |
 | deleted absent | true |
 | deleted search hits | 0 |
 | survivor self-hits | 20 / 20 |
-| auto-compaction | 70 records, 37.9 ms |
+| auto-compaction | 70 records, 38.1 ms |
 | count after auto | 928 |
-| manual save | 38.6 ms |
+| manual save | 37.3 ms |
 | final count | 933 |
+
+## L33 - Batched delta replay is 5.5x faster
+
+`_applyDelta()` computes the last tombstone per ID, keeps base rows with no
+tombstone, keeps put rows after their last tombstone, and materializes the final
+codes, matrix, norms, keys, and payloads once. It preserves the sequential
+put/delete order.
+
+T30 at 918 base vectors, 384D:
+
+| metric | value |
+| --- | --- |
+| records | 200 (100 puts, 100 tombstones) |
+| delta | 0.163 MB |
+| count | 918 |
+| same keys as sequential | true |
+| batched load | 26.3 ms |
+| sequential total | 145.6 ms |
+| speedup | 5.5x |
+| manual save | 38.6 ms |
+| final count | 918 |
+
+The same change dropped T27's 100-put reload from 127.6 ms to 35.9 ms and T29's
+tombstone reload from 75.1 ms to 21.7 ms.

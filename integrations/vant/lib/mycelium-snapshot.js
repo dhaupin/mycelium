@@ -590,14 +590,7 @@ class MyceliumSnapshot {
         snapshot.delta_version = null;
         if (fs.existsSync(snapshot.delta_path)) {
             const records = readDelta(snapshot.delta_path);
-            for (const record of records) {
-                if (record.op === 2) {
-                    snapshot.deleteMany([record.id]);
-                } else {
-                    snapshot.addMany([record]);
-                }
-            }
-            snapshot.dirty = false;
+            snapshot._applyDelta(records);
             snapshot.delta_records = records.length;
             snapshot.delta_deletes = records.deletes;
             snapshot.delta_version = records.version;
@@ -606,6 +599,87 @@ class MyceliumSnapshot {
             ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
         );
         return snapshot;
+    }
+
+    _applyDelta(records) {
+        if (this.codec !== 'packed-residual-e8') {
+            throw new Error(`Node replays only packed-residual-e8, not ${this.codec}`);
+        }
+        const lastDelete = new Map();
+        records.forEach((record, index) => {
+            if (record.op === 2) lastDelete.set(record.id, index);
+        });
+
+        const baseIndexes = [];
+        for (let index = 0; index < this.count; index += 1) {
+            if (!lastDelete.has(this.keys[index])) baseIndexes.push(index);
+        }
+        const putIndexes = [];
+        records.forEach((record, index) => {
+            if (record.op !== 1) return;
+            const deletedAt = lastDelete.get(record.id);
+            if (deletedAt === undefined || deletedAt < index) putIndexes.push(index);
+        });
+
+        const nextCount = baseIndexes.length + putIndexes.length;
+        const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
+        const nextMatrix = new Float32Array(nextCount * this.dim);
+        const nextNorms = new Float32Array(nextCount);
+        const nextKeys = [];
+        const nextPayloads = [];
+        let out = 0;
+
+        for (const index of baseIndexes) {
+            this.codes.copy(
+                nextCodes,
+                out * this.codeNbytes,
+                index * this.codeNbytes,
+                (index + 1) * this.codeNbytes
+            );
+            nextMatrix.set(
+                this.matrix.subarray(index * this.dim, (index + 1) * this.dim),
+                out * this.dim
+            );
+            nextNorms[out] = this.norms[index];
+            nextKeys.push(this.keys[index]);
+            nextPayloads.push(this.payloads[index] || {});
+            out += 1;
+        }
+
+        for (const index of putIndexes) {
+            const record = records[index];
+            const code = encodeVector(record.vector, this.manifest);
+            code.copy(nextCodes, out * this.codeNbytes);
+            decodeInto(code, nextMatrix, out * this.dim, this.manifest);
+            let norm = 0;
+            for (let coord = 0; coord < this.dim; coord += 1) {
+                const value = nextMatrix[out * this.dim + coord];
+                norm += value * value;
+            }
+            nextNorms[out] = Math.sqrt(norm);
+            nextKeys.push(record.id);
+            nextPayloads.push(record.payload || {});
+            out += 1;
+        }
+
+        this.codes = nextCodes;
+        this.matrix = nextMatrix;
+        this.norms = nextNorms;
+        this.keys = nextKeys;
+        this.payloads = nextPayloads;
+        this.count = nextCount;
+        this.manifest.count = nextCount;
+        this.manifest.keys = nextKeys;
+        this.manifest.payloads = nextPayloads;
+        this.records = nextKeys.map((id, index) => {
+            const payload = nextPayloads[index] || {};
+            return {
+                id,
+                text: payload.text || '',
+                metadata: payload.metadata || {}
+            };
+        });
+        this.dirty = false;
     }
 
     record(index) {

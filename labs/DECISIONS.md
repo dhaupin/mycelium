@@ -309,8 +309,8 @@ the slow write path.
 Decision: add `MYCD1` beside the base snapshot. `append()` writes raw float32
 vectors plus payloads and fsyncs; `load()` applies the delta automatically;
 `save()` writes the full `MYCS3` and removes the delta.
-Why: 100 appends cost 28.4 ms and 0.160 MB versus a 39.0 ms / 0.802 MB full save.
-Reload sees 1018 vectors and 100/100 self-hits; compaction reloads in 17.6 ms.
+Why: 100 appends cost 30.3 ms and 0.160 MB versus a 40.1 ms / 0.802 MB full save.
+Reload sees 1018 vectors and 100/100 self-hits; compaction reloads in 18.0 ms.
 Consequences: the delta is append-only, E8-only in Node, and lacks a checksum;
 T28 adds integrity and auto-compaction.
 
@@ -320,8 +320,8 @@ Context: the T27 journal had no integrity check and grew until a manual save.
 Decision: write `MYCD2` records with a CRC32 trailer, keep `MYCD1` readable but
 not appendable, and auto-compact at 256 records or 1 MB by default.
 Why: a flipped byte fails with "checksum mismatch"; truncation fails with
-"truncated"; an 80-record delta compacts in 43.2 ms to 998 vectors; manual save
-still compacts in 39.5 ms to 1008.
+"truncated"; an 80-record delta compacts in 42.7 ms to 998 vectors; manual save
+still compacts in 38.8 ms to 1008.
 Consequences: new appends pay 4 bytes per record; legacy journals must be
 compacted once before further appends.
 
@@ -330,8 +330,18 @@ compacted once before further appends.
 Context: T28's journal only represented puts, so deletes needed a full save.
 Decision: write `MYCD3` records with op `1` (put) or `2` (tombstone). `deleteBulk`
 writes tombstones and applies them in memory; load replays ops in order.
-Why: 20 tombstones cost 5.4 ms; reload returned 938 vectors in 75.1 ms with
-deleted IDs absent and 20/20 survivor self-hits; auto-compaction and manual save
-both compact.
+Why: 20 tombstones cost 5.4 ms; reload returned 938 vectors in 21.7 ms with deleted IDs absent and 20/20
+survivor self-hits; auto-compaction and manual save both compact.
 Consequences: replay is sequential per op (T30 batches it); legacy `MYCD2`/`MYCD1`
 must be compacted before appending.
+
+## ADR-31 - Replay the delta in one pass
+
+Context: T29 replay called `addMany()`/`deleteMany()` per record, rebuilding the
+full arrays for every put and tombstone.
+Decision: `_applyDelta()` finds the last tombstone per ID, filters base rows and
+put rows accordingly, and builds the final arrays once.
+Why: 200 records (100 puts, 100 tombstones) load in 26.3 ms versus 145.6 ms
+sequential, with identical keys; T27 reload fell from 127.6 ms to 35.9 ms.
+Consequences: replay now allocates the full final arrays once; full-save
+compaction and legacy journal loading are unchanged.

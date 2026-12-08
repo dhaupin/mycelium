@@ -31,9 +31,10 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E24 | Durable snapshot | `node integrations/vant/demo/durable-save.js` | 918 chunks x 384D | 38.6 ms fsync save, +6.7 ms, corrupt rejected |
 | E25 | Vertical slice | `python -m experiments.vertical_slice` | 500-515 vectors x 64D | 14.6 ms batch put, 0.557 ms search, 30.0 ms replay |
 | E26 | Codec lanes | `python -m experiments.lane_registry` | 256 vectors x 64D | E8 93 B, D4 48 B; both Node top-1 |
-| E27 | Delta journal | `node integrations/vant/demo/delta-write.js` | 918 -> 1018 x 384D | 28.4 ms append, 0.160 MB, 100/100 self-hits |
-| E28 | Delta integrity | `node integrations/vant/demo/delta-integrity.js` | 918 -> 1008 x 384D | CRC reject, auto-compact 43.2 ms |
-| E29 | Delta tombstones | `node integrations/vant/demo/delta-delete.js` | 918 -> 933 x 384D | 20 deletes 5.4 ms, reload 938, 20/20 survivors |
+| E27 | Delta journal | `node integrations/vant/demo/delta-write.js` | 918 -> 1018 x 384D | 30.3 ms append, 0.160 MB, 100/100 self-hits |
+| E28 | Delta integrity | `node integrations/vant/demo/delta-integrity.js` | 918 -> 1008 x 384D | CRC reject, auto-compact 42.7 ms |
+| E29 | Delta tombstones | `node integrations/vant/demo/delta-delete.js` | 918 -> 933 x 384D | 20 deletes 5.3 ms, reload 21.7 ms, 20/20 survivors |
+| E30 | Batched replay | `node integrations/vant/demo/delta-replay.js` | 200 records, 100 tombstones | 26.3 ms vs 145.6 ms sequential (5.5x) |
 
 ## Reproduce
 

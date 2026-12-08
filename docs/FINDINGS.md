@@ -421,9 +421,9 @@ reconstruction error.
 
 `MyceliumSnapshot.append()` stores `MYCD1` records beside the base snapshot and
 avoids rewriting the full codes. Appending 100 vectors to the 918-vector corpus
-took 28.4 ms and 0.160 MB; reload applied the delta to 1018 vectors in 127.6 ms
-with 100/100 self-hits. A full save compacted to 0.802 MB in 39.0 ms and reloaded
-in 17.6 ms. The demo also fixed a Node E8 residual offset bug: residual bits
+took 30.3 ms and 0.160 MB; reload applied the delta to 1018 vectors in 35.9 ms
+with 100/100 self-hits. A full save compacted to 0.802 MB in 40.1 ms and reloaded
+in 18.0 ms. The demo also fixed a Node E8 residual offset bug: residual bits
 started at 0 instead of `base_nbytes * 8`.
 
 ## Result 30: Checksummed delta and auto-compaction
@@ -431,8 +431,8 @@ started at 0 instead of `base_nbytes * 8`.
 `MYCD2` adds a CRC32 trailer to every delta record. A flipped byte fails with
 "checksum mismatch" and a truncated journal fails with "truncated". At a 64-record
 threshold, appending 40 records to an existing 40-record delta triggered a full
-compaction in 43.2 ms and left 998 vectors. A later manual save compacted 10 more
-appends in 39.5 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
+compaction in 42.7 ms and left 998 vectors. A later manual save compacted 10 more
+appends in 38.8 ms and left 1008 vectors. Legacy `MYCD1` journals still load, but
 must be compacted before further appends.
 
 ## Result 31: Delta tombstones
@@ -443,6 +443,15 @@ base vectors, 40 appends plus 20 deletes produced 60 records and 0.065 MB; reloa
 returned 938 vectors with every deleted ID absent and 20/20 survivor self-hits in
 75.1 ms. Auto-compaction at 70 records took 37.9 ms and left 928 vectors; a manual
 save took 38.6 ms and left 933.
+
+## Result 32: Batched delta replay
+
+`_applyDelta()` replays a delta in one rebuild by tracking the last tombstone per
+ID. On 200 records (100 puts, 100 tombstones) at 918 base vectors, batched load
+took 26.3 ms versus 145.6 ms for the sequential path, a 5.5x saving, with
+identical keys and a final count of 918. T27's reload fell from 127.6 ms to
+35.9 ms; T29's tombstone reload fell from 75.1 ms to 21.7 ms. Manual save still
+compacts in 38.6 ms.
 
 ## Reproduce
 

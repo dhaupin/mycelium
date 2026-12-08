@@ -861,6 +861,19 @@ survivor self-hits {deleted['survivor_hits']}. Auto-compaction
 {deleted['auto_save_ms']} ms, manual save {deleted['manual_save_ms']} ms.</p>
 """
 
+    replay_section = ""
+    replay_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/delta_replay_report.json"
+    )
+    if replay_path.exists():
+        replay = json.loads(replay_path.read_text(encoding="utf-8"))
+        replay_section = f"""
+<h3>Batched replay</h3>
+<p>{replay['records']} records ({replay['deletes']} tombstones): batch
+{replay['batch_load_ms']} ms vs {replay['sequential_total_ms']} ms sequential,
+{replay['speedup']}x, same keys {replay['same_keys']}.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -933,6 +946,7 @@ missing.</p>
 {delta_section}
 {integrity_section}
 {delete_section}
+{replay_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

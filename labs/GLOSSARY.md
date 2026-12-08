@@ -88,3 +88,5 @@
   records until a full save compacts it.
 - **MYCD3**: the current delta journal; each record carries an op byte (put or
 tombstone) and CRC32. Earlier `MYCD1`/`MYCD2` journals load read-only.
+- **Batched delta replay**: one rebuild that applies a delta's puts and
+  tombstones while preserving their order.
