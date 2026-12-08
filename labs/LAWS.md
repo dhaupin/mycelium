@@ -227,3 +227,12 @@ replay from 88 ms to 43 ms. A 5k batch is one frame and one fsync: 62 ms versus
 about 6.6 s for 5k fsyncs. Compact 5k x 64D codes fit in 0.549 MB; parsing the
 frames takes 15.6 ms, while decoding the codes adds ~0.26 s. Legacy JSON WALs
 remain readable and are appended in JSON until the next flush.
+
+## L20 - Cross the language boundary at the connector
+
+Vant's `VectorStorage` connector boundary carried a real workload without
+touching Vant's storage: 120 Markdown files became 918 chunks at 384D, with a
+287 ms batch index, a 0.746 MB compact snapshot, an exact-chunk self-hit, and
+26.6 ms average search. Vant's per-document `addBulk` path took 19.9 s; one
+batch request is 69x faster. The connector must be async: a Promise on a sync
+surface should refuse, not silently fall back to local data.

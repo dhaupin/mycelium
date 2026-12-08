@@ -8,6 +8,7 @@ Pages can serve the ``web/`` directory directly.
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 
@@ -664,6 +665,38 @@ holds 5k x 64D in {walr['compact_wal_mb']:.3f} MB and parses in
 {walr['compact_load_ms']:.0f} ms load.</p>
 """
 
+    vant_section = ""
+    vant_path = (
+        Path(__file__).resolve().parent.parent / "labs/data/vant_sidecar_report.json"
+    )
+    if vant_path.exists():
+        vant = json.loads(vant_path.read_text(encoding="utf-8"))
+        query_rows = "".join(
+            f"<tr><td>{html.escape(query['query'])}</td>"
+            f"<td>{query['ms']} ms</td>"
+            f"<td>{html.escape(query['hits'][0]['title'])}</td>"
+            f"<td><code>{html.escape(query['hits'][0]['path'])}</code></td>"
+            f"<td>{query['hits'][0]['score']:.3f}</td></tr>"
+            for query in vant["queries"]
+        )
+        vant_section = f"""
+<h2>Vant sidecar</h2>
+<p>Vant's <code>VectorStorage</code> connector boundary ran a real workload:
+{vant['files']} Markdown files became {vant['documents']:,} chunks at
+{vant['dim']}D. Batch index {vant['index_ms']} ms, compact snapshot
+{vant['flush']['snapshot_mb']:.3f} MB, exact-chunk self-hit
+{vant['self_hit']}, average search {vant['search_ms_avg']} ms. Vant's
+per-document <code>addBulk</code> path took 19.9 s for the same corpus.</p>
+<table>
+<tr><th>query</th><th>ms</th><th>top title</th><th>top path</th><th>cosine</th></tr>
+{query_rows}
+</table>
+<p>The connector is async; Vant's sync surfaces refuse it instead of silently
+reading local memory. The hash embedder is lexical, so relevance is modest.
+T18 targets a portable JS snapshot so reads no longer need the Python
+sidecar.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -724,6 +757,7 @@ missing.</p>
 {kv_section}
 {compact_section}
 {incremental_section}
+{vant_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

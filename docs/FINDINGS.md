@@ -325,6 +325,18 @@ about 6.6 s for 5k individual fsyncs. A 5k x 64D compact code WAL is 0.549 MB
 and parses in 15.6 ms; decoding the codes dominates the 277 ms load. Legacy
 JSON WALs still load and are appended in JSON until the next flush.
 
+## Result 19: Vant sidecar
+
+Vant's existing `VectorStorage` connector boundary carried a real workload
+without changing Vant's storage. A stdlib HTTP Mycelium sidecar indexed 120
+Markdown files from Vant's docs into 918 chunks at 384D in 287 ms (one batch
+request); Vant's per-document `addBulk` path took 19.9 s. The compact snapshot
+is 0.746 MB, the exact-chunk self-hit passes, and average search is 26.6 ms
+(first 43 ms, warm 3 ms). The connector is async and refuses Vant's sync
+surfaces instead of silently using local memory. The hash embedder is lexical,
+so relevance is modest; T18 is a portable JS snapshot to remove the Python
+process from reads.
+
 ## Reproduce
 
 ```bash

@@ -1,0 +1,226 @@
+/**
+ * Mycelium connector for Vant's VectorStorage.
+ *
+ * Drop this file into Vant's `lib/connectors/` and attach it as the connector:
+ *
+ *   const { VectorStorage } = require('../storage/vector');
+ *   const { MyceliumConnector } = require('./mycelium');
+ *   const store = new VectorStorage({
+ *     connector: new MyceliumConnector({ embed, url: 'http://127.0.0.1:8765' })
+ *   });
+ *
+ * The connector is async by design. VectorStorage's sync add/search/delete
+ * surfaces refuse it explicitly instead of silently falling back to local data.
+ */
+
+class MyceliumError extends Error {
+    constructor(message, code = 'MYCELIUM_ERROR', retryable = false) {
+        super(message);
+        this.name = 'MyceliumError';
+        this.code = code;
+        this.retryable = retryable;
+    }
+}
+
+class MyceliumConnector {
+    constructor(config = {}) {
+        this.type = 'mycelium';
+        this.url = String(
+            config.url || process.env.MYCELIUM_URL || 'http://127.0.0.1:8765'
+        ).replace(/\/+$/, '');
+        this.token = config.token || process.env.MYCELIUM_SIDECAR_TOKEN || null;
+        this.embed = config.embed || null;
+        this.dim = config.dim || null;
+        this.timeoutMs =
+            Number.isFinite(config.timeoutMs) && config.timeoutMs > 0
+                ? config.timeoutMs
+                : 15000;
+    }
+
+    getType() {
+        return this.type;
+    }
+
+    async _request(method, path, body) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (this.token) headers['X-Mycelium-Token'] = this.token;
+        const options = { method, headers };
+        if (body !== undefined) options.body = JSON.stringify(body);
+        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+            options.signal = AbortSignal.timeout(this.timeoutMs);
+        }
+
+        let response;
+        try {
+            response = await fetch(this.url + path, options);
+        } catch (error) {
+            throw new MyceliumError(
+                `mycelium sidecar unreachable at ${this.url}: ${error.message}`,
+                'MYCELIUM_UNREACHABLE',
+                true
+            );
+        }
+        const text = await response.text();
+        let parsed = null;
+        if (text) {
+            try {
+                parsed = JSON.parse(text);
+            } catch (error) {
+                throw new MyceliumError(
+                    `mycelium sidecar returned non-JSON: ${text.slice(0, 160)}`,
+                    'MYCELIUM_BAD_RESPONSE',
+                    false
+                );
+            }
+        }
+        if (!response.ok) {
+            const detail = parsed && parsed.error ? parsed.error : `HTTP ${response.status}`;
+            throw new MyceliumError(
+                `mycelium sidecar refused ${method} ${path}: ${detail}`,
+                response.status === 405 ? 'MYCELIUM_BAD_TOKEN' : 'MYCELIUM_HTTP_ERROR',
+                response.status >= 500
+            );
+        }
+        if (parsed && parsed.ok === false) {
+            throw new MyceliumError(
+                `mycelium sidecar refused ${method} ${path}: ${parsed.error || 'unknown error'}`,
+                'MYCELIUM_REFUSED',
+                false
+            );
+        }
+        return parsed;
+    }
+
+    async connect() {
+        try {
+            const health = await this._request('GET', '/health');
+            if (!health || health.ok !== true || health.service !== 'mycelium') {
+                return {
+                    connected: false,
+                    error: 'the endpoint did not identify as a mycelium sidecar'
+                };
+            }
+            if (health.dim) this.dim = health.dim;
+            return { connected: true, ...health };
+        } catch (error) {
+            return {
+                connected: false,
+                error: error.message,
+                hint: 'Start integrations/vant/srv/mycelium-sidecar/main.py'
+            };
+        }
+    }
+
+    async _vectorFor(text, metadata = {}, options = {}) {
+        const supplied = (metadata && metadata.vector) || options.vector;
+        if (supplied) return supplied;
+        if (typeof this.embed !== 'function') {
+            throw new MyceliumError(
+                'mycelium connector needs config.embed(text) or metadata.vector',
+                'MYCELIUM_NO_EMBEDDER',
+                false
+            );
+        }
+        const vector = await this.embed(text);
+        if (!Array.isArray(vector) || vector.length === 0) {
+            throw new MyceliumError(
+                'the embedder produced no vector',
+                'MYCELIUM_BAD_VECTOR',
+                false
+            );
+        }
+        if (this.dim && vector.length !== this.dim) {
+            throw new MyceliumError(
+                `embedder produced ${vector.length}D but the sidecar holds ${this.dim}D`,
+                'MYCELIUM_DIM_MISMATCH',
+                false
+            );
+        }
+        return vector;
+    }
+
+    async addAsync(id, text, metadata = {}) {
+        const vector = await this._vectorFor(text, metadata, {});
+        const result = await this._request('POST', '/index', {
+            items: [{ id: String(id), vector, text, metadata }]
+        });
+        return { success: true, ok: true, id: String(id), count: result.count };
+    }
+
+    add() {
+        throw new MyceliumError(
+            'vector.add: the Mycelium connector writes asynchronously - use addAsync()',
+            'MYCELIUM_ASYNC_ONLY',
+            false
+        );
+    }
+
+    async addBulk(docs) {
+        const items = [];
+        for (const doc of docs) {
+            const vector = await this._vectorFor(doc.text, doc.metadata || {}, {});
+            items.push({
+                id: String(doc.id),
+                vector,
+                text: doc.text,
+                metadata: doc.metadata || {}
+            });
+        }
+        if (items.length === 0) return { success: true, ok: true, indexed: 0 };
+        const result = await this._request('POST', '/index', { items });
+        return { success: true, ok: true, indexed: result.indexed, count: result.count };
+    }
+
+    async searchAsync(query, options = {}) {
+        const topK = options.topK === undefined ? 5 : Number(options.topK);
+        if (!Number.isFinite(topK) || topK < 0) {
+            throw new MyceliumError(
+                'vector.searchAsync: topK must be a non-negative number',
+                'MYCELIUM_BAD_TOP_K',
+                false
+            );
+        }
+        if (topK === 0) return [];
+        const vector = await this._vectorFor(query, {}, options);
+        const result = await this._request('POST', '/search', {
+            vector,
+            top_k: Math.floor(topK)
+        });
+        return Array.isArray(result.results) ? result.results : [];
+    }
+
+    search() {
+        throw new MyceliumError(
+            'vector.search: the Mycelium connector searches asynchronously - use searchAsync()',
+            'MYCELIUM_ASYNC_ONLY',
+            false
+        );
+    }
+
+    async deleteAsync(id) {
+        const result = await this._request('POST', '/delete', { id: String(id) });
+        return Boolean(result.deleted);
+    }
+
+    delete() {
+        throw new MyceliumError(
+            'vector.delete: the Mycelium connector deletes asynchronously - use deleteAsync()',
+            'MYCELIUM_ASYNC_ONLY',
+            false
+        );
+    }
+
+    async close() {
+        return this._request('POST', '/flush', {});
+    }
+
+    async stop() {
+        return this._request('POST', '/stop', {});
+    }
+}
+
+function mycelium(config = {}) {
+    return new MyceliumConnector(config);
+}
+
+module.exports = { MyceliumConnector, MyceliumError, mycelium };

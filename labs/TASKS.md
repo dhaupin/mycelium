@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T17 (Vant sidecar prototype).
+Current focus: T18 (portable JS snapshot).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -23,7 +23,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T14 | Code-only snapshot | done | 0.953 MB, recall 99.0% vs 100% flat |
 | T15 | Incremental compact persistence | done | 1k batch 0.51 s; 9.2x faster |
 | T16 | Binary WAL + group commit | done | 0.749 MB, 43 ms replay, one batch fsync |
-| T17 | Vant sidecar prototype | in_progress | HTTP index/search; connector + demo |
+| T17 | Vant sidecar prototype | done | 918 chunks, 287 ms, 0.746 MB |
+| T18 | Portable JS snapshot | todo | Node reads compact index without Python |
 
 ## T5 - Real embeddings benchmark
 
@@ -211,17 +212,48 @@ not framing, dominates compact replay. 98 tests pass.
 
 ## T17 - Vant sidecar prototype
 
-Vant is a Node/JS memory-first agent OS with git-backed brain files, a WAL-backed
-memory store, semantic retrieval, and geometric addressing. Prototype Mycelium
-as a sidecar index rather than a replacement store. Acceptance: a Python HTTP
-sidecar with `/health`, `/index`, `/search`; a Vant connector/adapter that
-indexes brain chunks and searches them; an end-to-end demo over the cloned Vant
-corpus; and a documented sidecar contract for `/srv`, `/connectors`,
-`/adapters`.
+Acceptance criteria:
+
+- A Python HTTP sidecar with `/health`, `/index`, `/search`.
+- A Vant connector/adapter that indexes brain chunks and searches them.
+- An end-to-end demo over the cloned Vant corpus.
+- A documented sidecar contract for `/srv`, `/connectors`, `/adapters`.
+
+Design: keep Vant's brain/git files as the source of truth and attach Mycelium
+through Vant's existing `VectorStorage({ connector })` boundary. The sidecar is
+stdlib HTTP in the Synmergia `/srv/<bridge>` shape; the connector is async and
+refuses Vant's sync surfaces rather than silently using local memory.
+
+Results (Vant `docs/`, 120 Markdown files, 918 chunks, 384D hash embeddings):
+
+| metric | value |
+| --- | --- |
+| batch index (connector `addBulk`) | 287 ms |
+| per-document Vant `addBulk` | 19.9 s |
+| compact snapshot | 0.746 MB |
+| exact-chunk self-hit | true |
+| average search | 26.6 ms |
+| first / warm search | 43 ms / 3 ms |
+| sidecar tests | 6 pass |
+
+The adapter chunks Markdown, the connector embeds via Vant's `HashEmbedder`, and
+the sidecar stores `{text, metadata}` payloads. The batch path is 69x faster than
+Vant's per-document loop. The hash embedder is lexical, so relevance is modest;
+the geometry query ("icosahedral geometry addressing") does return
+`memory/geometry.md` first. Not done: a Python-free snapshot reader (T18).
+
+## T18 - Portable JS snapshot
+
+The sidecar needs Python. Export the compact codec base, per-vector codes, and
+payload JSON as a length-prefixed binary blob plus a manifest, and add a Node
+reader that decodes and searches it. Acceptance: Node loads the 918-chunk Vant
+index without Python, returns the exact-chunk self-hit, and loads in under
+100 ms.
 
 ## Handoff checklist
 
 - [x] `python -m pytest -q` passes (98 tests).
+- [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
 - [x] `labs/data/e8_report.json` is committed.
@@ -230,20 +262,22 @@ corpus; and a documented sidecar contract for `/srv`, `/connectors`,
 - [x] `labs/data/wal_report.json` is committed (binary WAL).
 - [x] `labs/data/compact_report.json` is committed.
 - [x] `labs/data/incremental_compact_report.json` is committed.
+- [x] `labs/data/vant_sidecar_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T16 is done. Results are in `LAWS.md` (L19), `labs/data/wal_report.json`, and
-`experiments/wal_bench.py`. Next: T17 (Vant sidecar prototype) to test a real
-consumer. Geometry forks T10/T11 remain open. Carry forward: fit per-block
-center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
-density or matched bits (L10), share the E8 parity bit across the block (L14),
-keep writes replayable (L16), refine a lattice base with a packed residual
-(L17), encode new vectors against a fixed base (L18), and frame/group WAL
-commits (L19).
+T17 is done. Results are in `LAWS.md` (L20), `labs/data/vant_sidecar_report.json`,
+and `integrations/vant/`. Next: T18 (portable JS snapshot) so Vant can read the
+compact index without a Python process. Geometry forks T10/T11 remain open.
+Carry forward: fit per-block center/scale (L7), encode residuals inside IVF
+cells (L9), compare at equal density or matched bits (L10), share the E8 parity
+bit across the block (L14), keep writes replayable (L16), refine a lattice base
+with a packed residual (L17), encode new vectors against a fixed base (L18),
+frame/group WAL commits (L19), and cross the language boundary at the connector
+(L20).
 
 ## Session log
 
@@ -286,3 +320,8 @@ commits (L19).
   batch, one fsync per call. 5k 32D WAL 0.749 MB (was 3.4 MB), replay 43 ms
   (was 88 ms); 5k 64D codes 0.549 MB, parse 15.6 ms, load 277 ms. Group
   commit 62-64 ms vs ~6.6 s for 5k fsyncs. 98 tests pass.
+- 2026-12-08: T17 Vant sidecar. Cloned Vant/Synmergia; built a stdlib HTTP
+  sidecar in `integrations/vant/srv/mycelium-sidecar`, a Vant VectorStorage
+  connector/adapter, and a real demo. 120 doc files -> 918 chunks at 384D:
+  batch index 287 ms, compact snapshot 0.746 MB, self-hit true, search avg
+  26.6 ms. Vant's per-document path was 19.9 s. Sidecar 6 tests pass.

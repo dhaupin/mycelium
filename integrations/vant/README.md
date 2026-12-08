@@ -1,0 +1,144 @@
+# Vant x Mycelium sidecar
+
+Vant is a Node/JS memory-first agent OS. Mycelium is a Python compact vector
+KV. This integration keeps Vant's brain/git files as the source of truth and
+puts Mycelium behind Vant's existing `VectorStorage({ connector })` boundary as
+a local ANN sidecar.
+
+The layout mirrors the Synmergia `/srv` bridges and Vant's connector/adapter
+split:
+
+```
+integrations/vant/
+  srv/
+    README.md
+    mycelium-sidecar/     stdlib HTTP sidecar, tests, contract
+  lib/
+    connectors/mycelium.js  Vant connector (async VectorStorage surface)
+    adapters/mycelium.js    brain/docs chunker + adapter
+  demo/
+    index-vant.js           real end-to-end run over Vant docs
+```
+
+## Wire contract
+
+Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
+
+| Endpoint | Body | Response |
+| --- | --- | --- |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"dim":384,...}` |
+| `POST /index` | `{"items":[{"id","vector","text","metadata"}]}` | `{"ok":true,"indexed":N,"count":N,...}` |
+| `POST /search` | `{"vector":[...],"top_k":5}` | `{"ok":true,"results":[{"id","text","metadata","score","distance"}]}` |
+| `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |
+| `POST /flush` | `{}` | `{"ok":true,"count":N,"snapshot_mb":...}` |
+| `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
+| `POST /stop` | `{}` | `{"ok":true}` then exits |
+
+The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
+or missing token is HTTP 405. `/health` is intentionally unauthenticated so a
+stray process can be identified by `service:"mycelium"`.
+
+## Run
+
+```bash
+# terminal 1
+python3 integrations/vant/srv/mycelium-sidecar/main.py \
+  --path integrations/vant/srv/mycelium-sidecar/data/index.npz \
+  --dim 384
+
+# terminal 2: real Vant docs -> Mycelium -> search
+node integrations/vant/demo/index-vant.js
+```
+
+The demo starts its own sidecar, indexes `vant/docs` through Vant's
+`VectorStorage`, runs five searches, verifies an exact-chunk self-hit, and
+writes `labs/data/vant_sidecar_report.json`.
+
+To exercise Vant's per-document `VectorStorage.addBulk` path instead of the
+connector's single-request batch path:
+
+```bash
+MYCELIUM_DEMO_VIA_STORAGE=1 node integrations/vant/demo/index-vant.js
+```
+
+## Measured result
+
+Vant corpus: 120 Markdown files, 918 chunks, 384D hash embeddings.
+
+| metric | value |
+| --- | --- |
+| batch index (connector `addBulk`) | 287 ms |
+| per-document Vant `addBulk` path | 19.9 s |
+| compact snapshot | 0.746 MB |
+| exact-chunk self-hit | true |
+| average search | 26.6 ms |
+| first / warm search | 43 ms / 3 ms |
+
+The compact snapshot stores the code plus the chunk text and metadata. The
+sidecar uses `MyceliumKV(..., compact=True)` when `dim % 8 == 0`; otherwise it
+falls back to exact vectors.
+
+## Install into Vant
+
+Copy the two JS files into Vant:
+
+```text
+lib/connectors/mycelium.js
+lib/adapters/mycelium.js
+```
+
+Then use either the connector directly:
+
+```js
+const { VectorStorage } = require('../storage/vector');
+const { MyceliumConnector } = require('./mycelium');
+const { HashEmbedder } = require('../embedders/hash');
+
+const embedder = new HashEmbedder();
+const store = new VectorStorage({
+  connector: new MyceliumConnector({
+    url: 'http://127.0.0.1:8765',
+    embed: (text) => embedder.generate(text)
+  })
+});
+
+const health = await store.connector.connect();
+await store.addAsync('doc-1', 'Vant persists memory in a brain...');
+const hits = await store.searchAsync('how does memory persist?', { topK: 5 });
+```
+
+or the adapter, which also chunks a brain/docs directory:
+
+```js
+const { VectorStorage } = require('../storage/vector');
+const { HashEmbedder } = require('../embedders/hash');
+const { MyceliumAdapter } = require('./mycelium');
+
+const embedder = new HashEmbedder();
+const adapter = new MyceliumAdapter({
+  VectorStorage,
+  embed: (text) => embedder.generate(text),
+  url: 'http://127.0.0.1:8765'
+});
+
+await adapter.connect();
+await adapter.indexBrain('/path/to/vant/docs', { maxFiles: 120 });
+const hits = await adapter.search('sidecar contract', { topK: 5 });
+await adapter.close();
+```
+
+The connector is intentionally async. Vant's sync `add` / `search` / `delete`
+surfaces throw a typed `MYCELIUM_ASYNC_ONLY` error instead of silently writing
+to the local map or returning an empty result.
+
+## Limits and fit
+
+- Vant's hash embedder is lexical; relevance is modest. Point the connector at
+  Vant's active embedder (hash, local, or OpenAI) and keep one width per store.
+- The sidecar is a Python process. If Vant runs without Python, this is not a
+  fit; a native JS codec or a portable binary snapshot would be the next step.
+- Vant's `lib/geometry` is 3D icosahedral addressing; Mycelium is an 8D E8
+  vector index. They compose: geometry gives stable addresses, Mycelium gives
+  approximate nearest-neighbor lookup over the addressed content.
+- This is a prototype, not a Vant release. No Vant files were modified in this
+  repo; the connector/adapter are copied into Vant for a real install.

@@ -87,6 +87,9 @@ the 4D objects.
 - Incremental compact writes: after the first save, new vectors encode once into
   a code WAL. A 1k batch on 9k vectors takes 0.51 s and a 35 ms flush, 9.2x
   faster than a full save.
+- Vant sidecar: a local HTTP index behind Vant's `VectorStorage` connector.
+  120 Vant docs became 918 chunks at 384D: 287 ms batch index, 0.746 MB compact
+  snapshot, 26.6 ms average search. See `integrations/vant/`.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

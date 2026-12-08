@@ -189,3 +189,16 @@ legacy JSON WALs.
 Why: 0.75 MB, 43 ms replay, 5k-batch fsync 62 ms; code WAL 0.549 MB.
 Consequences: payloads remain JSON inside frames; codec decode dominates compact
 replay; legacy WALs stay JSON until flushed.
+
+## ADR-18 - Integrate Vant through a Python sidecar, not a rewrite
+
+Context: Vant is Node/JS; Mycelium is Python/NumPy. Vant already has a
+`VectorStorage({ connector })` boundary, `lib/connectors/`, `lib/adapters/`, and
+a localhost sidecar contract. Synmergia already runs stdlib `/srv` bridges.
+Decision: keep Vant's brain/git files as the source of truth and attach a local
+HTTP Mycelium sidecar through a Vant connector. Chunking lives in an adapter;
+storage stays in Vant.
+Why: 918 chunks indexed in 287 ms, 0.746 MB compact snapshot, exact self-hit,
+26.6 ms search, zero Vant core changes.
+Consequences: the sidecar needs Python; Vant's hash embedder is lexical;
+portable JS snapshot loading is T18.

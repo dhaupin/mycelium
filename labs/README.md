@@ -48,4 +48,6 @@ Start here:
   Compact E8-PQ is cold; compact flat keeps the 6.2 ms first query.
 - Incremental compact writes: 1k new vectors in 0.51 s, 35 ms flush, 9.2x faster
   than a full save; 0.165 MB code WAL, 99.4% recall after replay.
-- T1-T15 are done; a binary WAL with group commit is next.
+- Vant sidecar: 918 Vant doc chunks at 384D, 287 ms batch index, 0.746 MB
+  compact snapshot, 26.6 ms average search.
+- T1-T17 are done; a portable JS snapshot is next.

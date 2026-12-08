@@ -62,3 +62,7 @@
 - **Binary WAL**: magic-prefixed length-delimited frames carrying keys,
   payload JSON, and float32 vectors or packed codes.
 - **Group commit**: writing a whole batch as one WAL frame and fsyncing once.
+- **Connector boundary**: Vant's `VectorStorage` seam; a connector answers
+  `addAsync`/`searchAsync` and owns the remote store.
+- **Sidecar**: a long-lived localhost process beside the host runtime, here the
+  Python Mycelium index behind Vant's connector.
