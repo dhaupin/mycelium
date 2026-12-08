@@ -243,5 +243,5 @@ method was never used. Mycelium's sidecar measured 19.9 s for 918 chunks versus
 Decision: add `MyceliumSnapshot.addMany` and connector `addBulk` with one save;
 patch Vant's `addBulk` to delegate to `connector.addBulk` when present.
 Why: 100 vectors, 75 ms batch, 32.4 ms save, 0.75 ms/vector, 100/100 self-hits.
-Consequences: the patch lives in `integrations/vant/patches/`; an upstream
-issue carries the benchmark and proposed change. T22 adds deletion.
+Consequences: the patch lives in `integrations/vant/patches/`; upstream issue:
+https://github.com/dhaupin/vant/issues/708. T22 adds deletion.

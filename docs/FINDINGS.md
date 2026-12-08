@@ -371,7 +371,8 @@ Vant's `VectorStorage.addBulk` delegating to the connector batch: 75 ms batch,
 32.4 ms save, 0.75 ms per vector, 16.6 ms reload, 100/100 exact self-hits, and
 a 0.803 MB file (918 -> 1018 vectors). The Vant default `addBulk` loops
 `addAsync` per document and never calls a connector batch method; a local patch
-adds the delegation and the finding is filed upstream.
+adds the delegation and the finding is filed upstream:
+https://github.com/dhaupin/vant/issues/708.
 
 ## Reproduce
 

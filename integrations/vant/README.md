@@ -156,8 +156,7 @@ node integrations/vant/demo/batch-write.js
 The patched `addBulk` delegates to `connector.addBulk`; the connector embeds in
 parallel, appends all vectors with one code/matrix allocation, and saves once.
 Measured 918 -> 1018 vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector,
-16.6 ms reload, 100/100 exact self-hits, 0.803 MB file. An upstream issue
-carries the benchmark and proposed fix.
+16.6 ms reload, 100/100 exact self-hits, 0.803 MB file. Upstream issue: https://github.com/dhaupin/vant/issues/708.
 
 ## Install into Vant
 

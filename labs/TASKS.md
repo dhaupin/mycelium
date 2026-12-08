@@ -343,7 +343,7 @@ Acceptance criteria:
 once, and appends payloads in one pass. The connector's `addBulk` embeds in
 parallel and calls `save` once. Vant's `VectorStorage.addBulk` did not delegate
 to connectors, so `patches/0001-addbulk-connector.patch` adds that capability
-and is reported upstream.
+and is reported upstream in https://github.com/dhaupin/vant/issues/708.
 
 Results (918 -> 1018 vectors, 384D):
 
@@ -464,4 +464,4 @@ save (L24).
 - 2026-12-08: T21 batch Node writes. `addMany` + connector `addBulk`; Vant
   `VectorStorage.addBulk` patched to delegate. 100 vectors: 75 ms batch, 32.4
   ms save, 0.75 ms/vector, reload 16.6 ms, 100/100 self-hits, file 0.803 MB.
-  Vant issue filed for the missing delegation. 100 tests + 6 sidecar tests.
+  Vant issue filed: https://github.com/dhaupin/vant/issues/708. 100 tests + 6 sidecar tests.

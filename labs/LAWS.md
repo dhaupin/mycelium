@@ -270,4 +270,5 @@ and matrices once, then appends all payloads. The connector embeds in parallel
 and calls `save` once. One hundred vectors: 75 ms batch, 32.4 ms save, 0.75 ms
 per vector, 16.6 ms reload, 100/100 self-hits, 0.803 MB file. Vant's
 `VectorStorage.addBulk` looped `addAsync` and never offered connectors a batch
-call; the local patch delegates to `connector.addBulk`.
+call; the local patch delegates to `connector.addBulk`
+(https://github.com/dhaupin/vant/issues/708).
