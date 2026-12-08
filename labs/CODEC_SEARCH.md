@@ -104,6 +104,71 @@ Submission payload:
 }
 ```
 
+## Component map: beyond codec and search
+
+Most vector-store work is not another codec. Split candidates into three rings.
+
+### 1. Lane axes (measured together, candidate for the leaderboard)
+
+- **TransformSpec** - normalize, whiten, PCA, random rotation, Hadamard,
+  coordinate permutation, dimension reduction. This can change quantization
+  error more than swapping E8 for D4.
+- **FitSpec** - center/scale, per-block/per-cell, k-means codebooks, learned
+  centroids, calibration corpus.
+- **KernelSpec** - lattice, manifold, product construction, block mixing,
+  parity/coset rules.
+- **CodecSpec** - encode/decode and fixed-width residual layout.
+- **PackingSpec** - bit order, endianness, code width, variable-length fallback.
+- **SearchSpec** - flat ADC, IVF, graph, LSH, exact, candidate budget,
+  multi-probe policy.
+- **RerankSpec** - decoded rerank, exact float rerank, top-k merge, distance
+  metric (L2, cosine, inner product).
+- **FilterSpec** - metadata, ACL, tenant, time, or scalar range filters applied
+  before/after candidate generation.
+
+These are swappable and can change measured recall, latency, or bytes. They
+belong in a `LaneProfile`, but only when we can test them independently.
+
+### 2. Store axes (gates, not leaderboard columns)
+
+- snapshot format and versioning
+- WAL, delta journal, compaction, vacuum
+- transactions, MVCC, concurrency, isolation
+- cache, memory budget, eviction
+- encryption, checksums, crash recovery
+- schema, migration, lane re-encoding
+- deletion, retention, tombstone cleanup
+
+These are correctness and operability requirements. A candidate that wins bytes
+but corrupts recovery is not a candidate. Keep them as pass/fail gates and
+separate benchmarks.
+
+### 3. Ecosystem axes (separate tracks)
+
+- embedding model, inference, chunking, ingestion, deduplication
+- API/protocol: Python, Node, HTTP, sidecar
+- benchmark corpus, ground truth, oracle, holdout design
+- registry, leaderboard, signing, promotion, deprecation
+- visualizer, projections, residual heatmaps, folding-style UI
+- security, sandboxing, resource limits, untrusted submissions
+- sharding, replication, remote indexes, distributed execution
+- observability: metrics, traces, per-query explanations
+
+These matter to adoption, but they are not codec geometry. Mixing them into the
+lane score makes the frontier meaningless.
+
+### The practical rule
+
+An axis joins `LaneProfile` only if:
+
+1. it has a stable, testable contract;
+2. it can be swapped independently;
+3. it changes a metric we care about;
+4. it can be reproduced on a fixed corpus.
+
+Everything else is a gate, a context label, or a separate roadmap. Do not build
+one giant universal spec. Build small specs that compose.
+
 ## Make the haystack finite
 
 Apply these constraints before generating candidates:
