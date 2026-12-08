@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T26 (codec/lane registry).
+Current focus: T27 (incremental snapshot persistence).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -32,7 +32,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T23 | Batch Node deletes | done | 918 -> 818, 27.5 ms save, 0 ghost hits |
 | T24 | Durable snapshot saves | done | MYCS3 sha256; fsync +6.7 ms; corrupt rejected |
 | T25 | Vertical-slice DB | done | 500 puts, WAL replay 515, Node MYCS3 read |
-| T26 | Codec/lane registry | todo | add a second geometry lane |
+| T26 | Codec/lane registry | done | E8 + D4 lanes, both Node reads |
+| T27 | Incremental persistence | todo | stop rewriting the whole snapshot |
 
 ## T5 - Real embeddings benchmark
 
@@ -149,7 +150,7 @@ Results (10k x 64D, 200 queries):
 | --- | --- | --- | --- | --- | --- |
 | exact flat | 2.378 | 237.8 | 100.0% | 5.2 ms | 0.11 s |
 | exact E8-PQ | 2.759 | 275.9 | 99.1% | 4.1 ms | 0.23 s |
-| compact flat, 6+5 | 0.953 | 95.3 | 99.0% | 6.2 ms | 4.98 s |
+| compact flat, 6+5 | 0.953 | 95.3 | 99.0% | 5.8 ms | 4.98 s |
 | compact E8-PQ, 6+5 | 0.953 | 95.3 | 98.1% | 1345 ms | 4.98 s |
 | compact flat, 6+4 | 0.863 | 86.3 | 98.8% | 6.4 ms | 4.95 s |
 
@@ -475,19 +476,19 @@ Results (64D, 500 initial vectors):
 
 | metric | value |
 | --- | --- |
-| batch put 500 | 16.9 ms |
-| single put | 2.35 ms (WAL fsync) |
-| get | 0.003 ms |
-| search | 0.385 ms |
-| delete | 1.70 ms each |
-| initial flush | 276 ms |
-| reopen + replay | 30.2 ms |
+| batch put 500 | 14.6 ms |
+| single put | 2.02 ms (WAL fsync) |
+| get | 0.004 ms |
+| search | 0.557 ms |
+| delete | 1.37 ms each |
+| initial flush | 253 ms |
+| reopen + replay | 30.0 ms |
 | WAL before reopen | 3.2 KB |
 | count after replay | 515 |
-| replay flush | 6.2 ms |
-| export | 39.0 ms |
+| replay flush | 5.8 ms |
+| export | 37.6 ms |
 | portable file | 0.051 MB |
-| Node load | 10 ms |
+| Node load | 8 ms |
 | Node search | 2 ms |
 | Node top-1 | `doc-500` |
 
@@ -497,15 +498,39 @@ flush; after compact save it returns the quantized vector.
 
 ## T26 - Codec/lane registry
 
-The DB already accepts `index`/`compact` options, but the portable codec is
-still selected by name and Node only implements E8. Add a lane registry that
-records `codec` + parameters in the manifest and dispatches encode/decode by
-lane. First second lane: D4 or flat-float. Acceptance: create two DBs in
-different lanes, export both, read both by lane, and keep E8 as the default.
+Acceptance criteria:
+
+- Create two DBs in different lanes.
+- Export both and read both by lane.
+- Keep E8 as the default.
+
+Added `mycelium/store/codecs.py` with `packed-residual-e8` and `packed-d4`.
+`MyceliumKV` accepts `compact_codec`; `MYCS3` manifests now carry `codec` plus
+codec parameters. Node dispatches E8 and D4 decoders, rejects unknown codecs,
+and refuses to write non-E8 lanes.
+
+Results (64D, 256 vectors):
+
+| lane | code bytes | file | build + export | Node load | Node search | top |
+| --- | --- | --- | --- | --- | --- | --- |
+| E8 residual | 93 | 0.026 MB | 180.4 ms | 9 ms | 2 ms | `lane-000` |
+| D4 | 48 | 0.015 MB | 85.5 ms | 2 ms | 0 ms | `lane-000` |
+
+Both Python and Node returned `lane-000`; unknown codec construction was
+rejected. E8 remains the default. D4 halves the code size and is faster, but E8
+keeps the lower-error default.
+
+## T27 - Incremental snapshot persistence
+
+The full compact flush is now the slow path: 253 ms for 500 64D vectors, and a
+Node append rewrites every code. Add append-only persistence or a delta file so
+new vectors do not require rewriting the entire snapshot. Acceptance: append 100
+vectors without a full rewrite, reload and see the count, measure the write
+saving, and keep the full-snapshot fallback.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (104 tests).
+- [x] `python -m pytest -q` passes (107 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -523,24 +548,26 @@ different lanes, export both, read both by lane, and keep E8 as the default.
 - [x] `labs/data/vant_batch_delete_report.json` is committed.
 - [x] `labs/data/durable_report.json` is committed.
 - [x] `labs/data/vertical_slice_report.json` is committed.
+- [x] `labs/data/lane_report.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T25 is done. Results are in `LAWS.md` (L28), `labs/data/vertical_slice_report.json`,
-`mycelium/db.py`, and `experiments/vertical_slice.py`. Next: T26 (codec/lane
-registry). Geometry forks T10/T11 remain open. Carry forward: fit per-block
-center/scale (L7), encode residuals inside IVF cells (L9), compare at equal
-density or matched bits (L10), share the E8 parity bit across the block (L14),
-keep writes replayable (L16), refine a lattice base with a packed residual
-(L17), encode new vectors against a fixed base (L18), frame/group WAL commits
-(L19), cross the language boundary at the connector (L20), keep the read side
-portable (L21), compress metadata without touching random-access codes (L22),
-let Node write the same blob (L23), batch writes into one save (L24), remove
-vectors without ghosts (L25), batch deletes into one rebuild (L26), checksum +
-fsync the snapshot (L27), and run the whole slice end to end (L28).
+T26 is done. Results are in `LAWS.md` (L29), `labs/data/lane_report.json`,
+`mycelium/store/codecs.py`, and `experiments/lane_registry.py`. Next: T27
+(incremental snapshot persistence). Geometry forks T10/T11 remain open. Carry
+forward: fit per-block center/scale (L7), encode residuals inside IVF cells
+(L9), compare at equal density or matched bits (L10), share the E8 parity bit
+across the block (L14), keep writes replayable (L16), refine a lattice base with
+a packed residual (L17), encode new vectors against a fixed base (L18),
+frame/group WAL commits (L19), cross the language boundary at the connector
+(L20), keep the read side portable (L21), compress metadata without touching
+random-access codes (L22), let Node write the same blob (L23), batch writes into
+one save (L24), remove vectors without ghosts (L25), batch deletes into one
+rebuild (L26), checksum + fsync the snapshot (L27), run the whole slice end to
+end (L28), and dispatch codecs by lane (L29).
 
 ## Session log
 
@@ -572,7 +599,7 @@ fsync the snapshot (L27), and run the whole slice end to end (L28).
   88 ms replay, 0.61 MB compacted snapshot. 81 tests pass.
 - 2026-12-08: T14 compact snapshot. E8 6-bit base + 5-bit packed residual = 93
   bytes/vector. 10k x 64D: 0.953 MB vs 2.378 MB exact flat, recall 99.0% vs
-  100%, first query 6.2 ms. Compact E8-PQ is 98.1% but cold (1.35 s) because
+  100%, first query 5.8 ms. Compact E8-PQ is 98.1% but cold (1.35 s) because
   index state is skipped. Per-vector residual scales lift 4-bit to 98.8%.
   93 tests pass.
 - 2026-12-08: T15 incremental compact. Fitted codec and per-vector codes stay
@@ -618,6 +645,10 @@ fsync the snapshot (L27), and run the whole slice end to end (L28).
   overhead 6.7 ms. Reload 12.4 ms; truncation and bit-flips rejected;
   cross-language Python/Node reads work. 102 tests + 6 sidecar tests.
 - 2026-12-08: T25 vertical-slice DB. `MyceliumDB` facade + end-to-end run: 500
-  batch puts (16.9 ms), get 0.003 ms, search 0.385 ms, initial flush 276 ms;
-  reopen/replay 30.2 ms restored 515 vectors; export 39.0 ms to 0.051 MB MYCS3;
-  Node load 10 ms, search 2 ms, top-1 doc-500. 104 tests + 6 sidecar tests.
+  batch puts (14.6 ms), get 0.004 ms, search 0.557 ms, initial flush 253 ms;
+  reopen/replay 30.0 ms restored 515 vectors; export 37.6 ms to 0.051 MB MYCS3;
+  Node load 8 ms, search 2 ms, top-1 doc-500. 104 tests + 6 sidecar tests.
+- 2026-12-08: T26 codec/lane registry. E8 and D4 manifests carry codec ids;
+  Node dispatches both. 256 x 64D: E8 93 B/code, 0.026 MB, 180 ms; D4 48 B/code,
+  0.015 MB, 85 ms. Both top-1 lane-000; unknown codec rejected; E8 default.
+  107 tests + 6 sidecar tests.

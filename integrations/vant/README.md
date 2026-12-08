@@ -17,7 +17,7 @@ integrations/vant/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1/MYCS2/MYCS3 codec + search
+    mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 write
   patches/
     0001-addbulk-connector.patch     Vant addBulk -> connector.addBulk
   demo/
@@ -199,6 +199,18 @@ node integrations/vant/demo/durable-save.js
 snapshot took 38.6 ms with fsync versus 31.9 ms without (6.7 ms overhead); reload
 was 12.4 ms. A truncated copy and a bit-flipped copy were both rejected. Python
 and Node read each other's `MYCS3` files.
+
+### Codec lanes (T26)
+
+`MYCS3` manifests carry a `codec` id. Node dispatches `packed-residual-e8` and
+`packed-d4`; unknown codecs fail closed. Node writes only the E8 lane.
+
+```bash
+python -m experiments.lane_registry
+```
+
+At 256 x 64D: E8 uses 93 bytes/code (0.026 MB), D4 uses 48 bytes/code
+(0.015 MB). Both read in Node and return `lane-000`; E8 stays the default.
 
 ## Install into Vant
 

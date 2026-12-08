@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-12-08T21:31:02Z",
+  "dim": 64,
+  "count": 256,
+  "lanes": {
+    "e8": {
+      "codec": "packed-residual-e8",
+      "code_nbytes": 93,
+      "file_mb": 0.026,
+      "build_export_ms": 180.44,
+      "python_top": "lane-000",
+      "node_codec": "packed-residual-e8",
+      "node_checksum": "sha256",
+      "node_load_ms": 9,
+      "node_search_ms": 2,
+      "node_top": "lane-000"
+    },
+    "d4": {
+      "codec": "packed-d4",
+      "code_nbytes": 48,
+      "file_mb": 0.015,
+      "build_export_ms": 85.48,
+      "python_top": "lane-000",
+      "node_codec": "packed-d4",
+      "node_checksum": "sha256",
+      "node_load_ms": 2,
+      "node_search_ms": 0,
+      "node_top": "lane-000"
+    }
+  },
+  "unknown_codec_rejected": true,
+  "node_tops_ok": true
+}

@@ -104,7 +104,9 @@ the 4D objects.
   hits, 50/50 remaining self-hits.
 - Durable save: fsync costs 6.7 ms; `MYCS3` rejects truncation and bit-flips.
 - Vertical slice: 500 batch puts, delete, WAL replay to 515, export, and Node
-  top-1 read; 0.385 ms search at 64D.
+  top-1 read; 0.557 ms search at 64D.
+- Codec lanes: E8 residual (93 B/code) and D4 (48 B/code); both export and read
+  in Node, with unknown codecs rejected.
 
 See `docs/FINDINGS.md` for details, formulas, and the open questions.
 

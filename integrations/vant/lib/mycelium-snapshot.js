@@ -69,7 +69,30 @@ function readBits(buffer, bitOffset, count) {
     return value & ((1 << count) - 1);
 }
 
-function decodeInto(code, out, offset, manifest) {
+function decodeD4Into(code, out, offset, manifest) {
+    const {
+        dim,
+        bits,
+        n_blocks: blocks,
+        offset: d4Offset,
+        center,
+        scale
+    } = manifest;
+    if (!bits || !blocks || !center || !scale) {
+        throw new Error('packed-d4 manifest is missing decode parameters');
+    }
+    let bit = 0;
+    for (let block = 0; block < blocks; block += 1) {
+        for (let coord = 0; coord < 4; coord += 1) {
+            const value = readBits(code, bit, bits) - d4Offset;
+            bit += bits;
+            const position = block * 4 + coord;
+            out[offset + position] = value * scale[block] + center[position];
+        }
+    }
+}
+
+function decodeE8Into(code, out, offset, manifest) {
     const {
         dim,
         base_bits: baseBits,
@@ -264,6 +287,16 @@ function encodeVector(vector, manifest) {
     return code;
 }
 
+function decodeInto(code, out, offset, manifest) {
+    if (manifest.codec === 'packed-d4') {
+        return decodeD4Into(code, out, offset, manifest);
+    }
+    if (manifest.codec && manifest.codec !== 'packed-residual-e8') {
+        throw new Error(`unsupported mycelium codec: ${manifest.codec}`);
+    }
+    return decodeE8Into(code, out, offset, manifest);
+}
+
 class MyceliumSnapshot {
     constructor(buffer, manifest, codes, compressed = false) {
         this.manifest = manifest;
@@ -271,6 +304,7 @@ class MyceliumSnapshot {
         this.keys = [...manifest.keys];
         this.payloads = [...(manifest.payloads || [])];
         this.dim = manifest.dim;
+        this.codec = manifest.codec || 'packed-residual-e8';
         this.count = manifest.count;
         this.codeNbytes = manifest.code_nbytes;
         const expected = this.count * this.codeNbytes;
@@ -383,6 +417,9 @@ class MyceliumSnapshot {
     addMany(items) {
         if (!Array.isArray(items)) {
             throw new Error('snapshot.addMany needs an array');
+        }
+        if (this.codec !== 'packed-residual-e8') {
+            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
         }
         if (items.length === 0) return [];
         const prepared = items.map((item) => {
@@ -510,6 +547,9 @@ class MyceliumSnapshot {
 
     save(file, options = {}) {
         if (!file) throw new Error('snapshot.save needs a file path');
+        if (this.codec !== 'packed-residual-e8') {
+            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
+        }
         const durable = options.fsync !== false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const manifest = {
@@ -612,6 +652,8 @@ module.exports = {
     MAGIC_V2,
     MAGIC_V1,
     MyceliumSnapshot,
+    decodeD4Into,
+    decodeE8Into,
     decodeInto,
     encodeVector,
     nearestE8,

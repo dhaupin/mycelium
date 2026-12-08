@@ -55,7 +55,12 @@ E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
 the packed E8 residual gave lower error than D4 at a similar byte count
 (`labs/LAWS.md`, T8/T12). It is a good default, not a requirement.
 
-## Next step (T26)
+## Current state (T26)
 
-Make the lane explicit: a codec registry keyed by manifest `codec`, with D4 or
-flat-float as the second lane, and two exported snapshots read back by lane.
+The registry is live. `packed-residual-e8` remains the default; `packed-d4` is
+the second lane. `MYCS3` carries `codec` plus parameters, Node dispatches both
+decoders, and unknown codecs fail closed. Node still writes only E8; D4 is
+read-only there.
+
+At 256 x 64D, E8 is 93 bytes per code and 0.026 MB; D4 is 48 bytes and 0.015 MB.
+Both return the same top-1 in Python and Node.

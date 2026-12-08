@@ -22,7 +22,7 @@ import numpy as np
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
-from .packed import PackedResidualE8Codec
+from .codecs import make_codec
 from .wal import append_records, read_records
 
 SNAPSHOT_VERSION = 1
@@ -100,6 +100,7 @@ class MyceliumKV:
         fsync: bool = True,
         log_path=None,
         compact: bool = False,
+        compact_codec: str = "packed-residual-e8",
         compact_bits: int = 6,
         residual_bits: int = 5,
         wal_limit_bytes: int | None = None,
@@ -109,12 +110,13 @@ class MyceliumKV:
             raise ValueError("dim must be positive")
         if metric != "l2":
             raise ValueError("only squared L2 distance is supported")
-        if compact and dim % 8:
-            raise ValueError("compact mode requires dim divisible by 8")
         self.dim = dim
+        if compact:
+            make_codec(compact_codec, dim, compact_bits, residual_bits)
         self.index_name = index
         self.metric = metric
         self.compact = compact
+        self.compact_codec = compact_codec
         self.compact_bits = compact_bits
         self.residual_bits = residual_bits
         self.wal_limit_bytes = wal_limit_bytes
@@ -140,7 +142,7 @@ class MyceliumKV:
         self._key_to_id: dict[str, int] = {}
         self._vectors: list[np.ndarray] = []
         self._payloads: list = []
-        self._codec: PackedResidualE8Codec | None = None
+        self._codec: object | None = None
         self._codes: list[bytes | None] | None = [] if compact else None
         self._index = self._make_index()
         self._dirty = False
@@ -440,8 +442,11 @@ class MyceliumKV:
         if self.compact:
             codec = self._codec
             if codec is None:
-                codec = PackedResidualE8Codec(
-                    self.dim, self.compact_bits, self.residual_bits
+                codec = make_codec(
+                    self.compact_codec,
+                    self.dim,
+                    self.compact_bits,
+                    self.residual_bits,
                 )
                 if self._vectors:
                     codec.fit(np.asarray(self._vectors))
@@ -456,17 +461,19 @@ class MyceliumKV:
                 arrays["codes"] = np.frombuffer(
                     b"".join(encoded), dtype=np.uint8
                 ).reshape(len(encoded), codec.nbytes)
-                arrays["compact_center"] = np.asarray(
-                    codec.base.center, dtype=np.float32
-                )
-                arrays["compact_scale"] = np.asarray(
-                    codec.base.scale, dtype=np.float32
-                )
+                if hasattr(codec, "base"):
+                    center = codec.base.center
+                    scale = codec.base.scale
+                else:
+                    center = codec.center
+                    scale = codec.scale
+                arrays["compact_center"] = np.asarray(center, dtype=np.float32)
+                arrays["compact_scale"] = np.asarray(scale, dtype=np.float32)
             else:
                 self._codes = []
                 arrays["codes"] = np.empty((0, codec.nbytes), dtype=np.uint8)
             meta["compact"] = {
-                "codec": "e8_residual",
+                "codec": self.compact_codec,
                 "base_bits": self.compact_bits,
                 "residual_bits": self.residual_bits,
                 "nbytes": codec.nbytes,
@@ -526,22 +533,28 @@ class MyceliumKV:
         with np.load(source, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
             compact_meta = meta.get("compact") or {}
+            compact_name = compact_meta.get("codec", "packed-residual-e8")
+            if compact_name == "e8_residual":
+                compact_name = "packed-residual-e8"
             compact_codes = None
             compact_codec = None
             if "codes" in data.files:
                 codes = np.asarray(data["codes"], dtype=np.uint8)
                 if len(codes):
-                    codec = PackedResidualE8Codec(
+                    codec = make_codec(
+                        compact_name,
                         meta["dim"],
                         compact_meta.get("base_bits", 6),
                         compact_meta.get("residual_bits", 5),
                     )
-                    codec.base.center = np.asarray(
-                        data["compact_center"], dtype=float
-                    )
-                    codec.base.scale = np.asarray(
-                        data["compact_scale"], dtype=float
-                    )
+                    center = np.asarray(data["compact_center"], dtype=float)
+                    scale = np.asarray(data["compact_scale"], dtype=float)
+                    if hasattr(codec, "base"):
+                        codec.base.center = center
+                        codec.base.scale = scale
+                    else:
+                        codec.center = center.reshape(codec.n_blocks, 4)
+                        codec.scale = scale.reshape(codec.n_blocks)
                     compact_codes = [bytes(row) for row in codes]
                     compact_codec = codec
                     vectors = codec.decode_batch(compact_codes)
@@ -571,6 +584,7 @@ class MyceliumKV:
             "path": source,
             "auto_flush": True,
             "compact": bool(compact_meta),
+            "compact_codec": compact_name,
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
             **meta.get("index_kwargs", {}),

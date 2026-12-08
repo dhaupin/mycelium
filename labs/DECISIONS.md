@@ -161,7 +161,7 @@ so packed codes did not reduce total size.
 Decision: add `compact=True`, which stores a 6-bit E8 base plus a 5-bit packed
 residual per coordinate (93 bytes/vector) and rebuilds vectors on load. Compact
 snapshots skip index state; the first query rebuilds the index.
-Why: 0.953 MB, 99.0% recall vs 100% exact flat, 6.2 ms first query on flat.
+Why: 0.953 MB, 99.0% recall vs 100% exact flat, 5.8 ms first query on flat.
 Consequences: `get` returns decoded vectors; compact E8-PQ is cold (1.3 s);
 saving 10k takes ~5 s; compact mode disables auto-flush when a path is set.
 T15/ADR-16 makes encoding incremental.
@@ -286,7 +286,18 @@ Context: the KV, WAL, codec, snapshot, and Node reader were only exercised by
 separate demos.
 Decision: add `MyceliumDB` as a thin facade over `MyceliumKV`; keep index/codec
 options flowing through instead of duplicating storage logic.
-Why: 500 puts in 16.9 ms, get 0.003 ms, search 0.385 ms; reopen/replay restored
-515 vectors in 30.2 ms; export 39.0 ms to 0.051 MB; Node read top-1 correctly.
+Why: 500 puts in 14.6 ms, get 0.004 ms, search 0.557 ms; reopen/replay restored
+515 vectors in 30.0 ms; export 37.6 ms to 0.051 MB; Node read top-1 correctly.
 Consequences: T26 makes the codec lane explicit so D4/flat and future geometry
 can share the same facade.
+
+## ADR-27 - Dispatch codecs by manifest id
+
+Context: compact mode hardcoded the E8 residual codec, and the portable manifest
+named E8 fields directly.
+Decision: add a codec registry; store `codec` plus parameters in `MYCS3`; let
+`MyceliumKV` accept `compact_codec`; add a D4 read decoder to Node.
+Why: E8 and D4 both export and read; 256 x 64D E8 is 93 B/code, D4 48 B/code;
+both return `lane-000`; unknown codecs fail closed.
+Consequences: E8 stays default; D4 is read-only in Node; T27 addresses the
+full-snapshot write cost.

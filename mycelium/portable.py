@@ -75,26 +75,16 @@ def export_snapshot(
     codec = store._codec
     manifest = {
         "format": "mycelium-snapshot",
-        "version": 1,
+        "version": 2,
         "created": datetime.now(timezone.utc).isoformat(),
         "dim": store.dim,
         "count": len(store),
         "metric": store.metric,
-        "codec": "packed-residual-e8",
-        "base_bits": codec.base_bits,
-        "residual_bits": codec.residual_bits,
-        "base_nbytes": codec.base.nbytes,
-        "residual_nbytes": codec.residual_nbytes,
-        "code_nbytes": codec.nbytes,
-        "base_offset": 1 << (codec.base_bits - 1),
-        "residual_offset": 1 << (codec.residual_bits - 1),
-        "base_mask": (1 << codec.base_bits) - 1,
-        "residual_mask": (1 << codec.residual_bits) - 1,
-        "base_center": np.asarray(codec.base.center).reshape(-1).tolist(),
-        "base_scale": np.asarray(codec.base.scale).reshape(-1).tolist(),
+        "codec": getattr(codec, "codec_id", "packed-residual-e8"),
         "keys": store._keys,
         "payloads": store._payloads,
     }
+    manifest.update(codec.describe())
     raw_manifest = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in store._codes)

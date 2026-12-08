@@ -82,3 +82,5 @@
   snapshot save.
 - **Vertical slice**: one end-to-end DB path from open and put through WAL
   replay, compact flush, portable export, and a Node read.
+- **Codec lane**: a manifest-selected encode/decode implementation such as
+  `packed-residual-e8` or `packed-d4`.

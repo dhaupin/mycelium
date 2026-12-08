@@ -303,7 +303,7 @@ with fsync, 3.4 MB log, 88 ms replay; flush compacts to a 0.61 MB snapshot.
 
 A 6-bit E8 base plus a 5-bit packed residual stores 10k x 64D in a 0.953 MB
 snapshot (95.3 bytes/vector), MSE 8.3e-05, and keeps 99.0% recall@10 versus
-100% for exact float32 vectors; compact flat first query is 6.2 ms. Compact
+100% for exact float32 vectors; compact flat first query is 5.8 ms. Compact
 E8-PQ is 0.953 MB at 98.1% but cold (1.3 s) because index state is skipped. A
 4-bit residual reaches 98.8% at 0.863 MB, only 0.2 points below 5-bit. A 10-bit
 scalar baseline is 80 bytes/vector and 99.2%, slightly better than the lattice
@@ -402,11 +402,20 @@ and Python and Node read each other's `MYCS3` files.
 ## Result 27: Vertical-slice database
 
 `MyceliumDB` runs open -> batch put -> get -> search -> delete -> WAL replay ->
-flush -> MYCS3 export -> Node read. On 500 64D vectors: batch put 16.9 ms, get
-0.003 ms, search 0.385 ms, initial flush 276 ms. A 3.2 KB WAL replayed 25 adds
-and 10 deletes on reopen in 30.2 ms and restored 515 vectors. Export took 39.0 ms
+flush -> MYCS3 export -> Node read. On 500 64D vectors: batch put 14.6 ms, get
+0.004 ms, search 0.557 ms, initial flush 253 ms. A 3.2 KB WAL replayed 25 adds
+and 10 deletes on reopen in 30.0 ms and restored 515 vectors. Export took 37.6 ms
 to 0.051 MB; Node loaded in 10 ms, searched in 2 ms, and returned `doc-500` as
 top-1.
+
+## Result 28: Codec lanes
+
+`packed-residual-e8` and `packed-d4` are registered codecs. `MYCS3` carries the
+codec id and parameters, and Node dispatches both decoders. At 256 x 64D, E8 is
+93 bytes per code and 0.026 MB per file; D4 is 48 bytes and 0.015 MB. Both
+Python and Node return `lane-000`; E8 builds/exports in 180 ms, D4 in 85 ms.
+Unknown codec ids are rejected. E8 remains the default because it has the lower
+reconstruction error.
 
 ## Reproduce
 

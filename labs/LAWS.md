@@ -303,9 +303,26 @@ and Node verify each other's `MYCS3` files.
 ## L28 - The vertical slice works end to end
 
 `MyceliumDB` wraps the KV, WAL, compact codec, and portable export. On 500 64D
-vectors: batch put 16.9 ms, get 0.003 ms, search 0.385 ms, initial flush 276 ms.
+vectors: batch put 14.6 ms, get 0.004 ms, search 0.557 ms, initial flush 253 ms.
 Twenty-five unsaved adds and ten unsaved deletes sat in a 3.2 KB WAL; reopen
-replayed them in 30.2 ms and restored 515 vectors. Flush plus export took 39.0 ms
+replayed them in 30.0 ms and restored 515 vectors. Flush plus export took 37.6 ms
 to a 0.051 MB `MYCS3`; Node loaded it in 10 ms, searched in 2 ms, and returned
-`doc-500` as top-1. Individual puts cost 2.35 ms because each appends and fsyncs
+`doc-500` as top-1. Individual puts cost 2.02 ms because each appends and fsyncs
 the WAL; batch puts amortize one append.
+
+## L29 - Codec lanes are explicit and real
+
+`mycelium/store/codecs.py` registers `packed-residual-e8` and `packed-d4`.
+`MyceliumKV` accepts `compact_codec`; `MYCS3` manifests carry the codec id and
+its parameters. Node dispatches both decoders and rejects unknown codecs; Node
+writes only E8.
+
+At 256 x 64D:
+
+| lane | code bytes | file | build + export | Node load | Node search | top |
+| --- | --- | --- | --- | --- | --- | --- |
+| E8 residual | 93 | 0.026 MB | 180.4 ms | 9 ms | 2 ms | `lane-000` |
+| D4 | 48 | 0.015 MB | 85.5 ms | 2 ms | 0 ms | `lane-000` |
+
+D4 halves the code size and is faster; E8 remains the default because it has the
+lower reconstruction error. Unknown codec construction is rejected.

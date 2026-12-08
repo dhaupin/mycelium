@@ -80,6 +80,7 @@ class MyceliumDB:
             "count": len(self),
             "index": self.store.index_name,
             "compact": self.store.compact,
+            "codec": self.store.compact_codec if self.store.compact else None,
             "wal": str(self.store.log_path) if self.store.log_path else None,
         }
 

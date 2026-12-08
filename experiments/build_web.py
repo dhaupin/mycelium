@@ -807,6 +807,20 @@ bytes of WAL: {vertical['count_after_replay']} vectors. Batch put
 {vertical['node_search_ms']} ms, top {vertical['node_top_id']}.</p>
 """
 
+    lane_section = ""
+    lane_path = Path(__file__).resolve().parent.parent / "labs/data/lane_report.json"
+    if lane_path.exists():
+        lanes = json.loads(lane_path.read_text(encoding="utf-8"))
+        e8 = lanes["lanes"]["e8"]
+        d4 = lanes["lanes"]["d4"]
+        lane_section = f"""
+<h3>Codec lanes</h3>
+<p>E8 residual: {e8['code_nbytes']} bytes/code, {e8['file_mb']} MB, Node top
+{e8['node_top']}. D4: {d4['code_nbytes']} bytes/code, {d4['file_mb']} MB, Node top
+{d4['node_top']}. Both checksummed; unknown codec rejected:
+{lanes['unknown_codec_rejected']}.</p>
+"""
+
     body = f"""
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
@@ -875,6 +889,7 @@ missing.</p>
 {vant_batch_delete_section}
 {durable_section}
 {vertical_section}
+{lane_section}
 """
     return _page("mycelium - D4 store", body, "d4-store.html")
 

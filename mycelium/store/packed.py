@@ -30,6 +30,21 @@ class PackedD4Codec:
         self.nbytes = (self.bits_per_vector + 7) // 8
         self.center: np.ndarray | None = None
         self.scale: np.ndarray | None = None
+        self.codec_id = "packed-d4"
+
+    def describe(self) -> dict:
+        if self.center is None or self.scale is None:
+            raise RuntimeError("fit the codec before describing it")
+        return {
+            "codec": self.codec_id,
+            "bits": self.bits,
+            "n_blocks": self.n_blocks,
+            "offset": self.offset,
+            "mask": self.mask,
+            "code_nbytes": self.nbytes,
+            "center": np.asarray(self.center, dtype=float).reshape(-1).tolist(),
+            "scale": np.asarray(self.scale, dtype=float).reshape(-1).tolist(),
+        }
 
     def fit(self, vectors) -> "PackedD4Codec":
         array = np.asarray(vectors, dtype=float)
@@ -363,6 +378,25 @@ class PackedResidualE8Codec:
         self.residual_nbytes = (dim * residual_bits + 7) // 8
         self.nbytes = self.base.nbytes + self.residual_nbytes + 4
         self.scale: float | None = None
+        self.codec_id = "packed-residual-e8"
+
+    def describe(self) -> dict:
+        if self.base.center is None or self.base.scale is None:
+            raise RuntimeError("fit the codec before describing it")
+        return {
+            "codec": self.codec_id,
+            "base_bits": self.base_bits,
+            "residual_bits": self.residual_bits,
+            "base_nbytes": self.base.nbytes,
+            "residual_nbytes": self.residual_nbytes,
+            "code_nbytes": self.nbytes,
+            "base_offset": 1 << (self.base_bits - 1),
+            "residual_offset": self.residual_offset,
+            "base_mask": (1 << self.base_bits) - 1,
+            "residual_mask": self.residual_mask,
+            "base_center": np.asarray(self.base.center, dtype=float).reshape(-1).tolist(),
+            "base_scale": np.asarray(self.base.scale, dtype=float).reshape(-1).tolist(),
+        }
 
     def fit(self, vectors) -> "PackedResidualE8Codec":
         array = np.asarray(vectors, dtype=float)

@@ -58,4 +58,5 @@ Start here:
 - Delete: 918 -> 917; deleted ID absent; 50/50 remaining self-hits.
 - Batch delete: 100 IDs, 30 ms batch, 27.5 ms save, zero ghost hits.
 - Vertical slice: 500 puts, WAL replay to 515, 0.051 MB MYCS3, Node top-1.
-- T1-T25 are done; the codec/lane registry is next.
+- Codec lanes: E8 93 B/code vs D4 48 B/code; both Node-readable.
+- T1-T26 are done; incremental persistence is next.

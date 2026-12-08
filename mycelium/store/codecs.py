@@ -1,0 +1,53 @@
+"""Codec registry for compact vector lanes.
+
+The portable manifest records the codec id and its parameters. Readers dispatch
+through this registry instead of assuming E8.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .packed import PackedD4Codec, PackedResidualE8Codec
+
+CODECS = {
+    "packed-residual-e8": PackedResidualE8Codec,
+    "packed-d4": PackedD4Codec,
+}
+
+
+def make_codec(
+    name: str,
+    dim: int,
+    base_bits: int = 6,
+    residual_bits: int = 5,
+):
+    if name == "packed-residual-e8":
+        return PackedResidualE8Codec(dim, base_bits, residual_bits)
+    if name == "packed-d4":
+        return PackedD4Codec(dim, base_bits)
+    raise ValueError(f"unknown mycelium codec: {name}")
+
+
+def codec_from_metadata(meta: dict):
+    name = meta.get("codec", "packed-residual-e8")
+    dim = int(meta["dim"])
+    if name == "packed-d4":
+        codec = PackedD4Codec(dim, int(meta.get("bits", 6)))
+        codec.center = np.asarray(meta["center"], dtype=float).reshape(
+            codec.n_blocks, 4
+        )
+        codec.scale = np.asarray(meta["scale"], dtype=float).reshape(
+            codec.n_blocks, 4
+        )
+        return codec
+    if name == "packed-residual-e8":
+        codec = PackedResidualE8Codec(
+            dim,
+            int(meta.get("base_bits", 6)),
+            int(meta.get("residual_bits", 5)),
+        )
+        codec.base.center = np.asarray(meta["base_center"], dtype=float)
+        codec.base.scale = np.asarray(meta["base_scale"], dtype=float)
+        return codec
+    raise ValueError(f"unknown mycelium codec: {name}")
