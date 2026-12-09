@@ -535,7 +535,10 @@ def cmd_import(args) -> dict:
         raise ConflictError(f"target database already exists: {target}")
     lifecycle = getattr(MyceliumDB, "import_portable", None)
     if callable(lifecycle):
-        outcome = lifecycle(source, target)
+        try:
+            outcome = lifecycle(source, target)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise IntegrityError(f"cannot read portable snapshot: {exc}") from None
         if isinstance(outcome, MyceliumDB):
             outcome.close()
     else:

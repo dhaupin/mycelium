@@ -1,0 +1,43 @@
+{
+  "schema": "mycelium-db-vslice@1",
+  "generated_at": "2026-12-09T05:26:52Z",
+  "dim": 64,
+  "count": 128,
+  "k": 5,
+  "timings_ms": {
+    "put_many": 6.36,
+    "flush": 75.53,
+    "export": 15.49,
+    "import": 21.83,
+    "restore": 18.65
+  },
+  "checks": {
+    "get": true,
+    "search": true,
+    "reader_search": true,
+    "reader_verify": true,
+    "import_verify": true,
+    "restore_verify": true,
+    "cli_stats": true,
+    "cli_verify": true,
+    "cli_export": true,
+    "cli_import": true,
+    "cli_import_verify": true,
+    "node_inspect": true,
+    "node_verify": true,
+    "node_search": true
+  },
+  "counts": {
+    "database_after_delete": 127,
+    "portable": 128,
+    "backup": 127,
+    "imported": 128,
+    "restored": 127,
+    "cli_imported": 128
+  },
+  "formats": {
+    "portable": "MYCS3",
+    "portable_checksum": true,
+    "node_codec": "packed-residual-e8"
+  }
+}

@@ -155,6 +155,9 @@ python -m pytest -q
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m examples.quickstart
 python -m experiments.package_vslice
+python -m experiments.db_vslice
+python -m mycelium --help
+node integrations/vant/bin/mycelium-db.js --help
 python -m experiments.build_web
 python -m experiments.lane_sweep
 python -m experiments.sharded_db
@@ -201,7 +204,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
-- Tests: 260 Python, 50 Node; no open PRs. CI `test` is green at `ede2d44`.
+- Tests: 288 Python, 69 Node; T55 merged on `staging`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -235,6 +238,16 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
   `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding still depends on T36.
+- T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
+  `python -m mycelium` and the `mycelium` console script expose init/put/
+  put-many/get/delete/search/stats/export/import/backup/restore/verify with
+  `--json` and exit codes 0/2/3/4/5. The Node CLI
+  `integrations/vant/bin/mycelium-db.js` adds read-only inspect/search/verify/
+  inspect-shards. `python -m experiments.db_vslice` regenerates
+  `labs/data/db_vslice_report.json`; the receipt crosses create, write, read,
+  query, delete, export/import, backup/restore, and both CLIs. Contract remains
+  one local writer, context-managed close, WAL replay; no SQL or distributed
+  transactions.
 - T54: `mycelium/store/succession.py` defines generations, migration, evidence,
   and a least-volatile policy. `python -m experiments.succession_proof` proves
   exact -> D4 -> E8 -> chained -> 4 shards -> portable, rollback, mutation, and

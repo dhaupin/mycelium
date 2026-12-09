@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T55: the database vertical slice has an end-to-end receipt.**
+  `python -m experiments.db_vslice` exercises create, batch write, get, search,
+  delete, portable export, portable import, backup, restore, verify, the Python
+  CLI, and the Node read-only CLI on a 128x64D collection. The committed
+  `labs/data/db_vslice_report.json` records every check and count, and
+  `tests/test_db_vslice_report.py` keeps the receipt honest.
 - **T55: the local database has a Python CLI vertical slice.**
   `python -m mycelium` and the `mycelium` console script expose `init`, `put`,
   `put-many`, `get`, `delete`, `search`, `stats`, `export`, `import`, `backup`,

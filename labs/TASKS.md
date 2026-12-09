@@ -67,7 +67,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
-| T55 | Full DB vertical slice | in_progress | Python CLI + 11 tests, lifecycle API + 16 tests, Node read-only CLI + 19 tests; integration pending |
+| T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 288 Python + 69 Node tests; end-to-end receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1497,3 +1497,11 @@ and exit codes 0/2/3/4/5. `tests/test_cli.py` covers the full subprocess round
 trip, validation, locked DB, corrupt/truncated portable files, conflicts,
 JSONL/JSON batches, D4 import, and no research imports. `docs/CLI.md` is the
 command contract.
+
+Integration delivery (2026-12-09): T55 is one installed-package surface.
+`python -m experiments.db_vslice` crosses create, batch write, get, search,
+delete, portable export/import, backup/restore, verify, Python CLI, and Node
+CLI on 128x64D records; the receipt is `labs/data/db_vslice_report.json`.
+Python suite: 288 passed. Node suite: 69 passed. One-writer, context-managed,
+WAL-backed semantics remain the contract; SQL, distributed transactions, and
+online rebalancing are still not claimed.
