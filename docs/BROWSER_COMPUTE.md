@@ -82,3 +82,15 @@ codec, and checks `bytes` exactly, `mse` within 0.1%, `recall_at_10` within
 duplicate lanes, or more than 10 runs. A partial receipt is reported with its
 coverage. This is recomputation, not the grid: edge storage and the T36 binding
 are still separate. See `labs/reports/T44B_VERIFIER.md`.
+
+A local receipt store is also available:
+
+```bash
+python -m experiments.lane_grid --port 8789
+curl -s http://127.0.0.1:8789/api/lanes/tasks
+```
+
+It serves a data-only 56-lane task, accepts a receipt at
+`POST /api/lanes/receipt` (256 KiB cap), stores it under `labs/data/grid/`, and
+runs the trusted recompute. It is not a compute backend and does not change the
+default. Report: `labs/reports/T44C_LOCAL_GRID.md`.

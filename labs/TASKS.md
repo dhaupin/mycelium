@@ -54,6 +54,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
+| T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -1087,9 +1088,11 @@ JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
 
-**Local half done (T44b):** the trusted recompute exists and rejects metric,
-byte, network, and run-count tampering. Remaining: edge receipt storage, a
-signed/versioned task manifest with a kill switch, and the T36 binding.
+**Local half done (T44b/T44c):** the trusted recompute and a local receipt
+store exist. `python -m experiments.lane_grid` serves a data-only task manifest,
+stores a bounded receipt, and runs the Node recompute. Remaining: the
+Cloudflare receipt store, a signed/versioned task manifest with a kill switch,
+and the T36 binding.
 
 ## Handoff checklist
 
@@ -1314,3 +1317,6 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   rebuilds the deterministic corpus, reruns all 56 lanes, and checks bytes,
   MSE, recall, runs, and Pareto counts; 5 tests pass. T44 edge storage remains
   blocked on T36/KV.
+- 2026-12-09: T44c local verified grid. `python -m experiments.lane_grid` serves
+  the 56-lane data-only task, stores a bounded receipt, and runs the Node
+  recompute; 4 tests pass. Cloudflare storage remains blocked on T36.
