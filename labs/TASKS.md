@@ -1410,3 +1410,9 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   the existing Node readers and checks lane, checksums, keys, payloads, raw
   codes, decoded float32 bytes, and global top-k, and rejects truncated and
   tampered files. Fixture committed under `labs/data/succession_node/`.
+- 2026-12-09: T54 break hunt (branch `hunter/succession-break-20261209`).
+  `tests/test_succession_break.py` adds 19 adversarial tests; the report is
+  `labs/reports/T54_BREAK_HUNT.md`. Fixed duplicate-key acceptance, empty and
+  one-record corpora, portable trailing bytes, ignored generation declarations,
+  write-on-read shard access, and unvalidated shard manifest entries (duplicate
+  files, storage codec, routing). Suite 248 passed; proof 13/13; Node 50.

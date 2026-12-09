@@ -49,7 +49,7 @@ def test_least_volatile_prefers_the_smallest_change_that_clears_the_budget():
 def test_verify_generation_rejects_a_wrong_metadata_label(tmp_path):
     keys, vectors, payloads, _ = make_corpus(count=8, dim=64, seed=3)
     path = write_generation(tmp_path / "exact.myc", EXACT, keys, vectors, payloads)
-    with pytest.raises(AssertionError, match="generation metadata mismatch"):
+    with pytest.raises(ValueError, match="generation declares"):
         verify_generation(path, E8, keys, vectors, payloads)
 
 
