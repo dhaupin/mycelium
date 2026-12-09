@@ -1505,3 +1505,39 @@ CLI on 128x64D records; the receipt is `labs/data/db_vslice_report.json`.
 Python suite: 289 passed. Node suite: 69 passed. One-writer, context-managed,
 WAL-backed semantics remain the contract; SQL, distributed transactions, and
 online rebalancing are still not claimed.
+
+## T56 - Payload-filtered search
+
+Status: in_progress (2026-12-09 night shift, round 1).
+
+Make the DB query surface useful for real collections: rank only records whose
+payload matches a small JSON predicate. This is a filter, not SQL and not
+full-text search; no index pushdown is claimed yet.
+
+Acceptance:
+
+- `MyceliumDB.search(vector, k=..., where=...)` applies the payload predicate
+  before returning the top `k` matches; `where=None` keeps today's behavior.
+- Supported predicates: scalar equality, `$eq`, `$ne`, `$in`, `$nin`, `$gt`,
+  `$gte`, `$lt`, `$lte`, `$exists`, and top-level `$and`/`$or`. Missing fields
+  and non-object payloads fail closed; invalid operators raise `ValueError`.
+- `python -m mycelium search ... --where JSON` and the installed `mycelium`
+  command expose the same filter; invalid JSON or operators exit 2.
+- The Node read-only CLI exposes `search --where JSON` for `MYCS3` snapshots and
+  portable shards, with the same semantics.
+- Tests cover filtering, empty matches, missing fields, malformed filters, and
+  the no-filter compatibility path. Docs and the T56 receipt stay honest about
+  candidate scanning and approximate-index limits.
+
+Lane split:
+
+- `scout/db-filter-20261209`: Python `MyceliumDB` filter, CLI `--where`, tests,
+  docs, and a small filter receipt. Do not touch Node.
+- `hunter/db-filter-edge-20261209`: adversarial Python filter cases, malformed
+  predicates, missing/non-object payloads, k/filter interactions, and a
+  regression report. Do not change the public filter syntax without proposing
+  it first.
+- `vant/db-filter-node-20261209`: Node `search --where` over `MYCS3` and sharded
+  snapshots, JS filter parity tests, and README updates. Do not change Python.
+
+Do not claim SQL, full-text search, distributed execution, or index pushdown.
