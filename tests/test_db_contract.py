@@ -1,9 +1,16 @@
 """T46: local database lifecycle and writer lock."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from mycelium import DatabaseLockedError, MyceliumDB
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_context_manager_iteration_and_items(tmp_path):
@@ -37,3 +44,33 @@ def test_closed_database_rejects_writes(tmp_path):
     db.close()
     with pytest.raises(RuntimeError, match="closed"):
         db.put("a", np.zeros(8))
+
+
+def test_wal_only_database_recovers_after_crash_before_first_snapshot(tmp_path):
+    """A kill between WAL append and snapshot replace must not lose acked writes."""
+    path = tmp_path / "crash.npz"
+    script = (
+        "import os\n"
+        "import numpy as np\n"
+        "from mycelium import MyceliumDB\n"
+        f"db = MyceliumDB.open({str(path)!r}, dim=8, compact=True)\n"
+        "db.put('acked', np.full(8, 3.0), {'n': 1})\n"
+        "os._exit(9)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env=dict(os.environ, PYTHONPATH=str(REPO_ROOT)),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 9, result.stderr
+    assert not path.exists()
+    assert (tmp_path / "crash.npz.wal").stat().st_size > 0
+
+    with MyceliumDB.open(path, dim=8) as db:
+        assert db.keys() == ["acked"]
+        assert db.get("acked")[1] == {"n": 1}
+
+    reopened = MyceliumDB.open(path, dim=8)
+    assert reopened.keys() == ["acked"]
+    reopened.close()
