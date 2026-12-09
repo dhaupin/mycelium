@@ -18,6 +18,88 @@ function sha256(file) {
     return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
+function laneOf(snapshot) {
+    return {
+        codec: snapshot.codec,
+        code_nbytes: snapshot.codeNbytes,
+        base_bits: snapshot.manifest.base_bits,
+        residual_bits: snapshot.manifest.residual_bits,
+        bits: snapshot.manifest.bits
+    };
+}
+
+function laneMismatch(file, field, actual, expected, source) {
+    return new Error(
+        `shard lane mismatch: ${path.basename(file)} has ${field}=${actual} but ` +
+            `${source}=${expected}; re-export every shard from one ShardedDB lane`
+    );
+}
+
+function assertLaneField(file, field, actual, expected, source) {
+    if (actual === undefined || expected === undefined) return;
+    if (actual !== expected) throw laneMismatch(file, field, actual, expected, source);
+}
+
+function checkManifestLane(entry, file, snapshot, storage) {
+    const lane = laneOf(snapshot);
+    assertLaneField(file, 'codec', lane.codec, entry.codec, 'manifest shards[].codec');
+    assertLaneField(
+        file,
+        'code_nbytes',
+        lane.code_nbytes,
+        entry.code_nbytes,
+        'manifest shards[].code_nbytes'
+    );
+    assertLaneField(
+        file,
+        'codec',
+        lane.codec,
+        storage.compact_codec,
+        'manifest storage.compact_codec'
+    );
+    assertLaneField(
+        file,
+        'base_bits',
+        lane.base_bits,
+        storage.compact_bits,
+        'manifest storage.compact_bits'
+    );
+    assertLaneField(
+        file,
+        'bits',
+        lane.bits,
+        storage.compact_bits,
+        'manifest storage.compact_bits'
+    );
+    assertLaneField(
+        file,
+        'residual_bits',
+        lane.residual_bits,
+        storage.residual_bits,
+        'manifest storage.residual_bits'
+    );
+    return lane;
+}
+
+function checkShardAgreement(lane, file, seen) {
+    for (const field of ['codec', 'code_nbytes', 'base_bits', 'bits', 'residual_bits']) {
+        const value = lane[field];
+        if (value === undefined) continue;
+        if (!(field in seen)) {
+            seen[field] = { value, file };
+            continue;
+        }
+        const first = seen[field];
+        if (first.value !== value) {
+            throw new Error(
+                `shard lane mismatch: ${path.basename(file)} has ${field}=${value} but ` +
+                    `${path.basename(first.file)} has ${field}=${first.value}; ` +
+                    're-export every shard from one ShardedDB lane'
+            );
+        }
+    }
+}
+
 class ShardedSnapshot {
     constructor(manifest, snapshots, directory) {
         this.manifest = manifest;
@@ -39,6 +121,8 @@ class ShardedSnapshot {
             throw new Error('shard count does not match manifest entries');
         }
         const snapshots = [];
+        const storage = manifest.storage || {};
+        const seenLane = {};
         for (const entry of manifest.shards) {
             const file = path.join(directory, entry.file);
             if (!fs.existsSync(file)) throw new Error(`missing shard: ${file}`);
@@ -49,6 +133,8 @@ class ShardedSnapshot {
             if (snapshot.dim !== manifest.dim) {
                 throw new Error(`shard dimension mismatch: ${file}`);
             }
+            const lane = checkManifestLane(entry, file, snapshot, storage);
+            checkShardAgreement(lane, file, seenLane);
             snapshots.push(snapshot);
         }
         const sharded = new ShardedSnapshot(manifest, snapshots, directory);

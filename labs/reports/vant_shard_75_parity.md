@@ -11,8 +11,8 @@ Python's `ShardedDB.export_portable` writes a 4-shard manifest plus four `MYCS3`
 files on the promotion lane `e8.v1.d64.b8.q7.r5`. Node's `ShardedSnapshot`
 should read that manifest and merge the same global top-10 as Python's
 per-shard portable readers, agreeing on count, keys, payloads, checksum, codec,
-`code_nbytes`, and file bytes. A shard set with a missing file should fail
-closed.
+`code_nbytes`, and file bytes. A shard set with a missing file or a shard from a
+different lane should fail closed.
 
 ## Reproduce
 
@@ -39,11 +39,11 @@ Queries: rows 0, 17, 63, 111, one midpoint, one jittered row.
 | keys / payloads | equal, same order | equal, same order |
 | global top-10 ids (6 queries) | baseline | identical |
 | top-10 distance delta | - | max 1.13e-06 |
-| shard file bytes | 5020 / 3735 / 4052 / 5132 | same |
-| portable bytes | 17939 | - |
-| load / search | - | 6.0 ms / 4.7 ms |
+| shard file bytes | 5022 / 3735 / 4056 / 5131 | same |
+| portable bytes | 17944 | - |
+| load / search | - | 4.8 ms / 2.2 ms |
 
-All 21 checks pass. The distance delta is float32-rounding noise: Node decodes
+All 22 checks pass. The distance delta is float32-rounding noise: Node decodes
 codes into a `Float32Array` and sums squared L2 in double precision; Python
 decodes the same codes into float64. Decoding round-trip error against the
 original vectors is 1.6e-05, so the merged ranking is not an artifact of a
@@ -61,27 +61,34 @@ Removing `shard-002.mycs` from a copy of the export makes Node throw
 remaining three files individually, which is expected: Python has no
 portable-shard manifest reader, so the manifest layer is Node-only.
 
-## Additional observation: a mixed-lane shard is accepted
+## Broken case: mixed-lane shard is rejected
 
 Swapping in `shard-002.mycs` from the 6+5 export and updating its manifest
-`sha256`, `codec`, and `code_nbytes` (93) makes `ShardedSnapshot.load` succeed.
-It reports `code_nbytes` 93 on one shard and 101 on the other three, and the
-global top-10 still matches the 7+5 baseline at recall 1.0, because every
-`MYCS3` is self-describing and decodes correctly on its own. The manifest lane
-is therefore not enforced across the shard set: a mis-promoted shard is accepted
-silently instead of failing closed. No numeric drift was observed here, but the
-check is missing.
+`sha256`, `codec`, and `code_nbytes` (93) is now rejected. `ShardedSnapshot.load`
+throws before search:
+
+```text
+shard lane mismatch: shard-002.mycs has base_bits=6 but manifest
+storage.compact_bits=7; re-export every shard from one ShardedDB lane
+```
+
+The guard checks every shard's `codec`, `code_nbytes`, `base_bits`, and
+`residual_bits` against the manifest entry, against `manifest.storage`
+(`compact_codec`, `compact_bits`, `residual_bits`), and against the other
+shards. Any disagreement fails closed. D4 shards expose `bits` instead of
+`base_bits`/`residual_bits`; that field is checked the same way when present.
+The committed report records `broken.wrong_lane.rejected = true` and
+`checks.mixed_lane_rejected = true`.
 
 ## Scope and limits
 
 - Synthetic clustered fixture, one seed (49); not real embeddings.
 - Read/fanout only; Node does not write the 7+5 lane.
-- Missing shard is the designated broken case; truncation and checksum flips
-  are already covered by the non-sharded T75 probe and the T38 shard tests.
-- Python verifies per shard with `load_portable`; manifest-level validation is
-  computed in the probe because no Python portable-shard reader exists.
+- Missing shard and mixed-lane shard are the designated broken cases;
+  truncation and checksum flips are covered by the non-sharded T75 probe and
+  the T38 shard tests.
 
 ## Follow-up
 
-- Reject a portable shard set whose per-shard `codec`/`code_nbytes` disagree
-  with each other or with the manifest entry, in `ShardedSnapshot.load`.
+- None for this contract. The lane guard is covered by
+  `tests/test_vant_shard_lane_guard.py` and the regenerated T49 report.

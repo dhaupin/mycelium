@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-shard-75-parity@1",
-  "generated_at": "2026-12-09T02:09:13Z",
+  "generated_at": "2026-12-09T02:17:09Z",
   "agent": "mycelium-vant-bridge",
   "contract": "shard",
   "lane": "e8.v1.d64.b8.q7.r5",
@@ -28,8 +28,8 @@
     28,
     38
   ],
-  "portable_bytes": 17942,
-  "export_ms": 110.29,
+  "portable_bytes": 17944,
+  "export_ms": 108.92,
   "python": {
     "count": 128,
     "dim": 64,
@@ -195,8 +195,8 @@
     "shard_count": 4,
     "codec": "packed-residual-e8",
     "code_nbytes": 101,
-    "load_ms": 4.9,
-    "search_ms": 2.929,
+    "load_ms": 4.8,
+    "search_ms": 2.207,
     "top_k_ids": [
       [
         "shard-doc-0000",
@@ -284,8 +284,8 @@
         "base_bits": 7,
         "residual_bits": 5,
         "code_nbytes": 101,
-        "file_bytes": 5020,
-        "file_sha256": "f7dc181ef3d796899e764db2f11293cf722bd809200df47916f31fc0557a804b",
+        "file_bytes": 5022,
+        "file_sha256": "9b33714134fde90ecce07cc9393c154515027cb5833956bd698b5b55648cc148",
         "codes_sha256": "914e0c70eb33311a4eb77f1b4afe706a67ceb86f81e9ea6e4cea060551588282",
         "keys_sha256": "31ac0ed300ee885241827bbbe8c83eb2dc929ba7429132d86892ecb6bf8b40f8",
         "payloads_sha256": "effe99a893749f3a4fe6473c21600785731b677d41e7854a5937567155eaeb58"
@@ -297,9 +297,9 @@
         "codec": "packed-residual-e8",
         "code_nbytes": 101,
         "checksum": "sha256",
-        "file_bytes": 5020,
-        "file_sha256": "f7dc181ef3d796899e764db2f11293cf722bd809200df47916f31fc0557a804b",
-        "manifest_sha256": "f7dc181ef3d796899e764db2f11293cf722bd809200df47916f31fc0557a804b",
+        "file_bytes": 5022,
+        "file_sha256": "9b33714134fde90ecce07cc9393c154515027cb5833956bd698b5b55648cc148",
+        "manifest_sha256": "9b33714134fde90ecce07cc9393c154515027cb5833956bd698b5b55648cc148",
         "codes_sha256": "914e0c70eb33311a4eb77f1b4afe706a67ceb86f81e9ea6e4cea060551588282"
       }
     },
@@ -313,7 +313,7 @@
         "residual_bits": 5,
         "code_nbytes": 101,
         "file_bytes": 3735,
-        "file_sha256": "77e8066e20405e9992cdaf31a0f7670037e3e90c665096d830ef398e0749205c",
+        "file_sha256": "060a35e8f8746d079c3484088a8e74736d53d3da7700f8fe550d2986b94fb272",
         "codes_sha256": "6966d6f22269a314e964bb55b336804f9b997657e50c6abdd5cde050ade0cace",
         "keys_sha256": "2792c4f4cec705a599343e2880f52d631d9ce46bcbcf7c26703ca396ef876bfb",
         "payloads_sha256": "284b505449206cee58be7c57e5afd9f20d0d3ef072bb32905640d6ee45f46eb4"
@@ -326,8 +326,8 @@
         "code_nbytes": 101,
         "checksum": "sha256",
         "file_bytes": 3735,
-        "file_sha256": "77e8066e20405e9992cdaf31a0f7670037e3e90c665096d830ef398e0749205c",
-        "manifest_sha256": "77e8066e20405e9992cdaf31a0f7670037e3e90c665096d830ef398e0749205c",
+        "file_sha256": "060a35e8f8746d079c3484088a8e74736d53d3da7700f8fe550d2986b94fb272",
+        "manifest_sha256": "060a35e8f8746d079c3484088a8e74736d53d3da7700f8fe550d2986b94fb272",
         "codes_sha256": "6966d6f22269a314e964bb55b336804f9b997657e50c6abdd5cde050ade0cace"
       }
     },
@@ -340,8 +340,8 @@
         "base_bits": 7,
         "residual_bits": 5,
         "code_nbytes": 101,
-        "file_bytes": 4055,
-        "file_sha256": "a4a07862a9a7184dff5fbb487ff7719f636703647c8cd705deaa00024e58dea6",
+        "file_bytes": 4056,
+        "file_sha256": "820db3d6c86696a0657d279b438cb0e4a364addfa2b1220c066f78f759dd66cc",
         "codes_sha256": "08ad977dcdec5216cdd59bf9baeefb87be483127a42840d9265b52dce2adc01f",
         "keys_sha256": "1e2d9e9e403cbc9a8bfbd50cba44cd4d46f50a081f1947069ac793083b731416",
         "payloads_sha256": "9ed7f74b36d79c32e88b87fcb087340a17be67829b557b14269cc0c84609070a"
@@ -353,9 +353,9 @@
         "codec": "packed-residual-e8",
         "code_nbytes": 101,
         "checksum": "sha256",
-        "file_bytes": 4055,
-        "file_sha256": "a4a07862a9a7184dff5fbb487ff7719f636703647c8cd705deaa00024e58dea6",
-        "manifest_sha256": "a4a07862a9a7184dff5fbb487ff7719f636703647c8cd705deaa00024e58dea6",
+        "file_bytes": 4056,
+        "file_sha256": "820db3d6c86696a0657d279b438cb0e4a364addfa2b1220c066f78f759dd66cc",
+        "manifest_sha256": "820db3d6c86696a0657d279b438cb0e4a364addfa2b1220c066f78f759dd66cc",
         "codes_sha256": "08ad977dcdec5216cdd59bf9baeefb87be483127a42840d9265b52dce2adc01f"
       }
     },
@@ -368,8 +368,8 @@
         "base_bits": 7,
         "residual_bits": 5,
         "code_nbytes": 101,
-        "file_bytes": 5132,
-        "file_sha256": "6629ddb8c85a78e6d7c92e83ef2d441a31a32aab1ffad552beb9b62908ae076a",
+        "file_bytes": 5131,
+        "file_sha256": "874b2e78d40ba570a8a897775a34eb8d3af79450eeaa347af586edbe740d90a6",
         "codes_sha256": "00075d12c3d520cb8137738d1f7687c7f7cc2f1efe0aa56ef18cb1258bb21dd8",
         "keys_sha256": "78b65f86a30efd6762cc6ccd4070a56dae673b613a0295e646b696adcbff68ee",
         "payloads_sha256": "d47c5720baa5a6b3aa9429be2e2c8288c99b1ec6f9d08ba712475a89f034c902"
@@ -381,9 +381,9 @@
         "codec": "packed-residual-e8",
         "code_nbytes": 101,
         "checksum": "sha256",
-        "file_bytes": 5132,
-        "file_sha256": "6629ddb8c85a78e6d7c92e83ef2d441a31a32aab1ffad552beb9b62908ae076a",
-        "manifest_sha256": "6629ddb8c85a78e6d7c92e83ef2d441a31a32aab1ffad552beb9b62908ae076a",
+        "file_bytes": 5131,
+        "file_sha256": "874b2e78d40ba570a8a897775a34eb8d3af79450eeaa347af586edbe740d90a6",
+        "manifest_sha256": "874b2e78d40ba570a8a897775a34eb8d3af79450eeaa347af586edbe740d90a6",
         "codes_sha256": "00075d12c3d520cb8137738d1f7687c7f7cc2f1efe0aa56ef18cb1258bb21dd8"
       }
     }
@@ -418,35 +418,25 @@
     "file_bytes": true,
     "global_keys": true,
     "self_decode_distance": true,
-    "top_k_distance": true
+    "top_k_distance": true,
+    "mixed_lane_rejected": true
   },
   "broken": {
     "missing_shard": {
       "removed": "shard-002.mycs",
       "rejected": true,
-      "error": "missing shard: /tmp/mycelium-shard-75-k8pdhswi/missing/shard-002.mycs",
+      "error": "missing shard: /tmp/mycelium-shard-75-qo721opd/missing/shard-002.mycs",
       "python_per_shard_still_reads": true
     },
     "wrong_lane": {
       "swapped": "shard-002.mycs",
       "declared_codec": "packed-residual-e8",
       "declared_code_nbytes": 93,
-      "rejected": false,
-      "error": "",
-      "loaded": true,
-      "codecs_seen": [
-        "packed-residual-e8"
-      ],
-      "code_nbytes_seen": [
-        93,
-        101
-      ],
-      "recall_at_10": 1.0
+      "rejected": true,
+      "error": "shard lane mismatch: shard-002.mycs has base_bits=6 but manifest storage.compact_bits=7; re-export every shard from one ShardedDB lane"
     }
   },
-  "notes": [
-    "Node accepted a shard set that mixes a 6+5 shard into a 7+5 manifest; per-shard codec and manifest lane metadata are not cross-checked."
-  ],
+  "notes": [],
   "limits": [
     "Synthetic clustered fixture, one seed (49); not real embeddings.",
     "Python has no portable-shard manifest reader; per-shard reads are VERIFIED with load_portable and the manifest checks are computed here.",
