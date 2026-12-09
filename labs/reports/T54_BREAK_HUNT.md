@@ -171,7 +171,7 @@ flush, so exporting does not rewrite the snapshot. Mutation still raises
 ## Verification
 
 ```bash
-python -m pytest -q                                  # 248 passed
+python -m pytest -q                                  # 250 passed
 python -m experiments.succession_proof               # proven, 13/13 checks
 node --test tests/*.test.mjs                         # 40 pass, 0 fail
 python -m experiments.sharded_db                     # reload count 492, recall 1.0
