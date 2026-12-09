@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-09
-Current focus: T54 storage succession proof; T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -1119,6 +1119,8 @@ the edge rejects writes when `LANE_GRID_ENABLED=false`. The public manifest is
 kill-switch drill.
 
 ## T54 - Storage succession proof
+
+**Status:** done, 2026-12-09 (synthetic, cross-language, and two real corpora).
 
 Prove the corpus survives the mechanism, not just one benchmark run. A
 generation is data: codec, bits, shard count, format version, and index. The
