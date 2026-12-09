@@ -5,3 +5,6 @@ __pycache__/
 build/
 dist/
 experiments/out/
+
+# Browser lab downloads
+mycelium-local-lane-sweep.json

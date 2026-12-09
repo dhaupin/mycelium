@@ -1,0 +1,20 @@
+{
+  "schema": "mycelium-browser-task@1",
+  "task_id": "local-synthetic-56",
+  "codec_version": "0.1.0",
+  "network": false,
+  "corpus": {
+    "kind": "synthetic",
+    "source": "synthetic-local-seed-39",
+    "dim": 64,
+    "train": 192,
+    "queries": 64,
+    "seed": 39
+  },
+  "runs": 1,
+  "lanes": [
+    "d4.v1.d64.b4.q2",
+    "e8.v1.d64.b8.q6.r5"
+  ],
+  "objective": "pareto(bytes,mse,recall@10)"
+}

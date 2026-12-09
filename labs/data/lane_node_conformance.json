@@ -1,0 +1,23 @@
+{
+  "schema": "mycelium-lane-node-conformance@1",
+  "generated_at": "2026-12-09T01:10:29Z",
+  "lane": "e8.v1.d64.b8.q7.r5",
+  "base_bits": 7,
+  "residual_bits": 5,
+  "dim": 64,
+  "count": 256,
+  "code_nbytes": 101,
+  "file_mb": 0.028,
+  "python_top": "node-000",
+  "node": {
+    "codec": "packed-residual-e8",
+    "count": 256,
+    "code_nbytes": 101,
+    "checksum": "sha256",
+    "load_ms": 10,
+    "top": "node-000"
+  },
+  "elapsed_ms": 49.68,
+  "node_top_matches": true,
+  "node_reads_7_5": true
+}

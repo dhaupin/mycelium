@@ -78,6 +78,11 @@ self.onmessage = (event) => {
   const bestBytes = rows.reduce((best, row) => (row.bytes < best.bytes ? row : best), rows[0]);
   self.postMessage({
     type: 'done',
+    schema: 'mycelium-browser-job@1',
+    task_id: 'local-synthetic-56',
+    codec_version: '0.1.0',
+    network: false,
+    verification: false,
     runs: totalRuns,
     rows,
     pareto_ids: paretoIds,

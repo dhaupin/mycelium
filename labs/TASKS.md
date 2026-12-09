@@ -48,9 +48,10 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | todo | Node + second corpus + real votes + migration |
+| T42 | Binding promotion gates | in_progress | Node 7+5 gate cleared; second corpus/votes/migration open |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
-| T44 | Opt-in verified grid | todo | T36/KV + T43 parity + server recompute |
+| T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
+| T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
 
@@ -943,6 +944,14 @@ bytes, a second real corpus or larger holdout, real role votes with
 conflict-of-interest disclosure, and a migration note. Acceptance: quorum +
 maintainer/release sign-off + all evidence gates; old collections remain readable.
 
+**T42a cleared:** `python -m experiments.lane_node_conformance` creates a
+256-vector E8 7+5 snapshot at **101 B/code**, exports `MYCS3`, and Node loads it
+with matching top-1 (`node-000`), checksum, and codec. See
+`labs/data/lane_node_conformance.json`.
+
+Remaining T42 gates: second real corpus or larger holdout, real role votes with
+COI disclosure, and the migration note.
+
 ## T43 - Local browser lab
 
 Added a static `web/lab.html` plus `web/js/lane-codec.mjs` and
@@ -966,6 +975,17 @@ A 100% recall here is possible on the easy synthetic corpus; it is not a
 real-corpus claim. The worker pauses when hidden and terminates when stopped or
 closed. This is a lab, not a grid yet.
 
+## T44a - Browser receipt contract
+
+The browser export now carries `schema: mycelium-browser-job@1`, `task_id`,
+`codec_version`, `network: false`, `verification: false`, `runs`, and aggregate
+`pareto_runs`. `experiments/browser_receipt.py` validates structure and accepts
+the first device export's legacy `{type: "done"}` shape as
+`legacy-browser-job@0`.
+
+This is **structure validation, not verification**. The receipt explicitly says
+`verification: false`; T44 must still recompute lanes in a trusted job.
+
 ## T44 - Opt-in verified grid
 
 Turn the local lab into a voluntary grid only after T36 is bound and T43 stays
@@ -976,7 +996,7 @@ no crypto, no arbitrary code.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (134 tests).
+- [x] `python -m pytest -q` passes (138 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -1011,18 +1031,19 @@ no crypto, no arbitrary code.
 - [x] `web/lab.html`, `web/js/lane-codec.mjs`, and `web/js/lane-lab-worker.mjs` are committed.
 - [x] `node --test tests/lane_edge.test.mjs` passes (6 tests).
 - [x] `node --test tests/lane_lab.test.mjs` passes (3 tests).
+- [x] `labs/data/browser_receipt_example.json` and legacy receipt fixture are committed.
+- [x] `labs/data/lane_node_conformance.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T43 is done. The local browser lab is in `web/lab.html`, with pure codec code in
-`web/js/lane-codec.mjs` and a local worker in `web/js/lane-lab-worker.mjs`.
-Next: T44, the opt-in verified grid, gated by T36/KV and a trusted recompute job.
-T42 binding promotion gates and T36 Cloudflare bind-up remain open. Coreforge
-follow-ups: #146 (prebuilt static output profile), #147 (optional Pages Functions
-edge scaffold), and #148 (language-agnostic bridge/flow).
+T43 is done. T44a added the versioned browser receipt and accepted the first
+device export's legacy shape. T42a cleared Node 7+5 conformance (101 B/code,
+Node top-1 matches Python). Next: T44 opt-in grid (T36/KV + trusted recompute)
+and the remaining T42 gates (second corpus, real votes, migration note). T36 is
+still blocked on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 
 ## Session log
 
@@ -1146,3 +1167,6 @@ edge scaffold), and #148 (language-agnostic bridge/flow).
   107 tests + 6 sidecar tests.
 - 2026-12-08: T43 browser lab. Local opt-in worker swept 56 lanes in 394 ms,
   20 Pareto; browser D4/E8 bytes match Python; no upload path.
+- 2026-12-08: T44a browser receipt. Versioned receipt + legacy export accepted;
+  structure only, verification false.
+- 2026-12-08: T42a Node 7+5 conformance. 101 B/code, Node top-1 matches Python.

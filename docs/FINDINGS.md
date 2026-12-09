@@ -557,6 +557,17 @@ upload path. A 100% synthetic recall is possible and is not a real-corpus
 claim. This is a local lab, not a grid; T44 adds receipts only after T36/KV and
 trusted recomputation.
 
+## Result 45: Browser receipt and Node 7+5 gate
+
+The first browser export was a legacy single-run payload. The T44a validator
+accepts it as `legacy-browser-job@0` (56 lanes, 20 Pareto, verification false)
+and the new export schema is `mycelium-browser-job@1`.
+
+T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is
+101 B/code; Node loads it, reports the same codec and checksum, and returns the
+same top-1 as Python. The remaining T42 gates are a second corpus/larger holdout,
+real role votes with conflict-of-interest disclosure, and a migration note.
+
 ## Reproduce
 
 ```bash

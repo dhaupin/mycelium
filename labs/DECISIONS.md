@@ -523,3 +523,16 @@ Python. The exercise proves the codec port and the consent UX without risking
 the project or its hosting.
 Consequences: T44 can add public tasks and bounded receipts only after T36/KV
 and trusted recompute. Browser compute remains measurements, not votes.
+
+## ADR-45 - Version the browser receipt before the grid
+
+Context: the first browser export was a bare `{type: "done"}` payload with no
+schema, run count, or device/task identity. That cannot be a grid receipt.
+Decision: export `mycelium-browser-job@1` with task id, codec version, runs,
+network/verification flags, and aggregate `pareto_runs`; accept the legacy shape
+as `legacy-browser-job@0` with one run. `experiments.browser_receipt` validates
+structure only.
+Why: the first Android export validated cleanly as 56 lanes / 20 Pareto, but
+the validator correctly leaves `verification: false`.
+Consequences: T44 can collect receipts without schema drift, while a trusted job
+still owns recomputation and promotion.

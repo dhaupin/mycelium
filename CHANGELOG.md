@@ -70,3 +70,5 @@ connector, delta journal, and Python portable reader.
 
 - Community codec submissions are data-only; no arbitrary decoder execution is
   planned.
+- Browser receipts now versioned; legacy first-device export accepted.
+- Node 7+5 conformance cleared at 101 B/code.

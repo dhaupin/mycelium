@@ -1,0 +1,54 @@
+{
+  "schema": "mycelium-browser-job@1",
+  "task_id": "local-synthetic-56",
+  "codec_version": "0.1.0",
+  "network": false,
+  "verification": false,
+  "runs": 5,
+  "elapsed_ms": 1849,
+  "corpus": {
+    "source": "synthetic-local-seed-39",
+    "dim": 64,
+    "train": 192,
+    "queries": 64,
+    "runs": 5,
+    "lanes": 56,
+    "seed": 39
+  },
+  "best_bytes": {
+    "lane_id": "d4.v1.d64.b4.q2",
+    "kernel": "d4",
+    "bytes": 16,
+    "runs": 5,
+    "pareto_runs": 5,
+    "mse": 46.5,
+    "recall_at_10": 0.406,
+    "fit_ms": 4.0,
+    "search_ms": 3.6
+  },
+  "pareto_ids": ["d4.v1.d64.b4.q6", "e8.v1.d64.b8.q5.r5"],
+  "rows": [
+    {
+      "lane_id": "d4.v1.d64.b4.q6",
+      "kernel": "d4",
+      "bytes": 48,
+      "runs": 5,
+      "pareto_runs": 5,
+      "mse": 0.0567,
+      "recall_at_10": 0.935,
+      "fit_ms": 4.0,
+      "search_ms": 3.1
+    },
+    {
+      "lane_id": "e8.v1.d64.b8.q5.r5",
+      "kernel": "e8",
+      "bytes": 85,
+      "runs": 5,
+      "pareto_runs": 5,
+      "mse": 0.000431,
+      "recall_at_10": 0.994,
+      "fit_ms": 4.0,
+      "search_ms": 3.1
+    }
+  ]
+}

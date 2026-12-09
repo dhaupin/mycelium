@@ -574,3 +574,14 @@ A 100% synthetic recall is not a real-corpus result.
 
 This is enough to dogfood a lab. It is not enough to call it a grid. A grid
 needs task manifests, receipts, trusted recomputation, and a kill switch.
+
+## L44 - A browser receipt is evidence only after a trusted recompute
+
+T44a makes the browser export self-describing: schema, task id, codec version,
+run count, aggregate Pareto appearances, `network: false`, `verification:
+false`. It also accepts the first device export's legacy `{type: "done"}` shape
+as a one-run receipt.
+
+Structural validity is not metric validity. The first device export validated
+as 56 lanes / 20 Pareto / one run, but it remains unverified until a trusted job
+recomputes it. Never let a client's own `verification` flag become authority.

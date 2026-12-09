@@ -53,3 +53,18 @@ A grid is only allowed after T36/KV and T43 parity:
 Cloudflare Pages serves the static files. Heavy compute never runs in Pages
 Functions or Workers. If the free-tier budget is tight, the local lab still
 works with no backend at all.
+
+## Receipt contract
+
+A browser job exports `mycelium-browser-job@1` with `task_id`, `codec_version`,
+`network: false`, `verification: false`, `runs`, and per-lane `pareto_runs`.
+Validate structure with:
+
+```bash
+python -m experiments.browser_receipt mycelium-local-lane-sweep.json
+```
+
+The validator accepts the first device export's older `{type: "done"}` shape as
+`legacy-browser-job@0` (one run). It does **not** verify metrics; a T44 trusted
+job must recompute top candidates. The receipt can say `verification: false`
+without pretending otherwise.
