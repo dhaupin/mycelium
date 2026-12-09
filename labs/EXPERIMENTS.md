@@ -45,6 +45,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E38 | Portable shard fanout | `python -m experiments.sharded_portable` | 512 x 64D, 4 compact shards | 0.0506 MB; Node top-1 exact; recall 0.9958 |
 | E39 | Real-corpus lane sweep | `python -m experiments.lane_real` | 20 Newsgroups LSA, 2000 fit / 300 holdout | 56/56; 22 Pareto; E8 6+5 96.8% |
 | E40 | Real-corpus leaderboard | `python -m experiments.build_web` | generated lanes page | both frontiers + report links |
+| E41 | Promotion dry run | `python -m experiments.lane_promotion` | 24 synthetic role voters | 13 keep / 11 promote; advisory |
 
 ## Reproduce
 

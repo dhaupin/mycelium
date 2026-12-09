@@ -14,6 +14,7 @@ Read first:
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
+- [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
 
 ## What this repo is
 
@@ -107,7 +108,9 @@ git diff --check
   fanout. 4 shards, 93 B/code, 0.0506 MB, Node top-1 exact, recall 0.9958.
 - T39/T40: real 20 Newsgroups LSA holdout frontier (2000 fit / 300 queries,
   22 Pareto) integrated into `web/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
-  E8 7+5 97.4%. Next is T41 (default review).
+  E8 7+5 97.4%.
+- T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
+  binding false; default unchanged. Next is T42 (binding gates).
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

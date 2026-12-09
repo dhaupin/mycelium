@@ -22,6 +22,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for evidence | **[docs/FINDINGS.md](docs/FINDINGS.md)**, [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
+| Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |
 | Looking for changes | **[CHANGELOG.md](CHANGELOG.md)** |
 
 ## What this is
@@ -45,7 +46,7 @@ The store is real and wired end to end: Python writes, Node reads and writes,
   portable shard fanout, and a real-corpus holdout frontier.
 - **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
   KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T41 real-corpus default review.
+- **Next:** T42 binding promotion gates. T41 was an advisory dry run: 13 keep / 11 promote, default unchanged.
 
 ## Quick start
 
@@ -74,6 +75,7 @@ Full setup, commands, and the T36 bind-up live in **[HUMANS.md](HUMANS.md)**.
   **top-1 exact** at recall@10 0.9958 against the source vectors.
 - Real 20 Newsgroups holdout: D4 6-bit **92.9%** at 48 B, E8 6+5 **96.8%** at
   93 B, E8 7+5 **97.4%** at 101 B; 22 Pareto lanes.
+- Promotion dry run: **13 keep / 11 promote** simulated; advisory, `binding: false`.
 
 The full evidence, negative results, and reproduce commands are in
 `docs/FINDINGS.md`, `labs/LAWS.md`, and `labs/EXPERIMENTS.md`.

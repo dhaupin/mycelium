@@ -494,3 +494,18 @@ store page carries a real-holdout pointer.
 Why: 22 real Pareto rows are now visible next to the 15 synthetic rows; the
 status ladder explicitly requires a real holdout for `vetted`.
 Consequences: promotion discussions start from evidence, not self-hit.
+
+## ADR-43 - Promotion votes are role-based, advisory until gated
+
+Context: the T41 default review needed a dogfood of the promotion mechanism
+without pretending a synthetic panel is a community.
+Decision: a promotion proposal carries from/to lanes, evidence paths, byte and
+quality deltas, and migration scope. A role ballot carries choice, confidence,
+reason, and (for real votes) conflict of interest. A 75% quorum is necessary but
+not sufficient; Node conformance, a second real corpus or larger holdout, real
+maintainer/release sign-off, and a migration note are binding gates.
+Why: the 24-voter synthetic panel split 13 keep / 11 promote; storage and
+release roles blocked the 8 B change, accuracy and agent roles supported it.
+That is a useful tradeoff map, not authority.
+Consequences: `web/lanes.html` labels the vote `binding: false`; the default
+remains 6+5. T42 must clear the gates before any release change.

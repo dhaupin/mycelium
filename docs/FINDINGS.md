@@ -538,6 +538,15 @@ holdout, including source, fit/holdout counts, corpus hash, per-lane metrics,
 and links to the raw report and scores. The store page links the real holdout,
 so the synthetic table is no longer the only promotion evidence.
 
+## Result 43: Promotion dry run, not a mandate
+
+T41 ran a 24-voter synthetic role panel on `e8 6+5 → e8 7+5`. The panel split
+13 keep / 11 promote / 0 abstain, quorum met, recommendation keep 6+5. The
+simulation is explicitly `binding: false`; the default is unchanged. Storage and
+release roles opposed the +8 B (+8.6%) change; accuracy and agent roles supported
+the +0.6 recall-point gain and lower MSE. Objections and T42 gates are recorded
+in `labs/data/lane_promotion_vote.json` and `docs/PROMOTION.md`.
+
 ## Reproduce
 
 ```bash

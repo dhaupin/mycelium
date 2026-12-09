@@ -1065,6 +1065,35 @@ brute force on the source vectors.</p>
 Raw report: <a href="data/lane_real_report.json">lane_real_report.json</a>.</p>
 """
 
+    vote_section = ""
+    vote_path = Path(__file__).resolve().parent.parent / "labs/data/lane_promotion_vote.json"
+    if vote_path.exists():
+        vote = json.loads(vote_path.read_text(encoding="utf-8"))
+        counts = vote["tally"]["counts"]
+        objections = "".join(
+            f"<li>{html.escape(item)}</li>" for item in vote.get("objections", [])
+        )
+        vote_section = f"""
+<h2>Promotion dry run</h2>
+<p class='lead'><b>Simulated role panel, not a community vote.</b> This exercises
+the proposal, evidence, ballot, dissent, and quorum mechanics. It is advisory
+and cannot change the default.</p>
+<p><span class="k">proposal</span> <code>{html.escape(vote['proposal']['from'])}</code>
+&rarr; <code>{html.escape(vote['proposal']['to'])}</code>
+&middot; <span class="k">simulated voters</span> {vote['tally']['total']}
+&middot; <span class="k">keep</span> {counts['keep']}
+&middot; <span class="k">promote</span> {counts['promote']}
+&middot; <span class="k">abstain</span> {counts['abstain']}
+&middot; <span class="k">recommendation</span> <code>{html.escape(vote['recommendation'])}</code>
+&middot; <span class="k">binding</span> {vote['binding']}</p>
+<p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
+agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
++8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
+<ul>{objections}</ul>
+<p>Raw vote: <a href="data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+Mechanism: <code>docs/PROMOTION.md</code>.</p>
+"""
+
     body = f"""
 <h1>Lane leaderboard</h1>
 <p class="lead">Two frontiers: the fixed synthetic corpus used by the community
@@ -1085,6 +1114,7 @@ review, a holdout check, and a release.</p>
 {rows}
 </table>
 {real_section}
+{vote_section}
 <h2>Status ladder</h2>
 <pre><code>proposed -> measured -> reproduced -> vetted -> accepted -> default
                                                      &rarr; deprecated</code></pre>
@@ -1170,7 +1200,7 @@ def main() -> None:
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")

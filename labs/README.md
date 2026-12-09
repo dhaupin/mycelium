@@ -74,6 +74,7 @@ Start here:
 - Shard contract: 4 local shards, exact global top-k, checksummed manifest.
 - Portable shards: per-shard MYCS3 + Node top-1 exact at recall@10 0.9958.
 - Real holdout: 22 Pareto lanes; E8 6+5 96.8% at 93 B, E8 7+5 97.4% at 101 B.
-- T1-T35 and T37-T40 are done; T36 is blocked; default review is next.
+- Promotion dry run: 13 keep / 11 promote, advisory; binding gates are next.
+- T1-T35 and T37-T41 are done; T36 is blocked; T42 is next.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

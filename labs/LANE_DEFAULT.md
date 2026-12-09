@@ -12,6 +12,10 @@
 The default is dimension-agnostic at the codec level; a concrete lane ID includes
 the dimension and block size.
 
+**T41 advisory:** the real holdout and simulated panel recommended keeping 6+5
+(13 keep / 11 promote). The panel is synthetic and non-binding; the default is
+unchanged. See [docs/PROMOTION.md](../docs/PROMOTION.md).
+
 ## Promotion states
 
 ```text

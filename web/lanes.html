@@ -111,6 +111,26 @@ brute force on the source vectors.</p>
 <a href="data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
 Raw report: <a href="data/lane_real_report.json">lane_real_report.json</a>.</p>
 
+
+<h2>Promotion dry run</h2>
+<p class='lead'><b>Simulated role panel, not a community vote.</b> This exercises
+the proposal, evidence, ballot, dissent, and quorum mechanics. It is advisory
+and cannot change the default.</p>
+<p><span class="k">proposal</span> <code>e8.v1.d64.b8.q6.r5</code>
+&rarr; <code>e8.v1.d64.b8.q7.r5</code>
+&middot; <span class="k">simulated voters</span> 24
+&middot; <span class="k">keep</span> 13
+&middot; <span class="k">promote</span> 11
+&middot; <span class="k">abstain</span> 0
+&middot; <span class="k">recommendation</span> <code>keep-e8.v1.d64.b8.q6.r5</code>
+&middot; <span class="k">binding</span> False</p>
+<p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
+agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
++8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
+<ul><li>Holdout is 300 queries from one text corpus; add a second real corpus before binding.</li><li>The challenger adds 8 B/code (+8.6%) and changes the new-collection default.</li><li>Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough.</li><li>This ballot is synthetic; real maintainer, release, and community sign-off are missing.</li></ul>
+<p>Raw vote: <a href="data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+Mechanism: <code>docs/PROMOTION.md</code>.</p>
+
 <h2>Status ladder</h2>
 <pre><code>proposed -> measured -> reproduced -> vetted -> accepted -> default
                                                      &rarr; deprecated</code></pre>

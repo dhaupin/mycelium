@@ -22,6 +22,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Portable shard export: per-shard `MYCS3` + Node `ShardedSnapshot` fanout.
 - `HUMANS.md`, with README as the lander/docs router.
 - Real-corpus lane sweep + holdout frontier on the generated leaderboard.
+- Promotion dry run: proposal, role panel, dissent, quorum, and advisory result.
 
 ## [0.1.0] - 2026-12-08
 

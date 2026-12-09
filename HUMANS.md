@@ -14,10 +14,11 @@ primitive? It is a research preview, not a drop-in vector database.
 1. [README.md](README.md) — the one-screen lander.
 2. **HUMANS.md** — this orientation.
 3. [docs/FINDINGS.md](docs/FINDINGS.md) — what has actually been measured.
-4. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
-5. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
-6. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
-7. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+4. [docs/PROMOTION.md](docs/PROMOTION.md) — lane promotion and the T41 dry run.
+5. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
+6. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
+7. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
+8. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
 
 ## What is real today
 
@@ -166,4 +167,5 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
 Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
 real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
-Next: T41, the written default-lane review on that holdout.
+T41 dogfooded the promotion mechanism with a 24-voter synthetic panel (13 keep /
+11 promote, advisory only). Next: T42, the binding gates.

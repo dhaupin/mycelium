@@ -550,3 +550,15 @@ The leaderboard now presents the T33 synthetic frontier and the T39 real holdout
 side by side, with source, fit/holdout counts, corpus hash, and per-lane
 bytes/MSE/recall/search. A synthetic-only page is no longer sufficient for a
 promotion claim.
+
+## L41 - A simulated vote is useful only when it is labeled advisory
+
+T41 used 24 synthetic role voters on the 6+5 → 7+5 proposal. The ballot split
+13 keep / 11 promote / 0 abstain, so the simulated recommendation was keep 6+5.
+The role split was the useful output: storage and release roles kept 6+5;
+accuracy and agent roles promoted 7+5. The vote is explicitly `binding: false`
+and the default did not change.
+
+The first-init value is the objection set: one 300-query text corpus, missing
+Node conformance for 7+5, synthetic voters, and no migration note. Those become
+T42 gates. A tally without those boundaries would be theater.
