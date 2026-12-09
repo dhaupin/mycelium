@@ -1288,3 +1288,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   with an empty roster and votes. `docs/VOTES.md` is linked from PROMOTION.
   The gate reads real votes from the packet; the T41 panel remains a labeled
   simulation. No default change.
+- 2026-12-09: T50 read-only shared readers, T51 Vant mixed-lane shard guard,
+  and T52 real-vote packet. Shared readers coexist, never repair a torn WAL,
+  and open the sidecar read-only; Vant rejects a mixed-lane shard before
+  search; the packet is awaiting a real roster. Suite 204 passed; default 6+5.
