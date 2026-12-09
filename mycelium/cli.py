@@ -271,7 +271,7 @@ def _local_checks(db: MyceliumDB) -> dict:
         checks["codes_present"] = len(codes) == len(keys) and all(
             code is not None for code in codes
         )
-    for _, vector, payload in db.items():
+    for _, vector, _ in db.items():
         values = list(vector)
         if len(values) != db.dim or not all(math.isfinite(float(v)) for v in values):
             checks["vectors_finite"] = False
