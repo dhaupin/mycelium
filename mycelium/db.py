@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .filters import compile_where
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .store import Match, MyceliumKV
@@ -280,9 +281,18 @@ class MyceliumDB:
         self.store.delete(key)
         return self
 
-    def search(self, vector, k: int = 10, **kwargs) -> list[Match]:
+    def search(self, vector, k: int = 10, where=None, **kwargs) -> list[Match]:
         self._check_open()
-        return self.store.nearest(vector, k=k, **kwargs)
+        if k <= 0:
+            raise ValueError("k must be positive")
+        predicate = compile_where(where)
+        if predicate is None:
+            return self.store.nearest(vector, k=k, **kwargs)
+        # Filtering happens after candidate retrieval. Asking for every record
+        # keeps flat search exact; approximate indexes still return their own
+        # approximate candidate order.
+        candidates = self.store.nearest(vector, k=len(self), **kwargs)
+        return [match for match in candidates if predicate(match.payload)][:k]
 
     def flush(self):
         self._check_writable()

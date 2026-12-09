@@ -1529,6 +1529,10 @@ Acceptance:
   the no-filter compatibility path. Docs and the T56 receipt stay honest about
   candidate scanning and approximate-index limits.
 
+Contract landing: `mycelium/filters.py` and `MyceliumDB.search(where=...)` are
+on `staging`; `docs/FILTERS.md` is the predicate contract. The lanes below
+extend, harden, and port that contract.
+
 Lane split:
 
 - `scout/db-filter-20261209`: Python `MyceliumDB` filter, CLI `--where`, tests,

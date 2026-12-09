@@ -1,0 +1,135 @@
+"""Small JSON payload predicates for local filtered search.
+
+This is deliberately not SQL and not full-text search. A predicate is a JSON
+object whose field values are either a literal, an operator object, or one of
+the top-level ``$and``/``$or`` combinators. Missing fields never match a field
+operator; ``$exists: false`` is the explicit way to select them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, Callable
+
+Predicate = Callable[[Any], bool]
+
+_COMPARISONS = {
+    "$eq": lambda actual, expected: actual == expected,
+    "$ne": lambda actual, expected: actual != expected,
+    "$gt": lambda actual, expected: actual > expected,
+    "$gte": lambda actual, expected: actual >= expected,
+    "$lt": lambda actual, expected: actual < expected,
+    "$lte": lambda actual, expected: actual <= expected,
+}
+_MEMBERSHIP = {"$in", "$nin"}
+_COMBINATORS = {"$and", "$or"}
+
+
+def _validate_field(expected: Any) -> None:
+    if not isinstance(expected, Mapping):
+        return
+    operators = [key for key in expected if isinstance(key, str) and key.startswith("$")]
+    if not operators:
+        return
+    if len(operators) != len(expected):
+        raise ValueError("filter operator objects cannot mix field names and operators")
+    for operator, value in expected.items():
+        if operator == "$exists":
+            if not isinstance(value, bool):
+                raise ValueError("$exists needs a boolean")
+        elif operator in _MEMBERSHIP:
+            if not isinstance(value, (list, tuple)):
+                raise ValueError(f"{operator} needs a list")
+        elif operator not in _COMPARISONS:
+            raise ValueError(f"unknown filter operator: {operator}")
+
+
+def _field_matches(actual: Any, expected: Any) -> bool:
+    if isinstance(expected, Mapping):
+        operators = [key for key in expected if isinstance(key, str) and key.startswith("$")]
+        if operators:
+            return all(_operator_matches(actual, key, value) for key, value in expected.items())
+    return actual == expected
+
+
+def _operator_matches(actual: Any, operator: str, expected: Any) -> bool:
+    if operator == "$exists":
+        if not isinstance(expected, bool):
+            raise ValueError("$exists needs a boolean")
+        return (actual is not _MISSING) is expected
+    if actual is _MISSING:
+        return False
+    if operator in _MEMBERSHIP:
+        if not isinstance(expected, (list, tuple)):
+            raise ValueError(f"{operator} needs a list")
+        if operator == "$in":
+            return actual in expected
+        return actual not in expected
+    comparison = _COMPARISONS.get(operator)
+    if comparison is None:
+        raise ValueError(f"unknown filter operator: {operator}")
+    try:
+        return bool(comparison(actual, expected))
+    except (TypeError, ValueError):
+        return False
+
+
+class _Missing:
+    pass
+
+
+_MISSING = _Missing()
+
+
+def _field(payload: Any, name: str) -> Any:
+    if not isinstance(payload, Mapping):
+        return _MISSING
+    return payload.get(name, _MISSING)
+
+
+def _compile_node(where: Mapping) -> Predicate:
+    if not isinstance(where, Mapping):
+        raise ValueError("filter must be a JSON object")
+    checks: list[Predicate] = []
+    for key, value in where.items():
+        if not isinstance(key, str):
+            raise ValueError("filter field names must be strings")
+        if key in _COMBINATORS:
+            if not isinstance(value, list):
+                raise ValueError(f"{key} needs a list of filter objects")
+            children = [_compile_node(child) for child in value]
+            if key == "$and":
+                checks.append(
+                    lambda payload, children=children: all(
+                        child(payload) for child in children
+                    )
+                )
+            else:
+                checks.append(
+                    lambda payload, children=children: any(
+                        child(payload) for child in children
+                    )
+                )
+            continue
+        if key.startswith("$"):
+            raise ValueError(f"unknown top-level filter operator: {key}")
+        _validate_field(value)
+        checks.append(
+            lambda payload, key=key, value=value: _field_matches(_field(payload, key), value)
+        )
+    return lambda payload: all(check(payload) for check in checks)
+
+
+def compile_where(where: Mapping | None) -> Predicate | None:
+    """Validate ``where`` and return a payload predicate, or ``None``."""
+    if where is None:
+        return None
+    if not isinstance(where, Mapping):
+        raise ValueError("filter must be a JSON object")
+    return _compile_node(where)
+
+
+def matches(payload: Any, where: Mapping | None) -> bool:
+    """Return whether ``payload`` satisfies ``where``."""
+    predicate = compile_where(where)
+    return True if predicate is None else predicate(payload)

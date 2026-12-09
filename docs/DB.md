@@ -36,6 +36,8 @@ database use and failure.
   overwrite=False)` creates a writable database from a `MYCS1`/`MYCS2`/`MYCS3`
   snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
   checksums and bad delta journals fail closed before the target changes.
+- **Payload filters.** `search(..., where=...)` filters payloads before returning
+  the top `k`; see [FILTERS.md](FILTERS.md).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data
