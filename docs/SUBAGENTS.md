@@ -1,0 +1,33 @@
+# Parallel subagents
+
+Three reusable, project-level agents live in `.agents/agents/`. They are
+discovered when a conversation starts, so edits require a new conversation.
+
+| Agent | Scope | Branch prefix | PR target |
+| --- | --- | --- | --- |
+| `mycelium-lane-scout` | D4/E8 shapes, codec lanes, controlled sweeps, Pareto reports | `scout/` | `staging` |
+| `mycelium-break-hunter` | DB lifecycle, WAL, snapshots, locks, shards, receipts | `hunter/` | `staging` |
+| `mycelium-vant-bridge` | Python/Node/Vant parity, batch/delete/delta/shard contracts | `vant/` | `staging` |
+
+## Rules enforced in each agent
+
+- Work only in its own branch, based on `staging`.
+- Open a PR to `staging`; never push to `main`, never merge, never force-push.
+- Use local temp data only; no network beyond git/GitHub.
+- Do not modify generated `web/` by hand.
+- Do not change the default lane without a promotion proposal.
+- Do not treat `verification:false` browser receipts or synthetic 100% recall as
+  evidence.
+- If push/PR auth is unavailable, commit and report the exact command instead.
+
+## Why three
+
+- **Lane scout** produces candidate improvements.
+- **Break hunter** tries to falsify the durability and safety claims.
+- **Vant bridge** protects the cross-language contract.
+
+Keeping them separate prevents one agent from both proposing and blessing a
+lane, and keeps their branches from colliding. Three is the current limit; do
+not add a fourth without defining a non-overlapping surface.
+
+See `AGENTS.md` for package/DB gates. A subagent is not exempt from them.

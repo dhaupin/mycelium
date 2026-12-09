@@ -16,6 +16,7 @@ Read first:
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
+- [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents
 
 ## What this repo is
 
@@ -51,6 +52,7 @@ See `docs/PACKAGE.md`. A frontier result does not override that bar.
 ## Layout
 
 ```text
+.agents/agents/           reusable lane scout, break hunter, Vant bridge
 mycelium/                 Python package
   geometry/               duoprisms, Penrose, polytopes, projections
   lattice/                D4 / E8 quantizers
@@ -85,6 +87,9 @@ node --test tests/lane_edge.test.mjs
 node --check integrations/vant/lib/mycelium-snapshot.js
 git diff --check
 ```
+
+Parallel subagents are defined in `.agents/agents/`; see `docs/SUBAGENTS.md`.
+Each works on its own branch and opens a PR to `staging`, never `main`.
 
 `web/` is generated. Do not hand-edit generated HTML; edit
 `experiments/build_web.py`, run the builder, and commit the result.

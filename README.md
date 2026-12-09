@@ -108,6 +108,7 @@ The full evidence, negative results, and reproduce commands are in
 ## Repository map
 
 ```text
+.agents/agents/       reusable lane-scout, break-hunter, vant-bridge agents
 mycelium/geometry/   polytopes, duoprisms, Penrose, cut-and-project, SO(4)
 mycelium/lattice/    D4 quantization, integer keys, cell offsets
 mycelium/store/      codecs, indexes, WAL/deltas, LaneSpec, sharding
@@ -117,7 +118,7 @@ experiments/         reproducible benchmarks + static site builder
 web/                 committed static site (Cloudflare Pages ready)
 functions/           bounded Pages Function edge validator
 tests/               Python + Node tests
-docs/                findings, lanes, sharding, DB and package contracts
+docs/                findings, lanes, sharding, DB/package/subagent contracts
 labs/                PRD, tasks, laws, decisions, reports, lane program
 ```
 
