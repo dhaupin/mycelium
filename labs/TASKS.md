@@ -1135,8 +1135,10 @@ Acceptance:
 - exact -> D4, exact -> E8, D4 -> E8 chained, E8 -> 4 shards, and E8 -> portable
   all preserve the key set and payloads;
 - compact generations report MSE, max error, and recall@10;
+- a wrong generation label or on-disk metadata is rejected;
 - rollback to the untouched exact generation is byte-exact;
 - add/delete after migration survives reopen;
+- an empty corpus survives exact -> E8;
 - truncated snapshots and tampered portable checksums are rejected;
 - the least-volatile policy prefers the fewest changed fields, then loss, then
   bytes;
@@ -1389,7 +1391,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
-  manifests stay relative. Suite 219 passed; Node 40 passed.
+  manifests stay relative. Suite 227 passed; Node 40 passed.
 - 2026-12-09: T44 grid binding probe merged (#13). The local grid now rejects
   mismatched `task_id`, corpus `dim/train/queries/seed`, `corpus.runs`, missing
   `network: false`, and runs above 10; `best_bytes.bytes` is checked by the
@@ -1403,15 +1405,23 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   generations, migration, evidence, and the least-volatile policy;
   `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
   shards -> portable, plus rollback, post-migration mutation, truncation, and
-  tamper rejection. 12 checks pass; report committed.
+  tamper rejection. 13 checks pass; report committed.
+- 2026-12-09: T54 cross-language succession verifier
+  (`hunter/succession-node-20261209`). `experiments/succession_node_fixture.py`
+  writes a Python compact E8 `MYCS3` plus a 4-shard portable set and a
+  reference `fixture.json`; `tests/succession_portable.test.mjs` reads them with
+  the existing Node readers and checks lane, checksums, keys, payloads, raw
+  codes, decoded float32 bytes, and global top-k, and rejects truncated and
+  tampered files. Fixture committed under `labs/data/succession_node/`.
 - 2026-12-09: T54b real-corpus succession (branch
   `scout/succession-real-20261209`). `experiments/succession_real.py` repeats
   the same transitions on 1500 sklearn digits and 1500 20 Newsgroups LSA
   records at 64 dimensions. Both report `proven` in
   `labs/data/succession_real_report.json`; writeup in
   `labs/reports/T54_REAL_CORPUS.md`. E8 stayed near-lossless (relative MSE
-  1.6e-4 / 4.9e-6, recall 0.985 / 0.9983). D4@6 was rejected by the default
-  policy on standardized pixels (recall 0.825); the 4-shard refit was rejected
-  on LSA (recall 0.875 despite 9.7e-6 relative MSE). `recall_at_k` now uses one
-  stable tie-break so an exact generation scores 1.0; test added. No default
-  lane change.
+  1.6e-4 / 4.9e-6, recall 0.985 / 1.0). D4@6 was rejected by the default
+  policy on standardized pixels (recall 0.825, MSE above budget). The 4-shard
+  refit stayed eligible on both corpora (recall 0.986 / 0.9983). The run is
+  merged with the tie-aware recall hardening from f0eb3a7; `recall_at_k` is
+  now public (behavior unchanged) so the experiment can score merged shard
+  portable output. No default lane change.

@@ -572,6 +572,9 @@ class MyceliumSnapshot {
             if (codesEnd + 32 > raw.length) {
                 throw new Error('truncated mycelium portable snapshot');
             }
+            if (raw.length !== codesEnd + 32) {
+                throw new Error('trailing bytes in mycelium portable snapshot');
+            }
             const actual = raw.subarray(codesEnd, codesEnd + 32);
             const expected = crypto
                 .createHash('sha256')
@@ -580,6 +583,8 @@ class MyceliumSnapshot {
             if (!crypto.timingSafeEqual(actual, expected)) {
                 throw new Error('mycelium portable snapshot checksum mismatch');
             }
+        } else if (raw.length !== codesEnd) {
+            throw new Error('trailing bytes in mycelium portable snapshot');
         }
         const codes = raw.subarray(offset, codesEnd);
         const snapshot = new MyceliumSnapshot(raw, manifest, codes, compressed);

@@ -201,7 +201,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
-- Tests: 219 Python, 40 Node; no open PRs. CI `test` is green at `3c9a3b7`.
+- Tests: 227 Python, 40 Node; no open PRs. CI `test` is green at `0fb1503`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -238,7 +238,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - T54: `mycelium/store/succession.py` defines generations, migration, evidence,
   and a least-volatile policy. `python -m experiments.succession_proof` proves
   exact -> D4 -> E8 -> chained -> 4 shards -> portable, rollback, mutation, and
-  tamper rejection; report at `labs/data/succession_report.json`.
+  tamper rejection; report at `labs/data/succession_report.json`. The verifier
+  reads actual on-disk metadata, so a wrong codec/bits/shard label fails.
 - T44f: `web/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production drill remains T36.

@@ -15,12 +15,16 @@ runs these transitions:
 
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32828 | 256.47 |
-| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9293 | 72.60 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15134 | 118.23 |
+| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32827 | 256.46 |
+| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9296 | 72.62 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15131 | 118.21 |
 | 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
-| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21441 | 167.51 |
+| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21442 | 167.52 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
+
+Byte counts are from the committed run. The snapshot metadata includes a
+timestamp, so a fresh run can differ by a few compressed bytes; the keys,
+payloads, errors, and recall are stable for the fixed seed.
 
 The exact generation is the baseline. D4 is deliberately lossy. E8 is built
 directly from exact and is near-lossless on this corpus. The chained row proves
@@ -34,6 +38,8 @@ The report also proves:
 
 - **rollback:** reopening the untouched exact generation returns the original
   keys, payloads, vectors, and a zero reconstruction error;
+- **empty corpus:** an empty exact generation and an empty exact -> E8
+  migration both reopen with zero records and zero error;
 - **post-succession mutation:** after E8 migration, 16 new records are added and
   8 old records are deleted; the reopened store has 136 records, the expected
   keys, and recall 1.0 on the query set;
@@ -55,20 +61,22 @@ Headline results:
 - keys, payloads, rollback, mutation, truncation, and tamper behaved exactly as
   in the synthetic proof;
 - E8 stayed near-lossless (relative MSE 1.6e-4 on digits, 4.9e-6 on LSA) with
-  recall 0.985 and 0.9983;
+  recall 0.985 and 1.0;
 - D4@6 was corpus-dependent: relative MSE 0.052 and recall 0.825 on
-  standardized digit pixels, so the default policy rejected it there;
-- the 4-shard refit had relative MSE 9.7e-6 on LSA but recall 0.875 because the
-  corpus contains near-duplicate posts whose distances tie, so the policy
-  rejected the shard there.
+  standardized digit pixels, so the default policy rejected it there on both
+  MSE and recall; on LSA it stayed eligible (relative MSE 0.0021, recall 0.97);
+- the 4-shard refit stayed eligible on both corpora (relative MSE 2.6e-4 /
+  9.7e-6, recall 0.986 / 0.9983), so the tie-aware metric did not penalize
+  near-duplicate posts.
 
-The policy selected `e8-6-5` on both corpora. These are quality results about
-lossy candidates, not failures of the succession invariants.
+The policy selected `e8-6-5` on both corpora because it changes the fewest
+fields. These are quality results about lossy candidates, not failures of the
+succession invariants.
 
-The run also exposed a measurement bug: the recall helper broke distance ties
-differently on the expected and decoded rankings, so an unchanged corpus could
-score below 1.0. `recall_at_k` now uses one stable tie-break; the exact
-generation scores 1.0 by construction. See the report for details.
+The branch is merged with the tie-aware recall hardening from `f0eb3a7`. The
+only library change here makes that helper public as `recall_at_k` (behavior
+unchanged) so the experiment can score the merged shard-portable output; tests
+cover the public helper.
 
 ## Invariants
 
@@ -78,9 +86,11 @@ For every generation:
 2. Payloads are exactly equal, including nested values.
 3. The record count matches.
 4. The generation declares its codec, bits, shard count, and format version.
-5. A lossy generation reports vector MSE, maximum absolute error, and search
+5. The actual on-disk metadata is read back and compared with the generation
+   label; a wrong codec, bit count, format version, or shard count fails.
+6. A lossy generation reports vector MSE, maximum absolute error, and search
    recall instead of claiming byte equality.
-6. The portable generation carries a checksum and is rejected if it changes.
+7. The portable generation carries a checksum and is rejected if it changes.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a
