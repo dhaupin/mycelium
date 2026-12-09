@@ -195,40 +195,78 @@ def _is_legacy(path: Path) -> bool:
                 return byte == b"{"
 
 
-def _legacy_records(path: Path) -> Iterator[dict]:
-    with open(path, "r", encoding="utf-8") as handle:
+def _truncate(path: Path, offset: int) -> None:
+    """Best-effort truncate; read-only media keeps the log as-is."""
+    try:
+        os.truncate(path, offset)
+        handle = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(handle)
+        finally:
+            os.close(handle)
+    except OSError:
+        pass
+
+
+def _legacy_records(path: Path, repair: bool = False) -> Iterator[dict]:
+    offset = 0
+    with open(path, "rb") as handle:
         for line in handle:
             try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                break
+                record = json.loads(line.decode("utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                if repair:
+                    _truncate(path, offset)
+                return
+            offset += len(line)
+            yield record
 
 
-def read_records(path) -> Iterator[dict]:
-    """Yield complete records, stopping at a truncated or corrupt tail."""
+def read_records(path, repair: bool = False) -> Iterator[dict]:
+    """Yield complete records, stopping at a truncated or corrupt tail.
+
+    ``repair`` truncates the unreadable tail so a later append starts on a frame
+    boundary. Without it, appended frames land after the bad bytes: a torn frame
+    can be completed by the next frame's bytes (silent corruption) and the
+    reader stops mid-frame, so every later acknowledged write is lost on the
+    following crash.
+    """
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
         return
     if _is_legacy(path):
-        yield from _legacy_records(path)
+        yield from _legacy_records(path, repair=repair)
         return
     with open(path, "rb") as handle:
         if handle.read(len(MAGIC)) != MAGIC:
+            if repair:
+                _truncate(path, 0)
             return
+        offset = len(MAGIC)
         while True:
             header = handle.read(4)
             if len(header) < 4:
+                if repair and header:
+                    _truncate(path, offset)
                 return
             length = struct.unpack("<I", header)[0]
             if length > _MAX_FRAME:
+                if repair:
+                    _truncate(path, offset)
                 return
             body = handle.read(length)
             if len(body) < length:
+                if repair:
+                    _truncate(path, offset)
                 return
             try:
-                yield decode_record(body)
+                record = decode_record(body)
             except (ValueError, struct.error, json.JSONDecodeError):
+                if repair:
+                    _truncate(path, offset)
                 return
+            offset += 4 + length
+            yield record
 
 
 def append_records(path, records, fsync: bool = False) -> None:

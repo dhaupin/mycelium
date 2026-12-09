@@ -211,7 +211,7 @@ class MyceliumKV:
         if self.log_path is None or not self.log_path.exists():
             return 0
         applied = 0
-        for record in read_records(self.log_path):
+        for record in read_records(self.log_path, repair=True):
             operation = record.get("op")
             if operation == "put":
                 self._put_array(

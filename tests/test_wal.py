@@ -64,6 +64,53 @@ def test_wal_truncated_tail_is_ignored(tmp_path):
     assert "c" not in loaded
 
 
+def test_torn_tail_is_repaired_before_later_appends(tmp_path):
+    """A crash mid-append must not corrupt replay or swallow the next acked write.
+
+    Left in place, the partial frame is completed by the next append's bytes,
+    which can decode as a garbage record, and the reader then stops mid-frame so
+    every later write is lost on the next crash.
+    """
+    from mycelium.store.wal import encode_record
+
+    store = _store(tmp_path)
+    store.put("before", [1, 1, 1, 1])
+    store.flush()
+    store.put("replayed", [2, 2, 2, 2])
+    frame = encode_record(
+        {"op": "put", "key": "torn", "vector": np.zeros(4), "payload": None}
+    )
+    with open(tmp_path / "s.npz.wal", "ab") as handle:
+        handle.write(frame[: len(frame) // 2])
+
+    recovered = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert recovered.keys() == ["before", "replayed"]
+    recovered.put("after", [7, 7, 7, 7])
+
+    again = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert "after" in again
+    assert "torn" not in again
+    assert np.allclose(again.get("after")[0], [7, 7, 7, 7])
+
+
+def test_torn_legacy_line_is_repaired_before_later_appends(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    (tmp_path / "s.npz.wal").write_bytes(
+        b'{"op":"put","key":"legacy","vector":[3,3,3,3],"payload":null}\n'
+        b'{"op":"put","key":"half","vector":[2,2'
+    )
+
+    recovered = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert recovered.keys() == ["seed", "legacy"]
+    recovered.put("after", [4, 4, 4, 4])
+
+    again = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert "after" in again
+    assert "half" not in again
+
+
 def test_flush_compacts_wal(tmp_path):
     store = _store(tmp_path)
     store.put("a", [1, 1, 1, 1])

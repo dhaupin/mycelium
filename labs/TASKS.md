@@ -55,6 +55,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
+| T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -1235,3 +1236,12 @@ follow-ups: #146, #147, #148.
   pages (`_page()` string templates) -> shell routes with a mycelium theme
   pack, leaving the 8 viewers as generated static artifacts. That is a
   PRD-sized task, and ADR-36 is the decision it would have to overturn.
+- 2026-12-09: T49 break-hunter probe (branch `hunter/wal-residual-20261209`).
+  After PR #1's WAL-only recovery, a torn frame left on disk was never removed,
+  so the next append was absorbed into it: replay resurrected a record with a
+  garbage vector and the reader stopped mid-frame, losing every later fsynced
+  write on the next crash. Repro and numbers in
+  `labs/reports/WAL_TORN_TAIL_2026-12-09.md`. Fix: `wal.read_records(repair=)`
+  truncates the unreadable tail at the last valid boundary; `_replay_log` uses
+  it. 2 regression tests; suite 172 passed (minus `test_lane_real`, needs
+  scikit-learn).
