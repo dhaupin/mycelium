@@ -585,3 +585,13 @@ as a one-run receipt.
 Structural validity is not metric validity. The first device export validated
 as 56 lanes / 20 Pareto / one run, but it remains unverified until a trusted job
 recomputes it. Never let a client's own `verification` flag become authority.
+
+## L45 - The package is the product
+
+T45 exposed `MyceliumDB`, `MyceliumKV`, and `LaneSpec` from `mycelium`, kept the
+runtime free of `experiments`, `web`, `functions`, and optional extras, and ran a
+base-install vertical slice on 512 x 64D: 11.8 ms batch put, 0.086 ms search,
+261.5 ms first compact flush, 40.1 ms export, 0.051 MB.
+
+The separate flush/export numbers matter. A fast export after a prior flush is
+not a fast first write. A frontier lane or browser lab does not excuse either.

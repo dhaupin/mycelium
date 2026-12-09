@@ -536,3 +536,15 @@ Why: the first Android export validated cleanly as 56 lanes / 20 Pareto, but
 the validator correctly leaves `verification: false`.
 Consequences: T44 can collect receipts without schema drift, while a trusted job
 still owns recomputation and promotion.
+
+## ADR-46 - Expose the storage API, not the geometry lab, as the package
+
+Context: `import mycelium` exposed only geometry helpers while the product path
+was `from mycelium.db import MyceliumDB`; the research tree was leaking into the
+mental model of the package.
+Decision: export `MyceliumDB`, `MyceliumKV`, and `LaneSpec` from `mycelium`, add
+`examples/quickstart.py`, and keep package quality in `docs/PACKAGE.md`.
+Why: the base-install slice proves the clean path without experiments extras:
+512x64D put 11.8 ms, search 0.086 ms, first flush 261.5 ms, export 40.1 ms.
+Consequences: lane promotion must preserve this path. A benchmark winner that
+degrades the installed package does not become default.

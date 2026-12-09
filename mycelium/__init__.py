@@ -1,8 +1,19 @@
-"""Mycelium: 4D-geometry experiments."""
+"""Mycelium: compact, portable vector storage on D4/E8 lattices."""
 
 __version__ = "0.1.0"
 
+from .db import MyceliumDB
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
+from .store.kv import MyceliumKV
+from .store.lane_spec import LaneSpec
 
-__all__ = ["Polytope", "duoprism", "polygon_vertices"]
+__all__ = [
+    "MyceliumDB",
+    "MyceliumKV",
+    "LaneSpec",
+    "Polytope",
+    "duoprism",
+    "polygon_vertices",
+    "__version__",
+]

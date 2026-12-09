@@ -27,6 +27,24 @@ fork.
 The current public surface is a static site in `web/`, with Python and Node
 reference implementations behind it. There is no production backend service.
 
+## North star: the package is the product
+
+The installed `mycelium` package is the product. Research lanes, browser jobs,
+leaderboards, and community votes are inputs; they never excuse a slow, bloated,
+or awkward dependency in a user's project.
+
+Before calling a release good:
+
+- `import mycelium` must not pull `experiments`, `web`, `functions`, `plot`, or
+  `experiments` extras.
+- `MyceliumDB`, `MyceliumKV`, and `LaneSpec` remain the clean public surface.
+- The default lane must be competitive and safe; a user can choose another lane
+  without changing the API.
+- `python -m examples.quickstart` must work with the base install.
+- Measure import, put, search, flush, and export separately.
+
+See `docs/PACKAGE.md`. A frontier result does not override that bar.
+
 ## Layout
 
 ```text
@@ -53,6 +71,8 @@ DEPLOY.md                 deploy/release runbook
 ```bash
 python -m pytest -q
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
+python -m examples.quickstart
+python -m experiments.package_vslice
 python -m experiments.build_web
 python -m experiments.lane_sweep
 python -m experiments.sharded_db

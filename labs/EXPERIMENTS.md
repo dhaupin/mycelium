@@ -49,6 +49,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E43 | Local browser lab | open `web/lab.html` and opt in | 56 lanes x 1-1000 runs, 192 fit / 64 queries | 1 run 394 ms; 5 runs 1.85 s; no upload |
 | E44a | Browser receipt | `python -m experiments.browser_receipt ...` | legacy + current JSON | structure valid; verification false |
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
+| E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
 
 ## Reproduce
 

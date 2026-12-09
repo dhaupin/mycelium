@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mycelium"
 version = "0.1.0"
-description = "Explorations in 4D geometry as a foundation for a new kind of store"
+description = "Compact, portable vector storage on D4/E8 lattices"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "scipy>=1.11"]
 

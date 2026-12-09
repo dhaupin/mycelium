@@ -568,6 +568,14 @@ T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is
 same top-1 as Python. The remaining T42 gates are a second corpus/larger holdout,
 real role votes with conflict-of-interest disclosure, and a migration note.
 
+## Result 46: Package vertical slice
+
+`from mycelium import MyceliumDB, MyceliumKV, LaneSpec` is now the public path.
+A fresh process imports without `experiments` or `scipy`. On 512 x 64D: batch put
+11.8 ms, search 0.086 ms, first compact flush 261.5 ms, export 40.1 ms, portable
+0.051 MB, top-3 self-hit. The first flush is fitting + encoding; it is reported
+separately from export. See `docs/PACKAGE.md`.
+
 ## Reproduce
 
 ```bash

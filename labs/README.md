@@ -76,6 +76,7 @@ Start here:
 - Real holdout: 22 Pareto lanes; E8 6+5 96.8% at 93 B, E8 7+5 97.4% at 101 B.
 - Promotion dry run: 13 keep / 11 promote, advisory; binding gates are next.
 - Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
-- T1-T35 and T37-T43 are done; T36 is blocked; T44 is next.
+- T1-T35 and T37-T45 are done; T36 is blocked; T42b/T44 are next.
+- Package slice: `MyceliumDB` public API, 512x64D put 11.8 ms, search 0.086 ms.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

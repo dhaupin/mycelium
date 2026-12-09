@@ -42,18 +42,39 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T35 and T37–T43, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T35 and T37–T45, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
-  portable shard fanout, a real-corpus holdout frontier, and a local browser lab.
+  portable shard fanout, a real-corpus holdout frontier, a local browser lab, and a clean package vertical slice.
 - **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
   KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T44 opt-in verified grid; T42 binding promotion gates still open.
+- **Next:** T42b second corpus/larger holdout; T44 opt-in verified grid remains gated on T36/KV.
 
-## Quick start
+## Use it
+
+```bash
+pip install -e .
+python -m examples.quickstart
+```
+
+```python
+from mycelium import MyceliumDB
+
+db = MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False)
+db.put_many(keys, vectors, payloads)
+hits = db.search(query, k=10)
+db.export_portable("demo.mycs")
+```
+
+The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
+`LaneSpec`. The frontier and browser lab stay outside it. See
+[docs/PACKAGE.md](docs/PACKAGE.md).
+
+## Quick start (research tree)
 
 ```bash
 pip install -e ".[dev,plot,experiments]"
 
+python -m experiments.package_vslice              # installed package slice
 python -m experiments.sharded_portable         # Python export + Node fanout
 python -m http.server -d web 8000             # open /lab.html for the local lab
 python -m experiments.lane_sweep               # E8/D4 Pareto sweep
@@ -90,6 +111,7 @@ mycelium/geometry/   polytopes, duoprisms, Penrose, cut-and-project, SO(4)
 mycelium/lattice/    D4 quantization, integer keys, cell offsets
 mycelium/store/      codecs, indexes, WAL/deltas, LaneSpec, sharding
 mycelium/viz/        self-contained 2D/4D viewers
+examples/            installed-package quickstart
 experiments/         reproducible benchmarks + static site builder
 web/                 committed static site (Cloudflare Pages ready)
 functions/           bounded Pages Function edge validator
@@ -107,3 +129,5 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 - **One active task.** `labs/TASKS.md` is the queue; the PRD is intent.
 - **No hidden services.** The static site stays deployable; edge is validation
   only.
+- **Package first.** Research results do not excuse a slow or bloated installed
+  package. See [docs/PACKAGE.md](docs/PACKAGE.md).

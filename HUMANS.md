@@ -37,15 +37,35 @@ primitive? It is a research preview, not a drop-in vector database.
   a Node fanout reader.
 - **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
   runs, no upload path. Synthetic 100% is not a real-corpus result.
+- **Package:** `MyceliumDB`, `MyceliumKV`, and `LaneSpec` import without research
+  code; the 512x64D slice is 11.8 ms put, 0.086 ms search, 40.1 ms export after
+  the first 261.5 ms compact flush.
 
 Not real yet: network shards, replication, consensus, cross-shard transactions,
 online rebalancing, and production Cloudflare deployment.
 
 ## Try it
 
+Installed package path:
+
+```bash
+pip install -e .
+python -m examples.quickstart
+```
+
+```python
+from mycelium import MyceliumDB
+```
+
+The package bar is in [docs/PACKAGE.md](docs/PACKAGE.md): clean import, no
+research modules, and a competitive default lane.
+
+Research tree:
+
 ```bash
 pip install -e ".[dev,plot,experiments]"
 
+python -m experiments.package_vslice
 python -m experiments.sharded_db          # local 4-shard fanout
 python -m experiments.sharded_portable    # Python export + Node fanout
 python -m experiments.lane_sweep          # E8/D4 Pareto sweep

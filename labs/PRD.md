@@ -21,6 +21,22 @@ Origin: intersecting two 12-5 duoprisms (`{5}x{12}`), a toroid with hard edges.
 D4 and E8 are the first production lanes; the duoprism work is the long-range
 geometry bet.
 
+## Package quality bar
+
+The installed package is the product. Frontier lanes, browser jobs, and
+community votes do not excuse a slow, bloated, or awkward dependency in a user's
+project. Every release keeps a clean path:
+
+- `from mycelium import MyceliumDB` works with the base install;
+- `import mycelium` loads no `experiments`, `web`, `functions`, `plot`, or
+  `experiments` extras;
+- the default lane is competitive; users can choose another lane without an API
+  change;
+- import, put, search, first compact flush, and portable export are measured
+  separately (`docs/PACKAGE.md`).
+
+A benchmark winner that degrades the installed path does not become the default.
+
 ## What ships now (0.1.0)
 
 - Geometry core: duoprisms, intersections, Penrose/cut-and-project helpers,
@@ -156,7 +172,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 worker done; T36 edge preview/deploy blocked; T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44 opt-in grid next.
+- M7 (in progress): T35 worker done; T36 edge preview/deploy blocked; T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a receipt done; T45 package vertical slice done; T44 opt-in grid next.
 
 ## Release process
 

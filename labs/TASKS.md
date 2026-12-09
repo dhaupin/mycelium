@@ -51,6 +51,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T42 | Binding promotion gates | in_progress | Node 7+5 gate cleared; second corpus/votes/migration open |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
+| T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -986,6 +987,30 @@ the first device export's legacy `{type: "done"}` shape as
 This is **structure validation, not verification**. The receipt explicitly says
 `verification: false`; T44 must still recompute lanes in a trusted job.
 
+## T45 - Package vertical slice
+
+The installed package is now the first-class surface:
+
+- `from mycelium import MyceliumDB, MyceliumKV, LaneSpec`
+- `examples/quickstart.py` uses no `experiments` imports
+- `experiments/package_vslice.py` measures the base install path
+
+| metric | value |
+| --- | ---: |
+| import in a fresh process | 145.7 ms |
+| optional/research modules loaded | false |
+| open | 0.1 ms |
+| batch put 512 x 64D | 11.8 ms |
+| search avg | 0.086 ms |
+| first compact flush | 261.5 ms |
+| export after flush | 40.1 ms |
+| portable | 0.051 MB |
+| top-3 self-hit | true |
+
+The first flush is fitting + encoding; export is reported separately. `docs/PACKAGE.md`
+is the quality bar: clean import, competitive default, no research code in the
+runtime.
+
 ## T44 - Opt-in verified grid
 
 Turn the local lab into a voluntary grid only after T36 is bound and T43 stays
@@ -996,7 +1021,7 @@ no crypto, no arbitrary code.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (138 tests).
+- [x] `python -m pytest -q` passes (141 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -1032,18 +1057,19 @@ no crypto, no arbitrary code.
 - [x] `node --test tests/lane_edge.test.mjs` passes (6 tests).
 - [x] `node --test tests/lane_lab.test.mjs` passes (3 tests).
 - [x] `labs/data/browser_receipt_example.json` and legacy receipt fixture are committed.
+- [x] `examples/quickstart.py`, `experiments/package_vslice.py`, and `labs/data/package_vslice_report.json` are committed.
 - [x] `labs/data/lane_node_conformance.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a/T45 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T43 is done. T44a added the versioned browser receipt and accepted the first
-device export's legacy shape. T42a cleared Node 7+5 conformance (101 B/code,
-Node top-1 matches Python). Next: T44 opt-in grid (T36/KV + trusted recompute)
-and the remaining T42 gates (second corpus, real votes, migration note). T36 is
-still blocked on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
+T45 is done. The installed package now exposes `MyceliumDB`, `MyceliumKV`, and
+`LaneSpec`; `examples/quickstart.py` runs without experiments. Next: T42b second
+corpus/larger holdout and the remaining promotion gates; T44 opt-in grid remains
+blocked on T36/KV. T36 is still waiting on Cloudflare access. Coreforge
+follow-ups: #146, #147, #148.
 
 ## Session log
 
@@ -1170,3 +1196,5 @@ still blocked on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 - 2026-12-08: T44a browser receipt. Versioned receipt + legacy export accepted;
   structure only, verification false.
 - 2026-12-08: T42a Node 7+5 conformance. 101 B/code, Node top-1 matches Python.
+- 2026-12-08: T45 package vertical slice. Public API + quickstart; 512 x 64D
+  put 11.8 ms, search 0.086 ms, flush 261.5 ms, export 40.1 ms.

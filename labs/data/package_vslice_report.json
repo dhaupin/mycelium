@@ -1,0 +1,20 @@
+{
+  "schema": "mycelium-package-vslice@1",
+  "version": "0.1.0",
+  "import_ms": 145.71,
+  "optional_loaded": false,
+  "dim": 64,
+  "count": 512,
+  "open_ms": 0.1,
+  "put_batch_ms": 11.84,
+  "search_ms_avg": 0.086,
+  "flush_ms": 261.54,
+  "export_ms": 40.06,
+  "portable_mb": 0.051,
+  "top3_self_hit": true,
+  "public_api": [
+    "MyceliumDB",
+    "MyceliumKV",
+    "LaneSpec"
+  ]
+}
