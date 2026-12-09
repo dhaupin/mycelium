@@ -74,4 +74,5 @@ connector, delta journal, and Python portable reader.
 - Package-first surface: `MyceliumDB`, `MyceliumKV`, `LaneSpec`; quickstart + vertical-slice benchmark.
 - DB contract: exclusive writer lock, context-managed close, iteration/items, closed-state errors.
 - Reusable project subagents: lane scout, break hunter, Vant bridge; own branch, staging PR.
+- Documented OpenHands Cloud Canvas agentic flow and human launch/review steps.
 - Node 7+5 conformance cleared at 101 B/code.

@@ -54,6 +54,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
+| T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark

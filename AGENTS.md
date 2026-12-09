@@ -49,6 +49,80 @@ Before calling a release good:
 
 See `docs/PACKAGE.md`. A frontier result does not override that bar.
 
+## Agentic development flow
+
+The project runs on **OpenHands Cloud Canvas** at
+[app.all-hands.dev](https://app.all-hands.dev). A conversation is a sandboxed
+runtime with the repository checked out; the visible Canvas link is the audit
+trail. There is no hidden local worker.
+
+### Main thread vs subagents
+
+- The **main thread** owns direction, reviews, merges, `staging`, and `main`.
+  It follows the direct branch flow unless the user asks for a PR.
+- A **subagent** owns one bounded investigation, runs in its own sandbox, and
+  works on its own branch. It never merges and never writes `main`.
+- Subagent definitions live in `.agents/agents/*.md`; see
+  `docs/SUBAGENTS.md`. They are discovered at conversation start, not hot-reloaded.
+
+### The three agents
+
+| Agent | Surface | Branch | PR |
+| --- | --- | --- | --- |
+| `mycelium-lane-scout` | shapes, codec lanes, Pareto sweeps | `scout/...` | `staging` |
+| `mycelium-break-hunter` | DB/WAL/snapshot/lock/shard/receipt failures | `hunter/...` | `staging` |
+| `mycelium-vant-bridge` | Python/Node/Vant parity | `vant/...` | `staging` |
+
+### Launch contract
+
+Every subagent prompt must be self-contained and include:
+
+1. `Repository: dhaupin/mycelium. Base branch: staging.`
+2. `Read .agents/agents/<name>.md and follow it exactly.`
+3. Its unique branch name and the branch prefix.
+4. `Do not touch main. Do not force-push. Do not merge.`
+5. `Commit, push, and open a PR whose base is staging. If auth is unavailable,
+   commit and report the exact push/PR command.`
+6. One bounded hypothesis and one reproducible result.
+7. Local temp data only; no network beyond git/GitHub; no secrets.
+
+The Cloud API form is:
+
+```http
+POST https://app.all-hands.dev/api/v1/app-conversations
+Authorization: Bearer $OPENHANDS_API_KEY
+Content-Type: application/json
+
+{
+  "initial_message": {"content": [{"type": "text", "text": "<self-contained prompt>"}]},
+  "selected_repository": "dhaupin/mycelium",
+  "selected_branch": "staging",
+  "title": "Mycelium <agent>: <bounded task>"
+}
+```
+
+`POST` may return a start task. Poll
+`GET /api/v1/app-conversations/start-tasks?ids=<start_task_id>` until
+`app_conversation_id` exists. Check status with
+`GET /api/v1/app-conversations?ids=<conversation_id>`. Event history is at
+`GET /api/v1/conversation/<conversation_id>/events/search?limit=100`.
+Never print or commit `OPENHANDS_API_KEY` or `GITHUB_TOKEN`.
+
+### Review and merge
+
+- Read the agent's report and its PR before merging.
+- Run the relevant Python, Node, and sidecar tests on the branch.
+- Only the main thread merges. A subagent report is evidence, not authority.
+- Prefer a squash/merge into `staging` after review, then fast-forward `main`.
+- Do not let a subagent modify `web/`, `functions/`, `pyproject.toml`, or the
+  default lane without an explicit task.
+
+### Concurrency
+
+Run at most three subagents at once, one per branch prefix. They get separate
+sandboxes; never let two agents share a worktree or branch. Poll at a human
+cadence rather than tight-looping.
+
 ## Layout
 
 ```text
@@ -114,7 +188,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
    `mycelium.__version__`, updates `CHANGELOG.md`, and keeps the PRD/default docs
    truthful.
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
-   No PR unless the user asks.
+   No PR unless the user asks. Subagents are the explicit exception: they open
+   PRs to `staging` under the flow above; the main thread reviews and merges.
 9. **Do not fork coreforge casually.** It is the site rig reference, not a
    dependency. See `DEPLOY.md` before changing deployment or adopting its
    landing/docs shell.

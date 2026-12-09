@@ -18,8 +18,9 @@ primitive? It is a research preview, not a drop-in vector database.
 5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) — opt-in browser compute contract.
 6. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
 7. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
-8. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
-9. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+8. [docs/SUBAGENTS.md](docs/SUBAGENTS.md) — the three parallel agents and their rules.
+9. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
+10. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
 
 ## What is real today
 
@@ -45,6 +46,58 @@ primitive? It is a research preview, not a drop-in vector database.
 
 Not real yet: network shards, replication, consensus, cross-shard transactions,
 online rebalancing, and production Cloudflare deployment.
+
+## Run parallel agents on OpenHands Cloud Canvas
+
+Mycelium is developed in the **OpenHands Cloud Canvas runtime** at
+[app.all-hands.dev](https://app.all-hands.dev). A Canvas conversation is a
+sandbox with the repo checked out. Parallel agents are normal visible
+conversations; there is no hidden local worker.
+
+There are three reusable project agents in `.agents/agents/`:
+
+- `mycelium-lane-scout` — shapes, lanes, and Pareto sweeps.
+- `mycelium-break-hunter` — DB/WAL/snapshot/lock/shard failures.
+- `mycelium-vant-bridge` — Python/Node/Vant parity.
+
+### Do it in Canvas
+
+1. Open [app.all-hands.dev](https://app.all-hands.dev) and start a Mycelium
+   conversation on `dhaupin/mycelium`.
+2. Use `staging` as the base branch.
+3. Start **one new conversation per agent**. Do not run two agents in one
+   conversation; they need separate branches.
+4. Paste a self-contained prompt. Start it with:
+   ```text
+   Repository: dhaupin/mycelium. Base branch: staging.
+   Read .agents/agents/mycelium-lane-scout.md and follow it exactly.
+   Create your own branch from staging named scout/<short-slug>.
+   Do not touch main. Do not force-push. Do not merge.
+   When finished, commit, push, and open a PR whose base is staging.
+   Keep this run bounded: one hypothesis, one reproducible result, one PR.
+   ```
+5. Give it one bounded task, not "improve everything".
+6. Watch the Canvas conversation. Each agent reports its branch and PR.
+7. Review the PR yourself, run the relevant tests, then merge to `staging`.
+   Agents never merge.
+
+### Good first tasks
+
+- Lane scout: compare default E8 6+5 against 7+5 and one D4 alternative on the
+  real holdout; report bytes, MSE, recall, and latency.
+- Break hunter: kill a process after an fsynced WAL append but before the first
+  snapshot; verify reopen recovers or loses data.
+- Vant bridge: export 7+5 `MYCS3`, read it in Node, and compare codec, checksum,
+  count, and top-k.
+
+### Rules
+
+- At most three concurrent agents, one per branch prefix.
+- No agent pushes to `main`, force-pushes, or merges.
+- No secrets in prompts, commits, or reports.
+- Synthetic 100% recall and `verification:false` receipts are not evidence.
+- If auth fails, the agent commits and gives you the exact push/PR command.
+- `AGENTS.md` has the API/automation form and review rules.
 
 ## Try it
 
