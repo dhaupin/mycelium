@@ -21,6 +21,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   manifest, global top-k fanout.
 - Portable shard export: per-shard `MYCS3` + Node `ShardedSnapshot` fanout.
 - `HUMANS.md`, with README as the lander/docs router.
+- Real-corpus lane sweep + holdout frontier on the generated leaderboard.
 
 ## [0.1.0] - 2026-12-08
 

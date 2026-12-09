@@ -40,12 +40,12 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T35, T37, and T38, including D4/E8 codecs, WAL/deltas, portable
-  snapshots, lane leaderboard, community worker, edge guards, local shards, and
-  portable shard fanout.
+- **Done:** T1–T35 and T37–T40, including D4/E8 codecs, WAL/deltas, portable
+  snapshots, lane leaderboard, community worker, edge guards, local shards,
+  portable shard fanout, and a real-corpus holdout frontier.
 - **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
   KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T39 real-corpus lane sweep.
+- **Next:** T41 real-corpus default review.
 
 ## Quick start
 
@@ -72,6 +72,8 @@ Full setup, commands, and the T36 bind-up live in **[HUMANS.md](HUMANS.md)**.
 - The lane sweep found **15 Pareto lanes** from 56 candidates.
 - Local 4-shard search preserves **recall@10 1.0**; portable Node fanout keeps
   **top-1 exact** at recall@10 0.9958 against the source vectors.
+- Real 20 Newsgroups holdout: D4 6-bit **92.9%** at 48 B, E8 6+5 **96.8%** at
+  93 B, E8 7+5 **97.4%** at 101 B; 22 Pareto lanes.
 
 The full evidence, negative results, and reproduce commands are in
 `docs/FINDINGS.md`, `labs/LAWS.md`, and `labs/EXPERIMENTS.md`.

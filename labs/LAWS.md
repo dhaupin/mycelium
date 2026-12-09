@@ -528,3 +528,25 @@ checksummed `mycelium-shard-portable@1` manifest.
 
 The recall gap is quantization/tie-breaking between source vectors and decoded
 portable codes; top-1 is stable. No network shards.
+
+## L39 - Real holdout changes the lane story
+
+20 Newsgroups LSA, 2000 fit vectors and 300 held-out queries; 56 lanes passed,
+22 Pareto. Recall is against exact source-vector brute force.
+
+| lane | bytes | MSE | recall@10 |
+| --- | --- | --- | --- |
+| D4 6-bit | 48 | 0.002319 | 92.9% |
+| E8 6+5 | 93 | 5.1e-06 | 96.8% |
+| E8 7+5 | 101 | 1.2e-06 | 97.4% |
+
+The synthetic self-hit table overstated separation. On real text, E8 still
+wins at equal-ish bytes, but the gap is smaller and 7+5 buys ~0.6 recall points
+for 8 more bytes.
+
+## L40 - Two frontiers beat one synthetic table
+
+The leaderboard now presents the T33 synthetic frontier and the T39 real holdout
+side by side, with source, fit/holdout counts, corpus hash, and per-lane
+bytes/MSE/recall/search. A synthetic-only page is no longer sufficient for a
+promotion claim.

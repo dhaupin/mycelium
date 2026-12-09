@@ -105,7 +105,9 @@ git diff --check
   per-shard snapshots, checksummed manifest, global top-k fanout.
 - T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`
   fanout. 4 shards, 93 B/code, 0.0506 MB, Node top-1 exact, recall 0.9958.
-  Next is T39 (real-corpus lane sweep).
+- T39/T40: real 20 Newsgroups LSA holdout frontier (2000 fit / 300 queries,
+  22 Pareto) integrated into `web/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
+  E8 7+5 97.4%. Next is T41 (default review).
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

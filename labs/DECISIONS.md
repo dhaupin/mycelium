@@ -472,3 +472,25 @@ top-1 exact on 24 queries, recall@10 0.9958 vs source. The small gap is codec
 quantization/tie-breaking, not shard routing.
 Consequences: T39 can benchmark real corpora without inventing a second shard
 format. No network shards, replication, or cross-shard transactions.
+
+## ADR-41 - Real holdout is required evidence, not a second leaderboard
+
+Context: T33/T35 measured synthetic clusters with self-hit. That is useful for
+conformance and reproducibility, but not enough to recommend a default lane.
+Decision: add a real 20 Newsgroups LSA sweep with disjoint fit/query splits and
+exact source-vector recall. Do not add a new kernel.
+Why: 56/56 lanes passed; 22 Pareto. D4 6 reaches 92.9% at 48 B, E8 6+5 96.8%
+at 93 B, E8 7+5 97.4% at 101 B. The real gap is smaller than synthetic self-hit
+suggested.
+Consequences: T41 must make a written default decision; no silent migration.
+
+## ADR-42 - Show both frontiers in the generated leaderboard
+
+Context: a separate real report would be ignored if the site kept showing only
+the synthetic Pareto table.
+Decision: `web/lanes.html` presents the synthetic and real-corpus frontiers
+together, with source, holdout counts, corpus hash, and report links. The home
+store page carries a real-holdout pointer.
+Why: 22 real Pareto rows are now visible next to the 15 synthetic rows; the
+status ladder explicitly requires a real holdout for `vetted`.
+Consequences: promotion discussions start from evidence, not self-hit.

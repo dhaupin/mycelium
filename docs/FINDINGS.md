@@ -523,6 +523,21 @@ manifest. On 512 x 64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load
 all 24 queries; recall@10 is 0.9958 because the portable reader searches decoded
 codes, not the original vectors. Node verifies every shard SHA-256 before load.
 
+## Result 41: Real-corpus holdout frontier
+
+On 20 Newsgroups LSA (2000 fit, 300 held out), all 56 D4/E8 lane candidates
+passed; 22 are Pareto. D4 6-bit reaches 92.9% recall@10 at 48 B, E8 6+5 reaches
+96.8% at 93 B, and E8 7+5 reaches 97.4% at 101 B. Recall is against exact
+source-vector brute force, not self-hit. The corpus hash and all rows are in
+`labs/data/lane_real_report.json` and `lane_real_scores.jsonl`.
+
+## Result 42: Real-corpus leaderboard
+
+`web/lanes.html` now renders both the synthetic T33 frontier and the real T39
+holdout, including source, fit/holdout counts, corpus hash, per-lane metrics,
+and links to the raw report and scores. The store page links the real holdout,
+so the synthetic table is no longer the only promotion evidence.
+
 ## Reproduce
 
 ```bash

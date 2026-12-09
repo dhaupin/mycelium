@@ -27,8 +27,8 @@ primitive? It is a research preview, not a drop-in vector database.
   and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes.
 - **Portability:** `MYCS3` checksummed snapshots, `MYCD3` delta journals, Python
   read/write, Node read/write.
-- **Lanes:** versioned data-only `LaneSpec`, fixed-corpus sweep, Pareto
-  leaderboard, validator, community worker.
+- **Lanes:** versioned data-only `LaneSpec`, fixed-corpus sweep, real-corpus
+  holdout sweep, Pareto leaderboard, validator, community worker.
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
   checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
@@ -164,6 +164,6 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 ## Next
 
 T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
-Node verifies the manifest, loads every shard, and merges top-k. The next honest
-lane work is T39: a real-corpus sweep with held-out queries, rather than more
-synthetic self-hit results.
+Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
+real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
+Next: T41, the written default-lane review on that holdout.

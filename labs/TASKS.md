@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T39 (real-corpus lane sweep).
+Current focus: T41 (real-corpus default review).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -45,7 +45,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T36 | Pages Function preview + deploy | blocked | guards done; awaiting Cloudflare access |
 | T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
 | T38 | Shard-aware portable export | done | 0.0506 MB; Node top-1 exact, recall 0.9958 |
-| T39 | Real-corpus lane sweep | todo | holdout queries; honest D4/E8 report |
+| T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
+| T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
+| T41 | Real-corpus default review | todo | compare 6+5 vs 7+5; no silent migration |
 
 ## T5 - Real embeddings benchmark
 
@@ -886,14 +888,39 @@ queries. Node verifies every shard hash before loading; no network shards.
 
 ## T39 - Real-corpus lane sweep
 
-Run the T33/T35 lane harness against a real corpus with held-out queries, not
-just synthetic self-hits. Report per-lane bytes, reconstruction error, recall,
-and search time. Acceptance: at least two lanes (D4 and E8) measured on real
-data, a held-out query split, and a reproducible report. No new kernel.
+Ran the T33/T35 lane space against 20 Newsgroups LSA with held-out queries.
+No new kernel; 56/56 candidates passed; 22 are Pareto.
+
+| metric | value |
+| --- | --- |
+| source | 20newsgroups-lsa |
+| fit / holdout | 2000 / 300 |
+| corpus hash | `3ce3c1fe703ff6a8...` |
+| D4 6-bit | 48 B, MSE 0.00232, recall@10 **92.9%** |
+| E8 6+5 | 93 B, MSE 5.1e-06, recall@10 **96.8%** |
+| E8 7+5 | 101 B, MSE 1.2e-06, recall@10 **97.4%** |
+| Pareto | 22 lanes |
+
+The report and every lane row are in `labs/data/lane_real_report.json` and
+`labs/data/lane_real_scores.jsonl`. The recall is against exact brute force on
+the source vectors, not self-hit.
+
+## T40 - Real-corpus leaderboard
+
+The generated `web/lanes.html` now has two frontiers: the T33 synthetic corpus
+and the T39 real-corpus holdout. The page includes source, fit/holdout counts,
+corpus hash, per-lane bytes/MSE/recall/search, and links to the real report and
+scores. `web/d4-store.html` carries a one-line real-holdout pointer.
+
+## T41 - Real-corpus default review
+
+Compare the current `packed-residual-e8` 6+5 default with the 101 B 7+5 lane on
+the real holdout. Acceptance: a written promotion decision, no silent rewrite,
+and `labs/LANE_DEFAULT.md` updated only if the release gate is met.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (129 tests).
+- [x] `python -m pytest -q` passes (131 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -923,33 +950,35 @@ data, a held-out query split, and a reproducible report. No new kernel.
 - [x] `labs/data/lane_worker_submission.json` is committed.
 - [x] `labs/data/shard_report.json` is committed.
 - [x] `labs/data/shard_portable_report.json` is committed.
+- [x] `labs/data/lane_real_report.json` and `lane_real_scores.jsonl` are committed.
 - [x] `node --test tests/lane_edge.test.mjs` passes (6 tests).
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T38 is done. Results are in `labs/data/shard_portable_report.json`,
-`mycelium/store/sharding.py`, `integrations/vant/lib/sharded-snapshot.js`, and
-`docs/SHARDING.md`. Next: T39 (real-corpus lane sweep). T36 is blocked on
-Cloudflare project/KV access. Coreforge follow-ups: #146 (prebuilt static output
-profile), #147 (optional Pages Functions edge scaffold), and #148
-(language-agnostic bridge/flow). Geometry forks T10/T11 remain open. Carry
-forward: fit per-block center/scale (L7), encode residuals inside IVF cells (L9),
-compare at equal density or matched bits (L10), share the E8 parity bit across
-the block (L14), keep writes replayable (L16), refine a lattice base with a
-packed residual (L17), encode new vectors against a fixed base (L18), frame/group
-WAL commits (L19), cross the language boundary at the connector (L20), keep the
-read side portable (L21), compress metadata without touching random-access codes
-(L22), let Node write the same blob (L23), batch writes into one save (L24),
-remove vectors without ghosts (L25), batch deletes into one rebuild (L26),
-checksum + fsync the snapshot (L27), run the whole slice end to end (L28),
-dispatch codecs by lane (L29), append through a delta journal (L30), checksum +
-auto-compact that journal (L31), tombstone deletes in that journal (L32), replay
-that journal in one pass (L33), read it from Python (L34), write it from Python
-(L35), sweep the lane space (L36), publish the leaderboard (L37), route keys
-across shards (L38), and run a real-corpus holdout lane sweep (L39).
+T40 is done. Results are in `labs/data/lane_real_report.json`,
+`lane_real_scores.jsonl`, and the generated `web/lanes.html`. Next: T41
+(real-corpus default review). T36 is blocked on Cloudflare project/KV access.
+Coreforge follow-ups: #146 (prebuilt static output profile), #147 (optional
+Pages Functions edge scaffold), and #148 (language-agnostic bridge/flow).
+Geometry forks T10/T11 remain open. Carry forward: fit per-block center/scale
+(L7), encode residuals inside IVF cells (L9), compare at equal density or
+matched bits (L10), share the E8 parity bit across the block (L14), keep writes
+replayable (L16), refine a lattice base with a packed residual (L17), encode new
+vectors against a fixed base (L18), frame/group WAL commits (L19), cross the
+language boundary at the connector (L20), keep the read side portable (L21),
+compress metadata without touching random-access codes (L22), let Node write the
+same blob (L23), batch writes into one save (L24), remove vectors without ghosts
+(L25), batch deletes into one rebuild (L26), checksum + fsync the snapshot (L27),
+run the whole slice end to end (L28), dispatch codecs by lane (L29), append
+through a delta journal (L30), checksum + auto-compact that journal (L31),
+tombstone deletes in that journal (L32), replay that journal in one pass (L33),
+read it from Python (L34), write it from Python (L35), sweep the lane space
+(L36), publish the leaderboard (L37), route keys across shards (L38), run a
+real-corpus holdout sweep (L39), integrate it into the leaderboard (L40), and
+review the default on that holdout (L41).
 
 ## Session log
 
@@ -1058,6 +1087,10 @@ across shards (L38), and run a real-corpus holdout lane sweep (L39).
   manifest and delete/reload verified.
 - 2026-12-08: T38 portable shards. 4 x MYCS3, 93 B/code, 0.0506 MB; Node
   load 10.3 ms, top-1 exact, recall@10 0.9958; shard SHA-256 verified.
+- 2026-12-08: T39 real holdout. 56/56 lanes, 22 Pareto on 20 Newsgroups LSA
+  (2000 fit / 300 held out); D4 6 92.9%, E8 6+5 96.8%, E8 7+5 97.4%.
+- 2026-12-08: T40 leaderboard. Real-corpus holdout table + report links shipped
+  to `web/lanes.html`; no synthetic-only claim.
 - 2026-12-08: T31 Python delta replay. Node fixture 938; Python count/keys match,
   60 records/20 tombstones; Python load 409.9 ms, full save 133.5 ms, reload
   334.5 ms. `MyceliumKV.from_portable` + `MyceliumDB.open_portable`.

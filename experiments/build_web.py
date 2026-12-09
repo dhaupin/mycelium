@@ -910,11 +910,16 @@ records / {writer['delta_mb']} MB; Node count {writer['node_count']}, keys match
         lane = json.loads(lane_path.read_text(encoding="utf-8"))
         low = lane["pareto"][0] if lane.get("pareto") else None
         high = lane["pareto"][-1] if lane.get("pareto") else None
+        real_line = ""
+        real_path = Path(__file__).resolve().parent.parent / "labs/data/lane_real_report.json"
+        if real_path.exists():
+            real = json.loads(real_path.read_text(encoding="utf-8"))
+            real_line = f" Real holdout: {real['pareto_count']} lanes on {real['dataset']['queries']} held-out queries from {real['dataset']['source']}."
         lane_section = f"""
 <h3>Lane frontier</h3>
 <p>{lane['passed']} / {lane['candidates']} candidates passed conformance;
 {lane['pareto_count']} are Pareto non-dominated. Frontier runs
-{low['metrics']['bytes_per_code']} B to {high['metrics']['bytes_per_code']} B per code. <a href='lanes.html'>Open the leaderboard</a>.</p>
+{low['metrics']['bytes_per_code']} B to {high['metrics']['bytes_per_code']} B per code.{real_line} <a href='lanes.html'>Open the leaderboard</a>.</p>
 """
 
     body = f"""
@@ -1018,13 +1023,56 @@ def build_lanes() -> str:
             f"<td><code>{html.escape(row['spec_hash'][:12])}</code></td>"
             "</tr>"
         )
+
+    real_section = ""
+    real_path = Path(__file__).resolve().parent.parent / "labs/data/lane_real_report.json"
+    if real_path.exists():
+        real = json.loads(real_path.read_text(encoding="utf-8"))
+        real_rows = ""
+        for row in real.get("pareto", []):
+            metrics = row["metrics"]
+            real_rows += (
+                "<tr>"
+                f"<td><code>{html.escape(row['lane_id'])}</code></td>"
+                f"<td>{metrics['bytes_per_code']}</td>"
+                f"<td>{metrics['mse']:.8f}</td>"
+                f"<td>{metrics['recall_at_10'] * 100:.1f}%</td>"
+                f"<td>{metrics['encode_ms']:.0f}</td>"
+                f"<td>{metrics['decode_ms']:.0f}</td>"
+                f"<td>{metrics['search_ms']:.1f}</td>"
+                f"<td><code>{html.escape(row['spec_hash'][:12])}</code></td>"
+                "</tr>"
+            )
+        real_section = f"""
+<h2>Real-corpus holdout</h2>
+<p class='lead'>20 Newsgroups LSA, {real['dataset']['train']} fit vectors and
+{real['dataset']['queries']} held-out queries. This is the honest check that the
+synthetic self-hit table cannot provide. The metric is recall@10 against exact
+brute force on the source vectors.</p>
+<p><span class="k">source</span> <code>{html.escape(real['dataset']['source'])}</code>
+&middot; <span class="k">dim</span> {real['dataset']['dim']}
+&middot; <span class="k">train</span> {real['dataset']['train']}
+&middot; <span class="k">queries</span> {real['dataset']['queries']}
+&middot; <span class="k">pareto</span> {real['pareto_count']}/{real['candidates']}
+&middot; <span class="k">corpus</span> <code>{html.escape(real['corpus']['hash'][:16])}</code></p>
+<table>
+<tr><th>lane</th><th>bytes</th><th>MSE</th><th>recall@10</th>
+<th>encode ms</th><th>decode ms</th><th>search ms</th><th>spec</th></tr>
+{real_rows}
+</table>
+<p>Full real-corpus scores:
+<a href="data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
+Raw report: <a href="data/lane_real_report.json">lane_real_report.json</a>.</p>
+"""
+
     body = f"""
 <h1>Lane leaderboard</h1>
-<p class="lead">The current Pareto frontier from the fixed-corpus E8/D4 sweep.
-This is a reproducible harness result, not a universal ranking. A lane enters
-only after conformance passes; promotion to the default requires review and a
-release.</p>
+<p class="lead">Two frontiers: the fixed synthetic corpus used by the community
+worker, and a real 20 Newsgroups LSA holdout. Neither is a universal ranking. A
+lane enters only after conformance passes; promotion to the default requires
+review, a holdout check, and a release.</p>
 
+<h2>Synthetic fixed corpus (T33)</h2>
 <p><span class="k">corpus</span> <code>{html.escape(report['corpus']['hash'][:16])}</code>
 &middot; <span class="k">dim</span> {report['corpus']['dim']}
 &middot; <span class="k">samples</span> {report['corpus']['samples']}
@@ -1036,13 +1084,13 @@ release.</p>
 <th>encode ms</th><th>decode ms</th><th>spec</th></tr>
 {rows}
 </table>
-
+{real_section}
 <h2>Status ladder</h2>
 <pre><code>proposed -> measured -> reproduced -> vetted -> accepted -> default
                                                      &rarr; deprecated</code></pre>
 <p><b>measured</b> means a schema-valid data submission. <b>reproduced</b> means
 the fixed-corpus metrics match a known score row. <b>vetted</b> requires review,
-a holdout check, and conformance in Python and Node. <b>accepted</b> and
+a real-corpus holdout, and conformance in Python and Node. <b>accepted</b> and
 <b>default</b> require a release, never a silent rewrite of existing collections.</p>
 
 <h2>Submit a result</h2>
@@ -1059,6 +1107,7 @@ Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</
 <code>labs/LANE_DEFAULT.md</code> for the promotion checklist.</p>
 """
     return _page("mycelium - lane leaderboard", body, "lanes.html")
+
 
 
 def main() -> None:
@@ -1121,7 +1170,7 @@ def main() -> None:
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
