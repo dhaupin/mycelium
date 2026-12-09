@@ -1,0 +1,100 @@
+{
+  "schema": "mycelium-filter-receipt@1",
+  "generated": "2026-12-09T06:55:54.540213+00:00",
+  "dim": 64,
+  "count": 128,
+  "k": 5,
+  "where": {
+    "$and": [
+      {
+        "bucket": 1
+      },
+      {
+        "i": {
+          "$gte": 10
+        }
+      }
+    ]
+  },
+  "api": {
+    "keys": [
+      "k013",
+      "k017",
+      "k021",
+      "k025",
+      "k029"
+    ],
+    "buckets": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "python_cli": {
+    "keys": [
+      "k013",
+      "k017",
+      "k021",
+      "k025",
+      "k029"
+    ],
+    "schema": "mycelium-cli@1",
+    "where": {
+      "$and": [
+        {
+          "bucket": 1
+        },
+        {
+          "i": {
+            "$gte": 10
+          }
+        }
+      ]
+    }
+  },
+  "node_single": {
+    "keys": [
+      "k013",
+      "k017",
+      "k021",
+      "k025",
+      "k029"
+    ],
+    "kind": "single",
+    "where": {
+      "$and": [
+        {
+          "bucket": 1
+        },
+        {
+          "i": {
+            "$gte": 10
+          }
+        }
+      ]
+    }
+  },
+  "node_sharded": {
+    "keys": [
+      "doc-0002",
+      "doc-0037",
+      "doc-0030",
+      "doc-0100",
+      "doc-0072"
+    ],
+    "kind": "sharded",
+    "where": {
+      "bucket": 2
+    },
+    "count": 128
+  },
+  "checks": {
+    "api_matches_where": true,
+    "python_cli_matches_api": true,
+    "node_single_matches_api": true,
+    "unfiltered_still_returns_k": true,
+    "node_sharded_matches_where": true
+  }
+}

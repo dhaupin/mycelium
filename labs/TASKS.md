@@ -1502,13 +1502,13 @@ Integration delivery (2026-12-09): T55 is one installed-package surface.
 `python -m experiments.db_vslice` crosses create, batch write, get, search,
 delete, portable export/import, backup/restore, verify, Python CLI, and Node
 CLI on 128x64D records; the receipt is `labs/data/db_vslice_report.json`.
-Python suite: 289 passed. Node suite: 69 passed. One-writer, context-managed,
+Python suite: 308 passed. Node suite: 75 passed. One-writer, context-managed,
 WAL-backed semantics remain the contract; SQL, distributed transactions, and
 online rebalancing are still not claimed.
 
 ## T56 - Payload-filtered search
 
-Status: in_progress (2026-12-09 night shift, round 1).
+Status: done (2026-12-09 night shift).
 
 Make the DB query surface useful for real collections: rank only records whose
 payload matches a small JSON predicate. This is a filter, not SQL and not
@@ -1544,4 +1544,17 @@ Lane split:
 - `vant/db-filter-node-20261209`: Node `search --where` over `MYCS3` and sharded
   snapshots, JS filter parity tests, and README updates. Do not change Python.
 
+Cloud subagent start tasks hit the workspace usage limit, so the main thread
+executed the three lanes sequentially and kept their branch scopes separate.
+
 Do not claim SQL, full-text search, distributed execution, or index pushdown.
+
+Delivery (2026-12-09): payload filters are on `staging`/`main`. Python has
+`mycelium/filters.py`, `MyceliumDB.search(where=...)`, and
+`search --where` in the CLI. Node has `integrations/vant/lib/payload-filter.js`
+and `search FILE|DIR --where` for snapshots and shards. The break hunt fixed an
+empty-database crash, Node object identity equality, and Python bool/int
+equality. `python -m experiments.filter_receipt` writes
+`labs/data/filter_receipt.json`; `labs/reports/T56_FILTER_EDGE.md` records the
+attack surface and remaining candidate-scan limits. Python suite 308 passed;
+Node 75 passed.

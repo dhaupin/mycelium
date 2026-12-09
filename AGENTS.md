@@ -156,6 +156,7 @@ python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m examples.quickstart
 python -m experiments.package_vslice
 python -m experiments.db_vslice
+python -m experiments.filter_receipt
 python -m mycelium --help
 node integrations/vant/bin/mycelium-db.js --help
 python -m experiments.build_web
@@ -204,8 +205,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
-- Tests: 289 Python, 69 Node; T55 merged on `staging`; CI `test` green at
-  `36eff71`; 0 open PRs.
+- Tests: 308 Python, 75 Node; T55 and T56 merged on `staging`; CI `test` green
+  at `3bbe4a4`; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -239,6 +240,14 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
   `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding still depends on T36.
+- T56: payload filters live in `mycelium/filters.py` and
+  `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
+  `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,
+  `$eq/$ne/$in/$nin/$gt/$gte/$lt/$lte/$exists`, and top-level `$and/$or`.
+  Filtering is a post-filter over the candidate set: flat is exact, approximate
+  indexes keep their own candidate order. `python -m experiments.filter_receipt`
+  writes `labs/data/filter_receipt.json`; `labs/reports/T56_FILTER_EDGE.md` has
+  the break-hunt notes.
 - T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
   `python -m mycelium` and the `mycelium` console script expose init/put/
   put-many/get/delete/search/stats/export/import/backup/restore/verify with
