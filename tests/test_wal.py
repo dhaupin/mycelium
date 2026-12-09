@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
 
 
@@ -109,6 +110,26 @@ def test_torn_legacy_line_is_repaired_before_later_appends(tmp_path):
     again = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
     assert "after" in again
     assert "half" not in again
+
+
+def test_readonly_open_does_not_repair_torn_wal(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    store.put("replayed", [2, 2, 2, 2])
+    from mycelium.store.wal import encode_record
+
+    frame = encode_record(
+        {"op": "put", "key": "torn", "vector": np.zeros(4), "payload": None}
+    )
+    wal = tmp_path / "s.npz.wal"
+    with open(wal, "ab") as handle:
+        handle.write(frame[: len(frame) // 2])
+    before = wal.read_bytes()
+
+    with MyceliumDB.open(tmp_path / "s.npz", readonly=True) as db:
+        assert db.keys() == ["seed", "replayed"]
+    assert wal.read_bytes() == before
 
 
 def test_flush_compacts_wal(tmp_path):
