@@ -124,3 +124,4 @@ connector, delta journal, and Python portable reader.
 - Shared readers open the lock sidecar read-only, so a read-only mount works without a writable lock file.
 - Node 7+5 conformance cleared at 101 B/code.
 - Reject mixed-lane portable shards in Vant fanout before search.
+- Trusted browser receipt recompute: reruns 56 lanes and rejects metric/byte/network/run tampering.

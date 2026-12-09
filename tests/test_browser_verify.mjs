@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  buildCorpus,
+  exactTopK,
+  evaluateLane,
+  laneSpecs,
+  pareto,
+} from '../web/js/lane-codec.mjs';
+import { verifyReceipt } from '../experiments/browser_verify.mjs';
+
+const example = JSON.parse(
+  readFileSync(new URL('../labs/data/browser_receipt_example.json', import.meta.url)),
+);
+
+test('verifier accepts the committed browser receipt', () => {
+  const report = verifyReceipt(example);
+  assert.equal(report.verified, true);
+  assert.equal(report.lanes_checked, 2);
+  assert.equal(report.lanes_expected, 56);
+  assert.equal(report.pareto_expected, 29);
+  assert.equal(report.warnings.length, 1);
+});
+
+test('verifier rejects a tampered metric', () => {
+  const tampered = structuredClone(example);
+  tampered.rows[0].mse *= 1.1;
+  const report = verifyReceipt(tampered);
+  assert.equal(report.verified, false);
+  assert.match(report.errors.join(' '), /mse/);
+});
+
+test('verifier rejects a tampered byte count', () => {
+  const tampered = structuredClone(example);
+  tampered.rows[0].bytes += 1;
+  const report = verifyReceipt(tampered);
+  assert.equal(report.verified, false);
+  assert.match(report.errors.join(' '), /bytes/);
+});
+
+test('verifier rejects network and unbounded runs', () => {
+  const networked = structuredClone(example);
+  networked.network = true;
+  assert.equal(verifyReceipt(networked).verified, false);
+
+  const unbounded = structuredClone(example);
+  unbounded.runs = 1000;
+  assert.equal(verifyReceipt(unbounded).verified, false);
+});
+
+test('verifier accepts a full 56-lane one-run receipt', () => {
+  const corpus = buildCorpus({ dim: 64, train: 192, queries: 64, seed: 39 });
+  const truth = exactTopK(corpus.train, corpus.queries, 10);
+  const rows = laneSpecs(64).map((spec) => evaluateLane(spec, corpus.train, corpus.queries, truth));
+  const frontier = pareto(rows);
+  const full = {
+    schema: 'mycelium-browser-job@1',
+    task_id: 'local-synthetic-56',
+    codec_version: '0.1.0',
+    network: false,
+    verification: false,
+    runs: 1,
+    corpus: {
+      source: 'synthetic-local-seed-39',
+      dim: 64,
+      train: 192,
+      queries: 64,
+      runs: 1,
+      lanes: 56,
+      seed: 39,
+    },
+    rows: rows.map((row) => ({
+      lane_id: row.lane_id,
+      bytes: row.bytes,
+      runs: 1,
+      pareto_runs: frontier.some((item) => item.lane_id === row.lane_id) ? 1 : 0,
+      mse: row.mse,
+      recall_at_10: row.recall_at_10,
+    })),
+    pareto_ids: frontier.map((row) => row.lane_id),
+    best_bytes: rows.reduce((best, row) => (row.bytes < best.bytes ? row : best), rows[0]),
+  };
+  const report = verifyReceipt(full);
+  assert.equal(report.verified, true);
+  assert.equal(report.lanes_checked, 56);
+  assert.equal(report.coverage, 1);
+});

@@ -53,6 +53,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
+| T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -61,7 +62,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
-| T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
+| T44 | Opt-in verified grid | in_progress | local recompute done (T44b); edge storage/binding blocked on T36/KV |
 
 ## T5 - Real embeddings benchmark
 
@@ -1027,6 +1028,19 @@ the first device export's legacy `{type: "done"}` shape as
 This is **structure validation, not verification**. The receipt explicitly says
 `verification: false`; T44 must still recompute lanes in a trusted job.
 
+## T44b - Trusted browser receipt recompute
+
+`experiments/browser_verify.mjs` reruns every submitted lane on the same
+deterministic corpus with the same browser codec. It checks bytes exactly, MSE
+within 0.1%, recall within 0.002, and runs/Pareto counts exactly, then emits
+`mycelium-browser-verification@1`. It rejects `network: true`, unknown or
+duplicate lanes, and more than 10 runs. The committed example verifies with
+coverage 2/56; the full 56-lane test verifies with coverage 1. Report:
+`labs/reports/T44B_VERIFIER.md`.
+
+This is recomputation, not the edge grid. Receipt storage, task manifest, kill
+switch, and the Cloudflare binding remain T44/T36 work.
+
 ## T45 - Package vertical slice
 
 The installed package is now the first-class surface:
@@ -1072,6 +1086,10 @@ byte-exact. Clients fetch data-only tasks, opt in per run, and submit a bounded
 JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
+
+**Local half done (T44b):** the trusted recompute exists and rejects metric,
+byte, network, and run-count tampering. Remaining: edge receipt storage, a
+signed/versioned task manifest with a kill switch, and the T36 binding.
 
 ## Handoff checklist
 
@@ -1292,3 +1310,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   and T52 real-vote packet. Shared readers coexist, never repair a torn WAL,
   and open the sidecar read-only; Vant rejects a mixed-lane shard before
   search; the packet is awaiting a real roster. Suite 204 passed; default 6+5.
+- 2026-12-09: T44b trusted browser receipt recompute. `node experiments/browser_verify.mjs`
+  rebuilds the deterministic corpus, reruns all 56 lanes, and checks bytes,
+  MSE, recall, runs, and Pareto counts; 5 tests pass. T44 edge storage remains
+  blocked on T36/KV.

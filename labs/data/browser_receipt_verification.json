@@ -1,0 +1,15 @@
+{
+  "schema": "mycelium-browser-verification@1",
+  "verified": true,
+  "task_id": "local-synthetic-56",
+  "receipt_schema": "mycelium-browser-job@1",
+  "runs": 5,
+  "lanes_checked": 2,
+  "lanes_expected": 56,
+  "coverage": 0.03571428571428571,
+  "pareto_expected": 29,
+  "errors": [],
+  "warnings": [
+    "receipt declares 2 of 29 recomputed frontier lanes"
+  ]
+}
