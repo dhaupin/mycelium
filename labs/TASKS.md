@@ -1601,3 +1601,44 @@ database. `python -m experiments.filter_index_receipt` writes
 `labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md` records
 the conservative-plan bug found and fixed. Python suite 319 passed; Node 75
 passed.
+
+## T58 - Keyspace scan and pagination
+
+Status: in progress (2026-12-10).
+
+The DB can search by vector and filter payloads, but it cannot enumerate a
+keyspace. Add a stable key-ordered scan so an operator can list a collection,
+page through it, and combine prefix and payload filters without inventing a
+vector query.
+
+Acceptance:
+
+- `MyceliumDB.scan(prefix=None, where=None, limit=100, after=None,
+  reverse=False, include_vectors=False)` returns a `ScanPage` with `items`,
+  `next_after`, and `has_more`.
+- Items are sorted by key. `after` is an exclusive key cursor; `reverse=True`
+  reverses the order. `prefix` filters by string prefix. `where` uses the
+  existing predicate contract and payload-index planner.
+- `limit` must be positive. An empty result has `next_after=None` and
+  `has_more=False`. `include_vectors=False` leaves `vector` as `None`.
+- `python -m mycelium scan PATH [--prefix P] [--where JSON] [--limit N]
+  [--after KEY] [--reverse] [--vectors] [--json]` exposes the same scan.
+  Invalid JSON or predicates exit 2.
+- The Node read-only CLI adds `scan FILE|DIR` with the same prefix, filter,
+  limit, after, and reverse semantics for `MYCS3` snapshots and portable shards.
+- Tests cover prefix boundaries, pagination, reverse order, empty pages,
+  filtered pages, mutation between pages, vectors on/off, and Node parity.
+- Docs and a small receipt stay honest about the scan cost and cursor
+  semantics; this is not a consistent snapshot or a transaction.
+
+Lane split:
+
+- `scout/t58-scan-20261210`: Python API, CLI, tests, docs, and receipt. Do not
+  touch Node.
+- `hunter/t58-scan-edge-20261210`: adversarial scan/pagination cases, cursor
+  behavior under mutation, and a regression report. Do not change the public
+  scan syntax without proposing it first.
+- `vant/t58-scan-node-20261210`: Node read-only `scan` over `MYCS3` snapshots
+  and portable shards, JS tests, and README updates. Do not change Python.
+
+Do not claim snapshot isolation, transactions, SQL, or a persisted index.
