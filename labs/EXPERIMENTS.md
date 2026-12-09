@@ -49,6 +49,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E43 | Local browser lab | open `web/lab.html` and opt in | 56 lanes x 1-1000 runs, 192 fit / 64 queries | 1 run 394 ms; 5 runs 1.85 s; no upload |
 | E44a | Browser receipt | `python -m experiments.browser_receipt ...` | legacy + current JSON | structure valid; verification false |
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
+| E42b | Digits larger-holdout gate (T42b) | `python labs/reports/t42b_digits_gate.py` | sklearn digits 64D, 1197 fit / 600 queries, seeds 7/11/23 | E8 6+5 93 B R@10 0.9982; E8 7+5 101 B MSE -74% R@10 tie/+0.0002; D4 8 64 B R@10 0.9931; keep default |
 | E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
 | E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
 
