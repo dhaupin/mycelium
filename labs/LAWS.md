@@ -565,11 +565,12 @@ T42 gates. A tally without those boundaries would be theater.
 
 ## L43 - Browser compute is useful only when it is visible, local, and bounded
 
-The first browser lab runs 56 E8/D4 lanes in 394 ms on a deterministic local
-corpus, yielding 20 Pareto lanes. Browser D4 and E8 bytes match Python golden
-vectors. There is no fetch, form, submission endpoint, service worker, or hidden
-worker. The user checks an opt-in box; the tab pauses when hidden; Stop
-terminates the worker.
+The browser lab runs 56 E8/D4 lanes in 394 ms on a deterministic local corpus,
+yielding 20 Pareto lanes. A five-run job takes 1.85 s and yields 29 aggregate
+Pareto appearances. Browser D4 and E8 bytes match Python golden vectors. There is
+no fetch, form, submission endpoint, service worker, or hidden worker. The user
+checks an opt-in box; the tab pauses when hidden; Stop terminates the worker.
+A 100% synthetic recall is not a real-corpus result.
 
 This is enough to dogfood a lab. It is not enough to call it a grid. A grid
 needs task manifests, receipts, trusted recomputation, and a kill switch.

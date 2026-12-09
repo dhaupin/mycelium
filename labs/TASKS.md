@@ -49,7 +49,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
 | T42 | Binding promotion gates | todo | Node + second corpus + real votes + migration |
-| T43 | Local browser lab | done | 56 lanes, 20 Pareto, 394 ms; browser/Python bytes match |
+| T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44 | Opt-in verified grid | todo | T36/KV + T43 parity + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -953,14 +953,17 @@ consent checkbox.
 | --- | --- |
 | lanes | 56 E8/D4 |
 | corpus | deterministic synthetic 192 fit / 64 queries |
-| browser run | 394 ms |
-| Pareto | 20 lanes |
+| runs | selectable 1-1000; each gets a new seed |
+| one run | 394 ms, 20 Pareto |
+| five runs | 1,849 ms, 29 aggregate Pareto |
+| 100 runs | 5,600 lane evaluations |
 | bytes | D4 16..64 B; E8 37..133 B |
 | cross-language | browser D4/E8 bytes match Python golden vectors |
 | network | none; no fetch, form, service worker, or submission endpoint |
 | badges | session-only: first sweep, pareto hunter, byte forager, full grid |
 
-The worker pauses when the tab is hidden and is terminated when stopped or
+A 100% recall here is possible on the easy synthetic corpus; it is not a
+real-corpus claim. The worker pauses when hidden and terminates when stopped or
 closed. This is a lab, not a grid yet.
 
 ## T44 - Opt-in verified grid

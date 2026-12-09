@@ -23,7 +23,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `HUMANS.md`, with README as the lander/docs router.
 - Real-corpus lane sweep + holdout frontier on the generated leaderboard.
 - Promotion dry run: proposal, role panel, dissent, quorum, and advisory result.
-- Local browser lane lab: opt-in Web Worker, 56 lanes, no upload path.
+- Local browser lane lab: opt-in Web Worker, 56 lanes, 1-1000 runs, no upload path.
 
 ## [0.1.0] - 2026-12-08
 

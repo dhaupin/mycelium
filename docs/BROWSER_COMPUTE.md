@@ -26,11 +26,17 @@ the lab result is not reusable.
 
 ## T43 result
 
-- 56 lanes in **394 ms**
-- **20 Pareto** lanes on the local synthetic corpus
+- one run: 56 lanes in **394 ms**, **20 Pareto**
+- five runs: **1,849 ms**, **29 aggregate Pareto** appearances
+- runs are selectable 1–1000; each run uses a new deterministic seed
+- 100 runs = 5,600 lane evaluations
 - D4 16..64 B; E8 37..133 B
 - session badges: first sweep, pareto hunter, byte forager, full grid
 - no upload path
+
+A 100% recall on this synthetic corpus is possible for high-bit lanes. It is not
+a real-corpus result; the real 20 Newsgroups holdout is 96.8% at 6+5 and 97.4%
+at 7+5.
 
 ## T44: opt-in verified grid
 

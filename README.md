@@ -78,7 +78,7 @@ Full setup, commands, and the T36 bind-up live in **[HUMANS.md](HUMANS.md)**.
 - Real 20 Newsgroups holdout: D4 6-bit **92.9%** at 48 B, E8 6+5 **96.8%** at
   93 B, E8 7+5 **97.4%** at 101 B; 22 Pareto lanes.
 - Promotion dry run: **13 keep / 11 promote** simulated; advisory, `binding: false`.
-- Browser lab: **56 lanes**, **20 Pareto**, **394 ms** locally; no upload path.
+- Browser lab: **56 lanes**, **1–1000 runs**, **20 Pareto** in a single 394 ms run; no upload path.
 
 The full evidence, negative results, and reproduce commands are in
 `docs/FINDINGS.md`, `labs/LAWS.md`, and `labs/EXPERIMENTS.md`.

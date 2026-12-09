@@ -113,8 +113,9 @@ git diff --check
 - T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
   binding false; default unchanged.
 - T43: local browser lab (`web/lab.html`, `web/js/lane-codec.mjs`,
-  `web/js/lane-lab-worker.mjs`). 56 lanes, 20 Pareto, 394 ms; no upload path.
-  Next is T44 (opt-in verified grid), gated by T36/KV and trusted recompute.
+  `web/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
+  no upload path. Next is T44 (opt-in verified grid), gated by T36/KV and trusted
+  recompute.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

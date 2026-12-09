@@ -1168,18 +1168,22 @@ worker after the tab closes.</p>
 <div class="labbox">
   <div class="labrow">
     <label><input type="checkbox" id="consent">
-      <span><b>Use this device for this sweep.</b> I understand the tab will use
+      <span><b>Use this device for this job.</b> I understand the tab will use
       one CPU worker while it is open. I can stop it at any time. The page pauses
       when hidden and stops when closed.</span></label>
   </div>
   <div class="labrow">
-    <button id="run" disabled>Run 56 lanes</button>
+    <label style="max-width:none">Runs
+      <input id="runs" type="number" min="1" max="1000" value="1" style="width:72px;background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit"
+        title="Each run uses a new deterministic corpus seed; 100 runs is 5,600 lane evaluations.">
+    </label>
+    <button id="run" disabled>Run job</button>
     <button id="stop" disabled>Stop</button>
     <button id="export" disabled>Export JSON</button>
     <span id="status" class="muted">Idle. Nothing is running.</span>
   </div>
-  <progress id="progress" value="0" max="56"></progress>
-  <div id="stats" class="muted">0 / 56 lanes &middot; frontier 0</div>
+  <progress id="progress" value="0" max="1"></progress>
+  <div id="stats" class="muted">0 / 1 run &middot; 0 lanes &middot; frontier 0</div>
   <div class="badges" id="badges">
     <span class="badge" data-badge="first">first sweep</span>
     <span class="badge" data-badge="pareto">pareto hunter</span>
@@ -1190,16 +1194,19 @@ worker after the tab closes.</p>
 
 <div class="note"><b>What is being computed?</b> 56 reviewed E8/D4 lane parameter
 combinations on a deterministic 192-vector corpus with 64 held-out queries.
-Bytes, reconstruction MSE, and exact recall@10 are measured locally. This is a
-demo and a private lab, not a promotion vote.</div>
+Each run gets a new corpus seed; 100 runs is 5,600 lane evaluations. Bytes,
+reconstruction MSE, and exact recall@10 are measured locally. A 100% result here
+is possible on this synthetic corpus; it is not a real-corpus claim or a
+promotion vote.</div>
 
 <h2>Results</h2>
 <p class="muted" id="corpus">No sweep yet.</p>
-<table id="results"><thead><tr><th>lane</th><th>bytes</th><th>MSE</th><th>recall@10</th><th>work ms</th><th>search ms</th></tr></thead><tbody></tbody></table>
+<table id="results"><thead><tr><th>lane</th><th>pareto runs</th><th>bytes</th><th>mean MSE</th><th>mean recall@10</th><th>mean search ms</th></tr></thead><tbody></tbody></table>
 
 <script type="module">
 const consent = document.getElementById('consent');
 const runButton = document.getElementById('run');
+const runsInput = document.getElementById('runs');
 const stopButton = document.getElementById('stop');
 const exportButton = document.getElementById('export');
 const status = document.getElementById('status');
@@ -1221,6 +1228,7 @@ function stopWorker(message) {
     worker = null;
   }
   runButton.disabled = !consent.checked;
+  runsInput.disabled = false;
   stopButton.disabled = true;
   if (message) status.textContent = message;
 }
@@ -1229,10 +1237,10 @@ function renderRow(row, paretoIds) {
   if (paretoIds.has(row.lane_id)) tr.className = 'pareto';
   const cells = [
     row.lane_id,
+    `${row.pareto_runs}/${row.runs}`,
     row.bytes,
     row.mse.toExponential(2),
     `${(row.recall_at_10 * 100).toFixed(1)}%`,
-    row.fit_ms.toFixed(0),
     row.search_ms.toFixed(1),
   ];
   for (const value of cells) {
@@ -1245,39 +1253,44 @@ function renderRow(row, paretoIds) {
 function start() {
   if (!consent.checked) return;
   stopWorker();
+  const runs = Math.max(1, Math.min(1000, Math.floor(Number(runsInput.value) || 1)));
+  runsInput.value = String(runs);
   results.textContent = '';
   progress.value = 0;
-  progress.max = 56;
-  stats.textContent = '0 / 56 lanes · frontier 0';
-  status.textContent = 'Starting local worker…';
+  progress.max = runs;
+  stats.textContent = `0 / ${runs} run${runs === 1 ? '' : 's'} · 0 lanes · frontier 0`;
+  status.textContent = `Starting local job (${runs} run${runs === 1 ? '' : 's'})…`;
   exportButton.disabled = true;
   lastResult = null;
   setBadge('first', true);
   setBadge('pareto', false);
   setBadge('small', false);
   setBadge('full', false);
+  runsInput.disabled = true;
   worker = new Worker(new URL('js/lane-lab-worker.mjs', document.baseURI), { type: 'module' });
   worker.onmessage = (event) => {
     const message = event.data;
-    if (message.type === 'progress') {
-      progress.value = message.done;
-      stats.textContent = `${message.done} / ${message.total} lanes · last ${message.lane.lane_id}`;
+    if (message.type === 'run-progress') {
+      progress.value = message.run;
+      progress.max = message.runs;
+      stats.textContent = `${message.run} / ${message.runs} run${message.runs === 1 ? '' : 's'} · ${message.lanes} lanes · frontier ${message.frontier}`;
     } else if (message.type === 'done') {
       try {
         lastResult = message;
         const rows = message.rows || [];
         const paretoIds = new Set(message.pareto_ids || []);
         for (const row of rows) renderRow(row, paretoIds);
-        progress.value = message.total || rows.length;
+        progress.value = message.runs || 1;
         const best = message.best_bytes && Number.isFinite(message.best_bytes.bytes) ? `${message.best_bytes.bytes} B` : 'n/a';
-        stats.textContent = `${rows.length} / ${message.total || rows.length} lanes · frontier ${paretoIds.size} · best ${best}`;
-        status.textContent = `Done in ${Number(message.elapsed_ms || 0).toFixed(0)} ms. Local only; nothing was uploaded.`;
-        corpusLabel.textContent = `${message.corpus.source} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D`;
+        stats.textContent = `${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'} · ${rows.length} lanes · frontier ${paretoIds.size} · best ${best}`;
+        status.textContent = `Done in ${Number(message.elapsed_ms || 0).toFixed(0)} ms. ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'} local only; nothing was uploaded.`;
+        corpusLabel.textContent = `${message.corpus.source} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`;
         setBadge('pareto', paretoIds.size > 0);
         setBadge('small', rows.some((row) => row.bytes <= 32));
         setBadge('full', rows.length === 56);
         exportButton.disabled = false;
         runButton.disabled = false;
+        runsInput.disabled = false;
         stopButton.disabled = true;
         worker = null;
       } catch (error) {
@@ -1291,7 +1304,7 @@ function start() {
   };
   runButton.disabled = true;
   stopButton.disabled = false;
-  worker.postMessage({ type: 'run', dim: 64, train: 192, queries: 64, seed: 39 });
+  worker.postMessage({ type: 'run', dim: 64, train: 192, queries: 64, seed: 39, runs });
 }
 consent.addEventListener('change', () => {
   runButton.disabled = !consent.checked || Boolean(worker);

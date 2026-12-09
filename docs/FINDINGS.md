@@ -550,10 +550,12 @@ in `labs/data/lane_promotion_vote.json` and `docs/PROMOTION.md`.
 ## Result 44: Local browser lab
 
 `web/lab.html` runs 56 E8/D4 lanes on a deterministic 192-vector local corpus in
-394 ms and finds 20 Pareto lanes. Browser D4/E8 encoders match Python golden
-bytes. The worker starts only after consent, pauses when the tab is hidden, and
-has no upload path. This is a local lab, not a grid; T44 adds receipts only after
-T36/KV and trusted recomputation.
+394 ms and finds 20 Pareto lanes. A five-run job takes 1.85 s and yields 29
+aggregate Pareto appearances. Browser D4/E8 encoders match Python golden bytes.
+The worker starts only after consent, pauses when the tab is hidden, and has no
+upload path. A 100% synthetic recall is possible and is not a real-corpus
+claim. This is a local lab, not a grid; T44 adds receipts only after T36/KV and
+trusted recomputation.
 
 ## Reproduce
 

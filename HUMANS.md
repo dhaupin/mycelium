@@ -35,8 +35,8 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
   checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
   a Node fanout reader.
-- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 20 Pareto,
-  no upload path.
+- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
+  runs, no upload path. Synthetic 100% is not a real-corpus result.
 
 Not real yet: network shards, replication, consensus, cross-shard transactions,
 online rebalancing, and production Cloudflare deployment.
