@@ -55,10 +55,10 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
-| T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
+| T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -1250,5 +1250,5 @@ T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   write on the next crash. Repro and numbers in
   `labs/reports/WAL_TORN_TAIL_2026-12-09.md`. Fix: `wal.read_records(repair=)`
   truncates the unreadable tail at the last valid boundary; `_replay_log` uses
-  it. 2 regression tests; suite 172 passed (minus `test_lane_real`, needs
-  scikit-learn).
+  it. Review added `repair_wal=not readonly` so read-only opens never truncate,
+  plus a no-truncate regression test. 3 WAL tests; suite 185 passed.
