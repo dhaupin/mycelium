@@ -562,3 +562,14 @@ and the default did not change.
 The first-init value is the objection set: one 300-query text corpus, missing
 Node conformance for 7+5, synthetic voters, and no migration note. Those become
 T42 gates. A tally without those boundaries would be theater.
+
+## L43 - Browser compute is useful only when it is visible, local, and bounded
+
+The first browser lab runs 56 E8/D4 lanes in 394 ms on a deterministic local
+corpus, yielding 20 Pareto lanes. Browser D4 and E8 bytes match Python golden
+vectors. There is no fetch, form, submission endpoint, service worker, or hidden
+worker. The user checks an opt-in box; the tab pauses when hidden; Stop
+terminates the worker.
+
+This is enough to dogfood a lab. It is not enough to call it a grid. A grid
+needs task manifests, receipts, trusted recomputation, and a kill switch.

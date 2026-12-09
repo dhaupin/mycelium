@@ -3,6 +3,9 @@
 Static site for the mycelium experiments. Everything is plain HTML/JS with no
 server code and no runtime dependencies, so it can be served directly.
 
+`lab.html` is the local browser lane lab. It starts only after explicit consent,
+uses one Web Worker, and has no upload path.
+
 ## Rebuild
 
 ```bash

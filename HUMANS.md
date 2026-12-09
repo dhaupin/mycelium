@@ -15,10 +15,11 @@ primitive? It is a research preview, not a drop-in vector database.
 2. **HUMANS.md** — this orientation.
 3. [docs/FINDINGS.md](docs/FINDINGS.md) — what has actually been measured.
 4. [docs/PROMOTION.md](docs/PROMOTION.md) — lane promotion and the T41 dry run.
-5. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
-6. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
-7. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
-8. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) — opt-in browser compute contract.
+6. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
+7. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
+8. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
+9. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
 
 ## What is real today
 
@@ -34,6 +35,8 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
   checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
   a Node fanout reader.
+- **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 20 Pareto,
+  no upload path.
 
 Not real yet: network shards, replication, consensus, cross-shard transactions,
 online rebalancing, and production Cloudflare deployment.
@@ -167,5 +170,6 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
 Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
 real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
-T41 dogfooded the promotion mechanism with a 24-voter synthetic panel (13 keep /
-11 promote, advisory only). Next: T42, the binding gates.
+T43 added the local browser lab; T41 remains an advisory promotion dry run.
+Next: T44 opt-in verified grid, gated by T36/KV and trusted recompute; T42
+binding gates remain open.

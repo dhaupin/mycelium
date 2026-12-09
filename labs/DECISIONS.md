@@ -509,3 +509,17 @@ release roles blocked the 8 B change, accuracy and agent roles supported it.
 That is a useful tradeoff map, not authority.
 Consequences: `web/lanes.html` labels the vote `binding: false`; the default
 remains 6+5. T42 must clear the gates before any release change.
+
+## ADR-44 - Ship a local browser lab before any grid
+
+Context: users offered opt-in browser compute for lane parameter sweeps. A grid
+could look like hidden compute or abuse if the consent and verification boundary
+is unclear.
+Decision: T43 ships a local-only lab first: one opt-in checkbox, one Web Worker,
+visible progress, pause when hidden, stop/close on demand, no network calls.
+The browser codec must match Python golden bytes before any result is reusable.
+Why: 56 lanes run in 394 ms with 20 Pareto lanes, and browser D4/E8 bytes match
+Python. The exercise proves the codec port and the consent UX without risking
+the project or its hosting.
+Consequences: T44 can add public tasks and bounded receipts only after T36/KV
+and trusted recompute. Browser compute remains measurements, not votes.

@@ -23,6 +23,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
 | Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |
+| Looking for browser compute | **[docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md)** |
 | Looking for changes | **[CHANGELOG.md](CHANGELOG.md)** |
 
 ## What this is
@@ -41,12 +42,12 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T35 and T37–T40, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T35 and T37–T43, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
-  portable shard fanout, and a real-corpus holdout frontier.
+  portable shard fanout, a real-corpus holdout frontier, and a local browser lab.
 - **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
   KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T42 binding promotion gates. T41 was an advisory dry run: 13 keep / 11 promote, default unchanged.
+- **Next:** T44 opt-in verified grid; T42 binding promotion gates still open.
 
 ## Quick start
 
@@ -54,6 +55,7 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 pip install -e ".[dev,plot,experiments]"
 
 python -m experiments.sharded_portable         # Python export + Node fanout
+python -m http.server -d web 8000             # open /lab.html for the local lab
 python -m experiments.lane_sweep               # E8/D4 Pareto sweep
 python -m experiments.build_web                # static site in web/
 python -m http.server -d web 8000              # open the local site
@@ -76,6 +78,7 @@ Full setup, commands, and the T36 bind-up live in **[HUMANS.md](HUMANS.md)**.
 - Real 20 Newsgroups holdout: D4 6-bit **92.9%** at 48 B, E8 6+5 **96.8%** at
   93 B, E8 7+5 **97.4%** at 101 B; 22 Pareto lanes.
 - Promotion dry run: **13 keep / 11 promote** simulated; advisory, `binding: false`.
+- Browser lab: **56 lanes**, **20 Pareto**, **394 ms** locally; no upload path.
 
 The full evidence, negative results, and reproduce commands are in
 `docs/FINDINGS.md`, `labs/LAWS.md`, and `labs/EXPERIMENTS.md`.

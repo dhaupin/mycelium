@@ -15,6 +15,7 @@ Read first:
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
+- [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
 
 ## What this repo is
 
@@ -110,7 +111,10 @@ git diff --check
   22 Pareto) integrated into `web/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
   E8 7+5 97.4%.
 - T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
-  binding false; default unchanged. Next is T42 (binding gates).
+  binding false; default unchanged.
+- T43: local browser lab (`web/lab.html`, `web/js/lane-codec.mjs`,
+  `web/js/lane-lab-worker.mjs`). 56 lanes, 20 Pareto, 394 ms; no upload path.
+  Next is T44 (opt-in verified grid), gated by T36/KV and trusted recompute.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

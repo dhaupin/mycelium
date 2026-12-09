@@ -104,6 +104,7 @@ def _page(title: str, body: str, active: str = "") -> str:
 {link('d4.html', 'D4')}
 {link('d4-store.html', 'store')}
 {link('lanes.html', 'lanes')}
+{link('lab.html', 'lab')}
 {link('findings.html', 'findings')}
 </div>
 </nav>
@@ -144,6 +145,7 @@ def build_index() -> str:
             _card("d4.html", "D4 quantizer", "exact 4D nearest-point keys, 24-cell cells", "#4aa3ff"),
             _card("d4-store.html", "D4 store benchmark", "recall, candidates, speed vs brute force", "#ffd166"),
             _card("lanes.html", "Lane leaderboard", "Pareto frontier of E8/D4 codecs", "#8affc1"),
+            _card("lab.html", "Browser lab", "opt-in local E8/D4 sweep in a worker", "#ff5d8f"),
             _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
         ]
     )
@@ -1140,6 +1142,181 @@ Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</
 
 
 
+def build_lab() -> str:
+    body = r"""
+<style>
+.labbox{background:#11151f;border:1px solid #232a3a;border-radius:12px;padding:18px;margin:18px 0}
+.labrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.labrow label{display:flex;gap:8px;align-items:flex-start;max-width:78ch;color:#b9c2d4}
+.labrow input{margin-top:4px}
+button{background:#182033;color:#e8edf7;border:1px solid #33415f;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:hover:not(:disabled){border-color:#4aa3ff}
+progress{width:min(100%,520px);height:10px;accent-color:#8affc1}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.badge{border:1px solid #33415f;border-radius:999px;padding:3px 9px;font-size:12px;color:#cfd6e4;background:#0f131c}
+.badge.on{border-color:#8affc1;color:#8affc1}
+.pareto td{background:rgba(138,255,193,.06)}
+.muted{color:#7f8ba3;font-size:13px}
+#results tr{cursor:default}
+</style>
+<h1>Browser lab</h1>
+<p class="lead">A local-only E8/D4 lane sweep. The fixed synthetic corpus and
+every codec run stay in this tab; there is no upload endpoint and no background
+worker after the tab closes.</p>
+
+<div class="labbox">
+  <div class="labrow">
+    <label><input type="checkbox" id="consent">
+      <span><b>Use this device for this sweep.</b> I understand the tab will use
+      one CPU worker while it is open. I can stop it at any time. The page pauses
+      when hidden and stops when closed.</span></label>
+  </div>
+  <div class="labrow">
+    <button id="run" disabled>Run 56 lanes</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="export" disabled>Export JSON</button>
+    <span id="status" class="muted">Idle. Nothing is running.</span>
+  </div>
+  <progress id="progress" value="0" max="56"></progress>
+  <div id="stats" class="muted">0 / 56 lanes &middot; frontier 0</div>
+  <div class="badges" id="badges">
+    <span class="badge" data-badge="first">first sweep</span>
+    <span class="badge" data-badge="pareto">pareto hunter</span>
+    <span class="badge" data-badge="small">byte forager</span>
+    <span class="badge" data-badge="full">full grid</span>
+  </div>
+</div>
+
+<div class="note"><b>What is being computed?</b> 56 reviewed E8/D4 lane parameter
+combinations on a deterministic 192-vector corpus with 64 held-out queries.
+Bytes, reconstruction MSE, and exact recall@10 are measured locally. This is a
+demo and a private lab, not a promotion vote.</div>
+
+<h2>Results</h2>
+<p class="muted" id="corpus">No sweep yet.</p>
+<table id="results"><thead><tr><th>lane</th><th>bytes</th><th>MSE</th><th>recall@10</th><th>work ms</th><th>search ms</th></tr></thead><tbody></tbody></table>
+
+<script type="module">
+const consent = document.getElementById('consent');
+const runButton = document.getElementById('run');
+const stopButton = document.getElementById('stop');
+const exportButton = document.getElementById('export');
+const status = document.getElementById('status');
+const progress = document.getElementById('progress');
+const stats = document.getElementById('stats');
+const badges = document.getElementById('badges');
+const results = document.querySelector('#results tbody');
+const corpusLabel = document.getElementById('corpus');
+let worker = null;
+let lastResult = null;
+
+function setBadge(name, on) {
+  const node = badges.querySelector(`[data-badge="${name}"]`);
+  if (node) node.classList.toggle('on', Boolean(on));
+}
+function stopWorker(message) {
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  runButton.disabled = !consent.checked;
+  stopButton.disabled = true;
+  if (message) status.textContent = message;
+}
+function renderRow(row, paretoIds) {
+  const tr = document.createElement('tr');
+  if (paretoIds.has(row.lane_id)) tr.className = 'pareto';
+  const cells = [
+    row.lane_id,
+    row.bytes,
+    row.mse.toExponential(2),
+    `${(row.recall_at_10 * 100).toFixed(1)}%`,
+    row.fit_ms.toFixed(0),
+    row.search_ms.toFixed(1),
+  ];
+  for (const value of cells) {
+    const td = document.createElement('td');
+    td.textContent = value;
+    tr.appendChild(td);
+  }
+  results.appendChild(tr);
+}
+function start() {
+  if (!consent.checked) return;
+  stopWorker();
+  results.textContent = '';
+  progress.value = 0;
+  progress.max = 56;
+  stats.textContent = '0 / 56 lanes · frontier 0';
+  status.textContent = 'Starting local worker…';
+  exportButton.disabled = true;
+  lastResult = null;
+  setBadge('first', true);
+  setBadge('pareto', false);
+  setBadge('small', false);
+  setBadge('full', false);
+  worker = new Worker(new URL('js/lane-lab-worker.mjs', document.baseURI), { type: 'module' });
+  worker.onmessage = (event) => {
+    const message = event.data;
+    if (message.type === 'progress') {
+      progress.value = message.done;
+      stats.textContent = `${message.done} / ${message.total} lanes · last ${message.lane.lane_id}`;
+    } else if (message.type === 'done') {
+      try {
+        lastResult = message;
+        const rows = message.rows || [];
+        const paretoIds = new Set(message.pareto_ids || []);
+        for (const row of rows) renderRow(row, paretoIds);
+        progress.value = message.total || rows.length;
+        const best = message.best_bytes && Number.isFinite(message.best_bytes.bytes) ? `${message.best_bytes.bytes} B` : 'n/a';
+        stats.textContent = `${rows.length} / ${message.total || rows.length} lanes · frontier ${paretoIds.size} · best ${best}`;
+        status.textContent = `Done in ${Number(message.elapsed_ms || 0).toFixed(0)} ms. Local only; nothing was uploaded.`;
+        corpusLabel.textContent = `${message.corpus.source} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D`;
+        setBadge('pareto', paretoIds.size > 0);
+        setBadge('small', rows.some((row) => row.bytes <= 32));
+        setBadge('full', rows.length === 56);
+        exportButton.disabled = false;
+        runButton.disabled = false;
+        stopButton.disabled = true;
+        worker = null;
+      } catch (error) {
+        status.textContent = `Result error: ${error.message || error}`;
+      }
+    }
+  };
+  worker.onerror = (error) => {
+    status.textContent = `Worker error: ${error.message || 'unknown'}`;
+    stopWorker('Stopped after error.');
+  };
+  runButton.disabled = true;
+  stopButton.disabled = false;
+  worker.postMessage({ type: 'run', dim: 64, train: 192, queries: 64, seed: 39 });
+}
+consent.addEventListener('change', () => {
+  runButton.disabled = !consent.checked || Boolean(worker);
+});
+runButton.addEventListener('click', start);
+stopButton.addEventListener('click', () => stopWorker('Stopped. No worker is running.'));
+exportButton.addEventListener('click', () => {
+  if (!lastResult) return;
+  const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mycelium-local-lane-sweep.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && worker) stopWorker('Paused because the tab is hidden. Click Run to resume.');
+});
+window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); });
+</script>
+"""
+    return _page("mycelium - browser lab", body, "lab.html")
+
+
 def main() -> None:
     WEB.mkdir(parents=True, exist_ok=True)
 
@@ -1197,6 +1374,7 @@ def main() -> None:
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
     (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
     (WEB / "lanes.html").write_text(build_lanes(), encoding="utf-8")
+    (WEB / "lab.html").write_text(build_lab(), encoding="utf-8")
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)

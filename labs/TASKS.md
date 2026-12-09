@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T42 (binding promotion gates).
+Current focus: T44 (opt-in verified grid; gated by T36/T42).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -49,6 +49,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
 | T42 | Binding promotion gates | todo | Node + second corpus + real votes + migration |
+| T43 | Local browser lab | done | 56 lanes, 20 Pareto, 394 ms; browser/Python bytes match |
+| T44 | Opt-in verified grid | todo | T36/KV + T43 parity + server recompute |
 
 ## T5 - Real embeddings benchmark
 
@@ -941,9 +943,37 @@ bytes, a second real corpus or larger holdout, real role votes with
 conflict-of-interest disclosure, and a migration note. Acceptance: quorum +
 maintainer/release sign-off + all evidence gates; old collections remain readable.
 
+## T43 - Local browser lab
+
+Added a static `web/lab.html` plus `web/js/lane-codec.mjs` and
+`web/js/lane-lab-worker.mjs`. It is local-only and starts only after an explicit
+consent checkbox.
+
+| metric | value |
+| --- | --- |
+| lanes | 56 E8/D4 |
+| corpus | deterministic synthetic 192 fit / 64 queries |
+| browser run | 394 ms |
+| Pareto | 20 lanes |
+| bytes | D4 16..64 B; E8 37..133 B |
+| cross-language | browser D4/E8 bytes match Python golden vectors |
+| network | none; no fetch, form, service worker, or submission endpoint |
+| badges | session-only: first sweep, pareto hunter, byte forager, full grid |
+
+The worker pauses when the tab is hidden and is terminated when stopped or
+closed. This is a lab, not a grid yet.
+
+## T44 - Opt-in verified grid
+
+Turn the local lab into a voluntary grid only after T36 is bound and T43 stays
+byte-exact. Clients fetch data-only tasks, opt in per run, and submit a bounded
+JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
+candidates. No browser result is a vote. No service worker, no hidden compute,
+no crypto, no arbitrary code.
+
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (133 tests).
+- [x] `python -m pytest -q` passes (134 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -975,20 +1005,21 @@ maintainer/release sign-off + all evidence gates; old collections remain readabl
 - [x] `labs/data/shard_portable_report.json` is committed.
 - [x] `labs/data/lane_real_report.json` and `lane_real_scores.jsonl` are committed.
 - [x] `labs/data/lane_promotion_vote.json` is committed (simulated, non-binding).
+- [x] `web/lab.html`, `web/js/lane-codec.mjs`, and `web/js/lane-lab-worker.mjs` are committed.
 - [x] `node --test tests/lane_edge.test.mjs` passes (6 tests).
+- [x] `node --test tests/lane_lab.test.mjs` passes (3 tests).
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T41 is done as an advisory dry run. `labs/data/lane_promotion_vote.json` holds
-the 24 simulated votes, tally, objections, and gates; `web/lanes.html` shows the
-13 keep / 11 promote split with `binding: false`. Next: T42, the binding gates
-(Node conformance, second corpus/larger holdout, real role votes, migration
-note). T36 remains blocked on Cloudflare project/KV access. Coreforge follow-ups:
-#146 (prebuilt static output profile), #147 (optional Pages Functions edge
-scaffold), and #148 (language-agnostic bridge/flow).
+T43 is done. The local browser lab is in `web/lab.html`, with pure codec code in
+`web/js/lane-codec.mjs` and a local worker in `web/js/lane-lab-worker.mjs`.
+Next: T44, the opt-in verified grid, gated by T36/KV and a trusted recompute job.
+T42 binding promotion gates and T36 Cloudflare bind-up remain open. Coreforge
+follow-ups: #146 (prebuilt static output profile), #147 (optional Pages Functions
+edge scaffold), and #148 (language-agnostic bridge/flow).
 
 ## Session log
 
@@ -1110,3 +1141,5 @@ scaffold), and #148 (language-agnostic bridge/flow).
   Node dispatches both. 256 x 64D: E8 93 B/code, 0.026 MB, 180 ms; D4 48 B/code,
   0.015 MB, 85 ms. Both top-1 lane-000; unknown codec rejected; E8 default.
   107 tests + 6 sidecar tests.
+- 2026-12-08: T43 browser lab. Local opt-in worker swept 56 lanes in 394 ms,
+  20 Pareto; browser D4/E8 bytes match Python; no upload path.
