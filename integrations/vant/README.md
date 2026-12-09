@@ -291,6 +291,16 @@ deleted absent, 10/10 survivors; Node read 31.8 ms, compaction 38.8 ms.
 conformance first, and writes `labs/data/lane_scores.jsonl` plus a Pareto report.
 First run: 56/56 passed, 15 Pareto lanes, 16 B to 133 B, 56/56 cache reuse.
 
+### Sharded portable 7+5 parity (T49)
+`python -m experiments.vant_shard_75_parity` exports a 4-shard 7+5 E8 set
+(`e8.v1.d64.b8.q7.r5`, 101 B/code), has Node fan out global top-10 over the
+manifest, and re-reads every shard in Python. 128 x 64D: count, keys, payloads,
+per-shard `sha256`, codec, and `code_nbytes` match, top-10 ids are identical
+(max distance delta 1.13e-06), Node loads in 6.0 ms and searches in 4.7 ms. A
+missing shard is rejected; a swapped 6+5 shard is accepted, so manifest lane
+metadata is not yet enforced. Report:
+`labs/reports/vant_shard_75_parity.md`.
+
 ## Install into Vant
 
 Copy the JS files into Vant:
