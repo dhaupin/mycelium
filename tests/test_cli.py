@@ -387,3 +387,73 @@ def test_verify_legacy_portable_formats(tmp_path):
         assert result["kind"] == "portable"
         assert result["format"] in {"MYCS1", "MYCS2"}
         assert result["ok"] is True
+
+
+def test_cli_search_where_filters_and_validates(tmp_path):
+    db = tmp_path / "db.npz"
+    run_json("init", db, "--dim", DIM, cwd=tmp_path)
+    records = [
+        {
+            "key": f"k{index}",
+            "vector": vector(index),
+            "payload": {"bucket": index % 2, "source": "a" if index < 3 else "b"},
+        }
+        for index in range(6)
+    ]
+    batch = tmp_path / "records.jsonl"
+    batch.write_text("\n".join(json.dumps(record) for record in records) + "\n", encoding="utf-8")
+    run_json("put-many", db, "--file", batch, cwd=tmp_path)
+
+    hits = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "-k",
+        "4",
+        "--where",
+        json.dumps({"bucket": 1}),
+        cwd=tmp_path,
+    )
+    assert [hit["key"] for hit in hits["results"]] == ["k1", "k3", "k5"]
+    assert hits["where"] == {"bucket": 1}
+
+    compound = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "-k",
+        "2",
+        "--where",
+        json.dumps({"$and": [{"bucket": 1}, {"source": "b"}]}),
+        cwd=tmp_path,
+    )
+    assert [hit["key"] for hit in compound["results"]] == ["k3", "k5"]
+
+    empty = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--where",
+        json.dumps({"bucket": 99}),
+        cwd=tmp_path,
+    )
+    assert empty["results"] == []
+
+    invalid_json = run_json(
+        "search", db, "--vector", json.dumps(vector(0)), "--where", "{", expect=2, cwd=tmp_path
+    )
+    assert invalid_json["error"]["code"] == "validation"
+    invalid_operator = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--where",
+        json.dumps({"bucket": {"$bogus": 1}}),
+        expect=2,
+        cwd=tmp_path,
+    )
+    assert "unknown" in invalid_operator["error"]["message"]

@@ -475,14 +475,21 @@ def cmd_search(args) -> dict:
     path = _existing_db(args.path)
     if args.k <= 0:
         raise ValidationError("-k must be positive")
+    where = None
+    if args.where is not None:
+        try:
+            where = json.loads(args.where)
+        except json.JSONDecodeError as exc:
+            raise ValidationError(f"--where must be valid JSON: {exc}") from None
     with _open_db(path, readonly=True) as db:
         query = _parse_vector(args.vector, db.dim)
-        matches = db.search(query, k=args.k)
+        matches = db.search(query, k=args.k, where=where)
         return _result(
             "search",
             path=str(path),
             k=args.k,
             dim=db.dim,
+            where=where,
             results=[
                 {
                     "key": match.key,
@@ -716,6 +723,7 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("path")
     search.add_argument("--vector", required=True, help="JSON array")
     search.add_argument("-k", "--k", type=int, default=10)
+    search.add_argument("--where", help="JSON payload predicate")
     search.set_defaults(handler=cmd_search)
 
     stats = _command(subparsers, "stats", "show database metadata")
