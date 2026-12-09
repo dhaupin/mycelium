@@ -10,6 +10,11 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from experiments.lane_vote_packet import (
+    load as load_vote_packet,
+    real_votes_ready,
+    signoff_ready,
+)
 from mycelium.store.lane_spec import LaneSpec
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,8 +31,8 @@ def evaluate(root: Path = ROOT) -> dict:
     real = _read(root / "labs/data/lane_real_report.json")
     second = _read(root / "labs/data/lane_second_corpus.json")
     node = _read(root / "labs/data/lane_node_conformance.json")
+    packet = load_vote_packet(root / "labs/data/lane_vote_packet.json")
     shard = _read(root / "labs/reports/vant_shard_75_parity.json")
-    vote = _read(root / "labs/data/lane_promotion_vote.json")
     migration = root / "docs/MIGRATION.md"
 
     gates = {
@@ -49,8 +54,8 @@ def evaluate(root: Path = ROOT) -> dict:
         and bool(shard.get("checks", {}).get("mixed_lane_rejected")),
         "migration_note": migration.exists()
         and "not authorized" in migration.read_text(encoding="utf-8").lower(),
-        "real_votes": bool(vote.get("real_votes")),
-        "maintainer_signoff": bool(vote.get("maintainer_signoff")),
+        "real_votes": real_votes_ready(packet),
+        "maintainer_signoff": signoff_ready(packet),
     }
     evidence_ready = all(
         gates[name]
@@ -78,7 +83,8 @@ def evaluate(root: Path = ROOT) -> dict:
         "default_changed": False,
         "note": (
             "Evidence gates can clear without authorizing a default change. "
-            "Real votes and maintainer/release sign-off are separate."
+            "Real votes and sign-off are read from the T52 packet; the T41 "
+            "panel is a labeled simulation."
         ),
         "evidence": {
             "first_corpus": "labs/data/lane_real_report.json",
@@ -86,7 +92,8 @@ def evaluate(root: Path = ROOT) -> dict:
             "node_conformance": "labs/data/lane_node_conformance.json",
             "sharded_portable": "labs/reports/vant_shard_75_parity.json",
             "migration": "docs/MIGRATION.md",
-            "votes": "labs/data/lane_promotion_vote.json",
+            "votes": "labs/data/lane_vote_packet.json",
+            "votes_simulation": "labs/data/lane_promotion_vote.json",
         },
     }
 

@@ -9,6 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A real-vote packet for the 7+5 promotion.** `labs/data/lane_vote_packet.json`
+  and `docs/VOTES.md` define four voting roles (hobbyist, edge maintainer,
+  release maintainer, accuracy reviewer), a mandatory conflict-of-interest
+  declaration, a keep/promote/abstain ballot, quorum and tally rules, and the
+  authority boundary. The packet is `awaiting-votes` with an empty roster and
+  an empty `votes` list: no names, aliases, or generated voters. The promotion
+  gate now reads real votes and sign-off from the packet; the T41 panel remains
+  a labeled simulation. No default change.
 - **The site ships a Pages contract.** `web/404.html`, `web/robots.txt`,
   `web/sitemap.xml`, and `web/_headers` are generated with the pages. Unknown
   paths now return a real 404 instead of the home document at 200, and the

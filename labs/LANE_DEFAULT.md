@@ -19,8 +19,8 @@ unchanged. See [docs/PROMOTION.md](../docs/PROMOTION.md).
 **T42b evidence:** 7+5 gained +0.60 recall points for +8 B/code on a larger
 digits holdout (1,197 fit / 600 queries, three seeds), with 168/168 lane
 evaluations passing. Node conformance and a second corpus are cleared; real
-votes and migration review remain open. See
-[docs/MIGRATION.md](../docs/MIGRATION.md).
+votes (packet: [docs/VOTES.md](../docs/VOTES.md)) and migration review remain
+open. See [docs/MIGRATION.md](../docs/MIGRATION.md).
 
 ## Promotion states
 

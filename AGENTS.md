@@ -15,6 +15,7 @@ Read first:
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
+- [docs/VOTES.md](./docs/VOTES.md) - real-vote packet, COI, quorum, authority
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
 - [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents

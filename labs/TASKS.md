@@ -1,7 +1,7 @@
 # TASKS
 
-Last updated: 2026-12-08
-Current focus: T42 remaining gates (real votes/migration review); T44 blocked on T36/KV.
+Last updated: 2026-12-09
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -48,7 +48,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; migration draft ready |
+| T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; packet ready; migration draft ready |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
 | T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
@@ -60,6 +60,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
+| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -960,10 +961,37 @@ with matching top-1 (`node-000`), checksum, and codec. See
 
 T42b cleared the second-corpus/larger-holdout gate on sklearn digits
 (1197 fit / 600 holdout, seeds 7/11/23, 168/168 pass, 24 Pareto lanes).
-Remaining T42 gates: real role votes with COI disclosure and the migration note.
-Evidence: `labs/reports/T42B_SECOND_CORPUS.md`. Gate summary:
-`python -m experiments.lane_promotion_gate` writes `labs/data/lane_gate.json`;
-evidence gates pass, binding remains false until real votes and sign-off.
+Remaining T42 gates: real role votes with COI disclosure and sign-off. The
+migration note is drafted. Evidence: `labs/reports/T42B_SECOND_CORPUS.md`. Gate
+summary: `python -m experiments.lane_promotion_gate` writes
+`labs/data/lane_gate.json`; evidence gates pass, binding remains false until real
+votes and sign-off. The T52 packet below is where those votes are collected.
+
+## T52 - Real-vote packet
+
+Created the real-vote scaffold for the 7+5 decision without casting a vote.
+
+| item | value |
+| --- | --- |
+| packet | `labs/data/lane_vote_packet.json` |
+| docs | `docs/VOTES.md` |
+| status | `awaiting-votes` |
+| voting roles | hobbyist, edge-maintainer, release-maintainer, accuracy-reviewer |
+| ballot | keep 6+5 / promote 7+5 / abstain |
+| roster | empty on purpose |
+| votes | 0 |
+| binding | **false** |
+| default changed | **no** |
+
+The packet defines the four role questions, a mandatory conflict-of-interest
+declaration (proposal and evidence authors are ineligible; recusals are excluded
+from the denominator), quorum (75% of the fixed roster non-abstaining, at least
+one per role), tally rules (simple majority, a tie keeps the status quo, a
+blocking objection stops promotion), and the authority boundary. The
+`experiments.lane_promotion_gate` real-vote and sign-off gates now read this
+packet; the T41 panel stays a labeled simulation.
+`python -m experiments.lane_vote_packet --validate` checks structure only. No
+names, no aliases, no generated voters.
 
 ## T43 - Local browser lab
 
@@ -1092,11 +1120,12 @@ no crypto, no arbitrary code.
 
 ## Next action
 
-T42b is done. 7+5 cleared Node conformance and the second-corpus/larger-holdout
-gate on digits (1,197 fit / 600 queries, seeds 7/11/23; 168/168 pass; 24 Pareto).
-The default remains 6+5. Next T42 gates: real role votes with COI disclosure and
-maintainer/release review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV.
-T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
+T42b and T52 are done. 7+5 cleared Node conformance, sharded portable parity,
+and the second-corpus/larger-holdout gate on digits (1,197 fit / 600 queries,
+seeds 7/11/23; 168/168 pass; 24 Pareto). The default remains 6+5. Next T42 gates:
+a real roster with COI declarations, ballots, maintainer/release sign-off, and
+review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV. T36 still waits on
+Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 
 ## Session log
 
@@ -1253,3 +1282,9 @@ T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   truncates the unreadable tail at the last valid boundary; `_replay_log` uses
   it. Review added `repair_wal=not readonly` so read-only opens never truncate,
   plus a no-truncate regression test. 3 WAL tests; suite 185 passed.
+- 2026-12-09: T52 real-vote packet. `labs/data/lane_vote_packet.json` defines
+  four voting roles, a mandatory COI declaration, a keep/promote/abstain ballot,
+  quorum and tally rules, and the authority boundary; status `awaiting-votes`
+  with an empty roster and votes. `docs/VOTES.md` is linked from PROMOTION.
+  The gate reads real votes from the packet; the T41 panel remains a labeled
+  simulation. No default change.
