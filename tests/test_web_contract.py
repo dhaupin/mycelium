@@ -7,6 +7,7 @@ the contract the deploy has.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import struct
@@ -80,6 +81,20 @@ def test_headers_ship_the_security_baseline():
     assert "connect-src 'self' https:" in headers, "HTTPS shard fallbacks stay reachable"
     assert "Access-Control-Allow-Origin: *" in headers, "public data/API CORS"
     assert not (WEB / "_redirects").exists(), "no host redirect; direct origin is a fallback"
+
+
+def test_task_manifest_ships_with_the_site():
+    task = json.loads((WEB / "task-manifest.json").read_text(encoding="utf-8"))
+    assert task["schema"] == "mycelium-lane-task@1"
+    assert task["task_id"] == "local-synthetic-56"
+    assert task["enabled"] is True
+    assert task["network"] is False
+    assert task["manifest_version"] == "1"
+    assert len(task["manifest_sha256"]) == 64
+    body = {key: value for key, value in task.items() if key != "manifest_sha256"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(canonical).hexdigest() == task["manifest_sha256"]
+    assert len(task["lanes"]) == 56
 
 
 def test_host_policy_names_both_hosts_without_redirect():

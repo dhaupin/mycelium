@@ -52,6 +52,8 @@ lane, never executes a submitted command, and never changes the default lane.
   idempotent retry still succeeds.
 - Both endpoints return public CORS headers and answer `OPTIONS`, so the
   canonical host and the direct Pages origin can call each other.
+- Set `LANE_GRID_ENABLED=false` (or `0`) to disable readiness and reject new
+  receipts with `503`. Unset means enabled.
 
 Validation is structural only:
 

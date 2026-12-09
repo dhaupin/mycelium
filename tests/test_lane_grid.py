@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import socket
@@ -14,6 +15,7 @@ import pytest
 
 from experiments.lane_grid import GridStore, make_server
 from experiments.lane_grid_submit import submit
+from experiments.task_manifest import build_task_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "labs/data/browser_receipt_example.json"
@@ -61,6 +63,46 @@ def test_task_manifest_is_data_only(grid):
     assert task["verification"] == "trusted-local"
     assert len(task["lanes"]) == 56
     assert task["runs"] == {"min": 1, "max": 10}
+    assert task["manifest_version"] == "1"
+    assert len(task["manifest_sha256"]) == 64
+
+
+def test_task_manifest_is_content_addressed_and_has_a_kill_switch():
+    enabled = build_task_manifest()
+    disabled = build_task_manifest(enabled=False)
+    assert enabled["enabled"] is True
+    assert disabled["enabled"] is False
+    assert enabled["manifest_sha256"] != disabled["manifest_sha256"]
+    assert len(enabled["manifest_sha256"]) == 64
+    body = {key: value for key, value in enabled.items() if key != "manifest_sha256"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(canonical).hexdigest() == enabled["manifest_sha256"]
+
+
+def test_grid_kill_switch_disables_task_and_submission(tmp_path):
+    store = GridStore(tmp_path / "grid", enabled=False)
+    server = make_server(store)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        status, task = _request(f"{base}/api/lanes/tasks")
+        assert status == 200
+        assert task["enabled"] is False
+        assert task["manifest_sha256"]
+
+        status, health = _request(f"{base}/health")
+        assert status == 200
+        assert health["status"] == "disabled"
+
+        status, body = _request(f"{base}/api/lanes/receipt", EXAMPLE.read_bytes())
+        assert status == 503
+        assert body["status"] == "disabled"
+        assert list(store.receipts.iterdir()) == []
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
 
 
 def test_submit_helper_uses_the_local_grid(grid):

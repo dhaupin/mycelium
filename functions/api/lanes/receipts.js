@@ -325,10 +325,16 @@ function storedReceipt(value) {
   }
 }
 
-function readiness(kv) {
+function gridEnabled(env) {
+  const value = env?.LANE_GRID_ENABLED;
+  return value !== "false" && value !== "0";
+}
+
+function readiness(kv, enabled) {
   return {
     schema: STORE_SCHEMA,
-    status: kv ? "ready" : "degraded",
+    status: !enabled ? "disabled" : kv ? "ready" : "degraded",
+    enabled,
     job_schema: JOB_SCHEMA,
     kv_bound: Boolean(kv),
     max_body_bytes: MAX_BODY_BYTES,
@@ -345,8 +351,9 @@ export async function onRequestOptions() {
 
 export async function onRequestGet({ request, env } = {}) {
   const kv = env?.LANE_EDGE_KV || null;
+  const enabled = gridEnabled(env);
   const id = request ? new URL(request.url).searchParams.get("id") : null;
-  if (id === null) return json(readiness(kv), 200);
+  if (id === null) return json(readiness(kv, enabled), 200);
   if (!RECEIPT_ID_PATTERN.test(id)) {
     return json({ error: "invalid receipt id" }, 400);
   }
@@ -364,6 +371,7 @@ export async function onRequestGet({ request, env } = {}) {
 }
 
 export async function onRequestPost({ request, env } = {}) {
+  if (!gridEnabled(env)) return json({ error: "grid disabled" }, 503);
   const contentType = (request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.includes("application/json")) {
     return json({ error: "content-type must be application/json" }, 415);

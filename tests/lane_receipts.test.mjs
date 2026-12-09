@@ -96,6 +96,18 @@ test("readiness reports a degraded store without the KV binding", async () => {
   assert.equal(ready.ttl_seconds, RECEIPT_TTL_SECONDS);
 });
 
+test("the LANE_GRID_ENABLED kill switch disables readiness and writes", async () => {
+  const kv = fakeKV();
+  const env = { LANE_EDGE_KV: kv, LANE_GRID_ENABLED: "false" };
+  const ready = await (await onRequestGet({ request: get(), env })).json();
+  assert.equal(ready.enabled, false);
+  assert.equal(ready.status, "disabled");
+  const response = await onRequestPost({ request: post(body(example)), env });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "grid disabled");
+  assert.equal(kv.puts.length, 0);
+});
+
 test("receipt id matches the Python canonical hash", async () => {
   const { receipt, errors } = normalizeReceipt(example);
   assert.deepEqual(errors, []);

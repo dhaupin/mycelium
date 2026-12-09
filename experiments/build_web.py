@@ -26,6 +26,7 @@ from experiments.d4_quantization import build_viewer as build_d4_viewer
 from experiments.d4_store import run_benchmark as d4_store_benchmark
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
 from experiments.og_image import render_og_png
+from experiments.task_manifest import build_task_manifest
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
@@ -1594,6 +1595,10 @@ def main() -> None:
     (WEB / "_headers").write_text(_HEADERS, encoding="utf-8")
     (WEB / "host-policy.json").write_text(
         json.dumps(HOST_POLICY, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    (WEB / "task-manifest.json").write_text(
+        json.dumps(build_task_manifest(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
 
     print(f"built static site in {WEB}")

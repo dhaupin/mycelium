@@ -46,8 +46,8 @@ without recomputing a lane or executing a submitted command.
 
 ## Evidence
 
-`npm run test:edge` passes 29/29: 11 validator tests (including CORS/OPTIONS) and
-18 new receipt-store tests using a fake KV.
+`npm run test:edge` passes 30/30: 11 validator tests (including CORS/OPTIONS) and
+19 receipt-store tests using a fake KV.
 
 `npm run smoke:edge` boots the real local Pages runtime (wrangler `4.172.1`,
 workerd) with no KV binding and passes 10/10, including:

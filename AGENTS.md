@@ -201,7 +201,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
-- Tests: 216 Python, 39 Node; no open PRs. CI `test` is green at `0bbeca5`.
+- Tests: 219 Python, 40 Node; no open PRs. CI `test` is green at `0bbeca5`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -235,6 +235,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
   `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding still depends on T36.
+- T44f: `web/task-manifest.json` is versioned and content-addressed
+  (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
+  stop writes with `503`. Production drill remains T36.
 - T42/T52: binding gates are clear; real votes and a real roster are still
   outstanding, so the default remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never

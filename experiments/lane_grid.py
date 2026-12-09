@@ -17,40 +17,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from experiments.browser_receipt import validate
-from experiments.lane_sweep import generate_specs
+from experiments.task_manifest import (
+    CORPUS,
+    MAX_RUNS,
+    TASK_ID,
+    build_task_manifest,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 VERIFY = ROOT / "experiments/browser_verify.mjs"
 SCHEMA = "mycelium-lane-grid@1"
-TASK_SCHEMA = "mycelium-lane-task@1"
 MAX_BODY_BYTES = 256 * 1024
-MAX_RUNS = 10
-CORPUS = {"dim": 64, "train": 192, "queries": 64, "seed": 39, "runs": 1}
-TASK_ID = "local-synthetic-56"
 
 
 class GridStore:
-    def __init__(self, root: str | Path, verify_script: str | Path = VERIFY):
+    def __init__(
+        self,
+        root: str | Path,
+        verify_script: str | Path = VERIFY,
+        enabled: bool = True,
+    ):
         self.root = Path(root)
         self.verify_script = Path(verify_script)
+        self.enabled = bool(enabled)
         self.receipts = self.root / "receipts"
         self.reports = self.root / "reports"
         self.receipts.mkdir(parents=True, exist_ok=True)
         self.reports.mkdir(parents=True, exist_ok=True)
 
     def task(self) -> dict:
-        lanes = [spec.lane_id() for spec in generate_specs(CORPUS["dim"])]
-        return {
-            "schema": TASK_SCHEMA,
-            "task_id": TASK_ID,
-            "enabled": True,
-            "network": False,
-            "verification": "trusted-local",
-            "corpus": CORPUS,
-            "lanes": lanes,
-            "runs": {"min": 1, "max": MAX_RUNS},
-            "note": "Data-only task. Submit a receipt only after explicit opt-in.",
-        }
+        return build_task_manifest(self.enabled)
 
     def _run_verifier(self, receipt: dict) -> dict:
         with tempfile.TemporaryDirectory() as directory:
@@ -95,6 +91,8 @@ class GridStore:
         return errors
 
     def submit(self, payload: dict) -> tuple[int, dict]:
+        if not self.enabled:
+            return 503, {"status": "disabled", "error": "grid disabled"}
         receipt, errors = validate(payload)
         if errors:
             return 400, {"status": "invalid", "errors": errors}
@@ -158,7 +156,8 @@ class GridHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
-            self._json(200, {"schema": SCHEMA, "status": "ready"})
+            status = "ready" if self.server.store.enabled else "disabled"
+            self._json(200, {"schema": SCHEMA, "status": status})
         elif self.path == "/api/lanes/tasks":
             self._json(200, self.server.store.task())
         elif self.path == "/api/lanes/receipts":
@@ -217,8 +216,9 @@ def main() -> None:
     parser.add_argument("--root", default=str(ROOT / "labs/data/grid"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8789)
+    parser.add_argument("--disabled", action="store_true", help="serve a disabled task manifest")
     args = parser.parse_args()
-    store = GridStore(args.root)
+    store = GridStore(args.root, enabled=not args.disabled)
     server = make_server(store, args.host, args.port)
     print(f"mycelium local grid on http://{args.host}:{server.server_port}")
     print(f"receipts: {store.receipts}")

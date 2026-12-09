@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-09
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 local half done, edge binding blocked on T36/KV.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -56,7 +56,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
 | T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
-| T44e | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, 60s per-client gate, CORS, idempotent, fail-closed; 18 Node tests; real workerd KV |
+| T44e | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, 60s per-client gate, CORS, idempotent, fail-closed; 19 Node tests; real workerd KV |
+| T44f | Task manifest + kill switch | done | content-addressed `web/task-manifest.json`; local `--disabled`; edge `LANE_GRID_ENABLED`; tests |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -66,7 +67,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
-| T44 | Opt-in verified grid | in_progress | local recompute/store + edge receipt store done (T44b/c/e); deploy blocked on T36 |
+| T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
 
@@ -1109,12 +1110,13 @@ JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
 
-**Local half done (T44b/T44c/T44d):** the trusted recompute, a local receipt
-store, and an explicit submit CLI exist. `python -m experiments.lane_grid`
-serves a data-only task manifest, stores a bounded receipt, and runs the Node
-recompute; `python -m experiments.lane_grid_submit` posts one receipt only when
-the user asks. Remaining: the Cloudflare receipt store, a signed/versioned task
-manifest with a kill switch, and the T36 binding.
+**Code done (T44b-T44f):** the trusted recompute, a local receipt store, an
+explicit submit CLI, the edge receipt store, and a versioned content-addressed
+task manifest with a kill switch exist. `python -m experiments.lane_grid`
+serves the data-only task and rejects writes when started with `--disabled`;
+the edge rejects writes when `LANE_GRID_ENABLED=false`. The public manifest is
+`web/task-manifest.json`. Remaining: the T36 binding and a real production
+kill-switch drill.
 
 ## Handoff checklist
 
@@ -1354,16 +1356,20 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `network: true`, bad lane ids, and `runs > 10`, stores the normalized form at
   `lane:receipt:v1:<id>` with a 30-day TTL, is idempotent, and returns 503 when
   `LANE_EDGE_KV` is absent; new writes are gated to one per hashed client per 60s.
-  18 Node receipt tests; `npm run smoke:edge` and
+  19 Node receipt tests; `npm run smoke:edge` and
   `smoke:edge:kv` pass on the real local Pages runtime. No deploy; `web/`
   untouched.
 - 2026-12-09: T53 canonical host and origin fallback. Canonical remains
   `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
-  manifests stay relative. Suite 216 passed; Node 39 passed.
+  manifests stay relative. Suite 219 passed; Node 40 passed.
 - 2026-12-09: T44 grid binding probe merged (#13). The local grid now rejects
   mismatched `task_id`, corpus `dim/train/queries/seed`, `corpus.runs`, missing
   `network: false`, and runs above 10; `best_bytes.bytes` is checked by the
   verifier. Malformed `Content-Length` and non-object JSON are 400s. 216 Python,
   21 Node tests on the PR; 39 Node after the edge store merge.
+- 2026-12-09: T44f task manifest and kill switch. `experiments/task_manifest.py`
+  builds a versioned, content-addressed manifest (`manifest_sha256`); the build
+  writes `web/task-manifest.json`; the local grid serves it and `--disabled`
+  returns `503` for receipts; the edge honors `LANE_GRID_ENABLED=false`.

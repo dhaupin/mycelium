@@ -103,6 +103,22 @@ receipt is a 400 and is not stored. To submit an exported receipt explicitly:
 python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
 ```
 
+## Task manifest and kill switch (T44f)
+
+`web/task-manifest.json` is the public, data-only task manifest. It names the
+task, corpus, runs, and all 56 lanes, and carries a `manifest_version` plus a
+`manifest_sha256` over the canonical manifest body. It is content-addressed,
+not a cryptographic signature.
+
+The kill switch is runtime state, not the static file:
+
+- Local grid: `python -m experiments.lane_grid --disabled` serves
+  `enabled: false` and returns `503` for receipt writes.
+- Edge: set `LANE_GRID_ENABLED=false` (or `0`) to report `status: disabled`
+  and reject writes with `503`. The default is enabled.
+
+A disabled manifest still describes the task; it does not accept results.
+
 ## Edge receipt store (T44e)
 
 `functions/api/lanes/receipts.js` is the Pages Function half of T44. It is a

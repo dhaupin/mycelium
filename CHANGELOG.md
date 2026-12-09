@@ -137,3 +137,4 @@ connector, delta journal, and Python portable reader.
 - Local receipt submission CLI: explicit POST to the local verified grid, no auto-upload.
 - Hosts: canonical `mycelium.creadev.org`; direct Cloudflare Pages origin `mycelium-pub.pages.dev` with no forced redirect, public `/data/*` CORS, and relative shard URLs.
 - Edge receipt store: bounded browser receipts in `LANE_EDGE_KV`, canonical id, 30-day TTL, 60s per-client write gate, CORS, idempotent, fail-closed.
+- Task manifest: versioned content-addressed `web/task-manifest.json`; local `--disabled` and edge `LANE_GRID_ENABLED=false` kill switches.

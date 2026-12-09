@@ -196,6 +196,8 @@ implemented; this is what the deploy needs.
 3. Bind it to the Pages project for production and preview:
    - Pages project -> Settings -> Functions -> KV namespace bindings
    - variable: `LANE_EDGE_KV`
+   - optional kill switch: add `LANE_GRID_ENABLED=false` as an environment
+     variable when receipt writes must stop; unset means enabled
 4. Confirm the function is detected. The route should be:
    ```text
    /api/lanes/validate
