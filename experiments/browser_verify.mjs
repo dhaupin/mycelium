@@ -95,6 +95,9 @@ export function verifyReceipt(receipt, options = {}) {
   if (!Number.isInteger(runs) || runs < 1 || runs > maxRuns) {
     errors.push(`runs must be 1..${maxRuns} for trusted recomputation`);
   }
+  if (corpus.runs !== undefined && Number(corpus.runs) !== runs) {
+    errors.push('corpus.runs must match runs');
+  }
   if (errors.length) return { schema: SCHEMA, verified: false, errors, warnings };
 
   const specs = laneSpecs(dim);
@@ -166,8 +169,17 @@ export function verifyReceipt(receipt, options = {}) {
   const best = [...aggregate.values()].reduce((left, right) =>
     right.bytes < left.bytes ? right : left,
   );
-  if (receipt.best_bytes && receipt.best_bytes.lane_id !== best.lane_id) {
-    errors.push(`best_bytes ${receipt.best_bytes.lane_id} != recomputed ${best.lane_id}`);
+  if (receipt.best_bytes) {
+    if (typeof receipt.best_bytes !== 'object' || Array.isArray(receipt.best_bytes)) {
+      errors.push('best_bytes must be an object');
+    } else {
+      if (receipt.best_bytes.lane_id !== best.lane_id) {
+        errors.push(`best_bytes ${receipt.best_bytes.lane_id} != recomputed ${best.lane_id}`);
+      }
+      if (receipt.best_bytes.bytes !== best.bytes) {
+        errors.push(`best_bytes.bytes ${receipt.best_bytes.bytes} != recomputed ${best.bytes}`);
+      }
+    }
   }
 
   return {

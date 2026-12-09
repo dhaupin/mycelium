@@ -77,7 +77,8 @@ node experiments/browser_verify.mjs mycelium-local-lane-sweep.json
 
 It rebuilds the same deterministic corpus, reruns all 56 lanes with the browser
 codec, and checks `bytes` exactly, `mse` within 0.1%, `recall_at_10` within
-0.002, and `runs`/`pareto_runs` exactly. It writes
+0.002, `runs`/`pareto_runs` exactly, `corpus.runs` against `runs`, and the
+declared `best_bytes.bytes` against the recomputed cheapest lane. It writes
 `mycelium-browser-verification@1` and rejects `network: true`, unknown lanes,
 duplicate lanes, or more than 10 runs. A partial receipt is reported with its
 coverage. This is recomputation, not the grid: edge storage and the T36 binding
@@ -93,10 +94,14 @@ curl -s http://127.0.0.1:8789/api/lanes/tasks
 It serves a data-only 56-lane task, accepts a receipt at
 `POST /api/lanes/receipt` (256 KiB cap), stores it under `labs/data/grid/`, and
 runs the trusted recompute. It is not a compute backend and does not change the
-default. To submit an exported receipt explicitly:
+default. The grid binds a receipt to the served task: `task_id`, corpus
+`dim/train/queries/seed`, and `corpus.runs` must match the manifest, `network`
+must be explicitly `false`, and runs must stay within 1..10. A mismatched
+receipt is a 400 and is not stored. To submit an exported receipt explicitly:
 
 ```bash
 python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
 ```
 
-Report: `labs/reports/T44C_LOCAL_GRID.md`.
+Reports: `labs/reports/T44C_LOCAL_GRID.md` and the probe in
+`labs/reports/T44D_GRID_PROBE.md`.
