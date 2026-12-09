@@ -201,6 +201,15 @@ export class EdgeLimiter {
 
 const isolateLimiter = new EdgeLimiter(null);
 
+// The route is public and stateless. Both the canonical host and the direct
+// Pages origin may call it; no credentials or cookies are accepted.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "86400",
+};
+
 async function clientKey(request) {
   const ip = request.headers.get("cf-connecting-ip") || "local";
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
@@ -210,7 +219,11 @@ async function clientKey(request) {
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      ...CORS,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
   });
 }
 
@@ -254,6 +267,10 @@ export async function onRequestGet() {
   });
 }
 
+export async function onRequestOptions() {
+  return new Response(null, { status: 204, headers: CORS });
+}
+
 export async function onRequestPost({ request, env }) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
@@ -267,6 +284,7 @@ export async function onRequestPost({ request, env }) {
     return new Response(JSON.stringify({ error: gate.status === 403 ? "client denied" : "cooldown" }), {
       status: gate.status,
       headers: {
+        ...CORS,
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
         "retry-after": String(gate.retry_after),

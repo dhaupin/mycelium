@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAX_BODY_BYTES, onRequestGet, onRequestPost, specHash, validatePayload } from "../functions/api/lanes/validate.js";
+import { MAX_BODY_BYTES, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../functions/api/lanes/validate.js";
 
 const submission = JSON.parse(
   readFileSync(new URL("../labs/data/lane_submission_example.json", import.meta.url)),
@@ -83,6 +83,22 @@ test("edge rejects a non-JSON content type", async () => {
     body: "{}",
   });
   assert.equal((await onRequestPost({ request })).status, 415);
+});
+
+test("edge allows the canonical and direct-origin preflight", async () => {
+  const options = await onRequestOptions();
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get("access-control-allow-origin"), "*");
+  assert.match(options.headers.get("access-control-allow-methods"), /POST/);
+
+  const request = new Request("https://example.test/api/lanes/validate", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.15" },
+    body: JSON.stringify(submission),
+  });
+  const response = await onRequestPost({ request });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
 });
 
 function isolatedEnv(ip) {

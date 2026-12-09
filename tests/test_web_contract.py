@@ -77,6 +77,21 @@ def test_headers_ship_the_security_baseline():
                  "Referrer-Policy:", "Permissions-Policy:"):
         assert line in headers, line
     assert "worker-src 'self'" in headers, "the lab's module Worker needs it"
+    assert "https://mycelium.creadev.org" in headers
+    assert "https://mycelium-pub.pages.dev" in headers
+    assert "Access-Control-Allow-Origin: *" in headers, "public data/API CORS"
+    assert not (WEB / "_redirects").exists(), "no host redirect; direct origin is a fallback"
+
+
+def test_host_policy_names_both_hosts_without_redirect():
+    policy = json.loads((WEB / "host-policy.json").read_text(encoding="utf-8"))
+    assert policy["schema"] == "mycelium-host-policy@1"
+    assert policy["canonical"] == "https://mycelium.creadev.org"
+    assert policy["direct_origin"] == "https://mycelium-pub.pages.dev"
+    assert policy["host_redirect"] is False
+    assert policy["canonical_metadata_only"] is True
+    assert policy["shards"]["url_style"] == "relative"
+    assert policy["shards"]["fallback"] == policy["direct_origin"]
 
 
 def test_og_card_is_a_1200x630_png():
