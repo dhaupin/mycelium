@@ -1362,3 +1362,8 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
   manifests stay relative. Suite 216 passed; Node 39 passed.
+- 2026-12-09: T44 grid binding probe merged (#13). The local grid now rejects
+  mismatched `task_id`, corpus `dim/train/queries/seed`, `corpus.runs`, missing
+  `network: false`, and runs above 10; `best_bytes.bytes` is checked by the
+  verifier. Malformed `Content-Length` and non-object JSON are 400s. 216 Python,
+  21 Node tests on the PR; 39 Node after the edge store merge.

@@ -201,7 +201,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
-- Tests: 208 Python, 18 Node; no open PRs.
+- Tests: 216 Python, 39 Node; no open PRs. CI `test` is green at `e969410`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -230,8 +230,13 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   no upload path.
 - T44b/c: `node experiments/browser_verify.mjs` reruns all 56 lanes and rejects
   metric/byte/network/run tampering; `python -m experiments.lane_grid` serves a
-  data-only task and stores verified receipts locally. Edge receipt storage and
-  the T36/KV binding remain the open half.
+  data-only task and binds a receipt to `task_id`, corpus, and runs before it
+  stores it. T44d adds explicit local submission (`experiments/lane_grid_submit.py`).
+- T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
+  `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
+  CORS, and fail-closed `503`. Production KV binding still depends on T36.
+- T42/T52: binding gates are clear; real votes and a real roster are still
+  outstanding, so the default remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
