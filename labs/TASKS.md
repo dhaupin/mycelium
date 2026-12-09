@@ -1231,6 +1231,7 @@ follow-ups: #146, #147, #148.
   New: 404/robots/sitemap/_headers, the document contract, `og.png` rendered
   from the tiling, `tests/test_web_contract.py`, and the repo's first CI
   (pytest + node + a drift gate that rebuilds and diffs `web/`). No shell adoption: the site
-  keeps its own markup, which is ADR-36's call. Next if wanted: 16 pages of
-  Python string templates -> shell routes with a mycelium theme pack (the
-  viewers stay as generated static artifacts), which is a PRD-sized task.
+  keeps its own markup, which is ADR-36's call. Next if wanted: the 6 content
+  pages (`_page()` string templates) -> shell routes with a mycelium theme
+  pack, leaving the 8 viewers as generated static artifacts. That is a
+  PRD-sized task, and ADR-36 is the decision it would have to overturn.
