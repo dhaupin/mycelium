@@ -1,0 +1,871 @@
+"""Command-line interface for local Mycelium databases.
+
+The CLI is a thin shell over the public ``MyceliumDB`` surface. It never
+imports ``experiments``, ``web``, or ``functions``. Every command emits either
+concise human text or one JSON object with the ``mycelium-cli@1`` schema.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from . import __version__
+from .db import MyceliumDB
+from .portable_reader import load_portable
+from .store.kv import MyceliumKV
+from .store.locking import DatabaseLockedError, FileLock
+
+SCHEMA = "mycelium-cli@1"
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_NOT_FOUND = 3
+EXIT_LOCKED = 4
+EXIT_INTEGRITY = 5
+
+INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
+CODEC_CHOICES = ("packed-residual-e8", "packed-d4")
+PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+BATCH_SIZE = 512
+
+
+class CliError(Exception):
+    """Base class for errors the CLI reports without a traceback."""
+
+    exit_code = EXIT_USAGE
+    code = "usage"
+
+
+class ValidationError(CliError):
+    """Bad arguments, bad input, or an unsupported operation."""
+
+    code = "validation"
+
+
+class NotFoundError(CliError):
+    """A database, key, or file does not exist."""
+
+    exit_code = EXIT_NOT_FOUND
+    code = "not_found"
+
+
+class ConflictError(CliError):
+    """A target already exists or a read-only handle rejected a write."""
+
+    exit_code = EXIT_LOCKED
+    code = "conflict"
+
+
+class LockedError(CliError):
+    """Another process owns the writer lock."""
+
+    exit_code = EXIT_LOCKED
+    code = "locked"
+
+
+class IntegrityError(CliError):
+    """A snapshot or database failed verification."""
+
+    exit_code = EXIT_INTEGRITY
+    code = "integrity"
+
+
+class InternalError(CliError):
+    """An unexpected failure the CLI reports without a traceback."""
+
+    exit_code = EXIT_INTEGRITY
+    code = "internal"
+
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):  # pragma: no cover - argparse calls this
+        raise ValidationError(message)
+
+
+def _result(command: str, **fields) -> dict:
+    return {"schema": SCHEMA, "ok": True, "command": command, **fields}
+
+
+def _looks_portable(path: Path) -> bool:
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(6) in PORTABLE_MAGICS
+    except OSError:
+        return False
+
+
+def _existing_db(value) -> Path:
+    path = Path(value)
+    if not path.exists():
+        raise NotFoundError(f"database does not exist: {path} (run 'mycelium init')")
+    if path.is_dir():
+        raise ValidationError(f"database path is a directory: {path}")
+    if _looks_portable(path):
+        raise ValidationError(
+            f"{path} is a portable snapshot; use 'mycelium verify' or 'mycelium import'"
+        )
+    return path
+
+
+def _open_db(path: Path, *, readonly: bool) -> MyceliumDB:
+    try:
+        return MyceliumDB.open(path, readonly=readonly)
+    except DatabaseLockedError:
+        raise
+    except FileNotFoundError as exc:
+        raise NotFoundError(str(exc)) from None
+
+
+def _reject_constant(value):
+    raise ValidationError(f"JSON input contains non-JSON constant {value}")
+
+
+def _loads(text: str, label: str):
+    try:
+        return json.loads(text, parse_constant=_reject_constant)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(f"{label} must be JSON: {exc.msg}") from None
+
+
+def _parse_vector(text: str, dim: int, label: str = "--vector"):
+    return _vector_value(_loads(text, label), dim, label)
+
+
+def _vector_value(value, dim: int, label: str):
+    if not isinstance(value, list):
+        raise ValidationError(f"{label} must be a JSON array of numbers")
+    if len(value) != dim:
+        raise ValidationError(
+            f"{label} has {len(value)} values but the database dim is {dim}"
+        )
+    vector = []
+    for position, item in enumerate(value):
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            raise ValidationError(f"{label}[{position}] is not a number")
+        number = float(item)
+        if not math.isfinite(number):
+            raise ValidationError(f"{label}[{position}] is not finite")
+        vector.append(number)
+    return vector
+
+
+def _parse_payload(text):
+    if text is None:
+        return None
+    return _loads(text, "--payload")
+
+
+def _read_batch(path_value) -> list[dict]:
+    path = Path(path_value)
+    if not path.exists():
+        raise NotFoundError(f"batch file does not exist: {path}")
+    if path.is_dir():
+        raise ValidationError(f"batch file is a directory: {path}")
+    text = path.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValidationError(f"batch file is empty: {path}")
+    try:
+        data = json.loads(text, parse_constant=_reject_constant)
+    except json.JSONDecodeError:
+        data = None
+    if data is not None:
+        if isinstance(data, dict):
+            if "items" in data:
+                data = data["items"]
+            elif "key" in data or "id" in data:
+                data = [data]
+            else:
+                raise ValidationError(
+                    "batch JSON object needs an 'items' list or one key/vector record"
+                )
+        if not isinstance(data, list):
+            raise ValidationError("batch JSON must be a list of records or an object with 'items'")
+        return data
+    records = []
+    for line_number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        records.append(_loads(line, f"batch line {line_number}"))
+    if not records:
+        raise ValidationError(f"batch file has no records: {path}")
+    return records
+
+
+def _batch_records(items) -> list[tuple[str, list, object]]:
+    records = []
+    seen: set[str] = set()
+    for position, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            raise ValidationError(f"batch record {position} must be a JSON object")
+        extra = set(item) - {"key", "id", "vector", "payload"}
+        if extra:
+            raise ValidationError(
+                f"batch record {position} has unknown fields: {', '.join(sorted(extra))}"
+            )
+        key = item.get("key", item.get("id"))
+        if not isinstance(key, str) or not key:
+            raise ValidationError(f"batch record {position} needs a non-empty string key")
+        if key in seen:
+            raise ValidationError(f"batch record {position} repeats key {key!r}")
+        if "vector" not in item:
+            raise ValidationError(f"batch record {position} needs a vector")
+        seen.add(key)
+        records.append((key, item["vector"], item.get("payload")))
+    return records
+
+
+def _portable_store_options(manifest: dict) -> dict:
+    codec = manifest.get("codec", "packed-residual-e8")
+    options = {"compact": True, "compact_codec": codec, "auto_flush": False}
+    if codec == "packed-d4":
+        options["compact_bits"] = int(manifest.get("bits", 6))
+    else:
+        options["compact_bits"] = int(manifest.get("base_bits", 6))
+        options["residual_bits"] = int(manifest.get("residual_bits", 5))
+    return options
+
+
+def _fsync_directory(path: Path) -> None:
+    try:
+        descriptor = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
+def _atomic_copy(source: Path, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_name(f".{output.name}.tmp-{os.getpid()}")
+    try:
+        shutil.copyfile(source, temporary)
+        with open(temporary, "rb") as handle:
+            os.fsync(handle.fileno())
+        os.replace(temporary, output)
+        _fsync_directory(output.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _local_checks(db: MyceliumDB) -> dict:
+    store = db.store
+    keys = db.keys()
+    checks = {
+        "count_matches": len(keys) == len(db),
+        "keys_unique": len(set(keys)) == len(keys),
+        "vectors_finite": True,
+        "payloads_serializable": True,
+    }
+    if store.compact:
+        codes = store._codes or []
+        checks["codes_present"] = len(codes) == len(keys) and all(
+            code is not None for code in codes
+        )
+    for _, vector, _ in db.items():
+        values = list(vector)
+        if len(values) != db.dim or not all(math.isfinite(float(v)) for v in values):
+            checks["vectors_finite"] = False
+            break
+    for _, _, payload in db.items():
+        try:
+            json.dumps(payload)
+        except (TypeError, ValueError):
+            checks["payloads_serializable"] = False
+            break
+    return checks
+
+
+def _verify_local(path: Path) -> dict:
+    try:
+        with _open_db(path, readonly=True) as db:
+            checks = _local_checks(db)
+            lifecycle = getattr(db, "verify", None)
+            if callable(lifecycle):
+                outcome = lifecycle()
+                if isinstance(outcome, dict):
+                    checks["lifecycle"] = outcome
+                    if outcome.get("ok") is False:
+                        detail = outcome.get(
+                            "error", "lifecycle verify returned ok=false"
+                        )
+                        raise IntegrityError(f"verification failed: {detail}")
+                elif outcome is False:
+                    raise IntegrityError("verification failed: lifecycle verify returned false")
+                else:
+                    checks["lifecycle"] = True
+            count, dim = len(db), db.dim
+    except (CliError, DatabaseLockedError):
+        raise
+    except Exception as exc:
+        raise IntegrityError(f"cannot verify {path}: {exc}") from None
+    failed = [name for name, passed in checks.items() if passed is False]
+    if failed:
+        raise IntegrityError(f"verification failed for {path}: {', '.join(failed)}")
+    return {"kind": "local", "count": count, "dim": dim, "checks": checks}
+
+
+def _verify_portable(path: Path) -> dict:
+    try:
+        snapshot = load_portable(path)
+    except (CliError, DatabaseLockedError):
+        raise
+    except Exception as exc:
+        raise IntegrityError(f"cannot verify {path}: {exc}") from None
+    checks = {
+        "checksum": snapshot.format == "MYCS3",
+        "count_matches": snapshot.count == len(snapshot.keys()),
+        "keys_unique": len(set(snapshot.keys())) == snapshot.count,
+        "vectors_finite": all(
+            len(vector) == snapshot.dim
+            and all(math.isfinite(float(value)) for value in vector)
+            for vector in snapshot.vectors
+        ),
+        "payloads_serializable": True,
+    }
+    for payload in snapshot.payloads:
+        try:
+            json.dumps(payload)
+        except (TypeError, ValueError):
+            checks["payloads_serializable"] = False
+            break
+    failed = [name for name, passed in checks.items() if passed is False]
+    if failed:
+        raise IntegrityError(f"verification failed for {path}: {', '.join(failed)}")
+    return {
+        "kind": "portable",
+        "count": snapshot.count,
+        "dim": snapshot.dim,
+        "checks": checks,
+    }
+
+
+def _verify_backup(path: Path) -> None:
+    if _looks_portable(path):
+        raise ValidationError(
+            f"restore expects a local backup, but {path} is a portable snapshot; "
+            "use 'mycelium import'"
+        )
+    try:
+        MyceliumKV.load(path, repair_wal=False)
+    except (CliError, DatabaseLockedError):
+        raise
+    except Exception as exc:
+        raise IntegrityError(f"backup failed verification: {exc}") from None
+
+
+# ---------------------------------------------------------------------------
+# Commands
+
+
+def cmd_init(args) -> dict:
+    path = Path(args.path)
+    if path.exists():
+        raise ConflictError(f"database already exists: {path}")
+    if args.dim <= 0:
+        raise ValidationError("--dim must be positive")
+    compact = args.dim % 8 == 0 if args.compact is None else args.compact
+    codec = args.codec
+    if compact and codec is None:
+        codec = (
+            "packed-d4"
+            if args.dim % 4 == 0 and args.dim % 8
+            else "packed-residual-e8"
+        )
+    if compact and codec == "packed-residual-e8" and args.dim % 8:
+        raise ValidationError(
+            "--codec packed-residual-e8 needs --dim to be a multiple of 8"
+        )
+    if compact and codec == "packed-d4" and args.dim % 4:
+        raise ValidationError("--codec packed-d4 needs --dim to be a multiple of 4")
+    options = {"compact_codec": codec} if compact else {}
+    with MyceliumDB.open(
+        path,
+        dim=args.dim,
+        index=args.index,
+        compact=compact,
+        auto_flush=False,
+        **options,
+    ) as db:
+        count = len(db)
+    return _result(
+        "init",
+        path=str(path),
+        dim=args.dim,
+        index=args.index,
+        compact=compact,
+        codec=codec if compact else None,
+        count=count,
+    )
+
+
+def cmd_put(args) -> dict:
+    path = _existing_db(args.path)
+    if not args.key:
+        raise ValidationError("--key must be non-empty")
+    with _open_db(path, readonly=False) as db:
+        vector = _parse_vector(args.vector, db.dim)
+        payload = _parse_payload(args.payload)
+        db.put(args.key, vector, payload)
+        count = len(db)
+    return _result("put", path=str(path), key=args.key, count=count)
+
+
+def cmd_put_many(args) -> dict:
+    path = _existing_db(args.path)
+    records = _batch_records(_read_batch(args.file))
+    if not records:
+        raise ValidationError("batch contains no records")
+    with _open_db(path, readonly=False) as db:
+        prepared = [
+            (key, _vector_value(vector, db.dim, f"batch record {position} vector"), payload)
+            for position, (key, vector, payload) in enumerate(records, 1)
+        ]
+        for start in range(0, len(prepared), BATCH_SIZE):
+            chunk = prepared[start : start + BATCH_SIZE]
+            db.put_many(
+                [key for key, _, _ in chunk],
+                [vector for _, vector, _ in chunk],
+                [payload for _, _, payload in chunk],
+            )
+        count = len(db)
+    return _result("put-many", path=str(path), written=len(prepared), count=count)
+
+
+def cmd_get(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=True) as db:
+        try:
+            vector, payload = db.get(args.key)
+        except KeyError:
+            raise NotFoundError(f"key not found: {args.key!r}") from None
+        return _result(
+            "get",
+            path=str(path),
+            key=args.key,
+            dim=db.dim,
+            vector=[float(value) for value in vector],
+            payload=payload,
+        )
+
+
+def cmd_delete(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        if args.key not in db:
+            raise NotFoundError(f"key not found: {args.key!r}")
+        db.delete(args.key)
+        count = len(db)
+    return _result("delete", path=str(path), key=args.key, count=count)
+
+
+def cmd_search(args) -> dict:
+    path = _existing_db(args.path)
+    if args.k <= 0:
+        raise ValidationError("-k must be positive")
+    with _open_db(path, readonly=True) as db:
+        query = _parse_vector(args.vector, db.dim)
+        matches = db.search(query, k=args.k)
+        return _result(
+            "search",
+            path=str(path),
+            k=args.k,
+            dim=db.dim,
+            results=[
+                {
+                    "key": match.key,
+                    "distance": float(match.distance),
+                    "payload": match.payload,
+                }
+                for match in matches
+            ],
+        )
+
+
+def cmd_stats(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=True) as db:
+        stats = db.stats()
+    stats["snapshot_bytes"] = path.stat().st_size
+    return _result("stats", **stats)
+
+
+def cmd_export(args) -> dict:
+    path = _existing_db(args.path)
+    output = Path(args.output)
+    if output.resolve() == path.resolve():
+        raise ValidationError("export output must differ from the database path")
+    with _open_db(path, readonly=False) as db:
+        try:
+            info = db.export_portable(output)
+        except ValueError as exc:
+            raise ValidationError(f"portable export failed: {exc}") from None
+        except OSError as exc:
+            raise ValidationError(f"cannot write {output}: {exc}") from None
+    return _result(
+        "export",
+        path=str(path),
+        output=str(output),
+        format=info["format"],
+        count=info["count"],
+        dim=info["dim"],
+        checksum=info["checksum"],
+        compressed=info["compressed"],
+        file_mb=info["file_mb"],
+    )
+
+
+def cmd_import(args) -> dict:
+    source = Path(args.source)
+    target = Path(args.path)
+    if not source.exists():
+        raise NotFoundError(f"portable snapshot does not exist: {source}")
+    if source.is_dir():
+        raise ValidationError(f"portable snapshot is a directory: {source}")
+    if target.exists():
+        raise ConflictError(f"target database already exists: {target}")
+    lifecycle = getattr(MyceliumDB, "import_portable", None)
+    if callable(lifecycle):
+        outcome = lifecycle(source, target)
+        if isinstance(outcome, MyceliumDB):
+            outcome.close()
+    else:
+        try:
+            snapshot = load_portable(source)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise IntegrityError(f"cannot read portable snapshot: {exc}") from None
+        options = _portable_store_options(snapshot.manifest)
+        items = list(snapshot.items())
+        with MyceliumDB.open(target, dim=snapshot.dim, **options) as db:
+            for start in range(0, len(items), BATCH_SIZE):
+                chunk = items[start : start + BATCH_SIZE]
+                db.put_many(
+                    [key for key, _, _ in chunk],
+                    [vector for _, vector, _ in chunk],
+                    [payload for _, _, payload in chunk],
+                )
+    if not target.exists():
+        raise IntegrityError(f"import did not create {target}")
+    with _open_db(target, readonly=True) as db:
+        count, dim = len(db), db.dim
+    return _result(
+        "import",
+        source=str(source),
+        path=str(target),
+        count=count,
+        dim=dim,
+    )
+
+
+def cmd_backup(args) -> dict:
+    path = _existing_db(args.path)
+    output = Path(args.output)
+    if output.resolve() == path.resolve():
+        raise ValidationError("backup output must differ from the database path")
+    with _open_db(path, readonly=False) as db:
+        db.flush()
+        lifecycle = getattr(db, "backup", None)
+        if callable(lifecycle):
+            outcome = lifecycle(output)
+            details = outcome if isinstance(outcome, dict) else {}
+        else:
+            _atomic_copy(Path(db.path), output)
+            details = {"bytes": output.stat().st_size}
+        count = len(db)
+    size = details.get("bytes")
+    if size is None:
+        try:
+            size = output.stat().st_size
+        except OSError:
+            size = 0
+    return _result(
+        "backup",
+        path=str(path),
+        output=str(output),
+        count=count,
+        bytes=int(size),
+    )
+
+
+def cmd_restore(args) -> dict:
+    backup = Path(args.backup)
+    target = Path(args.path)
+    if not backup.exists():
+        raise NotFoundError(f"backup does not exist: {backup}")
+    if backup.is_dir():
+        raise ValidationError(f"backup is a directory: {backup}")
+    if target.exists() and target.resolve() == backup.resolve():
+        raise ValidationError("restore target must differ from the backup path")
+    if target.exists() and not args.force:
+        raise ConflictError(f"target database already exists: {target} (pass --force)")
+    _verify_backup(backup)
+    lifecycle = getattr(MyceliumDB, "restore", None)
+    # A forced overwrite stays on the local copy path so --force is honest even
+    # if a lifecycle restore refuses to replace an existing generation.
+    if callable(lifecycle) and not (target.exists() and args.force):
+        lifecycle(backup, target)
+    else:
+        lock = FileLock(Path(f"{target}.lock")).acquire()
+        try:
+            _atomic_copy(backup, target)
+            Path(f"{target}.wal").unlink(missing_ok=True)
+        finally:
+            lock.release()
+    if not target.exists():
+        raise IntegrityError(f"restore did not create {target}")
+    with _open_db(target, readonly=True) as db:
+        count, dim = len(db), db.dim
+    return _result(
+        "restore",
+        backup=str(backup),
+        path=str(target),
+        count=count,
+        dim=dim,
+    )
+
+
+def cmd_verify(args) -> dict:
+    path = Path(args.path)
+    if not path.exists():
+        raise NotFoundError(f"database does not exist: {path}")
+    if path.is_dir():
+        raise ValidationError(f"verify needs a file, not a directory: {path}")
+    if _looks_portable(path):
+        outcome = _verify_portable(path)
+    else:
+        outcome = _verify_local(path)
+    return _result("verify", path=str(path), **outcome)
+
+
+# ---------------------------------------------------------------------------
+# Parser and output
+
+
+def _add_json(parser, default):
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=default,
+        help="emit one JSON object",
+    )
+
+
+def _command(subparsers, name: str, help_text: str):
+    parser = subparsers.add_parser(name, help=help_text, description=help_text)
+    _add_json(parser, argparse.SUPPRESS)
+    return parser
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = _ArgumentParser(
+        prog="mycelium",
+        description="Local Mycelium vector database commands",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"mycelium {__version__}"
+    )
+    _add_json(parser, False)
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
+
+    init = _command(subparsers, "init", "create a new local database")
+    init.add_argument("path")
+    init.add_argument("--dim", type=int, required=True)
+    init.add_argument("--index", choices=INDEX_CHOICES, default="flat")
+    init.add_argument("--codec", choices=CODEC_CHOICES, default=None)
+    init.add_argument("--compact", action=argparse.BooleanOptionalAction, default=None)
+    init.set_defaults(handler=cmd_init)
+
+    put = _command(subparsers, "put", "write one vector")
+    put.add_argument("path")
+    put.add_argument("--key", required=True)
+    put.add_argument("--vector", required=True, help="JSON array")
+    put.add_argument("--payload", default=None, help="JSON value")
+    put.set_defaults(handler=cmd_put)
+
+    put_many = _command(subparsers, "put-many", "write a JSONL or JSON batch")
+    put_many.add_argument("path")
+    put_many.add_argument("--file", required=True)
+    put_many.set_defaults(handler=cmd_put_many)
+
+    get = _command(subparsers, "get", "read one record")
+    get.add_argument("path")
+    get.add_argument("--key", required=True)
+    get.set_defaults(handler=cmd_get)
+
+    delete = _command(subparsers, "delete", "delete one record")
+    delete.add_argument("path")
+    delete.add_argument("--key", required=True)
+    delete.set_defaults(handler=cmd_delete)
+
+    search = _command(subparsers, "search", "nearest-neighbour search")
+    search.add_argument("path")
+    search.add_argument("--vector", required=True, help="JSON array")
+    search.add_argument("-k", "--k", type=int, default=10)
+    search.set_defaults(handler=cmd_search)
+
+    stats = _command(subparsers, "stats", "show database metadata")
+    stats.add_argument("path")
+    stats.set_defaults(handler=cmd_stats)
+
+    export = _command(subparsers, "export", "write a portable MYCS3 snapshot")
+    export.add_argument("path")
+    export.add_argument("output")
+    export.set_defaults(handler=cmd_export)
+
+    import_ = _command(subparsers, "import", "create a local database from MYCS3")
+    import_.add_argument("source")
+    import_.add_argument("path")
+    import_.set_defaults(handler=cmd_import)
+
+    backup = _command(subparsers, "backup", "copy a consistent local snapshot")
+    backup.add_argument("path")
+    backup.add_argument("output")
+    backup.set_defaults(handler=cmd_backup)
+
+    restore = _command(subparsers, "restore", "restore a local backup")
+    restore.add_argument("backup")
+    restore.add_argument("path")
+    restore.add_argument("--force", action="store_true")
+    restore.set_defaults(handler=cmd_restore)
+
+    verify = _command(subparsers, "verify", "verify a local or portable database")
+    verify.add_argument("path")
+    verify.set_defaults(handler=cmd_verify)
+
+    return parser
+
+
+def _human(data: dict) -> str:
+    command = data["command"]
+    if command == "init":
+        codec = data.get("codec")
+        return (
+            f"created {data['path']} dim={data['dim']} index={data['index']} "
+            f"compact={str(data['compact']).lower()}"
+            + (f" codec={codec}" if codec else "")
+        )
+    if command == "put":
+        return f"put {data['key']} ({data['count']} records)"
+    if command == "put-many":
+        return f"put {data['written']} records ({data['count']} total)"
+    if command == "get":
+        return "\n".join(
+            [
+                f"{data['key']} dim={data['dim']}",
+                f"vector: {json.dumps(data['vector'])}",
+                f"payload: {json.dumps(data['payload'])}",
+            ]
+        )
+    if command == "delete":
+        return f"deleted {data['key']} ({data['count']} records)"
+    if command == "search":
+        if not data["results"]:
+            return "no matches"
+        return "\n".join(
+            f"{position}. {match['key']} distance={match['distance']:.6f} "
+            f"payload={json.dumps(match['payload'])}"
+            for position, match in enumerate(data["results"], 1)
+        )
+    if command == "stats":
+        return "\n".join(
+            f"{key}: {value}"
+            for key, value in data.items()
+            if key not in {"schema", "ok", "command"}
+        )
+    if command == "export":
+        return (
+            f"exported {data['count']} records to {data['output']} "
+            f"({data['format']}, {data['file_mb']} MB)"
+        )
+    if command == "import":
+        return (
+            f"imported {data['count']} records from {data['source']} "
+            f"into {data['path']} dim={data['dim']}"
+        )
+    if command == "backup":
+        return (
+            f"backed up {data['count']} records to {data['output']} "
+            f"({data['bytes']} bytes)"
+        )
+    if command == "restore":
+        return (
+            f"restored {data['backup']} to {data['path']} "
+            f"({data['count']} records, dim {data['dim']})"
+        )
+    if command == "verify":
+        return (
+            f"verified {data['path']} ({data['kind']}, "
+            f"{data['count']} records, dim {data['dim']})"
+        )
+    return json.dumps(data)
+
+
+def _emit(data: dict, json_mode: bool) -> None:
+    if json_mode:
+        print(json.dumps(data, indent=2))
+    else:
+        print(_human(data))
+
+
+def _emit_error(error: CliError, json_mode: bool, command) -> None:
+    if json_mode:
+        print(
+            json.dumps(
+                {
+                    "schema": SCHEMA,
+                    "ok": False,
+                    "command": command,
+                    "error": {"code": error.code, "message": str(error)},
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(f"mycelium: {error}", file=sys.stderr)
+
+
+def main(argv=None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    json_mode = "--json" in arguments
+    command = None
+    try:
+        args = build_parser().parse_args(arguments)
+        json_mode = bool(getattr(args, "json", False))
+        command = args.command
+        data = args.handler(args)
+        _emit(data, json_mode)
+        return EXIT_OK
+    except SystemExit as exc:  # --help and --version
+        return int(exc.code or 0)
+    except CliError as exc:
+        error = exc
+    except DatabaseLockedError as exc:
+        error = LockedError(str(exc))
+    except KeyError as exc:
+        key = exc.args[0] if exc.args else ""
+        error = NotFoundError(f"key not found: {key!r}")
+    except FileNotFoundError as exc:
+        error = NotFoundError(str(exc))
+    except PermissionError as exc:
+        error = ConflictError(str(exc))
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        error = ValidationError(str(exc))
+    except OSError as exc:
+        error = ValidationError(str(exc))
+    except Exception as exc:  # pragma: no cover - unexpected bug
+        error = InternalError(f"internal error: {exc}")
+    _emit_error(error, json_mode, command)
+    return error.exit_code
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

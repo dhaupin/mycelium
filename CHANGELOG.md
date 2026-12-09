@@ -9,6 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T55: the local database has a Python CLI vertical slice.**
+  `python -m mycelium` and the `mycelium` console script expose `init`, `put`,
+  `put-many`, `get`, `delete`, `search`, `stats`, `export`, `import`, `backup`,
+  `restore`, and `verify` with `--json` output and stable exit codes (`0` ok,
+  `2` validation, `3` not found, `4` locked/conflict, `5` integrity). The CLI
+  uses `MyceliumDB` only, prefers lifecycle methods when present, and falls
+  back to public operations otherwise. `docs/CLI.md` documents the commands,
+  JSON schema, and exit codes.
 - **T55: `MyceliumDB` has a full local lifecycle.** `backup(destination)`
   flushes first and writes a consistent snapshot atomically, returning
   `path`, `bytes`, `count`, `dim`, and `sha256`. `MyceliumDB.restore(backup,
@@ -24,7 +32,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `packed-d4` lane; `codec_from_metadata` now reshapes the per-block D4 scale
   to match `MyceliumKV.load`. `tests/test_db_lifecycle.py` adds 16 tests,
   including a Node-written snapshot import and a subprocess crash after import.
-  No CLI and no default-lane change.
 - **A read-only Node DB CLI for portable snapshots and shards.**
   `integrations/vant/bin/mycelium-db.js` adds `inspect`, `search`, `verify`,
   and `inspect-shards` over `MYCS3` files and portable shard exports. Every

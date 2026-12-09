@@ -67,7 +67,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
-| T55 | Full DB vertical slice | in_progress | lifecycle API + 16 tests; Node read-only CLI + 19 tests; Python CLI PR open |
+| T55 | Full DB vertical slice | in_progress | Python CLI + 11 tests, lifecycle API + 16 tests, Node read-only CLI + 19 tests; integration pending |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1489,3 +1489,11 @@ truncated backups, Python and Node `MYCS3` import, bad checksum/delta,
 wrong dimension, readonly restrictions, locked target, subprocess crash after
 import). `docs/DB.md` and `CHANGELOG.md` are updated. The CLI remains the
 other lane's scope.
+
+Scout lane delivery: `python -m mycelium` and the `mycelium` console script
+provide `init`, `put`, `put-many`, `get`, `delete`, `search`, `stats`, `export`,
+`import`, `backup`, `restore`, and `verify` with `--json`, `mycelium-cli@1`,
+and exit codes 0/2/3/4/5. `tests/test_cli.py` covers the full subprocess round
+trip, validation, locked DB, corrupt/truncated portable files, conflicts,
+JSONL/JSON batches, D4 import, and no research imports. `docs/CLI.md` is the
+command contract.

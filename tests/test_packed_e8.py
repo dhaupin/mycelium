@@ -60,6 +60,18 @@ def test_validation():
         PackedE8Codec(64, 1)
 
 
+def test_codec_from_metadata_roundtrips_packed_d4():
+    data = _data(64, 64, seed=8)
+    codec = PackedD4Codec(64, 6).fit(data)
+    rebuilt = codec_from_metadata(
+        {"codec": "packed-d4", "dim": 64, **codec.describe()}
+    )
+    assert rebuilt.center.shape == (codec.n_blocks, 4)
+    assert rebuilt.scale.shape == (codec.n_blocks,)
+    code = codec.encode(data[0])
+    assert np.allclose(rebuilt.decode(code), codec.decode(code))
+
+
 def test_codec_from_metadata_roundtrips_e8_residual():
     data = _data(64, 64, seed=7)
     codec = PackedResidualE8Codec(64, 7, 5).fit(data)

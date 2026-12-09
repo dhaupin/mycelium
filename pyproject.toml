@@ -9,6 +9,9 @@ description = "Compact, portable vector storage on D4/E8 lattices"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "scipy>=1.11"]
 
+[project.scripts]
+mycelium = "mycelium.cli:main"
+
 [project.optional-dependencies]
 exact = ["sympy>=1.12"]
 plot = ["matplotlib>=3.8"]

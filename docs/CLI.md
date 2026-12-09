@@ -1,0 +1,220 @@
+# Command-line interface
+
+`python -m mycelium` and the installed `mycelium` console script expose the
+local database without importing `experiments/`, `web/`, or `functions/`.
+The CLI is a thin shell over `MyceliumDB`; it adds no server and no network
+access.
+
+## Install and run
+
+```bash
+pip install -e .
+mycelium --version
+python -m mycelium --help
+```
+
+Both entry points call `mycelium.cli:main` and behave identically.
+
+## Commands
+
+```text
+mycelium [--json] COMMAND ...
+
+init     PATH --dim N [--index INDEX] [--codec CODEC] [--compact | --no-compact]
+put      PATH --key KEY --vector JSON [--payload JSON]
+put-many PATH --file BATCH
+get      PATH --key KEY
+delete   PATH --key KEY
+search   PATH --vector JSON [-k N]
+stats    PATH
+export   PATH OUTPUT
+import   SOURCE PATH
+backup   PATH OUTPUT
+restore  BACKUP PATH [--force]
+verify   PATH
+```
+
+`--json` works before or after the command name. Every command supports it.
+
+| Command | Meaning |
+| --- | --- |
+| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). |
+| `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
+| `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
+| `get` | Read one record and print its decoded vector and payload. |
+| `delete` | Delete one key. |
+| `search` | Squared-L2 nearest-neighbour search over the stored vectors. |
+| `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
+| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
+| `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
+| `backup` | Copy a consistent local snapshot. |
+| `restore` | Copy a backup to a new local database path. |
+| `verify` | Check a local database or a portable snapshot. |
+
+### Batch files
+
+`put-many` accepts three shapes:
+
+```json
+[{"key": "a", "vector": [0.1, 0.2], "payload": {"source": "x"}},
+ {"key": "b", "vector": [0.3, 0.4]}]
+```
+
+```json
+{"items": [{"key": "a", "vector": [0.1, 0.2]}]}
+```
+
+```text
+{"key": "a", "vector": [0.1, 0.2], "payload": {"source": "x"}}
+{"key": "b", "vector": [0.3, 0.4]}
+```
+
+Unknown record fields, duplicate keys in one batch, a non-string key, a
+non-array vector, and a vector whose length differs from the database dimension
+are validation errors.
+
+### Export and import
+
+`export` writes the portable format that Node readers consume. It needs a
+compact database. `init` defaults to `packed-residual-e8` for dimensions that
+are a multiple of 8, and picks `packed-d4` for other multiples of 4 when
+`--compact` is explicit. Use `--no-compact` only when portable export is not
+required.
+
+`import` reads a portable snapshot and writes a new compact local database,
+preserving keys, payloads, dimension, and codec family. A `MYCS3` delta sidecar
+is applied when present. The target must not already exist.
+
+### Backup and restore
+
+`backup` flushes the open database, then atomically copies the local `.npz`
+snapshot. The copy is self-contained; no WAL is needed because it was flushed
+first.
+
+`restore` verifies the backup, then copies it to the target path and removes a
+stale `<target>.wal` so old writes cannot replay into the restored generation.
+The target must not exist unless `--force` is passed. `restore` expects a local
+backup, not a portable snapshot; use `import` for `MYCS3`.
+
+### Verify
+
+`verify` detects the format from the file magic:
+
+- **Local database:** opens a shared read-only handle, replays the WAL without
+  repairing it, and checks count, unique keys, finite vectors of the right
+  dimension, serializable payloads, and compact codes.
+- **Portable snapshot:** checks the magic, SHA-256 checksum when present,
+  manifest/code lengths, count, unique keys, finite vectors, and payloads.
+
+Corrupt, truncated, or inconsistent files exit `5`.
+
+## Exit codes
+
+| Code | Name | Meaning |
+| ---: | --- | --- |
+| `0` | ok | Command completed. |
+| `2` | validation | Bad arguments, bad JSON, wrong vector dimension, unsupported operation. |
+| `3` | not found | Database, key, batch file, or portable snapshot is missing. |
+| `4` | locked / conflict | Another writer holds the lock, a target already exists, or a read-only handle rejected a write. |
+| `5` | integrity | A snapshot failed verification, is corrupt, or is truncated. |
+
+Usage errors from argument parsing also exit `2`. With `--json`, they produce
+the same error object as any other validation failure.
+
+## JSON schema
+
+Every JSON response uses `schema: "mycelium-cli@1"`.
+
+Success:
+
+```json
+{"schema": "mycelium-cli@1", "ok": true, "command": "get", ...}
+```
+
+Failure:
+
+```json
+{
+  "schema": "mycelium-cli@1",
+  "ok": false,
+  "command": "get",
+  "error": {"code": "not_found", "message": "key not found: 'missing'"}
+}
+```
+
+`command` is `null` when argument parsing fails before a command is selected.
+Error codes match the exit-code names: `validation`, `not_found`, `conflict`,
+`locked`, `integrity`, plus `internal` for an unexpected failure.
+
+Command fields:
+
+| Command | Fields |
+| --- | --- |
+| `init` | `path`, `dim`, `index`, `compact`, `codec`, `count` |
+| `put` | `path`, `key`, `count` |
+| `put-many` | `path`, `written`, `count` |
+| `get` | `path`, `key`, `dim`, `vector`, `payload` |
+| `delete` | `path`, `key`, `count` |
+| `search` | `path`, `k`, `dim`, `results[{key, distance, payload}]` |
+| `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
+| `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
+| `import` | `source`, `path`, `count`, `dim` |
+| `backup` | `path`, `output`, `count`, `bytes` |
+| `restore` | `backup`, `path`, `count`, `dim` |
+| `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks` |
+
+`search` distances are squared L2 distances, matching `MyceliumDB.search`.
+`stats.snapshot_bytes` is the on-disk snapshot size, not the WAL size.
+
+## Examples
+
+Create, batch write, query, and inspect:
+
+```bash
+python -m mycelium init demo.npz --dim 64
+python -m mycelium put-many demo.npz --file batch.jsonl
+python -m mycelium get demo.npz --key doc-1 --json
+python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
+python -m mycelium stats demo.npz
+```
+
+Move a collection to another machine or language:
+
+```bash
+python -m mycelium export demo.npz demo.mycs
+python -m mycelium import demo.mycs copy.npz
+python -m mycelium verify demo.mycs
+```
+
+Back up and restore:
+
+```bash
+python -m mycelium backup demo.npz demo-backup.npz
+python -m mycelium restore demo-backup.npz demo-restored.npz
+python -m mycelium verify demo-restored.npz --json
+```
+
+## Lifecycle compatibility
+
+The CLI prefers lifecycle methods when they are present on the public facade:
+
+| Operation | Optional method |
+| --- | --- |
+| `backup` | `MyceliumDB.backup(output)` |
+| `restore` | `MyceliumDB.restore(backup, target)` |
+| `import` | `MyceliumDB.import_portable(source, target)` |
+| `verify` | `MyceliumDB.verify()` |
+
+When a method is absent, the CLI uses existing public operations: flush plus an
+atomic snapshot copy for `backup`, a locked snapshot copy for `restore`,
+`MyceliumDB.open(...).put_many(...)` for `import`, and a read-only consistency
+check for `verify`. This keeps the CLI usable before the lifecycle layer lands
+and gives the lifecycle work one narrow place to plug in. A forced `restore`
+always uses the local copy path, so `--force` replaces an existing generation
+even if a lifecycle restore refuses to.
+
+## Limits
+
+The CLI exposes one local writer plus shared local readers. It does not claim
+SQL, cross-process transactions, distributed writes, online rebalancing, or
+remote access. See [DB.md](DB.md) for the database contract.
