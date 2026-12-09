@@ -27,7 +27,9 @@ class MyceliumDB:
         self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
         try:
             if self.path.exists():
-                loaded = MyceliumKV.load(self.path, **options)
+                loaded = MyceliumKV.load(
+                    self.path, repair_wal=not readonly, **options
+                )
                 if dim is not None and dim != loaded.dim:
                     raise ValueError(f"database dimension is {loaded.dim}, not {dim}")
                 self.store = loaded
