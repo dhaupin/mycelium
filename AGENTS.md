@@ -197,17 +197,20 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
    landing/docs shell.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
 
-## Current notes (2026-12-08)
+## Current notes (2026-12-09)
 
 - Version: `0.1.0`.
+- Tests: 208 Python, 18 Node; no open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `functions/api/lanes/validate.js`.
-- T36: **blocked** on Cloudflare project/KV access. Edge guards are implemented
-  (64 KiB, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed client
-  key, optional `LANE_EDGE_KV`); 6 Node tests.
+- T36: local Pages preview **proven** (`npm ci && npm run smoke:edge`), including
+  static routes and GET/POST/429/415/413; production deploy still blocked on
+  Cloudflare project/KV access. Edge guards are implemented (64 KiB streamed
+  byte cap, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed
+  client key, optional `LANE_EDGE_KV`).
 - T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
   per-shard snapshots, checksummed manifest, global top-k fanout.
 - T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`
@@ -219,8 +222,14 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   binding false; default unchanged.
 - T43: local browser lab (`web/lab.html`, `web/js/lane-codec.mjs`,
   `web/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
-  no upload path. Next is T44 (opt-in verified grid), gated by T36/KV and trusted
-  recompute.
+  no upload path.
+- T44b/c: `node experiments/browser_verify.mjs` reruns all 56 lanes and rejects
+  metric/byte/network/run tampering; `python -m experiments.lane_grid` serves a
+  data-only task and stores verified receipts locally. Edge receipt storage and
+  the T36/KV binding remain the open half.
+- T50/T51: read-only shared readers use a read-only sidecar lock and never
+  repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
+  packet is awaiting a real roster; default remains 6+5.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147

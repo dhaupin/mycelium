@@ -93,9 +93,15 @@ curl -s http://127.0.0.1:8789/api/lanes/tasks
 It serves a data-only 56-lane task, accepts a receipt at
 `POST /api/lanes/receipt` (256 KiB cap), stores it under `labs/data/grid/`, and
 runs the trusted recompute. It is not a compute backend and does not change the
-default. Report: `labs/reports/T44C_LOCAL_GRID.md`.
+default. To submit an exported receipt explicitly:
 
-## Edge receipt store (T44d)
+```bash
+python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
+```
+
+Report: `labs/reports/T44C_LOCAL_GRID.md`.
+
+## Edge receipt store (T44e)
 
 `functions/api/lanes/receipts.js` is the Pages Function half of T44. It is a
 store, not a verifier: it checks structure, writes one normalized receipt, and
@@ -117,4 +123,4 @@ never recomputes a lane or executes a submitted command.
 
 The trusted recompute is still `experiments/browser_verify.mjs`. Promotion
 remains in `docs/PROMOTION.md`; a stored receipt is not a vote. See
-`functions/README.md` and `labs/reports/T44D_EDGE_RECEIPT_STORE.md`.
+`functions/README.md` and `labs/reports/T44E_EDGE_RECEIPT_STORE.md`.

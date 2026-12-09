@@ -1,4 +1,4 @@
-# T44d: edge receipt store
+# T44e: edge receipt store
 
 Date: 2026-12-09
 Base: `staging` @ `8f628c8`

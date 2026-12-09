@@ -83,7 +83,7 @@ npm run preview            # manual server on http://127.0.0.1:8788
 needs no directory argument. `npx wrangler pages dev web` still works. The smoke
 run needs no Cloudflare account, token, or KV namespace; see
 `labs/reports/T36_LOCAL_PREVIEW.md` and
-`labs/reports/T44D_EDGE_RECEIPT_STORE.md`.
+`labs/reports/T44E_EDGE_RECEIPT_STORE.md`.
 
 The edge routes are intentionally small. The heavy E8/D4 sweep runs in
 `experiments/lane_worker.py`, `experiments/browser_verify.mjs`, or a batch
