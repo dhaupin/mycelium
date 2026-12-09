@@ -59,6 +59,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
+| T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark

@@ -114,3 +114,4 @@ connector, delta journal, and Python portable reader.
 - Promotion evidence evaluator records evidence_ready without binding; raw-pixel sensitivity documented.
 - Read-only shared readers for local DBs; writer/reader exclusion and read-only mutation rejection.
 - Node 7+5 conformance cleared at 101 B/code.
+- Reject mixed-lane portable shards in Vant fanout before search.

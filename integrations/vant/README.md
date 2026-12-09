@@ -296,10 +296,14 @@ First run: 56/56 passed, 15 Pareto lanes, 16 B to 133 B, 56/56 cache reuse.
 (`e8.v1.d64.b8.q7.r5`, 101 B/code), has Node fan out global top-10 over the
 manifest, and re-reads every shard in Python. 128 x 64D: count, keys, payloads,
 per-shard `sha256`, codec, and `code_nbytes` match, top-10 ids are identical
-(max distance delta 1.13e-06), Node loads in 6.0 ms and searches in 4.7 ms. A
-missing shard is rejected; a swapped 6+5 shard is accepted, so manifest lane
-metadata is not yet enforced. Report:
-`labs/reports/vant_shard_75_parity.md`.
+(max distance delta 1.13e-06), Node loads in 4.8 ms and searches in 2.2 ms. A
+missing shard is rejected. A 6+5 shard swapped into the 7+5 set is also rejected
+before search: `ShardedSnapshot.load` now compares each shard's `codec`,
+`code_nbytes`, `base_bits`, and `residual_bits` with the manifest entry,
+`manifest.storage`, and the other shards, and throws
+`shard lane mismatch: ...; re-export every shard from one ShardedDB lane`.
+Report: `labs/reports/vant_shard_75_parity.md`; regression:
+`tests/test_vant_shard_lane_guard.py`.
 
 ## Install into Vant
 

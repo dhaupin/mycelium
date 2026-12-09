@@ -68,3 +68,13 @@ def test_missing_shard_fails_closed():
     assert broken["rejected"] is True
     assert "missing shard" in broken["error"].lower()
     assert broken["python_per_shard_still_reads"] is True
+
+
+def test_mixed_lane_shard_fails_closed():
+    report = _report()
+    broken = report["broken"]["wrong_lane"]
+    assert broken["rejected"] is True
+    assert "lane mismatch" in broken["error"].lower()
+    assert "base_bits=6" in broken["error"]
+    assert "storage.compact_bits=7" in broken["error"]
+    assert report["checks"]["mixed_lane_rejected"] is True

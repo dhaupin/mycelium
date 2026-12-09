@@ -9,9 +9,10 @@ Python builds a 4-shard database on the promotion lane
 files. Node loads the manifest through ``ShardedSnapshot`` and merges global
 top-k. Python then re-reads every shard and the manifest, compares count, keys,
 payloads, checksum, codec, and ``code_nbytes`` per shard plus the global top-k,
-and rebuilds one malformed shard set (missing shard) to confirm Node fails
-closed. A second malformed set swaps in a 6+5 shard to see whether the manifest
-lane is enforced.
+and rebuilds two malformed shard sets to confirm Node fails closed: a missing
+shard, and a 6+5 shard swapped into the 7+5 set with its manifest ``sha256``,
+``codec``, and ``code_nbytes`` updated. The second case proves the portable
+shard lane guard rejects a mixed-lane set before search.
 """
 
 from __future__ import annotations
@@ -318,7 +319,7 @@ def main() -> None:
             "declared_codec": swapped["codec"],
             "declared_code_nbytes": swapped["code_nbytes"],
             "rejected": wrong_run.returncode != 0,
-            "error": wrong_run.stderr.strip().splitlines()[-1] if wrong_run.stderr else "",
+            "error": wrong_run.stderr.strip().splitlines()[0] if wrong_run.stderr else "",
         }
         if wrong_run.returncode == 0:
             wrong = json.loads(wrong_run.stdout)
@@ -340,6 +341,7 @@ def main() -> None:
                 "Node accepted a shard set that mixes a 6+5 shard into a 7+5 manifest; "
                 "per-shard codec and manifest lane metadata are not cross-checked."
             )
+        checks["mixed_lane_rejected"] = broken_wrong_lane["rejected"]
 
         portable_files = sorted((work / "portable").glob("*.mycs"))
         report = {
@@ -441,6 +443,7 @@ def main() -> None:
             "parity"
             if all(checks.values())
             and broken_missing["rejected"]
+            and broken_wrong_lane["rejected"]
             else "drift"
         )
         REPORT.parent.mkdir(parents=True, exist_ok=True)
@@ -451,6 +454,8 @@ def main() -> None:
         assert not [name for name, ok in checks.items() if not ok]
         assert broken_missing["rejected"]
         assert "missing shard" in broken_missing["error"].lower()
+        assert broken_wrong_lane["rejected"]
+        assert "lane mismatch" in broken_wrong_lane["error"].lower()
 
 
 if __name__ == "__main__":
