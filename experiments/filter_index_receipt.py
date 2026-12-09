@@ -16,7 +16,7 @@ DIM = 16
 COUNT = 10_000
 K = 7
 WHERE = {"$and": [{"bucket": 1}, {"i": {"$gte": 1_000}}]}
-SCAN_WHERE = {"i": {"$gte": 1_000}}
+SCAN_WHERE = {"i": {"$gte": True}}
 
 
 def _vectors() -> np.ndarray:

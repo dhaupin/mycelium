@@ -22,7 +22,7 @@ def test_filter_index_receipt_checks_are_green():
     assert receipt["schema"] == "mycelium-filter-index-receipt@1"
     assert all(receipt["checks"].values())
     assert receipt["index_plan"]["mode"] == "index"
-    assert receipt["index_plan"]["candidate_count"] == 3_333
+    assert receipt["index_plan"]["candidate_count"] == 3_000
     assert receipt["scan_plan"]["mode"] == "scan"
     assert receipt["index"]["keys"] == receipt["reference"]["keys"]
 

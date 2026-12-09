@@ -1,15 +1,16 @@
-"""In-memory payload index for exact equality and membership filters.
+"""In-memory payload index for equality, membership, and ordered filters.
 
 The index is a conservative candidate selector, not a replacement for the
 predicate compiler. A planner result is always a superset of the records that
-can match; unsupported operators fall back to a full scan. This keeps
+can match; unsupported operands fall back to a full scan. This keeps
 ``MyceliumDB.search(where=...)`` correct while avoiding a full vector scan for
-the common equality case.
+the common scalar cases.
 """
 
 from __future__ import annotations
 
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
 from typing import Any
 
@@ -56,6 +57,7 @@ class PayloadIndex:
         self._keys = set(keys)
         self._values: dict[str, dict[Canonical, set[str]]] = {}
         self._exists: dict[str, set[str]] = {}
+        self._ordered: dict[str, dict[str, list[tuple[Any, str]]]] = {}
         for key, payload in zip(keys, payloads):
             if not isinstance(payload, Mapping):
                 continue
@@ -66,6 +68,22 @@ class PayloadIndex:
                 self._values.setdefault(field, {}).setdefault(
                     canonical(value), set()
                 ).add(key)
+                if isinstance(value, bool) or value is None:
+                    continue
+                if isinstance(value, (int, float)):
+                    if isinstance(value, float) and math.isnan(value):
+                        continue
+                    kind = "number"
+                elif isinstance(value, str):
+                    kind = "string"
+                else:
+                    continue
+                self._ordered.setdefault(field, {}).setdefault(kind, []).append(
+                    (value, key)
+                )
+        for kinds in self._ordered.values():
+            for entries in kinds.values():
+                entries.sort(key=lambda entry: entry[0])
 
     @property
     def all_keys(self) -> set[str]:
@@ -76,6 +94,26 @@ class PayloadIndex:
 
     def exists(self, field: str) -> set[str]:
         return set(self._exists.get(field, set()))
+
+    def ordered(self, field: str, operator: str, operand: Any):
+        if isinstance(operand, bool) or not isinstance(operand, (int, float, str)):
+            return None
+        if isinstance(operand, float) and math.isnan(operand):
+            return None
+        kind = "number" if isinstance(operand, (int, float)) else "string"
+        entries = self._ordered.get(field, {}).get(kind, [])
+        values = [value for value, _ in entries]
+        if operator == "$gt":
+            start, end = bisect_right(values, operand), len(values)
+        elif operator == "$gte":
+            start, end = bisect_left(values, operand), len(values)
+        elif operator == "$lt":
+            start, end = 0, bisect_left(values, operand)
+        elif operator == "$lte":
+            start, end = 0, bisect_right(values, operand)
+        else:
+            return None
+        return {key for _, key in entries[start:end]}
 
     def stats(self) -> dict:
         return {
@@ -120,8 +158,23 @@ def _field_candidates(index: PayloadIndex, field: str, expected: Any):
                         if operand
                         else index.all_keys - index.exists(field)
                     )
+                elif operator == "$ne":
+                    checks.append(index.exists(field) - index.lookup(field, operand))
+                elif operator == "$nin":
+                    if not isinstance(operand, (list, tuple)):
+                        return None
+                    excluded = (
+                        set().union(*(index.lookup(field, item) for item in operand))
+                        if operand
+                        else set()
+                    )
+                    checks.append(index.exists(field) - excluded)
+                elif operator in {"$gt", "$gte", "$lt", "$lte"}:
+                    candidates = index.ordered(field, operator, operand)
+                    if candidates is None:
+                        return None
+                    checks.append(candidates)
                 else:
-                    # $ne, $nin, and ordered comparisons still need a scan.
                     return None
             return set.intersection(*checks) if checks else None
     return index.lookup(field, expected)
@@ -174,9 +227,23 @@ def _field_plannable(expected: Any) -> bool:
             if isinstance(key, str) and key.startswith("$")
         ]
         if operators:
-            return all(
-                operator in {"$eq", "$in", "$exists"} for operator in operators
-            )
+            for operator, operand in expected.items():
+                if operator in {"$exists"}:
+                    if not isinstance(operand, bool):
+                        return False
+                elif operator in {"$in", "$nin"}:
+                    if not isinstance(operand, (list, tuple)):
+                        return False
+                elif operator in {"$gt", "$gte", "$lt", "$lte"}:
+                    if isinstance(operand, bool) or not isinstance(
+                        operand, (int, float, str)
+                    ):
+                        return False
+                    if isinstance(operand, float) and math.isnan(operand):
+                        return False
+                elif operator not in {"$eq", "$ne"}:
+                    return False
+            return True
     return True
 
 

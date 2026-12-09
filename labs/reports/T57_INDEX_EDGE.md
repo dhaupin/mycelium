@@ -32,11 +32,13 @@ then take the first `k`. This keeps the index reduction without changing the
 result contract. Regression coverage is in
 `tests/test_payload_index.py::test_index_assisted_search_matches_full_scan`.
 
-### Verified: unsupported predicates stay on the scan path
+### Verified: unsupported operands stay on the scan path
 
-`$ne`, `$nin`, `$gt`, `$gte`, `$lt`, and `$lte` return `mode: "scan"`. A
-top-level `$or` with any unsupported branch also falls back. A top-level `$and`
-may still use a supported sibling as a conservative restriction.
+At T57, `$ne`, `$nin`, and ordered comparisons returned `mode: "scan"`. T59
+extends the index to those operators for scalar operands; a non-indexable
+operand such as `$gte: true` still returns `mode: "scan"`. A top-level `$or`
+with an unsupported branch also falls back, while a top-level `$and` may use a
+supported sibling as a conservative restriction.
 
 ### Verified: mutation invalidation
 

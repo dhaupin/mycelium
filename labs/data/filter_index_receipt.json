@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-filter-index-receipt@1",
-  "generated": "2026-12-09T09:15:47.333952+00:00",
+  "generated": "2026-12-09T21:35:08.350678+00:00",
   "dim": 16,
   "count": 10000,
   "k": 7,
@@ -18,13 +18,13 @@
   },
   "scan_where": {
     "i": {
-      "$gte": 1000
+      "$gte": true
     }
   },
   "index_plan": {
     "mode": "index",
     "indexed": true,
-    "candidate_count": 3333
+    "candidate_count": 3000
   },
   "scan_plan": {
     "mode": "scan",

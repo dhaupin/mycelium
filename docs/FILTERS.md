@@ -60,14 +60,16 @@ as the underlying index.
 
 ## Payload index
 
-A local payload index accelerates equality-style filters. It is built lazily
-from the current records, kept in memory, and discarded on close. It is not
-stored in the snapshot.
+A local payload index accelerates scalar filters. It is built lazily from the
+current records, kept in memory, and discarded on close. It is not stored in
+the snapshot.
 
 The index can produce candidates for literal equality, `$eq`, `$in`, `$exists`,
-and `$and`/`$or` trees whose branches use those forms. `$ne`, `$nin`, and
-ordered comparisons still need the scan path. When a predicate mixes supported
-and unsupported conditions, the index supplies a conservative superset and the
+`$ne`, `$nin`, ordered comparisons on numbers or strings, and `$and`/`$or`
+trees whose branches use those forms. Ordered values are kept in sorted
+per-field lists. When an operand is not indexable, or a combinator is empty,
+the planner falls back to a scan. When a predicate mixes supported and
+unsupported conditions, the index supplies a conservative superset and the
 full predicate is applied before the final top-k.
 
 The planner is visible through `MyceliumDB.plan_filter` and the CLI
@@ -78,6 +80,9 @@ db.plan_filter({"bucket": 2})
 # {"mode": "index", "indexed": True, "candidate_count": 3}
 
 db.plan_filter({"score": {"$gte": 0.5}})
+# {"mode": "index", "indexed": True, "candidate_count": 64}
+
+db.plan_filter({"score": {"$gte": True}})
 # {"mode": "scan", "indexed": False, "candidate_count": 128}
 ```
 
@@ -89,8 +94,10 @@ python -m mycelium search demo.npz --vector '[0.1, 0.2, ...]' \
 The candidate set is always ranked in full before the predicate is applied, so
 a conservative plan cannot lose a matching record outside the first `k`. For a
 supported predicate the index path uses exact decoded vectors and is exact even
-when the database's normal search index is approximate. The index is Python-only;
-the Node read-only CLI keeps its full-scan filter path.
+when the database's normal search index is approximate. Ordered candidates use
+the same JSON ordering as the predicate: numbers compare with numbers and
+strings with strings. The index is Python-only; the Node CLI keeps
+its full-scan filter path.
 
 `MyceliumDB.payload_index_stats()` reports the built index size:
 

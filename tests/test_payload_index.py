@@ -69,18 +69,41 @@ def test_candidate_planner_supported_operators():
     assert candidate_keys({"$or": []}, index) == set()
 
 
-def test_candidate_planner_falls_back_for_unsupported_operators():
+def test_candidate_planner_ordered_and_negative_operators():
     index = make_index()
-    assert candidate_keys({"bucket": {"$ne": 1}}, index) is None
-    assert candidate_keys({"bucket": {"$gt": 0}}, index) is None
-    assert candidate_keys({"bucket": {"$nin": [1]}}, index) is None
-    assert candidate_keys({"$or": [{"bucket": 1}, {"i": {"$gt": 2}}]}, index) is None
-    assert candidate_keys({"$and": [{"bucket": 1}, {"i": {"$gt": 2}}]}, index) == {
-        "k0",
-        "k2",
-        "k4",
+    assert candidate_keys({"i": {"$gt": 2}}, index) == {"k3", "k4"}
+    assert candidate_keys({"i": {"$gte": 2}}, index) == {"k2", "k3", "k4"}
+    assert candidate_keys({"i": {"$lt": 2}}, index) == {"k0", "k1"}
+    assert candidate_keys({"i": {"$lte": 2}}, index) == {"k0", "k1", "k2"}
+    assert candidate_keys({"source": {"$gte": "b"}}, index) == {"k1", "k3"}
+    assert candidate_keys({"bucket": {"$ne": 1}}, index) == {"k1", "k3"}
+    assert candidate_keys({"bucket": {"$nin": [1, 2]}}, index) == {"k1"}
+    assert candidate_keys({"missing": {"$ne": 1}}, index) == set()
+    assert candidate_keys({"missing": {"$nin": [1]}}, index) == set()
+    assert candidate_keys({"i": {"$gt": True}}, index) is None
+    assert candidate_keys({"i": {"$gt": [1]}}, index) is None
+    assert candidate_keys({"i": {"$gt": "1"}}, index) == set()
+    assert candidate_keys(
+        {"$and": [{"bucket": {"$gte": 1}}, {"i": {"$lt": 3}}]}, index
+    ) == {"k0", "k2"}
+    assert candidate_keys(
+        {"$or": [{"i": {"$lt": 1}}, {"i": {"$gt": 3}}]}, index
+    ) == {"k0", "k4"}
+    assert candidate_keys(
+        {"$and": [{"missing": {"$exists": False}}, {"i": {"$gt": 0}}]}, index
+    ) == {"k1", "k2", "k3", "k4"}
+    assert candidate_keys(
+        {"$and": [{"bucket": {"$exists": False}}, {"i": {"$gt": 0}}]}, index
+    ) == set()
+
+
+def test_candidate_planner_falls_back_for_unsupported_operands():
+    index = make_index()
+    assert candidate_keys({"$and": []}, index) is None
+    assert candidate_keys({"$and": [{"i": {"$gt": True}}, {"source": {"$ne": "a"}}]}, index) == {
+        "k1",
+        "k3",
     }
-    assert candidate_keys({"$and": [{"i": {"$gt": 2}}, {"source": {"$ne": "a"}}]}, index) is None
     assert candidate_keys({}, index) is None
 
 
@@ -110,7 +133,7 @@ def test_index_assisted_search_matches_full_scan(tmp_path):
     with MyceliumDB.open(tmp_path / "db.npz", dim=4, auto_flush=False) as db:
         db.put_many([f"k{index}" for index in range(10)], vectors, payloads)
         assert db.plan_filter({"bucket": 1})["mode"] == "index"
-        assert db.plan_filter({"bucket": {"$ne": 1}})["mode"] == "scan"
+        assert db.plan_filter({"bucket": {"$ne": 1}})["mode"] == "index"
         hits = db.search(vectors[0], k=10, where={"bucket": 1})
         assert [hit.key for hit in hits] == ["k1", "k3", "k5", "k7", "k9"]
         assert all(hit.payload["bucket"] == 1 for hit in hits)
@@ -120,6 +143,10 @@ def test_index_assisted_search_matches_full_scan(tmp_path):
         )
         assert [hit.key for hit in compound] == ["k3", "k5", "k7", "k9"]
         assert len(compound) == 4
+        ranged = db.search(vectors[0], k=10, where={"i": {"$gte": 5}})
+        assert [hit.key for hit in ranged] == ["k5", "k6", "k7", "k8", "k9"]
+        negative = db.search(vectors[0], k=10, where={"bucket": {"$ne": 1}})
+        assert [hit.key for hit in negative] == ["k0", "k2", "k4", "k6", "k8"]
 
 
 def test_index_invalidates_on_put_delete_and_reopen(tmp_path):
@@ -179,9 +206,9 @@ def test_empty_database_and_empty_candidate_set(tmp_path):
         db.put("a", [0.0, 0.0], {"bucket": 1})
         assert db.search([0.0, 0.0], where={"bucket": 99}) == []
         assert db.plan_filter({"bucket": 99})["candidate_count"] == 0
-        assert db.plan_filter({"bucket": {"$gt": 0}})["mode"] == "scan"
+        assert db.plan_filter({"bucket": {"$gt": 0}})["mode"] == "index"
         assert db.payload_index_stats()["built"] is True
     with MyceliumDB.open(tmp_path / "db3.npz", dim=2, auto_flush=False) as db:
         db.put("a", [0.0, 0.0], {"bucket": 1})
-        assert db.plan_filter({"bucket": {"$gt": 0}})["mode"] == "scan"
+        assert db.plan_filter({"bucket": {"$gt": True}})["mode"] == "scan"
         assert db.payload_index_stats() == {"built": False}
