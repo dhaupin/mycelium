@@ -167,6 +167,7 @@ NAV = [
     ("d4", "D4"),
     ("d4-store", "store"),
     ("lanes", "lanes"),
+    ("succession", "succession"),
     ("lab", "lab"),
     ("findings", "findings"),
 ]
@@ -177,6 +178,7 @@ DESCRIPTIONS = {
     "duoprism": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.",
     "d4-store": "D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search.",
     "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
+    "succession": "Storage succession proof: one corpus survives exact, D4, E8, sharded, and portable generations, rollback, mutation, and tamper checks.",
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
 }
 
@@ -1313,6 +1315,75 @@ Schema: <a href="data/lane_submission.schema.json"><code>lane_submission.schema.
 
 
 
+def build_succession() -> str:
+    report = json.loads(
+        (Path(__file__).resolve().parent.parent / "labs/data/succession_report.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rows = ""
+    for item in report["generations"]:
+        rows += (
+            "<tr>"
+            f"<td><code>{html.escape(item['generation'])}</code></td>"
+            f"<td>{item['count']}</td>"
+            f"<td>{item['vector_mse']:.8f}</td>"
+            f"<td>{item['max_abs_error']:.6f}</td>"
+            f"<td>{item['recall_at_k'] * 100:.1f}%</td>"
+            f"<td>{item['bytes']}</td>"
+            f"<td>{item['bytes_per_vector']:.2f}</td>"
+            "</tr>"
+        )
+    checks = "".join(
+        f"<li><b>{'PASS' if item['ok'] else 'FAIL'}</b> {html.escape(item['name'])}</li>"
+        for item in report["checks"]
+    )
+    dynamic = report["dynamic"]
+    body = f"""
+<h1>Storage succession</h1>
+<p class="lead">A corpus must survive the storage mechanism. This proof moves one
+deterministic corpus through an exact snapshot, D4, E8, a chained lossy
+transition, four shards, and a portable <code>MYCS3</code> file. Keys and
+payloads stay exact; compact generations report reconstruction error and recall
+instead of claiming byte equality.</p>
+
+<p><span class="k">status</span> <code>{html.escape(report['status'])}</code>
+&middot; <span class="k">records</span> {report['dataset']['count']}
+&middot; <span class="k">dim</span> {report['dataset']['dim']}
+&middot; <span class="k">seed</span> {report['dataset']['seed']}
+&middot; <span class="k">selected successor</span>
+<code>{html.escape(report['policy']['selected'])}</code></p>
+
+<table>
+<tr><th>generation</th><th>count</th><th>MSE</th><th>max error</th>
+<th>recall@10</th><th>bytes</th><th>B/vector</th></tr>
+{rows}
+</table>
+
+<h2>What else is checked</h2>
+<ul>{checks}</ul>
+<p>Post-migration mutation: <b>{dynamic['count']}</b> records after 16 inserts
+and 8 deletes, MSE <b>{dynamic['vector_mse']:.8f}</b>, recall@10
+<b>{dynamic['recall_at_k'] * 100:.1f}%</b>.</p>
+
+<h2>Least-volatile policy</h2>
+<p>Fewest changed generation fields wins first, then reconstruction loss, then
+bytes. The proof selects <code>{html.escape(report['policy']['selected'])}</code>:
+it changes only <code>compact</code> from the exact generation, while D4 also
+changes the codec. A candidate that exceeds <code>{report['policy']['max_mse']}</code>
+MSE, falls below <code>{report['policy']['min_recall']}</code> recall, or changes
+more than <code>{report['policy']['max_changes']}</code> fields is rejected.</p>
+
+<h2>Boundaries</h2>
+<p>This is a local, one-writer proof. It does not claim distributed succession,
+online migration under load, arbitrary third-party codecs, or real-embedding
+quality. The report is evidence, not a default-lane change. Raw report:
+<a href="data/succession_report.json"><code>succession_report.json</code></a>.
+Method: <code>docs/SUCCESSION.md</code>.</p>
+"""
+    return _page("mycelium - storage succession", body, "succession.html")
+
+
 def build_lab() -> str:
     body = r"""
 <style>
@@ -1558,11 +1629,12 @@ def main() -> None:
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
     (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
     (WEB / "lanes.html").write_text(build_lanes(), encoding="utf-8")
+    (WEB / "succession.html").write_text(build_succession(), encoding="utf-8")
     (WEB / "lab.html").write_text(build_lab(), encoding="utf-8")
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
