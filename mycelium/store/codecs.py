@@ -37,9 +37,8 @@ def codec_from_metadata(meta: dict):
         codec.center = np.asarray(meta["center"], dtype=float).reshape(
             codec.n_blocks, 4
         )
-        codec.scale = np.asarray(meta["scale"], dtype=float).reshape(
-            codec.n_blocks, 4
-        )
+        # D4 fits one scale per block, matching ``MyceliumKV.load``.
+        codec.scale = np.asarray(meta["scale"], dtype=float).reshape(codec.n_blocks)
         return codec
     if name == "packed-residual-e8":
         codec = PackedResidualE8Codec(

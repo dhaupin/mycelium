@@ -67,6 +67,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
+| T55 | Full DB vertical slice | in_progress | lifecycle API + 16 tests on hunter branch; CLI and Node CLI lanes open |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1473,3 +1474,12 @@ Lane split:
   crash/edge tests. Do not build the CLI.
 - `vant/db-readonly-cli-20261209`: Node read-only CLI over `MYCS3` and portable
   shard exports, tests, and a short README section.
+
+Hunter progress (2026-12-09): `mycelium/db.py` now provides `backup`,
+`restore`, `import_portable`, and `verify` with atomic writes, target
+validation, stale-WAL removal, and fail-closed checks. `tests/test_db_lifecycle.py`
+adds 16 tests (round trip, point-in-time backup, refusal/overwrite, corrupt and
+truncated backups, Python and Node `MYCS3` import, bad checksum/delta,
+wrong dimension, readonly restrictions, locked target, subprocess crash after
+import). `docs/DB.md` and `CHANGELOG.md` are updated. The CLI and Node read-only
+CLI remain the other lanes' scope.
