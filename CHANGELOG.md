@@ -9,6 +9,37 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The site ships a Pages contract.** `web/404.html`, `web/robots.txt`,
+  `web/sitemap.xml`, and `web/_headers` are generated with the pages. Unknown
+  paths now return a real 404 instead of the home document at 200, and the
+  output carries CSP, HSTS, frame denial, nosniff, and a permissions policy.
+- **Every page carries the document contract**: `lang`, viewport, a skip link to
+  `id="main"`, one `h1`, an absolute canonical, a 70-165 character description,
+  the Open Graph and Twitter text tags, and a JSON-LD node.
+- **A real social card.** `web/og.png` (1200x630) is rendered from the site's own
+  Penrose tiling by `experiments/og_image.py`: no font, no image library, and
+  deterministic bytes.
+- **The benchmark is a committed receipt.** `labs/data/d4_store_bench.json`
+  holds the measured timings and the builder reads it, so two builds are
+  byte-identical and `git diff --exit-code -- web` can pass. Refresh with
+  `python -m experiments.build_web --refresh-bench`.
+- `tests/test_web_contract.py` (21 assertions): the contract above, the 404
+  noindex rule, sitemap coverage, the header baseline, the card's dimensions, and
+  internal link resolution (pretty URLs included).
+
+### Fixed
+
+- Unknown paths returned HTTP 200 with the home document, so `/sitemap.xml` and
+  `/robots.txt` served HTML and every typo was a soft 404.
+- The 3D viewers' rotation sliders had no accessible label, and the viewer pages
+  had no viewport meta.
+- Filenames in the lanes prose now read as code, and one filler word is gone.
+- `web/d4-store.html` was rebuilt: its vertical-slice numbers were one commit
+  behind `labs/data/vertical_slice_report.json` (2e03517 refreshed the report
+  without a site rebuild), which is exactly the drift a gate would catch.
+
+### Added
+
 - `LaneSpec` plus fixed-corpus E8/D4 sweep, JSONL score cache, and Pareto report.
 - Static lane leaderboard, data-only submission schema/validator, and default
   lane/promotion policy.

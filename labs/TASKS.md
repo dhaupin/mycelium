@@ -1218,3 +1218,18 @@ follow-ups: #146, #147, #148.
   put 11.8 ms, search 0.086 ms, flush 261.5 ms, export 40.1 ms.
 - 2026-12-08: T46 DB contract. One writer lock, context close, iteration/items,
   closed-state errors; tests 144.
+- 2026-12-09: web contract pass (the "make it a coreforge experience" step).
+  Started from the live site: `/nope-xyz`, `/sitemap.xml`, and `/robots.txt`
+  all returned 200 with the home document (no 404.html exists -> Pages serves
+  the root document), and the only security headers were Cloudflare's defaults.
+  coreforge's audit over the committed tree found 28 warnings + ~30 fails
+  (13 pages with no skip link, 13 with no JSON-LD, unlabelled range inputs, no
+  viewport on viewers, no og/twitter). After: `check-head` PASS on 15 pages,
+  `check-shipped` PASS with 0 findings, and two builds are byte-identical.
+  The build was nondeterministic because `d4-store.html` baked wall-clock
+  timings; it now reads `labs/data/d4_store_bench.json`, a committed receipt.
+  New: 404/robots/sitemap/_headers, the document contract, `og.png` rendered
+  from the tiling, `tests/test_web_contract.py`. No shell adoption: the site
+  keeps its own markup, which is ADR-36's call. Next if wanted: 16 pages of
+  Python string templates -> shell routes with a mycelium theme pack (the
+  viewers stay as generated static artifacts), which is a PRD-sized task.

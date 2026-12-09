@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mycelium - lane leaderboard</title><style>
+<title>mycelium - lane leaderboard</title><meta name="description" content="The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema."><link rel="canonical" href="https://mycelium.creadev.org/lanes"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "mycelium", "url": "https://mycelium.creadev.org/lanes", "description": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema."}</script><meta property="og:type" content="website"><meta property="og:site_name" content="mycelium"><meta property="og:locale" content="en_US"><meta property="og:title" content="mycelium - lane leaderboard"><meta property="og:description" content="The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema."><meta property="og:url" content="https://mycelium.creadev.org/lanes"><meta property="og:image" content="https://mycelium.creadev.org/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="mycelium - lane leaderboard"><meta name="twitter:description" content="The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema."><meta name="twitter:image" content="https://mycelium.creadev.org/og.png"><style>
 :root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
 --blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
 *{box-sizing:border-box}
@@ -13,7 +13,10 @@ nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid v
   padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
 nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
 nav a{color:var(--dim);font-size:14px}
-nav a.active{color:var(--hi)}
+nav a.active,nav a[aria-current='page']{color:var(--hi)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+.skip:focus{left:12px;top:12px}
 main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
 h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
 h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
@@ -57,22 +60,23 @@ footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(
 }
 </style></head>
 <body>
-<nav><span class="brand">mycelium</span>
+<a class="skip" href="#main">skip to content</a>
+<nav aria-label="site"><span class="brand">mycelium</span>
 <button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
 <div class="links" id="links">
-<a href='index.html'>home</a>
-<a href='penrose.html'>penrose</a>
-<a href='duoprism.html'>duoprisms</a>
-<a href='600cell.html'>600-cell</a>
-<a href='24cell.html'>24-cell</a>
-<a href='d4.html'>D4</a>
-<a href='d4-store.html'>store</a>
-<a href='lanes.html' class='active'>lanes</a>
-<a href='lab.html'>lab</a>
-<a href='findings.html'>findings</a>
+<a href='/'>home</a>
+<a href='/penrose'>penrose</a>
+<a href='/duoprism'>duoprisms</a>
+<a href='/600cell'>600-cell</a>
+<a href='/24cell'>24-cell</a>
+<a href='/d4'>D4</a>
+<a href='/d4-store'>store</a>
+<a href='/lanes' aria-current="page">lanes</a>
+<a href='/lab'>lab</a>
+<a href='/findings'>findings</a>
 </div>
 </nav>
-<main>
+<main id="main" tabindex="-1">
 <h1>Lane leaderboard</h1>
 <p class="lead">Two frontiers: the fixed synthetic corpus used by the community
 worker, and a real 20 Newsgroups LSA holdout. Neither is a universal ranking. A
@@ -109,8 +113,8 @@ brute force on the source vectors.</p>
 <tr><td><code>d4.v1.d64.b4.q2</code></td><td>16</td><td>0.79388710</td><td>11.6%</td><td>436</td><td>100</td><td>140.8</td><td><code>c7de4e598971</code></td></tr><tr><td><code>d4.v1.d64.b4.q3</code></td><td>24</td><td>0.23067172</td><td>55.0%</td><td>485</td><td>102</td><td>97.9</td><td><code>0c2a7f3cdd81</code></td></tr><tr><td><code>d4.v1.d64.b4.q4</code></td><td>32</td><td>0.04408431</td><td>77.1%</td><td>483</td><td>112</td><td>100.7</td><td><code>d2edcf67c7a8</code></td></tr><tr><td><code>d4.v1.d64.b4.q5</code></td><td>40</td><td>0.00965438</td><td>88.5%</td><td>481</td><td>103</td><td>99.5</td><td><code>45ea82c22e84</code></td></tr><tr><td><code>d4.v1.d64.b4.q6</code></td><td>48</td><td>0.00231885</td><td>92.9%</td><td>496</td><td>110</td><td>97.0</td><td><code>36fe72f121ee</code></td></tr><tr><td><code>d4.v1.d64.b4.q7</code></td><td>56</td><td>0.00055914</td><td>94.9%</td><td>520</td><td>106</td><td>97.8</td><td><code>4aae89e0fb75</code></td></tr><tr><td><code>d4.v1.d64.b4.q8</code></td><td>64</td><td>0.00013833</td><td>96.3%</td><td>516</td><td>109</td><td>98.6</td><td><code>2cc18dcac2c7</code></td></tr><tr><td><code>e8.v1.d64.b8.q5.r4</code></td><td>77</td><td>0.00010155</td><td>95.8%</td><td>1127</td><td>118</td><td>99.4</td><td><code>b4bf0918177e</code></td></tr><tr><td><code>e8.v1.d64.b8.q4.r5</code></td><td>77</td><td>0.00010386</td><td>95.9%</td><td>1144</td><td>119</td><td>98.9</td><td><code>052eca185f46</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r3</code></td><td>77</td><td>0.00012877</td><td>95.9%</td><td>1170</td><td>119</td><td>98.8</td><td><code>878d0bccb922</code></td></tr><tr><td><code>e8.v1.d64.b8.q3.r6</code></td><td>77</td><td>0.00013728</td><td>96.0%</td><td>1129</td><td>116</td><td>100.8</td><td><code>a41040f9a237</code></td></tr><tr><td><code>e8.v1.d64.b8.q5.r5</code></td><td>85</td><td>0.00002211</td><td>96.9%</td><td>1168</td><td>116</td><td>105.6</td><td><code>1ed5094ba7e8</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r5</code></td><td>93</td><td>0.00000513</td><td>96.8%</td><td>1167</td><td>117</td><td>98.3</td><td><code>b39cb4f08f02</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r3</code></td><td>93</td><td>0.00000788</td><td>97.2%</td><td>1140</td><td>117</td><td>99.3</td><td><code>6b29798e7345</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r6</code></td><td>101</td><td>0.00000120</td><td>97.3%</td><td>1124</td><td>118</td><td>99.1</td><td><code>0e2ca05448e4</code></td></tr><tr><td><code>e8.v1.d64.b8.q7.r5</code></td><td>101</td><td>0.00000124</td><td>97.4%</td><td>1146</td><td>118</td><td>98.2</td><td><code>f75c49874e55</code></td></tr><tr><td><code>e8.v1.d64.b8.q5.r7</code></td><td>101</td><td>0.00000125</td><td>97.6%</td><td>1177</td><td>119</td><td>98.0</td><td><code>76b8726e25fb</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r7</code></td><td>109</td><td>0.00000029</td><td>97.3%</td><td>1141</td><td>120</td><td>99.6</td><td><code>c1348205813c</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r5</code></td><td>109</td><td>0.00000031</td><td>97.5%</td><td>1229</td><td>121</td><td>97.8</td><td><code>1586fb080a4f</code></td></tr><tr><td><code>e8.v1.d64.b8.q6.r8</code></td><td>117</td><td>0.00000007</td><td>97.8%</td><td>1178</td><td>121</td><td>97.0</td><td><code>3bde67b26b7b</code></td></tr><tr><td><code>e8.v1.d64.b8.q7.r8</code></td><td>125</td><td>0.00000002</td><td>98.3%</td><td>1158</td><td>118</td><td>99.7</td><td><code>3e85f1ff13a7</code></td></tr><tr><td><code>e8.v1.d64.b8.q8.r8</code></td><td>133</td><td>0.00000000</td><td>98.4%</td><td>1121</td><td>118</td><td>99.8</td><td><code>c91c6252c811</code></td></tr>
 </table>
 <p>Full real-corpus scores:
-<a href="data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
-Raw report: <a href="data/lane_real_report.json">lane_real_report.json</a>.</p>
+<a href="data/lane_real_scores.jsonl"><code>lane_real_scores.jsonl</code></a>.
+Raw report: <a href="data/lane_real_report.json"><code>lane_real_report.json</code></a>.</p>
 
 
 <h2>Promotion dry run</h2>
@@ -129,7 +133,7 @@ and cannot change the default.</p>
 agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
 +8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
 <ul><li>Holdout is 300 queries from one text corpus; add a second real corpus before binding.</li><li>The challenger adds 8 B/code (+8.6%) and changes the new-collection default.</li><li>Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough.</li><li>This ballot is synthetic; real maintainer, release, and community sign-off are missing.</li></ul>
-<p>Raw vote: <a href="data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+<p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
 
 <h2>Status ladder</h2>
@@ -144,10 +148,10 @@ a real-corpus holdout, and conformance in Python and Node. <b>accepted</b> and
 <p>Submit data, not code. The validator never executes the command.</p>
 <pre><code>python -m experiments.lane_submit --result path/to/submission.json</code></pre>
 <p>Reference payload:
-<a href="data/lane_submission_example.json">lane_submission_example.json</a>.
-Full scores: <a href="data/lane_scores.jsonl">lane_scores.jsonl</a>.
-Raw report: <a href="data/lane_sweep_report.json">lane_sweep_report.json</a>.
-Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</a>.</p>
+<a href="data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
+Full scores: <a href="data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
+Raw report: <a href="data/lane_sweep_report.json"><code>lane_sweep_report.json</code></a>.
+Schema: <a href="data/lane_submission.schema.json"><code>lane_submission.schema.json</code></a>.</p>
 
 <h2>Current default</h2>
 <p><code>packed-residual-e8</code>, base 6 + residual 5. See

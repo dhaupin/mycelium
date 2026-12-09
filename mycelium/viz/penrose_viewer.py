@@ -13,7 +13,25 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__TITLE__</title>
+<meta name="description" content="__DESC__">
+<link rel="canonical" href="__CANONICAL__">
+<script type="application/ld+json">__JSONLD__</script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="mycelium">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="__TITLE__">
+<meta property="og:description" content="__DESC__">
+<meta property="og:url" content="__CANONICAL__">
+<meta property="og:image" content="https://mycelium.creadev.org/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="__TITLE__">
+<meta name="twitter:description" content="__DESC__">
+<meta name="twitter:image" content="https://mycelium.creadev.org/og.png">
 <style>
   html,body{margin:0;height:100%;background:#0b0d12;color:#cfd6e4;
     font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
@@ -34,13 +52,18 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
   label{display:block;margin-top:6px}
   @media (max-width:520px){ #hud{font-size:12px} }
+  .skip{position:fixed;left:-9999px;top:8px;z-index:20;background:#11151f;color:#e8edf7;
+    border:1px solid #232a3a;border-radius:8px;padding:8px 12px;font:inherit}
+  .skip:focus{left:8px}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">skip to content</a>
+<div id="main" tabindex="-1">
 <canvas id="c"></canvas>
 <div id="hud">
   <h1><span>__TITLE__</span><span style="display:flex;gap:6px;align-items:center">
-    <a id="homeLink" href="index.html" aria-label="Home" title="Home">&#8962;</a>
+    <a id="homeLink" href="/" aria-label="Home" title="Home">&#8962;</a>
     <button id="hudToggle" aria-label="Toggle panel">&#9776;</button></span></h1>
   <div id="hudBody">
     <div><span class="dot" style="background:#ffb347"></span>thick (72&deg;)</div>
@@ -180,12 +203,18 @@ function draw(){
 document.getElementById('grid').addEventListener('change', draw);
 window.addEventListener('resize', draw);
 </script>
+</div>
 </body>
 </html>
 """
 
 
-def render_penrose_html(tiling: PenroseTiling, title: str = "Penrose tiling") -> str:
+def render_penrose_html(
+    tiling: PenroseTiling,
+    title: str = "Penrose tiling",
+    canonical: str = "",
+    description: str = "",
+) -> str:
     thick_thin = []
     for a, b, c, d in tiling.rhombi:
         u = tiling.vertices[b] - tiling.vertices[a]
@@ -206,11 +235,32 @@ def render_penrose_html(tiling: PenroseTiling, title: str = "Penrose tiling") ->
             "colors": ["#ff5d8f", "#ffd166", "#7cc7ff", "#8affc1", "#c792ff"],
         },
     }
-    return _TEMPLATE.replace("__TITLE__", title).replace("__DATA__", json.dumps(data))
+    desc = description or f"{title} - an interactive geometry viewer from mycelium's 4D polytope experiments."
+    ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": title,
+            "url": canonical,
+            "description": desc,
+        }
+    )
+    return (
+        _TEMPLATE.replace("__TITLE__", title)
+        .replace("__DESC__", desc.replace('"', "&quot;"))
+        .replace("__CANONICAL__", canonical)
+        .replace("__JSONLD__", ld)
+        .replace("__DATA__", json.dumps(data))
+    )
 
 
 def save_penrose_html(path: str | Path, tiling: PenroseTiling, title: str = "Penrose tiling") -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_penrose_html(tiling, title), encoding="utf-8")
+    path.write_text(
+        render_penrose_html(
+            tiling, title, canonical=f"https://mycelium.creadev.org/{path.stem}"
+        ),
+        encoding="utf-8",
+    )
     return path

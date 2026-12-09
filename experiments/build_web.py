@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import html
 import json
+import sys
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +25,7 @@ from mycelium.viz import save_html, save_penrose_html
 from experiments.d4_quantization import build_viewer as build_d4_viewer
 from experiments.d4_store import run_benchmark as d4_store_benchmark
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
+from experiments.og_image import render_og_png
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
@@ -38,7 +41,10 @@ nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid v
   padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
 nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
 nav a{color:var(--dim);font-size:14px}
-nav a.active{color:var(--hi)}
+nav a.active,nav a[aria-current='page']{color:var(--hi)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+.skip:focus{left:12px;top:12px}
 main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
 h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
 h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
@@ -83,32 +89,141 @@ footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(
 """
 
 
-def _page(title: str, body: str, active: str = "") -> str:
-    def link(href, label):
-        cls = " class='active'" if href == active else ""
-        return f"<a href='{href}'{cls}>{label}</a>"
+# Cloudflare Pages response headers. Everything on this site is inline script
+# and inline style, so the CSP has to allow 'unsafe-inline' for both; the
+# Cloudflare beacon is the edge-injected analytics script. The worker-src line
+# is what keeps lab.html's module Worker alive.
+_HEADERS = """/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  Cache-Control: no-cache
+
+/js/*
+  Cache-Control: public, max-age=3600
+
+/data/*
+  Cache-Control: public, max-age=3600
+
+/sitemap.xml
+  Cache-Control: public, max-age=86400
+
+/robots.txt
+  Cache-Control: public, max-age=86400
+"""
+
+
+SITE = "https://mycelium.creadev.org"
+
+# Bumped when the published content changes. The build clock is not a source
+# of truth: a lastmod that moves on every rebuild tells crawlers nothing.
+SITE_UPDATED = "2026-12-09"
+
+DEFAULT_DESCRIPTION = (
+    "mycelium - compact vector storage on D4 and E8 lattices, with public "
+    "benchmark lanes, 4D geometry viewers, and a browser lab."
+)
+
+# (slug, label) - the URL segment is the slug, so links, canonical, and the
+# sitemap all agree on one spelling. "" is the home route.
+NAV = [
+    ("", "home"),
+    ("penrose", "penrose"),
+    ("duoprism", "duoprisms"),
+    ("600cell", "600-cell"),
+    ("24cell", "24-cell"),
+    ("d4", "D4"),
+    ("d4-store", "store"),
+    ("lanes", "lanes"),
+    ("lab", "lab"),
+    ("findings", "findings"),
+]
+
+DESCRIPTIONS = {
+    "": "mycelium: compact vector storage on D4 and E8 lattices, with public benchmark lanes, 4D geometry viewers, and a browser lab.",
+    "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
+    "duoprism": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.",
+    "d4-store": "D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search.",
+    "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
+    "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
+}
+
+
+def _href(slug: str) -> str:
+    return "/" if not slug else f"/{slug}"
+
+
+def _page(
+    title: str,
+    body: str,
+    active: str = "",
+    *,
+    description: str = "",
+    noindex: bool = False,
+) -> str:
+    slug = active[:-5] if active.endswith(".html") else active
+    if slug == "index":
+        slug = ""
+    desc = description or DESCRIPTIONS.get(slug, DEFAULT_DESCRIPTION)
+    canonical = SITE + _href(slug)
+    ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite" if slug == "" else "WebPage",
+            "name": "mycelium",
+            "url": canonical,
+            "description": desc,
+        }
+    )
+    head = (
+        f'<meta name="description" content="{html.escape(desc, quote=True)}">'
+        + ("" if noindex else f'<link rel="canonical" href="{canonical}">')
+        + ('<meta name="robots" content="noindex">' if noindex else "")
+        + f'<script type="application/ld+json">{ld}</script>'
+        + (
+            ""
+            if noindex
+            else (
+                '<meta property="og:type" content="website">'
+                '<meta property="og:site_name" content="mycelium">'
+                '<meta property="og:locale" content="en_US">'
+                f'<meta property="og:title" content="{html.escape(title, quote=True)}">'
+                f'<meta property="og:description" content="{html.escape(desc, quote=True)}">'
+                f'<meta property="og:url" content="{canonical}">'
+                f'<meta property="og:image" content="{SITE}/og.png">'
+                '<meta property="og:image:width" content="1200">'
+                '<meta property="og:image:height" content="630">'
+                '<meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel.">'
+                '<meta name="twitter:card" content="summary_large_image">'
+                f'<meta name="twitter:title" content="{html.escape(title, quote=True)}">'
+                f'<meta name="twitter:description" content="{html.escape(desc, quote=True)}">'
+                f'<meta name="twitter:image" content="{SITE}/og.png">'
+            )
+        )
+    )
+
+    def link(href: str, label: str) -> str:
+        cur = ' aria-current="page"' if href == _href(slug) else ""
+        return f"<a href='{href}'{cur}>{label}</a>"
+
+    nav = "\n".join(link(_href(s), label) for s, label in NAV)
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><style>{CSS}</style></head>
+<title>{html.escape(title)}</title>{head}<style>{CSS}</style></head>
 <body>
-<nav><span class="brand">mycelium</span>
+<a class="skip" href="#main">skip to content</a>
+<nav aria-label="site"><span class="brand">mycelium</span>
 <button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
 <div class="links" id="links">
-{link('index.html', 'home')}
-{link('penrose.html', 'penrose')}
-{link('duoprism.html', 'duoprisms')}
-{link('600cell.html', '600-cell')}
-{link('24cell.html', '24-cell')}
-{link('d4.html', 'D4')}
-{link('d4-store.html', 'store')}
-{link('lanes.html', 'lanes')}
-{link('lab.html', 'lab')}
-{link('findings.html', 'findings')}
+{nav}
 </div>
 </nav>
-<main>{body}</main>
+<main id="main" tabindex="-1">{body}</main>
 <footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
 <script>
 (function(){{
@@ -187,7 +302,7 @@ quantized to 60/120/240 vertices and 17/22/29/34 facets.</li>
 def build_findings() -> str:
     body = """
 <h1>Findings &amp; roadmap</h1>
-<p class="lead">What the experiments actually show, including the negative
+<p class="lead">What the experiments show, including the negative
 results. Reproduce everything with the commands at the bottom.</p>
 
 <h2>1. Duoprism intersections in 4D</h2>
@@ -324,8 +439,35 @@ to zoom, and slide the xy/zw controls.</p>
     return _page("mycelium - duoprisms", body, "duoprism.html")
 
 
+BENCH_CACHE = Path(__file__).resolve().parent.parent / "labs" / "data" / "d4_store_bench.json"
+
+
+def _d4_store_report() -> dict:
+    """Read the committed benchmark, or take a fresh one when asked.
+
+    Wall-clock timings rendered live made every build differ from the commit
+    (a drift gate could never pass) and presented one machine's numbers as if
+    they were stable. The measurement is therefore a committed receipt;
+    refresh it with `python -m experiments.build_web --refresh-bench`.
+    """
+    if "--refresh-bench" in sys.argv or not BENCH_CACHE.exists():
+        result = d4_store_benchmark()
+        BENCH_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        BENCH_CACHE.write_text(
+            json.dumps(
+                {"_measured": date.today().isoformat(), **result},
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        return result
+    return json.loads(BENCH_CACHE.read_text(encoding="utf-8"))
+
+
 def build_d4_store() -> str:
-    report = d4_store_benchmark()
+    report = _d4_store_report()
     four = report["index_4d"]
     scaling = report["scaling_4d"]
     six = report["pq_64d"]
@@ -1063,8 +1205,8 @@ brute force on the source vectors.</p>
 {real_rows}
 </table>
 <p>Full real-corpus scores:
-<a href="data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
-Raw report: <a href="data/lane_real_report.json">lane_real_report.json</a>.</p>
+<a href="data/lane_real_scores.jsonl"><code>lane_real_scores.jsonl</code></a>.
+Raw report: <a href="data/lane_real_report.json"><code>lane_real_report.json</code></a>.</p>
 """
 
     vote_section = ""
@@ -1092,7 +1234,7 @@ and cannot change the default.</p>
 agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
 +8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
 <ul>{objections}</ul>
-<p>Raw vote: <a href="data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+<p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
 """
 
@@ -1129,10 +1271,10 @@ a real-corpus holdout, and conformance in Python and Node. <b>accepted</b> and
 <p>Submit data, not code. The validator never executes the command.</p>
 <pre><code>python -m experiments.lane_submit --result path/to/submission.json</code></pre>
 <p>Reference payload:
-<a href="data/lane_submission_example.json">lane_submission_example.json</a>.
-Full scores: <a href="data/lane_scores.jsonl">lane_scores.jsonl</a>.
-Raw report: <a href="data/lane_sweep_report.json">lane_sweep_report.json</a>.
-Schema: <a href="data/lane_submission.schema.json">lane_submission.schema.json</a>.</p>
+<a href="data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
+Full scores: <a href="data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
+Raw report: <a href="data/lane_sweep_report.json"><code>lane_sweep_report.json</code></a>.
+Schema: <a href="data/lane_submission.schema.json"><code>lane_submission.schema.json</code></a>.</p>
 
 <h2>Current default</h2>
 <p><code>packed-residual-e8</code>, base 6 + residual 5. See
@@ -1395,6 +1537,33 @@ def main() -> None:
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+    # The Pages contract. Without a 404.html, Pages answers every unknown path
+    # with the home document at 200 - which is what made /sitemap.xml and
+    # /robots.txt return HTML before these files existed.
+    (WEB / "404.html").write_text(
+        _page(
+            "404 - not found",
+            "<h1>404</h1><p>That page does not exist here.</p>"
+            "<p><a href='/'>Back home</a></p>",
+            noindex=True,
+        ),
+        encoding="utf-8",
+    )
+    pages = sorted(p.stem for p in WEB.glob("*.html") if p.stem != "404")
+    urls = [SITE + ("/" if slug == "index" else f"/{slug}") for slug in pages]
+    sitemap = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{u}</loc><lastmod>{SITE_UPDATED}</lastmod></url>\n" for u in urls)
+        + "</urlset>\n"
+    )
+    render_og_png(WEB / "og.png")
+    (WEB / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    (WEB / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8"
+    )
+    (WEB / "_headers").write_text(_HEADERS, encoding="utf-8")
 
     print(f"built static site in {WEB}")
     for path in sorted(WEB.glob("*.html")):

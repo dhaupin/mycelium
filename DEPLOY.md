@@ -47,6 +47,28 @@ git diff --exit-code -- web
 `git diff --exit-code` is the gate: a committed site that disagrees with the
 builder is drift.
 
+### The tree is a contract, not just output
+
+Four files in `web/` are not decoration; they are what makes Pages behave:
+
+| file | why it is generated |
+| --- | --- |
+| `404.html` | without it, Pages answers every unknown path with the home document at 200. Before it existed, `/sitemap.xml` and `/robots.txt` returned HTML, and every typo was a soft 404 |
+| `robots.txt` | points at the sitemap; harmless when absent, useful the moment it is right |
+| `sitemap.xml` | one `<loc>` per page, `lastmod` from `SITE_UPDATED` in the builder, never the build clock |
+| `_headers` | CSP, HSTS, frame denial, nosniff, referrer and permissions policy. The CSP allows `'unsafe-inline'` for script and style because every page is inline by design, and `worker-src 'self'` because `lab.html` starts a module Worker |
+
+Every page also carries the same document contract: `lang`, viewport, a skip
+link to `id="main"`, one `h1`, an absolute canonical, a 70-165 character
+description, the Open Graph and Twitter text tags, and a JSON-LD node. The
+social card is `web/og.png`, rendered from the site's own Penrose tiling by
+`experiments/og_image.py` (no font, no image library, deterministic bytes).
+
+The benchmark is a receipt, not a build step: `labs/data/d4_store_bench.json`
+holds the measured timings, so two builds are byte-identical and the drift gate
+below can actually pass. Refresh it deliberately with
+`python -m experiments.build_web --refresh-bench`.
+
 ### Branch flow
 
 - Work lands on `staging`.
@@ -252,11 +274,26 @@ What it does **not** give us:
 - Python/numpy execution
 - a backend service; its own DEPLOY.md says “Server work: there is none”
 
-Mycelium currently uses its own Python-generated static site. Coreforge is a
-reference and an adoption path, not a vendored dependency. Do not replace the
-site shell or add its Jekyll/React rig without a separate task and a diff that
-shows only brand/content changes. Follow-ups: #146 (prebuilt static output),
-#147 (optional edge scaffold), #148 (language-agnostic bridge/flow).
+Mycelium keeps its own Python-generated static site. Coreforge is a reference
+and an adoption path, not a vendored dependency. Do not replace the site shell
+or add its Jekyll/React rig without a separate task and a diff that shows only
+brand/content changes.
+
+What we DO take is the audit. coreforge main (the `--dist` seam from #146)
+has two output-only gates that read any tree, which is exactly this shape. Run them against the
+committed output before a release:
+
+```bash
+node node_modules/coreforge/lib/gates/check-head.cjs --root . --dist web
+node node_modules/coreforge/lib/gates/check-shipped.cjs --root . --dist web
+```
+
+`check-head` proves the baked head is still a head; `check-shipped` hands the
+tree to poststruct, which grades the shipped bytes (skip link, one h1,
+canonical, JSON-LD, og/twitter, prose voice, sitemap). A clean run means zero
+findings at a `--max-warnings 0` budget. Edge functions stay ours (#147 documents the rules; coreforge
+stamps nothing). A language-agnostic bridge (#148) is a product decision we
+have not taken: the rig has no profile for a site whose markup it does not own.
 
 ## 5. Release
 

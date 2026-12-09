@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>404 - not found</title><meta name="description" content="mycelium: compact vector storage on D4 and E8 lattices, with public benchmark lanes, 4D geometry viewers, and a browser lab."><meta name="robots" content="noindex"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "mycelium", "url": "https://mycelium.creadev.org/", "description": "mycelium: compact vector storage on D4 and E8 lattices, with public benchmark lanes, 4D geometry viewers, and a browser lab."}</script><style>
+:root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
+--blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,monospace}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid var(--line);
+  padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
+nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
+nav a{color:var(--dim);font-size:14px}
+nav a.active,nav a[aria-current='page']{color:var(--hi)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+.skip:focus{left:12px;top:12px}
+main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
+h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:15px;color:var(--hi);margin:22px 0 6px}
+p{max-width:78ch}
+.lead{font-size:17px;color:#b9c2d4;max-width:78ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
+  transition:border-color .15s,transform .15s;display:block}
+.card:hover{border-color:#3a4a6a;transform:translateY(-2px);text-decoration:none}
+.card .bar{height:3px;border-radius:2px;margin-bottom:10px}
+.card h3{margin:0 0 4px;color:var(--hi);font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:13px}
+code{background:#0f131c;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px}
+pre{background:#0f131c;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:13px}
+table{border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+ul{max-width:78ch}
+.note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
+.k{color:var(--dim)}
+footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+.links{display:flex;gap:18px;align-items:center}
+.burger{display:none;margin-left:auto;background:none;border:1px solid var(--line);
+  color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;cursor:pointer}
+@media (max-width:720px){
+  nav{padding:10px 14px}
+  .burger{display:block}
+  .links{display:none;position:absolute;left:0;right:0;top:100%;
+    background:#0b0d12;border-bottom:1px solid var(--line);
+    box-shadow:0 14px 28px rgba(0,0,0,.55);
+    flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
+  .links.open{display:flex}
+  .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
+  main{padding:26px 16px 60px}
+  h1{font-size:26px}
+  .lead{font-size:15px}
+  .grid{grid-template-columns:1fr}
+  table{display:block;overflow-x:auto;white-space:nowrap}
+  pre{font-size:12px}
+}
+</style></head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<nav aria-label="site"><span class="brand">mycelium</span>
+<button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
+<div class="links" id="links">
+<a href='/' aria-current="page">home</a>
+<a href='/penrose'>penrose</a>
+<a href='/duoprism'>duoprisms</a>
+<a href='/600cell'>600-cell</a>
+<a href='/24cell'>24-cell</a>
+<a href='/d4'>D4</a>
+<a href='/d4-store'>store</a>
+<a href='/lanes'>lanes</a>
+<a href='/lab'>lab</a>
+<a href='/findings'>findings</a>
+</div>
+</nav>
+<main id="main" tabindex="-1"><h1>404</h1><p>That page does not exist here.</p><p><a href='/'>Back home</a></p></main>
+<footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+<script>
+(function(){
+  var b=document.getElementById('burger'),l=document.getElementById('links');
+  if(b&&l){
+    b.addEventListener('click',function(){
+      var open=l.classList.toggle('open');
+      b.setAttribute('aria-expanded',open?'true':'false');
+    });
+    l.addEventListener('click',function(e){
+      if(e.target.tagName==='A'){l.classList.remove('open');b.setAttribute('aria-expanded','false');}
+    });
+  }
+})();
+</script>
+</body></html>

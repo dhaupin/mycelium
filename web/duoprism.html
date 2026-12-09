@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mycelium - duoprisms</title><style>
+<title>mycelium - duoprisms</title><meta name="description" content="Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell."><link rel="canonical" href="https://mycelium.creadev.org/duoprism"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "mycelium", "url": "https://mycelium.creadev.org/duoprism", "description": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell."}</script><meta property="og:type" content="website"><meta property="og:site_name" content="mycelium"><meta property="og:locale" content="en_US"><meta property="og:title" content="mycelium - duoprisms"><meta property="og:description" content="Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell."><meta property="og:url" content="https://mycelium.creadev.org/duoprism"><meta property="og:image" content="https://mycelium.creadev.org/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="mycelium - duoprisms"><meta name="twitter:description" content="Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell."><meta name="twitter:image" content="https://mycelium.creadev.org/og.png"><style>
 :root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
 --blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
 *{box-sizing:border-box}
@@ -13,7 +13,10 @@ nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid v
   padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
 nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
 nav a{color:var(--dim);font-size:14px}
-nav a.active{color:var(--hi)}
+nav a.active,nav a[aria-current='page']{color:var(--hi)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+.skip:focus{left:12px;top:12px}
 main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
 h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
 h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
@@ -57,22 +60,23 @@ footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(
 }
 </style></head>
 <body>
-<nav><span class="brand">mycelium</span>
+<a class="skip" href="#main">skip to content</a>
+<nav aria-label="site"><span class="brand">mycelium</span>
 <button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
 <div class="links" id="links">
-<a href='index.html'>home</a>
-<a href='penrose.html'>penrose</a>
-<a href='duoprism.html' class='active'>duoprisms</a>
-<a href='600cell.html'>600-cell</a>
-<a href='24cell.html'>24-cell</a>
-<a href='d4.html'>D4</a>
-<a href='d4-store.html'>store</a>
-<a href='lanes.html'>lanes</a>
-<a href='lab.html'>lab</a>
-<a href='findings.html'>findings</a>
+<a href='/'>home</a>
+<a href='/penrose'>penrose</a>
+<a href='/duoprism' aria-current="page">duoprisms</a>
+<a href='/600cell'>600-cell</a>
+<a href='/24cell'>24-cell</a>
+<a href='/d4'>D4</a>
+<a href='/d4-store'>store</a>
+<a href='/lanes'>lanes</a>
+<a href='/lab'>lab</a>
+<a href='/findings'>findings</a>
 </div>
 </nav>
-<main>
+<main id="main" tabindex="-1">
 <h1>Duoprisms in 4D</h1>
 <p class="lead">Two copies of the <code>{5}x{12}</code> duoprism at different
 4D orientations. Blue and orange are the inputs; gold is their convex

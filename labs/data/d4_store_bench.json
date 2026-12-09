@@ -1,0 +1,145 @@
+{
+  "_measured": "2026-12-09",
+  "index_4d": {
+    "brute_ms": 1.384,
+    "n": 20000,
+    "probes_0.0": {
+      "avg_candidates": 16.33,
+      "candidate_fraction": 0.00082,
+      "ms_per_query": 0.032,
+      "recall": 0.2637
+    },
+    "probes_1.5": {
+      "avg_candidates": 363.98,
+      "candidate_fraction": 0.0182,
+      "ms_per_query": 0.101,
+      "recall": 0.8683
+    },
+    "probes_2.5": {
+      "avg_candidates": 1757.71,
+      "candidate_fraction": 0.08789,
+      "ms_per_query": 0.395,
+      "recall": 0.9967
+    },
+    "queries": 300
+  },
+  "ivf_64d": {
+    "brute_ms": 1.11,
+    "candidates": 300,
+    "n": 10000,
+    "nlist": 128,
+    "nprobe_1": {
+      "avg_candidates": 83.34,
+      "avg_scanned": 83.34,
+      "candidate_fraction": 0.00833,
+      "ms_per_query": 0.11,
+      "recall": 0.72,
+      "scanned_fraction": 0.00833
+    },
+    "nprobe_2": {
+      "avg_candidates": 160.31,
+      "avg_scanned": 160.31,
+      "candidate_fraction": 0.01603,
+      "ms_per_query": 0.109,
+      "recall": 0.885,
+      "scanned_fraction": 0.01603
+    },
+    "nprobe_4": {
+      "avg_candidates": 272.32,
+      "avg_scanned": 303.69,
+      "candidate_fraction": 0.02723,
+      "ms_per_query": 0.191,
+      "recall": 0.973,
+      "scanned_fraction": 0.03037
+    },
+    "nprobe_8": {
+      "avg_candidates": 300.0,
+      "avg_scanned": 594.21,
+      "candidate_fraction": 0.03,
+      "ms_per_query": 0.241,
+      "recall": 0.9985,
+      "scanned_fraction": 0.05942
+    },
+    "queries": 200
+  },
+  "ivf_scaling": {
+    "10000": {
+      "avg_candidates": 300.0,
+      "avg_scanned": 706.82,
+      "brute_ms": 1.103,
+      "candidate_fraction": 0.03,
+      "ms_per_query": 0.278,
+      "nlist": 128,
+      "recall": 0.9987,
+      "scanned_fraction": 0.07068
+    },
+    "40000": {
+      "avg_candidates": 300.0,
+      "avg_scanned": 1334.04,
+      "brute_ms": 5.507,
+      "candidate_fraction": 0.0075,
+      "ms_per_query": 0.628,
+      "nlist": 256,
+      "recall": 0.988,
+      "scanned_fraction": 0.03335
+    }
+  },
+  "pq_64d": {
+    "adc_100": {
+      "avg_candidates": 100.0,
+      "avg_scanned": 10000.0,
+      "candidate_fraction": 0.01,
+      "ms_per_query": 1.242,
+      "recall": 0.8065,
+      "scanned_fraction": 1.0
+    },
+    "adc_300": {
+      "avg_candidates": 300.0,
+      "avg_scanned": 10000.0,
+      "candidate_fraction": 0.03,
+      "ms_per_query": 1.298,
+      "recall": 0.96,
+      "scanned_fraction": 1.0
+    },
+    "blocks": 16,
+    "brute_ms": 1.119,
+    "compression_ratio": 13.54,
+    "dim": 64,
+    "mean_code_bits": 151.2,
+    "n": 10000,
+    "queries": 200,
+    "raw_bits_float32": 2048,
+    "reconstruction_mse": 9.6693,
+    "voting_300": {
+      "avg_candidates": 8321.2,
+      "avg_scanned": 10000.0,
+      "candidate_fraction": 0.83212,
+      "ms_per_query": 5.62,
+      "recall": 0.3085,
+      "scanned_fraction": 1.0
+    }
+  },
+  "scaling_4d": {
+    "100000": {
+      "avg_candidates": 10042.53,
+      "brute_ms": 8.139,
+      "candidate_fraction": 0.10043,
+      "ms_per_query": 2.157,
+      "recall": 1.0
+    },
+    "20000": {
+      "avg_candidates": 2248.65,
+      "brute_ms": 1.387,
+      "candidate_fraction": 0.11243,
+      "ms_per_query": 0.475,
+      "recall": 1.0
+    },
+    "400000": {
+      "avg_candidates": 40377.35,
+      "brute_ms": 38.336,
+      "candidate_fraction": 0.10094,
+      "ms_per_query": 11.607,
+      "recall": 1.0
+    }
+  }
+}

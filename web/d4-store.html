@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mycelium - D4 store</title><style>
+<title>mycelium - D4 store</title><meta name="description" content="D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search."><link rel="canonical" href="https://mycelium.creadev.org/d4-store"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "mycelium", "url": "https://mycelium.creadev.org/d4-store", "description": "D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search."}</script><meta property="og:type" content="website"><meta property="og:site_name" content="mycelium"><meta property="og:locale" content="en_US"><meta property="og:title" content="mycelium - D4 store"><meta property="og:description" content="D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search."><meta property="og:url" content="https://mycelium.creadev.org/d4-store"><meta property="og:image" content="https://mycelium.creadev.org/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="mycelium - D4 store"><meta name="twitter:description" content="D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search."><meta name="twitter:image" content="https://mycelium.creadev.org/og.png"><style>
 :root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
 --blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
 *{box-sizing:border-box}
@@ -13,7 +13,10 @@ nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid v
   padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
 nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
 nav a{color:var(--dim);font-size:14px}
-nav a.active{color:var(--hi)}
+nav a.active,nav a[aria-current='page']{color:var(--hi)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+.skip:focus{left:12px;top:12px}
 main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
 h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
 h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
@@ -57,22 +60,23 @@ footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(
 }
 </style></head>
 <body>
-<nav><span class="brand">mycelium</span>
+<a class="skip" href="#main">skip to content</a>
+<nav aria-label="site"><span class="brand">mycelium</span>
 <button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
 <div class="links" id="links">
-<a href='index.html'>home</a>
-<a href='penrose.html'>penrose</a>
-<a href='duoprism.html'>duoprisms</a>
-<a href='600cell.html'>600-cell</a>
-<a href='24cell.html'>24-cell</a>
-<a href='d4.html'>D4</a>
-<a href='d4-store.html' class='active'>store</a>
-<a href='lanes.html'>lanes</a>
-<a href='lab.html'>lab</a>
-<a href='findings.html'>findings</a>
+<a href='/'>home</a>
+<a href='/penrose'>penrose</a>
+<a href='/duoprism'>duoprisms</a>
+<a href='/600cell'>600-cell</a>
+<a href='/24cell'>24-cell</a>
+<a href='/d4'>D4</a>
+<a href='/d4-store' aria-current="page">store</a>
+<a href='/lanes'>lanes</a>
+<a href='/lab'>lab</a>
+<a href='/findings'>findings</a>
 </div>
 </nav>
-<main>
+<main id="main" tabindex="-1">
 <h1>D4 store benchmark</h1>
 <p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
 product-quantized index for higher dimensions (each 4D block becomes one D4
@@ -82,16 +86,16 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <h2>4D index (20,000 vectors)</h2>
 <table>
 <tr><th>probes (cell radius)</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.033</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.106</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.414</td></tr>
+<tr><td>0.0</td><td>26.4%</td><td>16</td><td>0.08%</td><td>0.032</td></tr><tr><td>1.5</td><td>86.8%</td><td>364</td><td>1.82%</td><td>0.101</td></tr><tr><td>2.5</td><td>99.7%</td><td>1758</td><td>8.79%</td><td>0.395</td></tr>
 </table>
-<p>Brute force is 1.66 ms/query. At radius 2.5 the index keeps
+<p>Brute force is 1.38 ms/query. At radius 2.5 the index keeps
 99.7% recall@10 while touching 8.8% of the data, and is about
-4.0x faster.</p>
+3.5x faster.</p>
 
 <h2>Scaling (4D, radius 2.5)</h2>
 <table>
 <tr><th>vectors</th><th>recall@10</th><th>fraction</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.51</td><td>1.41</td><td>2.8x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.61</td><td>8.51</td><td>3.3x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>14.31</td><td>39.46</td><td>2.8x</td></tr>
+<tr><td>20,000</td><td>100.0%</td><td>11.2%</td><td>0.47</td><td>1.39</td><td>2.9x</td></tr><tr><td>100,000</td><td>100.0%</td><td>10.0%</td><td>2.16</td><td>8.14</td><td>3.8x</td></tr><tr><td>400,000</td><td>100.0%</td><td>10.1%</td><td>11.61</td><td>38.34</td><td>3.3x</td></tr>
 </table>
 <p>The candidate fraction stays near 10% as N grows, so the speedup holds
 (2-3x): the index examines a fixed share of the data instead of all of it.</p>
@@ -100,10 +104,10 @@ against exact brute force. Timings are pure Python/numpy on one core.</p>
 <p>Reconstruction MSE 9.67; mean code length
 151 bits versus 2048 bits for
 float32, a 13.5x compression. Brute force is
-1.18 ms/query.</p>
+1.12 ms/query.</p>
 <table>
 <tr><th>mode</th><th>recall@10</th><th>candidates</th><th>fraction</th><th>ms/query</th></tr>
-<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.31</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.40</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>6.06</td></tr>
+<tr><td>ADC, 100 candidates</td><td>80.7%</td><td>100</td><td>1.0%</td><td>1.24</td></tr><tr><td>ADC, 300 candidates</td><td>96.0%</td><td>300</td><td>3.0%</td><td>1.30</td></tr><tr><td>block voting, 300</td><td>30.9%</td><td>8321</td><td>83.2%</td><td>5.62</td></tr>
 </table>
 <p>ADC over decoded blocks plus exact rerank keeps 96.0% recall@10 at 300
 candidates. Naive block voting is a negative result: it shortlists most of the
@@ -112,10 +116,10 @@ data and still loses recall. The win here is memory, not wall-clock.</p>
 <h2>IVF coarse quantizer (64D)</h2>
 <p>A k-means coarse quantizer assigns vectors to 128 cells. Search
 scans only the nearest cells with residual D4-PQ, then reranks.
-10,000 vectors; brute force is 1.15 ms/query.</p>
+10,000 vectors; brute force is 1.11 ms/query.</p>
 <table>
 <tr><th>nprobe</th><th>recall@10</th><th>scanned</th><th>scanned fraction</th><th>ms/query</th></tr>
-<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.104</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.132</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.191</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.428</td></tr>
+<tr><td>1</td><td>72.0%</td><td>83</td><td>0.8%</td><td>0.110</td></tr><tr><td>2</td><td>88.5%</td><td>160</td><td>1.6%</td><td>0.109</td></tr><tr><td>4</td><td>97.3%</td><td>304</td><td>3.0%</td><td>0.191</td></tr><tr><td>8</td><td>99.9%</td><td>594</td><td>5.9%</td><td>0.241</td></tr>
 </table>
 <p>At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data,
 about 4.3x faster than brute force. This is the sublinear step flat ADC was
@@ -124,7 +128,7 @@ missing.</p>
 <h3>IVF scaling</h3>
 <table>
 <tr><th>vectors</th><th>nlist</th><th>recall@10</th><th>scanned</th><th>index ms</th><th>brute ms</th><th>speedup</th></tr>
-<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.31</td><td>1.12</td><td>3.6x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.73</td><td>6.18</td><td>8.5x</td></tr>
+<tr><td>10,000</td><td>128</td><td>99.9%</td><td>7.1%</td><td>0.28</td><td>1.10</td><td>4.0x</td></tr><tr><td>40,000</td><td>256</td><td>98.8%</td><td>3.3%</td><td>0.63</td><td>5.51</td><td>8.8x</td></tr>
 </table>
 
 <h2>Real embeddings (20 Newsgroups LSA)</h2>
@@ -349,10 +353,10 @@ True; 0.747 MB.</p>
 <p>500 puts, 25 adds and
 10 deletes replayed from 3196
 bytes of WAL: 515 vectors. Batch put
-14.6 ms, get 0.004 ms, search
-0.557 ms, replay 29.99 ms, export
-0.051 MB. Node load 8 ms, search
-2 ms, top doc-500.</p>
+16.95 ms, get 0.002 ms, search
+0.338 ms, replay 28.8 ms, export
+0.051 MB. Node load 10 ms, search
+3 ms, top doc-500.</p>
 
 
 <h3>Codec lanes</h3>
