@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .db import MyceliumDB
+from .db import MyceliumDB, _UNSET
 from .portable_reader import load_portable
 from .store.kv import MyceliumKV
 from .store.locking import DatabaseLockedError, FileLock
@@ -471,6 +471,89 @@ def cmd_delete(args) -> dict:
     return _result("delete", path=str(path), key=args.key, count=count)
 
 
+def _expected_payload(args):
+    return _UNSET if args.expected_payload is _UNSET else _loads(
+        args.expected_payload, "--expected-payload"
+    )
+
+
+def cmd_delete_many(args) -> dict:
+    path = _existing_db(args.path)
+    try:
+        keys = json.loads(args.keys)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(f"--keys must be valid JSON: {exc}") from None
+    if not isinstance(keys, list) or any(not isinstance(key, str) for key in keys):
+        raise ValidationError("--keys must be a JSON array of strings")
+    with _open_db(path, readonly=False) as db:
+        deleted = db.delete_many(keys)
+        count = len(db)
+    return _result(
+        "delete-many",
+        path=str(path),
+        keys=keys,
+        deleted=deleted,
+        count=count,
+    )
+
+
+def cmd_compare_and_set(args) -> dict:
+    path = _existing_db(args.path)
+    if not args.key:
+        raise ValidationError("--key must be non-empty")
+    with _open_db(path, readonly=False) as db:
+        vector = _parse_vector(args.vector, db.dim)
+        payload = _parse_payload(args.payload)
+        expected_payload = _expected_payload(args)
+        expected_vector = (
+            _UNSET
+            if args.expected_vector is _UNSET
+            else _parse_vector(args.expected_vector, db.dim, "--expected-vector")
+        )
+        updated = db.compare_and_set(
+            args.key,
+            vector,
+            payload,
+            expected_payload=expected_payload,
+            expected_vector=expected_vector,
+            create=args.create,
+        )
+        count = len(db)
+    return _result(
+        "compare-and-set",
+        path=str(path),
+        key=args.key,
+        updated=updated,
+        count=count,
+    )
+
+
+def cmd_delete_if(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        expected_payload = _expected_payload(args)
+        expected_vector = (
+            _UNSET
+            if args.expected_vector is _UNSET
+            else _parse_vector(args.expected_vector, db.dim, "--expected-vector")
+        )
+        if expected_payload is _UNSET and expected_vector is _UNSET:
+            raise ValidationError("delete-if needs an expected payload or vector")
+        deleted = db.delete_if(
+            args.key,
+            expected_payload=expected_payload,
+            expected_vector=expected_vector,
+        )
+        count = len(db)
+    return _result(
+        "delete-if",
+        path=str(path),
+        key=args.key,
+        deleted=deleted,
+        count=count,
+    )
+
+
 def cmd_search(args) -> dict:
     path = _existing_db(args.path)
     if args.k <= 0:
@@ -760,6 +843,30 @@ def build_parser() -> argparse.ArgumentParser:
     delete.add_argument("--key", required=True)
     delete.set_defaults(handler=cmd_delete)
 
+    delete_many = _command(subparsers, "delete-many", "delete several records")
+    delete_many.add_argument("path")
+    delete_many.add_argument("--keys", required=True, help="JSON array of keys")
+    delete_many.set_defaults(handler=cmd_delete_many)
+
+    compare = _command(
+        subparsers, "compare-and-set", "write only when the current record matches"
+    )
+    compare.add_argument("path")
+    compare.add_argument("--key", required=True)
+    compare.add_argument("--vector", required=True, help="JSON array")
+    compare.add_argument("--payload", help="JSON payload")
+    compare.add_argument("--expected-payload", default=_UNSET, help="JSON payload")
+    compare.add_argument("--expected-vector", default=_UNSET, help="JSON array")
+    compare.add_argument("--create", action="store_true", help="create when absent")
+    compare.set_defaults(handler=cmd_compare_and_set)
+
+    delete_if = _command(subparsers, "delete-if", "delete only when the current record matches")
+    delete_if.add_argument("path")
+    delete_if.add_argument("--key", required=True)
+    delete_if.add_argument("--expected-payload", default=_UNSET, help="JSON payload")
+    delete_if.add_argument("--expected-vector", default=_UNSET, help="JSON array")
+    delete_if.set_defaults(handler=cmd_delete_if)
+
     search = _command(subparsers, "search", "nearest-neighbour search")
     search.add_argument("path")
     search.add_argument("--vector", required=True, help="JSON array")
@@ -837,6 +944,20 @@ def _human(data: dict) -> str:
         )
     if command == "delete":
         return f"deleted {data['key']} ({data['count']} records)"
+    if command == "delete-many":
+        return f"deleted {data['deleted']} records ({data['count']} remain)"
+    if command == "compare-and-set":
+        return (
+            f"updated {data['key']} ({data['count']} records)"
+            if data["updated"]
+            else f"unchanged {data['key']} ({data['count']} records)"
+        )
+    if command == "delete-if":
+        return (
+            f"deleted {data['key']} ({data['count']} records)"
+            if data["deleted"]
+            else f"unchanged {data['key']} ({data['count']} records)"
+        )
     if command == "search":
         plan = data.get("plan")
         if plan is not None:

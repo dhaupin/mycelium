@@ -25,6 +25,10 @@ put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 get      PATH --key KEY
 delete   PATH --key KEY
+delete-many PATH --keys JSON
+compare-and-set PATH --key KEY --vector JSON [--payload JSON]
+         [--expected-payload JSON] [--expected-vector JSON] [--create]
+delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
 search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
          [--reverse] [--vectors]
@@ -45,6 +49,9 @@ verify   PATH
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
+| `delete-many` | Delete existing keys from a JSON array. Missing keys are ignored and the command reports `deleted`. |
+| `compare-and-set` | Write only when the current payload and/or vector matches. `--create` creates a missing key. A mismatch returns `updated: false`, not an error. |
+| `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `scan` | Enumerate records in key order with an exclusive `--after` cursor. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
@@ -158,6 +165,9 @@ Command fields:
 | `put-many` | `path`, `written`, `count` |
 | `get` | `path`, `key`, `dim`, `vector`, `payload` |
 | `delete` | `path`, `key`, `count` |
+| `delete-many` | `path`, `keys`, `deleted`, `count` |
+| `compare-and-set` | `path`, `key`, `updated`, `count` |
+| `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
 | `scan` | `path`, `prefix`, `where`, `limit`, `after`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
@@ -189,6 +199,10 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
 python -m mycelium scan demo.npz --prefix doc- --limit 50 --json
+python -m mycelium compare-and-set demo.npz --key doc-1 \
+  --vector '[0.1, 0.2, ...]' --payload '{"state":"ready"}' \
+  --expected-payload '{"state":"draft"}' --json
+python -m mycelium delete-many demo.npz --keys '["doc-1","doc-2"]' --json
 python -m mycelium stats demo.npz
 ```
 

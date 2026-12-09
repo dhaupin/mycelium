@@ -23,6 +23,9 @@ database use and failure.
 - **Closed means closed.** Reads and writes after `close()` raise `RuntimeError`.
 - **Keys and iteration.** `keys()`, `__iter__`, `__contains__`, `__len__`,
   `items()`, and `__getitem__` are available on the package facade.
+- **Conditional writes.** `compare_and_set`, `delete_if`, and `delete_many`
+  add compare-and-set, conditional delete, and one-frame batch delete. See
+  [CONDITIONAL_WRITES.md](CONDITIONAL_WRITES.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
   flush uses a temporary snapshot and atomic replace; portable export is
   checksummed.
@@ -40,8 +43,9 @@ database use and failure.
   reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered
   items, an exclusive cursor, and `has_more`. See [SCAN.md](SCAN.md).
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
-  the top `k`; equality-style predicates use an in-memory payload index, while
-  unsupported predicates fall back to a scan. `plan_filter(where)` and
+  the top `k`; equality, membership, and ordered predicates use an in-memory
+  payload index, while non-indexable operands fall back to a scan.
+  `plan_filter(where)` and
   `payload_index_stats()` expose the plan. See [FILTERS.md](FILTERS.md).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or

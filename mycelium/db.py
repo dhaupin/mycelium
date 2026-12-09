@@ -17,12 +17,14 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from .filters import compile_where
+from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .store import Match, MyceliumKV
 from .store.locking import FileLock
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+_UNSET = object()
 
 
 class ScanItem(NamedTuple):
@@ -289,10 +291,71 @@ class MyceliumDB:
         self._check_open()
         return self.store.get(key)
 
+    def compare_and_set(
+        self,
+        key: str,
+        vector,
+        payload=None,
+        *,
+        expected_payload=_UNSET,
+        expected_vector=_UNSET,
+        create: bool = False,
+    ) -> bool:
+        """Write only when the current record matches the expected state."""
+        self._check_writable()
+        exists = key in self.store
+        if not exists:
+            if not create or expected_payload is not _UNSET or expected_vector is not _UNSET:
+                return False
+            self.put(key, vector, payload)
+            return True
+        if expected_payload is _UNSET and expected_vector is _UNSET:
+            return False
+        current_vector, current_payload = self.store.get(key)
+        if expected_payload is not _UNSET and canonical(current_payload) != canonical(
+            expected_payload
+        ):
+            return False
+        if expected_vector is not _UNSET and not np.array_equal(
+            current_vector, np.asarray(expected_vector, dtype=float)
+        ):
+            return False
+        self.put(key, vector, payload)
+        return True
+
+    def delete_if(
+        self,
+        key: str,
+        *,
+        expected_payload=_UNSET,
+        expected_vector=_UNSET,
+    ) -> bool:
+        """Delete only when the current record matches the expected state."""
+        self._check_writable()
+        if key not in self.store:
+            return False
+        if expected_payload is _UNSET and expected_vector is _UNSET:
+            return False
+        current_vector, current_payload = self.store.get(key)
+        if expected_payload is not _UNSET and canonical(current_payload) != canonical(
+            expected_payload
+        ):
+            return False
+        if expected_vector is not _UNSET and not np.array_equal(
+            current_vector, np.asarray(expected_vector, dtype=float)
+        ):
+            return False
+        self.delete(key)
+        return True
+
     def delete(self, key: str) -> "MyceliumDB":
         self._check_writable()
         self.store.delete(key)
         return self
+
+    def delete_many(self, keys) -> int:
+        self._check_writable()
+        return self.store.delete_many(keys)
 
     def plan_filter(self, where) -> dict:
         """Describe whether ``where`` can use the payload index."""

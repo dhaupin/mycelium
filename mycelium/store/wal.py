@@ -24,6 +24,7 @@ OP_PUT_MANY = 2
 OP_DELETE = 3
 OP_PUT_CODE = 4
 OP_PUT_MANY_CODE = 5
+OP_DELETE_MANY = 6
 
 _MAX_FRAME = 1 << 30
 
@@ -114,6 +115,13 @@ def encode_record(record: dict) -> bytes:
         )
     elif operation == "delete":
         body = bytes([OP_DELETE]) + _key(record["key"])
+    elif operation == "delete_many":
+        keys = record.get("keys", [])
+        body = (
+            bytes([OP_DELETE_MANY])
+            + struct.pack("<I", len(keys))
+            + b"".join(_key(key) for key in keys)
+        )
     elif operation == "put_code":
         body = (
             bytes([OP_PUT_CODE])
@@ -143,6 +151,11 @@ def decode_record(body: bytes) -> dict:
     operation = reader.u8()
     if operation == OP_DELETE:
         return {"op": "delete", "key": reader.key()}
+    if operation == OP_DELETE_MANY:
+        return {
+            "op": "delete_many",
+            "keys": [reader.key() for _ in range(reader.u32())],
+        }
     if operation in (OP_PUT_MANY, OP_PUT_MANY_CODE):
         items = []
         for _ in range(reader.u32()):

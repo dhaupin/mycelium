@@ -256,6 +256,10 @@ class MyceliumKV:
             elif operation == "delete":
                 if record["key"] in self._key_to_id:
                     self._delete(record["key"], flush=False)
+            elif operation == "delete_many":
+                for key in record.get("keys", []):
+                    if key in self._key_to_id:
+                        self._delete(key, flush=False)
             applied += 1
         if applied:
             self._dirty = True
@@ -382,6 +386,19 @@ class MyceliumKV:
             raise KeyError(key)
         self._append_log({"op": "delete", "key": key})
         return self._delete(key)
+
+    def delete_many(self, keys) -> int:
+        key_list = list(dict.fromkeys(keys))
+        if any(not isinstance(key, str) for key in key_list):
+            raise TypeError("keys must be strings")
+        existing = [key for key in key_list if key in self._key_to_id]
+        if not existing:
+            return 0
+        self._append_log({"op": "delete_many", "keys": existing})
+        for key in existing:
+            self._delete(key, flush=False)
+        self._maybe_flush()
+        return len(existing)
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
         self._payload_index = None

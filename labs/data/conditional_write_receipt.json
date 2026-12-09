@@ -1,0 +1,33 @@
+{
+  "schema": "mycelium-conditional-write-receipt@1",
+  "generated": "2026-12-09T21:38:36.197087+00:00",
+  "dim": 4,
+  "checks": {
+    "create": true,
+    "create_miss": true,
+    "mismatch": true,
+    "update": true,
+    "delete_if": true,
+    "delete_if_miss": true,
+    "delete_many": true,
+    "wal_frame": true,
+    "before_close": true,
+    "reopen": true,
+    "cli_create": true,
+    "cli_miss": true,
+    "cli_delete": true
+  },
+  "wal_records": [
+    "put",
+    "put",
+    "put_many",
+    "delete",
+    "delete_many"
+  ],
+  "before_close": [
+    "d"
+  ],
+  "after_reopen": [
+    "d"
+  ]
+}
