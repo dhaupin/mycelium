@@ -157,7 +157,8 @@ no Cloudflare credentials, which is why T36 is blocked here.
 
 ### Bind it
 
-1. Confirm the Pages project:
+1. Confirm the Pages project `mycelium-pub` (`mycelium-pub.pages.dev`) and
+   attach the custom domain `mycelium.creadev.org`:
    - production branch `main`
    - preview branch `staging`
    - output directory `web`
@@ -176,7 +177,8 @@ no Cloudflare credentials, which is why T36 is blocked here.
    it. Turnstile is optional.
 5. Preview:
    ```bash
-   npx wrangler pages dev web
+   npm ci && npm run smoke:edge
+   npm run preview
    curl -i http://127.0.0.1:8788/api/lanes/validate
    curl -i -X POST http://127.0.0.1:8788/api/lanes/validate \
      -H 'content-type: application/json' \
@@ -248,5 +250,7 @@ T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
 Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
 real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
 T43 added the local browser lab; T41 remains an advisory promotion dry run.
-Next: T44 opt-in verified grid, gated by T36/KV and trusted recompute; T42
-binding gates remain open.
+T44's local verifier and receipt store are done; the edge half is gated on
+T36/KV. Canonical host and direct-origin fallback are documented in
+[docs/HOSTS.md](docs/HOSTS.md). Next: T42 real votes/sign-off; T44 edge binding
+remains open.

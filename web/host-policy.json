@@ -1,0 +1,24 @@
+{
+  "canonical": "https://mycelium.creadev.org",
+  "canonical_metadata_only": true,
+  "data_cors": {
+    "allow_origin": "*",
+    "path": "/data/*"
+  },
+  "direct_origin": "https://mycelium-pub.pages.dev",
+  "host_redirect": false,
+  "note": "The canonical URL is for crawlers and stable links. The direct Pages origin serves the same bytes with no host redirect, so it remains a fallback. Shard manifests use relative filenames; do not rewrite them to an absolute canonical host.",
+  "origins": [
+    "https://mycelium.creadev.org",
+    "https://mycelium-pub.pages.dev"
+  ],
+  "schema": "mycelium-host-policy@1",
+  "shards": {
+    "allowed_origins": [
+      "https://mycelium.creadev.org",
+      "https://mycelium-pub.pages.dev"
+    ],
+    "fallback": "https://mycelium-pub.pages.dev",
+    "url_style": "relative"
+  }
+}

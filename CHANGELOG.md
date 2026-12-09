@@ -134,3 +134,5 @@ connector, delta journal, and Python portable reader.
 - Reject mixed-lane portable shards in Vant fanout before search.
 - Trusted browser receipt recompute: reruns 56 lanes and rejects metric/byte/network/run tampering.
 - Local verified grid receiver: data-only task manifest, bounded receipt store, and trusted Node recompute.
+- Local receipt submission CLI: explicit POST to the local verified grid, no auto-upload.
+- Hosts: canonical `mycelium.creadev.org`; direct Cloudflare Pages origin `mycelium-pub.pages.dev` with no forced redirect, public `/data/*` CORS, and relative shard URLs.

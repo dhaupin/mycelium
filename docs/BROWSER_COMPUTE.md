@@ -97,5 +97,11 @@ runs the trusted recompute. It is not a compute backend and does not change the
 default. The grid binds a receipt to the served task: `task_id`, corpus
 `dim/train/queries/seed`, and `corpus.runs` must match the manifest, `network`
 must be explicitly `false`, and runs must stay within 1..10. A mismatched
-receipt is a 400 and is not stored. Report: `labs/reports/T44C_LOCAL_GRID.md`
-and the probe in `labs/reports/T44D_GRID_PROBE.md`.
+receipt is a 400 and is not stored. To submit an exported receipt explicitly:
+
+```bash
+python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
+```
+
+Reports: `labs/reports/T44C_LOCAL_GRID.md` and the probe in
+`labs/reports/T44D_GRID_PROBE.md`.

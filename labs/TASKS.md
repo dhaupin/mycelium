@@ -55,6 +55,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
+| T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -63,6 +64,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
+| T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T44 | Opt-in verified grid | in_progress | local recompute/store done (T44b/c); edge binding blocked on T36/KV |
 
 ## T5 - Real embeddings benchmark
@@ -999,6 +1001,20 @@ packet; the T41 panel stays a labeled simulation.
 `python -m experiments.lane_vote_packet --validate` checks structure only. No
 names, no aliases, no generated voters.
 
+## T53 - Canonical host and origin fallback
+
+The site has one canonical name, `https://mycelium.creadev.org`, and one direct
+Cloudflare Pages origin, `https://mycelium-pub.pages.dev`. Both serve the same
+committed `web/` tree. Canonical metadata is for crawlers and stable links; there
+is no host redirect, so the direct origin remains usable for security-centric
+users and as a fallback if the custom domain is down.
+
+`web/host-policy.json` is the machine-readable policy. `/data/*` is public and
+allows `GET`/`HEAD`/`OPTIONS` from any origin; the CSP `connect-src` names both
+hosts; the edge API returns `Access-Control-Allow-Origin: *` and handles
+`OPTIONS`. Portable shard manifests keep relative filenames, so they work from
+either host. Details: `docs/HOSTS.md`.
+
 ## T43 - Local browser lab
 
 Added a static `web/lab.html` plus `web/js/lane-codec.mjs` and
@@ -1092,11 +1108,12 @@ JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
 
-**Local half done (T44b/T44c):** the trusted recompute and a local receipt
-store exist. `python -m experiments.lane_grid` serves a data-only task manifest,
-stores a bounded receipt, and runs the Node recompute. Remaining: the
-Cloudflare receipt store, a signed/versioned task manifest with a kill switch,
-and the T36 binding.
+**Local half done (T44b/T44c/T44d):** the trusted recompute, a local receipt
+store, and an explicit submit CLI exist. `python -m experiments.lane_grid`
+serves a data-only task manifest, stores a bounded receipt, and runs the Node
+recompute; `python -m experiments.lane_grid_submit` posts one receipt only when
+the user asks. Remaining: the Cloudflare receipt store, a signed/versioned task
+manifest with a kill switch, and the T36 binding.
 
 ## Handoff checklist
 
@@ -1331,3 +1348,8 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 - 2026-12-09: T44c local verified grid. `python -m experiments.lane_grid` serves
   the 56-lane data-only task, stores a bounded receipt, and runs the Node
   recompute; 4 tests pass. Cloudflare storage remains blocked on T36.
+- 2026-12-09: T53 canonical host and origin fallback. Canonical remains
+  `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
+  origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
+  CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
+  manifests stay relative. Suite 210 passed; Node 19 passed.

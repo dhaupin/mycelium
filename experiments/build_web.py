@@ -99,14 +99,21 @@ _HEADERS = """/*
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://mycelium.creadev.org https://mycelium-pub.pages.dev; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
   Cache-Control: no-cache
 
 /js/*
   Cache-Control: public, max-age=3600
 
 /data/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
   Cache-Control: public, max-age=3600
+
+/api/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, POST, OPTIONS
+  Access-Control-Allow-Headers: content-type
 
 /sitemap.xml
   Cache-Control: public, max-age=86400
@@ -117,6 +124,27 @@ _HEADERS = """/*
 
 
 SITE = "https://mycelium.creadev.org"
+ORIGIN_SITE = "https://mycelium-pub.pages.dev"
+HOST_POLICY = {
+    "schema": "mycelium-host-policy@1",
+    "canonical": SITE,
+    "direct_origin": ORIGIN_SITE,
+    "origins": [SITE, ORIGIN_SITE],
+    "host_redirect": False,
+    "canonical_metadata_only": True,
+    "data_cors": {"path": "/data/*", "allow_origin": "*"},
+    "shards": {
+        "url_style": "relative",
+        "allowed_origins": [SITE, ORIGIN_SITE],
+        "fallback": ORIGIN_SITE,
+    },
+    "note": (
+        "The canonical URL is for crawlers and stable links. The direct Pages "
+        "origin serves the same bytes with no host redirect, so it remains a "
+        "fallback. Shard manifests use relative filenames; do not rewrite them "
+        "to an absolute canonical host."
+    ),
+}
 
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
@@ -224,7 +252,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 4D geometry experiments &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 4D geometry experiments &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -1564,6 +1592,9 @@ def main() -> None:
         f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8"
     )
     (WEB / "_headers").write_text(_HEADERS, encoding="utf-8")
+    (WEB / "host-policy.json").write_text(
+        json.dumps(HOST_POLICY, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
     print(f"built static site in {WEB}")
     for path in sorted(WEB.glob("*.html")):
