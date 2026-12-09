@@ -75,8 +75,30 @@ class GridStore:
                 "warnings": [],
             }
 
+    def _binding_errors(self, payload: dict, receipt: dict) -> list[str]:
+        errors: list[str] = []
+        if payload.get("schema") == "mycelium-browser-job@1":
+            if payload.get("network") is not False:
+                errors.append("network must be explicitly false")
+            if payload.get("task_id") != TASK_ID:
+                errors.append(f"task_id must be {TASK_ID}")
+        corpus = receipt.get("corpus")
+        if not isinstance(corpus, dict):
+            return errors + [f"corpus must be an object for {TASK_ID}"]
+        for key in ("dim", "train", "queries", "seed"):
+            if corpus.get(key) != CORPUS[key]:
+                errors.append(f"corpus.{key} must be {CORPUS[key]} for {TASK_ID}")
+        if "runs" in corpus and corpus["runs"] != receipt["runs"]:
+            errors.append("corpus.runs must match receipt.runs")
+        if receipt["runs"] > MAX_RUNS:
+            errors.append(f"runs must be 1..{MAX_RUNS} for {TASK_ID}")
+        return errors
+
     def submit(self, payload: dict) -> tuple[int, dict]:
         receipt, errors = validate(payload)
+        if errors:
+            return 400, {"status": "invalid", "errors": errors}
+        errors = self._binding_errors(payload, receipt)
         if errors:
             return 400, {"status": "invalid", "errors": errors}
         canonical = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
@@ -151,11 +173,24 @@ class GridHandler(BaseHTTPRequestHandler):
         if "application/json" not in (self.headers.get("content-type") or ""):
             self._json(415, {"error": "content-type must be application/json"})
             return
-        declared = int(self.headers.get("content-length") or 0)
+        declared_header = self.headers.get("content-length")
+        try:
+            declared = int(declared_header) if declared_header is not None else 0
+        except ValueError:
+            self._json(400, {"error": "invalid content-length"})
+            return
+        if declared < 0:
+            self._json(400, {"error": "invalid content-length"})
+            return
         if declared > MAX_BODY_BYTES:
             self._json(413, {"error": "payload too large"})
             return
-        raw = self.rfile.read(declared)
+        self.connection.settimeout(10)
+        try:
+            raw = self.rfile.read(declared)
+        except TimeoutError:
+            self._json(408, {"error": "request body timeout"})
+            return
         if len(raw) > MAX_BODY_BYTES:
             self._json(413, {"error": "payload too large"})
             return

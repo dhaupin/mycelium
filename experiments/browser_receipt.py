@@ -54,6 +54,8 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
 
 def validate(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     errors: list[str] = []
+    if not isinstance(data, dict):
+        return {}, ["receipt must be a JSON object"]
     try:
         receipt = _normalize(data)
     except (TypeError, ValueError) as exc:

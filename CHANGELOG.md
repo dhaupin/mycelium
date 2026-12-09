@@ -40,6 +40,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The T44 local grid marked a receipt `verified` without binding it to the
+  served task. A receipt computed on a different corpus, or carrying another
+  `task_id`, was stored as a `local-synthetic-56` result; `best_bytes.bytes`
+  and `corpus.runs` were never checked; an omitted `network` was silently
+  filled in; and an invalid or negative `Content-Length` could drop or stall a
+  handler thread. The grid now rejects a mismatched task/corpus/run receipt
+  with 400 and stores nothing, the verifier checks the cheapest lane's bytes
+  and `corpus.runs`, and the receiver rejects non-object JSON and bad framing.
 - Unknown paths returned HTTP 200 with the home document, so `/sitemap.xml` and
   `/robots.txt` served HTML and every typo was a soft 404.
 - The 3D viewers' rotation sliders had no accessible label, and the viewer pages
