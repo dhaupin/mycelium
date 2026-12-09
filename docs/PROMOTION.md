@@ -31,6 +31,19 @@ The split is the useful output: byte/migration roles say 8 B and a default chang
 are not worth 0.6 points; accuracy roles say the MSE and recall gain are cheap.
 That is a real tradeoff, not a mystery score.
 
+## T42 evidence update
+
+The 7+5 candidate now has a second-corpus/larger-holdout result. On sklearn
+digits (64D, 1,197 fit / 600 queries, seeds 7/11/23), 168/168 lane evaluations
+passed and 24 lanes appeared on a per-seed Pareto frontier. 7+5 gained **+0.60
+recall points** for **+8 B/code** and cut mean MSE from 0.01125 to 0.00264.
+This is image-pixel modality, not text evidence; 20 Newsgroups and Olivetti
+downloads returned HTTP 403. Default remains 6+5.
+
+Remaining before a binding vote: real role votes with conflict-of-interest
+disclosure, migration note review, maintainer/release sign-off. See
+[MIGRATION.md](MIGRATION.md).
+
 ## Mechanism
 
 ### 1. Proposal

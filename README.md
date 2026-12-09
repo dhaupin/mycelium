@@ -23,6 +23,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
 | Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |
+| Looking for lane migration | **[docs/MIGRATION.md](docs/MIGRATION.md)** |
 | Looking for browser compute | **[docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md)** |
 | Looking for changes | **[CHANGELOG.md](CHANGELOG.md)** |
 

@@ -1,0 +1,236 @@
+{
+  "schema": "mycelium-lane-second-corpus@1",
+  "generated_at": "2026-12-09T02:08:35.440945+00:00",
+  "harness_version": "t42b-1",
+  "code_version": "0.1.0",
+  "dataset": {
+    "source": "sklearn-digits",
+    "documents": 1797,
+    "dim": 64,
+    "modality": "image-pixels",
+    "note": "20 Newsgroups and Olivetti downloads returned HTTP 403"
+  },
+  "fit": 1197,
+  "queries": 600,
+  "seeds": [
+    7,
+    11,
+    23
+  ],
+  "candidates": 56,
+  "evaluations": 168,
+  "passed": 168,
+  "failed": 0,
+  "splits": [
+    {
+      "seed": 7,
+      "train": 1197,
+      "queries": 600,
+      "hash": "fccc407a4a01b58ea9349f8321c51681fbc43582c729a545c57d4806fa105b68"
+    },
+    {
+      "seed": 11,
+      "train": 1197,
+      "queries": 600,
+      "hash": "1486f7a499d814225ee7f9b0fbbe721ae1b7b3d777eabf112ad2e7fd5907a2a3"
+    },
+    {
+      "seed": 23,
+      "train": 1197,
+      "queries": 600,
+      "hash": "527ce663dcf82d496348e2122501de8833e302ae7036b774baedc6f4a3ef4318"
+    }
+  ],
+  "pareto_count": 24,
+  "pareto_lane_ids": [
+    "d4.v1.d64.b4.q2",
+    "d4.v1.d64.b4.q3",
+    "d4.v1.d64.b4.q4",
+    "d4.v1.d64.b4.q5",
+    "d4.v1.d64.b4.q6",
+    "d4.v1.d64.b4.q7",
+    "d4.v1.d64.b4.q8",
+    "e8.v1.d64.b8.q2.r2",
+    "e8.v1.d64.b8.q2.r3",
+    "e8.v1.d64.b8.q2.r4",
+    "e8.v1.d64.b8.q2.r5",
+    "e8.v1.d64.b8.q2.r6",
+    "e8.v1.d64.b8.q2.r7",
+    "e8.v1.d64.b8.q2.r8",
+    "e8.v1.d64.b8.q3.r8",
+    "e8.v1.d64.b8.q4.r8",
+    "e8.v1.d64.b8.q5.r8",
+    "e8.v1.d64.b8.q6.r7",
+    "e8.v1.d64.b8.q7.r6",
+    "e8.v1.d64.b8.q7.r7",
+    "e8.v1.d64.b8.q7.r8",
+    "e8.v1.d64.b8.q8.r6",
+    "e8.v1.d64.b8.q8.r7",
+    "e8.v1.d64.b8.q8.r8"
+  ],
+  "per_seed_pareto": {
+    "7": [
+      "d4.v1.d64.b4.q2",
+      "d4.v1.d64.b4.q3",
+      "d4.v1.d64.b4.q4",
+      "e8.v1.d64.b8.q2.r2",
+      "d4.v1.d64.b4.q5",
+      "e8.v1.d64.b8.q2.r3",
+      "d4.v1.d64.b4.q6",
+      "e8.v1.d64.b8.q2.r4",
+      "d4.v1.d64.b4.q7",
+      "e8.v1.d64.b8.q2.r5",
+      "d4.v1.d64.b4.q8",
+      "e8.v1.d64.b8.q2.r6",
+      "e8.v1.d64.b8.q2.r7",
+      "e8.v1.d64.b8.q2.r8",
+      "e8.v1.d64.b8.q3.r8",
+      "e8.v1.d64.b8.q4.r8",
+      "e8.v1.d64.b8.q5.r8",
+      "e8.v1.d64.b8.q7.r6",
+      "e8.v1.d64.b8.q6.r7",
+      "e8.v1.d64.b8.q7.r7",
+      "e8.v1.d64.b8.q8.r6",
+      "e8.v1.d64.b8.q7.r8",
+      "e8.v1.d64.b8.q8.r8"
+    ],
+    "11": [
+      "d4.v1.d64.b4.q2",
+      "d4.v1.d64.b4.q3",
+      "d4.v1.d64.b4.q4",
+      "e8.v1.d64.b8.q2.r2",
+      "d4.v1.d64.b4.q5",
+      "e8.v1.d64.b8.q2.r3",
+      "d4.v1.d64.b4.q6",
+      "e8.v1.d64.b8.q2.r4",
+      "d4.v1.d64.b4.q7",
+      "e8.v1.d64.b8.q2.r5",
+      "d4.v1.d64.b4.q8",
+      "e8.v1.d64.b8.q2.r6",
+      "e8.v1.d64.b8.q2.r7",
+      "e8.v1.d64.b8.q2.r8",
+      "e8.v1.d64.b8.q3.r8",
+      "e8.v1.d64.b8.q4.r8",
+      "e8.v1.d64.b8.q5.r8",
+      "e8.v1.d64.b8.q8.r6",
+      "e8.v1.d64.b8.q7.r7",
+      "e8.v1.d64.b8.q7.r8",
+      "e8.v1.d64.b8.q8.r7",
+      "e8.v1.d64.b8.q8.r8"
+    ],
+    "23": [
+      "d4.v1.d64.b4.q2",
+      "d4.v1.d64.b4.q3",
+      "d4.v1.d64.b4.q4",
+      "e8.v1.d64.b8.q2.r2",
+      "d4.v1.d64.b4.q5",
+      "e8.v1.d64.b8.q2.r3",
+      "d4.v1.d64.b4.q6",
+      "e8.v1.d64.b8.q2.r4",
+      "d4.v1.d64.b4.q7",
+      "e8.v1.d64.b8.q2.r5",
+      "d4.v1.d64.b4.q8",
+      "e8.v1.d64.b8.q2.r6",
+      "e8.v1.d64.b8.q2.r7",
+      "e8.v1.d64.b8.q2.r8",
+      "e8.v1.d64.b8.q3.r8",
+      "e8.v1.d64.b8.q4.r8",
+      "e8.v1.d64.b8.q5.r8",
+      "e8.v1.d64.b8.q7.r7",
+      "e8.v1.d64.b8.q8.r6",
+      "e8.v1.d64.b8.q8.r7",
+      "e8.v1.d64.b8.q7.r8",
+      "e8.v1.d64.b8.q8.r8"
+    ]
+  },
+  "proposal": {
+    "default": {
+      "lane_id": "e8.v1.d64.b8.q6.r5",
+      "runs": 3,
+      "bytes_per_code": 93,
+      "mean": {
+        "mse": 0.01125298,
+        "recall_at_10": 0.98855567,
+        "search_ms": 117.50333333
+      },
+      "per_seed": [
+        {
+          "seed": 7,
+          "mse": 0.01118079,
+          "recall_at_10": 0.9875
+        },
+        {
+          "seed": 11,
+          "mse": 0.01158206,
+          "recall_at_10": 0.99
+        },
+        {
+          "seed": 23,
+          "mse": 0.01099609,
+          "recall_at_10": 0.988167
+        }
+      ]
+    },
+    "candidate": {
+      "lane_id": "e8.v1.d64.b8.q7.r5",
+      "runs": 3,
+      "bytes_per_code": 101,
+      "mean": {
+        "mse": 0.0026439,
+        "recall_at_10": 0.99455567,
+        "search_ms": 119.41333333
+      },
+      "per_seed": [
+        {
+          "seed": 7,
+          "mse": 0.00258194,
+          "recall_at_10": 0.994167
+        },
+        {
+          "seed": 11,
+          "mse": 0.00270278,
+          "recall_at_10": 0.995
+        },
+        {
+          "seed": 23,
+          "mse": 0.00264698,
+          "recall_at_10": 0.9945
+        }
+      ]
+    },
+    "d4_8bit": {
+      "lane_id": "d4.v1.d64.b4.q8",
+      "runs": 3,
+      "bytes_per_code": 64,
+      "mean": {
+        "mse": 0.17252303,
+        "recall_at_10": 0.95088867,
+        "search_ms": 117.51
+      },
+      "per_seed": [
+        {
+          "seed": 7,
+          "mse": 0.15876489,
+          "recall_at_10": 0.949
+        },
+        {
+          "seed": 11,
+          "mse": 0.21007747,
+          "recall_at_10": 0.948333
+        },
+        {
+          "seed": 23,
+          "mse": 0.14872674,
+          "recall_at_10": 0.955333
+        }
+      ]
+    },
+    "delta": {
+      "bytes_per_code": 8,
+      "mse": -0.00860908,
+      "recall_at_10": 0.006
+    }
+  },
+  "failed_lanes": [],
+  "caveat": "Second real corpus is sklearn digits (image-pixel modality), not text. 20 Newsgroups and Olivetti downloads returned HTTP 403. This is a larger held-out set, not cross-domain text evidence."
+}
