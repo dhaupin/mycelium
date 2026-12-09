@@ -50,6 +50,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E44a | Browser receipt | `python -m experiments.browser_receipt ...` | legacy + current JSON | structure valid; verification false |
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
 | E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
+| E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
 
 ## Reproduce
 

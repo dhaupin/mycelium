@@ -30,6 +30,7 @@ def test_lane_roundtrip(tmp_path, codec):
     assert stats["format"] == "MYCS3"
     assert manifest["codec"] == codec
     assert manifest["count"] == 32
+    db.close()
     reopened = MyceliumDB.open(path)
     assert reopened.search(vectors[0], k=1)[0].key == "k0"
 

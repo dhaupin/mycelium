@@ -46,8 +46,10 @@ def main() -> None:
             export = db.export_portable(output)
             elapsed = round((time.perf_counter() - start) * 1000, 2)
             manifest = read_manifest(output)
+            db.close()
             reopened = MyceliumDB.open(db_path)
             top = reopened.search(vectors[0], k=1)[0]
+            reopened.close()
             lanes[name] = {
                 "codec": manifest["codec"],
                 "code_nbytes": manifest["code_nbytes"],

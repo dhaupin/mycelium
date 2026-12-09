@@ -72,4 +72,5 @@ connector, delta journal, and Python portable reader.
   planned.
 - Browser receipts now versioned; legacy first-device export accepted.
 - Package-first surface: `MyceliumDB`, `MyceliumKV`, `LaneSpec`; quickstart + vertical-slice benchmark.
+- DB contract: exclusive writer lock, context-managed close, iteration/items, closed-state errors.
 - Node 7+5 conformance cleared at 101 B/code.

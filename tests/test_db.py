@@ -16,6 +16,7 @@ def test_db_persists_and_replays_wal(tmp_path):
 
     db.put("k20", vectors[0] + 0.01, {"i": 20})
     db.delete("k0")
+    db.close()
 
     reopened = MyceliumDB.open(path)
     assert len(reopened) == 20
@@ -26,6 +27,7 @@ def test_db_persists_and_replays_wal(tmp_path):
     _, payload = reopened.get("k20")
     assert payload == {"i": 20}
     assert reopened.search(vectors[0] + 0.01, k=1)[0].key == "k20"
+    reopened.close()
 
 
 def test_db_exports_checksummed_portable_snapshot(tmp_path):
@@ -35,6 +37,7 @@ def test_db_exports_checksummed_portable_snapshot(tmp_path):
     vectors = np.arange(8 * 16, dtype=float).reshape(8, 16) / 10.0
     db.put_many([f"k{i}" for i in range(8)], vectors)
     stats = db.export_portable(output)
+    db.close()
 
     assert stats["format"] == "MYCS3"
     assert stats["checksum"] is True

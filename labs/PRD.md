@@ -33,7 +33,9 @@ project. Every release keeps a clean path:
 - the default lane is competitive; users can choose another lane without an API
   change;
 - import, put, search, first compact flush, and portable export are measured
-  separately (`docs/PACKAGE.md`).
+  separately (`docs/PACKAGE.md`);
+- one writer per path, context-managed close, closed-state errors, WAL replay,
+  and atomic snapshot replace are pass/fail (`docs/DB.md`).
 
 A benchmark winner that degrades the installed path does not become the default.
 
@@ -172,7 +174,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 worker done; T36 edge preview/deploy blocked; T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a receipt done; T45 package vertical slice done; T44 opt-in grid next.
+- M7 (in progress): T35 worker done; T36 edge preview/deploy blocked; T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a receipt done; T45 package vertical slice done; T46 DB contract done; T44 opt-in grid next.
 
 ## Release process
 

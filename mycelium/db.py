@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .portable import export_snapshot
 from .store import Match, MyceliumKV
+from .store.locking import FileLock
 
 
 class MyceliumDB:
@@ -18,22 +19,28 @@ class MyceliumDB:
 
     def __init__(self, path, dim: int | None = None, **options):
         self.path = Path(path)
-        if self.path.exists():
-            loaded = MyceliumKV.load(self.path, **options)
-            if dim is not None and dim != loaded.dim:
-                raise ValueError(f"database dimension is {loaded.dim}, not {dim}")
-            self.store = loaded
-        else:
-            if dim is None:
-                raise ValueError("dim is required when creating a database")
-            defaults = {
-                "compact": dim % 8 == 0,
-                "auto_flush": False,
-                "fsync": True,
-            }
-            defaults.update(options)
-            self.store = MyceliumKV(dim, path=self.path, **defaults)
-        self.dim = self.store.dim
+        self._closed = False
+        self._lock = FileLock(Path(f"{self.path}.lock")).acquire()
+        try:
+            if self.path.exists():
+                loaded = MyceliumKV.load(self.path, **options)
+                if dim is not None and dim != loaded.dim:
+                    raise ValueError(f"database dimension is {loaded.dim}, not {dim}")
+                self.store = loaded
+            else:
+                if dim is None:
+                    raise ValueError("dim is required when creating a database")
+                defaults = {
+                    "compact": dim % 8 == 0,
+                    "auto_flush": False,
+                    "fsync": True,
+                }
+                defaults.update(options)
+                self.store = MyceliumKV(dim, path=self.path, **defaults)
+            self.dim = self.store.dim
+        except Exception:
+            self._lock.release()
+            raise
 
     @classmethod
     def open(cls, path, dim: int | None = None, **options) -> "MyceliumDB":
@@ -48,43 +55,78 @@ class MyceliumDB:
         database.store = store
         database.dim = store.dim
         database.portable = True
+        database._closed = False
+        database._lock = None
         return database
 
+    def _check_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("database is closed")
+
+    def __enter__(self) -> "MyceliumDB":
+        self._check_open()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
     def __len__(self) -> int:
+        self._check_open()
         return len(self.store)
 
     def __contains__(self, key: str) -> bool:
+        self._check_open()
         return key in self.store
 
+    def __iter__(self):
+        self._check_open()
+        return iter(self.store.keys())
+
+    def __getitem__(self, key: str):
+        return self.get(key)
+
     def keys(self) -> list[str]:
+        self._check_open()
         return self.store.keys()
 
+    def items(self):
+        self._check_open()
+        return self.store.items()
+
     def put(self, key: str, vector, payload=None) -> "MyceliumDB":
+        self._check_open()
         self.store.put(key, vector, payload)
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumDB":
+        self._check_open()
         self.store.put_many(keys, vectors, payloads)
         return self
 
     def get(self, key: str):
+        self._check_open()
         return self.store.get(key)
 
     def delete(self, key: str) -> "MyceliumDB":
+        self._check_open()
         self.store.delete(key)
         return self
 
     def search(self, vector, k: int = 10, **kwargs) -> list[Match]:
+        self._check_open()
         return self.store.nearest(vector, k=k, **kwargs)
 
     def flush(self):
+        self._check_open()
         return self.store.save()
 
     def export_portable(self, output, *, checksum: bool = True, fsync: bool = True):
+        self._check_open()
         self.flush()
         return export_snapshot(self.path, output, checksum=checksum, fsync=fsync)
 
     def stats(self) -> dict:
+        self._check_open()
         return {
             "path": str(self.path),
             "dim": self.dim,
@@ -96,4 +138,11 @@ class MyceliumDB:
         }
 
     def close(self):
-        return self.flush()
+        if self._closed:
+            return
+        try:
+            self.flush()
+        finally:
+            self._closed = True
+            if self._lock is not None:
+                self._lock.release()

@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-lane-node-conformance@1",
-  "generated_at": "2026-12-09T01:10:29Z",
+  "generated_at": "2026-12-09T01:24:58Z",
   "lane": "e8.v1.d64.b8.q7.r5",
   "base_bits": 7,
   "residual_bits": 5,
@@ -14,10 +14,10 @@
     "count": 256,
     "code_nbytes": 101,
     "checksum": "sha256",
-    "load_ms": 10,
+    "load_ms": 8,
     "top": "node-000"
   },
-  "elapsed_ms": 49.68,
+  "elapsed_ms": 46.73,
   "node_top_matches": true,
   "node_reads_7_5": true
 }

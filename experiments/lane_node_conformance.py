@@ -49,6 +49,7 @@ def main() -> None:
         export = db.export_portable(portable)
         manifest = read_manifest(portable)
         python_top = db.search(vectors[0], k=1)[0].key
+        db.close()
         node_script = """
 const fs = require('fs');
 const { MyceliumSnapshot } = require(process.argv[1]);

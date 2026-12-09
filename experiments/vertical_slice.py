@@ -85,6 +85,7 @@ def main() -> None:
         wal_path = Path(f"{db_path}.wal")
         wal_bytes = wal_path.stat().st_size if wal_path.exists() else 0
 
+        db.close()
         reopen_start = time.perf_counter()
         reopened = MyceliumDB.open(db_path)
         reopen_ms = elapsed_ms(reopen_start)
@@ -186,6 +187,7 @@ const { MyceliumSnapshot } = require(process.argv[1]);
         assert manifest["count"] == count_after_replay
         assert node_result["count"] == count_after_replay
         assert node_result["checksum"] == "sha256"
+        reopened.close()
         assert node_top_ok
 
 

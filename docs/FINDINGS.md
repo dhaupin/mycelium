@@ -576,6 +576,14 @@ A fresh process imports without `experiments` or `scipy`. On 512 x 64D: batch pu
 0.051 MB, top-3 self-hit. The first flush is fitting + encoding; it is reported
 separately from export. See `docs/PACKAGE.md`.
 
+## Result 47: DB lifecycle and writer lock
+
+`MyceliumDB` now acquires an exclusive `<path>.lock`, supports context-managed
+close, exposes iteration/items, and rejects reads/writes after close. A second
+writer gets `DatabaseLockedError`. Existing reopen experiments were corrected to
+close the first handle. The contract is one local writer; read replicas and
+transactions are not claimed. See `docs/DB.md`.
+
 ## Reproduce
 
 ```bash

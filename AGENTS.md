@@ -42,6 +42,9 @@ Before calling a release good:
   without changing the API.
 - `python -m examples.quickstart` must work with the base install.
 - Measure import, put, search, flush, and export separately.
+- The DB contract is pass/fail: one writer per path, context-managed close,
+  closed-state errors, WAL replay, and atomic snapshot replace. See
+  `docs/DB.md`.
 
 See `docs/PACKAGE.md`. A frontier result does not override that bar.
 

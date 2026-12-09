@@ -52,6 +52,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
+| T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -1011,6 +1012,20 @@ The first flush is fitting + encoding; export is reported separately. `docs/PACK
 is the quality bar: clean import, competitive default, no research code in the
 runtime.
 
+## T46 - DB contract
+
+The package now behaves like a local database, not just a vector demo:
+
+- exclusive `<path>.lock` per database; second writer raises `DatabaseLockedError`
+- `with MyceliumDB.open(...) as db:` flushes and releases on exit
+- `keys`, `__iter__`, `__contains__`, `__len__`, `items`, `__getitem__`
+- reads/writes after `close()` raise
+- WAL replay and atomic snapshot replace remain the durability path
+
+This is deliberately a **one-local-writer** contract. Read replicas,
+transactions, range queries, and distributed locking are not claimed. The full
+scope is in `docs/DB.md`.
+
 ## T44 - Opt-in verified grid
 
 Turn the local lab into a voluntary grid only after T36 is bound and T43 stays
@@ -1021,7 +1036,7 @@ no crypto, no arbitrary code.
 
 ## Handoff checklist
 
-- [x] `python -m pytest -q` passes (141 tests).
+- [x] `python -m pytest -q` passes (144 tests).
 - [x] `python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py` passes (6 tests).
 - [x] `python -m experiments.build_web` rebuilds `web/`.
 - [x] `labs/data/d4_real_report.json` is committed.
@@ -1058,17 +1073,18 @@ no crypto, no arbitrary code.
 - [x] `node --test tests/lane_lab.test.mjs` passes (3 tests).
 - [x] `labs/data/browser_receipt_example.json` and legacy receipt fixture are committed.
 - [x] `examples/quickstart.py`, `experiments/package_vslice.py`, and `labs/data/package_vslice_report.json` are committed.
+- [x] `docs/DB.md`, `mycelium/store/locking.py`, and `tests/test_db_contract.py` are committed.
 - [x] `labs/data/lane_node_conformance.json` is committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
-- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a/T45 to `staging`; `main` is fast-forwarded to match, so CF
+- [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a/T45/T46 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
 
 ## Next action
 
-T45 is done. The installed package now exposes `MyceliumDB`, `MyceliumKV`, and
-`LaneSpec`; `examples/quickstart.py` runs without experiments. Next: T42b second
-corpus/larger holdout and the remaining promotion gates; T44 opt-in grid remains
-blocked on T36/KV. T36 is still waiting on Cloudflare access. Coreforge
+T46 is done. The local DB contract is explicit: one writer, context-managed
+close, iteration/items, closed-state errors, WAL replay, checksummed export.
+Next: T42b second corpus/larger holdout and remaining promotion gates; T44 grid
+remains blocked on T36/KV. T36 still waits on Cloudflare access. Coreforge
 follow-ups: #146, #147, #148.
 
 ## Session log
@@ -1198,3 +1214,5 @@ follow-ups: #146, #147, #148.
 - 2026-12-08: T42a Node 7+5 conformance. 101 B/code, Node top-1 matches Python.
 - 2026-12-08: T45 package vertical slice. Public API + quickstart; 512 x 64D
   put 11.8 ms, search 0.086 ms, flush 261.5 ms, export 40.1 ms.
+- 2026-12-08: T46 DB contract. One writer lock, context close, iteration/items,
+  closed-state errors; tests 144.

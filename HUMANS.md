@@ -40,6 +40,8 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Package:** `MyceliumDB`, `MyceliumKV`, and `LaneSpec` import without research
   code; the 512x64D slice is 11.8 ms put, 0.086 ms search, 40.1 ms export after
   the first 261.5 ms compact flush.
+- **DB contract:** one local writer per path, context-managed close, iteration,
+  closed-state errors, WAL replay, checksummed export.
 
 Not real yet: network shards, replication, consensus, cross-shard transactions,
 online rebalancing, and production Cloudflare deployment.
@@ -54,11 +56,13 @@ python -m examples.quickstart
 ```
 
 ```python
-from mycelium import MyceliumDB
+from mycelium import DatabaseLockedError, MyceliumDB
 ```
 
 The package bar is in [docs/PACKAGE.md](docs/PACKAGE.md): clean import, no
-research modules, and a competitive default lane.
+research modules, and a competitive default lane. The DB contract is in
+[docs/DB.md](docs/DB.md): one writer, context-managed close, WAL replay, and
+checksummed export.
 
 Research tree:
 

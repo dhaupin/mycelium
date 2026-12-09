@@ -595,3 +595,13 @@ base-install vertical slice on 512 x 64D: 11.8 ms batch put, 0.086 ms search,
 
 The separate flush/export numbers matter. A fast export after a prior flush is
 not a fast first write. A frontier lane or browser lab does not excuse either.
+
+## L46 - A database has one local writer
+
+Opening `MyceliumDB` acquires an exclusive `<path>.lock`; a second writer raises
+`DatabaseLockedError`. The context manager closes and flushes; reads/writes after
+close raise. Existing experiments that reopened the same path while the first
+handle lived were updated to close first.
+
+This is a one-local-writer contract, not a distributed lock. It prevents the
+common local failure: two processes appending to the same WAL.

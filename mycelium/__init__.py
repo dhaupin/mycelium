@@ -7,11 +7,13 @@ from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
+from .store.locking import DatabaseLockedError
 
 __all__ = [
     "MyceliumDB",
     "MyceliumKV",
     "LaneSpec",
+    "DatabaseLockedError",
     "Polytope",
     "duoprism",
     "polygon_vertices",

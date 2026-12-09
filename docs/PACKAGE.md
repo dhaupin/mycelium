@@ -11,10 +11,10 @@ Every release must keep this path fast and clean:
 ```python
 from mycelium import MyceliumDB
 
-db = MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False)
-db.put_many(keys, vectors, payloads)
-hits = db.search(query, k=10)
-db.export_portable("demo.mycs")
+with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
+    db.put_many(keys, vectors, payloads)
+    hits = db.search(query, k=10)
+    db.export_portable("demo.mycs")
 ```
 
 Rules:
@@ -26,6 +26,8 @@ Rules:
 - The default lane must be competitive, not merely the current Pareto winner.
   Users can choose another lane without changing the package API.
 - First compact save is measured separately from the subsequent portable export.
+- DB lifecycle is pass/fail: one writer per path, close flushes, and
+  closed-state calls raise. See [DB.md](DB.md).
 - A lane that wins a benchmark but makes the installed path slower or less
   reliable does not ship as default.
 

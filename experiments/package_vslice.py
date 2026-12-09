@@ -59,6 +59,7 @@ def main() -> None:
         export_start = time.perf_counter()
         export = db.export_portable(work / "db.mycs")
         export_ms = ms(export_start)
+        db.close()
         top_ok = all(hit and hit[0].key == keys[index] for index, hit in enumerate(hits))
         report = {
             "schema": "mycelium-package-vslice@1",

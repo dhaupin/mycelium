@@ -42,9 +42,9 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T35 and T37–T45, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T35 and T37–T46, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
-  portable shard fanout, a real-corpus holdout frontier, a local browser lab, and a clean package vertical slice.
+  portable shard fanout, a real-corpus holdout frontier, a local browser lab, a clean package vertical slice, and a one-writer DB contract.
 - **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
   KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
 - **Next:** T42b second corpus/larger holdout; T44 opt-in verified grid remains gated on T36/KV.
@@ -59,15 +59,16 @@ python -m examples.quickstart
 ```python
 from mycelium import MyceliumDB
 
-db = MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False)
-db.put_many(keys, vectors, payloads)
-hits = db.search(query, k=10)
-db.export_portable("demo.mycs")
+with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
+    db.put_many(keys, vectors, payloads)
+    hits = db.search(query, k=10)
+    db.export_portable("demo.mycs")
 ```
 
 The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
-`LaneSpec`. The frontier and browser lab stay outside it. See
-[docs/PACKAGE.md](docs/PACKAGE.md).
+`LaneSpec`. The frontier and browser lab stay outside it. The DB contract is
+in [docs/DB.md](docs/DB.md): one writer, context-managed close, WAL replay,
+checksummed export. See [docs/PACKAGE.md](docs/PACKAGE.md) for the package bar.
 
 ## Quick start (research tree)
 
@@ -116,7 +117,7 @@ experiments/         reproducible benchmarks + static site builder
 web/                 committed static site (Cloudflare Pages ready)
 functions/           bounded Pages Function edge validator
 tests/               Python + Node tests
-docs/                findings, lanes, sharding
+docs/                findings, lanes, sharding, DB and package contracts
 labs/                PRD, tasks, laws, decisions, reports, lane program
 ```
 
@@ -131,3 +132,6 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
   only.
 - **Package first.** Research results do not excuse a slow or bloated installed
   package. See [docs/PACKAGE.md](docs/PACKAGE.md).
+- **DB semantics are pass/fail.** One writer per path, close flushes, closed
+  errors, WAL replay, and checksummed exports are not optional. See
+  [docs/DB.md](docs/DB.md).

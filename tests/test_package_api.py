@@ -38,6 +38,7 @@ def test_public_api_put_search_export(tmp_path):
     db.put_many([f"k{i}" for i in range(32)], vectors)
     assert db.search(vectors[0], k=1)[0].key == "k0"
     stats = db.export_portable(tmp_path / "db.mycs")
+    db.close()
     assert stats["format"] == "MYCS3"
     assert stats["file_mb"] > 0
 

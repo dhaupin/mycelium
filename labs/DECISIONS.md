@@ -548,3 +548,15 @@ Why: the base-install slice proves the clean path without experiments extras:
 512x64D put 11.8 ms, search 0.086 ms, first flush 261.5 ms, export 40.1 ms.
 Consequences: lane promotion must preserve this path. A benchmark winner that
 degrades the installed package does not become default.
+
+## ADR-47 - Make the DB contract explicit before adding features
+
+Context: the facade had durable snapshots but no writer lock or lifecycle
+semantics. Two local processes could append WAL records to the same path.
+Decision: acquire an exclusive lock per database path, add context-managed
+close, iteration/items, and closed-state checks; document one-local-writer scope
+in `docs/DB.md`.
+Why: people expect a DB to be safe to open, use, and close, not just fast on a
+benchmark.
+Consequences: callers must close before reopening. Distributed locks, read
+replicas, and transactions remain future work.
