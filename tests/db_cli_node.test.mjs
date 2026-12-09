@@ -281,3 +281,78 @@ test('--help exits 0 and prints usage', () => {
   assert.match(stdout, /mycelium-db inspect FILE/);
   assert.match(stdout, /inspect-shards DIR/);
 });
+
+test('scan --json returns key-ordered pages for a single snapshot', () => {
+  const expected = [...fixture.single.keys].sort();
+  const { status, body } = runJson('scan', singlePath, '--limit', '3');
+  assert.equal(status, 0);
+  assert.equal(body.kind, 'single');
+  assert.equal(body.count, fixture.single.count);
+  assert.equal(body.dim, fixture.single.dim);
+  assert.deepEqual(body.results.map((item) => item.key), expected.slice(0, 3));
+  assert.equal(body.has_more, true);
+  assert.equal(body.next_after, expected[2]);
+  assert.equal(body.results[0].payload.id, expected[0]);
+  assert.equal(body.results[0].vector, undefined);
+});
+
+test('scan prefix, filter, and after cursor compose', () => {
+  const expected = [...fixture.single.keys]
+    .filter((key) => key.startsWith('doc-01'))
+    .filter((key) => fixture.single.payloads[fixture.single.keys.indexOf(key)].bucket === 2)
+    .sort();
+  const first = runJson('scan', singlePath, '--prefix', 'doc-01', '--where', '{"bucket":2}', '--limit', '1');
+  assert.equal(first.status, 0);
+  assert.deepEqual(first.body.results.map((item) => item.key), expected.slice(0, 1));
+  assert.equal(first.body.has_more, true);
+  assert.equal(first.body.next_after, expected[0]);
+  const second = runJson(
+    'scan',
+    singlePath,
+    '--prefix',
+    'doc-01',
+    '--where',
+    '{"bucket":2}',
+    '--limit',
+    '10',
+    '--after',
+    first.body.next_after
+  );
+  assert.equal(second.status, 0);
+  assert.deepEqual(second.body.results.map((item) => item.key), expected.slice(1));
+});
+
+test('scan reverse and vectors work', () => {
+  const expected = [...fixture.single.keys].sort().reverse();
+  const { status, body } = runJson('scan', singlePath, '--limit', '2', '--reverse', '--vectors');
+  assert.equal(status, 0);
+  assert.deepEqual(body.results.map((item) => item.key), expected.slice(0, 2));
+  assert.equal(body.results[0].vector.length, fixture.single.dim);
+  assert.ok(body.results[0].vector.every((value) => Number.isFinite(value)));
+});
+
+test('scan sharded directory merges keys in global order', () => {
+  const expected = [...fixture.sharded.keys].sort();
+  const { status, body } = runJson('scan', shardDir, '--limit', '5');
+  assert.equal(status, 0);
+  assert.equal(body.kind, 'sharded');
+  assert.equal(body.count, fixture.sharded.count);
+  assert.equal(body.shard_count, fixture.sharded.shard_count);
+  assert.deepEqual(body.results.map((item) => item.key), expected.slice(0, 5));
+  assert.equal(new Set(body.results.map((item) => item.key)).size, body.results.length);
+});
+
+test('scan human output reports the page', () => {
+  const { status, stdout } = runCli('scan', singlePath, '--limit', '1');
+  assert.equal(status, 0);
+  assert.match(stdout, /^file: /m);
+  assert.match(stdout, /^scan: 1 records has_more=true/m);
+  assert.match(stdout, /^doc-0000 {2}/m);
+});
+
+test('scan validation failures exit 2', () => {
+  assert.equal(runCli('scan').status, 2);
+  assert.equal(runCli('scan', singlePath, '--where', '{').status, 2);
+  assert.equal(runCli('scan', singlePath, '--where', '{"bucket":{"$bogus":1}}').status, 2);
+  assert.equal(runCli('scan', singlePath, '--limit', '0').status, 2);
+});

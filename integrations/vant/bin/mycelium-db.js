@@ -8,6 +8,8 @@
  *
  *   mycelium-db inspect FILE [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
+ *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
+ *       [--after KEY] [--reverse] [--vectors] [--json]
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
  *
@@ -32,6 +34,8 @@ const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
 const USAGE = `usage:
   mycelium-db inspect FILE [--json]
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
+  mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
+      [--after KEY] [--reverse] [--vectors] [--json]
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]`;
 
@@ -47,14 +51,35 @@ function usageError(message) {
 }
 
 function parseArgs(argv) {
-    const options = { json: false, help: false, vector: undefined, k: undefined, where: undefined, positional: [] };
+    const options = {
+        json: false,
+        help: false,
+        vector: undefined,
+        k: undefined,
+        where: undefined,
+        prefix: undefined,
+        limit: undefined,
+        after: undefined,
+        reverse: false,
+        vectors: false,
+        positional: []
+    };
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index];
         if (arg === '--json') {
             options.json = true;
         } else if (arg === '--help' || arg === '-h') {
             options.help = true;
-        } else if (arg === '--vector' || arg === '--k' || arg === '--where') {
+        } else if (arg === '--reverse' || arg === '--vectors') {
+            options[arg.slice(2)] = true;
+        } else if (
+            arg === '--vector' ||
+            arg === '--k' ||
+            arg === '--where' ||
+            arg === '--prefix' ||
+            arg === '--limit' ||
+            arg === '--after'
+        ) {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
                 throw usageError(`${arg} needs a value`);
@@ -67,6 +92,12 @@ function parseArgs(argv) {
             options.k = arg.slice('--k='.length);
         } else if (arg.startsWith('--where=')) {
             options.where = arg.slice('--where='.length);
+        } else if (arg.startsWith('--prefix=')) {
+            options.prefix = arg.slice('--prefix='.length);
+        } else if (arg.startsWith('--limit=')) {
+            options.limit = arg.slice('--limit='.length);
+        } else if (arg.startsWith('--after=')) {
+            options.after = arg.slice('--after='.length);
         } else if (arg.startsWith('--')) {
             throw usageError(`unknown option: ${arg}`);
         } else {
@@ -100,6 +131,32 @@ function parseTopK(raw) {
         throw usageError(`--k must be a positive integer, got ${raw}`);
     }
     return value;
+}
+
+function parseLimit(raw) {
+    if (raw === undefined) return 100;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1) {
+        throw usageError(`--limit must be a positive integer, got ${raw}`);
+    }
+    return value;
+}
+
+function compareKeys(left, right) {
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return 0;
+}
+
+function scanOptions(options) {
+    return {
+        prefix: options.prefix,
+        where: parseWhere(options.where),
+        limit: parseLimit(options.limit),
+        after: options.after,
+        reverse: Boolean(options.reverse),
+        vectors: Boolean(options.vectors)
+    };
 }
 
 function parseWhere(raw) {
@@ -283,6 +340,119 @@ async function searchShards(directory, vector, k, where = { spec: null, predicat
             payload: hit.payload
         }))
     };
+}
+
+function snapshotScanItems(snapshot, shard = null) {
+    return snapshot.keys.map((key, index) => {
+        const item = {
+            key,
+            payload: snapshot.payloads[index] ?? null,
+            index
+        };
+        if (shard !== null) item.shard = shard;
+        return item;
+    });
+}
+
+function applyScanWindow(items, options) {
+    let selected = items;
+    if (options.prefix !== undefined) {
+        selected = selected.filter((item) => item.key.startsWith(options.prefix));
+    }
+    if (options.after !== undefined) {
+        selected = selected.filter((item) =>
+            options.reverse ? compareKeys(item.key, options.after) < 0 : compareKeys(item.key, options.after) > 0
+        );
+    }
+    if (options.where.predicate) {
+        selected = selected.filter((item) => options.where.predicate(item.payload));
+    }
+    const hasMore = selected.length > options.limit;
+    const page = selected.slice(0, options.limit);
+    return {
+        page,
+        has_more: hasMore,
+        next_after: hasMore && page.length ? page[page.length - 1].key : null
+    };
+}
+
+function scanResult(items, options, snapshot, pathValue, kind, shardCount) {
+    const ordered = [...items].sort((left, right) => {
+        const byKey = compareKeys(left.key, right.key);
+        return options.reverse ? -byKey : byKey;
+    });
+    const window = applyScanWindow(ordered, options);
+    return {
+        path: pathValue,
+        kind,
+        count: snapshot.count,
+        dim: snapshot.dim,
+        ...(shardCount === undefined ? {} : { shard_count: shardCount }),
+        prefix: options.prefix === undefined ? null : options.prefix,
+        where: options.where.spec,
+        limit: options.limit,
+        after: options.after === undefined ? null : options.after,
+        reverse: options.reverse,
+        has_more: window.has_more,
+        next_after: window.next_after,
+        results: window.page.map((item) => {
+            const result = { key: item.key, payload: item.payload };
+            if (item.shard !== undefined) result.shard = item.shard;
+            if (options.vectors && snapshot.matrix) {
+                const start = item.index * snapshot.dim;
+                result.vector = Array.from(snapshot.matrix.subarray(start, start + snapshot.dim));
+            }
+            return result;
+        })
+    };
+}
+
+async function scanFile(file, options) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (stat.isDirectory()) {
+        return scanShards(file, options);
+    }
+    const snapshot = await loadSnapshot(file);
+    validateSnapshotMetadata(snapshot, file);
+    return scanResult(snapshotScanItems(snapshot), options, snapshot, file, 'single');
+}
+
+async function scanShards(directory, options) {
+    const info = await inspectShards(directory);
+    const sharded = await ShardedSnapshot.load(directory);
+    const items = [];
+    const seen = new Set();
+    sharded.snapshots.forEach((snapshot, shard) => {
+        for (const item of snapshotScanItems(snapshot, shard)) {
+            if (seen.has(item.key)) continue;
+            seen.add(item.key);
+            items.push(item);
+        }
+    });
+    const result = scanResult(items, options, sharded, directory, 'sharded', info.shard_count);
+    result.dim = info.dim;
+    result.count = info.count;
+    // Vectors are per-shard; attach the owning snapshot for vector extraction.
+    if (options.vectors) {
+        const byKey = new Map();
+        sharded.snapshots.forEach((snapshot) => {
+            for (const item of snapshotScanItems(snapshot)) {
+                if (!byKey.has(item.key)) byKey.set(item.key, { snapshot, index: item.index });
+            }
+        });
+        for (const item of result.results) {
+            const source = byKey.get(item.key);
+            if (!source) continue;
+            const start = source.index * source.snapshot.dim;
+            item.vector = Array.from(source.snapshot.matrix.subarray(start, start + source.snapshot.dim));
+        }
+    }
+    return result;
 }
 
 async function verifyFile(file) {
@@ -481,6 +651,17 @@ function printHuman(command, result, io) {
         });
         return;
     }
+    if (command === 'scan') {
+        write(`file: ${result.path}`);
+        write(
+            `scan: ${result.results.length} records has_more=${result.has_more}` +
+                (result.next_after ? ` next_after=${result.next_after}` : '')
+        );
+        result.results.forEach((item) => {
+            write(`${item.key}  ${payloadPreview(item.payload)}`);
+        });
+        return;
+    }
     if (command === 'verify') {
         write(`verified: ${result.path}`);
         write(`checksum: ${result.checksum}`);
@@ -523,7 +704,7 @@ async function run(argv, io = process) {
 
     try {
         let result;
-        if (command === 'inspect' || command === 'verify' || command === 'search') {
+        if (command === 'inspect' || command === 'verify' || command === 'search' || command === 'scan') {
             if (!target) throw usageError(`${command} needs FILE`);
         }
         if (command === 'inspect') {
@@ -535,6 +716,8 @@ async function run(argv, io = process) {
             const k = parseTopK(options.k);
             const where = parseWhere(options.where);
             result = await searchFile(target, vector, k, where);
+        } else if (command === 'scan') {
+            result = await scanFile(target, scanOptions(options));
         } else if (command === 'inspect-shards') {
             if (!target) throw usageError('inspect-shards needs DIR');
             result = await inspectShards(target);

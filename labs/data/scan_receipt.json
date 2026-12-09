@@ -1,0 +1,78 @@
+{
+  "schema": "mycelium-scan-receipt@1",
+  "generated": "2026-12-09T21:30:18.998379+00:00",
+  "dim": 8,
+  "count": 12,
+  "page": 5,
+  "where": {
+    "bucket": 1
+  },
+  "api": {
+    "pages": [
+      [
+        "doc-000",
+        "doc-001",
+        "doc-002",
+        "doc-003",
+        "doc-004"
+      ],
+      [
+        "doc-005",
+        "doc-006",
+        "doc-007",
+        "doc-008",
+        "doc-009"
+      ],
+      [
+        "doc-010",
+        "doc-011"
+      ]
+    ],
+    "filtered": [
+      "doc-001",
+      "doc-004"
+    ],
+    "reverse": [
+      "doc-011",
+      "doc-010",
+      "doc-009"
+    ]
+  },
+  "python_cli": {
+    "keys": [
+      "doc-001",
+      "doc-004"
+    ]
+  },
+  "node_single": {
+    "keys": [
+      "doc-001",
+      "doc-004"
+    ],
+    "kind": "single"
+  },
+  "node_sharded": {
+    "keys": [
+      "doc-0000",
+      "doc-0001",
+      "doc-0002",
+      "doc-0003",
+      "doc-0004"
+    ],
+    "kind": "sharded",
+    "count": 128,
+    "has_more": true
+  },
+  "checks": {
+    "pages_cover_keys": true,
+    "first_page_has_more": true,
+    "last_page_is_final": true,
+    "filter_keys": true,
+    "reverse_keys": true,
+    "vectors_present": true,
+    "python_cli_matches_api": true,
+    "node_single_matches_api": true,
+    "node_sharded_is_sorted": true,
+    "node_sharded_has_more": true
+  }
+}

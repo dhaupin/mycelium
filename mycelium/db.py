@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -22,6 +23,18 @@ from .store import Match, MyceliumKV
 from .store.locking import FileLock
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+
+
+class ScanItem(NamedTuple):
+    key: str
+    payload: Any
+    vector: Any | None = None
+
+
+class ScanPage(NamedTuple):
+    items: list[ScanItem]
+    next_after: str | None
+    has_more: bool
 
 
 def _fsync_directory(directory: Path) -> None:
@@ -322,6 +335,54 @@ class MyceliumDB:
             # Unsupported predicates still need a full candidate scan.
             candidates = self.store.nearest(vector, k=len(self), **kwargs)
         return [match for match in candidates if predicate(match.payload)][:k]
+
+    def scan(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+    ) -> ScanPage:
+        """Return a key-ordered page, with an exclusive ``after`` cursor."""
+        self._check_open()
+        if limit <= 0:
+            raise ValueError("limit must be positive")
+        if prefix is not None and not isinstance(prefix, str):
+            raise ValueError("prefix must be a string or None")
+        if after is not None and not isinstance(after, str):
+            raise ValueError("after must be a string or None")
+        predicate = compile_where(where)
+        keys = sorted(self.store.keys(), reverse=reverse)
+        if prefix is not None:
+            keys = [key for key in keys if key.startswith(prefix)]
+        if after is not None:
+            keys = [key for key in keys if key < after] if reverse else [
+                key for key in keys if key > after
+            ]
+        if predicate is not None:
+            candidate_keys = self.store.payload_candidates(where)
+            if candidate_keys is not None:
+                keys = [key for key in keys if key in candidate_keys]
+            keys = [key for key in keys if predicate(self.store.get(key)[1])]
+        page_keys = keys[:limit]
+        has_more = len(keys) > limit
+        items = []
+        for key in page_keys:
+            vector, payload = self.store.get(key)
+            items.append(
+                ScanItem(
+                    key=key,
+                    payload=payload,
+                    vector=vector.copy() if include_vectors else None,
+                )
+            )
+        return ScanPage(
+            items=items,
+            next_after=page_keys[-1] if has_more and page_keys else None,
+            has_more=has_more,
+        )
 
     def flush(self):
         self._check_writable()

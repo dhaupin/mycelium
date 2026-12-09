@@ -503,6 +503,45 @@ def cmd_search(args) -> dict:
         )
 
 
+def cmd_scan(args) -> dict:
+    path = _existing_db(args.path)
+    if args.limit <= 0:
+        raise ValidationError("--limit must be positive")
+    where = None
+    if args.where is not None:
+        try:
+            where = json.loads(args.where)
+        except json.JSONDecodeError as exc:
+            raise ValidationError(f"--where must be valid JSON: {exc}") from None
+    with _open_db(path, readonly=True) as db:
+        page = db.scan(
+            prefix=args.prefix,
+            where=where,
+            limit=args.limit,
+            after=args.after,
+            reverse=args.reverse,
+            include_vectors=args.vectors,
+        )
+        results = []
+        for item in page.items:
+            entry = {"key": item.key, "payload": item.payload}
+            if item.vector is not None:
+                entry["vector"] = [float(value) for value in item.vector]
+            results.append(entry)
+        return _result(
+            "scan",
+            path=str(path),
+            prefix=args.prefix,
+            where=where,
+            limit=args.limit,
+            after=args.after,
+            reverse=args.reverse,
+            has_more=page.has_more,
+            next_after=page.next_after,
+            results=results,
+        )
+
+
 def cmd_stats(args) -> dict:
     path = _existing_db(args.path)
     with _open_db(path, readonly=True) as db:
@@ -733,6 +772,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    scan = _command(subparsers, "scan", "scan records in key order")
+    scan.add_argument("path")
+    scan.add_argument("--prefix", help="only keys with this prefix")
+    scan.add_argument("--where", help="JSON payload predicate")
+    scan.add_argument("--limit", type=int, default=100)
+    scan.add_argument("--after", help="exclusive key cursor")
+    scan.add_argument("--reverse", action="store_true")
+    scan.add_argument("--vectors", action="store_true", help="include vectors")
+    scan.set_defaults(handler=cmd_scan)
+
     stats = _command(subparsers, "stats", "show database metadata")
     stats.add_argument("path")
     stats.set_defaults(handler=cmd_stats)
@@ -801,6 +850,18 @@ def _human(data: dict) -> str:
             f"payload={json.dumps(match['payload'])}"
             for position, match in enumerate(data["results"], 1)
         )
+    if command == "scan":
+        lines = [
+            f"scan: {len(data['results'])} records "
+            f"has_more={str(data['has_more']).lower()}"
+            + (f" next_after={data['next_after']!r}" if data["next_after"] else "")
+        ]
+        for item in data["results"]:
+            line = f"{item['key']} payload={json.dumps(item['payload'])}"
+            if "vector" in item:
+                line += f" vector={json.dumps(item['vector'])}"
+            lines.append(line)
+        return "\n".join(lines)
     if command == "stats":
         return "\n".join(
             f"{key}: {value}"

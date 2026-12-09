@@ -36,6 +36,9 @@ database use and failure.
   overwrite=False)` creates a writable database from a `MYCS1`/`MYCS2`/`MYCS3`
   snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
   checksums and bad delta journals fail closed before the target changes.
+- **Keyspace scan.** `scan(prefix=None, where=None, limit=100, after=None,
+  reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered
+  items, an exclusive cursor, and `has_more`. See [SCAN.md](SCAN.md).
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
   the top `k`; equality-style predicates use an in-memory payload index, while
   unsupported predicates fall back to a scan. `plan_filter(where)` and
@@ -52,6 +55,7 @@ database use and failure.
 - Cross-process transactions.
 - A persisted payload index; the index is rebuilt in memory after writes or
   reopen.
+- Snapshot-isolated scans or offset pagination.
 - Range queries, persistent secondary indexes, or SQL.
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale

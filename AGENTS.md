@@ -205,8 +205,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 319 Python, 75 Node; T55-T57 merged on `staging`; CI `test` green
-  at `a0c85c3`; 0 open PRs.
+- Tests: 330 Python, 81 Node; T55-T58 merged on `staging`; T58 CI pending;
+  0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -256,6 +256,11 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   persisted. `python -m experiments.filter_index_receipt` writes
   `labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md`
   records the conservative-candidate top-k bug found and fixed.
+- T58: `MyceliumDB.scan` and `ScanPage` add key-ordered prefix/filter/reverse
+  pagination with an exclusive `after` cursor. Python CLI `scan` and Node
+  read-only `scan FILE|DIR` share the contract. `docs/SCAN.md` documents the
+  cursor and cost; `python -m experiments.scan_receipt` writes
+  `labs/data/scan_receipt.json`. Scan is not snapshot-isolated.
 - T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
   `python -m mycelium` and the `mycelium` console script expose init/put/
   put-many/get/delete/search/stats/export/import/backup/restore/verify with

@@ -46,12 +46,12 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T57, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T58, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
   portable shard fanout, a real-corpus holdout frontier, a local browser lab,
   a clean package vertical slice, a one-writer DB contract, payload-filtered
-  search across Python and Node, and an in-memory payload index for equality
-  filters.
+  search across Python and Node, an in-memory payload index for equality
+  filters, and key-ordered scan/pagination.
 - **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
   `mycelium-pub.pages.dev` remains reachable as a fallback. See
   **[docs/HOSTS.md](docs/HOSTS.md)**.

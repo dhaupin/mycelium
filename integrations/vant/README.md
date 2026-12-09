@@ -20,7 +20,7 @@ integrations/vant/
     mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 write
     sharded-snapshot.js              read-only portable shard fanout
   bin/
-    mycelium-db.js                   read-only inspect/search/verify CLI
+    mycelium-db.js                   read-only inspect/search/scan/verify CLI
   patches/
     0001-addbulk-connector.patch     pinned-copy addBulk patch (upstream #708 fixed)
   demo/
@@ -310,7 +310,7 @@ Report: `labs/reports/vant_shard_75_parity.md`; regression:
 
 ### Read-only DB CLI (T55)
 
-`integrations/vant/bin/mycelium-db.js` inspects, searches, and verifies a
+`integrations/vant/bin/mycelium-db.js` inspects, searches, scans, and verifies a
 portable snapshot or a portable shard set without Python, a sidecar, or a
 network call.
 
@@ -322,12 +322,19 @@ node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/singl
 node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/shards \
   --vector '[0.1, -0.2, ...]' --k 5 --where '{"bucket": 2}' --json
 node integrations/vant/bin/mycelium-db.js inspect-shards labs/data/succession_node/shards
+node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/single.mycs \
+  --prefix doc- --limit 10 --json
+node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/shards \
+  --where '{"bucket": 2}' --reverse --json
 ```
 
 `inspect` reports count, dim, codec, checksum, and bytes. `search` reports the
 ranked key, distance, and payload. `search FILE|DIR --where JSON` applies the
 same payload predicate as Python before the global top-k; sharded search scans
-each shard's full candidate set, so a matching low-ranked record is not lost. `verify` re-checks the `MYCS3` SHA-256 and
+each shard's full candidate set, so a matching low-ranked record is not lost.
+`scan` reports key-ordered pages with `--prefix`, `--where`, `--limit`,
+`--after`, `--reverse`, and `--vectors`; sharded scans merge the union in
+global key order. `verify` re-checks the `MYCS3` SHA-256 and
 metadata. `inspect-shards` validates the `mycelium-shard-portable@1` manifest
 and every per-shard checksum before reporting. Every command accepts `--json`.
 

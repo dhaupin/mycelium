@@ -26,6 +26,8 @@ put-many PATH --file BATCH
 get      PATH --key KEY
 delete   PATH --key KEY
 search   PATH --vector JSON [-k N] [--where JSON] [--explain]
+scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
+         [--reverse] [--vectors]
 stats    PATH
 export   PATH OUTPUT
 import   SOURCE PATH
@@ -44,6 +46,7 @@ verify   PATH
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
+| `scan` | Enumerate records in key order with an exclusive `--after` cursor. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
@@ -156,6 +159,7 @@ Command fields:
 | `get` | `path`, `key`, `dim`, `vector`, `payload` |
 | `delete` | `path`, `key`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
+| `scan` | `path`, `prefix`, `where`, `limit`, `after`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
@@ -167,8 +171,9 @@ Command fields:
 `--where` accepts the JSON predicate documented in [FILTERS.md](FILTERS.md);
 invalid JSON or an invalid predicate exits 2. `--explain` adds a `plan` object
 with `mode` (`index` or `scan`), `indexed`, and `candidate_count`; without the
-flag `plan` is `null`. `stats.snapshot_bytes` is the on-disk snapshot size, not
-the WAL size.
+flag `plan` is `null`. `scan --after` is an exclusive key cursor, not an
+offset; `next_after` is `null` when `has_more` is false. `stats.snapshot_bytes`
+is the on-disk snapshot size, not the WAL size.
 
 ## Examples
 
@@ -183,6 +188,7 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
+python -m mycelium scan demo.npz --prefix doc- --limit 50 --json
 python -m mycelium stats demo.npz
 ```
 

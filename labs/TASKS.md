@@ -1604,7 +1604,7 @@ passed.
 
 ## T58 - Keyspace scan and pagination
 
-Status: in progress (2026-12-10).
+Status: done (2026-12-10).
 
 The DB can search by vector and filter payloads, but it cannot enumerate a
 keyspace. Add a stable key-ordered scan so an operator can list a collection,
@@ -1642,3 +1642,12 @@ Lane split:
   and portable shards, JS tests, and README updates. Do not change Python.
 
 Do not claim snapshot isolation, transactions, SQL, or a persisted index.
+
+
+Delivery (2026-12-10): `MyceliumDB.scan` returns `ScanPage` with key-ordered
+items, an exclusive `after` cursor, prefix and payload filters, reverse order,
+and optional vectors. The Python CLI adds `scan`; the Node read-only CLI adds
+`scan FILE|DIR` for `MYCS3` and portable shards. `docs/SCAN.md` records the
+cursor and cost contract. `python -m experiments.scan_receipt` writes
+`labs/data/scan_receipt.json` and checks Python/Node single and sharded parity.
+Python suite 330 passed; Node 81 passed.

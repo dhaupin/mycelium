@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T58: keyspace scan and pagination.** `MyceliumDB.scan(...)` returns
+  key-ordered `ScanPage` records with an exclusive `after` cursor, prefix and
+  payload filters, reverse order, and optional vectors. The Python CLI adds
+  `scan`; the Node read-only CLI adds `scan FILE|DIR` for `MYCS3` snapshots and
+  portable shards. See `docs/SCAN.md`.
 - **T57: payload-index acceleration for filtered search.** Equality, `$eq`,
   `$in`, `$exists`, and compatible `$and`/`$or` predicates now use an in-memory
   payload index to restrict the candidate set before ranking. The index is
