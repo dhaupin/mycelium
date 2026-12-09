@@ -77,8 +77,7 @@ def test_headers_ship_the_security_baseline():
                  "Referrer-Policy:", "Permissions-Policy:"):
         assert line in headers, line
     assert "worker-src 'self'" in headers, "the lab's module Worker needs it"
-    assert "https://mycelium.creadev.org" in headers
-    assert "https://mycelium-pub.pages.dev" in headers
+    assert "connect-src 'self' https:" in headers, "HTTPS shard fallbacks stay reachable"
     assert "Access-Control-Allow-Origin: *" in headers, "public data/API CORS"
     assert not (WEB / "_redirects").exists(), "no host redirect; direct origin is a fallback"
 

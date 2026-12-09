@@ -51,7 +51,8 @@ used as a fallback.
 
 - `web/_headers` allows `GET`/`HEAD`/`OPTIONS` from any origin on `/data/*`.
   The data is public; no credentials or cookies are used.
-- The CSP `connect-src` allows both public origins, so a page served from either
+- The CSP `connect-src` allows any HTTPS origin (the two named hosts are the
+  defaults), so a shard fallback is not blocked when the domain is down. A page served from either
   host can fetch data or the validation API from the other.
 - The edge API is public and stateless and returns
   `Access-Control-Allow-Origin: *`; it accepts no credentials.
