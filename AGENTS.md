@@ -18,6 +18,7 @@ Read first:
 - [docs/VOTES.md](./docs/VOTES.md) - real-vote packet, COI, quorum, authority
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
+- [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
 - [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents
 
 ## What this repo is
@@ -211,6 +212,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   Cloudflare project/KV access. Edge guards are implemented (64 KiB streamed
   byte cap, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed
   client key, optional `LANE_EDGE_KV`).
+- Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
+  `https://mycelium-pub.pages.dev` with no forced redirect. `/data/*` is
+  CORS-enabled and the CSP `connect-src` allows both hosts; shard manifests stay
+  relative. Policy: `web/host-policy.json`, `docs/HOSTS.md`.
 - T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
   per-shard snapshots, checksummed manifest, global top-k fanout.
 - T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`

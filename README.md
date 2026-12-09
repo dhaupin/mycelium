@@ -17,6 +17,7 @@ This README is the lander. The deeper docs are routed below.
 | A human trying it or contributing | **[HUMANS.md](HUMANS.md)** — architecture, quick start, T36 bind-up, repo map |
 | An AI coding agent | **[AGENTS.md](AGENTS.md)** — conventions, commands, persistent memory |
 | Deploying or releasing | **[DEPLOY.md](DEPLOY.md)** — Pages, Functions, KV, release flow |
+| Choosing a host or fallback | **[docs/HOSTS.md](docs/HOSTS.md)** — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | **[labs/PRD.md](labs/PRD.md)** |
 | Looking for the work queue | **[labs/TASKS.md](labs/TASKS.md)** |
 | Looking for evidence | **[docs/FINDINGS.md](docs/FINDINGS.md)**, [labs/LAWS.md](labs/LAWS.md) |
@@ -47,9 +48,14 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 - **Done:** T1–T35 and T37–T46, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
   portable shard fanout, a real-corpus holdout frontier, a local browser lab, a clean package vertical slice, and a one-writer DB contract.
-- **Blocked:** T36 Pages Function preview/deploy — needs Cloudflare project and
-  KV access. See **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T42b second corpus/larger holdout; T44 opt-in verified grid remains gated on T36/KV.
+- **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
+  `mycelium-pub.pages.dev` remains reachable as a fallback. See
+  **[docs/HOSTS.md](docs/HOSTS.md)**.
+- **Blocked:** T36 production deploy — local Pages preview is proven; production
+  needs Cloudflare project and KV access. See
+  **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
+- **Next:** T42 real votes/sign-off; T44 local verifier and receipt store are
+  done, while edge storage/binding remains gated on T36/KV.
 
 ## Use it
 

@@ -40,6 +40,22 @@ test('verifier rejects a tampered byte count', () => {
   assert.match(report.errors.join(' '), /bytes/);
 });
 
+test('verifier rejects a tampered best_bytes value', () => {
+  const tampered = structuredClone(example);
+  tampered.best_bytes.bytes += 1;
+  const report = verifyReceipt(tampered);
+  assert.equal(report.verified, false);
+  assert.match(report.errors.join(' '), /best_bytes\.bytes/);
+});
+
+test('verifier rejects a corpus.runs mismatch', () => {
+  const tampered = structuredClone(example);
+  tampered.corpus.runs = 1;
+  const report = verifyReceipt(tampered);
+  assert.equal(report.verified, false);
+  assert.match(report.errors.join(' '), /corpus\.runs/);
+});
+
 test('verifier rejects network and unbounded runs', () => {
   const networked = structuredClone(example);
   networked.network = true;

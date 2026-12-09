@@ -38,3 +38,9 @@ def test_receipt_rejects_network_or_impossible_metrics():
     data["rows"][0]["recall_at_10"] = 1.1
     _, errors = validate(data)
     assert any("recall_at_10 must be 0..1" in error for error in errors)
+
+
+def test_receipt_rejects_non_object_payload():
+    receipt, errors = validate([])
+    assert receipt == {}
+    assert errors == ["receipt must be a JSON object"]

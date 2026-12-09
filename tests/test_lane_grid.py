@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -26,6 +27,12 @@ def _request(url: str, data: bytes | None = None, content_type: str = "applicati
             return response.status, json.loads(response.read())
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
+
+
+def _raw_request(host: str, port: int, request: bytes) -> bytes:
+    with socket.create_connection((host, port), timeout=5) as connection:
+        connection.sendall(request)
+        return connection.recv(4096)
 
 
 @pytest.fixture()
@@ -108,3 +115,67 @@ def test_grid_rejects_bad_content_type_and_oversized_body(grid):
     assert status == 415
     status, _ = _request(f"{base}/api/lanes/receipt", b"{" + b"0" * (256 * 1024) + b"}")
     assert status == 413
+
+
+def test_grid_binds_receipt_to_served_task_and_corpus(grid):
+    base, store = grid
+    other_task = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    other_task["task_id"] = "someone-elses-task"
+    status, body = _request(f"{base}/api/lanes/receipt", json.dumps(other_task).encode())
+    assert status == 400
+    assert any("task_id" in error for error in body["errors"])
+
+    other_corpus = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    other_corpus["corpus"]["train"] = 1
+    status, body = _request(f"{base}/api/lanes/receipt", json.dumps(other_corpus).encode())
+    assert status == 400
+    assert any("corpus.train" in error for error in body["errors"])
+
+    missing_network = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    missing_network.pop("network")
+    status, body = _request(f"{base}/api/lanes/receipt", json.dumps(missing_network).encode())
+    assert status == 400
+    assert any("network" in error for error in body["errors"])
+
+    mismatched_runs = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    mismatched_runs["corpus"]["runs"] = 1
+    status, body = _request(f"{base}/api/lanes/receipt", json.dumps(mismatched_runs).encode())
+    assert status == 400
+    assert any("corpus.runs" in error for error in body["errors"])
+
+    assert list(store.receipts.iterdir()) == []
+    assert list(store.reports.iterdir()) == []
+
+
+def test_grid_enforces_task_run_cap(grid):
+    base, _ = grid
+    receipt = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    receipt["runs"] = 11
+    receipt["corpus"]["runs"] = 11
+    for row in receipt["rows"]:
+        row["runs"] = 11
+    status, body = _request(f"{base}/api/lanes/receipt", json.dumps(receipt).encode())
+    assert status == 400
+    assert any("runs must be 1..10" in error for error in body["errors"])
+
+
+def test_grid_rejects_non_object_json(grid):
+    base, _ = grid
+    status, body = _request(f"{base}/api/lanes/receipt", b"[]")
+    assert status == 400
+    assert body["errors"] == ["receipt must be a JSON object"]
+
+
+@pytest.mark.parametrize("declared", [b"abc", b"-1"])
+def test_grid_rejects_invalid_content_length(grid, declared):
+    base, _ = grid
+    port = int(base.rsplit(":", 1)[1])
+    response = _raw_request(
+        "127.0.0.1",
+        port,
+        b"POST /api/lanes/receipt HTTP/1.1\r\nHost: x\r\n"
+        b"Content-Type: application/json\r\nContent-Length: "
+        + declared
+        + b"\r\n\r\n{}",
+    )
+    assert response.startswith(b"HTTP/1.0 400")

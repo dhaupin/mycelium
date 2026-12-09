@@ -28,6 +28,8 @@ For the current committed-site setup:
 
 | Setting | Value |
 | --- | --- |
+| Pages project | `mycelium-pub` (`mycelium-pub.pages.dev`) |
+| Custom domain | `mycelium.creadev.org` (canonical) |
 | Production branch | `main` |
 | Preview branch | `staging` |
 | Build command | empty |
@@ -68,6 +70,26 @@ The benchmark is a receipt, not a build step: `labs/data/d4_store_bench.json`
 holds the measured timings, so two builds are byte-identical and the drift gate
 below can actually pass. Refresh it deliberately with
 `python -m experiments.build_web --refresh-bench`.
+
+### Hosts and fallback
+
+Both names serve the same committed `web/` tree:
+
+| Role | URL |
+| --- | --- |
+| Canonical | `https://mycelium.creadev.org` |
+| Direct Cloudflare Pages origin | `https://mycelium-pub.pages.dev` |
+
+The canonical name is what `rel="canonical"`, Open Graph, `robots.txt`, and
+`sitemap.xml` publish. It is metadata, not a forced redirect. The direct origin
+stays reachable and is documented for security-centric users who want a direct
+Cloudflare path, and as a fallback if the custom domain is unavailable.
+
+`web/host-policy.json` is the machine-readable policy; `docs/HOSTS.md` explains
+it. `/data/*` is public and CORS-enabled for `GET`/`HEAD`/`OPTIONS`; the CSP
+`connect-src` allows both origins. Portable shard manifests keep relative
+filenames so a manifest works from either host. Do not add a host redirect that
+would break the direct-origin fallback.
 
 ### Branch flow
 
@@ -226,7 +248,7 @@ For a direct upload, deploy from the repo root so the `functions/` tree is
 included:
 
 ```bash
-npx wrangler pages deploy web --project-name <project-name>
+npx wrangler pages deploy web --project-name mycelium-pub
 ```
 
 Then verify:
