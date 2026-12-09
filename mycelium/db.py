@@ -63,6 +63,7 @@ class MyceliumDB:
         database.path = Path(path)
         database.store = store
         database.dim = store.dim
+        database.readonly = True
         database.portable = True
         database._closed = False
         database._lock = None

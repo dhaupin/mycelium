@@ -76,3 +76,12 @@ python -m experiments.build_web
   numbers are read from `labs/data/d4_real_report.json` when present.
 - Downloads: 20 Newsgroups is about 13 MB and is cached by scikit-learn under
   `~/scikit_learn_data`.
+
+## T54 storage succession
+
+```bash
+python -m experiments.succession_proof
+python -m pytest -q tests/test_succession.py
+```
+
+Writes `labs/data/succession_report.json`; see `docs/SUCCESSION.md`.

@@ -91,6 +91,23 @@ Three surfaces share one engine: hobbyist, developer, agent. See
 - Future community contributors who want to propose, benchmark, and debate
   codec lanes.
 
+## Storage succession
+
+Storage succession is the product's long-horizon promise: a corpus must survive
+the storage mechanism. Codecs, snapshot formats, shard counts, and indexes will
+change; keys, payloads, rollback, and future writes must not.
+
+The first proof is `docs/SUCCESSION.md` and
+`labs/data/succession_report.json`. It migrates one deterministic corpus through
+exact, D4, E8, chained E8, four shards, and portable `MYCS3`, then verifies
+rollback, post-migration mutation, and tamper rejection. Compact generations
+report reconstruction error and recall rather than claiming byte equality.
+
+A succession change is not a default change. `SuccessionPolicy` filters by
+changed fields, reconstruction loss, and recall; a human still chooses and signs
+off. Automatic promotion remains out of scope until real votes and a migration
+drill exist.
+
 ## Requirements
 
 Functional:

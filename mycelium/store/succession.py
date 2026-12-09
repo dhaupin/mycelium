@@ -1,0 +1,302 @@
+"""Storage succession primitives: generations, migration, and invariants.
+
+A generation is data, not a code path. The same logical corpus must survive a
+codec change, a shard-count change, a portable export, rollback, and later
+mutations without losing keys or payloads. Compact generations are lossy by
+design, so the proof records reconstruction error and search recall instead of
+claiming byte equality.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+import numpy as np
+
+from mycelium.db import MyceliumDB
+from mycelium.store.sharding import ShardedDB
+
+
+@dataclass(frozen=True)
+class Generation:
+    """A storage shape that can be written, read, and compared."""
+
+    name: str
+    format_version: int = 1
+    compact: bool = False
+    codec: str = "packed-residual-e8"
+    base_bits: int = 6
+    residual_bits: int = 5
+    shards: int = 0
+    index: str = "flat"
+
+    def options(self) -> dict:
+        options = {"index": self.index, "compact": self.compact}
+        if self.compact:
+            options.update(
+                compact_codec=self.codec,
+                compact_bits=self.base_bits,
+                residual_bits=self.residual_bits,
+            )
+        return options
+
+    def changes(self, other: "Generation") -> tuple[str, ...]:
+        fields = (
+            "format_version",
+            "compact",
+            "codec",
+            "base_bits",
+            "residual_bits",
+            "shards",
+            "index",
+        )
+        return tuple(name for name in fields if getattr(self, name) != getattr(other, name))
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """Measured result of reading one generation."""
+
+    generation: Generation
+    count: int
+    keys_sha256: str
+    payloads_sha256: str
+    vectors_sha256: str
+    vector_mse: float
+    max_abs_error: float
+    recall_at_k: float
+    bytes: int
+
+    def as_dict(self) -> dict:
+        return {
+            "generation": self.generation.name,
+            "count": self.count,
+            "keys_sha256": self.keys_sha256,
+            "payloads_sha256": self.payloads_sha256,
+            "vectors_sha256": self.vectors_sha256,
+            "vector_mse": round(self.vector_mse, 8),
+            "max_abs_error": round(self.max_abs_error, 8),
+            "recall_at_k": round(self.recall_at_k, 6),
+            "bytes": self.bytes,
+            "bytes_per_vector": round(self.bytes / self.count, 3) if self.count else 0.0,
+        }
+
+
+@dataclass(frozen=True)
+class SuccessionPolicy:
+    """A conservative filter for choosing a successor.
+
+    Fewest changed fields wins first, then reconstruction loss, then bytes.
+    This is the "least volatile" rule: do not change a second knob to save a
+    few bytes when a one-knob successor already clears the loss budget.
+    """
+
+    max_mse: float = 1.0
+    min_recall: float = 0.9
+    max_changes: int = 3
+
+
+def canonical_json(value) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _sha256(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def corpus_fingerprint(keys: list[str], vectors, payloads) -> dict:
+    array = np.asarray(vectors, dtype=np.float32)
+    ordered = sorted(zip(keys, range(len(keys))))
+    sorted_keys = [key for key, _ in ordered]
+    sorted_payloads = [payloads[index] for _, index in ordered]
+    sorted_vectors = array[[index for _, index in ordered]]
+    return {
+        "count": len(keys),
+        "dim": int(array.shape[1]),
+        "keys_sha256": _sha256(canonical_json(sorted_keys).encode()),
+        "payloads_sha256": _sha256(canonical_json(sorted_payloads).encode()),
+        "vectors_sha256": _sha256(sorted_vectors.tobytes()),
+    }
+
+
+def _file_bytes(path: Path, shards: int) -> int:
+    if shards:
+        return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
+    return path.stat().st_size
+
+
+def write_generation(path, generation: Generation, keys, vectors, payloads) -> Path:
+    target = Path(path)
+    if target.exists():
+        raise FileExistsError(f"generation target exists: {target}")
+    array = np.asarray(vectors, dtype=np.float32)
+    if generation.shards:
+        store = ShardedDB(
+            target,
+            dim=int(array.shape[1]),
+            shards=generation.shards,
+            **generation.options(),
+        )
+        try:
+            store.put_many(keys, array, payloads)
+            store.flush()
+        finally:
+            store.close()
+    else:
+        with MyceliumDB.open(
+            target,
+            dim=int(array.shape[1]),
+            auto_flush=False,
+            **generation.options(),
+        ) as db:
+            db.put_many(keys, array, payloads)
+    return target
+
+
+def read_generation(path, generation: Generation, dim: int) -> dict[str, tuple]:
+    target = Path(path)
+    if generation.shards:
+        store = ShardedDB(target, dim=dim, shards=generation.shards)
+        try:
+            return {key: store.get(key) for key in store.keys()}
+        finally:
+            store.close()
+    with MyceliumDB.open(target, readonly=True) as db:
+        return {key: db.get(key) for key in db.keys()}
+
+
+def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
+    if not len(queries):
+        return 1.0
+    array = np.asarray(vectors, dtype=float)
+    key_array = list(keys)
+    found = 0
+    total = 0
+    for query in np.asarray(queries, dtype=float):
+        distances = np.sum((array - query) ** 2, axis=1)
+        expected = {key_array[index] for index in np.argsort(distances)[:k]}
+        scored = sorted(
+            ((float(np.sum((np.asarray(value[0], dtype=float) - query) ** 2)), key) for key, value in target.items()),
+            key=lambda item: (item[0], item[1]),
+        )
+        actual = {key for _, key in scored[:k]}
+        found += len(expected & actual)
+        total += len(expected)
+    return found / total if total else 1.0
+
+
+def verify_generation(
+    path,
+    generation: Generation,
+    keys,
+    vectors,
+    payloads,
+    queries=None,
+    k: int = 10,
+) -> Evidence:
+    array = np.asarray(vectors, dtype=np.float32)
+    target = read_generation(path, generation, int(array.shape[1]))
+    expected = {key: index for index, key in enumerate(keys)}
+    if set(target) != set(expected):
+        missing = sorted(set(expected) - set(target))
+        extra = sorted(set(target) - set(expected))
+        raise AssertionError(f"key mismatch: missing={missing[:5]} extra={extra[:5]}")
+    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
+    target_payloads = [target[key][1] for key in keys]
+    if target_payloads != list(payloads):
+        raise AssertionError("payloads changed across the generation")
+    errors = decoded - array
+    mse = float(np.mean(np.sum(errors**2, axis=1)))
+    max_abs = float(np.max(np.abs(errors)))
+    recall = _recall(target, array, keys, array[:8] if queries is None else queries, k)
+    fingerprint = corpus_fingerprint(keys, decoded, target_payloads)
+    return Evidence(
+        generation=generation,
+        count=len(target),
+        keys_sha256=fingerprint["keys_sha256"],
+        payloads_sha256=fingerprint["payloads_sha256"],
+        vectors_sha256=fingerprint["vectors_sha256"],
+        vector_mse=mse,
+        max_abs_error=max_abs,
+        recall_at_k=recall,
+        bytes=_file_bytes(Path(path), generation.shards),
+    )
+
+
+def migrate(
+    source_path,
+    source_generation: Generation,
+    target_path,
+    target_generation: Generation,
+    dim: int,
+) -> Path:
+    items = read_generation(source_path, source_generation, dim)
+    keys = sorted(items)
+    vectors = np.asarray([items[key][0] for key in keys], dtype=np.float32)
+    payloads = [items[key][1] for key in keys]
+    return write_generation(target_path, target_generation, keys, vectors, payloads)
+
+
+def choose_least_volatile(
+    current: Generation,
+    candidates: Iterable[Generation],
+    evidence: dict[str, Evidence],
+    policy: SuccessionPolicy = SuccessionPolicy(),
+) -> Generation:
+    eligible = []
+    for candidate in candidates:
+        result = evidence.get(candidate.name)
+        if result is None:
+            continue
+        changes = len(current.changes(candidate))
+        if changes > policy.max_changes:
+            continue
+        if result.vector_mse > policy.max_mse:
+            continue
+        if result.recall_at_k < policy.min_recall:
+            continue
+        eligible.append((changes, result.vector_mse, result.bytes, candidate.name, candidate))
+    if not eligible:
+        raise ValueError("no candidate satisfies the succession policy")
+    return min(eligible)[-1]
+
+
+def export_portable(path, generation: Generation, output, dim: int) -> dict:
+    target = Path(path)
+    if generation.shards:
+        store = ShardedDB(target, dim=dim, shards=generation.shards)
+        try:
+            return store.export_portable(output)
+        finally:
+            store.close()
+    with MyceliumDB.open(target, dim=dim) as db:
+        return db.export_portable(output)
+
+
+def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) -> Evidence:
+    array = np.asarray(vectors, dtype=np.float32)
+    with MyceliumDB.open_portable(path) as db:
+        target = {key: db.get(key) for key in db.keys()}
+    expected = {key: index for index, key in enumerate(keys)}
+    if set(target) != set(expected):
+        raise AssertionError("portable key set changed")
+    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
+    if [target[key][1] for key in keys] != list(payloads):
+        raise AssertionError("portable payloads changed")
+    errors = decoded - array
+    fingerprint = corpus_fingerprint(keys, decoded, payloads)
+    return Evidence(
+        generation=Generation("portable-e8", compact=True),
+        count=len(target),
+        keys_sha256=fingerprint["keys_sha256"],
+        payloads_sha256=fingerprint["payloads_sha256"],
+        vectors_sha256=fingerprint["vectors_sha256"],
+        vector_mse=float(np.mean(np.sum(errors**2, axis=1))),
+        max_abs_error=float(np.max(np.abs(errors))),
+        recall_at_k=_recall(target, array, keys, array[:8] if queries is None else queries, k),
+        bytes=Path(path).stat().st_size,
+    )

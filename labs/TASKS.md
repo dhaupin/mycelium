@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-09
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
+Current focus: T54 storage succession proof; T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -1118,6 +1118,29 @@ the edge rejects writes when `LANE_GRID_ENABLED=false`. The public manifest is
 `web/task-manifest.json`. Remaining: the T36 binding and a real production
 kill-switch drill.
 
+## T54 - Storage succession proof
+
+Prove the corpus survives the mechanism, not just one benchmark run. A
+generation is data: codec, bits, shard count, format version, and index. The
+proof must show keys and payloads exact, bounded loss for compact generations,
+portable readback, rollback, post-migration writes, and tamper rejection.
+
+Acceptance:
+
+- `python -m experiments.succession_proof` writes
+  `labs/data/succession_report.json` with `status: proven`;
+- exact -> D4, exact -> E8, D4 -> E8 chained, E8 -> 4 shards, and E8 -> portable
+  all preserve the key set and payloads;
+- compact generations report MSE, max error, and recall@10;
+- rollback to the untouched exact generation is byte-exact;
+- add/delete after migration survives reopen;
+- truncated snapshots and tampered portable checksums are rejected;
+- the least-volatile policy prefers the fewest changed fields, then loss, then
+  bytes;
+- tests cover the proof and the policy.
+
+Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
+
 ## Handoff checklist
 
 - [x] `python -m pytest -q` passes (144 tests).
@@ -1373,3 +1396,8 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   builds a versioned, content-addressed manifest (`manifest_sha256`); the build
   writes `web/task-manifest.json`; the local grid serves it and `--disabled`
   returns `503` for receipts; the edge honors `LANE_GRID_ENABLED=false`.
+- 2026-12-09: T54 storage succession proof. `mycelium/store/succession.py` adds
+  generations, migration, evidence, and the least-volatile policy;
+  `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
+  shards -> portable, plus rollback, post-migration mutation, truncation, and
+  tamper rejection. 12 checks pass; report committed.

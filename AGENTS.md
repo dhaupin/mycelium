@@ -235,6 +235,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
   `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding still depends on T36.
+- T54: `mycelium/store/succession.py` defines generations, migration, evidence,
+  and a least-volatile policy. `python -m experiments.succession_proof` proves
+  exact -> D4 -> E8 -> chained -> 4 shards -> portable, rollback, mutation, and
+  tamper rejection; report at `labs/data/succession_report.json`.
 - T44f: `web/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production drill remains T36.
