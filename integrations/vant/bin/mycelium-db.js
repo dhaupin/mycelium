@@ -1,15 +1,23 @@
 #!/usr/bin/env node
 /**
- * T55: read-only Mycelium DB CLI for Node.
+ * Mycelium DB CLI for Node.
  *
- * Reads `MYCS3` portable snapshots and portable shard exports through the
- * existing `mycelium-snapshot` and `sharded-snapshot` readers. It never opens
- * the live `.npz` database, writes files, or starts a sidecar.
+ * Reads and writes `MYCS3` portable snapshots through the existing
+ * `mycelium-snapshot` reader/writer, and reads portable shard exports through
+ * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
  *
  *   mycelium-db inspect FILE [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--after KEY] [--reverse] [--vectors] [--json]
+ *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
+ *   mycelium-db put-many FILE --file BATCH [--json]
+ *   mycelium-db delete FILE --key KEY [--json]
+ *   mycelium-db delete-many FILE --keys JSON [--json]
+ *   mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
+ *       [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
+ *   mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
+ *       [--expected-vector JSON] [--json]
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
  *
@@ -23,7 +31,7 @@ const path = require('path');
 
 const { MyceliumSnapshot } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
-const { compileWhere } = require('../lib/payload-filter');
+const { compileWhere, deepEqual } = require('../lib/payload-filter');
 
 const EXIT_OK = 0;
 const EXIT_USAGE = 2;
@@ -36,6 +44,14 @@ const USAGE = `usage:
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--after KEY] [--reverse] [--vectors] [--json]
+  mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
+  mycelium-db put-many FILE --file BATCH [--json]
+  mycelium-db delete FILE --key KEY [--json]
+  mycelium-db delete-many FILE --keys JSON [--json]
+  mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
+      [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
+  mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
+      [--expected-vector JSON] [--json]
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]`;
 
@@ -60,8 +76,15 @@ function parseArgs(argv) {
         prefix: undefined,
         limit: undefined,
         after: undefined,
+        key: undefined,
+        keys: undefined,
+        payload: undefined,
+        file: undefined,
+        expectedPayload: undefined,
+        expectedVector: undefined,
         reverse: false,
         vectors: false,
+        create: false,
         positional: []
     };
     for (let index = 0; index < argv.length; index += 1) {
@@ -70,7 +93,7 @@ function parseArgs(argv) {
             options.json = true;
         } else if (arg === '--help' || arg === '-h') {
             options.help = true;
-        } else if (arg === '--reverse' || arg === '--vectors') {
+        } else if (arg === '--reverse' || arg === '--vectors' || arg === '--create') {
             options[arg.slice(2)] = true;
         } else if (
             arg === '--vector' ||
@@ -78,13 +101,22 @@ function parseArgs(argv) {
             arg === '--where' ||
             arg === '--prefix' ||
             arg === '--limit' ||
-            arg === '--after'
+            arg === '--after' ||
+            arg === '--key' ||
+            arg === '--keys' ||
+            arg === '--payload' ||
+            arg === '--file' ||
+            arg === '--expected-payload' ||
+            arg === '--expected-vector'
         ) {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
                 throw usageError(`${arg} needs a value`);
             }
-            options[arg.slice(2)] = value;
+            const name = arg
+                .slice(2)
+                .replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+            options[name] = value;
             index += 1;
         } else if (arg.startsWith('--vector=')) {
             options.vector = arg.slice('--vector='.length);
@@ -98,6 +130,18 @@ function parseArgs(argv) {
             options.limit = arg.slice('--limit='.length);
         } else if (arg.startsWith('--after=')) {
             options.after = arg.slice('--after='.length);
+        } else if (arg.startsWith('--key=')) {
+            options.key = arg.slice('--key='.length);
+        } else if (arg.startsWith('--keys=')) {
+            options.keys = arg.slice('--keys='.length);
+        } else if (arg.startsWith('--payload=')) {
+            options.payload = arg.slice('--payload='.length);
+        } else if (arg.startsWith('--file=')) {
+            options.file = arg.slice('--file='.length);
+        } else if (arg.startsWith('--expected-payload=')) {
+            options.expectedPayload = arg.slice('--expected-payload='.length);
+        } else if (arg.startsWith('--expected-vector=')) {
+            options.expectedVector = arg.slice('--expected-vector='.length);
         } else if (arg.startsWith('--')) {
             throw usageError(`unknown option: ${arg}`);
         } else {
@@ -455,6 +499,372 @@ async function scanShards(directory, options) {
     return result;
 }
 
+function parsePayload(raw, label = '--payload') {
+    if (raw === undefined) return undefined;
+    try {
+        return JSON.parse(raw);
+    } catch (error) {
+        throw usageError(`${label} is not valid JSON: ${error.message}`);
+    }
+}
+
+function parseKeys(raw) {
+    if (raw === undefined) throw usageError('delete-many needs --keys JSON');
+    let value;
+    try {
+        value = JSON.parse(raw);
+    } catch (error) {
+        throw usageError(`--keys is not valid JSON: ${error.message}`);
+    }
+    if (!Array.isArray(value) || value.some((key) => typeof key !== 'string')) {
+        throw usageError('--keys must be a JSON array of strings');
+    }
+    return value;
+}
+
+function requireKey(raw) {
+    if (typeof raw !== 'string' || raw.length === 0) {
+        throw usageError('--key must be a non-empty string');
+    }
+    return raw;
+}
+
+function requireVectorLength(vector, snapshot) {
+    if (vector.length !== snapshot.dim) {
+        throw usageError(`--vector must be ${snapshot.dim}D, got ${vector.length}D`);
+    }
+    return vector;
+}
+
+function writePayload(raw) {
+    const value = parsePayload(raw);
+    return value === undefined ? {} : value;
+}
+
+function expectedPayload(raw) {
+    return parsePayload(raw);
+}
+
+function expectedVector(raw, snapshot) {
+    if (raw === undefined) return undefined;
+    return requireVectorLength(parseVector(raw), snapshot);
+}
+
+function sameVector(left, right) {
+    if (!left || !right || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+        if (left[index] !== right[index]) return false;
+    }
+    return true;
+}
+
+function upsert(snapshot, key, vector, payload) {
+    const index = snapshot.keys.indexOf(key);
+    if (index >= 0) snapshot.delete(key);
+    snapshot.add(vector, { id: key, payload });
+    return index >= 0;
+}
+
+async function writeSnapshot(file, mutate) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (stat.isDirectory()) {
+        throw usageError('writes need a single MYCS3 file, not a shard directory');
+    }
+    const snapshot = await loadSnapshot(file);
+    validateSnapshotMetadata(snapshot, file);
+    if (snapshot.codec !== 'packed-residual-e8') {
+        throw usageError(`Node writes only packed-residual-e8, not ${snapshot.codec}`);
+    }
+    const result = mutate(snapshot);
+    if (result.changed === false) {
+        return { snapshot, result, saved: null };
+    }
+    try {
+        const saved = snapshot.save(file);
+        return { snapshot, result, saved };
+    } catch (error) {
+        if (error instanceof CliError) throw error;
+        throw loadFailure(error, file);
+    }
+}
+
+async function putFile(file, key, vector, payload) {
+    return writeSnapshot(file, (snapshot) => {
+        requireVectorLength(vector, snapshot);
+        const replaced = upsert(snapshot, key, vector, payload);
+        return {
+            key,
+            created: !replaced,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: true
+        };
+    });
+}
+
+function parseBatchFile(file) {
+    if (typeof file !== 'string' || file.length === 0) {
+        throw usageError('put-many needs --file BATCH');
+    }
+    let text;
+    try {
+        text = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (!text.trim()) throw usageError(`batch file is empty: ${file}`);
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        data = null;
+    }
+    if (data !== null) {
+        if (data && !Array.isArray(data) && typeof data === 'object') {
+            if (Array.isArray(data.items)) data = data.items;
+            else if (data.key !== undefined || data.id !== undefined) data = [data];
+            else throw usageError('batch JSON object needs an items list or one record');
+        }
+        if (!Array.isArray(data)) {
+            throw usageError('batch JSON must be a list of records or an object with items');
+        }
+        return normalizeBatch(data);
+    }
+    const records = [];
+    for (const [index, line] of text.split(/\r?\n/).entries()) {
+        if (!line.trim()) continue;
+        let record;
+        try {
+            record = JSON.parse(line);
+        } catch (error) {
+            throw usageError(`batch line ${index + 1} is not valid JSON: ${error.message}`);
+        }
+        records.push(record);
+    }
+    if (records.length === 0) throw usageError(`batch file has no records: ${file}`);
+    return normalizeBatch(records);
+}
+
+function normalizeBatch(items) {
+    if (items.length === 0) throw usageError('batch contains no records');
+    const seen = new Set();
+    return items.map((item, index) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw usageError(`batch record ${index + 1} must be a JSON object`);
+        }
+        const extra = Object.keys(item).filter(
+            (field) => !['key', 'id', 'vector', 'payload'].includes(field)
+        );
+        if (extra.length > 0) {
+            throw usageError(
+                `batch record ${index + 1} has unknown fields: ${extra.sort().join(', ')}`
+            );
+        }
+        const key = item.key === undefined ? item.id : item.key;
+        if (typeof key !== 'string' || key.length === 0) {
+            throw usageError(`batch record ${index + 1} needs a non-empty string key`);
+        }
+        if (seen.has(key)) {
+            throw usageError(`batch record ${index + 1} repeats key ${key}`);
+        }
+        if (item.vector === undefined) {
+            throw usageError(`batch record ${index + 1} needs a vector`);
+        }
+        if (!Array.isArray(item.vector) && !(item.vector instanceof Float32Array)) {
+            throw usageError(`batch record ${index + 1} vector must be an array`);
+        }
+        if (
+            item.vector.length === 0 ||
+            !Array.from(item.vector).every(
+                (value) => typeof value === 'number' && Number.isFinite(value)
+            )
+        ) {
+            throw usageError(`batch record ${index + 1} vector must contain finite numbers`);
+        }
+        seen.add(key);
+        return {
+            key,
+            vector: item.vector instanceof Float32Array ? item.vector : Float32Array.from(item.vector),
+            payload: item.payload === undefined ? {} : item.payload
+        };
+    });
+}
+
+async function putManyFile(file, records) {
+    return writeSnapshot(file, (snapshot) => {
+        for (const record of records) {
+            requireVectorLength(record.vector, snapshot);
+            upsert(snapshot, record.key, record.vector, record.payload);
+        }
+        return {
+            written: records.length,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: true
+        };
+    });
+}
+
+async function deleteFile(file, key) {
+    return writeSnapshot(file, (snapshot) => {
+        const removed = snapshot.deleteMany([key]);
+        return {
+            key,
+            deleted: removed.length > 0,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: removed.length > 0
+        };
+    });
+}
+
+async function deleteManyFile(file, keys) {
+    return writeSnapshot(file, (snapshot) => {
+        const removed = snapshot.deleteMany(keys);
+        return {
+            keys,
+            deleted: removed.length,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: removed.length > 0
+        };
+    });
+}
+
+async function compareAndSetFile(file, key, vector, payload, expected) {
+    return writeSnapshot(file, (snapshot) => {
+        requireVectorLength(vector, snapshot);
+        const expectedVectorValue = expectedVector(expected.vectorRaw, snapshot);
+        const index = snapshot.keys.indexOf(key);
+        const hasExpected =
+            expected.payload !== undefined || expectedVectorValue !== undefined;
+        if (index < 0) {
+            if (!expected.create || hasExpected) {
+                return {
+                    key,
+                    updated: false,
+                    count: snapshot.count,
+                    dim: snapshot.dim,
+                    changed: false
+                };
+            }
+            snapshot.add(vector, { id: key, payload });
+            return {
+                key,
+                updated: true,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: true
+            };
+        }
+        if (!hasExpected) {
+            return {
+                key,
+                updated: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        const currentPayload = snapshot.payloads[index] ?? null;
+        if (
+            expected.payload !== undefined &&
+            !deepEqual(currentPayload, expected.payload)
+        ) {
+            return {
+                key,
+                updated: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        if (
+            expectedVectorValue !== undefined &&
+            !sameVector(
+                snapshot.matrix.subarray(index * snapshot.dim, (index + 1) * snapshot.dim),
+                expectedVectorValue
+            )
+        ) {
+            return {
+                key,
+                updated: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        upsert(snapshot, key, vector, payload);
+        return {
+            key,
+            updated: true,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: true
+        };
+    });
+}
+
+async function deleteIfFile(file, key, expected) {
+    return writeSnapshot(file, (snapshot) => {
+        const expectedVectorValue = expectedVector(expected.vectorRaw, snapshot);
+        if (expected.payload === undefined && expectedVectorValue === undefined) {
+            throw usageError('delete-if needs an expected payload or vector');
+        }
+        const index = snapshot.keys.indexOf(key);
+        if (index < 0) {
+            return {
+                key,
+                deleted: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        const currentPayload = snapshot.payloads[index] ?? null;
+        if (
+            expected.payload !== undefined &&
+            !deepEqual(currentPayload, expected.payload)
+        ) {
+            return {
+                key,
+                deleted: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        if (
+            expectedVectorValue !== undefined &&
+            !sameVector(
+                snapshot.matrix.subarray(index * snapshot.dim, (index + 1) * snapshot.dim),
+                expectedVectorValue
+            )
+        ) {
+            return {
+                key,
+                deleted: false,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: false
+            };
+        }
+        snapshot.deleteMany([key]);
+        return {
+            key,
+            deleted: true,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: true
+        };
+    });
+}
+
 async function verifyFile(file) {
     const snapshot = await loadSnapshot(file);
     validateSnapshotMetadata(snapshot, file);
@@ -662,6 +1072,36 @@ function printHuman(command, result, io) {
         });
         return;
     }
+    if (command === 'put') {
+        write(`${result.created ? 'created' : 'replaced'} ${result.key} (${result.count} records)`);
+        return;
+    }
+    if (command === 'put-many') {
+        write(`wrote ${result.written} records (${result.count} records)`);
+        return;
+    }
+    if (command === 'delete') {
+        write(
+            `${result.deleted ? 'deleted' : 'unchanged'} ${result.key} (${result.count} records)`
+        );
+        return;
+    }
+    if (command === 'delete-many') {
+        write(`deleted ${result.deleted} records (${result.count} remain)`);
+        return;
+    }
+    if (command === 'compare-and-set') {
+        write(
+            `${result.updated ? 'updated' : 'unchanged'} ${result.key} (${result.count} records)`
+        );
+        return;
+    }
+    if (command === 'delete-if') {
+        write(
+            `${result.deleted ? 'deleted' : 'unchanged'} ${result.key} (${result.count} records)`
+        );
+        return;
+    }
     if (command === 'verify') {
         write(`verified: ${result.path}`);
         write(`checksum: ${result.checksum}`);
@@ -704,7 +1144,18 @@ async function run(argv, io = process) {
 
     try {
         let result;
-        if (command === 'inspect' || command === 'verify' || command === 'search' || command === 'scan') {
+        if (
+            command === 'inspect' ||
+            command === 'verify' ||
+            command === 'search' ||
+            command === 'scan' ||
+            command === 'put' ||
+            command === 'put-many' ||
+            command === 'delete' ||
+            command === 'delete-many' ||
+            command === 'compare-and-set' ||
+            command === 'delete-if'
+        ) {
             if (!target) throw usageError(`${command} needs FILE`);
         }
         if (command === 'inspect') {
@@ -718,6 +1169,69 @@ async function run(argv, io = process) {
             result = await searchFile(target, vector, k, where);
         } else if (command === 'scan') {
             result = await scanFile(target, scanOptions(options));
+        } else if (command === 'put') {
+            const vector = parseVector(options.vector);
+            const payload = writePayload(options.payload);
+            const written = await putFile(target, requireKey(options.key), vector, payload);
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged',
+                file_mb: written.saved ? written.saved.file_mb : null
+            };
+        } else if (command === 'put-many') {
+            const records = parseBatchFile(options.file);
+            const written = await putManyFile(target, records);
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged',
+                file_mb: written.saved ? written.saved.file_mb : null
+            };
+        } else if (command === 'delete') {
+            const written = await deleteFile(target, requireKey(options.key));
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'delete-many') {
+            const keys = parseKeys(options.keys);
+            const written = await deleteManyFile(target, keys);
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'compare-and-set') {
+            const vector = parseVector(options.vector);
+            const payload = writePayload(options.payload);
+            const written = await compareAndSetFile(
+                target,
+                requireKey(options.key),
+                vector,
+                payload,
+                {
+                    payload: expectedPayload(options.expectedPayload),
+                    vectorRaw: options.expectedVector,
+                    create: Boolean(options.create)
+                }
+            );
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'delete-if') {
+            const written = await deleteIfFile(target, requireKey(options.key), {
+                payload: expectedPayload(options.expectedPayload),
+                vectorRaw: options.expectedVector
+            });
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
         } else if (command === 'inspect-shards') {
             if (!target) throw usageError('inspect-shards needs DIR');
             result = await inspectShards(target);

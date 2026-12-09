@@ -20,7 +20,7 @@ integrations/vant/
     mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 write
     sharded-snapshot.js              read-only portable shard fanout
   bin/
-    mycelium-db.js                   read-only inspect/search/scan/verify CLI
+    mycelium-db.js                   inspect/search/scan/write/verify CLI
   patches/
     0001-addbulk-connector.patch     pinned-copy addBulk patch (upstream #708 fixed)
   demo/
@@ -310,7 +310,7 @@ Report: `labs/reports/vant_shard_75_parity.md`; regression:
 
 ### Read-only DB CLI (T55)
 
-`integrations/vant/bin/mycelium-db.js` inspects, searches, scans, and verifies a
+`integrations/vant/bin/mycelium-db.js` inspects, searches, scans, writes, and verifies a
 portable snapshot or a portable shard set without Python, a sidecar, or a
 network call.
 
@@ -326,6 +326,14 @@ node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/single.
   --prefix doc- --limit 10 --json
 node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/shards \
   --where '{"bucket": 2}' --reverse --json
+node integrations/vant/bin/mycelium-db.js put demo.mycs --key doc-1 \
+  --vector '[0.1, 0.2, ...]' --payload '{"bucket":2}' --json
+node integrations/vant/bin/mycelium-db.js put-many demo.mycs --file batch.jsonl --json
+node integrations/vant/bin/mycelium-db.js delete-many demo.mycs \
+  --keys '["doc-1","doc-2"]' --json
+node integrations/vant/bin/mycelium-db.js compare-and-set demo.mycs --key doc-1 \
+  --vector '[0.1, 0.2, ...]' --payload '{"state":"ready"}' \
+  --expected-payload '{"state":"draft"}' --json
 ```
 
 `inspect` reports count, dim, codec, checksum, and bytes. `search` reports the
@@ -334,8 +342,13 @@ same payload predicate as Python before the global top-k; sharded search scans
 each shard's full candidate set, so a matching low-ranked record is not lost.
 `scan` reports key-ordered pages with `--prefix`, `--where`, `--limit`,
 `--after`, `--reverse`, and `--vectors`; sharded scans merge the union in
-global key order. `verify` re-checks the `MYCS3` SHA-256 and
-metadata. `inspect-shards` validates the `mycelium-shard-portable@1` manifest
+global key order. `put`, `put-many`, `delete`, `delete-many`,
+`compare-and-set`, and `delete-if` write a single `MYCS3` snapshot with a full
+durable save. Writes
+require a packed-residual-e8 snapshot; shard directories stay read-only. The
+Node writer does not take the Python lock, so use one writer process.
+`verify` re-checks the `MYCS3` SHA-256 and metadata. `inspect-shards` validates
+the `mycelium-shard-portable@1` manifest
 and every per-shard checksum before reporting. Every command accepts `--json`.
 
 Exit codes: `0` ok, `2` usage or validation, `3` missing file or shard, `5`

@@ -205,8 +205,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 330 Python, 81 Node; T55-T58 merged on `staging`; T58 CI pending;
-  0 open PRs.
+- Tests: 346 Python, 88 Node; T55-T61 staged for commit on `staging`; CI
+  pending; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -249,8 +249,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   writes `labs/data/filter_receipt.json`; `labs/reports/T56_FILTER_EDGE.md` has
   the break-hunt notes.
 - T57: `mycelium/payload_index.py` adds a lazy in-memory payload index for
-  equality, `$eq`, `$in`, `$exists`, and compatible `$and`/`$or`; unsupported
-  predicates stay on the scan path. `MyceliumDB.plan_filter` and
+  equality, `$eq`, `$in`, `$exists`, and compatible `$and`/`$or`; T59 extends
+  it to ordered and negative operators. `MyceliumDB.plan_filter` and
   `payload_index_stats` expose the plan, and `search --explain` exposes it in
   the Python CLI. The index is invalidated on writes/replay/reopen and is not
   persisted. `python -m experiments.filter_index_receipt` writes
@@ -258,9 +258,23 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   records the conservative-candidate top-k bug found and fixed.
 - T58: `MyceliumDB.scan` and `ScanPage` add key-ordered prefix/filter/reverse
   pagination with an exclusive `after` cursor. Python CLI `scan` and Node
-  read-only `scan FILE|DIR` share the contract. `docs/SCAN.md` documents the
-  cursor and cost; `python -m experiments.scan_receipt` writes
+  `scan FILE|DIR` share the contract. `docs/SCAN.md` documents the cursor and
+  cost; `python -m experiments.scan_receipt` writes
   `labs/data/scan_receipt.json`. Scan is not snapshot-isolated.
+- T59: `PayloadIndex` adds sorted numeric/string values and candidates for
+  `$ne`, `$nin`, `$gt`, `$gte`, `$lt`, `$lte`; non-scalar operands still scan.
+  `python -m experiments.range_index_receipt` writes
+  `labs/data/range_index_receipt.json`.
+- T60: `compare_and_set`, `delete_if`, and one-frame `delete_many` are in
+  `MyceliumDB`; WAL op 6 replays batch deletes. Python CLI adds
+  `compare-and-set`, `delete-if`, `delete-many`. See
+  `docs/CONDITIONAL_WRITES.md`; receipt at
+  `labs/data/conditional_write_receipt.json`.
+- T61: Node `mycelium-db` adds `put`, `put-many`, `delete`, `delete-many`,
+  `compare-and-set`, `delete-if` with full durable saves for single
+  packed-residual-e8 `MYCS3` files. E8 base packing pads non-byte-aligned
+  dimensions. Shards stay read-only. Receipt at
+  `labs/data/node_write_receipt.json`.
 - T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
   `python -m mycelium` and the `mycelium` console script expose init/put/
   put-many/get/delete/search/stats/export/import/backup/restore/verify with

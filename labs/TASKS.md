@@ -1646,8 +1646,98 @@ Do not claim snapshot isolation, transactions, SQL, or a persisted index.
 
 Delivery (2026-12-10): `MyceliumDB.scan` returns `ScanPage` with key-ordered
 items, an exclusive `after` cursor, prefix and payload filters, reverse order,
-and optional vectors. The Python CLI adds `scan`; the Node read-only CLI adds
+and optional vectors. The Python CLI adds `scan`; the Node CLI adds
 `scan FILE|DIR` for `MYCS3` and portable shards. `docs/SCAN.md` records the
 cursor and cost contract. `python -m experiments.scan_receipt` writes
 `labs/data/scan_receipt.json` and checks Python/Node single and sharded parity.
 Python suite 330 passed; Node 81 passed.
+
+## T59 - Ordered and negative payload-index candidates
+
+Status: done (2026-12-10).
+
+T57 accelerated equality, `$in`, and `$exists`, but `$ne`, `$nin`, and ordered
+comparisons still scanned. Extend the Python payload index so scalar ordered
+and negative predicates narrow candidates before ranking.
+
+Acceptance:
+
+- `PayloadIndex` keeps sorted per-field numeric and string values.
+- `candidate_keys` supports `$ne`, `$nin`, `$gt`, `$gte`, `$lt`, and `$lte` on
+  scalar operands, composing with equality, membership, existence, and
+  `$and`/`$or`.
+- Candidate sets remain a superset of real matches; the full predicate is still
+  applied before top-k. Non-indexable operands fall back to a scan without
+  building the index.
+- Tests cover numeric and string ranges, negative operators, missing fields,
+  mixed operand kinds, and index/full-scan parity.
+- `python -m experiments.range_index_receipt` writes
+  `labs/data/range_index_receipt.json`.
+
+Do not add persistence or claim sublinear scan.
+
+Delivery (2026-12-10): `mycelium/payload_index.py` now indexes sorted numeric
+and string values and plans `$ne`, `$nin`, `$gt`, `$gte`, `$lt`, and `$lte`.
+Non-scalar operands return `mode: "scan"` without building the index.
+`docs/FILTERS.md` and the T57 receipt were updated for the new planner.
+
+## T60 - Conditional writes and batch delete
+
+Status: done (2026-12-10).
+
+Add compare-and-set and conditional delete without a separate version column,
+plus a one-frame batch delete.
+
+Acceptance:
+
+- `compare_and_set(key, vector, payload=None, *, expected_payload=...,
+  expected_vector=..., create=False)` writes only on a match and returns
+  whether it wrote. Missing keys require `create=True` and no expected state.
+- `delete_if(key, *, expected_payload=..., expected_vector=...)` deletes only
+  on a match. Payload equality is JSON-aware; vectors compare exactly against
+  decoded storage.
+- `delete_many(keys)` deduplicates, ignores missing keys, returns the number
+  removed, and writes one `delete_many` WAL frame.
+- The Python CLI adds `compare-and-set`, `delete-if`, and `delete-many`. A
+  conditional miss is `updated: false` or `deleted: false`, not an error.
+- Tests cover create/mismatch, JSON equality, exact vectors, WAL replay,
+  read-only rejection, and CLI validation.
+- `python -m experiments.conditional_write_receipt` writes
+  `labs/data/conditional_write_receipt.json`.
+
+Do not claim multi-key transactions or MVCC.
+
+Delivery (2026-12-10): `mycelium/db.py` adds the three operations;
+`mycelium/store/wal.py` adds the `delete_many` frame and replay;
+`mycelium/cli.py` exposes them. `docs/CONDITIONAL_WRITES.md` records the
+semantics and limits.
+
+## T61 - Node write parity
+
+Status: done (2026-12-10).
+
+The Node CLI could read and search `MYCS3` but not write it. Add single-snapshot
+write parity for the Python write surface.
+
+Acceptance:
+
+- `mycelium-db put FILE --key KEY --vector JSON [--payload JSON]` creates or
+  replaces a key with a full durable save. `put-many` accepts JSON/JSONL
+  batches in one save.
+- `delete`, `delete-many`, `compare-and-set`, and `delete-if` mirror the Python
+  semantics for single `MYCS3` snapshots.
+- A conditional miss leaves the snapshot unchanged and returns `updated: false`
+  or `deleted: false`.
+- Shard directories stay read-only. Writes require packed-residual-e8.
+- E8 base packing pads the final byte when the base bit count is not
+  byte-aligned, so dimensions such as 8 write correctly.
+- Node tests cover create/replace, delete, batch delete, CAS, delete-if, and
+  validation. `python -m experiments.node_write_receipt` writes
+  `labs/data/node_write_receipt.json` and verifies Python imports of Node
+  writes.
+
+Do not add multi-writer locking or sharded writes.
+
+Delivery (2026-12-10): `integrations/vant/bin/mycelium-db.js` adds the write
+commands and full-save path. `encodeVector` pads the E8 base byte. The Node
+writer is single-process; shard directories remain read-only.

@@ -125,4 +125,4 @@ function compileWhere(where) {
     return compileNode(where);
 }
 
-module.exports = { compileWhere };
+module.exports = { compileWhere, deepEqual };

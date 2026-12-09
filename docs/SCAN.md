@@ -48,7 +48,7 @@ python -m mycelium scan demo.npz --limit 50 --reverse --vectors
 
 ## Node
 
-The read-only Node CLI uses the same cursor semantics:
+The Node CLI uses the same cursor semantics:
 
 ```bash
 node integrations/vant/bin/mycelium-db.js scan demo.mycs --prefix doc- --limit 50

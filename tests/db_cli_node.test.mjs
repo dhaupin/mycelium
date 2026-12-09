@@ -356,3 +356,221 @@ test('scan validation failures exit 2', () => {
   assert.equal(runCli('scan', singlePath, '--where', '{"bucket":{"$bogus":1}}').status, 2);
   assert.equal(runCli('scan', singlePath, '--limit', '0').status, 2);
 });
+
+function copySingle(t) {
+  const directory = scratch(t);
+  const copy = path.join(directory, 'single.mycs');
+  fs.copyFileSync(singlePath, copy);
+  return copy;
+}
+
+function vector() {
+  return JSON.stringify(fixture.queries[0].vector);
+}
+
+test('put creates and replaces a key in a single snapshot', (t) => {
+  const file = copySingle(t);
+  const created = runJson(
+    'put',
+    file,
+    '--key',
+    'new-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"bucket":2,"text":"new"}'
+  );
+  assert.equal(created.status, 0);
+  assert.equal(created.body.created, true);
+  assert.equal(created.body.count, fixture.single.count + 1);
+  assert.equal(created.body.mode, 'full');
+
+  const replaced = runJson(
+    'put',
+    file,
+    '--key',
+    'new-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"bucket":2,"text":"replaced"}'
+  );
+  assert.equal(replaced.status, 0);
+  assert.equal(replaced.body.created, false);
+  assert.equal(replaced.body.count, fixture.single.count + 1);
+
+  const scanned = runJson('scan', file, '--prefix', 'new-1');
+  assert.deepEqual(scanned.body.results.map((item) => item.key), ['new-1']);
+  assert.equal(scanned.body.results[0].payload.text, 'replaced');
+});
+
+test('delete and delete-many update counts and ignore missing keys', (t) => {
+  const file = copySingle(t);
+  const deleted = runJson('delete', file, '--key', fixture.single.keys[0]);
+  assert.equal(deleted.status, 0);
+  assert.equal(deleted.body.deleted, true);
+  assert.equal(deleted.body.count, fixture.single.count - 1);
+
+  const missing = runJson('delete', file, '--key', 'missing-key');
+  assert.equal(missing.status, 0);
+  assert.equal(missing.body.deleted, false);
+  assert.equal(missing.body.mode, 'unchanged');
+
+  const batch = runJson(
+    'delete-many',
+    file,
+    '--keys',
+    JSON.stringify(fixture.single.keys.slice(1, 4).concat(['missing-key']))
+  );
+  assert.equal(batch.status, 0);
+  assert.equal(batch.body.deleted, 3);
+  assert.equal(batch.body.count, fixture.single.count - 4);
+});
+
+test('compare-and-set and delete-if match Python semantics', (t) => {
+  const file = copySingle(t);
+  const create = runJson(
+    'compare-and-set',
+    file,
+    '--key',
+    'cas-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"state":"draft"}',
+    '--create'
+  );
+  assert.equal(create.status, 0);
+  assert.equal(create.body.updated, true);
+
+  const mismatch = runJson(
+    'compare-and-set',
+    file,
+    '--key',
+    'cas-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"state":"ready"}',
+    '--expected-payload',
+    '{"state":"wrong"}'
+  );
+  assert.equal(mismatch.status, 0);
+  assert.equal(mismatch.body.updated, false);
+  assert.equal(mismatch.body.mode, 'unchanged');
+
+  const updated = runJson(
+    'compare-and-set',
+    file,
+    '--key',
+    'cas-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"state":"ready"}',
+    '--expected-payload',
+    '{"state":"draft"}'
+  );
+  assert.equal(updated.status, 0);
+  assert.equal(updated.body.updated, true);
+
+  const deleted = runJson(
+    'delete-if',
+    file,
+    '--key',
+    'cas-1',
+    '--expected-payload',
+    '{"state":"ready"}'
+  );
+  assert.equal(deleted.status, 0);
+  assert.equal(deleted.body.deleted, true);
+  assert.equal(deleted.body.count, fixture.single.count);
+});
+
+test('compare-and-set can compare the decoded vector', (t) => {
+  const file = copySingle(t);
+  assert.equal(
+    runJson('put', file, '--key', 'vec-1', '--vector', vector(), '--payload', '{"v":1}').status,
+    0
+  );
+  const scanned = runJson('scan', file, '--prefix', 'vec-1', '--vectors');
+  const expected = JSON.stringify(scanned.body.results[0].vector);
+  const updated = runJson(
+    'compare-and-set',
+    file,
+    '--key',
+    'vec-1',
+    '--vector',
+    vector(),
+    '--payload',
+    '{"v":2}',
+    '--expected-vector',
+    expected
+  );
+  assert.equal(updated.status, 0);
+  assert.equal(updated.body.updated, true);
+});
+
+test('Node write validation failures exit 2', (t) => {
+  const file = copySingle(t);
+  assert.equal(runCli('put', file, '--key', 'x').status, 2);
+  assert.equal(runCli('put', file, '--key', 'x', '--vector', '[1,2]').status, 2);
+  assert.equal(runCli('delete', file).status, 2);
+  assert.equal(runCli('delete-many', file, '--keys', '{').status, 2);
+  assert.equal(runCli('delete-many', file, '--keys', '{"a":1}').status, 2);
+  assert.equal(runCli('delete-if', file, '--key', 'x').status, 2);
+  assert.equal(runCli('put', shardDir, '--key', 'x', '--vector', vector()).status, 2);
+});
+
+test('put-many writes JSON and JSONL batches in one save', (t) => {
+  const file = copySingle(t);
+  const directory = scratch(t);
+  const batch = path.join(directory, 'batch.jsonl');
+  fs.writeFileSync(
+    batch,
+    [
+      JSON.stringify({ key: 'batch-1', vector: fixture.queries[0].vector, payload: { n: 1 } }),
+      JSON.stringify({ id: 'batch-2', vector: fixture.queries[1].vector, payload: { n: 2 } }),
+      JSON.stringify({ key: fixture.single.keys[0], vector: fixture.queries[2].vector, payload: { n: 3 } })
+    ].join('\n')
+  );
+  const written = runJson('put-many', file, '--file', batch);
+  assert.equal(written.status, 0);
+  assert.equal(written.body.written, 3);
+  assert.equal(written.body.count, fixture.single.count + 2);
+  assert.equal(written.body.mode, 'full');
+
+  const scanned = runJson('scan', file, '--prefix', 'batch-');
+  assert.deepEqual(scanned.body.results.map((item) => item.key), ['batch-1', 'batch-2']);
+  assert.deepEqual(
+    scanned.body.results.map((item) => item.payload.n),
+    [1, 2]
+  );
+
+  const wrapped = path.join(directory, 'batch.json');
+  fs.writeFileSync(
+    wrapped,
+    JSON.stringify({ items: [{ key: 'batch-3', vector: fixture.queries[0].vector }] })
+  );
+  const one = runJson('put-many', file, '--file', wrapped);
+  assert.equal(one.status, 0);
+  assert.equal(one.body.written, 1);
+});
+
+test('put-many validation failures exit 2', (t) => {
+  const file = copySingle(t);
+  const directory = scratch(t);
+  const duplicate = path.join(directory, 'duplicate.json');
+  fs.writeFileSync(
+    duplicate,
+    JSON.stringify([
+      { key: 'x', vector: fixture.queries[0].vector },
+      { key: 'x', vector: fixture.queries[1].vector }
+    ])
+  );
+  assert.equal(runCli('put-many', file, '--file', duplicate).status, 2);
+  const unknown = path.join(directory, 'unknown.json');
+  fs.writeFileSync(unknown, JSON.stringify([{ key: 'x', vector: [], extra: 1 }]));
+  assert.equal(runCli('put-many', file, '--file', unknown).status, 2);
+  assert.equal(runCli('put-many', file).status, 2);
+});

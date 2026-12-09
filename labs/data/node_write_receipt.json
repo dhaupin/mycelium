@@ -1,0 +1,48 @@
+{
+  "schema": "mycelium-node-write-receipt@1",
+  "generated": "2026-12-09T21:41:52.899943+00:00",
+  "dim": 8,
+  "checks": {
+    "created": true,
+    "replaced": true,
+    "delete_many": true,
+    "delete_if": true,
+    "cas_create": true,
+    "cas_mismatch": true,
+    "cas_update": true,
+    "cas_delete": true,
+    "node_keys": true,
+    "python_import_keys": true,
+    "payload_parity": true,
+    "payload_values": true
+  },
+  "node_scan": {
+    "keys": [
+      "a",
+      "e"
+    ],
+    "payloads": {
+      "a": {
+        "state": "ready"
+      },
+      "e": {
+        "state": "draft"
+      }
+    },
+    "count": 2
+  },
+  "python_import": {
+    "keys": [
+      "a",
+      "e"
+    ],
+    "payloads": {
+      "a": {
+        "state": "ready"
+      },
+      "e": {
+        "state": "draft"
+      }
+    }
+  }
+}

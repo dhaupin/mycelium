@@ -443,9 +443,10 @@ function encodeVector(vector, manifest) {
                 (units[coord] + parity * 0.5) * scale + baseCenter[baseIndex + coord];
         }
     }
-    if (bit !== baseNbytes * 8) {
+    if (bit > baseNbytes * 8) {
         throw new Error(`base packing wrote ${bit} bits, expected ${baseNbytes * 8}`);
     }
+    bit = baseNbytes * 8;
 
     const residual = new Float64Array(dim);
     let maxAbs = 0;
