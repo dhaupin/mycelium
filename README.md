@@ -23,6 +23,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for evidence | **[docs/FINDINGS.md](docs/FINDINGS.md)**, [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
+| Running the database from a shell | **[docs/CLI.md](docs/CLI.md)** — commands, JSON, exit codes |
 | Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |
 | Looking for the lane vote packet | **[docs/VOTES.md](docs/VOTES.md)** — roles, COI, ballot, quorum |
 | Looking for lane migration | **[docs/MIGRATION.md](docs/MIGRATION.md)** |
@@ -77,6 +78,19 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
 `LaneSpec`. The frontier and browser lab stay outside it. The DB contract is
 in [docs/DB.md](docs/DB.md): one writer, context-managed close, WAL replay,
 checksummed export. See [docs/PACKAGE.md](docs/PACKAGE.md) for the package bar.
+
+The same surface is available from a shell:
+
+```bash
+mycelium init demo.npz --dim 64
+mycelium put-many demo.npz --file batch.jsonl
+mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
+mycelium export demo.npz demo.mycs
+mycelium verify demo.mycs
+```
+
+Commands, stable JSON schemas, and exit codes are in
+[docs/CLI.md](docs/CLI.md).
 
 ## Quick start (research tree)
 

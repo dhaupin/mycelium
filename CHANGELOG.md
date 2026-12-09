@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T55: the local database has a Python CLI vertical slice.**
+  `python -m mycelium` and the `mycelium` console script expose `init`, `put`,
+  `put-many`, `get`, `delete`, `search`, `stats`, `export`, `import`, `backup`,
+  `restore`, and `verify` with `--json` output and stable exit codes (`0` ok,
+  `2` validation, `3` not found, `4` locked/conflict, `5` integrity). The CLI
+  uses `MyceliumDB` only, prefers lifecycle methods when present, and falls
+  back to public operations otherwise. `docs/CLI.md` documents the commands,
+  JSON schema, and exit codes. Also fixes the `packed-d4` portable codec
+  metadata rebuild so D4 `MYCS3` snapshots import correctly.
 - **T54 storage succession is proven across codecs, shards, and languages.**
   `mycelium/store/succession.py` records generations, migrates between them,
   and rejects changed keys, payloads, declarations, corrupt shard manifests,
