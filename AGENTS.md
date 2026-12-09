@@ -206,7 +206,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 
 - Version: `0.1.0`.
 - Tests: 308 Python, 75 Node; T55 and T56 merged on `staging`; CI `test` green
-  at `213e62c`; 0 open PRs.
+  at `a1efade`; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
