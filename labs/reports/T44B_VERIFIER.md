@@ -41,7 +41,7 @@ Output schema: `mycelium-browser-verification@1`.
 }
 ```
 
-The full 56-lane, one-run test is in `tests/test_browser_verify.mjs` and reports
+The full 56-lane, one-run test is in `tests/browser_verify.test.mjs` and reports
 `verified: true`, `lanes_checked: 56`, `coverage: 1`. The same test suite rejects
 a 10% MSE tamper, a one-byte tamper, `network: true`, and `runs: 1000`.
 
