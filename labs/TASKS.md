@@ -1474,3 +1474,9 @@ Lane split:
   crash/edge tests. Do not build the CLI.
 - `vant/db-readonly-cli-20261209`: Node read-only CLI over `MYCS3` and portable
   shard exports, tests, and a short README section.
+
+Vant lane delivery: `integrations/vant/bin/mycelium-db.js` implements
+`inspect`, `search`, `verify`, and `inspect-shards` with `--json` and exit
+codes 0/2/3/5. `tests/db_cli_node.test.mjs` covers JSON output, a truncated and
+corrupt snapshot, a tampered shard and manifest, missing arguments and files,
+and the ranked top hit. The Python package is untouched.

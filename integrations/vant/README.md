@@ -18,6 +18,9 @@ integrations/vant/
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
     mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 write
+    sharded-snapshot.js              read-only portable shard fanout
+  bin/
+    mycelium-db.js                   read-only inspect/search/verify CLI
   patches/
     0001-addbulk-connector.patch     pinned-copy addBulk patch (upstream #708 fixed)
   demo/
@@ -304,6 +307,29 @@ before search: `ShardedSnapshot.load` now compares each shard's `codec`,
 `shard lane mismatch: ...; re-export every shard from one ShardedDB lane`.
 Report: `labs/reports/vant_shard_75_parity.md`; regression:
 `tests/test_vant_shard_lane_guard.py`.
+
+### Read-only DB CLI (T55)
+
+`integrations/vant/bin/mycelium-db.js` inspects, searches, and verifies a
+portable snapshot or a portable shard set without Python, a sidecar, or a
+network call.
+
+```bash
+node integrations/vant/bin/mycelium-db.js inspect labs/data/succession_node/single.mycs
+node integrations/vant/bin/mycelium-db.js verify labs/data/succession_node/single.mycs --json
+node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/single.mycs \
+  --vector '[0.1, -0.2, ...]' --k 5 --json
+node integrations/vant/bin/mycelium-db.js inspect-shards labs/data/succession_node/shards
+```
+
+`inspect` reports count, dim, codec, checksum, and bytes. `search` reports the
+ranked key, distance, and payload. `verify` re-checks the `MYCS3` SHA-256 and
+metadata. `inspect-shards` validates the `mycelium-shard-portable@1` manifest
+and every per-shard checksum before reporting. Every command accepts `--json`.
+
+Exit codes: `0` ok, `2` usage or validation, `3` missing file or shard, `5`
+integrity failure. The CLI is read-only, uses only Node built-ins and the local
+snapshot readers, and is covered by `node --test tests/db_cli_node.test.mjs`.
 
 ## Install into Vant
 

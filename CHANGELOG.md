@@ -18,6 +18,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   back to public operations otherwise. `docs/CLI.md` documents the commands,
   JSON schema, and exit codes. Also fixes the `packed-d4` portable codec
   metadata rebuild so D4 `MYCS3` snapshots import correctly.
+- **A read-only Node DB CLI for portable snapshots and shards.**
+  `integrations/vant/bin/mycelium-db.js` adds `inspect`, `search`, `verify`,
+  and `inspect-shards` over `MYCS3` files and portable shard exports. Every
+  command accepts `--json`; exit codes are 0 ok, 2 usage/validation, 3
+  missing/not found, and 5 integrity failure. `inspect` reports count, dim,
+  codec, checksum, and bytes; `search` returns ranked key, distance, and
+  payload; `verify` re-checks the SHA-256 and metadata; `inspect-shards`
+  validates the shard manifest and per-shard checksums before fanout. The CLI
+  is read-only, uses only Node built-ins and the existing local readers, and is
+  covered by `tests/db_cli_node.test.mjs`. The Python package is unchanged.
 - **T54 storage succession is proven across codecs, shards, and languages.**
   `mycelium/store/succession.py` records generations, migrates between them,
   and rejects changed keys, payloads, declarations, corrupt shard manifests,
