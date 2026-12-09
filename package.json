@@ -1,0 +1,14 @@
+{
+  "name": "mycelium-edge",
+  "private": true,
+  "description": "Local Cloudflare Pages preview for functions/api/lanes/validate.js",
+  "scripts": {
+    "preview": "wrangler pages dev",
+    "test:edge": "node --test tests/lane_edge.test.mjs",
+    "smoke:edge": "bash scripts/edge_preview_smoke.sh",
+    "smoke:edge:full": "SMOKE_DENYLIST=1 bash scripts/edge_preview_smoke.sh"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}
