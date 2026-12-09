@@ -214,6 +214,37 @@ function json(body, status = 200) {
   });
 }
 
+// The declared content-length is advisory: clients may omit it (chunked) or
+// understate it. Enforce the byte cap on the stream itself and stop pulling as
+// soon as the limit is crossed, so an oversized body is never fully buffered.
+async function readBoundedBody(request) {
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, text: "" };
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        try { await reader.cancel(); } catch { /* stream already closed */ }
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+}
+
 export async function onRequestGet() {
   return json({
     schema: RECEIPT_SCHEMA,
@@ -244,9 +275,9 @@ export async function onRequestPost({ request, env }) {
   }
   let payload;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
-    payload = JSON.parse(text);
+    const body = await readBoundedBody(request);
+    if (!body.ok) return json({ error: "payload too large" }, 413);
+    payload = JSON.parse(body.text);
   } catch {
     await limiter.record(key, false);
     return json({ error: "invalid JSON" }, 400);

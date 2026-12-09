@@ -84,3 +84,82 @@ test("edge rejects a non-JSON content type", async () => {
   });
   assert.equal((await onRequestPost({ request })).status, 415);
 });
+
+function isolatedEnv(ip) {
+  const store = new Map();
+  return {
+    ip,
+    env: {
+      LANE_EDGE_KV: {
+        async get(key) { return store.get(key) ?? null; },
+        async put(key, value) { store.set(key, value); },
+        async delete(key) { store.delete(key); },
+      },
+    },
+  };
+}
+
+function post(body, ip, headers = {}) {
+  const init = {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": ip, ...headers },
+    body,
+  };
+  if (body && typeof body.getReader === "function") init.duplex = "half";
+  return new Request("https://example.test/api/lanes/validate", init);
+}
+
+function streamOf(bytes, chunkSize = 16 * 1024, onPull) {
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (offset >= bytes.length) {
+        controller.close();
+        return;
+      }
+      const chunk = bytes.subarray(offset, offset + chunkSize);
+      offset += chunk.length;
+      onPull?.(chunk.length);
+      controller.enqueue(chunk.slice());
+    },
+  });
+}
+
+test("edge enforces the byte cap on multibyte bodies, not UTF-16 length", async () => {
+  // ~195 KB of UTF-8 that fits inside 64 KiB of UTF-16 code units.
+  const text = JSON.stringify({ ...submission, padding: "\u4e00".repeat(64000) });
+  assert.ok(text.length <= MAX_BODY_BYTES, "precondition: under the UTF-16 cap");
+  assert.ok(Buffer.byteLength(text) > MAX_BODY_BYTES * 2, "precondition: over the byte cap");
+  const { env, ip } = isolatedEnv("198.51.100.11");
+  const response = await onRequestPost({ request: post(text, ip), env });
+  assert.equal(response.status, 413);
+});
+
+test("edge stops reading an oversized chunked body instead of buffering it", async () => {
+  let pulled = 0;
+  const body = new Uint8Array(4 * 1024 * 1024).fill(0x20);
+  const { env, ip } = isolatedEnv("198.51.100.12");
+  const response = await onRequestPost({
+    request: post(streamOf(body, 16 * 1024, (n) => { pulled += n; }), ip),
+    env,
+  });
+  assert.equal(response.status, 413);
+  assert.ok(pulled < body.length, `read the whole body (${pulled} bytes)`);
+  // Allow a small prefetch buffer, but never anywhere near the 4 MiB body.
+  assert.ok(pulled <= MAX_BODY_BYTES + 4 * 16 * 1024, `read too far: ${pulled} bytes`);
+});
+
+test("edge accepts a valid body without a declared content-length", async () => {
+  const bytes = new TextEncoder().encode(JSON.stringify(submission));
+  const { env, ip } = isolatedEnv("198.51.100.13");
+  const response = await onRequestPost({ request: post(streamOf(bytes), ip), env });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, "measured");
+});
+
+test("edge rejects invalid UTF-8 with 400 instead of a lossy decode", async () => {
+  const { env, ip } = isolatedEnv("198.51.100.14");
+  const bad = new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]);
+  const response = await onRequestPost({ request: post(bad, ip), env });
+  assert.equal(response.status, 400);
+});

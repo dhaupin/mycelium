@@ -12,3 +12,6 @@ mycelium-local-lane-sweep.json
 # Node tooling (local Pages preview)
 node_modules/
 .wrangler/
+
+# Local verified-grid receipts
+labs/data/grid/
