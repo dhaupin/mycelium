@@ -1,7 +1,15 @@
 # Cloudflare Pages Functions
 
-The only function is `api/lanes/validate.js`, reachable at
-`/api/lanes/validate`.
+Two data-only functions:
+
+- `api/lanes/validate.js` at `/api/lanes/validate`
+- `api/lanes/receipts.js` at `/api/lanes/receipts`
+
+Both share `api/lanes/_body.js`, which enforces the byte cap on the request
+stream (per-chunk `byteLength`, cancel on overflow, fatal UTF-8 decode). The
+declared `content-length` is only a fast path.
+
+## `/api/lanes/validate`
 
 - `GET` returns readiness and the body limit.
 - `POST` accepts one bounded JSON submission (`64 KiB` max), JSON only.
@@ -16,12 +24,62 @@ The only function is `api/lanes/validate.js`, reachable at
 - The optional `LANE_EDGE_KV` binding is required for cross-isolate cooldowns;
   without it the limiter is isolate-local.
 
+## `/api/lanes/receipts`
+
+The T44 receipt store. It accepts a browser-lab export, checks its structure,
+and writes one normalized receipt to `LANE_EDGE_KV`. It never recomputes a
+lane, never executes a submitted command, and never changes the default lane.
+
+- `GET /api/lanes/receipts` returns readiness. Without the KV binding the
+  status is `degraded`; the endpoint still answers.
+- `GET /api/lanes/receipts?id=<id>` returns one stored receipt, or `404` when
+  the id is unknown. Ids are `32` lowercase hex characters. Malformed ids are
+  `400`.
+- `POST /api/lanes/receipts` accepts one `mycelium-browser-job@1` receipt as
+  JSON, up to `256 KiB`.
+- The receipt id is `sha256(canonical-json(normalized receipt))[:32]`. The
+  canonical form sorts keys recursively and uses compact separators, so key
+  order and whitespace do not change the id.
+- The normalized receipt is stored at `lane:receipt:v1:<id>` with
+  `expirationTtl` of 30 days.
+- Posting the same canonical receipt again is idempotent: it returns the same
+  id, `duplicate: true`, and does not rewrite the key.
+- If the KV binding is missing or throws, `POST` and `GET ?id=` return `503`
+  with `{"error": "receipt store unavailable"}`. Nothing is reported as stored
+  when it was not.
+- A new receipt is limited to one write per hashed client per 60 seconds
+  (`429` with `Retry-After`). A duplicate is returned before the gate, so an
+  idempotent retry still succeeds.
+- Both endpoints return public CORS headers and answer `OPTIONS`, so the
+  canonical host and the direct Pages origin can call each other.
+
+Validation is structural only:
+
+- `schema` must be `mycelium-browser-job@1`;
+- `network` must be `false`; `verification: true` is rejected;
+- `runs` must be an integer `1..10`, and each row's `runs` must match;
+- lane ids must be canonical `LaneSpec` ids (`d4.v1.d64.b4.q6`,
+  `e8.v1.d64.b8.q5.r5`); leading zeros, wrong blocks, unknown kernels, missing
+  residuals, and duplicate lanes are rejected;
+- `bytes` is a positive integer, `mse` is finite and non-negative,
+  `recall_at_10` is in `[0, 1]`, and `pareto_runs` is within `runs`;
+- `pareto_ids` must be unique and reference submitted lanes;
+- `best_bytes` must name a canonical lane and carry a positive byte count;
+- at most `64` rows.
+
+Unverified extras such as `fit_ms`, `search_ms`, the client's `kernel`, and any
+submitted `command` are dropped by normalization. A trusted job
+(`experiments/browser_verify.mjs`) still has to recompute the metrics.
+
+Set the Pages KV binding `LANE_EDGE_KV` before relying on either function's
+persistence or cross-isolate cooldowns.
+
 Local checks:
 
 ```bash
 npm ci                     # installs the pinned wrangler dev dependency
-npm run test:edge          # handler unit tests, no server
-npm run smoke:edge         # real local Pages runtime: GET/POST/429/415/413
+npm run test:edge          # handler unit tests with a fake KV, no server
+npm run smoke:edge         # real local Pages runtime: validate + receipts
 npm run smoke:edge:full    # adds the 403 denylist path (~2 min)
 npm run preview            # manual server on http://127.0.0.1:8788
 ```
@@ -29,9 +87,9 @@ npm run preview            # manual server on http://127.0.0.1:8788
 `wrangler.jsonc` sets `pages_build_output_dir: "./web"`, so `npm run preview`
 needs no directory argument. `npx wrangler pages dev web` still works. The smoke
 run needs no Cloudflare account, token, or KV namespace; see
-`labs/reports/T36_LOCAL_PREVIEW.md` for the recorded transcript.
+`labs/reports/T36_LOCAL_PREVIEW.md` and
+`labs/reports/T44E_EDGE_RECEIPT_STORE.md`.
 
-Set the Pages KV binding `LANE_EDGE_KV` before relying on cooldowns in production.
-
-The edge route is intentionally small. The heavy E8/D4 sweep runs in
-`experiments/lane_worker.py` or a batch worker. See `DEPLOY.md`.
+The edge routes are intentionally small. The heavy E8/D4 sweep runs in
+`experiments/lane_worker.py`, `experiments/browser_verify.mjs`, or a batch
+worker. See `DEPLOY.md`.

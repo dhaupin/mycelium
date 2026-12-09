@@ -56,6 +56,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
 | T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
+| T44e | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, 60s per-client gate, CORS, idempotent, fail-closed; 18 Node tests; real workerd KV |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -65,7 +66,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
-| T44 | Opt-in verified grid | in_progress | local recompute/store done (T44b/c); edge binding blocked on T36/KV |
+| T44 | Opt-in verified grid | in_progress | local recompute/store + edge receipt store done (T44b/c/e); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
 
@@ -1348,8 +1349,16 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 - 2026-12-09: T44c local verified grid. `python -m experiments.lane_grid` serves
   the 56-lane data-only task, stores a bounded receipt, and runs the Node
   recompute; 4 tests pass. Cloudflare storage remains blocked on T36.
+- 2026-12-09: T44e edge receipt store. `functions/api/lanes/receipts.js` accepts
+  one `mycelium-browser-job@1` receipt (256 KiB, streamed cap), rejects
+  `network: true`, bad lane ids, and `runs > 10`, stores the normalized form at
+  `lane:receipt:v1:<id>` with a 30-day TTL, is idempotent, and returns 503 when
+  `LANE_EDGE_KV` is absent; new writes are gated to one per hashed client per 60s.
+  18 Node receipt tests; `npm run smoke:edge` and
+  `smoke:edge:kv` pass on the real local Pages runtime. No deploy; `web/`
+  untouched.
 - 2026-12-09: T53 canonical host and origin fallback. Canonical remains
   `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
-  manifests stay relative. Suite 210 passed; Node 19 passed.
+  manifests stay relative. Suite 216 passed; Node 39 passed.
