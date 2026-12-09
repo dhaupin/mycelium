@@ -19,16 +19,19 @@ Node recompute from T44b.
 - Duplicate receipt ids are idempotent.
 - Invalid or tampered receipts are stored with `verified: false` and return 422.
 - `GET /api/lanes/receipts` lists stored receipt ids and verification status.
+- `python -m experiments.lane_grid_submit <receipt>` is the explicit CLI path;
+  it never uploads until invoked.
 - No command execution, no compute backend, no default change, no votes.
 
 ## Evidence
 
-`python -m pytest -q tests/test_lane_grid.py` passes 4 tests in about 5.4 s:
+`python -m pytest -q tests/test_lane_grid.py` passes 5 tests in about 7.4 s:
 
 - data-only task manifest has 56 lanes and a 1..10 run bound;
 - the committed example receipt is stored and verified (2/56 coverage);
 - a 10% MSE tamper is stored and rejected with 422;
-- non-JSON and oversized bodies are rejected.
+- non-JSON and oversized bodies are rejected;
+- the explicit submit helper reaches the same verified result.
 
 ## Scope
 

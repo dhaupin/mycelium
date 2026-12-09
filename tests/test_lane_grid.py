@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from experiments.lane_grid import GridStore, make_server
+from experiments.lane_grid_submit import submit
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "labs/data/browser_receipt_example.json"
@@ -53,6 +54,16 @@ def test_task_manifest_is_data_only(grid):
     assert task["verification"] == "trusted-local"
     assert len(task["lanes"]) == 56
     assert task["runs"] == {"min": 1, "max": 10}
+
+
+def test_submit_helper_uses_the_local_grid(grid):
+    base, _ = grid
+    status, body = submit(
+        json.loads(EXAMPLE.read_text(encoding="utf-8")),
+        f"{base}/api/lanes/receipt",
+    )
+    assert status == 200
+    assert body["status"] == "verified"
 
 
 def test_receipt_is_stored_and_verified(grid):

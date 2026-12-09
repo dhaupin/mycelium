@@ -55,6 +55,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
+| T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -1092,11 +1093,12 @@ JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
 
-**Local half done (T44b/T44c):** the trusted recompute and a local receipt
-store exist. `python -m experiments.lane_grid` serves a data-only task manifest,
-stores a bounded receipt, and runs the Node recompute. Remaining: the
-Cloudflare receipt store, a signed/versioned task manifest with a kill switch,
-and the T36 binding.
+**Local half done (T44b/T44c/T44d):** the trusted recompute, a local receipt
+store, and an explicit submit CLI exist. `python -m experiments.lane_grid`
+serves a data-only task manifest, stores a bounded receipt, and runs the Node
+recompute; `python -m experiments.lane_grid_submit` posts one receipt only when
+the user asks. Remaining: the Cloudflare receipt store, a signed/versioned task
+manifest with a kill switch, and the T36 binding.
 
 ## Handoff checklist
 

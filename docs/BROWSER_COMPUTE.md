@@ -93,4 +93,10 @@ curl -s http://127.0.0.1:8789/api/lanes/tasks
 It serves a data-only 56-lane task, accepts a receipt at
 `POST /api/lanes/receipt` (256 KiB cap), stores it under `labs/data/grid/`, and
 runs the trusted recompute. It is not a compute backend and does not change the
-default. Report: `labs/reports/T44C_LOCAL_GRID.md`.
+default. To submit an exported receipt explicitly:
+
+```bash
+python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
+```
+
+Report: `labs/reports/T44C_LOCAL_GRID.md`.
