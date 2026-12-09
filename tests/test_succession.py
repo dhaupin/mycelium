@@ -14,6 +14,7 @@ from mycelium.store.succession import (
     SuccessionPolicy,
     choose_least_volatile,
     export_portable,
+    recall_at_k,
     verify_generation,
     write_generation,
 )
@@ -93,3 +94,46 @@ def test_portable_rejects_trailing_bytes(tmp_path):
     portable.write_bytes(portable.read_bytes() + b"JUNK")
     with pytest.raises(ValueError, match="trailing bytes"):
         MyceliumDB.open_portable(portable)
+
+
+def test_recall_at_k_public_helper_uses_one_tie_break():
+    keys = ["a", "b", "c", "d"]
+    query = np.asarray([[0.5, 0.0]], dtype=np.float32)
+
+    tied = np.asarray([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], dtype=np.float32)
+    target = {key: (tied[index], {"id": key}) for index, key in enumerate(keys)}
+    assert recall_at_k(target, tied, keys, query, k=1) == 1.0
+
+    moved = dict(target)
+    moved["a"] = (np.asarray([9.0, 9.0], dtype=np.float32), {"id": "a"})
+    # Both sides break the tie by key, so moving a away is a real miss.
+    assert recall_at_k(moved, tied, keys, query, k=1) == 0.0
+
+    distinct = np.asarray([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0], [30.0, 0.0]], dtype=np.float32)
+    moved = {key: (distinct[index], {"id": key}) for index, key in enumerate(keys)}
+    moved["a"] = (np.asarray([9.0, 9.0], dtype=np.float32), {"id": "a"})
+    assert recall_at_k(moved, distinct, keys, np.asarray([[0.0, 0.0]], dtype=np.float32), k=1) == 0.0
+
+
+def test_succession_real_runs_on_bundled_digits(tmp_path):
+    pytest.importorskip("sklearn")
+    from experiments.succession_real import run_succession_real
+
+    report = run_succession_real(tmp_path / "real", datasets=["digits"], digits_count=200)
+    assert report["status"] == "proven", report["datasets"][0]["checks"]
+    dataset = report["datasets"][0]
+    assert dataset["counts"]["corpus"] == 200
+    assert dataset["policy"]["selected"] == "e8-6-5"
+    names = {item["generation"] for item in dataset["generations"]}
+    assert {
+        "exact-flat",
+        "d4-6",
+        "e8-6-5",
+        "e8-6-5-chained",
+        "e8-4-shard",
+        "portable-e8",
+        "portable-e8-sharded",
+    } <= names
+    assert all(check["ok"] for check in dataset["checks"])
+    assert dataset["rollback"]["vector_mse"] == 0.0
+    json.dumps(report, sort_keys=True)

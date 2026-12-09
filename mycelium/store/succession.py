@@ -255,7 +255,8 @@ def read_generation(path, generation: Generation, dim: int) -> dict[str, tuple]:
         return {key: db.get(key) for key in db.keys()}
 
 
-def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
+def recall_at_k(target: dict[str, tuple], vectors, keys, queries, k: int = 10) -> float:
+    """Fraction of the true top-k retrieved, with one tie-break on both sides."""
     if not len(queries):
         return 1.0
     array = np.asarray(vectors, dtype=float)
@@ -314,7 +315,7 @@ def verify_generation(
     else:
         mse = 0.0
         max_abs = 0.0
-    recall = _recall(target, array, key_list, array[:8] if queries is None else queries, k)
+    recall = recall_at_k(target, array, key_list, array[:8] if queries is None else queries, k)
     fingerprint = corpus_fingerprint(key_list, decoded, target_payloads)
     return Evidence(
         generation=generation,
@@ -450,6 +451,6 @@ def verify_portable(
         vectors_sha256=fingerprint["vectors_sha256"],
         vector_mse=mse,
         max_abs_error=max_abs,
-        recall_at_k=_recall(target, array, key_list, array[:8] if queries is None else queries, k),
+        recall_at_k=recall_at_k(target, array, key_list, array[:8] if queries is None else queries, k),
         bytes=Path(path).stat().st_size,
     )

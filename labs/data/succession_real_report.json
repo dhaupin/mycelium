@@ -1,0 +1,996 @@
+{
+  "datasets": [
+    {
+      "checks": [
+        {
+          "detail": {
+            "bytes": 108111,
+            "bytes_per_vector": 72.074,
+            "count": 1500,
+            "generation": "exact-flat",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.0,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 1.0,
+            "relative_max_error": 0.0,
+            "relative_mse": 0.0,
+            "vector_mse": 0.0,
+            "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
+          },
+          "name": "exact generation is byte-exact",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 52464,
+            "bytes_per_vector": 34.976,
+            "count": 1500,
+            "generation": "d4-6",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.98884521,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 0.825,
+            "relative_max_error": 0.02554039,
+            "relative_mse": 0.05215553,
+            "vector_mse": 3.18148707,
+            "vectors_sha256": "7c462272ede44c34c58b4509e4ad49d8587d3d49b4ac3c0940a1c605177eecb8"
+          },
+          "name": "d4 keeps keys and payloads; loss is measured",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 115365,
+            "bytes_per_vector": 76.91,
+            "count": 1500,
+            "generation": "e8-6-5",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.03212952,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 0.985,
+            "relative_max_error": 0.00082986,
+            "relative_mse": 0.00016319,
+            "vector_mse": 0.00995434,
+            "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
+          },
+          "name": "e8 keys and payloads exact, near-lossless",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 82235,
+            "bytes_per_vector": 54.823,
+            "count": 1500,
+            "generation": "e8-6-5-chained",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 1.01239068,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 0.825,
+            "relative_max_error": 0.02614853,
+            "relative_mse": 0.05225948,
+            "vector_mse": 3.18782821,
+            "vectors_sha256": "4ed5921affd8bce2be3c056fe39c10b1c9eb7112b1ee7c140634148c1e8c6d6e"
+          },
+          "name": "chained d4 -> e8 keeps the d4 loss without corruption",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 140292,
+            "bytes_per_vector": 93.528,
+            "count": 1500,
+            "generation": "e8-4-shard",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.05970353,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 0.986,
+            "relative_max_error": 0.00154205,
+            "relative_mse": 0.00026289,
+            "vector_mse": 0.01603631,
+            "vectors_sha256": "07da2957329b2513388aea50930380d461efed00722a939d3cfae95893a1d09b"
+          },
+          "name": "4-shard succession preserves the corpus",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 153891,
+            "bytes_per_vector": 102.594,
+            "count": 1500,
+            "generation": "portable-e8",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.03212952,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 0.985,
+            "relative_max_error": 0.00082986,
+            "relative_mse": 0.00016319,
+            "vector_mse": 0.00995434,
+            "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
+          },
+          "name": "portable succession",
+          "ok": true
+        },
+        {
+          "detail": {
+            "evidence": {
+              "bytes": 159750,
+              "bytes_per_vector": 106.5,
+              "count": 1500,
+              "generation": "portable-e8-sharded",
+              "keys_exact": true,
+              "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+              "max_abs_error": 0.05970353,
+              "payloads_exact": true,
+              "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+              "recall_at_k": 0.986,
+              "relative_max_error": 0.00154205,
+              "relative_mse": 0.00026289,
+              "vector_mse": 0.01603631,
+              "vectors_sha256": "07da2957329b2513388aea50930380d461efed00722a939d3cfae95893a1d09b"
+            },
+            "files": 4,
+            "magic": true,
+            "shard_counts": [
+              359,
+              375,
+              371,
+              395
+            ]
+          },
+          "name": "sharded portable reads back exactly",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 108111,
+            "bytes_per_vector": 72.074,
+            "count": 1500,
+            "generation": "exact-flat",
+            "keys_exact": true,
+            "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+            "max_abs_error": 0.0,
+            "payloads_exact": true,
+            "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+            "recall_at_k": 1.0,
+            "relative_max_error": 0.0,
+            "relative_mse": 0.0,
+            "vector_mse": 0.0,
+            "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
+          },
+          "name": "rollback to the exact generation",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 116804,
+            "bytes_per_vector": 77.456,
+            "count": 1508,
+            "generation": "e8-6-5",
+            "keys_exact": true,
+            "keys_sha256": "bb38a8dcbb16ff5bca07a6af77dfbafd74fd6388d0eb42fcee80491a8d3cd168",
+            "max_abs_error": 0.05965351,
+            "payloads_exact": true,
+            "payloads_sha256": "592fdd0858de00d5736a7aeb63a7ad3f2094380a632ea9dd3eee0a1104a343d0",
+            "recall_at_k": 0.987,
+            "relative_max_error": 0.00154076,
+            "relative_mse": 0.00019733,
+            "vector_mse": 0.0120372,
+            "vectors_sha256": "94f491422f31085521476f6166a8384b61eb38075660ef108d984625da6acfaa"
+          },
+          "name": "post-succession mutation",
+          "ok": true
+        },
+        {
+          "detail": "BadZipFile: File is not a zip file",
+          "name": "truncation rejected",
+          "ok": true
+        },
+        {
+          "detail": "ValueError: mycelium portable snapshot checksum mismatch",
+          "name": "portable tamper rejected",
+          "ok": true
+        },
+        {
+          "detail": [
+            {
+              "changed_fields": [
+                "compact",
+                "codec"
+              ],
+              "eligible": false,
+              "generation": "d4-6",
+              "recall_at_k": 0.825,
+              "rejected": [
+                "mse above budget",
+                "recall below floor"
+              ],
+              "vector_mse": 3.18148707
+            },
+            {
+              "changed_fields": [
+                "compact"
+              ],
+              "eligible": true,
+              "generation": "e8-6-5",
+              "recall_at_k": 0.985,
+              "rejected": [],
+              "vector_mse": 0.00995434
+            },
+            {
+              "changed_fields": [
+                "compact",
+                "shards"
+              ],
+              "eligible": true,
+              "generation": "e8-4-shard",
+              "recall_at_k": 0.986,
+              "rejected": [],
+              "vector_mse": 0.01603631
+            }
+          ],
+          "name": "least-volatile policy selects e8",
+          "ok": true
+        }
+      ],
+      "counts": {
+        "added": 16,
+        "corpus": 1500,
+        "deleted": 8,
+        "extra": 64,
+        "queries": 100
+      },
+      "dataset": {
+        "count": 1500,
+        "dim": 64,
+        "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+        "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+        "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
+      },
+      "dim": 64,
+      "dynamic": {
+        "bytes": 116804,
+        "bytes_per_vector": 77.456,
+        "count": 1508,
+        "generation": "e8-6-5",
+        "keys_exact": true,
+        "keys_sha256": "bb38a8dcbb16ff5bca07a6af77dfbafd74fd6388d0eb42fcee80491a8d3cd168",
+        "max_abs_error": 0.05965351,
+        "payloads_exact": true,
+        "payloads_sha256": "592fdd0858de00d5736a7aeb63a7ad3f2094380a632ea9dd3eee0a1104a343d0",
+        "recall_at_k": 0.987,
+        "relative_max_error": 0.00154076,
+        "relative_mse": 0.00019733,
+        "vector_mse": 0.0120372,
+        "vectors_sha256": "94f491422f31085521476f6166a8384b61eb38075660ef108d984625da6acfaa"
+      },
+      "energy": 60.99999998,
+      "generations": [
+        {
+          "bytes": 108111,
+          "bytes_per_vector": 72.074,
+          "count": 1500,
+          "generation": "exact-flat",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.0,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 1.0,
+          "relative_max_error": 0.0,
+          "relative_mse": 0.0,
+          "vector_mse": 0.0,
+          "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
+        },
+        {
+          "bytes": 52464,
+          "bytes_per_vector": 34.976,
+          "count": 1500,
+          "generation": "d4-6",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.98884521,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.825,
+          "relative_max_error": 0.02554039,
+          "relative_mse": 0.05215553,
+          "vector_mse": 3.18148707,
+          "vectors_sha256": "7c462272ede44c34c58b4509e4ad49d8587d3d49b4ac3c0940a1c605177eecb8"
+        },
+        {
+          "bytes": 115365,
+          "bytes_per_vector": 76.91,
+          "count": 1500,
+          "generation": "e8-6-5",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.03212952,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.985,
+          "relative_max_error": 0.00082986,
+          "relative_mse": 0.00016319,
+          "vector_mse": 0.00995434,
+          "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
+        },
+        {
+          "bytes": 82235,
+          "bytes_per_vector": 54.823,
+          "count": 1500,
+          "generation": "e8-6-5-chained",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 1.01239068,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.825,
+          "relative_max_error": 0.02614853,
+          "relative_mse": 0.05225948,
+          "vector_mse": 3.18782821,
+          "vectors_sha256": "4ed5921affd8bce2be3c056fe39c10b1c9eb7112b1ee7c140634148c1e8c6d6e"
+        },
+        {
+          "bytes": 140292,
+          "bytes_per_vector": 93.528,
+          "count": 1500,
+          "generation": "e8-4-shard",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.05970353,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.986,
+          "relative_max_error": 0.00154205,
+          "relative_mse": 0.00026289,
+          "vector_mse": 0.01603631,
+          "vectors_sha256": "07da2957329b2513388aea50930380d461efed00722a939d3cfae95893a1d09b"
+        },
+        {
+          "bytes": 153891,
+          "bytes_per_vector": 102.594,
+          "count": 1500,
+          "generation": "portable-e8",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.03212952,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.985,
+          "relative_max_error": 0.00082986,
+          "relative_mse": 0.00016319,
+          "vector_mse": 0.00995434,
+          "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
+        },
+        {
+          "bytes": 159750,
+          "bytes_per_vector": 106.5,
+          "count": 1500,
+          "generation": "portable-e8-sharded",
+          "keys_exact": true,
+          "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+          "max_abs_error": 0.05970353,
+          "payloads_exact": true,
+          "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+          "recall_at_k": 0.986,
+          "relative_max_error": 0.00154205,
+          "relative_mse": 0.00026289,
+          "vector_mse": 0.01603631,
+          "vectors_sha256": "07da2957329b2513388aea50930380d461efed00722a939d3cfae95893a1d09b"
+        }
+      ],
+      "meta": {
+        "label_counts": {
+          "0": 147,
+          "1": 148,
+          "2": 147,
+          "3": 159,
+          "4": 155,
+          "5": 144,
+          "6": 164,
+          "7": 143,
+          "8": 141,
+          "9": 152
+        },
+        "preprocessing": "per-coordinate standardization fitted on the corpus split",
+        "total_rows": 1797
+      },
+      "name": "digits",
+      "peak": 38.71692276,
+      "policy": {
+        "candidates": [
+          {
+            "changed_fields": [
+              "compact",
+              "codec"
+            ],
+            "eligible": false,
+            "generation": "d4-6",
+            "recall_at_k": 0.825,
+            "rejected": [
+              "mse above budget",
+              "recall below floor"
+            ],
+            "vector_mse": 3.18148707
+          },
+          {
+            "changed_fields": [
+              "compact"
+            ],
+            "eligible": true,
+            "generation": "e8-6-5",
+            "recall_at_k": 0.985,
+            "rejected": [],
+            "vector_mse": 0.00995434
+          },
+          {
+            "changed_fields": [
+              "compact",
+              "shards"
+            ],
+            "eligible": true,
+            "generation": "e8-4-shard",
+            "recall_at_k": 0.986,
+            "rejected": [],
+            "vector_mse": 0.01603631
+          }
+        ],
+        "max_changes": 3,
+        "max_mse": 1.0,
+        "min_recall": 0.9,
+        "rejected": [
+          "d4-6"
+        ],
+        "selected": "e8-6-5"
+      },
+      "portable": {
+        "bytes": 153891,
+        "checksum": true,
+        "code_nbytes": 93,
+        "format": "MYCS3"
+      },
+      "rollback": {
+        "bytes": 108111,
+        "bytes_per_vector": 72.074,
+        "count": 1500,
+        "generation": "exact-flat",
+        "keys_exact": true,
+        "keys_sha256": "372adf199efbd3a0fe4eb48574fc165e5ce3be2d00ecd3dd6593976d99133c77",
+        "max_abs_error": 0.0,
+        "payloads_exact": true,
+        "payloads_sha256": "40255e0bcf94e4457c221cdf2556e94a0998c766c174e7ed13ed2746b963363e",
+        "recall_at_k": 1.0,
+        "relative_max_error": 0.0,
+        "relative_mse": 0.0,
+        "vector_mse": 0.0,
+        "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
+      },
+      "seed": 7,
+      "sharded_portable": {
+        "bytes": 159750,
+        "magic": true,
+        "shard_count": 4,
+        "shard_counts": [
+          359,
+          375,
+          371,
+          395
+        ]
+      },
+      "source": "sklearn.datasets.load_digits (bundled; no network)",
+      "status": "proven"
+    },
+    {
+      "checks": [
+        {
+          "detail": {
+            "bytes": 463179,
+            "bytes_per_vector": 308.786,
+            "count": 1500,
+            "generation": "exact-flat",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.0,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 1.0,
+            "relative_max_error": 0.0,
+            "relative_mse": 0.0,
+            "vector_mse": 0.0,
+            "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
+          },
+          "name": "exact generation is byte-exact",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 180170,
+            "bytes_per_vector": 120.113,
+            "count": 1500,
+            "generation": "d4-6",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.0251712,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 0.95,
+            "relative_max_error": 0.02874286,
+            "relative_mse": 0.00209251,
+            "vector_mse": 0.00202555,
+            "vectors_sha256": "a2b439b3f63d4edc9addcd57d3594ece325ac278a434b2721bae0a645368f23a"
+          },
+          "name": "d4 keeps keys and payloads; loss is measured",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 249316,
+            "bytes_per_vector": 166.211,
+            "count": 1500,
+            "generation": "e8-6-5",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.00077161,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 0.998333,
+            "relative_max_error": 0.0008811,
+            "relative_mse": 4.88e-06,
+            "vector_mse": 4.73e-06,
+            "vectors_sha256": "ce3f1dfad6c3f64276a98b6da758ead31f54c48e04deb53a62e6b6ff3a9ed34c"
+          },
+          "name": "e8 keys and payloads exact, near-lossless",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 232371,
+            "bytes_per_vector": 154.914,
+            "count": 1500,
+            "generation": "e8-6-5-chained",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.02504626,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 0.95,
+            "relative_max_error": 0.02860019,
+            "relative_mse": 0.00209892,
+            "vector_mse": 0.00203175,
+            "vectors_sha256": "e4b3fbf62ace141b86cfed9b7a63ac87b01fc2855fce7357f3b104202feb16bb"
+          },
+          "name": "chained d4 -> e8 keeps the d4 loss without corruption",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 258184,
+            "bytes_per_vector": 172.123,
+            "count": 1500,
+            "generation": "e8-4-shard",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.00130109,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 0.881667,
+            "relative_max_error": 0.0014857,
+            "relative_mse": 9.71e-06,
+            "vector_mse": 9.4e-06,
+            "vectors_sha256": "3da4ae18b7397f0831db051588086fb686e23d9bfc657fe605adc8e7af6506e2"
+          },
+          "name": "4-shard succession preserves the corpus",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 211194,
+            "bytes_per_vector": 140.796,
+            "count": 1500,
+            "generation": "portable-e8",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.00077161,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 0.998333,
+            "relative_max_error": 0.0008811,
+            "relative_mse": 4.88e-06,
+            "vector_mse": 4.73e-06,
+            "vectors_sha256": "ce3f1dfad6c3f64276a98b6da758ead31f54c48e04deb53a62e6b6ff3a9ed34c"
+          },
+          "name": "portable succession",
+          "ok": true
+        },
+        {
+          "detail": {
+            "evidence": {
+              "bytes": 220930,
+              "bytes_per_vector": 147.287,
+              "count": 1500,
+              "generation": "portable-e8-sharded",
+              "keys_exact": true,
+              "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+              "max_abs_error": 0.00130109,
+              "payloads_exact": true,
+              "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+              "recall_at_k": 0.881667,
+              "relative_max_error": 0.0014857,
+              "relative_mse": 9.71e-06,
+              "vector_mse": 9.4e-06,
+              "vectors_sha256": "3da4ae18b7397f0831db051588086fb686e23d9bfc657fe605adc8e7af6506e2"
+            },
+            "files": 4,
+            "magic": true,
+            "shard_counts": [
+              376,
+              376,
+              365,
+              383
+            ]
+          },
+          "name": "sharded portable reads back exactly",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 463179,
+            "bytes_per_vector": 308.786,
+            "count": 1500,
+            "generation": "exact-flat",
+            "keys_exact": true,
+            "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+            "max_abs_error": 0.0,
+            "payloads_exact": true,
+            "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+            "recall_at_k": 1.0,
+            "relative_max_error": 0.0,
+            "relative_mse": 0.0,
+            "vector_mse": 0.0,
+            "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
+          },
+          "name": "rollback to the exact generation",
+          "ok": true
+        },
+        {
+          "detail": {
+            "bytes": 250825,
+            "bytes_per_vector": 166.33,
+            "count": 1508,
+            "generation": "e8-6-5",
+            "keys_exact": true,
+            "keys_sha256": "6741a3b1ef20bcbd76fdc50aa01fc4405672f52134a72fcce2137fee9587974c",
+            "max_abs_error": 0.00130221,
+            "payloads_exact": true,
+            "payloads_sha256": "5da1fa1f74c217f7e89c65ac63b1d002500bfdad22f5ed6a32f6a34e2c6ad4fb",
+            "recall_at_k": 0.998333,
+            "relative_max_error": 0.00148699,
+            "relative_mse": 5.37e-06,
+            "vector_mse": 5.2e-06,
+            "vectors_sha256": "6f3f8e536f9a88124d774aafdf4e8d0de215694b8c9e91160da3d21000900da9"
+          },
+          "name": "post-succession mutation",
+          "ok": true
+        },
+        {
+          "detail": "BadZipFile: File is not a zip file",
+          "name": "truncation rejected",
+          "ok": true
+        },
+        {
+          "detail": "ValueError: mycelium portable snapshot checksum mismatch",
+          "name": "portable tamper rejected",
+          "ok": true
+        },
+        {
+          "detail": [
+            {
+              "changed_fields": [
+                "compact",
+                "codec"
+              ],
+              "eligible": true,
+              "generation": "d4-6",
+              "recall_at_k": 0.95,
+              "rejected": [],
+              "vector_mse": 0.00202555
+            },
+            {
+              "changed_fields": [
+                "compact"
+              ],
+              "eligible": true,
+              "generation": "e8-6-5",
+              "recall_at_k": 0.998333,
+              "rejected": [],
+              "vector_mse": 4.73e-06
+            },
+            {
+              "changed_fields": [
+                "compact",
+                "shards"
+              ],
+              "eligible": false,
+              "generation": "e8-4-shard",
+              "recall_at_k": 0.881667,
+              "rejected": [
+                "recall below floor"
+              ],
+              "vector_mse": 9.4e-06
+            }
+          ],
+          "name": "least-volatile policy selects e8",
+          "ok": true
+        }
+      ],
+      "counts": {
+        "added": 16,
+        "corpus": 1500,
+        "deleted": 8,
+        "extra": 40,
+        "queries": 60
+      },
+      "dataset": {
+        "count": 1500,
+        "dim": 64,
+        "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+        "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+        "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
+      },
+      "dim": 64,
+      "dynamic": {
+        "bytes": 250825,
+        "bytes_per_vector": 166.33,
+        "count": 1508,
+        "generation": "e8-6-5",
+        "keys_exact": true,
+        "keys_sha256": "6741a3b1ef20bcbd76fdc50aa01fc4405672f52134a72fcce2137fee9587974c",
+        "max_abs_error": 0.00130221,
+        "payloads_exact": true,
+        "payloads_sha256": "5da1fa1f74c217f7e89c65ac63b1d002500bfdad22f5ed6a32f6a34e2c6ad4fb",
+        "recall_at_k": 0.998333,
+        "relative_max_error": 0.00148699,
+        "relative_mse": 5.37e-06,
+        "vector_mse": 5.2e-06,
+        "vectors_sha256": "6f3f8e536f9a88124d774aafdf4e8d0de215694b8c9e91160da3d21000900da9"
+      },
+      "energy": 0.968,
+      "generations": [
+        {
+          "bytes": 463179,
+          "bytes_per_vector": 308.786,
+          "count": 1500,
+          "generation": "exact-flat",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.0,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 1.0,
+          "relative_max_error": 0.0,
+          "relative_mse": 0.0,
+          "vector_mse": 0.0,
+          "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
+        },
+        {
+          "bytes": 180170,
+          "bytes_per_vector": 120.113,
+          "count": 1500,
+          "generation": "d4-6",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.0251712,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.95,
+          "relative_max_error": 0.02874286,
+          "relative_mse": 0.00209251,
+          "vector_mse": 0.00202555,
+          "vectors_sha256": "a2b439b3f63d4edc9addcd57d3594ece325ac278a434b2721bae0a645368f23a"
+        },
+        {
+          "bytes": 249316,
+          "bytes_per_vector": 166.211,
+          "count": 1500,
+          "generation": "e8-6-5",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.00077161,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.998333,
+          "relative_max_error": 0.0008811,
+          "relative_mse": 4.88e-06,
+          "vector_mse": 4.73e-06,
+          "vectors_sha256": "ce3f1dfad6c3f64276a98b6da758ead31f54c48e04deb53a62e6b6ff3a9ed34c"
+        },
+        {
+          "bytes": 232371,
+          "bytes_per_vector": 154.914,
+          "count": 1500,
+          "generation": "e8-6-5-chained",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.02504626,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.95,
+          "relative_max_error": 0.02860019,
+          "relative_mse": 0.00209892,
+          "vector_mse": 0.00203175,
+          "vectors_sha256": "e4b3fbf62ace141b86cfed9b7a63ac87b01fc2855fce7357f3b104202feb16bb"
+        },
+        {
+          "bytes": 258184,
+          "bytes_per_vector": 172.123,
+          "count": 1500,
+          "generation": "e8-4-shard",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.00130109,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.881667,
+          "relative_max_error": 0.0014857,
+          "relative_mse": 9.71e-06,
+          "vector_mse": 9.4e-06,
+          "vectors_sha256": "3da4ae18b7397f0831db051588086fb686e23d9bfc657fe605adc8e7af6506e2"
+        },
+        {
+          "bytes": 211194,
+          "bytes_per_vector": 140.796,
+          "count": 1500,
+          "generation": "portable-e8",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.00077161,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.998333,
+          "relative_max_error": 0.0008811,
+          "relative_mse": 4.88e-06,
+          "vector_mse": 4.73e-06,
+          "vectors_sha256": "ce3f1dfad6c3f64276a98b6da758ead31f54c48e04deb53a62e6b6ff3a9ed34c"
+        },
+        {
+          "bytes": 220930,
+          "bytes_per_vector": 147.287,
+          "count": 1500,
+          "generation": "portable-e8-sharded",
+          "keys_exact": true,
+          "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+          "max_abs_error": 0.00130109,
+          "payloads_exact": true,
+          "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+          "recall_at_k": 0.881667,
+          "relative_max_error": 0.0014857,
+          "relative_mse": 9.71e-06,
+          "vector_mse": 9.4e-06,
+          "vectors_sha256": "3da4ae18b7397f0831db051588086fb686e23d9bfc657fe605adc8e7af6506e2"
+        }
+      ],
+      "meta": {
+        "explained_variance": 0.136042,
+        "preprocessing": "TF-IDF vocabulary and SVD basis fitted on the corpus split only",
+        "total_rows": 11314,
+        "vocabulary": 10226
+      },
+      "name": "20newsgroups-lsa",
+      "peak": 0.87573755,
+      "policy": {
+        "candidates": [
+          {
+            "changed_fields": [
+              "compact",
+              "codec"
+            ],
+            "eligible": true,
+            "generation": "d4-6",
+            "recall_at_k": 0.95,
+            "rejected": [],
+            "vector_mse": 0.00202555
+          },
+          {
+            "changed_fields": [
+              "compact"
+            ],
+            "eligible": true,
+            "generation": "e8-6-5",
+            "recall_at_k": 0.998333,
+            "rejected": [],
+            "vector_mse": 4.73e-06
+          },
+          {
+            "changed_fields": [
+              "compact",
+              "shards"
+            ],
+            "eligible": false,
+            "generation": "e8-4-shard",
+            "recall_at_k": 0.881667,
+            "rejected": [
+              "recall below floor"
+            ],
+            "vector_mse": 9.4e-06
+          }
+        ],
+        "max_changes": 3,
+        "max_mse": 1.0,
+        "min_recall": 0.9,
+        "rejected": [
+          "e8-4-shard"
+        ],
+        "selected": "e8-6-5"
+      },
+      "portable": {
+        "bytes": 211194,
+        "checksum": true,
+        "code_nbytes": 93,
+        "format": "MYCS3"
+      },
+      "rollback": {
+        "bytes": 463179,
+        "bytes_per_vector": 308.786,
+        "count": 1500,
+        "generation": "exact-flat",
+        "keys_exact": true,
+        "keys_sha256": "59aa0cf23753096336a005b19011117c8ac33497b71e5fb218d2a7299fdeec45",
+        "max_abs_error": 0.0,
+        "payloads_exact": true,
+        "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
+        "recall_at_k": 1.0,
+        "relative_max_error": 0.0,
+        "relative_mse": 0.0,
+        "vector_mse": 0.0,
+        "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
+      },
+      "seed": 7,
+      "sharded_portable": {
+        "bytes": 220930,
+        "magic": true,
+        "shard_count": 4,
+        "shard_counts": [
+          376,
+          376,
+          365,
+          383
+        ]
+      },
+      "source": "sklearn.datasets.fetch_20newsgroups + TF-IDF + TruncatedSVD",
+      "status": "proven"
+    }
+  ],
+  "environment": {
+    "numpy": "2.5.5",
+    "python": "3.13.15",
+    "scikit_learn": "1.9.1"
+  },
+  "limitations": [
+    "one local writer, local readers; no multi-writer, distributed, or online migration claim",
+    "the source generation is kept intact, so rollback is a pointer change, not an online migration",
+    "D4 and E8 are fixed-width lossy codecs; only the exact generation claims byte equality",
+    "preprocessing (standardization or LSA) is fitted on the corpus split, not on a production stream",
+    "20 Newsgroups is an optional download; the committed report was produced from the local cache",
+    "snapshot byte counts vary by a few bytes per run because each snapshot embeds a creation timestamp",
+    "recall@10 is tie-sensitive on small or duplicate-heavy corpora; the reported runs use 1500 records"
+  ],
+  "policy": {
+    "max_changes": 3,
+    "max_mse": 1.0,
+    "min_recall": 0.9
+  },
+  "schema": "mycelium-succession-real@1",
+  "skipped": [],
+  "status": "proven"
+}
