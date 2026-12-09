@@ -11,6 +11,10 @@ database use and failure.
 - **Shared readers.** `MyceliumDB.open(path, readonly=True)` takes a shared
   lock. Multiple readers can coexist; a writable open is blocked while they
   hold it, and readers are blocked while a writer holds the exclusive lock.
+  A reader only flocks the lock sidecar, so it needs read access, not write
+  access: a readonly open works when the sidecar is not writable (for example
+  on a read-only mount). If the sidecar is absent it is still created, so the
+  directory must be writable for a first-ever readonly open.
 - **Read-only means read-only.** A readonly handle supports reads and search;
   `put`, `put_many`, `delete`, `flush`, and `export_portable` raise
   `PermissionError`.
