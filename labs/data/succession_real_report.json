@@ -4,8 +4,8 @@
       "checks": [
         {
           "detail": {
-            "bytes": 108112,
-            "bytes_per_vector": 72.075,
+            "bytes": 108111,
+            "bytes_per_vector": 72.074,
             "count": 1500,
             "generation": "exact-flat",
             "keys_exact": true,
@@ -24,8 +24,8 @@
         },
         {
           "detail": {
-            "bytes": 52462,
-            "bytes_per_vector": 34.975,
+            "bytes": 52464,
+            "bytes_per_vector": 34.976,
             "count": 1500,
             "generation": "d4-6",
             "keys_exact": true,
@@ -64,8 +64,8 @@
         },
         {
           "detail": {
-            "bytes": 82237,
-            "bytes_per_vector": 54.825,
+            "bytes": 82235,
+            "bytes_per_vector": 54.823,
             "count": 1500,
             "generation": "e8-6-5-chained",
             "keys_exact": true,
@@ -84,8 +84,8 @@
         },
         {
           "detail": {
-            "bytes": 140302,
-            "bytes_per_vector": 93.535,
+            "bytes": 140292,
+            "bytes_per_vector": 93.528,
             "count": 1500,
             "generation": "e8-4-shard",
             "keys_exact": true,
@@ -125,8 +125,8 @@
         {
           "detail": {
             "evidence": {
-              "bytes": 159749,
-              "bytes_per_vector": 106.499,
+              "bytes": 159750,
+              "bytes_per_vector": 106.5,
               "count": 1500,
               "generation": "portable-e8-sharded",
               "keys_exact": true,
@@ -154,8 +154,8 @@
         },
         {
           "detail": {
-            "bytes": 108112,
-            "bytes_per_vector": 72.075,
+            "bytes": 108111,
+            "bytes_per_vector": 72.074,
             "count": 1500,
             "generation": "exact-flat",
             "keys_exact": true,
@@ -174,8 +174,8 @@
         },
         {
           "detail": {
-            "bytes": 116798,
-            "bytes_per_vector": 77.452,
+            "bytes": 116804,
+            "bytes_per_vector": 77.456,
             "count": 1508,
             "generation": "e8-6-5",
             "keys_exact": true,
@@ -260,8 +260,8 @@
       },
       "dim": 64,
       "dynamic": {
-        "bytes": 116798,
-        "bytes_per_vector": 77.452,
+        "bytes": 116804,
+        "bytes_per_vector": 77.456,
         "count": 1508,
         "generation": "e8-6-5",
         "keys_exact": true,
@@ -278,8 +278,8 @@
       "energy": 60.99999998,
       "generations": [
         {
-          "bytes": 108112,
-          "bytes_per_vector": 72.075,
+          "bytes": 108111,
+          "bytes_per_vector": 72.074,
           "count": 1500,
           "generation": "exact-flat",
           "keys_exact": true,
@@ -294,8 +294,8 @@
           "vectors_sha256": "525cd8d633abd156407695b4f16b1af3a4c3e144e7f2a2ba3ae44be41fa312c4"
         },
         {
-          "bytes": 52462,
-          "bytes_per_vector": 34.975,
+          "bytes": 52464,
+          "bytes_per_vector": 34.976,
           "count": 1500,
           "generation": "d4-6",
           "keys_exact": true,
@@ -326,8 +326,8 @@
           "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
         },
         {
-          "bytes": 82237,
-          "bytes_per_vector": 54.825,
+          "bytes": 82235,
+          "bytes_per_vector": 54.823,
           "count": 1500,
           "generation": "e8-6-5-chained",
           "keys_exact": true,
@@ -342,8 +342,8 @@
           "vectors_sha256": "4ed5921affd8bce2be3c056fe39c10b1c9eb7112b1ee7c140634148c1e8c6d6e"
         },
         {
-          "bytes": 140302,
-          "bytes_per_vector": 93.535,
+          "bytes": 140292,
+          "bytes_per_vector": 93.528,
           "count": 1500,
           "generation": "e8-4-shard",
           "keys_exact": true,
@@ -374,8 +374,8 @@
           "vectors_sha256": "af7a54cf1d32c55cd6ea58ddb0b1d3aee7c36f6c9a0b7737253649c064a610c8"
         },
         {
-          "bytes": 159749,
-          "bytes_per_vector": 106.499,
+          "bytes": 159750,
+          "bytes_per_vector": 106.5,
           "count": 1500,
           "generation": "portable-e8-sharded",
           "keys_exact": true,
@@ -461,8 +461,8 @@
         "format": "MYCS3"
       },
       "rollback": {
-        "bytes": 108112,
-        "bytes_per_vector": 72.075,
+        "bytes": 108111,
+        "bytes_per_vector": 72.074,
         "count": 1500,
         "generation": "exact-flat",
         "keys_exact": true,
@@ -478,7 +478,7 @@
       },
       "seed": 7,
       "sharded_portable": {
-        "bytes": 159749,
+        "bytes": 159750,
         "magic": true,
         "shard_count": 4,
         "shard_counts": [
@@ -495,8 +495,8 @@
       "checks": [
         {
           "detail": {
-            "bytes": 463173,
-            "bytes_per_vector": 308.782,
+            "bytes": 463179,
+            "bytes_per_vector": 308.786,
             "count": 1500,
             "generation": "exact-flat",
             "keys_exact": true,
@@ -515,7 +515,7 @@
         },
         {
           "detail": {
-            "bytes": 180169,
+            "bytes": 180170,
             "bytes_per_vector": 120.113,
             "count": 1500,
             "generation": "d4-6",
@@ -524,7 +524,7 @@
             "max_abs_error": 0.0251712,
             "payloads_exact": true,
             "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-            "recall_at_k": 0.97,
+            "recall_at_k": 0.95,
             "relative_max_error": 0.02874286,
             "relative_mse": 0.00209251,
             "vector_mse": 0.00202555,
@@ -535,8 +535,8 @@
         },
         {
           "detail": {
-            "bytes": 249313,
-            "bytes_per_vector": 166.209,
+            "bytes": 249316,
+            "bytes_per_vector": 166.211,
             "count": 1500,
             "generation": "e8-6-5",
             "keys_exact": true,
@@ -544,7 +544,7 @@
             "max_abs_error": 0.00077161,
             "payloads_exact": true,
             "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-            "recall_at_k": 1.0,
+            "recall_at_k": 0.998333,
             "relative_max_error": 0.0008811,
             "relative_mse": 4.88e-06,
             "vector_mse": 4.73e-06,
@@ -555,8 +555,8 @@
         },
         {
           "detail": {
-            "bytes": 232369,
-            "bytes_per_vector": 154.913,
+            "bytes": 232371,
+            "bytes_per_vector": 154.914,
             "count": 1500,
             "generation": "e8-6-5-chained",
             "keys_exact": true,
@@ -564,7 +564,7 @@
             "max_abs_error": 0.02504626,
             "payloads_exact": true,
             "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-            "recall_at_k": 0.971667,
+            "recall_at_k": 0.95,
             "relative_max_error": 0.02860019,
             "relative_mse": 0.00209892,
             "vector_mse": 0.00203175,
@@ -575,8 +575,8 @@
         },
         {
           "detail": {
-            "bytes": 258187,
-            "bytes_per_vector": 172.125,
+            "bytes": 258184,
+            "bytes_per_vector": 172.123,
             "count": 1500,
             "generation": "e8-4-shard",
             "keys_exact": true,
@@ -584,7 +584,7 @@
             "max_abs_error": 0.00130109,
             "payloads_exact": true,
             "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-            "recall_at_k": 0.998333,
+            "recall_at_k": 0.881667,
             "relative_max_error": 0.0014857,
             "relative_mse": 9.71e-06,
             "vector_mse": 9.4e-06,
@@ -595,8 +595,8 @@
         },
         {
           "detail": {
-            "bytes": 211193,
-            "bytes_per_vector": 140.795,
+            "bytes": 211194,
+            "bytes_per_vector": 140.796,
             "count": 1500,
             "generation": "portable-e8",
             "keys_exact": true,
@@ -604,7 +604,7 @@
             "max_abs_error": 0.00077161,
             "payloads_exact": true,
             "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-            "recall_at_k": 1.0,
+            "recall_at_k": 0.998333,
             "relative_max_error": 0.0008811,
             "relative_mse": 4.88e-06,
             "vector_mse": 4.73e-06,
@@ -625,7 +625,7 @@
               "max_abs_error": 0.00130109,
               "payloads_exact": true,
               "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-              "recall_at_k": 0.998333,
+              "recall_at_k": 0.881667,
               "relative_max_error": 0.0014857,
               "relative_mse": 9.71e-06,
               "vector_mse": 9.4e-06,
@@ -645,8 +645,8 @@
         },
         {
           "detail": {
-            "bytes": 463173,
-            "bytes_per_vector": 308.782,
+            "bytes": 463179,
+            "bytes_per_vector": 308.786,
             "count": 1500,
             "generation": "exact-flat",
             "keys_exact": true,
@@ -665,8 +665,8 @@
         },
         {
           "detail": {
-            "bytes": 250820,
-            "bytes_per_vector": 166.326,
+            "bytes": 250825,
+            "bytes_per_vector": 166.33,
             "count": 1508,
             "generation": "e8-6-5",
             "keys_exact": true,
@@ -674,7 +674,7 @@
             "max_abs_error": 0.00130221,
             "payloads_exact": true,
             "payloads_sha256": "5da1fa1f74c217f7e89c65ac63b1d002500bfdad22f5ed6a32f6a34e2c6ad4fb",
-            "recall_at_k": 1.0,
+            "recall_at_k": 0.998333,
             "relative_max_error": 0.00148699,
             "relative_mse": 5.37e-06,
             "vector_mse": 5.2e-06,
@@ -702,7 +702,7 @@
               ],
               "eligible": true,
               "generation": "d4-6",
-              "recall_at_k": 0.97,
+              "recall_at_k": 0.95,
               "rejected": [],
               "vector_mse": 0.00202555
             },
@@ -712,7 +712,7 @@
               ],
               "eligible": true,
               "generation": "e8-6-5",
-              "recall_at_k": 1.0,
+              "recall_at_k": 0.998333,
               "rejected": [],
               "vector_mse": 4.73e-06
             },
@@ -721,10 +721,12 @@
                 "compact",
                 "shards"
               ],
-              "eligible": true,
+              "eligible": false,
               "generation": "e8-4-shard",
-              "recall_at_k": 0.998333,
-              "rejected": [],
+              "recall_at_k": 0.881667,
+              "rejected": [
+                "recall below floor"
+              ],
               "vector_mse": 9.4e-06
             }
           ],
@@ -748,8 +750,8 @@
       },
       "dim": 64,
       "dynamic": {
-        "bytes": 250820,
-        "bytes_per_vector": 166.326,
+        "bytes": 250825,
+        "bytes_per_vector": 166.33,
         "count": 1508,
         "generation": "e8-6-5",
         "keys_exact": true,
@@ -757,7 +759,7 @@
         "max_abs_error": 0.00130221,
         "payloads_exact": true,
         "payloads_sha256": "5da1fa1f74c217f7e89c65ac63b1d002500bfdad22f5ed6a32f6a34e2c6ad4fb",
-        "recall_at_k": 1.0,
+        "recall_at_k": 0.998333,
         "relative_max_error": 0.00148699,
         "relative_mse": 5.37e-06,
         "vector_mse": 5.2e-06,
@@ -766,8 +768,8 @@
       "energy": 0.968,
       "generations": [
         {
-          "bytes": 463173,
-          "bytes_per_vector": 308.782,
+          "bytes": 463179,
+          "bytes_per_vector": 308.786,
           "count": 1500,
           "generation": "exact-flat",
           "keys_exact": true,
@@ -782,7 +784,7 @@
           "vectors_sha256": "ebd7a13da8aab18ce629633e1f4d4c1aae7bd970ed6c936405450597a343ad5c"
         },
         {
-          "bytes": 180169,
+          "bytes": 180170,
           "bytes_per_vector": 120.113,
           "count": 1500,
           "generation": "d4-6",
@@ -791,15 +793,15 @@
           "max_abs_error": 0.0251712,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 0.97,
+          "recall_at_k": 0.95,
           "relative_max_error": 0.02874286,
           "relative_mse": 0.00209251,
           "vector_mse": 0.00202555,
           "vectors_sha256": "a2b439b3f63d4edc9addcd57d3594ece325ac278a434b2721bae0a645368f23a"
         },
         {
-          "bytes": 249313,
-          "bytes_per_vector": 166.209,
+          "bytes": 249316,
+          "bytes_per_vector": 166.211,
           "count": 1500,
           "generation": "e8-6-5",
           "keys_exact": true,
@@ -807,15 +809,15 @@
           "max_abs_error": 0.00077161,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 1.0,
+          "recall_at_k": 0.998333,
           "relative_max_error": 0.0008811,
           "relative_mse": 4.88e-06,
           "vector_mse": 4.73e-06,
           "vectors_sha256": "ce3f1dfad6c3f64276a98b6da758ead31f54c48e04deb53a62e6b6ff3a9ed34c"
         },
         {
-          "bytes": 232369,
-          "bytes_per_vector": 154.913,
+          "bytes": 232371,
+          "bytes_per_vector": 154.914,
           "count": 1500,
           "generation": "e8-6-5-chained",
           "keys_exact": true,
@@ -823,15 +825,15 @@
           "max_abs_error": 0.02504626,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 0.971667,
+          "recall_at_k": 0.95,
           "relative_max_error": 0.02860019,
           "relative_mse": 0.00209892,
           "vector_mse": 0.00203175,
           "vectors_sha256": "e4b3fbf62ace141b86cfed9b7a63ac87b01fc2855fce7357f3b104202feb16bb"
         },
         {
-          "bytes": 258187,
-          "bytes_per_vector": 172.125,
+          "bytes": 258184,
+          "bytes_per_vector": 172.123,
           "count": 1500,
           "generation": "e8-4-shard",
           "keys_exact": true,
@@ -839,15 +841,15 @@
           "max_abs_error": 0.00130109,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 0.998333,
+          "recall_at_k": 0.881667,
           "relative_max_error": 0.0014857,
           "relative_mse": 9.71e-06,
           "vector_mse": 9.4e-06,
           "vectors_sha256": "3da4ae18b7397f0831db051588086fb686e23d9bfc657fe605adc8e7af6506e2"
         },
         {
-          "bytes": 211193,
-          "bytes_per_vector": 140.795,
+          "bytes": 211194,
+          "bytes_per_vector": 140.796,
           "count": 1500,
           "generation": "portable-e8",
           "keys_exact": true,
@@ -855,7 +857,7 @@
           "max_abs_error": 0.00077161,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 1.0,
+          "recall_at_k": 0.998333,
           "relative_max_error": 0.0008811,
           "relative_mse": 4.88e-06,
           "vector_mse": 4.73e-06,
@@ -871,7 +873,7 @@
           "max_abs_error": 0.00130109,
           "payloads_exact": true,
           "payloads_sha256": "598071cd45d5822ccf0959bf425e75df0cdaf40e7cfc531f32b695408c41db2d",
-          "recall_at_k": 0.998333,
+          "recall_at_k": 0.881667,
           "relative_max_error": 0.0014857,
           "relative_mse": 9.71e-06,
           "vector_mse": 9.4e-06,
@@ -895,7 +897,7 @@
             ],
             "eligible": true,
             "generation": "d4-6",
-            "recall_at_k": 0.97,
+            "recall_at_k": 0.95,
             "rejected": [],
             "vector_mse": 0.00202555
           },
@@ -905,7 +907,7 @@
             ],
             "eligible": true,
             "generation": "e8-6-5",
-            "recall_at_k": 1.0,
+            "recall_at_k": 0.998333,
             "rejected": [],
             "vector_mse": 4.73e-06
           },
@@ -914,28 +916,32 @@
               "compact",
               "shards"
             ],
-            "eligible": true,
+            "eligible": false,
             "generation": "e8-4-shard",
-            "recall_at_k": 0.998333,
-            "rejected": [],
+            "recall_at_k": 0.881667,
+            "rejected": [
+              "recall below floor"
+            ],
             "vector_mse": 9.4e-06
           }
         ],
         "max_changes": 3,
         "max_mse": 1.0,
         "min_recall": 0.9,
-        "rejected": [],
+        "rejected": [
+          "e8-4-shard"
+        ],
         "selected": "e8-6-5"
       },
       "portable": {
-        "bytes": 211193,
+        "bytes": 211194,
         "checksum": true,
         "code_nbytes": 93,
         "format": "MYCS3"
       },
       "rollback": {
-        "bytes": 463173,
-        "bytes_per_vector": 308.782,
+        "bytes": 463179,
+        "bytes_per_vector": 308.786,
         "count": 1500,
         "generation": "exact-flat",
         "keys_exact": true,

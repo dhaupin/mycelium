@@ -18,8 +18,8 @@
     },
     {
       "detail": {
-        "bytes": 9296,
-        "bytes_per_vector": 72.625,
+        "bytes": 9299,
+        "bytes_per_vector": 72.648,
         "count": 128,
         "generation": "d4-6",
         "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
@@ -34,8 +34,8 @@
     },
     {
       "detail": {
-        "bytes": 15131,
-        "bytes_per_vector": 118.211,
+        "bytes": 15134,
+        "bytes_per_vector": 118.234,
         "count": 128,
         "generation": "e8-6-5",
         "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
@@ -66,8 +66,8 @@
     },
     {
       "detail": {
-        "bytes": 21442,
-        "bytes_per_vector": 167.516,
+        "bytes": 21440,
+        "bytes_per_vector": 167.5,
         "count": 128,
         "generation": "e8-4-shard",
         "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
@@ -108,7 +108,7 @@
             "count": 45,
             "file": "shard-000.mycs",
             "id": 0,
-            "sha256": "f770a3c74bf9e399fe21202f574598d6a9f37bcc5e537eb1e64e1cd5e25e4a5e"
+            "sha256": "a1aeb3373a1b7d542a0bc2d23c5c6399fd66a6f386d13b7dfdd2be801c92e08c"
           },
           {
             "code_nbytes": 93,
@@ -116,7 +116,7 @@
             "count": 26,
             "file": "shard-001.mycs",
             "id": 1,
-            "sha256": "6537832a010316e58c40e2084a16f3bd62d2b18d45fe4816f2de872b1a8d66b9"
+            "sha256": "4670161a496aa7c88985c7a66fc51fc757ef773702124b3ca89d5017fbbf781f"
           },
           {
             "code_nbytes": 93,
@@ -124,7 +124,7 @@
             "count": 28,
             "file": "shard-002.mycs",
             "id": 2,
-            "sha256": "6ad2ce4b4b756d253b8657763a0f3120105c1e2df587b7864847a03ba510be1b"
+            "sha256": "27efae961f031f864464c96e8c2c13da3e3e04fbcb0a6cb15ccb72bebc3f7e97"
           },
           {
             "code_nbytes": 93,
@@ -132,7 +132,7 @@
             "count": 29,
             "file": "shard-003.mycs",
             "id": 3,
-            "sha256": "3eccc021bbafd9866d14e0ff95c02d7906c9e6b38db1e0dda383ef113eaed466"
+            "sha256": "b187089fbe2161cad399577081bc39e9692c9a764e7618bd1581fed244c0cc07"
           }
         ],
         "spec": {
@@ -173,8 +173,8 @@
     },
     {
       "detail": {
-        "bytes": 15975,
-        "bytes_per_vector": 117.463,
+        "bytes": 15971,
+        "bytes_per_vector": 117.434,
         "count": 136,
         "generation": "e8-6-5",
         "keys_sha256": "6eb0a5b8f68d95e1d11189c194fa37445a3516e9595537fb4498fffca4f32511",
@@ -190,7 +190,7 @@
     {
       "detail": {
         "e8": {
-          "bytes": 849,
+          "bytes": 846,
           "bytes_per_vector": 0.0,
           "count": 0,
           "generation": "e8-6-5",
@@ -202,7 +202,7 @@
           "vectors_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         },
         "exact": {
-          "bytes": 786,
+          "bytes": 784,
           "bytes_per_vector": 0.0,
           "count": 0,
           "generation": "exact-flat",
@@ -242,8 +242,8 @@
     "vectors_sha256": "82602860d7747825bd0c4e17a1c455d1084668c989e2a363fe1b726ebf7cce4f"
   },
   "dynamic": {
-    "bytes": 15975,
-    "bytes_per_vector": 117.463,
+    "bytes": 15971,
+    "bytes_per_vector": 117.434,
     "count": 136,
     "generation": "e8-6-5",
     "keys_sha256": "6eb0a5b8f68d95e1d11189c194fa37445a3516e9595537fb4498fffca4f32511",
@@ -255,7 +255,7 @@
   },
   "empty": {
     "e8": {
-      "bytes": 849,
+      "bytes": 846,
       "bytes_per_vector": 0.0,
       "count": 0,
       "generation": "e8-6-5",
@@ -267,7 +267,7 @@
       "vectors_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "exact": {
-      "bytes": 786,
+      "bytes": 784,
       "bytes_per_vector": 0.0,
       "count": 0,
       "generation": "exact-flat",
@@ -293,8 +293,8 @@
       "vectors_sha256": "82602860d7747825bd0c4e17a1c455d1084668c989e2a363fe1b726ebf7cce4f"
     },
     {
-      "bytes": 9296,
-      "bytes_per_vector": 72.625,
+      "bytes": 9299,
+      "bytes_per_vector": 72.648,
       "count": 128,
       "generation": "d4-6",
       "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
@@ -305,8 +305,8 @@
       "vectors_sha256": "9f69d68c8a9249bdb02c4df111320fb42a54840c39595d99df963adc0b658c36"
     },
     {
-      "bytes": 15131,
-      "bytes_per_vector": 118.211,
+      "bytes": 15134,
+      "bytes_per_vector": 118.234,
       "count": 128,
       "generation": "e8-6-5",
       "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
@@ -329,8 +329,8 @@
       "vectors_sha256": "b7721447e474b3a096701fd94b06fd8536dc7bcd5548bc3222ef2d3f46ace6d4"
     },
     {
-      "bytes": 21442,
-      "bytes_per_vector": 167.516,
+      "bytes": 21440,
+      "bytes_per_vector": 167.5,
       "count": 128,
       "generation": "e8-4-shard",
       "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",

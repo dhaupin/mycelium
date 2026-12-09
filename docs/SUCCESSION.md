@@ -16,8 +16,8 @@ runs these transitions:
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32827 | 256.46 |
-| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9296 | 72.62 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15131 | 118.21 |
+| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9299 | 72.65 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15134 | 118.23 |
 | 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
 | 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21442 | 167.52 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
@@ -46,7 +46,17 @@ The report also proves:
 - **tamper rejection:** a truncated snapshot and a portable file with one
   flipped checksum byte both fail to load;
 - **sharded portable output:** four `MYCS3` shard files plus a manifest are
-  written.
+  written;
+- **read-only reads:** verifying or exporting a generation does not rewrite it,
+  so rollback is a pointer change and read-only media can serve a generation;
+- **edge corpora:** empty and one-record corpora survive every generation,
+  including a four-shard generation where three shards are empty.
+
+`tests/test_succession_break.py` adds the adversarial half: payload drift,
+missing/extra/duplicate keys, dimension and declaration mismatches, corrupt
+shard manifests, portable truncation and trailing bytes, rollback byte
+stability, delete/re-add, and duplicate-key updates. See
+`labs/reports/T54_BREAK_HUNT.md`.
 
 ## Real-corpus follow-up
 
@@ -61,22 +71,26 @@ Headline results:
 - keys, payloads, rollback, mutation, truncation, and tamper behaved exactly as
   in the synthetic proof;
 - E8 stayed near-lossless (relative MSE 1.6e-4 on digits, 4.9e-6 on LSA) with
-  recall 0.985 and 1.0;
+  recall 0.985 and 0.9983;
 - D4@6 was corpus-dependent: relative MSE 0.052 and recall 0.825 on
   standardized digit pixels, so the default policy rejected it there on both
-  MSE and recall; on LSA it stayed eligible (relative MSE 0.0021, recall 0.97);
-- the 4-shard refit stayed eligible on both corpora (relative MSE 2.6e-4 /
-  9.7e-6, recall 0.986 / 0.9983), so the tie-aware metric did not penalize
-  near-duplicate posts.
+  MSE and recall; on LSA it stayed eligible (relative MSE 0.0021, recall 0.95);
+- the 4-shard refit had relative MSE 2.6e-4 on digits and 9.7e-6 on LSA. It
+  stayed eligible on digits (recall 0.986) but was rejected on 20 Newsgroups
+  (recall 0.8817): near-duplicate posts tie at the top-10 boundary, and the
+  key-based tie-break can pick a different tied record after a per-shard refit.
 
 The policy selected `e8-6-5` on both corpora because it changes the fewest
 fields. These are quality results about lossy candidates, not failures of the
 succession invariants.
 
-The branch is merged with the tie-aware recall hardening from `f0eb3a7`. The
-only library change here makes that helper public as `recall_at_k` (behavior
-unchanged) so the experiment can score the merged shard-portable output; tests
-cover the public helper.
+The merged base already breaks distance ties by key on both sides of the recall
+comparison, so an exact generation scores 1.0. The only library change here
+makes that helper public as `recall_at_k` (behavior unchanged) so the experiment
+can score the merged shard-portable output; tests cover the public helper. The
+tie rule is visible in the news result: a threshold rule that accepts every
+record at the k-th distance would score that shard near 0.998, while the merged
+key rule scores 0.8817 at the same reconstruction error.
 
 ## Invariants
 
@@ -85,12 +99,16 @@ For every generation:
 1. The key set is exactly the source key set.
 2. Payloads are exactly equal, including nested values.
 3. The record count matches.
-4. The generation declares its codec, bits, shard count, and format version.
+4. The generation declares its codec, bits, shard count, and format version,
+   and the declaration is checked against the snapshot on read.
 5. The actual on-disk metadata is read back and compared with the generation
    label; a wrong codec, bit count, format version, or shard count fails.
 6. A lossy generation reports vector MSE, maximum absolute error, and search
    recall instead of claiming byte equality.
-7. The portable generation carries a checksum and is rejected if it changes.
+7. The portable generation carries a checksum and is rejected if it changes;
+   truncated files and trailing bytes are rejected.
+8. A shard manifest must have contiguous, unique shard entries whose count,
+   checksum, storage codec, and key routing match each shard file.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a
@@ -138,6 +156,11 @@ cache once with `--fetch-news`.
 - real-embedding quality on a production corpus (two public corpora are now
   covered, but they are not a production embedding stream);
 - cryptographic signatures or provenance. The manifest hash is content
-  addressing, not a signature.
+  addressing, not a signature;
+- Python enforcement of the portable shard manifest: Python writes
+  `mycelium-shard-portable@1`, and the Node reader validates its checksums;
+- identical trailing-byte strictness in Node: the Python reader rejects trailing
+  bytes, the Node reader does not yet.
 
-These are deliberate boundaries, not hidden claims.
+These are deliberate boundaries, not hidden claims. The full break-hunt record
+is in `labs/reports/T54_BREAK_HUNT.md`.

@@ -12,8 +12,8 @@ keys or payloads, and does the least-volatile policy still choose a safe
 successor?
 
 Short answer: yes on both corpora. The interesting part is that the *quality*
-of the lossy candidates is corpus-dependent, and the policy rejects D4 on one
-of them.
+of the lossy candidates is corpus-dependent, and the policy rejects a different
+candidate on each corpus.
 
 ## Datasets
 
@@ -52,13 +52,13 @@ under `labs/data/succession_real/` (gitignored, not committed).
 
 | Step | Generation | MSE | Relative MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 0 | 0 | 0 | 1.0000 | 108112 | 72.07 |
-| 1 | `d4-6` | 3.181487 | 0.05216 | 0.98885 | 0.8250 | 52462 | 34.97 |
+| 0 | `exact-flat` | 0 | 0 | 0 | 1.0000 | 108111 | 72.07 |
+| 1 | `d4-6` | 3.181487 | 0.05216 | 0.98885 | 0.8250 | 52464 | 34.98 |
 | 2 | `e8-6-5` | 0.009954 | 0.000163 | 0.03213 | 0.9850 | 115365 | 76.91 |
-| 3 | `e8-6-5-chained` | 3.187828 | 0.05226 | 1.01239 | 0.8250 | 82237 | 54.82 |
-| 4 | `e8-4-shard` | 0.016036 | 0.000263 | 0.05970 | 0.9860 | 140302 | 93.53 |
+| 3 | `e8-6-5-chained` | 3.187828 | 0.05226 | 1.01239 | 0.8250 | 82235 | 54.82 |
+| 4 | `e8-4-shard` | 0.016036 | 0.000263 | 0.05970 | 0.9860 | 140292 | 93.53 |
 | 5 | `portable-e8` | 0.009954 | 0.000163 | 0.03213 | 0.9850 | 153891 | 102.59 |
-| 6 | `portable-e8-sharded` | 0.016036 | 0.000263 | 0.05970 | 0.9860 | 159749 | 106.50 |
+| 6 | `portable-e8-sharded` | 0.016036 | 0.000263 | 0.05970 | 0.9860 | 159750 | 106.50 |
 
 Relative MSE is the per-record squared error divided by the mean squared norm of
 the corpus vectors (61.0 for this split); relative max error divides by the peak
@@ -68,23 +68,24 @@ absolute coordinate (38.7). Both are scale-free.
 
 | Step | Generation | MSE | Relative MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 0 | 0 | 0 | 1.0000 | 463173 | 308.78 |
-| 1 | `d4-6` | 0.0020256 | 0.002093 | 0.02517 | 0.9700 | 180169 | 120.11 |
-| 2 | `e8-6-5` | 0.0000047 | 0.0000049 | 0.000772 | 1.0000 | 249313 | 166.21 |
-| 3 | `e8-6-5-chained` | 0.0020318 | 0.002099 | 0.02505 | 0.9717 | 232369 | 154.91 |
-| 4 | `e8-4-shard` | 0.0000094 | 0.0000097 | 0.001301 | 0.9983 | 258187 | 172.12 |
-| 5 | `portable-e8` | 0.0000047 | 0.0000049 | 0.000772 | 1.0000 | 211193 | 140.80 |
-| 6 | `portable-e8-sharded` | 0.0000094 | 0.0000097 | 0.001301 | 0.9983 | 220930 | 147.29 |
+| 0 | `exact-flat` | 0 | 0 | 0 | 1.0000 | 463179 | 308.79 |
+| 1 | `d4-6` | 0.0020256 | 0.002093 | 0.02517 | 0.9500 | 180170 | 120.11 |
+| 2 | `e8-6-5` | 0.0000047 | 0.0000049 | 0.000772 | 0.9983 | 249316 | 166.21 |
+| 3 | `e8-6-5-chained` | 0.0020318 | 0.002099 | 0.02505 | 0.9500 | 232371 | 154.91 |
+| 4 | `e8-4-shard` | 0.0000094 | 0.0000097 | 0.001301 | 0.8817 | 258184 | 172.12 |
+| 5 | `portable-e8` | 0.0000047 | 0.0000049 | 0.000772 | 0.9983 | 211194 | 140.80 |
+| 6 | `portable-e8-sharded` | 0.0000094 | 0.0000097 | 0.001301 | 0.8817 | 220930 | 147.29 |
 
 Corpus mean squared norm is 0.968 and the peak absolute coordinate is 0.876.
 Bytes include the JSON payload, not the vector code alone; the exact store is
 therefore dominated by payload text, while the portable file compresses the
 manifest and codes.
 
-Recall counts distance ties as correct: when several records sit at the k-th
-distance, any of them is accepted. That is the tie-aware rule hardened in
-`f0eb3a7` and the reason a near-duplicate-heavy corpus does not lose recall
-from tiny perturbations.
+Recall@10 breaks distance ties by key on both the expected and decoded sides,
+so an unchanged corpus scores 1.0 by construction. On a corpus with
+near-duplicate records, a tiny refit can still move a record across the top-10
+boundary when several records tie there; that is a real rank change under this
+rule, not a reconstruction failure.
 
 ## Integrity evidence
 
@@ -100,7 +101,7 @@ hashes explicitly:
   keys, payloads, vectors, and a zero reconstruction error.
 - **Post-migration mutation:** the E8 store is copied, 16 real held-out records
   are added, and 8 records are deleted. Both corpora reopen with 1508 records,
-  exact keys and payloads, and recall 0.987 (digits) / 1.0 (news).
+  exact keys and payloads, and recall 0.987 (digits) / 0.9983 (news).
 - **Truncation:** a snapshot with its last 100 bytes removed fails to load
   (`BadZipFile`).
 - **Tamper:** a portable `MYCS3` file with one flipped checksum byte is
@@ -116,11 +117,12 @@ The default `SuccessionPolicy(max_mse=1.0, min_recall=0.9, max_changes=3)`:
 | Corpus | D4 | E8 | 4-shard | Selected |
 | --- | --- | --- | --- | --- |
 | digits | rejected: MSE above budget, recall below floor | eligible | eligible | `e8-6-5` |
-| 20 Newsgroups | eligible | eligible | eligible | `e8-6-5` |
+| 20 Newsgroups | eligible | eligible | rejected: recall below floor | `e8-6-5` |
 
 `e8-6-5` wins on the fewest changed fields (only `compact` changes from
-`exact-flat`). D4 is the only rejection: on standardized pixel data it exceeds
-both the loss budget and the recall floor.
+`exact-flat`). The quality filter fires on a different candidate per corpus:
+D4 is too lossy on standardized pixel data, while the 4-shard refit loses rank
+stability on a corpus with near-duplicate documents.
 
 ## Findings against the synthetic proof
 
@@ -128,7 +130,7 @@ both the loss budget and the recall floor.
    through every transition, rollback stayed byte-exact, and truncation/tamper
    rejection behaved the same as in the synthetic run.
 2. **E8 is robust to real distributions.** Relative MSE was 1.6e-4 on digits and
-   4.9e-6 on LSA, with recall 0.985 and 1.0. The per-vector residual scale
+   4.9e-6 on LSA, with recall 0.985 and 0.9983. The per-vector residual scale
    makes it insensitive to heavy-tailed pixel values.
 3. **D4@6 is corpus-dependent.** On the synthetic Gaussian corpus D4 recorded
    MSE 0.0736 and recall 0.95. On standardized digit pixels it recorded relative
@@ -136,30 +138,34 @@ both the loss budget and the recall floor.
    center/scale per 4D block over the whole corpus; digit pixels have large
    outliers (peak 38.7), so the quantization step is much coarser. This is a
    real limit, not a bug: the policy rejects D4 on that corpus. On LSA the same
-   codec stays eligible (relative MSE 0.0021, recall 0.97).
-4. **Sharding preserves reconstruction and recall.** The 4-shard refit recorded
-   relative MSE 2.6e-4 (digits) and 9.7e-6 (news), with recall 0.986 and 0.9983,
-   and stayed eligible on both corpora. The small extra loss comes from refitting
-   the codec per shard.
+   codec stays eligible (relative MSE 0.0021, recall 0.95).
+4. **Sharding can lose rank stability without losing reconstruction.** On 20
+   Newsgroups the 4-shard generation had relative MSE 9.7e-6 but recall 0.8817.
+   Each shard refits the E8 codec on its own subset, and the corpus contains
+   many near-duplicate posts, so tiny perturbations reshuffle tied records at
+   the top-10 boundary. The policy rejects the shard on recall. On digits the
+   same transition stayed eligible (recall 0.986). This is a ranking-stability
+   result that the synthetic Gaussian corpus could not show.
 5. **Chaining does not recover information.** D4 -> E8 carried the D4 error
    forward (relative MSE 0.052 on digits, 0.0021 on news) and did not improve
    recall. It also did not corrupt keys or payloads.
 
 ## Library change
 
-The branch is merged with the tie-aware recall hardening from `f0eb3a7`, which
-counts all records at the k-th distance as correct. The only library change
-here makes that helper public as `mycelium.store.succession.recall_at_k`
-(behavior unchanged) so the experiment can score the merged shard-portable
-output without importing a private name. Tests cover the public helper
-(ties accepted, distinct misses rejected) and the full digits pipeline.
+The merged base already ranks both sides of the recall comparison with the same
+key-based distance tie-break, so an exact generation scores 1.0. The only
+library change on this branch makes that helper public as
+`mycelium.store.succession.recall_at_k` (behavior unchanged, default `k=10`) so
+the experiment can score the merged shard-portable output without importing a
+private name. Tests cover the public helper (exact ties score 1.0, a moved
+nearest record is a miss) and the full digits pipeline.
 
-An earlier draft of this experiment used a stricter rank-preserving recall and
-reported 0.875 for the news 4-shard generation. That number was a tie artifact:
-near-duplicate posts tie at the top-10 boundary, and tiny refit perturbations
-reshuffle membership. Under the merged tie-aware rule the same generation
-scores 0.9983. Reconstruction error did not change. The corrected number is
-the one in the committed report.
+The tie rule matters for the news result: a threshold rule that accepts every
+record at the k-th distance would count the near-duplicate boundary as correct
+and score that generation near 0.998. The merged library uses the key rule, so
+the committed report keeps 0.8817 and the policy rejects the shard. Both numbers
+describe the same reconstruction error; they differ only in how ties are
+scored.
 
 ## Honest limitations
 
@@ -173,10 +179,10 @@ the one in the committed report.
   `--datasets digits`.
 - LSA preprocessing is fitted per corpus split, so this is not a claim about a
   production embedding pipeline or about generalization to unseen text.
-- Recall@10 counts distance ties as correct, but it is still coarse on small
-  corpora: a 120-record smoke run can move 8% of the score on one query. The
-  reported runs use 1500 records; treat recall on tiny corpora as a smoke
-  signal, not a quality estimate.
+- Recall@10 is sensitive to the tie rule and coarse on small corpora. The
+  reported runs use 1500 records; a 120-record smoke run can move 8% of the
+  score on one query. Treat recall on tiny corpora as a smoke signal, not a
+  quality estimate.
 - Snapshot byte counts vary by a few bytes between runs because each snapshot
   embeds a creation timestamp. Hashes, MSE, and recall are stable; the synthetic
   report has the same property.
