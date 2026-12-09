@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 
 from experiments.succession_proof import D4, E8, EXACT, make_corpus, run_succession_proof
+from mycelium.db import MyceliumDB
 from mycelium.store.succession import (
     Generation,
     SuccessionPolicy,
     choose_least_volatile,
+    export_portable,
     verify_generation,
     write_generation,
 )
@@ -59,3 +62,34 @@ def test_succession_proof_covers_migration_rollback_and_tamper(tmp_path):
     assert report["dynamic"]["count"] == 72
     assert report["policy"]["selected"] == "e8-6-5"
     json.dumps(report, sort_keys=True)
+
+
+def test_empty_exact_generation_is_valid(tmp_path):
+    path = write_generation(
+        tmp_path / "empty.myc", EXACT, [], np.empty((0, 64), dtype=np.float32), []
+    )
+    evidence = verify_generation(path, EXACT, [], np.empty((0, 64)), [])
+    assert evidence.count == 0
+    assert evidence.vector_mse == 0.0
+    assert evidence.recall_at_k == 1.0
+
+
+def test_recall_treats_distance_ties_as_correct(tmp_path):
+    vectors = np.tile(np.arange(8, dtype=np.float32), (4, 1))
+    keys = ["a", "b", "c", "d"]
+    payloads = [{"id": key} for key in keys]
+    path = write_generation(tmp_path / "ties.myc", EXACT, keys, vectors, payloads)
+    evidence = verify_generation(path, EXACT, keys, vectors, payloads, queries=vectors[:1], k=1)
+    assert evidence.recall_at_k == 1.0
+
+
+def test_portable_rejects_trailing_bytes(tmp_path):
+    keys = ["a", "b"]
+    vectors = np.asarray([[0.0] * 64, [1.0] * 64], dtype=np.float32)
+    payloads = [{"id": "a"}, {"id": "b"}]
+    path = write_generation(tmp_path / "e8.myc", E8, keys, vectors, payloads)
+    portable = tmp_path / "e8.mycs"
+    export_portable(path, E8, portable, 64)
+    portable.write_bytes(portable.read_bytes() + b"JUNK")
+    with pytest.raises(ValueError, match="trailing bytes"):
+        MyceliumDB.open_portable(portable)

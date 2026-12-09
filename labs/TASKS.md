@@ -1135,6 +1135,7 @@ Acceptance:
 - a wrong generation label or on-disk metadata is rejected;
 - rollback to the untouched exact generation is byte-exact;
 - add/delete after migration survives reopen;
+- an empty corpus survives exact -> E8;
 - truncated snapshots and tampered portable checksums are rejected;
 - the least-volatile policy prefers the fewest changed fields, then loss, then
   bytes;
@@ -1387,7 +1388,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
-  manifests stay relative. Suite 224 passed; Node 40 passed.
+  manifests stay relative. Suite 227 passed; Node 40 passed.
 - 2026-12-09: T44 grid binding probe merged (#13). The local grid now rejects
   mismatched `task_id`, corpus `dim/train/queries/seed`, `corpus.runs`, missing
   `network: false`, and runs above 10; `best_bytes.bytes` is checked by the
@@ -1401,4 +1402,4 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   generations, migration, evidence, and the least-volatile policy;
   `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
   shards -> portable, plus rollback, post-migration mutation, truncation, and
-  tamper rejection. 12 checks pass; report committed.
+  tamper rejection. 13 checks pass; report committed.

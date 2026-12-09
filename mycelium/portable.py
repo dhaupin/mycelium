@@ -148,6 +148,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         end = offset + codes_length
         if len(raw) < end + 32:
             raise ValueError("truncated mycelium portable snapshot")
+        if len(raw) != end + 32:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         digest = raw[end : end + 32]
         expected = hashlib.sha256(raw[len(magic) : end]).digest()
         if not hmac.compare_digest(digest, expected):
@@ -163,6 +165,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         codes = _slice(raw, offset, codes_length)
+        if len(raw) != offset + codes_length:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         payload = zlib.decompress(manifest_bytes)
     elif raw.startswith(MAGIC_V1):
         magic = MAGIC_V1
@@ -174,6 +178,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         codes = _slice(raw, offset, codes_length)
+        if len(raw) != offset + codes_length:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
@@ -194,6 +200,8 @@ def read_manifest(path) -> dict:
         end = offset + codes_length
         if len(raw) < end + 32:
             raise ValueError("truncated mycelium portable snapshot")
+        if len(raw) != end + 32:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         digest = raw[end : end + 32]
         expected = hashlib.sha256(raw[len(magic) : end]).digest()
         if not hmac.compare_digest(digest, expected):
@@ -208,6 +216,8 @@ def read_manifest(path) -> dict:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         _slice(raw, offset, codes_length)
+        if len(raw) != offset + codes_length:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         payload = zlib.decompress(manifest_bytes)
     elif raw.startswith(MAGIC_V1):
         offset = len(MAGIC_V1)
@@ -218,6 +228,8 @@ def read_manifest(path) -> dict:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         _slice(raw, offset, codes_length)
+        if len(raw) != offset + codes_length:
+            raise ValueError("trailing bytes in mycelium portable snapshot")
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")

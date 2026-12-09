@@ -131,6 +131,17 @@ def run_succession_proof(
         dynamic_path, E8, dynamic_keys, dynamic_vectors, dynamic_payloads, queries
     )
 
+    empty_path = write_generation(
+        work / "empty.myc", EXACT, [], np.empty((0, dim), dtype=np.float32), []
+    )
+    empty_exact = verify_generation(
+        empty_path, EXACT, [], np.empty((0, dim), dtype=np.float32), []
+    )
+    empty_e8_path = migrate(empty_path, EXACT, work / "empty-e8.myc", E8, dim)
+    empty_e8 = verify_generation(
+        empty_e8_path, E8, [], np.empty((0, dim), dtype=np.float32), []
+    )
+
     truncated = work / "truncated.myc"
     truncated.write_bytes(exact_path.read_bytes()[:-100])
     truncated_ok, truncated_detail = _rejects(
@@ -156,6 +167,7 @@ def run_succession_proof(
         _check("sharded portable", len(shard_files) == SHARDED.shards and shard_magic, shard_portable_meta),
         _check("rollback", rollback_exact, rollback_evidence.as_dict()),
         _check("post-succession mutation", dynamic_evidence.count == len(dynamic_keys), dynamic_evidence.as_dict()),
+        _check("empty corpus", empty_exact.count == 0 and empty_e8.count == 0, {"exact": empty_exact.as_dict(), "e8": empty_e8.as_dict()}),
         _check("truncation rejected", truncated_ok, truncated_detail),
         _check("portable tamper rejected", tampered_ok, tampered_detail),
         _check("least-volatile policy", selected is not None, selected.name),
@@ -174,6 +186,7 @@ def run_succession_proof(
             portable_evidence.as_dict(),
         ],
         "dynamic": dynamic_evidence.as_dict(),
+        "empty": {"exact": empty_exact.as_dict(), "e8": empty_e8.as_dict()},
         "policy": {
             "max_mse": policy.max_mse,
             "min_recall": policy.min_recall,

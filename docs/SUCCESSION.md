@@ -15,11 +15,11 @@ runs these transitions:
 
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32829 | 256.48 |
+| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32827 | 256.46 |
 | 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9296 | 72.62 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15137 | 118.26 |
-| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14290 | 111.64 |
-| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21441 | 167.51 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15131 | 118.21 |
+| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
+| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21442 | 167.52 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
 
 Byte counts are from the committed run. The snapshot metadata includes a
@@ -38,6 +38,8 @@ The report also proves:
 
 - **rollback:** reopening the untouched exact generation returns the original
   keys, payloads, vectors, and a zero reconstruction error;
+- **empty corpus:** an empty exact generation and an empty exact -> E8
+  migration both reopen with zero records and zero error;
 - **post-succession mutation:** after E8 migration, 16 new records are added and
   8 old records are deleted; the reopened store has 136 records, the expected
   keys, and recall 1.0 on the query set;

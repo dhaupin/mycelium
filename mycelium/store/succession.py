@@ -218,22 +218,33 @@ def _expected_metadata(generation: Generation) -> dict:
 
 
 def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
-    if not len(queries):
+    if not len(queries) or not target:
         return 1.0
     array = np.asarray(vectors, dtype=float)
     key_array = list(keys)
-    found = 0
+    if not key_array:
+        return 1.0
+    k = min(k, len(key_array))
+    found = 0.0
     total = 0
     for query in np.asarray(queries, dtype=float):
         distances = np.sum((array - query) ** 2, axis=1)
-        expected = {key_array[index] for index in np.argsort(distances)[:k]}
+        order = np.argsort(distances, kind="stable")
+        threshold = distances[order[k - 1]]
+        expected = {
+            key for key, distance in zip(key_array, distances) if distance <= threshold
+        }
         scored = sorted(
-            ((float(np.sum((np.asarray(value[0], dtype=float) - query) ** 2)), key) for key, value in target.items()),
+            (
+                (float(np.sum((np.asarray(value[0], dtype=float) - query) ** 2)), key)
+                for key, value in target.items()
+            ),
             key=lambda item: (item[0], item[1]),
         )
         actual = {key for _, key in scored[:k]}
-        found += len(expected & actual)
-        total += len(expected)
+        if expected:
+            found += len(expected & actual) / min(k, len(expected))
+            total += 1
     return found / total if total else 1.0
 
 
@@ -261,13 +272,15 @@ def verify_generation(
         missing = sorted(set(expected) - set(target))
         extra = sorted(set(target) - set(expected))
         raise AssertionError(f"key mismatch: missing={missing[:5]} extra={extra[:5]}")
-    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
+    decoded = np.asarray([target[key][0] for key in keys], dtype=float).reshape(
+        len(keys), array.shape[1]
+    )
     target_payloads = [target[key][1] for key in keys]
     if target_payloads != list(payloads):
         raise AssertionError("payloads changed across the generation")
     errors = decoded - array
-    mse = float(np.mean(np.sum(errors**2, axis=1)))
-    max_abs = float(np.max(np.abs(errors)))
+    mse = float(np.mean(np.sum(errors**2, axis=1))) if len(keys) else 0.0
+    max_abs = float(np.max(np.abs(errors))) if len(keys) else 0.0
     recall = _recall(target, array, keys, array[:8] if queries is None else queries, k)
     fingerprint = corpus_fingerprint(keys, decoded, target_payloads)
     return Evidence(
@@ -292,7 +305,9 @@ def migrate(
 ) -> Path:
     items = read_generation(source_path, source_generation, dim)
     keys = sorted(items)
-    vectors = np.asarray([items[key][0] for key in keys], dtype=np.float32)
+    vectors = np.asarray([items[key][0] for key in keys], dtype=np.float32).reshape(
+        len(keys), dim
+    )
     payloads = [items[key][1] for key in keys]
     return write_generation(target_path, target_generation, keys, vectors, payloads)
 
@@ -364,7 +379,9 @@ def verify_portable(
     expected = {key: index for index, key in enumerate(keys)}
     if set(target) != set(expected):
         raise AssertionError("portable key set changed")
-    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
+    decoded = np.asarray([target[key][0] for key in keys], dtype=float).reshape(
+        len(keys), array.shape[1]
+    )
     if [target[key][1] for key in keys] != list(payloads):
         raise AssertionError("portable payloads changed")
     errors = decoded - array
@@ -379,8 +396,8 @@ def verify_portable(
         keys_sha256=fingerprint["keys_sha256"],
         payloads_sha256=fingerprint["payloads_sha256"],
         vectors_sha256=fingerprint["vectors_sha256"],
-        vector_mse=float(np.mean(np.sum(errors**2, axis=1))),
-        max_abs_error=float(np.max(np.abs(errors))),
+        vector_mse=float(np.mean(np.sum(errors**2, axis=1))) if len(keys) else 0.0,
+        max_abs_error=float(np.max(np.abs(errors))) if len(keys) else 0.0,
         recall_at_k=_recall(target, array, keys, array[:8] if queries is None else queries, k),
         bytes=Path(path).stat().st_size,
     )
