@@ -1403,3 +1403,10 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
   shards -> portable, plus rollback, post-migration mutation, truncation, and
   tamper rejection. 13 checks pass; report committed.
+- 2026-12-09: T54 cross-language succession verifier
+  (`hunter/succession-node-20261209`). `experiments/succession_node_fixture.py`
+  writes a Python compact E8 `MYCS3` plus a 4-shard portable set and a
+  reference `fixture.json`; `tests/succession_portable.test.mjs` reads them with
+  the existing Node readers and checks lane, checksums, keys, payloads, raw
+  codes, decoded float32 bytes, and global top-k, and rejects truncated and
+  tampered files. Fixture committed under `labs/data/succession_node/`.

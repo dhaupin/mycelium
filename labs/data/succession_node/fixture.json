@@ -1,0 +1,2876 @@
+{
+  "dataset": {
+    "count": 128,
+    "dim": 64,
+    "seed": 7
+  },
+  "generator": "python -m experiments.succession_node_fixture",
+  "lane": {
+    "base_bits": 6,
+    "codec": "packed-residual-e8",
+    "residual_bits": 5
+  },
+  "queries": [
+    {
+      "name": "row-000",
+      "vector": [
+        0.001230153371579945,
+        0.2987455427646637,
+        -0.27413785457611084,
+        -0.8905918598175049,
+        -0.454670786857605,
+        -0.9916465282440186,
+        0.0601436011493206,
+        1.3402152061462402,
+        -0.49220651388168335,
+        -0.6204748749732971,
+        0.4898420572280884,
+        0.35688701272010803,
+        0.1054142490029335,
+        -0.9304680228233337,
+        -0.02925182320177555,
+        0.695303201675415,
+        -1.3442145586013794,
+        -0.45761576294898987,
+        -1.9012227058410645,
+        -1.289537787437439,
+        -1.8417350053787231,
+        -0.23509113490581512,
+        -1.267446517944336,
+        0.27126434445381165,
+        0.15675108134746552,
+        -0.18693093955516815,
+        -2.5167596340179443,
+        -0.5386928915977478,
+        -0.048500943928956985,
+        0.11330898851156235,
+        -1.5301357507705688,
+        -0.47775328159332275,
+        -0.978519082069397,
+        -0.8088372349739075,
+        1.0608986616134644,
+        -0.8075346946716309,
+        -0.03252170607447624,
+        0.8843898773193359,
+        -0.5836004614830017,
+        -0.11170195043087006,
+        0.11046414077281952,
+        0.06378177553415298,
+        -1.2250558137893677,
+        0.07614023238420486,
+        1.3588234186172485,
+        -1.5471446514129639,
+        0.859382688999176,
+        0.11935402452945709,
+        -0.6414703726768494,
+        2.0004165172576904,
+        0.7622597217559814,
+        -1.1992888450622559,
+        0.07451622933149338,
+        0.576689600944519,
+        -0.18878212571144104,
+        0.6829102635383606,
+        -0.06651732325553894,
+        0.6672475337982178,
+        1.4385225772857666,
+        -0.6756622791290283,
+        0.20313860476016998,
+        -0.46330758929252625,
+        0.12726841866970062,
+        -1.187194585800171
+      ]
+    },
+    {
+      "name": "row-017",
+      "vector": [
+        -0.00016451391275040805,
+        -0.7145844101905823,
+        0.13251343369483948,
+        0.22075983881950378,
+        -0.911828875541687,
+        -0.640949010848999,
+        0.7925867438316345,
+        0.34905627369880676,
+        -0.6802484393119812,
+        2.039891004562378,
+        2.3091776371002197,
+        -1.4624624252319336,
+        0.30179494619369507,
+        2.5089943408966064,
+        0.783898651599884,
+        0.2210601419210434,
+        -0.20805683732032776,
+        -0.5411942601203918,
+        -0.2125146985054016,
+        -0.5507293939590454,
+        0.744908332824707,
+        -0.3981536626815796,
+        -0.44115149974823,
+        -1.2021607160568237,
+        -0.04958987608551979,
+        -0.8941216468811035,
+        -0.18075016140937805,
+        1.0418155193328857,
+        0.3659248948097229,
+        0.5047252774238586,
+        0.3560909032821655,
+        0.059175729751586914,
+        -0.12732823193073273,
+        -0.30780622363090515,
+        0.7591170072555542,
+        -1.0842398405075073,
+        1.3407225608825684,
+        0.03407806158065796,
+        -0.7487003803253174,
+        -0.48914608359336853,
+        -0.6769903898239136,
+        0.16020649671554565,
+        -0.7178430557250977,
+        1.1421312093734741,
+        -0.7816389799118042,
+        -2.27252197265625,
+        -0.7309985160827637,
+        -2.00852108001709,
+        -0.03986885026097298,
+        1.0591579675674438,
+        0.6477597951889038,
+        -1.3375895023345947,
+        -0.7622553110122681,
+        1.7786335945129395,
+        0.31851139664649963,
+        0.004118692595511675,
+        1.0560625791549683,
+        2.4527411460876465,
+        1.296573281288147,
+        0.13941524922847748,
+        0.3546881675720215,
+        0.6170797944068909,
+        -0.612698495388031,
+        -1.058719515800476
+      ]
+    },
+    {
+      "name": "row-063",
+      "vector": [
+        0.2674866020679474,
+        0.22073553502559662,
+        0.004243755713105202,
+        -0.15272265672683716,
+        0.6304962635040283,
+        0.20833243429660797,
+        0.29784679412841797,
+        0.3084371089935303,
+        -0.5462929606437683,
+        -1.0308375358581543,
+        0.49112778902053833,
+        0.41672736406326294,
+        -0.22002606093883514,
+        -0.4157409369945526,
+        2.278424024581909,
+        -0.7592090368270874,
+        -0.2175440937280655,
+        0.26550936698913574,
+        -1.1542305946350098,
+        0.11723596602678299,
+        1.7977491617202759,
+        0.9338681697845459,
+        0.6322003602981567,
+        0.5924279093742371,
+        0.11196421831846237,
+        0.9583929777145386,
+        -0.1558617651462555,
+        -0.4228065609931946,
+        0.10204267501831055,
+        0.9056966304779053,
+        0.33042559027671814,
+        0.6745389699935913,
+        -2.0241191387176514,
+        1.1930574178695679,
+        2.340601682662964,
+        1.3349040746688843,
+        -0.3176199495792389,
+        -0.8484432697296143,
+        0.27746424078941345,
+        -0.9869758486747742,
+        0.7256715297698975,
+        -0.5254104733467102,
+        0.9606636762619019,
+        1.3621361255645752,
+        -2.0322518348693848,
+        0.29277801513671875,
+        -0.6982812285423279,
+        -1.4097799062728882,
+        -0.6173428893089294,
+        -0.21893388032913208,
+        1.0336872339248657,
+        -1.5214072465896606,
+        1.0508126020431519,
+        2.0180628299713135,
+        0.5974410772323608,
+        0.5459412336349487,
+        -0.013422616757452488,
+        -1.1750402450561523,
+        0.5348273515701294,
+        0.38402748107910156,
+        0.7315928936004639,
+        2.568840265274048,
+        0.7277809381484985,
+        0.4257116913795471
+      ]
+    },
+    {
+      "name": "blend-010-011-012",
+      "vector": [
+        0.43674436211586,
+        -0.28304755687713623,
+        0.44941845536231995,
+        -0.11096522957086563,
+        1.0315786600112915,
+        -0.25786685943603516,
+        -0.7347416877746582,
+        -0.12229763716459274,
+        0.4994564950466156,
+        0.2667404115200043,
+        1.0580296516418457,
+        -0.9423298835754395,
+        -0.5980474352836609,
+        0.09308597445487976,
+        -0.7031137347221375,
+        0.29494181275367737,
+        -0.42152056097984314,
+        -1.1138195991516113,
+        -0.8689579963684082,
+        -0.21070051193237305,
+        0.17342104017734528,
+        0.28346702456474304,
+        0.6175561547279358,
+        0.9402431845664978,
+        0.07883412390947342,
+        -0.14273659884929657,
+        -0.6332594752311707,
+        -0.4008013904094696,
+        0.13176052272319794,
+        -0.5637515783309937,
+        -0.4263686239719391,
+        -1.1236180067062378,
+        0.48193493485450745,
+        -0.35002243518829346,
+        -0.5343417525291443,
+        -0.46801701188087463,
+        0.2524353563785553,
+        -0.4442764222621918,
+        -0.19596700370311737,
+        0.20263804495334625,
+        0.9522473812103271,
+        0.685153067111969,
+        0.12129851430654526,
+        -0.116298146545887,
+        -0.4325035512447357,
+        0.20862729847431183,
+        -0.09435149282217026,
+        0.512718677520752,
+        -0.3087153136730194,
+        -0.4905758202075958,
+        -0.7886101603507996,
+        0.11181677132844925,
+        -0.9233036041259766,
+        -0.7097205519676208,
+        0.6648543477058411,
+        0.6071786880493164,
+        0.42289218306541443,
+        -0.10120642185211182,
+        0.46054041385650635,
+        0.6408355236053467,
+        0.7102553844451904,
+        -0.1519269198179245,
+        0.33909115195274353,
+        -0.0745687261223793
+      ]
+    }
+  ],
+  "schema": "mycelium-succession-node-fixture@1",
+  "sharded": {
+    "count": 128,
+    "dim": 64,
+    "keys": [
+      "doc-0000",
+      "doc-0002",
+      "doc-0003",
+      "doc-0006",
+      "doc-0008",
+      "doc-0010",
+      "doc-0012",
+      "doc-0015",
+      "doc-0019",
+      "doc-0023",
+      "doc-0024",
+      "doc-0025",
+      "doc-0028",
+      "doc-0029",
+      "doc-0035",
+      "doc-0036",
+      "doc-0037",
+      "doc-0039",
+      "doc-0041",
+      "doc-0043",
+      "doc-0049",
+      "doc-0050",
+      "doc-0059",
+      "doc-0060",
+      "doc-0062",
+      "doc-0068",
+      "doc-0075",
+      "doc-0076",
+      "doc-0077",
+      "doc-0078",
+      "doc-0080",
+      "doc-0082",
+      "doc-0083",
+      "doc-0087",
+      "doc-0088",
+      "doc-0091",
+      "doc-0092",
+      "doc-0093",
+      "doc-0097",
+      "doc-0103",
+      "doc-0105",
+      "doc-0121",
+      "doc-0123",
+      "doc-0124",
+      "doc-0127",
+      "doc-0014",
+      "doc-0016",
+      "doc-0017",
+      "doc-0033",
+      "doc-0038",
+      "doc-0040",
+      "doc-0042",
+      "doc-0045",
+      "doc-0052",
+      "doc-0054",
+      "doc-0061",
+      "doc-0064",
+      "doc-0073",
+      "doc-0074",
+      "doc-0085",
+      "doc-0090",
+      "doc-0094",
+      "doc-0096",
+      "doc-0100",
+      "doc-0106",
+      "doc-0108",
+      "doc-0109",
+      "doc-0112",
+      "doc-0115",
+      "doc-0122",
+      "doc-0126",
+      "doc-0001",
+      "doc-0009",
+      "doc-0013",
+      "doc-0018",
+      "doc-0022",
+      "doc-0026",
+      "doc-0031",
+      "doc-0032",
+      "doc-0044",
+      "doc-0046",
+      "doc-0047",
+      "doc-0048",
+      "doc-0053",
+      "doc-0055",
+      "doc-0057",
+      "doc-0065",
+      "doc-0072",
+      "doc-0079",
+      "doc-0081",
+      "doc-0086",
+      "doc-0095",
+      "doc-0099",
+      "doc-0104",
+      "doc-0113",
+      "doc-0114",
+      "doc-0117",
+      "doc-0118",
+      "doc-0120",
+      "doc-0004",
+      "doc-0005",
+      "doc-0007",
+      "doc-0011",
+      "doc-0020",
+      "doc-0021",
+      "doc-0027",
+      "doc-0030",
+      "doc-0034",
+      "doc-0051",
+      "doc-0056",
+      "doc-0058",
+      "doc-0063",
+      "doc-0066",
+      "doc-0067",
+      "doc-0069",
+      "doc-0070",
+      "doc-0071",
+      "doc-0084",
+      "doc-0089",
+      "doc-0098",
+      "doc-0101",
+      "doc-0102",
+      "doc-0107",
+      "doc-0110",
+      "doc-0111",
+      "doc-0116",
+      "doc-0119",
+      "doc-0125"
+    ],
+    "keys_sha256": "de1d702345f83dabbdec59a9da2061008721ada8211ae8c79f19cc83779d14d9",
+    "manifest": "shards/manifest.json",
+    "payloads": [
+      {
+        "bucket": 0,
+        "id": "doc-0000",
+        "text": "record 0 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0002",
+        "text": "record 2 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0003",
+        "text": "record 3 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0006",
+        "text": "record 6 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0008",
+        "text": "record 8 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0010",
+        "text": "record 10 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0012",
+        "text": "record 12 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0015",
+        "text": "record 15 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0019",
+        "text": "record 19 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0023",
+        "text": "record 23 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0024",
+        "text": "record 24 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0025",
+        "text": "record 25 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0028",
+        "text": "record 28 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0029",
+        "text": "record 29 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0035",
+        "text": "record 35 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0036",
+        "text": "record 36 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0037",
+        "text": "record 37 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0039",
+        "text": "record 39 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0041",
+        "text": "record 41 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0043",
+        "text": "record 43 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0049",
+        "text": "record 49 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0050",
+        "text": "record 50 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0059",
+        "text": "record 59 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0060",
+        "text": "record 60 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0062",
+        "text": "record 62 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0068",
+        "text": "record 68 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0075",
+        "text": "record 75 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0076",
+        "text": "record 76 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0077",
+        "text": "record 77 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0078",
+        "text": "record 78 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0080",
+        "text": "record 80 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0082",
+        "text": "record 82 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0083",
+        "text": "record 83 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0087",
+        "text": "record 87 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0088",
+        "text": "record 88 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0091",
+        "text": "record 91 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0092",
+        "text": "record 92 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0093",
+        "text": "record 93 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0097",
+        "text": "record 97 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0103",
+        "text": "record 103 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0105",
+        "text": "record 105 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0121",
+        "text": "record 121 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0123",
+        "text": "record 123 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0124",
+        "text": "record 124 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0127",
+        "text": "record 127 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0014",
+        "text": "record 14 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0016",
+        "text": "record 16 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0017",
+        "text": "record 17 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0033",
+        "text": "record 33 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0038",
+        "text": "record 38 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0040",
+        "text": "record 40 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0042",
+        "text": "record 42 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0045",
+        "text": "record 45 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0052",
+        "text": "record 52 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0054",
+        "text": "record 54 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0061",
+        "text": "record 61 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0064",
+        "text": "record 64 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0073",
+        "text": "record 73 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0074",
+        "text": "record 74 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0085",
+        "text": "record 85 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0090",
+        "text": "record 90 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0094",
+        "text": "record 94 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0096",
+        "text": "record 96 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0100",
+        "text": "record 100 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0106",
+        "text": "record 106 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0108",
+        "text": "record 108 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0109",
+        "text": "record 109 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0112",
+        "text": "record 112 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0115",
+        "text": "record 115 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0122",
+        "text": "record 122 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0126",
+        "text": "record 126 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0001",
+        "text": "record 1 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0009",
+        "text": "record 9 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0013",
+        "text": "record 13 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0018",
+        "text": "record 18 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0022",
+        "text": "record 22 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0026",
+        "text": "record 26 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0031",
+        "text": "record 31 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0032",
+        "text": "record 32 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0044",
+        "text": "record 44 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0046",
+        "text": "record 46 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0047",
+        "text": "record 47 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0048",
+        "text": "record 48 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0053",
+        "text": "record 53 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0055",
+        "text": "record 55 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0057",
+        "text": "record 57 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0065",
+        "text": "record 65 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0072",
+        "text": "record 72 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0079",
+        "text": "record 79 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0081",
+        "text": "record 81 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0086",
+        "text": "record 86 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0095",
+        "text": "record 95 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0099",
+        "text": "record 99 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0104",
+        "text": "record 104 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0113",
+        "text": "record 113 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0114",
+        "text": "record 114 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0117",
+        "text": "record 117 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0118",
+        "text": "record 118 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0120",
+        "text": "record 120 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0004",
+        "text": "record 4 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0005",
+        "text": "record 5 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0007",
+        "text": "record 7 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0011",
+        "text": "record 11 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0020",
+        "text": "record 20 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0021",
+        "text": "record 21 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0027",
+        "text": "record 27 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0030",
+        "text": "record 30 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0034",
+        "text": "record 34 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0051",
+        "text": "record 51 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0056",
+        "text": "record 56 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0058",
+        "text": "record 58 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0063",
+        "text": "record 63 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0066",
+        "text": "record 66 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0067",
+        "text": "record 67 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0069",
+        "text": "record 69 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0070",
+        "text": "record 70 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0071",
+        "text": "record 71 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0084",
+        "text": "record 84 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0089",
+        "text": "record 89 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0098",
+        "text": "record 98 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0101",
+        "text": "record 101 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0102",
+        "text": "record 102 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0107",
+        "text": "record 107 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0110",
+        "text": "record 110 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0111",
+        "text": "record 111 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0116",
+        "text": "record 116 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0119",
+        "text": "record 119 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0125",
+        "text": "record 125 for succession"
+      }
+    ],
+    "payloads_sha256": "d1ca809f2aae4e9647c2c6cf0603dcfb3a3725424d8f16336b7a40f271557ff7",
+    "schema": "mycelium-shard-portable@1",
+    "shard_count": 4,
+    "shards": [
+      {
+        "base_bits": 6,
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "aa3cd841af57eb8b934507b37fcc684ddb4531c6e58414ea3b0ffc20af4910b5",
+        "count": 45,
+        "decoded_sha256": "8d9652b352b1e4fe6cb944894a70dbfe4128009192f684295c6b2dc50f652324",
+        "dim": 64,
+        "file": "shard-000.mycs",
+        "file_bytes": 5672,
+        "file_sha256": "fa2a3bae618819aa8734f3a404251f1f3cf54f14f01984d69248e892fd9ba802",
+        "id": 0,
+        "keys": [
+          "doc-0000",
+          "doc-0002",
+          "doc-0003",
+          "doc-0006",
+          "doc-0008",
+          "doc-0010",
+          "doc-0012",
+          "doc-0015",
+          "doc-0019",
+          "doc-0023",
+          "doc-0024",
+          "doc-0025",
+          "doc-0028",
+          "doc-0029",
+          "doc-0035",
+          "doc-0036",
+          "doc-0037",
+          "doc-0039",
+          "doc-0041",
+          "doc-0043",
+          "doc-0049",
+          "doc-0050",
+          "doc-0059",
+          "doc-0060",
+          "doc-0062",
+          "doc-0068",
+          "doc-0075",
+          "doc-0076",
+          "doc-0077",
+          "doc-0078",
+          "doc-0080",
+          "doc-0082",
+          "doc-0083",
+          "doc-0087",
+          "doc-0088",
+          "doc-0091",
+          "doc-0092",
+          "doc-0093",
+          "doc-0097",
+          "doc-0103",
+          "doc-0105",
+          "doc-0121",
+          "doc-0123",
+          "doc-0124",
+          "doc-0127"
+        ],
+        "keys_sha256": "88d284cd0129bfaaf79cf7b0bb7f0a39281a037f95d70d9ba188de5b75379ee7",
+        "manifest_code_nbytes": 93,
+        "manifest_codec": "packed-residual-e8",
+        "manifest_count": 45,
+        "manifest_sha256": "fa2a3bae618819aa8734f3a404251f1f3cf54f14f01984d69248e892fd9ba802",
+        "payloads": [
+          {
+            "bucket": 0,
+            "id": "doc-0000",
+            "text": "record 0 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0002",
+            "text": "record 2 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0003",
+            "text": "record 3 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0006",
+            "text": "record 6 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0008",
+            "text": "record 8 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0010",
+            "text": "record 10 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0012",
+            "text": "record 12 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0015",
+            "text": "record 15 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0019",
+            "text": "record 19 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0023",
+            "text": "record 23 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0024",
+            "text": "record 24 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0025",
+            "text": "record 25 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0028",
+            "text": "record 28 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0029",
+            "text": "record 29 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0035",
+            "text": "record 35 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0036",
+            "text": "record 36 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0037",
+            "text": "record 37 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0039",
+            "text": "record 39 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0041",
+            "text": "record 41 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0043",
+            "text": "record 43 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0049",
+            "text": "record 49 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0050",
+            "text": "record 50 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0059",
+            "text": "record 59 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0060",
+            "text": "record 60 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0062",
+            "text": "record 62 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0068",
+            "text": "record 68 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0075",
+            "text": "record 75 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0076",
+            "text": "record 76 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0077",
+            "text": "record 77 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0078",
+            "text": "record 78 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0080",
+            "text": "record 80 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0082",
+            "text": "record 82 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0083",
+            "text": "record 83 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0087",
+            "text": "record 87 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0088",
+            "text": "record 88 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0091",
+            "text": "record 91 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0092",
+            "text": "record 92 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0093",
+            "text": "record 93 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0097",
+            "text": "record 97 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0103",
+            "text": "record 103 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0105",
+            "text": "record 105 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0121",
+            "text": "record 121 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0123",
+            "text": "record 123 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0124",
+            "text": "record 124 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0127",
+            "text": "record 127 for succession"
+          }
+        ],
+        "payloads_sha256": "2ccdb940c92eb6f13253a766907ea420bef68b46da18acf324c193fda99b5509",
+        "residual_bits": 5
+      },
+      {
+        "base_bits": 6,
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "ea6f4ebc909cd692ed485f9c12d95c18d7476b59e2890f72530f94cb1b97c3bf",
+        "count": 26,
+        "decoded_sha256": "9b44357fafc0bb2536e92f3d21e2d30aa24b366f3ca2d6dea38cabaef3f0c6a2",
+        "dim": 64,
+        "file": "shard-001.mycs",
+        "file_bytes": 3740,
+        "file_sha256": "82c20b276aa8f52791e4fa608257997119f73ba81175261a583c23d9ff22c501",
+        "id": 1,
+        "keys": [
+          "doc-0014",
+          "doc-0016",
+          "doc-0017",
+          "doc-0033",
+          "doc-0038",
+          "doc-0040",
+          "doc-0042",
+          "doc-0045",
+          "doc-0052",
+          "doc-0054",
+          "doc-0061",
+          "doc-0064",
+          "doc-0073",
+          "doc-0074",
+          "doc-0085",
+          "doc-0090",
+          "doc-0094",
+          "doc-0096",
+          "doc-0100",
+          "doc-0106",
+          "doc-0108",
+          "doc-0109",
+          "doc-0112",
+          "doc-0115",
+          "doc-0122",
+          "doc-0126"
+        ],
+        "keys_sha256": "2b7c1de136341258f43ad90129c32c6d5601e0ad6f48e3f8860329ea48e68290",
+        "manifest_code_nbytes": 93,
+        "manifest_codec": "packed-residual-e8",
+        "manifest_count": 26,
+        "manifest_sha256": "82c20b276aa8f52791e4fa608257997119f73ba81175261a583c23d9ff22c501",
+        "payloads": [
+          {
+            "bucket": 0,
+            "id": "doc-0014",
+            "text": "record 14 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0016",
+            "text": "record 16 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0017",
+            "text": "record 17 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0033",
+            "text": "record 33 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0038",
+            "text": "record 38 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0040",
+            "text": "record 40 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0042",
+            "text": "record 42 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0045",
+            "text": "record 45 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0052",
+            "text": "record 52 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0054",
+            "text": "record 54 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0061",
+            "text": "record 61 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0064",
+            "text": "record 64 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0073",
+            "text": "record 73 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0074",
+            "text": "record 74 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0085",
+            "text": "record 85 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0090",
+            "text": "record 90 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0094",
+            "text": "record 94 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0096",
+            "text": "record 96 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0100",
+            "text": "record 100 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0106",
+            "text": "record 106 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0108",
+            "text": "record 108 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0109",
+            "text": "record 109 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0112",
+            "text": "record 112 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0115",
+            "text": "record 115 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0122",
+            "text": "record 122 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0126",
+            "text": "record 126 for succession"
+          }
+        ],
+        "payloads_sha256": "f243ad7b9942223aa9c208d6ab13ee242c2177ec124568e46628062675b1497a",
+        "residual_bits": 5
+      },
+      {
+        "base_bits": 6,
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "bcc4ea7db46e789c9350e1f6c62d6cdc5900debe10f1db7358acc39ed6922bd0",
+        "count": 28,
+        "decoded_sha256": "2b7a42512baeabfe5e29069b057b60715b20b844a7d04a60c7b308ab2d2ccb04",
+        "dim": 64,
+        "file": "shard-002.mycs",
+        "file_bytes": 3944,
+        "file_sha256": "4ce404023caf1cf0bf43f0f5612a4c91c0338e7b976eeef109e64325b198f243",
+        "id": 2,
+        "keys": [
+          "doc-0001",
+          "doc-0009",
+          "doc-0013",
+          "doc-0018",
+          "doc-0022",
+          "doc-0026",
+          "doc-0031",
+          "doc-0032",
+          "doc-0044",
+          "doc-0046",
+          "doc-0047",
+          "doc-0048",
+          "doc-0053",
+          "doc-0055",
+          "doc-0057",
+          "doc-0065",
+          "doc-0072",
+          "doc-0079",
+          "doc-0081",
+          "doc-0086",
+          "doc-0095",
+          "doc-0099",
+          "doc-0104",
+          "doc-0113",
+          "doc-0114",
+          "doc-0117",
+          "doc-0118",
+          "doc-0120"
+        ],
+        "keys_sha256": "787003d25f15328f14376592d3394d0a72020e649ef2467f3d1ba56e4ff6956e",
+        "manifest_code_nbytes": 93,
+        "manifest_codec": "packed-residual-e8",
+        "manifest_count": 28,
+        "manifest_sha256": "4ce404023caf1cf0bf43f0f5612a4c91c0338e7b976eeef109e64325b198f243",
+        "payloads": [
+          {
+            "bucket": 1,
+            "id": "doc-0001",
+            "text": "record 1 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0009",
+            "text": "record 9 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0013",
+            "text": "record 13 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0018",
+            "text": "record 18 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0022",
+            "text": "record 22 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0026",
+            "text": "record 26 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0031",
+            "text": "record 31 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0032",
+            "text": "record 32 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0044",
+            "text": "record 44 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0046",
+            "text": "record 46 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0047",
+            "text": "record 47 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0048",
+            "text": "record 48 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0053",
+            "text": "record 53 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0055",
+            "text": "record 55 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0057",
+            "text": "record 57 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0065",
+            "text": "record 65 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0072",
+            "text": "record 72 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0079",
+            "text": "record 79 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0081",
+            "text": "record 81 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0086",
+            "text": "record 86 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0095",
+            "text": "record 95 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0099",
+            "text": "record 99 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0104",
+            "text": "record 104 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0113",
+            "text": "record 113 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0114",
+            "text": "record 114 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0117",
+            "text": "record 117 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0118",
+            "text": "record 118 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0120",
+            "text": "record 120 for succession"
+          }
+        ],
+        "payloads_sha256": "98775da1c1ea5a7b238fdbd6b34359e9fc410c7aec4f1d85538c6b975adf339d",
+        "residual_bits": 5
+      },
+      {
+        "base_bits": 6,
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "6d90f69d5b07474bee3b8fd424a2abd33c0db2a57bbe46b389ce33786237daea",
+        "count": 29,
+        "decoded_sha256": "97257944d81a39b3b765a06e2da8ca3ae9fa5d9877c196c468d7fa9965a3bcdd",
+        "dim": 64,
+        "file": "shard-003.mycs",
+        "file_bytes": 4048,
+        "file_sha256": "61508f5aab9a6296da7623f08742af7035bb76ee6e1b9f5a10f130f256852be2",
+        "id": 3,
+        "keys": [
+          "doc-0004",
+          "doc-0005",
+          "doc-0007",
+          "doc-0011",
+          "doc-0020",
+          "doc-0021",
+          "doc-0027",
+          "doc-0030",
+          "doc-0034",
+          "doc-0051",
+          "doc-0056",
+          "doc-0058",
+          "doc-0063",
+          "doc-0066",
+          "doc-0067",
+          "doc-0069",
+          "doc-0070",
+          "doc-0071",
+          "doc-0084",
+          "doc-0089",
+          "doc-0098",
+          "doc-0101",
+          "doc-0102",
+          "doc-0107",
+          "doc-0110",
+          "doc-0111",
+          "doc-0116",
+          "doc-0119",
+          "doc-0125"
+        ],
+        "keys_sha256": "d7c0b2d178d8dc90515c2c21334900d9657a54abfdd2c5639dfbb64ce916b70c",
+        "manifest_code_nbytes": 93,
+        "manifest_codec": "packed-residual-e8",
+        "manifest_count": 29,
+        "manifest_sha256": "61508f5aab9a6296da7623f08742af7035bb76ee6e1b9f5a10f130f256852be2",
+        "payloads": [
+          {
+            "bucket": 4,
+            "id": "doc-0004",
+            "text": "record 4 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0005",
+            "text": "record 5 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0007",
+            "text": "record 7 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0011",
+            "text": "record 11 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0020",
+            "text": "record 20 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0021",
+            "text": "record 21 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0027",
+            "text": "record 27 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0030",
+            "text": "record 30 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0034",
+            "text": "record 34 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0051",
+            "text": "record 51 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0056",
+            "text": "record 56 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0058",
+            "text": "record 58 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0063",
+            "text": "record 63 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0066",
+            "text": "record 66 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0067",
+            "text": "record 67 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0069",
+            "text": "record 69 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0070",
+            "text": "record 70 for succession"
+          },
+          {
+            "bucket": 1,
+            "id": "doc-0071",
+            "text": "record 71 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0084",
+            "text": "record 84 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0089",
+            "text": "record 89 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0098",
+            "text": "record 98 for succession"
+          },
+          {
+            "bucket": 3,
+            "id": "doc-0101",
+            "text": "record 101 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0102",
+            "text": "record 102 for succession"
+          },
+          {
+            "bucket": 2,
+            "id": "doc-0107",
+            "text": "record 107 for succession"
+          },
+          {
+            "bucket": 5,
+            "id": "doc-0110",
+            "text": "record 110 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0111",
+            "text": "record 111 for succession"
+          },
+          {
+            "bucket": 4,
+            "id": "doc-0116",
+            "text": "record 116 for succession"
+          },
+          {
+            "bucket": 0,
+            "id": "doc-0119",
+            "text": "record 119 for succession"
+          },
+          {
+            "bucket": 6,
+            "id": "doc-0125",
+            "text": "record 125 for succession"
+          }
+        ],
+        "payloads_sha256": "a7e4259af7ace890e2a703b21ac10981a1626bbc1a627e83c97fffff9a23123f",
+        "residual_bits": 5
+      }
+    ],
+    "spec_hash": "e07863198de00fa4e23544786faa752a784bb33acbd58b053ca2f4891f2a99e9",
+    "storage": {
+      "compact": true,
+      "compact_bits": 6,
+      "compact_codec": "packed-residual-e8",
+      "index": "flat",
+      "residual_bits": 5
+    },
+    "top_k": [
+      {
+        "distances": [
+          0.000104,
+          68.811803,
+          70.140366,
+          77.231775,
+          79.560431
+        ],
+        "ids": [
+          "doc-0000",
+          "doc-0097",
+          "doc-0025",
+          "doc-0068",
+          "doc-0102"
+        ],
+        "query": "row-000"
+      },
+      {
+        "distances": [
+          5.9e-05,
+          70.854134,
+          82.885967,
+          86.34101,
+          86.865236
+        ],
+        "ids": [
+          "doc-0017",
+          "doc-0068",
+          "doc-0101",
+          "doc-0002",
+          "doc-0000"
+        ],
+        "query": "row-017"
+      },
+      {
+        "distances": [
+          5.6e-05,
+          77.336484,
+          84.288073,
+          87.877803,
+          90.824052
+        ],
+        "ids": [
+          "doc-0063",
+          "doc-0116",
+          "doc-0067",
+          "doc-0024",
+          "doc-0106"
+        ],
+        "query": "row-063"
+      },
+      {
+        "distances": [
+          37.729181,
+          44.99935,
+          46.485376,
+          48.7391,
+          52.992526
+        ],
+        "ids": [
+          "doc-0012",
+          "doc-0010",
+          "doc-0011",
+          "doc-0008",
+          "doc-0118"
+        ],
+        "query": "blend-010-011-012"
+      }
+    ]
+  },
+  "single": {
+    "base_bits": 6,
+    "checksum": "sha256",
+    "code_nbytes": 93,
+    "codec": "packed-residual-e8",
+    "codes_sha256": "a9d70c2d290a73a17d025ee8b575d513b5949c0da0ed0e1659da4fc9aac97095",
+    "count": 128,
+    "decoded_sha256": "65b16cbe2285bea058aa20735be4d332e0f89ab4c83cfc820dbfbd3dfd4507c4",
+    "dim": 64,
+    "file": "single.mycs",
+    "file_bytes": 14072,
+    "file_sha256": "9e13f791baefb9bfd155d1e9d63f06059c126fb4092bce7bc00e4e1f46a10a7a",
+    "keys": [
+      "doc-0000",
+      "doc-0001",
+      "doc-0002",
+      "doc-0003",
+      "doc-0004",
+      "doc-0005",
+      "doc-0006",
+      "doc-0007",
+      "doc-0008",
+      "doc-0009",
+      "doc-0010",
+      "doc-0011",
+      "doc-0012",
+      "doc-0013",
+      "doc-0014",
+      "doc-0015",
+      "doc-0016",
+      "doc-0017",
+      "doc-0018",
+      "doc-0019",
+      "doc-0020",
+      "doc-0021",
+      "doc-0022",
+      "doc-0023",
+      "doc-0024",
+      "doc-0025",
+      "doc-0026",
+      "doc-0027",
+      "doc-0028",
+      "doc-0029",
+      "doc-0030",
+      "doc-0031",
+      "doc-0032",
+      "doc-0033",
+      "doc-0034",
+      "doc-0035",
+      "doc-0036",
+      "doc-0037",
+      "doc-0038",
+      "doc-0039",
+      "doc-0040",
+      "doc-0041",
+      "doc-0042",
+      "doc-0043",
+      "doc-0044",
+      "doc-0045",
+      "doc-0046",
+      "doc-0047",
+      "doc-0048",
+      "doc-0049",
+      "doc-0050",
+      "doc-0051",
+      "doc-0052",
+      "doc-0053",
+      "doc-0054",
+      "doc-0055",
+      "doc-0056",
+      "doc-0057",
+      "doc-0058",
+      "doc-0059",
+      "doc-0060",
+      "doc-0061",
+      "doc-0062",
+      "doc-0063",
+      "doc-0064",
+      "doc-0065",
+      "doc-0066",
+      "doc-0067",
+      "doc-0068",
+      "doc-0069",
+      "doc-0070",
+      "doc-0071",
+      "doc-0072",
+      "doc-0073",
+      "doc-0074",
+      "doc-0075",
+      "doc-0076",
+      "doc-0077",
+      "doc-0078",
+      "doc-0079",
+      "doc-0080",
+      "doc-0081",
+      "doc-0082",
+      "doc-0083",
+      "doc-0084",
+      "doc-0085",
+      "doc-0086",
+      "doc-0087",
+      "doc-0088",
+      "doc-0089",
+      "doc-0090",
+      "doc-0091",
+      "doc-0092",
+      "doc-0093",
+      "doc-0094",
+      "doc-0095",
+      "doc-0096",
+      "doc-0097",
+      "doc-0098",
+      "doc-0099",
+      "doc-0100",
+      "doc-0101",
+      "doc-0102",
+      "doc-0103",
+      "doc-0104",
+      "doc-0105",
+      "doc-0106",
+      "doc-0107",
+      "doc-0108",
+      "doc-0109",
+      "doc-0110",
+      "doc-0111",
+      "doc-0112",
+      "doc-0113",
+      "doc-0114",
+      "doc-0115",
+      "doc-0116",
+      "doc-0117",
+      "doc-0118",
+      "doc-0119",
+      "doc-0120",
+      "doc-0121",
+      "doc-0122",
+      "doc-0123",
+      "doc-0124",
+      "doc-0125",
+      "doc-0126",
+      "doc-0127"
+    ],
+    "keys_sha256": "1bcc1079e1ea5aedb6cd4ad5bc3e6f2826424ad4a4e8d1aababda04bdaadc9d7",
+    "payloads": [
+      {
+        "bucket": 0,
+        "id": "doc-0000",
+        "text": "record 0 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0001",
+        "text": "record 1 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0002",
+        "text": "record 2 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0003",
+        "text": "record 3 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0004",
+        "text": "record 4 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0005",
+        "text": "record 5 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0006",
+        "text": "record 6 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0007",
+        "text": "record 7 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0008",
+        "text": "record 8 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0009",
+        "text": "record 9 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0010",
+        "text": "record 10 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0011",
+        "text": "record 11 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0012",
+        "text": "record 12 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0013",
+        "text": "record 13 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0014",
+        "text": "record 14 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0015",
+        "text": "record 15 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0016",
+        "text": "record 16 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0017",
+        "text": "record 17 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0018",
+        "text": "record 18 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0019",
+        "text": "record 19 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0020",
+        "text": "record 20 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0021",
+        "text": "record 21 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0022",
+        "text": "record 22 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0023",
+        "text": "record 23 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0024",
+        "text": "record 24 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0025",
+        "text": "record 25 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0026",
+        "text": "record 26 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0027",
+        "text": "record 27 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0028",
+        "text": "record 28 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0029",
+        "text": "record 29 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0030",
+        "text": "record 30 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0031",
+        "text": "record 31 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0032",
+        "text": "record 32 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0033",
+        "text": "record 33 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0034",
+        "text": "record 34 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0035",
+        "text": "record 35 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0036",
+        "text": "record 36 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0037",
+        "text": "record 37 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0038",
+        "text": "record 38 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0039",
+        "text": "record 39 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0040",
+        "text": "record 40 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0041",
+        "text": "record 41 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0042",
+        "text": "record 42 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0043",
+        "text": "record 43 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0044",
+        "text": "record 44 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0045",
+        "text": "record 45 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0046",
+        "text": "record 46 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0047",
+        "text": "record 47 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0048",
+        "text": "record 48 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0049",
+        "text": "record 49 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0050",
+        "text": "record 50 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0051",
+        "text": "record 51 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0052",
+        "text": "record 52 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0053",
+        "text": "record 53 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0054",
+        "text": "record 54 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0055",
+        "text": "record 55 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0056",
+        "text": "record 56 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0057",
+        "text": "record 57 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0058",
+        "text": "record 58 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0059",
+        "text": "record 59 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0060",
+        "text": "record 60 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0061",
+        "text": "record 61 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0062",
+        "text": "record 62 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0063",
+        "text": "record 63 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0064",
+        "text": "record 64 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0065",
+        "text": "record 65 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0066",
+        "text": "record 66 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0067",
+        "text": "record 67 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0068",
+        "text": "record 68 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0069",
+        "text": "record 69 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0070",
+        "text": "record 70 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0071",
+        "text": "record 71 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0072",
+        "text": "record 72 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0073",
+        "text": "record 73 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0074",
+        "text": "record 74 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0075",
+        "text": "record 75 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0076",
+        "text": "record 76 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0077",
+        "text": "record 77 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0078",
+        "text": "record 78 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0079",
+        "text": "record 79 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0080",
+        "text": "record 80 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0081",
+        "text": "record 81 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0082",
+        "text": "record 82 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0083",
+        "text": "record 83 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0084",
+        "text": "record 84 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0085",
+        "text": "record 85 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0086",
+        "text": "record 86 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0087",
+        "text": "record 87 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0088",
+        "text": "record 88 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0089",
+        "text": "record 89 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0090",
+        "text": "record 90 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0091",
+        "text": "record 91 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0092",
+        "text": "record 92 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0093",
+        "text": "record 93 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0094",
+        "text": "record 94 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0095",
+        "text": "record 95 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0096",
+        "text": "record 96 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0097",
+        "text": "record 97 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0098",
+        "text": "record 98 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0099",
+        "text": "record 99 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0100",
+        "text": "record 100 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0101",
+        "text": "record 101 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0102",
+        "text": "record 102 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0103",
+        "text": "record 103 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0104",
+        "text": "record 104 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0105",
+        "text": "record 105 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0106",
+        "text": "record 106 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0107",
+        "text": "record 107 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0108",
+        "text": "record 108 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0109",
+        "text": "record 109 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0110",
+        "text": "record 110 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0111",
+        "text": "record 111 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0112",
+        "text": "record 112 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0113",
+        "text": "record 113 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0114",
+        "text": "record 114 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0115",
+        "text": "record 115 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0116",
+        "text": "record 116 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0117",
+        "text": "record 117 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0118",
+        "text": "record 118 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0119",
+        "text": "record 119 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0120",
+        "text": "record 120 for succession"
+      },
+      {
+        "bucket": 2,
+        "id": "doc-0121",
+        "text": "record 121 for succession"
+      },
+      {
+        "bucket": 3,
+        "id": "doc-0122",
+        "text": "record 122 for succession"
+      },
+      {
+        "bucket": 4,
+        "id": "doc-0123",
+        "text": "record 123 for succession"
+      },
+      {
+        "bucket": 5,
+        "id": "doc-0124",
+        "text": "record 124 for succession"
+      },
+      {
+        "bucket": 6,
+        "id": "doc-0125",
+        "text": "record 125 for succession"
+      },
+      {
+        "bucket": 0,
+        "id": "doc-0126",
+        "text": "record 126 for succession"
+      },
+      {
+        "bucket": 1,
+        "id": "doc-0127",
+        "text": "record 127 for succession"
+      }
+    ],
+    "payloads_sha256": "29a6461dec28ed431cf394a3a6318103e322547589a5776659aac95a5e693ad4",
+    "residual_bits": 5,
+    "top_k": [
+      {
+        "distances": [
+          7.8e-05,
+          68.808134,
+          70.175155,
+          77.227146,
+          79.630611
+        ],
+        "ids": [
+          "doc-0000",
+          "doc-0097",
+          "doc-0025",
+          "doc-0068",
+          "doc-0102"
+        ],
+        "query": "row-000"
+      },
+      {
+        "distances": [
+          0.000131,
+          70.907543,
+          82.87379,
+          86.393693,
+          86.862083
+        ],
+        "ids": [
+          "doc-0017",
+          "doc-0068",
+          "doc-0101",
+          "doc-0002",
+          "doc-0000"
+        ],
+        "query": "row-017"
+      },
+      {
+        "distances": [
+          0.000107,
+          77.381457,
+          84.350683,
+          87.8882,
+          90.79469
+        ],
+        "ids": [
+          "doc-0063",
+          "doc-0116",
+          "doc-0067",
+          "doc-0024",
+          "doc-0106"
+        ],
+        "query": "row-063"
+      },
+      {
+        "distances": [
+          37.765017,
+          44.991984,
+          46.437181,
+          48.782301,
+          52.987955
+        ],
+        "ids": [
+          "doc-0012",
+          "doc-0010",
+          "doc-0011",
+          "doc-0008",
+          "doc-0118"
+        ],
+        "query": "blend-010-011-012"
+      }
+    ]
+  },
+  "top_k": 5
+}
