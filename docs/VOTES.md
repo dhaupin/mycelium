@@ -20,7 +20,7 @@ community input, and it carries no authority. See
 | to | `e8.v1.d64.b8.q7.r5` (7+5) |
 | scope | new collections only; existing collections keep their lane |
 | size | +8 B/code (+8.6%) |
-| recall | +0.60 points on both real holdouts |
+| recall | first holdout +0.60 pt; second standardized +0.60 pt (raw +0.02) |
 | MSE | 5.13e-06 to 1.24e-06 on the first holdout |
 | migration | [MIGRATION.md](MIGRATION.md), not authorized |
 

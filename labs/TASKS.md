@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-09
-Current focus: T52 real-vote packet; T42 real votes/sign-off open; T44 blocked on T36/KV.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -58,7 +58,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
-| T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
+| T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
@@ -1120,11 +1120,12 @@ no crypto, no arbitrary code.
 
 ## Next action
 
-T42b is done. 7+5 cleared Node conformance and the second-corpus/larger-holdout
-gate on digits (1,197 fit / 600 queries, seeds 7/11/23; 168/168 pass; 24 Pareto).
-The default remains 6+5. Next T42 gates: real role votes with COI disclosure and
-maintainer/release review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV.
-T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
+T42b and T52 are done. 7+5 cleared Node conformance, sharded portable parity,
+and the second-corpus/larger-holdout gate on digits (1,197 fit / 600 queries,
+seeds 7/11/23; 168/168 pass; 24 Pareto). The default remains 6+5. Next T42 gates:
+a real roster with COI declarations, ballots, maintainer/release sign-off, and
+review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV. T36 still waits on
+Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 
 ## Session log
 

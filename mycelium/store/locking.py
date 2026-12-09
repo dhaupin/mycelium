@@ -22,9 +22,20 @@ class FileLock:
         self._handle = None
         self.shared = False
 
+    def _open_handle(self, shared: bool):
+        # Shared readers only need to read the sidecar to take an flock. Opening
+        # it "a+" requires write access, so a read-only database or read-only
+        # media would fail to open for reading. Writers still open it "a+".
+        if shared and fcntl is not None:
+            try:
+                return open(self.path, "rb")
+            except FileNotFoundError:
+                return open(self.path, "a+b")
+        return open(self.path, "a+")
+
     def acquire(self, shared: bool = False) -> "FileLock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(self.path, "a+")
+        handle = self._open_handle(shared)
         try:
             if fcntl is not None:
                 mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
