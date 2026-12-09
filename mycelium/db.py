@@ -136,8 +136,9 @@ class MyceliumDB:
         return self.store.save()
 
     def export_portable(self, output, *, checksum: bool = True, fsync: bool = True):
-        self._check_writable()
-        self.flush()
+        self._check_open()
+        if not self.readonly:
+            self.flush()
         return export_snapshot(self.path, output, checksum=checksum, fsync=fsync)
 
     def stats(self) -> dict:

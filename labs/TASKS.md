@@ -1401,3 +1401,9 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
   shards -> portable, plus rollback, post-migration mutation, truncation, and
   tamper rejection. 12 checks pass; report committed.
+- 2026-12-09: T54 break hunt (branch `hunter/succession-break-20261209`).
+  `tests/test_succession_break.py` adds 19 adversarial tests; the report is
+  `labs/reports/T54_BREAK_HUNT.md`. Fixed duplicate-key acceptance, empty and
+  one-record corpora, portable trailing bytes, ignored generation declarations,
+  write-on-read shard access, and unvalidated shard manifest entries (duplicate
+  files, storage codec, routing). Suite 241 passed; proof 12/12; Node 40.

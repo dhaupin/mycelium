@@ -94,13 +94,24 @@ class ShardedDB:
         dim: int | None = None,
         shards: int | None = None,
         index: str = "flat",
+        readonly: bool = False,
         **options,
     ):
         self.root = Path(root)
-        self.root.mkdir(parents=True, exist_ok=True)
+        self.readonly = readonly
         self.manifest_path = self.root / "manifest.json"
+        if readonly and not self.manifest_path.exists():
+            raise FileNotFoundError(f"sharded database does not exist: {self.root}")
+        self.root.mkdir(parents=True, exist_ok=True)
         if self.manifest_path.exists():
-            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            try:
+                manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as error:
+                raise ValueError("corrupt shard manifest") from error
+            if not isinstance(manifest, dict) or not isinstance(
+                manifest.get("shards"), list
+            ):
+                raise ValueError("corrupt shard manifest")
             if manifest.get("schema") != MANIFEST_SCHEMA:
                 raise ValueError("unsupported shard manifest schema")
             if manifest.get("spec_hash") != ShardSpec.from_dict(manifest["spec"]).spec_hash():
@@ -113,16 +124,32 @@ class ShardedDB:
             self.dim = self.spec.dim
             self._storage = dict(manifest["storage"])
             self.shards: list[MyceliumKV] = []
-            for entry in manifest["shards"]:
+            seen_files: set[str] = set()
+            for number, entry in enumerate(manifest["shards"]):
+                if int(entry["id"]) != number:
+                    raise ValueError("shard ids must be contiguous and ordered")
+                if entry["file"] in seen_files:
+                    raise ValueError(f"duplicate shard file: {entry['file']}")
+                seen_files.add(entry["file"])
                 path = self.root / entry["file"]
                 if not path.exists():
                     raise ValueError(f"missing shard file: {path}")
                 if _sha256_file(path) != entry["sha256"]:
                     raise ValueError(f"shard checksum mismatch: {path}")
-                store = MyceliumKV.load(path, **self._storage)
+                store = MyceliumKV.load(path)
                 store.auto_flush = False
                 if store.dim != self.dim:
                     raise ValueError(f"shard dimension mismatch: {path}")
+                self._check_storage(store, path)
+                misplaced = [
+                    key for key in store.keys() if self.spec.shard_for(key) != number
+                ]
+                if misplaced:
+                    raise ValueError(
+                        f"shard {number} holds keys routed elsewhere: {misplaced[:3]}"
+                    )
+                if "count" in entry and int(entry["count"]) != len(store):
+                    raise ValueError(f"shard count mismatch: {path}")
                 self.shards.append(store)
             if len(self.shards) != self.spec.shards:
                 raise ValueError("manifest shard count mismatch")
@@ -143,6 +170,38 @@ class ShardedDB:
                 for number in range(self.spec.shards)
             ]
 
+    def _check_storage(self, store: MyceliumKV, path: Path) -> None:
+        """The manifest must describe the codec each shard actually stores.
+
+        The shard snapshot records its own codec; trusting manifest overrides
+        would let a stale or edited manifest decode codes with the wrong codec.
+        """
+        if store.compact != bool(self._storage.get("compact", False)):
+            raise ValueError(f"shard storage does not match manifest: {path}")
+        if store.index_name != self._storage.get("index", store.index_name):
+            raise ValueError(f"shard index does not match manifest: {path}")
+        if store.compact:
+            if store.compact_codec != self._storage.get(
+                "compact_codec", store.compact_codec
+            ):
+                raise ValueError(f"shard codec does not match manifest: {path}")
+            if store.compact_bits != int(
+                self._storage.get("compact_bits", store.compact_bits)
+            ):
+                raise ValueError(f"shard base bits do not match manifest: {path}")
+            if store.residual_bits != int(
+                self._storage.get("residual_bits", store.residual_bits)
+            ):
+                raise ValueError(f"shard residual bits do not match manifest: {path}")
+
+    def _check_writable(self) -> None:
+        if self.readonly:
+            raise PermissionError("sharded database is read-only")
+
+    @property
+    def storage(self) -> dict:
+        return dict(self._storage)
+
     def shard_for(self, key: str) -> int:
         return self.spec.shard_for(key)
 
@@ -156,10 +215,12 @@ class ShardedDB:
         return sorted(key for shard in self.shards for key in shard.keys())
 
     def put(self, key: str, vector, payload=None) -> "ShardedDB":
+        self._check_writable()
         self.shards[self.shard_for(key)].put(key, vector, payload)
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "ShardedDB":
+        self._check_writable()
         key_list = list(keys)
         if len(key_list) != len(vectors):
             raise ValueError("keys must match the number of vectors")
@@ -186,6 +247,7 @@ class ShardedDB:
         return self.shards[self.shard_for(key)].get(key)
 
     def delete(self, key: str) -> "ShardedDB":
+        self._check_writable()
         self.shards[self.shard_for(key)].delete(key)
         return self
 
@@ -200,6 +262,7 @@ class ShardedDB:
         return matches[:k]
 
     def flush(self) -> Path:
+        self._check_writable()
         entries = []
         for number, shard in enumerate(self.shards):
             path = shard.flush()
@@ -243,7 +306,8 @@ class ShardedDB:
         if not all(shard.compact for shard in self.shards):
             raise ValueError("portable shard export requires compact=True")
         output.mkdir(parents=True, exist_ok=True)
-        self.flush()
+        if not self.readonly:
+            self.flush()
         entries = []
         for number, shard in enumerate(self.shards):
             target = output / f"shard-{number:03d}.mycs"
@@ -276,4 +340,6 @@ class ShardedDB:
         return manifest
 
     def close(self) -> Path:
+        if self.readonly:
+            return self.manifest_path
         return self.flush()

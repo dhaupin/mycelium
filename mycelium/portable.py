@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from .store import MyceliumKV
+from .store.codecs import make_codec
 
 MAGIC = b"MYCS3\n"
 MAGIC_V2 = b"MYCS2\n"
@@ -65,14 +66,28 @@ def export_snapshot(
     fsync: bool = True,
 ) -> dict:
     store = MyceliumKV.load(snapshot_path, fsync=False)
-    if not store.compact or store._codec is None:
-        raise ValueError("portable export needs a compact snapshot with codes")
-    if len(store._codes) != len(store) or any(
-        code is None for code in store._codes
+    if not store.compact:
+        raise ValueError("portable export needs a compact snapshot")
+    if len(store._codes or ()) != len(store) or any(
+        code is None for code in (store._codes or ())
     ):
         raise ValueError("every vector must have a code before export")
 
     codec = store._codec
+    if codec is None:
+        if len(store):
+            raise ValueError("portable export needs a fitted codec for a non-empty snapshot")
+        # An empty generation has no codes to fit a codec against. Emit a
+        # neutral base so readers can still parse the zero-record manifest.
+        codec = make_codec(
+            store.compact_codec, store.dim, store.compact_bits, store.residual_bits
+        )
+        if hasattr(codec, "base"):
+            codec.base.center = np.zeros((codec.base.n_blocks, 8), dtype=float)
+            codec.base.scale = np.ones(codec.base.n_blocks, dtype=float)
+        else:
+            codec.center = np.zeros((codec.n_blocks, 4), dtype=float)
+            codec.scale = np.ones(codec.n_blocks, dtype=float)
     manifest = {
         "format": "mycelium-snapshot",
         "version": 2,
@@ -132,6 +147,23 @@ def _slice(raw: bytes, offset: int, length: int) -> bytes:
     return raw[offset : offset + length]
 
 
+def _inflate(data: bytes) -> bytes:
+    engine = zlib.decompressobj()
+    payload = engine.decompress(data)
+    if not engine.eof:
+        raise ValueError("truncated mycelium portable snapshot")
+    if engine.unused_data:
+        raise ValueError("trailing bytes in mycelium portable manifest")
+    return payload
+
+
+def _check_end(raw: bytes, end: int, trailing: int) -> None:
+    if len(raw) < end + trailing:
+        raise ValueError("truncated mycelium portable snapshot")
+    if len(raw) > end + trailing:
+        raise ValueError("trailing bytes after mycelium portable snapshot")
+
+
 def read_snapshot(path) -> tuple[dict, bytes, bytes]:
     """Read a portable snapshot and return its manifest, codes, and magic."""
     raw = Path(path).read_bytes()
@@ -146,13 +178,12 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         offset += 4
         codes = _slice(raw, offset, codes_length)
         end = offset + codes_length
-        if len(raw) < end + 32:
-            raise ValueError("truncated mycelium portable snapshot")
+        _check_end(raw, end, 32)
         digest = raw[end : end + 32]
         expected = hashlib.sha256(raw[len(magic) : end]).digest()
         if not hmac.compare_digest(digest, expected):
             raise ValueError("mycelium portable snapshot checksum mismatch")
-        payload = zlib.decompress(manifest_bytes)
+        payload = _inflate(manifest_bytes)
     elif raw.startswith(MAGIC_V2):
         magic = MAGIC_V2
         offset = len(magic)
@@ -163,7 +194,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         codes = _slice(raw, offset, codes_length)
-        payload = zlib.decompress(manifest_bytes)
+        _check_end(raw, offset + codes_length, 0)
+        payload = _inflate(manifest_bytes)
     elif raw.startswith(MAGIC_V1):
         magic = MAGIC_V1
         offset = len(magic)
@@ -174,6 +206,7 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         codes = _slice(raw, offset, codes_length)
+        _check_end(raw, offset + codes_length, 0)
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
@@ -192,13 +225,12 @@ def read_manifest(path) -> dict:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         end = offset + codes_length
-        if len(raw) < end + 32:
-            raise ValueError("truncated mycelium portable snapshot")
+        _check_end(raw, end, 32)
         digest = raw[end : end + 32]
         expected = hashlib.sha256(raw[len(magic) : end]).digest()
         if not hmac.compare_digest(digest, expected):
             raise ValueError("mycelium portable snapshot checksum mismatch")
-        payload = zlib.decompress(manifest_bytes)
+        payload = _inflate(manifest_bytes)
     elif raw.startswith(MAGIC_V2):
         offset = len(MAGIC_V2)
         manifest_length = _read_uint32(raw, offset)
@@ -208,7 +240,8 @@ def read_manifest(path) -> dict:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         _slice(raw, offset, codes_length)
-        payload = zlib.decompress(manifest_bytes)
+        _check_end(raw, offset + codes_length, 0)
+        payload = _inflate(manifest_bytes)
     elif raw.startswith(MAGIC_V1):
         offset = len(MAGIC_V1)
         manifest_length = _read_uint32(raw, offset)
@@ -218,6 +251,7 @@ def read_manifest(path) -> dict:
         codes_length = _read_uint32(raw, offset)
         offset += 4
         _slice(raw, offset, codes_length)
+        _check_end(raw, offset + codes_length, 0)
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")

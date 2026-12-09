@@ -15,12 +15,16 @@ runs these transitions:
 
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32828 | 256.47 |
-| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9293 | 72.60 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15134 | 118.23 |
+| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32827 | 256.46 |
+| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9297 | 72.63 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15133 | 118.23 |
 | 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
-| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21441 | 167.51 |
+| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21440 | 167.50 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
+
+Byte totals are from one run. Snapshots record an `updated` timestamp and
+portable manifests a `created` timestamp, so compressed sizes move by a few
+bytes between runs; counts, hashes, MSE, and recall are deterministic.
 
 The exact generation is the baseline. D4 is deliberately lossy. E8 is built
 directly from exact and is near-lossless on this corpus. The chained row proves
@@ -40,7 +44,17 @@ The report also proves:
 - **tamper rejection:** a truncated snapshot and a portable file with one
   flipped checksum byte both fail to load;
 - **sharded portable output:** four `MYCS3` shard files plus a manifest are
-  written.
+  written;
+- **read-only reads:** verifying or exporting a generation does not rewrite it,
+  so rollback is a pointer change and read-only media can serve a generation;
+- **edge corpora:** empty and one-record corpora survive every generation,
+  including a four-shard generation where three shards are empty.
+
+`tests/test_succession_break.py` adds the adversarial half: payload drift,
+missing/extra/duplicate keys, dimension and declaration mismatches, corrupt
+shard manifests, portable truncation and trailing bytes, rollback byte
+stability, delete/re-add, and duplicate-key updates. See
+`labs/reports/T54_BREAK_HUNT.md`.
 
 ## Invariants
 
@@ -49,10 +63,14 @@ For every generation:
 1. The key set is exactly the source key set.
 2. Payloads are exactly equal, including nested values.
 3. The record count matches.
-4. The generation declares its codec, bits, shard count, and format version.
+4. The generation declares its codec, bits, shard count, and format version,
+   and the declaration is checked against the snapshot on read.
 5. A lossy generation reports vector MSE, maximum absolute error, and search
    recall instead of claiming byte equality.
-6. The portable generation carries a checksum and is rejected if it changes.
+6. The portable generation carries a checksum and is rejected if it changes;
+   truncated files and trailing bytes are rejected.
+7. A shard manifest must have contiguous, unique shard entries whose count,
+   checksum, storage codec, and key routing match each shard file.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a
@@ -95,6 +113,11 @@ is not committed.
 - arbitrary third-party codecs or plugins;
 - real-embedding quality on a production corpus;
 - cryptographic signatures or provenance. The manifest hash is content
-  addressing, not a signature.
+  addressing, not a signature;
+- Python enforcement of the portable shard manifest: Python writes
+  `mycelium-shard-portable@1`, and the Node reader validates its checksums;
+- identical trailing-byte strictness in Node: the Python reader rejects trailing
+  bytes, the Node reader does not yet.
 
-These are deliberate boundaries, not hidden claims.
+These are deliberate boundaries, not hidden claims. The full break-hunt record
+is in `labs/reports/T54_BREAK_HUNT.md`.

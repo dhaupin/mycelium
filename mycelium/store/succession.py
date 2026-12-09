@@ -18,6 +18,7 @@ from typing import Iterable
 import numpy as np
 
 from mycelium.db import MyceliumDB
+from mycelium.store.kv import SNAPSHOT_VERSION
 from mycelium.store.sharding import ShardedDB
 
 
@@ -110,6 +111,10 @@ def _sha256(value: bytes) -> str:
 
 def corpus_fingerprint(keys: list[str], vectors, payloads) -> dict:
     array = np.asarray(vectors, dtype=np.float32)
+    if array.ndim != 2:
+        raise ValueError("vectors must be an (N, dim) array")
+    if len(keys) != len(array) or len(payloads) != len(array):
+        raise ValueError("keys, vectors, and payloads must have the same length")
     ordered = sorted(zip(keys, range(len(keys))))
     sorted_keys = [key for key, _ in ordered]
     sorted_payloads = [payloads[index] for _, index in ordered]
@@ -123,6 +128,50 @@ def corpus_fingerprint(keys: list[str], vectors, payloads) -> dict:
     }
 
 
+def _unique_keys(keys) -> list[str]:
+    key_list = list(keys)
+    if len(key_list) != len(set(key_list)):
+        raise ValueError("a generation key set cannot contain duplicates")
+    return key_list
+
+
+def _check_declared(
+    generation: Generation,
+    *,
+    compact: bool,
+    codec: str,
+    base_bits: int,
+    residual_bits: int,
+    index: str,
+    shards: int,
+) -> None:
+    """Reject a declaration that does not match the data on disk."""
+    if generation.format_version != SNAPSHOT_VERSION:
+        raise ValueError(
+            f"unsupported generation format version: {generation.format_version}"
+        )
+    if generation.compact != compact:
+        raise ValueError(
+            f"generation declares compact={generation.compact}, store has {compact}"
+        )
+    if generation.index != index:
+        raise ValueError(f"generation declares index={generation.index}, store has {index}")
+    if generation.shards != shards:
+        raise ValueError(
+            f"generation declares {generation.shards} shards, store has {shards}"
+        )
+    if compact and (
+        generation.codec != codec
+        or generation.base_bits != base_bits
+        or generation.residual_bits != residual_bits
+    ):
+        raise ValueError(
+            "generation codec declaration does not match the stored codec: "
+            f"{generation.codec}/{generation.base_bits}+{generation.residual_bits} "
+            f"vs {codec}/{base_bits}+{residual_bits}"
+        )
+
+
 def _file_bytes(path: Path, shards: int) -> int:
     if shards:
         return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
@@ -133,7 +182,16 @@ def write_generation(path, generation: Generation, keys, vectors, payloads) -> P
     target = Path(path)
     if target.exists():
         raise FileExistsError(f"generation target exists: {target}")
+    if generation.format_version != SNAPSHOT_VERSION:
+        raise ValueError(
+            f"unsupported generation format version: {generation.format_version}"
+        )
+    key_list = _unique_keys(keys)
     array = np.asarray(vectors, dtype=np.float32)
+    if array.ndim != 2:
+        raise ValueError("vectors must be an (N, dim) array")
+    if len(key_list) != len(array) or len(payloads) != len(array):
+        raise ValueError("keys, vectors, and payloads must have the same length")
     if generation.shards:
         store = ShardedDB(
             target,
@@ -142,7 +200,7 @@ def write_generation(path, generation: Generation, keys, vectors, payloads) -> P
             **generation.options(),
         )
         try:
-            store.put_many(keys, array, payloads)
+            store.put_many(key_list, array, payloads)
             store.flush()
         finally:
             store.close()
@@ -153,19 +211,47 @@ def write_generation(path, generation: Generation, keys, vectors, payloads) -> P
             auto_flush=False,
             **generation.options(),
         ) as db:
-            db.put_many(keys, array, payloads)
+            db.put_many(key_list, array, payloads)
     return target
+
+
+def _declaration(store, *, sharded: bool) -> dict:
+    if sharded:
+        storage = store.storage
+        return {
+            "compact": bool(storage.get("compact", False)),
+            "codec": storage.get("compact_codec", "packed-residual-e8"),
+            "base_bits": int(storage.get("compact_bits", 6)),
+            "residual_bits": int(storage.get("residual_bits", 5)),
+            "index": storage.get("index", "flat"),
+            "shards": store.spec.shards,
+        }
+    return {
+        "compact": store.compact,
+        "codec": store.compact_codec,
+        "base_bits": store.compact_bits,
+        "residual_bits": store.residual_bits,
+        "index": store.index_name,
+        "shards": 0,
+    }
 
 
 def read_generation(path, generation: Generation, dim: int) -> dict[str, tuple]:
     target = Path(path)
     if generation.shards:
-        store = ShardedDB(target, dim=dim, shards=generation.shards)
+        store = ShardedDB(
+            target,
+            dim=dim,
+            shards=generation.shards,
+            readonly=True,
+        )
         try:
+            _check_declared(generation, **_declaration(store, sharded=True))
             return {key: store.get(key) for key in store.keys()}
         finally:
             store.close()
-    with MyceliumDB.open(target, readonly=True) as db:
+    with MyceliumDB.open(target, dim=dim, readonly=True) as db:
+        _check_declared(generation, **_declaration(db.store, sharded=False))
         return {key: db.get(key) for key in db.keys()}
 
 
@@ -178,7 +264,12 @@ def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
     total = 0
     for query in np.asarray(queries, dtype=float):
         distances = np.sum((array - query) ** 2, axis=1)
-        expected = {key_array[index] for index in np.argsort(distances)[:k]}
+        # Break ties by key on both sides so an exact store cannot score below
+        # 1.0 just because two records are equidistant.
+        order = sorted(
+            range(len(distances)), key=lambda index: (float(distances[index]), key_array[index])
+        )
+        expected = {key_array[index] for index in order[:k]}
         scored = sorted(
             ((float(np.sum((np.asarray(value[0], dtype=float) - query) ** 2)), key) for key, value in target.items()),
             key=lambda item: (item[0], item[1]),
@@ -198,22 +289,33 @@ def verify_generation(
     queries=None,
     k: int = 10,
 ) -> Evidence:
+    key_list = _unique_keys(keys)
     array = np.asarray(vectors, dtype=np.float32)
+    if array.ndim != 2:
+        raise ValueError("vectors must be an (N, dim) array")
+    if len(key_list) != len(array) or len(payloads) != len(array):
+        raise ValueError("keys, vectors, and payloads must have the same length")
     target = read_generation(path, generation, int(array.shape[1]))
-    expected = {key: index for index, key in enumerate(keys)}
+    expected = {key: index for index, key in enumerate(key_list)}
     if set(target) != set(expected):
         missing = sorted(set(expected) - set(target))
         extra = sorted(set(target) - set(expected))
         raise AssertionError(f"key mismatch: missing={missing[:5]} extra={extra[:5]}")
-    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
-    target_payloads = [target[key][1] for key in keys]
+    decoded = np.asarray([target[key][0] for key in key_list], dtype=float).reshape(
+        len(key_list), array.shape[1]
+    )
+    target_payloads = [target[key][1] for key in key_list]
     if target_payloads != list(payloads):
         raise AssertionError("payloads changed across the generation")
     errors = decoded - array
-    mse = float(np.mean(np.sum(errors**2, axis=1)))
-    max_abs = float(np.max(np.abs(errors)))
-    recall = _recall(target, array, keys, array[:8] if queries is None else queries, k)
-    fingerprint = corpus_fingerprint(keys, decoded, target_payloads)
+    if len(key_list):
+        mse = float(np.mean(np.sum(errors**2, axis=1)))
+        max_abs = float(np.max(np.abs(errors)))
+    else:
+        mse = 0.0
+        max_abs = 0.0
+    recall = _recall(target, array, key_list, array[:8] if queries is None else queries, k)
+    fingerprint = corpus_fingerprint(key_list, decoded, target_payloads)
     return Evidence(
         generation=generation,
         count=len(target),
@@ -236,7 +338,10 @@ def migrate(
 ) -> Path:
     items = read_generation(source_path, source_generation, dim)
     keys = sorted(items)
-    vectors = np.asarray([items[key][0] for key in keys], dtype=np.float32)
+    if keys:
+        vectors = np.asarray([items[key][0] for key in keys], dtype=np.float32)
+    else:
+        vectors = np.empty((0, dim), dtype=np.float32)
     payloads = [items[key][1] for key in keys]
     return write_generation(target_path, target_generation, keys, vectors, payloads)
 
@@ -268,35 +373,50 @@ def choose_least_volatile(
 def export_portable(path, generation: Generation, output, dim: int) -> dict:
     target = Path(path)
     if generation.shards:
-        store = ShardedDB(target, dim=dim, shards=generation.shards)
+        store = ShardedDB(target, dim=dim, shards=generation.shards, readonly=True)
         try:
+            _check_declared(generation, **_declaration(store, sharded=True))
             return store.export_portable(output)
         finally:
             store.close()
-    with MyceliumDB.open(target, dim=dim) as db:
+    with MyceliumDB.open(target, dim=dim, readonly=True) as db:
+        _check_declared(generation, **_declaration(db.store, sharded=False))
         return db.export_portable(output)
 
 
 def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) -> Evidence:
+    key_list = _unique_keys(keys)
     array = np.asarray(vectors, dtype=np.float32)
+    if array.ndim != 2:
+        raise ValueError("vectors must be an (N, dim) array")
+    if len(key_list) != len(array) or len(payloads) != len(array):
+        raise ValueError("keys, vectors, and payloads must have the same length")
     with MyceliumDB.open_portable(path) as db:
         target = {key: db.get(key) for key in db.keys()}
-    expected = {key: index for index, key in enumerate(keys)}
+    expected = {key: index for index, key in enumerate(key_list)}
     if set(target) != set(expected):
         raise AssertionError("portable key set changed")
-    decoded = np.asarray([target[key][0] for key in keys], dtype=float)
-    if [target[key][1] for key in keys] != list(payloads):
+    decoded = np.asarray([target[key][0] for key in key_list], dtype=float).reshape(
+        len(key_list), array.shape[1]
+    )
+    if [target[key][1] for key in key_list] != list(payloads):
         raise AssertionError("portable payloads changed")
     errors = decoded - array
-    fingerprint = corpus_fingerprint(keys, decoded, payloads)
+    if len(key_list):
+        mse = float(np.mean(np.sum(errors**2, axis=1)))
+        max_abs = float(np.max(np.abs(errors)))
+    else:
+        mse = 0.0
+        max_abs = 0.0
+    fingerprint = corpus_fingerprint(key_list, decoded, payloads)
     return Evidence(
         generation=Generation("portable-e8", compact=True),
         count=len(target),
         keys_sha256=fingerprint["keys_sha256"],
         payloads_sha256=fingerprint["payloads_sha256"],
         vectors_sha256=fingerprint["vectors_sha256"],
-        vector_mse=float(np.mean(np.sum(errors**2, axis=1))),
-        max_abs_error=float(np.max(np.abs(errors))),
-        recall_at_k=_recall(target, array, keys, array[:8] if queries is None else queries, k),
+        vector_mse=mse,
+        max_abs_error=max_abs,
+        recall_at_k=_recall(target, array, key_list, array[:8] if queries is None else queries, k),
         bytes=Path(path).stat().st_size,
     )
