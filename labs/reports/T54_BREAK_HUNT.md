@@ -1,7 +1,8 @@
-# T54 succession break hunt: silent acceptance, write-on-read, and empty generations
+# T54 succession break hunt: silent acceptance, write-on-read, and sparse generations
 
 Date: 2026-12-09
 Base: `staging` @ `eb4b1fa`
+Merged: `staging` @ `0540367` (PR #14, independent Node verifier)
 Branch: `hunter/succession-break-20261209`
 Environment: Linux 6.8.0-1055-gke (x86_64), CPython 3.13.15, numpy 2.5.5,
 scipy 1.18.1, Node v24.22.3
@@ -9,6 +10,29 @@ Scope: one bounded adversarial run on the T54 succession surface
 (`mycelium/store/succession.py`, `mycelium/store/sharding.py`,
 `mycelium/portable.py`, `mycelium/db.py`). Every artifact lived under
 `/tmp` or pytest `tmp_path`; the repository was not used as scratch space.
+
+## Reconciliation with staging
+
+This branch started at `eb4b1fa`. While it ran, staging merged PR #14, which
+independently fixed four overlapping issues: empty flat-corpus verification and
+migration, portable trailing bytes in both Python and Node, the recall distance
+tie, and a metadata-label check inside `verify_generation`. Those are kept and
+covered by tests here, but they are not claimed as this branch's discovery.
+
+What remains specific to this branch:
+
+- duplicate key sets are rejected (staging still collapses them silently);
+- empty and sparse shard generations export portably (staging still raises for
+  a zero-code shard);
+- `MYCS2` manifests with trailing bytes inside the declared length are rejected
+  (staging's `zlib.decompress` ignores them);
+- `read_generation` and `export_portable` validate the generation declaration,
+  and `write_generation` rejects an unsupported format version (staging checks
+  the label only in `verify_generation`);
+- shard reads and exports are read-only, so verifying does not rewrite the
+  source (staging still flushes on close);
+- shard manifest entries are validated: contiguous ids, unique files, per-shard
+  count, storage codec, and key routing (staging trusts them).
 
 ## Hypotheses (written before probing)
 
@@ -45,10 +69,10 @@ write_generation(p, EXACT, keys + [keys[0]], vstack([vec, vec[:1]]), pay + [pay[
 verify_generation(p, EXACT, keys + [keys[0]], vstack([vec, vec[:1]]), pay + [pay[0]])
 # before: returns Evidence(count=8) for a 9-key input; after: ValueError
 
-# 2. empty corpus
+# 2. empty corpus (flat part fixed on staging; shard part still failed there)
 write_generation(p, EXACT, [], np.empty((0, 16)), [])
 verify_generation(p, EXACT, [], np.empty((0, 16)), [])
-# before: ValueError broadcast (0,) (0,16); after: count 0, mse 0
+# before (eb4b1fa): ValueError broadcast (0,) (0,16)
 
 # 3. one record, four shards, portable export
 write_generation(p, SHARDED, ["only"], vec[:1], [{}])
@@ -58,7 +82,7 @@ export_portable(p, SHARDED, out, 16)
 
 # 4. trailing bytes
 portable.write_bytes(raw + b"JUNK"); MyceliumDB.open_portable(portable)
-# before: accepted, 12 keys; after: ValueError "trailing bytes"
+# before (eb4b1fa): accepted, 12 keys; after: ValueError "trailing bytes"
 
 # 5. declaration ignored
 read_generation(e8_path, D4, dim)            # before: accepted
@@ -75,7 +99,7 @@ manifest["storage"]["compact_codec"] = "packed-d4"          # before: accepted
 # after: ValueError "duplicate shard file" / "codec does not match manifest"
 ```
 
-## Observed before the fix
+## Observed at the base commit
 
 ```text
 duplicate expected keys verify: ACCEPTED -> 8
@@ -98,18 +122,18 @@ load override, so reads looked fine, but the next flush wrote codes under the
 manifest's codec label and the following load could not decode them. That is a
 latent silent-corruption path opened by editing one JSON field.
 
-## Fixes (minimal, library only)
+## Fixes
 
-| # | File | Change | Class / severity |
+| # | File | Change | Where |
 | --- | --- | --- | --- |
-| 1 | `store/succession.py` | `_unique_keys` rejects duplicate keys in `write_generation`, `verify_generation`, `verify_portable` | silent-acceptance / medium |
-| 2 | `store/succession.py` | count-0 handling in `verify_generation` / `verify_portable`; `migrate` reshapes an empty corpus to `(0, dim)`; non-2D vectors get a clear `ValueError` | crash / medium |
-| 3 | `portable.py` | zero-code compact snapshots export a neutral codec, so empty and sparse shards are representable | crash / medium |
-| 4 | `portable.py` | exact length checks for `MYCS3`/`MYCS2`/`MYCS1`, and strict zlib inflate (no trailing bytes inside the declared manifest) | silent-acceptance / medium |
-| 5 | `store/succession.py` | `_check_declared` compares `format_version`, `compact`, `index`, shard count, and (when compact) codec/base bits/residual bits against the store; `write_generation` rejects an unsupported format version | false evidence / medium |
-| 6 | `store/sharding.py` | `readonly=True` for `ShardedDB`; succession reads and exports use it, so a read never flushes | write-on-read / medium |
-| 7 | `store/sharding.py` | manifest entries must have contiguous ids and unique files; per-shard `count` must match; shards load from their own metadata and must match manifest `storage`; every key must hash to its shard; corrupt JSON is a `ValueError` | latent corruption / high |
-| 8 | `store/succession.py` | recall tie-break uses `(distance, key)` on both sides | false evidence / low |
+| 1 | `store/succession.py` | `_unique_keys` rejects duplicate keys in `write_generation`, `verify_generation`, `verify_portable` | branch |
+| 2 | `store/succession.py` | count-0 handling in `verify_generation` / `verify_portable`; `migrate` reshapes an empty corpus to `(0, dim)` | staging #14, kept |
+| 3 | `portable.py` | zero-code compact snapshots export a neutral codec, so empty and sparse shards are representable | branch |
+| 4 | `portable.py` | exact length checks for `MYCS3`/`MYCS2`/`MYCS1`; strict zlib inflate rejects bytes after the declared manifest | file checks from staging #14; inner inflate from branch |
+| 5 | `store/succession.py` | `_check_declared` compares `format_version`, `compact`, `index`, shard count, and (when compact) codec/base bits/residual bits against the store; `write_generation` rejects an unsupported format version | label check in verify from staging #14; read/export/write gates from branch |
+| 6 | `store/sharding.py` | `readonly=True` for `ShardedDB`; succession reads and exports use it, so a read never flushes | branch |
+| 7 | `store/sharding.py` | manifest entries must have contiguous ids and unique files; per-shard `count` must match; shards load from their own metadata and must match manifest `storage`; every key must hash to its shard; corrupt JSON is a `ValueError` | branch |
+| 8 | `store/succession.py` | recall treats distance ties as correct instead of an arbitrary key order | staging #14, kept |
 
 `mycelium/db.py::export_portable` now allows a read-only handle and skips the
 flush, so exporting does not rewrite the snapshot. Mutation still raises
@@ -130,7 +154,7 @@ flush, so exporting does not rewrite the snapshot. Mutation still raises
 | Shard holding keys routed elsewhere | rejected (new check) |
 | Portable checksum flip | rejected |
 | Portable truncation (file and manifest length) | rejected |
-| Legacy `MYCS1`/`MYCS2` trailing bytes | rejected (new check) |
+| Legacy `MYCS1`/`MYCS2` trailing bytes | rejected |
 | Rollback after chained `E8 -> D4 -> E8` | source bytes unchanged, original verifies |
 | Rollback after post-migration mutation | source bytes unchanged, original count restored |
 | Delete then re-add (compact) | one key, new payload, within the compact error budget |
@@ -140,56 +164,52 @@ flush, so exporting does not rewrite the snapshot. Mutation still raises
 
 ## Documented limitations (not silently weakened)
 
-1. **Node accepts trailing bytes.** `integrations/vant/lib/mycelium-snapshot.js`
-   `MyceliumSnapshot.load` still checks only lower bounds. Python is now
-   stricter, so a file with trailing bytes loads in Node and fails in Python.
-   Valid files are unaffected. Follow-up belongs with the Vant parity lane.
-2. **Python has no reader for `mycelium-shard-portable@1`.** Python writes the
+1. **Python has no reader for `mycelium-shard-portable@1`.** Python writes the
    portable shard manifest; Node validates its checksums and fanout
-   (`tests/test_vant_shard_lane_guard.py`). Python's sharded portable output is
-   therefore write-only in this repo, and its manifest checksums are not
-   enforced by a Python read path.
-3. **Manifest `storage` index tuning is not validated.** Codec, bits, compact,
+   (`tests/test_vant_shard_lane_guard.py`, `tests/succession_portable.test.mjs`).
+   Python's sharded portable output is therefore write-only in this repo, and
+   its manifest checksums are not enforced by a Python read path.
+2. **Manifest `storage` index tuning is not validated.** Codec, bits, compact,
    and index are checked against each shard's own metadata. Extra keys such as
    `candidates` are search tuning, not stored data; editing them changes recall,
    not the corpus.
-4. **Proof byte totals are nondeterministic by a few bytes per run.** Snapshots
+3. **Proof byte totals are nondeterministic by a few bytes per run.** Snapshots
    embed an `updated` timestamp and portable manifests embed `created`, so
    compressed sizes move by 1-4 bytes. Counts, hashes, MSE, and recall are
    deterministic. The docs table is one representative run.
-5. **An empty non-compact generation cannot export portably.** Portable export
+4. **An empty non-compact generation cannot export portably.** Portable export
    requires compact codes; this is rejected with a clear error and was already
    true before the fix.
-6. **Migration remains offline.** A crash mid-migration leaves a partial target;
+5. **Migration remains offline.** A crash mid-migration leaves a partial target;
    the untouched source is the rollback path. Already documented in
    `docs/SUCCESSION.md`.
-7. **The portable checksum is not a signature.** A party that rewrites the
+6. **The portable checksum is not a signature.** A party that rewrites the
    manifest can recompute it. Already documented.
-8. **Shard routing validation costs one SHA-256 per key on load.** This is the
+7. **Shard routing validation costs one SHA-256 per key on load.** This is the
    price of rejecting a shard file whose keys do not belong to its slot.
 
 ## Verification
 
 ```bash
-python -m pytest -q                                  # 241 passed
-python -m experiments.succession_proof               # proven, 12/12 checks
-node --test tests/*.test.mjs                         # 40 pass, 0 fail
+python -m pytest -q                                  # 248 passed
+python -m experiments.succession_proof               # proven, 13/13 checks
+node --test tests/*.test.mjs                         # 50 pass, 0 fail
 python -m experiments.sharded_db                     # reload count 492, recall 1.0
 python -m examples.quickstart                        # ok
 ```
 
-Before the fix the suite was 222 passed; the new file adds 19 adversarial
-tests. Fourteen of the 19 fail on unpatched `staging` (the five that pass are
-the payload, rollback, and delete/update behaviour tests), which is the
-evidence that the tests catch the failures above. `tests/test_lane_real.py` needs the `experiments` extra
+The new file adds 19 adversarial tests. **11 of the 19 fail on current
+`staging` (`0540367`)**; the eight that pass are the cases staging's T54
+verifier already covers (empty flat corpora, portable file truncation and
+trailing bytes, distance ties) plus payload, rollback, and delete/update
+behaviour. `tests/test_lane_real.py` needs the `experiments` extra
 (`scikit-learn`), which was installed for this run.
 
 ## Next
 
-- Mirror the exact-length portable check in the Node reader and add a parity
-  test; this needs the Vant lane because Node currently accepts a file Python
-  rejects.
 - Add a Python reader for the portable shard manifest so its per-shard
   checksums are enforced on read, not only in Node.
 - Consider removing timestamp fields from the reproducibility path, or freeze
   them in the proof, so the evidence file is byte-stable.
+- Mirror the strict inner-manifest inflate check in the Node reader; Node now
+  rejects trailing bytes at the file level but not inside a `MYCS2` manifest.

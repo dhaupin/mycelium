@@ -15,16 +15,16 @@ runs these transitions:
 
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32827 | 256.46 |
-| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9297 | 72.63 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15133 | 118.23 |
-| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
-| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21440 | 167.50 |
+| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32829 | 256.48 |
+| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9292 | 72.59 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15137 | 118.26 |
+| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14288 | 111.62 |
+| 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21444 | 167.53 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
 
-Byte totals are from one run. Snapshots record an `updated` timestamp and
-portable manifests a `created` timestamp, so compressed sizes move by a few
-bytes between runs; counts, hashes, MSE, and recall are deterministic.
+Byte counts are from the committed run. The snapshot metadata includes a
+timestamp, so a fresh run can differ by a few compressed bytes; the keys,
+payloads, errors, and recall are stable for the fixed seed.
 
 The exact generation is the baseline. D4 is deliberately lossy. E8 is built
 directly from exact and is near-lossless on this corpus. The chained row proves
@@ -38,6 +38,8 @@ The report also proves:
 
 - **rollback:** reopening the untouched exact generation returns the original
   keys, payloads, vectors, and a zero reconstruction error;
+- **empty corpus:** an empty exact generation and an empty exact -> E8
+  migration both reopen with zero records and zero error;
 - **post-succession mutation:** after E8 migration, 16 new records are added and
   8 old records are deleted; the reopened store has 136 records, the expected
   keys, and recall 1.0 on the query set;
@@ -63,14 +65,16 @@ For every generation:
 1. The key set is exactly the source key set.
 2. Payloads are exactly equal, including nested values.
 3. The record count matches.
-4. The generation declares its codec, bits, shard count, and format version,
-   and the declaration is checked against the snapshot on read.
-5. A lossy generation reports vector MSE, maximum absolute error, and search
+4. The generation declares its codec, bits, shard count, and format version.
+5. The actual on-disk metadata is read back and compared with the generation
+   label; a wrong codec, bit count, format version, or shard count fails.
+6. A lossy generation reports vector MSE, maximum absolute error, and search
    recall instead of claiming byte equality.
-6. The portable generation carries a checksum and is rejected if it changes;
+7. The portable generation carries a checksum and is rejected if it changes;
    truncated files and trailing bytes are rejected.
-7. A shard manifest must have contiguous, unique shard entries whose count,
+8. A shard manifest must have contiguous, unique shard entries whose count,
    checksum, storage codec, and key routing match each shard file.
+9. Reading or exporting a generation does not rewrite it.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a
@@ -98,7 +102,7 @@ the target and signs off.
 
 ```bash
 python -m experiments.succession_proof
-python -m pytest -q tests/test_succession.py
+python -m pytest -q tests/test_succession.py tests/test_succession_break.py
 ```
 
 The proof writes `labs/data/succession_report.json` and a disposable working
@@ -115,9 +119,7 @@ is not committed.
 - cryptographic signatures or provenance. The manifest hash is content
   addressing, not a signature;
 - Python enforcement of the portable shard manifest: Python writes
-  `mycelium-shard-portable@1`, and the Node reader validates its checksums;
-- identical trailing-byte strictness in Node: the Python reader rejects trailing
-  bytes, the Node reader does not yet.
+  `mycelium-shard-portable@1`, and the Node reader validates its checksums.
 
 These are deliberate boundaries, not hidden claims. The full break-hunt record
 is in `labs/reports/T54_BREAK_HUNT.md`.
