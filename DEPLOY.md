@@ -184,11 +184,18 @@ implemented; this is what the deploy needs.
 
 ### Preview
 
-From the repo root:
+From the repo root, one command boots the local Pages runtime and asserts the
+documented paths (no Cloudflare account or token needed):
 
 ```bash
-npx wrangler pages dev web
+npm ci
+npm run smoke:edge        # GET/POST/429/415/413 against http://127.0.0.1:8788
+npm run smoke:edge:full   # adds the 403 denylist path (~2 min)
 ```
+
+For a manual session use `npm run preview` (or `npx wrangler pages dev web`);
+`wrangler.jsonc` supplies `pages_build_output_dir`. Recorded transcript:
+`labs/reports/T36_LOCAL_PREVIEW.md`.
 
 Then:
 

@@ -19,9 +19,17 @@ The only function is `api/lanes/validate.js`, reachable at
 Local checks:
 
 ```bash
-node --test tests/lane_edge.test.mjs
-npx wrangler pages dev web
+npm ci                     # installs the pinned wrangler dev dependency
+npm run test:edge          # handler unit tests, no server
+npm run smoke:edge         # real local Pages runtime: GET/POST/429/415/413
+npm run smoke:edge:full    # adds the 403 denylist path (~2 min)
+npm run preview            # manual server on http://127.0.0.1:8788
 ```
+
+`wrangler.jsonc` sets `pages_build_output_dir: "./web"`, so `npm run preview`
+needs no directory argument. `npx wrangler pages dev web` still works. The smoke
+run needs no Cloudflare account, token, or KV namespace; see
+`labs/reports/T36_LOCAL_PREVIEW.md` for the recorded transcript.
 
 Set the Pages KV binding `LANE_EDGE_KV` before relying on cooldowns in production.
 

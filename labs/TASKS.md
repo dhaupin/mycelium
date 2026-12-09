@@ -42,7 +42,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
 | T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
-| T36 | Pages Function preview + deploy | blocked | guards done; awaiting Cloudflare access |
+| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access |
 | T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
 | T38 | Shard-aware portable export | done | 0.0506 MB; Node top-1 exact, recall 0.9958 |
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
@@ -829,14 +829,18 @@ Function has not been deployed yet; T36 is the preview/deploy task.
 
 ## T36 - Pages Function preview + deploy
 
-Status: **blocked**. Edge guards are implemented and tested; preview/deploy
-needs the Cloudflare project/account. `LANE_EDGE_KV` and dashboard rate limiting
-are not configured yet.
+Status: **blocked** on deploy. Edge guards are implemented and tested, and the
+local preview is now proven: `npm ci && npm run smoke:edge` boots
+`wrangler pages dev` and exercises GET/POST/429/415/413 against the real Pages
+runtime; `npm run smoke:edge:full` also walks the 403 denylist path. Transcript
+and caveats: `labs/reports/T36_LOCAL_PREVIEW.md`. Production deploy still needs
+the Cloudflare project/account; `LANE_EDGE_KV` and dashboard rate limiting are
+not configured yet.
 
-Run `npx wrangler pages dev web`, exercise GET/POST `/api/lanes/validate`, then
-deploy the function to the Cloudflare Pages project. Acceptance: the edge route
-returns readiness and a bounded receipt in preview and production, the static
-site still serves, and no secrets or persistence are added.
+Run `npm run preview` (or `npx wrangler pages dev web`), exercise GET/POST
+`/api/lanes/validate`, then deploy the function to the Cloudflare Pages project.
+Acceptance: the edge route returns readiness and a bounded receipt in preview and
+production, the static site still serves, and no secrets or persistence are added.
 
 Free-tier guards:
 
@@ -1292,3 +1296,10 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   and T52 real-vote packet. Shared readers coexist, never repair a torn WAL,
   and open the sidecar read-only; Vant rejects a mixed-lane shard before
   search; the packet is awaiting a real roster. Suite 204 passed; default 6+5.
+- 2026-12-09: T36 local preview proven on `scout/t36-local-preview-20261209`.
+  Added a pinned `wrangler` dev dependency, `wrangler.jsonc`
+  (`pages_build_output_dir: ./web`), and `scripts/edge_preview_smoke.sh`.
+  `npm run smoke:edge` boots the real local Pages runtime and passes GET/POST/
+  429/415/413 plus static `/` and `/lanes`; `smoke:edge:full` adds the 403
+  denylist. No edge-contract change. Production deploy still blocked on
+  Cloudflare access/KV. Suite 204 passed; Node edge tests 6/6.
