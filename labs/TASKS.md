@@ -1429,7 +1429,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `labs/reports/T54_REAL_CORPUS.md`. E8 stayed near-lossless (relative MSE
   1.6e-4 / 4.9e-6, recall 0.985 / 0.9983). D4@6 was rejected by the default
   policy on standardized pixels (recall 0.825, MSE above budget); the 4-shard
-  refit was rejected on LSA (recall 0.875 despite 9.7e-6 relative MSE). The
+  refit was rejected on LSA (recall 0.8817 despite 9.7e-6 relative MSE). The
   merged base's stable tie-break is now public as `recall_at_k` (behavior
   unchanged) so the experiment can score merged shard portable output. Suite
   250 passed; Node 50. No default lane change.

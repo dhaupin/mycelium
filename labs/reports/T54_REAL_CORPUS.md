@@ -153,7 +153,7 @@ stability on a corpus with near-duplicate documents.
 ## Library change
 
 The merged base already ranks both sides of the recall comparison with the same
-key-based distance tie-break, so an exact generation scores 1.0. The only
+stable key-order distance tie-break, so an exact generation scores 1.0. The only
 library change on this branch makes that helper public as
 `mycelium.store.succession.recall_at_k` (behavior unchanged, default `k=10`) so
 the experiment can score the merged shard-portable output without importing a
@@ -162,8 +162,9 @@ nearest record is a miss) and the full digits pipeline.
 
 The tie rule matters for the news result: a threshold rule that accepts every
 record at the k-th distance would count the near-duplicate boundary as correct
-and score that generation near 0.998. The merged library uses the key rule, so
-the committed report keeps 0.8817 and the policy rejects the shard. Both numbers
+and score that generation near 0.998. The merged library uses the stable
+key-order rule, so the committed report keeps 0.8817 and the policy rejects the
+shard. Both numbers
 describe the same reconstruction error; they differ only in how ties are
 scored.
 

@@ -78,19 +78,21 @@ Headline results:
 - the 4-shard refit had relative MSE 2.6e-4 on digits and 9.7e-6 on LSA. It
   stayed eligible on digits (recall 0.986) but was rejected on 20 Newsgroups
   (recall 0.8817): near-duplicate posts tie at the top-10 boundary, and the
-  key-based tie-break can pick a different tied record after a per-shard refit.
+  stable key-order tie-break can pick a different tied record after a
+  per-shard refit.
 
 The policy selected `e8-6-5` on both corpora because it changes the fewest
 fields. These are quality results about lossy candidates, not failures of the
 succession invariants.
 
-The merged base already breaks distance ties by key on both sides of the recall
-comparison, so an exact generation scores 1.0. The only library change here
-makes that helper public as `recall_at_k` (behavior unchanged) so the experiment
-can score the merged shard-portable output; tests cover the public helper. The
-tie rule is visible in the news result: a threshold rule that accepts every
-record at the k-th distance would score that shard near 0.998, while the merged
-key rule scores 0.8817 at the same reconstruction error.
+The merged base already breaks distance ties by stable key order on both sides
+of the recall comparison, so an exact generation scores 1.0. The only library
+change here makes that helper public as `recall_at_k` (behavior unchanged) so
+the experiment can score the merged shard-portable output; tests cover the
+public helper. The tie rule is visible in the news result: a threshold rule
+that accepts every record at the k-th distance would score that shard near
+0.998, while the stable key-order rule scores 0.8817 at the same
+reconstruction error.
 
 ## Invariants
 
