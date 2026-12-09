@@ -50,6 +50,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
 | T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; migration draft ready |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
+| T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
@@ -957,7 +958,9 @@ with matching top-1 (`node-000`), checksum, and codec. See
 T42b cleared the second-corpus/larger-holdout gate on sklearn digits
 (1197 fit / 600 holdout, seeds 7/11/23, 168/168 pass, 24 Pareto lanes).
 Remaining T42 gates: real role votes with COI disclosure and the migration note.
-Evidence: `labs/reports/T42B_SECOND_CORPUS.md`.
+Evidence: `labs/reports/T42B_SECOND_CORPUS.md`. Gate summary:
+`python -m experiments.lane_promotion_gate` writes `labs/data/lane_gate.json`;
+evidence gates pass, binding remains false until real votes and sign-off.
 
 ## T43 - Local browser lab
 

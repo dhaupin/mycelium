@@ -29,9 +29,18 @@ appeared on a per-seed Pareto frontier**.
 99.45). It is a bytes-for-accuracy trade, not dominance. D4 8-bit remains
 smaller and less accurate. The default stays `e8.v1.d64.b8.q6.r5`.
 
+## Protocol sensitivity
+
+A parallel raw-pixel run (the closed PR #5 harness) measured 99.82% default vs
+99.84% candidate (+0.02 pt) with lower absolute MSE. The standardized digits
+preprocessing used here is canonical because the T39 fallback standardizes
+pixels; the raw run is a useful sensitivity check, not a second gate. Both runs
+keep the default and show that the recall gain is preprocessing-sensitive.
+
 ## Gate decision
 
 - Second real corpus / larger holdout: **cleared** (digits, 1,197 / 600)
+- Protocol sensitivity: documented; raw-pixel recall delta is only +0.02 pt
 - Node 7+5 conformance: cleared by T42a
 - Real role votes with COI: **open**
 - Migration note: **open** until `docs/MIGRATION.md` is reviewed
