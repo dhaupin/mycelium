@@ -9,6 +9,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T55: `MyceliumDB` has a full local lifecycle.** `backup(destination)`
+  flushes first and writes a consistent snapshot atomically, returning
+  `path`, `bytes`, `count`, `dim`, and `sha256`. `MyceliumDB.restore(backup,
+  target, overwrite=False)` validates the backup before replacing the target,
+  refuses an existing target unless `overwrite` is set, removes the target's
+  stale WAL, and returns a writable handle. `MyceliumDB.import_portable(source,
+  target, overwrite=False)` rebuilds a writable database from a Python or Node
+  `MYCS3` snapshot while preserving keys, payloads, codes, and vectors, and
+  fails closed on bad checksums or deltas. `verify()` checks count, dimension,
+  key uniqueness, readable vectors and payloads, compact code widths, and the
+  backing snapshot or portable checksum. Readonly handles can back up (with an
+  empty WAL) and verify without mutation. Portable import also handles the
+  `packed-d4` lane; `codec_from_metadata` now reshapes the per-block D4 scale
+  to match `MyceliumKV.load`. `tests/test_db_lifecycle.py` adds 16 tests,
+  including a Node-written snapshot import and a subprocess crash after import.
+  No CLI and no default-lane change.
 - **A read-only Node DB CLI for portable snapshots and shards.**
   `integrations/vant/bin/mycelium-db.js` adds `inspect`, `search`, `verify`,
   and `inspect-shards` over `MYCS3` files and portable shard exports. Every

@@ -1,18 +1,61 @@
 """Small durable database facade over the KV, WAL, and snapshot layers.
 
 The facade keeps the public surface narrow: open, put, get, delete, search,
-flush, and export. ``readonly=True`` takes a shared lock and rejects mutation.
-Index/codec choices still pass through to ``MyceliumKV``, so D4/E8/IVF lanes
-can be selected per database.
+flush, export, backup, restore, portable import, and verify. ``readonly=True``
+takes a shared lock and rejects mutation. Index/codec choices still pass
+through to ``MyceliumKV``, so D4/E8/IVF lanes can be selected per database.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 from pathlib import Path
 
-from .portable import export_snapshot
+import numpy as np
+
+from .portable import export_snapshot, read_snapshot
+from .portable_reader import load_portable
 from .store import Match, MyceliumKV
 from .store.locking import FileLock
+
+_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+
+
+def _fsync_directory(directory: Path) -> None:
+    try:
+        descriptor = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass
+    finally:
+        os.close(descriptor)
+
+
+def _atomic_write_bytes(path: Path, data: bytes, fsync: bool = True) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    try:
+        with open(temporary, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        if fsync:
+            _fsync_directory(path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 class MyceliumDB:
@@ -68,6 +111,116 @@ class MyceliumDB:
         database._closed = False
         database._lock = None
         return database
+
+    @classmethod
+    def restore(cls, backup, target, overwrite: bool = False, **options) -> "MyceliumDB":
+        """Replace ``target`` with a snapshot backup and return a writable handle.
+
+        The backup is validated before anything at ``target`` changes. A
+        pre-existing target is refused unless ``overwrite`` is set, and the
+        target's WAL is removed so old records cannot replay over the backup.
+        """
+        source = Path(backup)
+        if not source.is_file():
+            raise FileNotFoundError(f"backup does not exist: {source}")
+        with source.open("rb") as handle:
+            if handle.read(6) in _PORTABLE_MAGICS:
+                raise ValueError(
+                    "backup is a portable MYCS snapshot; use MyceliumDB.import_portable"
+                )
+        try:
+            validated = MyceliumKV.load(
+                source, repair_wal=False, log=False, auto_flush=False
+            )
+        except Exception as error:
+            raise ValueError(
+                f"backup is not a readable Mycelium snapshot: {error}"
+            ) from error
+        requested = options.get("dim")
+        if requested is not None and requested != validated.dim:
+            raise ValueError(f"backup dimension is {validated.dim}, not {requested}")
+        if options.get("readonly"):
+            raise ValueError("restore returns a writable database")
+
+        target_path = Path(target)
+        data = source.read_bytes()
+        cls._install_snapshot(data, target_path, overwrite)
+        return cls(target_path, **options)
+
+    @classmethod
+    def import_portable(
+        cls, source, target, overwrite: bool = False, **options
+    ) -> "MyceliumDB":
+        """Create a writable database at ``target`` from a portable snapshot.
+
+        ``MYCS1``, ``MYCS2``, and ``MYCS3`` sources are accepted. Keys,
+        payloads, codes, and decoded vectors are preserved. Bad checksums and
+        bad delta journals fail closed before the target is touched.
+        """
+        source_path = Path(source)
+        if not source_path.is_file():
+            raise FileNotFoundError(f"portable snapshot does not exist: {source_path}")
+        try:
+            snapshot = load_portable(source_path)
+        except ValueError:
+            raise
+        except Exception as error:
+            raise ValueError(f"portable snapshot is not readable: {error}") from error
+        requested = options.get("dim")
+        if requested is not None and requested != snapshot.dim:
+            raise ValueError(
+                f"portable snapshot dimension is {snapshot.dim}, not {requested}"
+            )
+        if options.get("readonly"):
+            raise ValueError("import_portable returns a writable database")
+
+        target_path = Path(target)
+        if target_path.exists() and not overwrite:
+            raise FileExistsError(f"target database already exists: {target_path}")
+
+        store = snapshot.to_store()
+        codec = snapshot.codec
+        store.compact_codec = codec.codec_id
+        if codec.codec_id == "packed-residual-e8":
+            store.compact_bits = codec.base_bits
+            store.residual_bits = codec.residual_bits
+        elif codec.codec_id == "packed-d4":
+            store.compact_bits = codec.bits
+        store.fsync = True
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target_path.with_name(
+            f".{target_path.name}.import-{os.getpid()}"
+        )
+        try:
+            store.save(temporary)
+            data = temporary.read_bytes()
+        finally:
+            temporary.unlink(missing_ok=True)
+        cls._install_snapshot(data, target_path, overwrite)
+        return cls(target_path, **options)
+
+    @staticmethod
+    def _install_snapshot(data: bytes, target: Path, overwrite: bool) -> None:
+        target = Path(target)
+        lock = FileLock(Path(f"{target}.lock")).acquire()
+        try:
+            if target.exists() and not overwrite:
+                raise FileExistsError(f"target database already exists: {target}")
+            # The WAL belongs to the database being replaced. Replaying it over
+            # the restored snapshot would resurrect old writes.
+            Path(f"{target}.wal").unlink(missing_ok=True)
+            _atomic_write_bytes(target, data)
+        finally:
+            lock.release()
+
+    def _pending_wal(self) -> bool:
+        log_path = getattr(self.store, "log_path", None)
+        return bool(
+            log_path is not None
+            and log_path.exists()
+            and log_path.stat().st_size > 0
+        )
 
     def _check_open(self) -> None:
         if self._closed:
@@ -140,6 +293,163 @@ class MyceliumDB:
         if not self.readonly:
             self.flush()
         return export_snapshot(self.path, output, checksum=checksum, fsync=fsync)
+
+    def backup(self, destination) -> dict:
+        """Write a consistent snapshot copy of the database to ``destination``.
+
+        A writable handle flushes first, so the copy includes every
+        acknowledged write. A read-only handle is copied only when its WAL is
+        empty; otherwise the on-disk snapshot is stale and the call fails
+        closed. The destination is replaced atomically.
+        """
+        self._check_open()
+        if getattr(self, "portable", False):
+            raise RuntimeError(
+                "cannot back up a portable read-only handle; import_portable first"
+            )
+        if self.readonly:
+            if self._pending_wal():
+                raise RuntimeError(
+                    "read-only handle has unflushed WAL records; "
+                    "open the database writable to back it up"
+                )
+        else:
+            self.flush()
+        source = self.path
+        if not source.is_file():
+            raise RuntimeError("database has no snapshot to back up")
+        data = source.read_bytes()
+        target = Path(destination)
+        _atomic_write_bytes(target, data)
+        return {
+            "path": str(target),
+            "bytes": len(data),
+            "count": len(self),
+            "dim": self.dim,
+            "sha256": _sha256_bytes(data),
+        }
+
+    def _verify_backing_snapshot(self) -> dict | None:
+        if getattr(self, "portable", False):
+            try:
+                manifest, _, magic = read_snapshot(self.path)
+                snapshot = load_portable(self.path)
+            except ValueError:
+                raise
+            except Exception as error:
+                raise ValueError(f"portable snapshot is corrupt: {error}") from error
+            if int(manifest.get("dim", -1)) != self.dim:
+                raise ValueError(
+                    "portable snapshot dimension does not match the open handle"
+                )
+            if snapshot.count != len(self):
+                raise ValueError(
+                    "portable snapshot count does not match the open handle"
+                )
+            data = self.path.read_bytes()
+            return {
+                "path": str(self.path),
+                "format": magic.strip().decode("ascii"),
+                "bytes": len(data),
+                "sha256": _sha256_bytes(data),
+                "count": snapshot.count,
+                "dim": snapshot.dim,
+                "delta_records": snapshot.delta_records,
+            }
+        if not self.path.is_file():
+            return None
+        try:
+            loaded = MyceliumKV.load(
+                self.path, repair_wal=False, log=False, auto_flush=False
+            )
+        except Exception as error:
+            raise ValueError(f"snapshot is corrupt or unreadable: {error}") from error
+        if loaded.dim != self.dim:
+            raise ValueError(f"snapshot dimension is {loaded.dim}, not {self.dim}")
+        pending = self._pending_wal()
+        if not pending and loaded.keys() != self.store.keys():
+            raise ValueError("snapshot keys do not match the open database")
+        if not pending and len(loaded) != len(self.store):
+            raise ValueError("snapshot count does not match the open database")
+        data = self.path.read_bytes()
+        return {
+            "path": str(self.path),
+            "bytes": len(data),
+            "sha256": _sha256_bytes(data),
+            "count": len(loaded),
+            "dim": loaded.dim,
+        }
+
+    def verify(self) -> dict:
+        """Check the in-memory store and its backing snapshot.
+
+        Raises ``ValueError`` for corrupt, truncated, or wrong-dimension
+        backing data and ``RuntimeError`` for a closed handle. Read-only
+        handles are verified without mutation.
+        """
+        self._check_open()
+        keys = self.store.keys()
+        if len(keys) != len(set(keys)):
+            raise ValueError("database has duplicate keys")
+        vectors = self.store._vectors
+        payloads = self.store._payloads
+        if not (len(keys) == len(vectors) == len(payloads)):
+            raise ValueError("database keys, vectors, and payloads disagree")
+        if len(self.store._key_to_id) != len(keys):
+            raise ValueError("database key index is inconsistent")
+        for key in keys:
+            vector, payload = self.store.get(key)
+            array = np.asarray(vector, dtype=float)
+            if array.shape != (self.dim,):
+                raise ValueError(
+                    f"vector for {key!r} has dimension {array.size}, "
+                    f"expected {self.dim}"
+                )
+            if not np.all(np.isfinite(array)):
+                raise ValueError(f"vector for {key!r} contains non-finite values")
+            try:
+                json.dumps(payload)
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"payload for {key!r} is not JSON-serializable"
+                ) from error
+
+        codes_ok = None
+        if self.store.compact:
+            codes = self.store._codes
+            if codes is None or len(codes) != len(keys):
+                raise ValueError("compact database code count does not match its keys")
+            codec = self.store._codec
+            if codec is not None:
+                width = getattr(codec, "nbytes", None)
+                for key, code in zip(keys, codes):
+                    if code is None:
+                        raise ValueError(f"missing compact code for {key!r}")
+                    if width is not None and len(bytes(code)) != width:
+                        raise ValueError(f"compact code for {key!r} has the wrong width")
+                codes_ok = True
+            elif any(code is not None for code in codes):
+                # Codes are only produced once a codec is fitted at flush time.
+                raise ValueError("compact database has codes but no fitted codec")
+
+        snapshot = self._verify_backing_snapshot()
+        portable = bool(getattr(self, "portable", False))
+        return {
+            "ok": True,
+            "path": str(self.path),
+            "dim": self.dim,
+            "count": len(keys),
+            "index": self.store.index_name,
+            "compact": bool(self.store.compact),
+            "codec": self.store.compact_codec if self.store.compact else None,
+            "portable": portable,
+            "keys_ok": True,
+            "vectors_ok": True,
+            "payloads_ok": True,
+            "codes_ok": codes_ok,
+            "wal_pending": False if portable else self._pending_wal(),
+            "snapshot": snapshot,
+        }
 
     def stats(self) -> dict:
         self._check_open()
