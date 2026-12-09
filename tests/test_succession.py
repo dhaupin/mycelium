@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import json
 
-from experiments.succession_proof import D4, E8, EXACT, run_succession_proof
-from mycelium.store.succession import Generation, SuccessionPolicy, choose_least_volatile
+import pytest
+
+from experiments.succession_proof import D4, E8, EXACT, make_corpus, run_succession_proof
+from mycelium.store.succession import (
+    Generation,
+    SuccessionPolicy,
+    choose_least_volatile,
+    verify_generation,
+    write_generation,
+)
 
 
 def test_generation_changes_are_explicit():
@@ -33,6 +41,13 @@ def test_least_volatile_prefers_the_smallest_change_that_clears_the_budget():
     }
     selected = choose_least_volatile(exact, [two_changes, one_change], evidence, policy)
     assert selected.name == "e8-6-5"
+
+
+def test_verify_generation_rejects_a_wrong_metadata_label(tmp_path):
+    keys, vectors, payloads, _ = make_corpus(count=8, dim=64, seed=3)
+    path = write_generation(tmp_path / "exact.myc", EXACT, keys, vectors, payloads)
+    with pytest.raises(AssertionError, match="generation metadata mismatch"):
+        verify_generation(path, E8, keys, vectors, payloads)
 
 
 def test_succession_proof_covers_migration_rollback_and_tamper(tmp_path):

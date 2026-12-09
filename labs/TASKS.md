@@ -1132,6 +1132,7 @@ Acceptance:
 - exact -> D4, exact -> E8, D4 -> E8 chained, E8 -> 4 shards, and E8 -> portable
   all preserve the key set and payloads;
 - compact generations report MSE, max error, and recall@10;
+- a wrong generation label or on-disk metadata is rejected;
 - rollback to the untouched exact generation is byte-exact;
 - add/delete after migration survives reopen;
 - truncated snapshots and tampered portable checksums are rejected;
@@ -1386,7 +1387,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `mycelium.creadev.org`; `mycelium-pub.pages.dev` stays a direct, no-redirect
   origin. Added `web/host-policy.json`, `docs/HOSTS.md`, `/data/*` and `/api/*`
   CORS, CSP `connect-src` for both hosts, and edge `OPTIONS` handling. Shard
-  manifests stay relative. Suite 219 passed; Node 40 passed.
+  manifests stay relative. Suite 224 passed; Node 40 passed.
 - 2026-12-09: T44 grid binding probe merged (#13). The local grid now rejects
   mismatched `task_id`, corpus `dim/train/queries/seed`, `corpus.runs`, missing
   `network: false`, and runs above 10; `best_bytes.bytes` is checked by the

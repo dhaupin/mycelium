@@ -96,7 +96,9 @@ def run_succession_proof(
 
     portable_path = work / "e8.mycs"
     portable_meta = export_portable(e8_path, E8, portable_path, dim)
-    portable_evidence = verify_portable(portable_path, keys, vectors, payloads, queries)
+    portable_evidence = verify_portable(
+        portable_path, keys, vectors, payloads, queries, generation=E8, label="portable-e8"
+    )
 
     shard_portable_path = work / "e8-shards-portable"
     shard_portable_meta = export_portable(shard_path, SHARDED, shard_portable_path, dim)

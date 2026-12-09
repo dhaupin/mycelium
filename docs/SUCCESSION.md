@@ -15,12 +15,16 @@ runs these transitions:
 
 | Step | Generation | Count | Vector MSE | Max abs error | Recall@10 | Bytes | B/vector |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32828 | 256.47 |
-| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9293 | 72.60 |
-| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15134 | 118.23 |
-| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14289 | 111.63 |
+| 0 | `exact-flat` | 128 | 0.00000000 | 0.000000 | 1.0000 | 32829 | 256.48 |
+| 1 | `d4-6` | 128 | 0.07358362 | 0.109698 | 0.9500 | 9296 | 72.62 |
+| 2 | `e8-6-5` | 128 | 0.00012031 | 0.003045 | 0.9875 | 15137 | 118.26 |
+| 3 | `e8-6-5-chained` | 128 | 0.07377803 | 0.110738 | 0.9500 | 14290 | 111.64 |
 | 4 | `e8-4-shard` | 128 | 0.00022399 | 0.007408 | 0.9875 | 21441 | 167.51 |
 | 5 | `portable-e8` | 128 | 0.00012031 | 0.003045 | 0.9875 | 14072 | 109.94 |
+
+Byte counts are from the committed run. The snapshot metadata includes a
+timestamp, so a fresh run can differ by a few compressed bytes; the keys,
+payloads, errors, and recall are stable for the fixed seed.
 
 The exact generation is the baseline. D4 is deliberately lossy. E8 is built
 directly from exact and is near-lossless on this corpus. The chained row proves
@@ -50,9 +54,11 @@ For every generation:
 2. Payloads are exactly equal, including nested values.
 3. The record count matches.
 4. The generation declares its codec, bits, shard count, and format version.
-5. A lossy generation reports vector MSE, maximum absolute error, and search
+5. The actual on-disk metadata is read back and compared with the generation
+   label; a wrong codec, bit count, format version, or shard count fails.
+6. A lossy generation reports vector MSE, maximum absolute error, and search
    recall instead of claiming byte equality.
-6. The portable generation carries a checksum and is rejected if it changes.
+7. The portable generation carries a checksum and is rejected if it changes.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a

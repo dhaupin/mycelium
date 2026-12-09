@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterable
 
 import numpy as np
 
 from mycelium.db import MyceliumDB
+from mycelium.store.kv import SNAPSHOT_VERSION
 from mycelium.store.sharding import ShardedDB
 
 
@@ -169,6 +170,53 @@ def read_generation(path, generation: Generation, dim: int) -> dict[str, tuple]:
         return {key: db.get(key) for key in db.keys()}
 
 
+def describe_generation(path, generation: Generation, dim: int) -> dict:
+    """Read the actual metadata instead of trusting the caller's label."""
+    target = Path(path)
+    if generation.shards:
+        store = ShardedDB(target, dim=dim, shards=generation.shards)
+        try:
+            manifest = json.loads(store.manifest_path.read_text(encoding="utf-8"))
+            return {
+                "format_version": int(manifest.get("version", 1)),
+                "compact": bool(store._storage.get("compact", False)),
+                "codec": store._storage.get("compact_codec"),
+                "base_bits": store._storage.get("compact_bits"),
+                "residual_bits": store._storage.get("residual_bits"),
+                "shards": store.spec.shards,
+                "index": store._storage.get("index", "flat"),
+            }
+        finally:
+            store.close()
+    with MyceliumDB.open(target, readonly=True) as db:
+        store = db.store
+        return {
+            "format_version": SNAPSHOT_VERSION,
+            "compact": bool(store.compact),
+            "codec": store.compact_codec if store.compact else None,
+            "base_bits": store.compact_bits if store.compact else None,
+            "residual_bits": store.residual_bits if store.compact else None,
+            "shards": 0,
+            "index": store.index_name,
+        }
+
+
+def _expected_metadata(generation: Generation) -> dict:
+    expected = {
+        "format_version": generation.format_version,
+        "compact": generation.compact,
+        "shards": generation.shards,
+        "index": generation.index,
+    }
+    if generation.compact:
+        expected.update(
+            codec=generation.codec,
+            base_bits=generation.base_bits,
+            residual_bits=generation.residual_bits,
+        )
+    return expected
+
+
 def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
     if not len(queries):
         return 1.0
@@ -199,6 +247,14 @@ def verify_generation(
     k: int = 10,
 ) -> Evidence:
     array = np.asarray(vectors, dtype=np.float32)
+    actual = describe_generation(path, generation, int(array.shape[1]))
+    expected_metadata = _expected_metadata(generation)
+    for field, expected_value in expected_metadata.items():
+        if actual.get(field) != expected_value:
+            raise AssertionError(
+                f"generation metadata mismatch for {field}: "
+                f"{actual.get(field)!r} != {expected_value!r}"
+            )
     target = read_generation(path, generation, int(array.shape[1]))
     expected = {key: index for index, key in enumerate(keys)}
     if set(target) != set(expected):
@@ -277,9 +333,33 @@ def export_portable(path, generation: Generation, output, dim: int) -> dict:
         return db.export_portable(output)
 
 
-def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) -> Evidence:
+def verify_portable(
+    path,
+    keys,
+    vectors,
+    payloads,
+    queries=None,
+    k: int = 10,
+    generation: Generation | None = None,
+    label: str | None = None,
+) -> Evidence:
     array = np.asarray(vectors, dtype=np.float32)
     with MyceliumDB.open_portable(path) as db:
+        if generation is not None:
+            store = db.store
+            expected = _expected_metadata(generation)
+            actual = {
+                "compact": bool(store.compact),
+                "codec": store.compact_codec,
+                "base_bits": store.compact_bits,
+                "residual_bits": store.residual_bits,
+            }
+            for field, expected_value in expected.items():
+                if field in actual and actual[field] != expected_value:
+                    raise AssertionError(
+                        f"portable metadata mismatch for {field}: "
+                        f"{actual[field]!r} != {expected_value!r}"
+                    )
         target = {key: db.get(key) for key in db.keys()}
     expected = {key: index for index, key in enumerate(keys)}
     if set(target) != set(expected):
@@ -290,7 +370,11 @@ def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) ->
     errors = decoded - array
     fingerprint = corpus_fingerprint(keys, decoded, payloads)
     return Evidence(
-        generation=Generation("portable-e8", compact=True),
+        generation=(
+            replace(generation, name=label)
+            if generation is not None and label
+            else generation or Generation("portable-e8", compact=True)
+        ),
         count=len(target),
         keys_sha256=fingerprint["keys_sha256"],
         payloads_sha256=fingerprint["payloads_sha256"],
