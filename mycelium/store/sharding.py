@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 from .kv import MyceliumKV
 
 MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
+PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
 SHARD_SCHEMA = "mycelium-shard@1"
 
 
@@ -169,6 +170,93 @@ class ShardedDB:
                 )
                 for number in range(self.spec.shards)
             ]
+
+    @classmethod
+    def load_portable(cls, directory) -> "ShardedDB":
+        """Read a ``mycelium-shard-portable@1`` export without trusting it.
+
+        This is the Python counterpart to the Node ``ShardedSnapshot`` reader.
+        It verifies the manifest, every shard checksum, lane, count, dimension,
+        and key routing before returning a read-only handle.
+        """
+        root = Path(directory)
+        manifest_path = root / "manifest.json"
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except FileNotFoundError as error:
+            raise FileNotFoundError(f"portable shard manifest is missing: {root}") from error
+        except json.JSONDecodeError as error:
+            raise ValueError("corrupt portable shard manifest") from error
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("shards"), list):
+            raise ValueError("corrupt portable shard manifest")
+        if manifest.get("schema") != PORTABLE_MANIFEST_SCHEMA:
+            raise ValueError(
+                f"unsupported portable shard manifest schema: {manifest.get('schema')}"
+            )
+        if int(manifest.get("version", 0)) != 1:
+            raise ValueError("unsupported portable shard manifest version")
+        try:
+            spec = ShardSpec.from_dict(manifest["spec"])
+            dim = int(manifest["dim"])
+            shard_count = int(manifest["shard_count"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("corrupt portable shard manifest") from error
+        if manifest.get("spec_hash") != spec.spec_hash():
+            raise ValueError("portable shard spec hash mismatch")
+        if dim != spec.dim:
+            raise ValueError("portable shard dimension does not match spec")
+        if shard_count != spec.shards or len(manifest["shards"]) != shard_count:
+            raise ValueError("portable shard count does not match spec")
+
+        self = cls.__new__(cls)
+        self.root = root
+        self.readonly = True
+        self.manifest_path = manifest_path
+        self.spec = spec
+        self.dim = dim
+        self._storage = dict(manifest.get("storage") or {})
+        self.shards: list[MyceliumKV] = []
+        seen_files: set[str] = set()
+        for number, entry in enumerate(manifest["shards"]):
+            if not isinstance(entry, dict) or not {"id", "file", "count", "sha256"} <= set(entry):
+                raise ValueError("corrupt portable shard entry")
+            if int(entry["id"]) != number:
+                raise ValueError("portable shard ids must be contiguous and ordered")
+            name = entry["file"]
+            if not isinstance(name, str) or Path(name).name != name:
+                raise ValueError(f"unsafe portable shard file: {name!r}")
+            if name in seen_files:
+                raise ValueError(f"duplicate portable shard file: {name}")
+            seen_files.add(name)
+            path = root / name
+            if not path.is_file():
+                raise ValueError(f"missing portable shard file: {path}")
+            if _sha256_file(path) != entry["sha256"]:
+                raise ValueError(f"portable shard checksum mismatch: {path}")
+            store = MyceliumKV.from_portable(path)
+            store.auto_flush = False
+            if store.dim != dim:
+                raise ValueError(f"portable shard dimension mismatch: {path}")
+            if not store.compact:
+                raise ValueError(f"portable shard is not compact: {path}")
+            if int(entry["count"]) != len(store):
+                raise ValueError(f"portable shard count mismatch: {path}")
+            if entry.get("codec") is not None and store.compact_codec != entry["codec"]:
+                raise ValueError(f"portable shard codec mismatch: {path}")
+            codec_nbytes = getattr(store._codec, "nbytes", None)
+            if entry.get("code_nbytes") is not None and codec_nbytes is not None:
+                if int(entry["code_nbytes"]) != int(codec_nbytes):
+                    raise ValueError(f"portable shard code width mismatch: {path}")
+            self._check_storage(store, path)
+            misplaced = [
+                key for key in store.keys() if self.spec.shard_for(key) != number
+            ]
+            if misplaced:
+                raise ValueError(
+                    f"portable shard {number} holds keys routed elsewhere: {misplaced[:3]}"
+                )
+            self.shards.append(store)
+        return self
 
     def _check_storage(self, store: MyceliumKV, path: Path) -> None:
         """The manifest must describe the codec each shard actually stores.

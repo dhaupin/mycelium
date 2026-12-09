@@ -18,6 +18,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   real-corpus run on sklearn digits and 20 Newsgroups LSA reports `proven`,
   with E8 near-lossless and D4/sharding quality rejected by policy where
   appropriate. No default lane change.
+- **Portable shard exports are readable and verified in Python.**
+  `ShardedDB.load_portable` checks the shard manifest, spec hash, per-shard
+  checksums, lane, counts, dimensions, and key routing before exposing a
+  read-only handle. The committed Node fixture and tampered manifests are
+  covered by tests.
 - **A real-vote packet for the 7+5 promotion.** `labs/data/lane_vote_packet.json`
   and `docs/VOTES.md` define four voting roles (hobbyist, edge maintainer,
   release maintainer, accuracy reviewer), a mandatory conflict-of-interest

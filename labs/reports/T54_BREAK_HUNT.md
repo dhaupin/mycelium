@@ -140,56 +140,46 @@ flush, so exporting does not rewrite the snapshot. Mutation still raises
 
 ## Documented limitations (not silently weakened)
 
-1. **Node accepts trailing bytes.** `integrations/vant/lib/mycelium-snapshot.js`
-   `MyceliumSnapshot.load` still checks only lower bounds. Python is now
-   stricter, so a file with trailing bytes loads in Node and fails in Python.
-   Valid files are unaffected. Follow-up belongs with the Vant parity lane.
-2. **Python has no reader for `mycelium-shard-portable@1`.** Python writes the
-   portable shard manifest; Node validates its checksums and fanout
-   (`tests/test_vant_shard_lane_guard.py`). Python's sharded portable output is
-   therefore write-only in this repo, and its manifest checksums are not
-   enforced by a Python read path.
-3. **Manifest `storage` index tuning is not validated.** Codec, bits, compact,
+1. **Node does not reject trailing bytes inside a compressed manifest.** Both
+   readers reject trailing bytes at the file level. Node's `zlib.inflateSync`
+   still accepts bytes appended inside a `MYCS2` manifest; Python is strict
+   there.
+2. **Manifest `storage` index tuning is not validated.** Codec, bits, compact,
    and index are checked against each shard's own metadata. Extra keys such as
    `candidates` are search tuning, not stored data; editing them changes recall,
    not the corpus.
-4. **Proof byte totals are nondeterministic by a few bytes per run.** Snapshots
+3. **Proof byte totals are nondeterministic by a few bytes per run.** Snapshots
    embed an `updated` timestamp and portable manifests embed `created`, so
    compressed sizes move by 1-4 bytes. Counts, hashes, MSE, and recall are
    deterministic. The docs table is one representative run.
-5. **An empty non-compact generation cannot export portably.** Portable export
+4. **An empty non-compact generation cannot export portably.** Portable export
    requires compact codes; this is rejected with a clear error and was already
    true before the fix.
-6. **Migration remains offline.** A crash mid-migration leaves a partial target;
+5. **Migration remains offline.** A crash mid-migration leaves a partial target;
    the untouched source is the rollback path. Already documented in
    `docs/SUCCESSION.md`.
-7. **The portable checksum is not a signature.** A party that rewrites the
+6. **The portable checksum is not a signature.** A party that rewrites the
    manifest can recompute it. Already documented.
-8. **Shard routing validation costs one SHA-256 per key on load.** This is the
+7. **Shard routing validation costs one SHA-256 per key on load.** This is the
    price of rejecting a shard file whose keys do not belong to its slot.
 
 ## Verification
 
 ```bash
-python -m pytest -q                                  # 250 passed
+python -m pytest -q                                  # 260 passed
 python -m experiments.succession_proof               # proven, 13/13 checks
-node --test tests/*.test.mjs                         # 40 pass, 0 fail
+node --test tests/*.test.mjs                         # 50 pass, 0 fail
 python -m experiments.sharded_db                     # reload count 492, recall 1.0
 python -m examples.quickstart                        # ok
 ```
 
-Before the fix the suite was 222 passed; the new file adds 19 adversarial
-tests. Fourteen of the 19 fail on unpatched `staging` (the five that pass are
-the payload, rollback, and delete/update behaviour tests), which is the
-evidence that the tests catch the failures above. `tests/test_lane_real.py` needs the `experiments` extra
-(`scikit-learn`), which was installed for this run.
+The break-hunt file adds 19 adversarial tests; `tests/test_portable_shards.py`
+adds 8 checks that the Python reader verifies the portable shard manifest.
+`tests/test_lane_real.py` needs the `experiments` extra (`scikit-learn`).
 
 ## Next
 
-- Mirror the exact-length portable check in the Node reader and add a parity
-  test; this needs the Vant lane because Node currently accepts a file Python
-  rejects.
-- Add a Python reader for the portable shard manifest so its per-shard
-  checksums are enforced on read, not only in Node.
+- Mirror the strict inner-manifest inflate check in the Node reader; Node now
+  rejects trailing bytes at the file level but not inside a `MYCS2` manifest.
 - Consider removing timestamp fields from the reproducibility path, or freeze
   them in the proof, so the evidence file is byte-stable.

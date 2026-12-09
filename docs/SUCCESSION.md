@@ -46,7 +46,8 @@ The report also proves:
 - **tamper rejection:** a truncated snapshot and a portable file with one
   flipped checksum byte both fail to load;
 - **sharded portable output:** four `MYCS3` shard files plus a manifest are
-  written;
+  written, and `ShardedDB.load_portable` re-reads and verifies the manifest,
+  checksums, lane, counts, and key routing;
 - **read-only reads:** verifying or exporting a generation does not rewrite it,
   so rollback is a pointer change and read-only media can serve a generation;
 - **edge corpora:** empty and one-record corpora survive every generation,
@@ -55,7 +56,8 @@ The report also proves:
 `tests/test_succession_break.py` adds the adversarial half: payload drift,
 missing/extra/duplicate keys, dimension and declaration mismatches, corrupt
 shard manifests, portable truncation and trailing bytes, rollback byte
-stability, delete/re-add, and duplicate-key updates. See
+stability, delete/re-add, and duplicate-key updates. `tests/test_portable_shards.py`
+does the same for the portable shard manifest. See
 `labs/reports/T54_BREAK_HUNT.md`.
 
 ## Real-corpus follow-up
@@ -159,10 +161,9 @@ cache once with `--fetch-news`.
   covered, but they are not a production embedding stream);
 - cryptographic signatures or provenance. The manifest hash is content
   addressing, not a signature;
-- Python enforcement of the portable shard manifest: Python writes
-  `mycelium-shard-portable@1`, and the Node reader validates its checksums;
-- identical trailing-byte strictness in Node: the Python reader rejects trailing
-  bytes, the Node reader does not yet.
+- identical trailing-byte strictness inside a compressed manifest: both readers
+  reject trailing bytes at the file level, but Node does not yet reject bytes
+  appended inside a `MYCS2` manifest.
 
 These are deliberate boundaries, not hidden claims. The full break-hunt record
 is in `labs/reports/T54_BREAK_HUNT.md`.

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from experiments.succession_node_fixture import decode_float32
 from mycelium.portable_reader import load_portable
+from mycelium.store.sharding import ShardedDB
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRECTORY = ROOT / "labs/data/succession_node"
@@ -82,3 +83,16 @@ def test_sharded_fixture_matches_python_read():
             matches.extend(snapshot.nearest(query, FIXTURE["top_k"]))
         matches.sort(key=lambda match: (match.distance, match.key))
         assert _ids(matches[: FIXTURE["top_k"]]) == expected["ids"]
+
+
+def test_sharded_fixture_loads_through_the_python_reader():
+    record = FIXTURE["sharded"]
+    db = ShardedDB.load_portable(DIRECTORY / "shards")
+    assert db.readonly
+    assert len(db) == record["count"] == FIXTURE["dataset"]["count"]
+    assert db.keys() == sorted(record["keys"])
+    assert db.dim == FIXTURE["dataset"]["dim"]
+    assert db.spec.shards == record["shard_count"]
+    for expected in record["top_k"]:
+        query = next(item["vector"] for item in FIXTURE["queries"] if item["name"] == expected["query"])
+        assert _ids(db.search(query, FIXTURE["top_k"])) == expected["ids"]

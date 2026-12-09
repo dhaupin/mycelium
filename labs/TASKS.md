@@ -1433,3 +1433,9 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   merged base's stable tie-break is now public as `recall_at_k` (behavior
   unchanged) so the experiment can score merged shard portable output. Suite
   250 passed; Node 50. No default lane change.
+- 2026-12-09: T54c portable shard readback. `ShardedDB.load_portable` now
+  verifies the `mycelium-shard-portable@1` manifest in Python: schema, version,
+  spec hash, shard ids/files/counts, per-shard SHA-256, dimension, compact lane,
+  codec/code width, and key routing. The committed Node fixture and tampered
+  copies are covered by `tests/test_portable_shards.py`. Suite 260 passed;
+  Node 50.
