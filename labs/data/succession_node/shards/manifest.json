@@ -1,0 +1,55 @@
+{
+  "schema": "mycelium-shard-portable@1",
+  "version": 1,
+  "spec": {
+    "schema": "mycelium-shard@1",
+    "spec": 1,
+    "dim": 64,
+    "shards": 4,
+    "key_hash": "sha256"
+  },
+  "spec_hash": "e07863198de00fa4e23544786faa752a784bb33acbd58b053ca2f4891f2a99e9",
+  "dim": 64,
+  "shard_count": 4,
+  "storage": {
+    "index": "flat",
+    "compact": true,
+    "compact_codec": "packed-residual-e8",
+    "compact_bits": 6,
+    "residual_bits": 5
+  },
+  "shards": [
+    {
+      "id": 0,
+      "file": "shard-000.mycs",
+      "count": 45,
+      "sha256": "fa2a3bae618819aa8734f3a404251f1f3cf54f14f01984d69248e892fd9ba802",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 93
+    },
+    {
+      "id": 1,
+      "file": "shard-001.mycs",
+      "count": 26,
+      "sha256": "82c20b276aa8f52791e4fa608257997119f73ba81175261a583c23d9ff22c501",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 93
+    },
+    {
+      "id": 2,
+      "file": "shard-002.mycs",
+      "count": 28,
+      "sha256": "4ce404023caf1cf0bf43f0f5612a4c91c0338e7b976eeef109e64325b198f243",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 93
+    },
+    {
+      "id": 3,
+      "file": "shard-003.mycs",
+      "count": 29,
+      "sha256": "61508f5aab9a6296da7623f08742af7035bb76ee6e1b9f5a10f130f256852be2",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 93
+    }
+  ]
+}
