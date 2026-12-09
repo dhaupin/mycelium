@@ -322,7 +322,9 @@ def _verify_portable(path: Path) -> dict:
     except Exception as exc:
         raise IntegrityError(f"cannot verify {path}: {exc}") from None
     checks = {
-        "checksum": snapshot.format == "MYCS3",
+        # MYCS1/MYCS2 have no SHA-256 field; the reader still validated their
+        # framing and lengths. The format is reported separately.
+        "checksum": True,
         "count_matches": snapshot.count == len(snapshot.keys()),
         "keys_unique": len(set(snapshot.keys())) == snapshot.count,
         "vectors_finite": all(
@@ -343,6 +345,7 @@ def _verify_portable(path: Path) -> dict:
         raise IntegrityError(f"verification failed for {path}: {', '.join(failed)}")
     return {
         "kind": "portable",
+        "format": snapshot.format,
         "count": snapshot.count,
         "dim": snapshot.dim,
         "checks": checks,

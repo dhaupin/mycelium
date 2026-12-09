@@ -367,3 +367,23 @@ def test_cli_imports_no_research_modules():
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "False"
+
+
+def test_verify_legacy_portable_formats(tmp_path):
+    from mycelium.portable import export_snapshot
+
+    db = tmp_path / "db.npz"
+    run_json("init", db, "--dim", DIM, cwd=tmp_path)
+    run_json(
+        "put", db, "--key", "a", "--vector", json.dumps(vector(0)), cwd=tmp_path
+    )
+    for name, options in (
+        ("v1.mycs", {"compress": False}),
+        ("v2.mycs", {"checksum": False}),
+    ):
+        output = tmp_path / name
+        export_snapshot(db, output, fsync=False, **options)
+        result = run_json("verify", output, cwd=tmp_path)
+        assert result["kind"] == "portable"
+        assert result["format"] in {"MYCS1", "MYCS2"}
+        assert result["ok"] is True

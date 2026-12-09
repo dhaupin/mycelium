@@ -1,15 +1,15 @@
 {
   "schema": "mycelium-db-vslice@1",
-  "generated_at": "2026-12-09T05:26:52Z",
+  "generated_at": "2026-12-09T05:30:33Z",
   "dim": 64,
   "count": 128,
   "k": 5,
   "timings_ms": {
-    "put_many": 6.36,
-    "flush": 75.53,
-    "export": 15.49,
-    "import": 21.83,
-    "restore": 18.65
+    "put_many": 5.7,
+    "flush": 86.88,
+    "export": 15.59,
+    "import": 23.26,
+    "restore": 20.84
   },
   "checks": {
     "get": true,
