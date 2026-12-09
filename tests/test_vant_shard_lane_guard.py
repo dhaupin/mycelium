@@ -1,4 +1,4 @@
-"""T50: portable shard lane consistency guard.
+"""T51: portable shard lane consistency guard.
 
 Builds a tiny 7+5 E8 shard set and a 6+5 set, then has Node load each manifest
 through ``ShardedSnapshot``. A shard from another lane must be rejected even
