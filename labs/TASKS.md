@@ -1439,3 +1439,37 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   codec/code width, and key routing. The committed Node fixture and tampered
   copies are covered by `tests/test_portable_shards.py`. Suite 260 passed;
   Node 50.
+
+## T55 - Full DB vertical slice
+
+Status: in_progress (2026-12-09 night shift).
+
+Turn the installed package into one end-to-end database surface: create, write,
+read, query, inspect, export/import, back up, restore, and verify a collection
+without importing `experiments/`. Keep the existing one-writer, context-managed,
+WAL-backed contract; do not claim SQL, distributed transactions, or online
+rebalancing.
+
+Acceptance:
+
+- `python -m mycelium` and the `mycelium` console script expose `init`, `put`,
+  `get`, `delete`, `search`, `stats`, `export`, `import`, `backup`, `restore`,
+  and `verify`, with `--json` output and stable nonzero exit codes;
+- `MyceliumDB` gains backup, restore, portable import, and verify operations;
+- a subprocess CLI round trip covers create -> batch write -> get -> search ->
+  delete -> export -> import -> verify -> backup -> restore;
+- a Node read-only DB CLI inspects, searches, and verifies a portable snapshot
+  and a portable shard set with `--json`;
+- corrupt, truncated, locked, missing, and read-only cases fail closed with
+  actionable errors;
+- docs, changelog, tests, and the full Python/Node suite stay green.
+
+Lane split:
+
+- `scout/db-cli-20261209`: Python CLI, `__main__`, packaging entry point, CLI
+  tests, `docs/CLI.md`. Use the existing `MyceliumDB` surface; do not edit
+  `mycelium/db.py` except for a narrow compatibility shim if required.
+- `hunter/db-lifecycle-20261209`: `MyceliumDB` backup/restore/import/verify and
+  crash/edge tests. Do not build the CLI.
+- `vant/db-readonly-cli-20261209`: Node read-only CLI over `MYCS3` and portable
+  shard exports, tests, and a short README section.
