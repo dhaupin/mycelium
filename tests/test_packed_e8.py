@@ -3,7 +3,13 @@
 import numpy as np
 import pytest
 
-from mycelium.store.packed import PackedD4Codec, PackedE8Codec, PackedE8PQIndex
+from mycelium.store.codecs import codec_from_metadata
+from mycelium.store.packed import (
+    PackedD4Codec,
+    PackedE8Codec,
+    PackedE8PQIndex,
+    PackedResidualE8Codec,
+)
 
 
 def _data(n=500, dim=64, seed=0):
@@ -52,3 +58,15 @@ def test_validation():
         PackedE8Codec(60)
     with pytest.raises(ValueError):
         PackedE8Codec(64, 1)
+
+
+def test_codec_from_metadata_roundtrips_e8_residual():
+    data = _data(64, 64, seed=7)
+    codec = PackedResidualE8Codec(64, 7, 5).fit(data)
+    rebuilt = codec_from_metadata(
+        {"codec": "packed-residual-e8", "dim": 64, **codec.describe()}
+    )
+    assert rebuilt.base.center.shape == (codec.base.n_blocks, 8)
+    code = codec.encode(data[0])
+    assert np.allclose(rebuilt.decode(code), codec.decode(code))
+    assert float(np.sum((rebuilt.decode(code) - data[0]) ** 2)) < 0.01

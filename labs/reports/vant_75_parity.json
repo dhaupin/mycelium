@@ -1,0 +1,260 @@
+{
+  "schema": "mycelium-vant-75-parity@1",
+  "generated_at": "2026-12-09T01:34:44.412809+00:00",
+  "lane": "e8.v1.d64.b8.q7.r5",
+  "dim": 64,
+  "base_bits": 7,
+  "residual_bits": 5,
+  "base_count": 128,
+  "top_k": 5,
+  "append_count": 8,
+  "delete_ids": [
+    "base-003",
+    "base-017",
+    "node-batch-000",
+    "node-batch-005",
+    "ghost-key"
+  ],
+  "node_elapsed_ms": 67.8,
+  "base": {
+    "python": {
+      "count": 128,
+      "codec": "packed-residual-e8",
+      "code_nbytes": 101,
+      "checksum": "sha256",
+      "file_bytes": 15048,
+      "codes_sha256": "7a0c4a45ff3af71eb5272789ca97a55a1173671798bfbd742a8348fda109d265",
+      "keys_sha256": "3cacd7ce3a1764fcad0e973b26f58bee8bb917449997cf9016c1d9d2267263f6",
+      "payloads_sha256": "715e02ba1425ead9eae5648bf569d13762e7d5b1a75e13b32dc836ab53afc7c6",
+      "top_k": [
+        {
+          "query": "self",
+          "hits": [
+            {
+              "id": "base-000",
+              "distance": 0.0
+            },
+            {
+              "id": "base-114",
+              "distance": 65.887
+            },
+            {
+              "id": "base-055",
+              "distance": 69.4635
+            },
+            {
+              "id": "base-126",
+              "distance": 84.737
+            },
+            {
+              "id": "base-073",
+              "distance": 85.7314
+            }
+          ]
+        },
+        {
+          "query": "blend",
+          "hits": [
+            {
+              "id": "base-011",
+              "distance": 48.8029
+            },
+            {
+              "id": "base-010",
+              "distance": 48.8572
+            },
+            {
+              "id": "base-012",
+              "distance": 52.5709
+            },
+            {
+              "id": "base-001",
+              "distance": 53.1757
+            },
+            {
+              "id": "base-087",
+              "distance": 58.5505
+            }
+          ]
+        }
+      ]
+    },
+    "node": {
+      "count": 128,
+      "codec": "packed-residual-e8",
+      "code_nbytes": 101,
+      "checksum": "sha256",
+      "file_bytes": 15048,
+      "codes_sha256": "7a0c4a45ff3af71eb5272789ca97a55a1173671798bfbd742a8348fda109d265",
+      "keys_sha256": "3cacd7ce3a1764fcad0e973b26f58bee8bb917449997cf9016c1d9d2267263f6",
+      "payloads_sha256": "715e02ba1425ead9eae5648bf569d13762e7d5b1a75e13b32dc836ab53afc7c6",
+      "top_k": [
+        {
+          "query": "self",
+          "hits": [
+            {
+              "id": "base-000",
+              "distance": 3.2e-05,
+              "score": 1
+            },
+            {
+              "id": "base-114",
+              "distance": 65.886992,
+              "score": 0.365509
+            },
+            {
+              "id": "base-055",
+              "distance": 69.463516,
+              "score": 0.254426
+            },
+            {
+              "id": "base-126",
+              "distance": 84.737022,
+              "score": 0.23458
+            },
+            {
+              "id": "base-073",
+              "distance": 85.731374,
+              "score": 0.172648
+            }
+          ]
+        },
+        {
+          "query": "blend",
+          "hits": [
+            {
+              "id": "base-011",
+              "distance": 48.802933,
+              "score": 0.648428
+            },
+            {
+              "id": "base-010",
+              "distance": 48.857237,
+              "score": 0.609252
+            },
+            {
+              "id": "base-012",
+              "distance": 52.570871,
+              "score": 0.529972
+            },
+            {
+              "id": "base-001",
+              "distance": 53.175658,
+              "score": 0.37461
+            },
+            {
+              "id": "base-087",
+              "distance": 58.550533,
+              "score": 0.235772
+            }
+          ]
+        }
+      ]
+    },
+    "match": {
+      "count": true,
+      "codec": true,
+      "code_nbytes": true,
+      "checksum": true,
+      "file_bytes": true,
+      "codes_sha256": true,
+      "keys_sha256": true,
+      "payloads_sha256": true,
+      "top_k_ids": true,
+      "top_k_max_distance_delta": 0.0
+    },
+    "manifest_code_nbytes": 101
+  },
+  "delta": {
+    "python_count": 132,
+    "node_count": 132,
+    "appended": 8,
+    "tombstoned": 5,
+    "removed": 4,
+    "keys_match": true,
+    "payloads_match": true,
+    "codes_match": true,
+    "deleted_absent": true,
+    "ghost_absent": true,
+    "delta_records": 13,
+    "node_delta_records": 13,
+    "delta_deletes": 5,
+    "node_delta_deletes": 5,
+    "delta_version": 3,
+    "delta_bytes": 2918,
+    "node_delta_bytes": 2918,
+    "count_match": true,
+    "records_match": true,
+    "deletes_match": true
+  },
+  "saved": {
+    "python_count": 132,
+    "node_count": 132,
+    "python_codec": "packed-residual-e8",
+    "node_codec": "packed-residual-e8",
+    "python_code_nbytes": 101,
+    "node_code_nbytes": 101,
+    "python_checksum": "sha256",
+    "node_checksum": "sha256",
+    "python_file_bytes": 15444,
+    "node_file_bytes": 15444,
+    "python_codes_sha256": "36eb077185327af6dd6c4167fc3e31b04e40fc2a04a7d20d1372b4e613821638",
+    "node_codes_sha256": "36eb077185327af6dd6c4167fc3e31b04e40fc2a04a7d20d1372b4e613821638",
+    "keys_match": true,
+    "payloads_match": true,
+    "top_k_ids": true,
+    "top_k_max_distance_delta": 0.0,
+    "deleted_absent": true,
+    "appended_present": true,
+    "missing_appends": [],
+    "count_match": true,
+    "codec_match": true,
+    "code_nbytes_match": true,
+    "checksum_match": true,
+    "file_bytes_match": true,
+    "codes_match": true
+  },
+  "broken": {
+    "truncated": {
+      "rejected": true,
+      "error": "truncated mycelium portable snapshot"
+    },
+    "bitflip": {
+      "rejected": true,
+      "error": "mycelium portable snapshot checksum mismatch"
+    }
+  },
+  "checks": {
+    "base_count": true,
+    "base_codec": true,
+    "base_code_nbytes": true,
+    "base_checksum": true,
+    "base_file_bytes": true,
+    "base_codes_bytes": true,
+    "base_keys": true,
+    "base_payloads": true,
+    "base_top_k": true,
+    "delta_count": true,
+    "delta_keys": true,
+    "delta_payloads": true,
+    "delta_records": true,
+    "delta_deletes": true,
+    "delta_tombstones_absent": true,
+    "saved_count": true,
+    "saved_codec": true,
+    "saved_code_nbytes": true,
+    "saved_checksum": true,
+    "saved_file_bytes": true,
+    "saved_codes_bytes": true,
+    "saved_keys": true,
+    "saved_payloads": true,
+    "saved_top_k": true,
+    "saved_tombstones_absent": true,
+    "saved_appends_present": true,
+    "broken_truncated_rejected": true,
+    "broken_bitflip_rejected": true,
+    "broken_python_truncated": true,
+    "broken_python_bitflip": true
+  },
+  "verdict": "parity"
+}

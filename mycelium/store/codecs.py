@@ -47,7 +47,12 @@ def codec_from_metadata(meta: dict):
             int(meta.get("base_bits", 6)),
             int(meta.get("residual_bits", 5)),
         )
-        codec.base.center = np.asarray(meta["base_center"], dtype=float)
-        codec.base.scale = np.asarray(meta["base_scale"], dtype=float)
+        # The manifest flattens per-block fit data; PackedE8Codec indexes rows.
+        codec.base.center = np.asarray(meta["base_center"], dtype=float).reshape(
+            codec.base.n_blocks, 8
+        )
+        codec.base.scale = np.asarray(meta["base_scale"], dtype=float).reshape(
+            codec.base.n_blocks
+        )
         return codec
     raise ValueError(f"unknown mycelium codec: {name}")
