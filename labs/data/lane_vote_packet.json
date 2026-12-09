@@ -1,0 +1,267 @@
+{
+  "schema": "mycelium-lane-vote-packet@1",
+  "packet_id": "t52-lane-default-e8-6-5-to-7-5",
+  "created": "2026-12-09",
+  "status": "awaiting-votes",
+  "status_values": {
+    "awaiting-votes": "No roster and no ballots. Nothing is being decided yet.",
+    "open": "Roster fixed and conflict-of-interest declarations filed; ballots may be cast.",
+    "closed": "No further ballots; the tally is computed from the recorded votes.",
+    "decided": "Tally published and required sign-offs recorded. Still not a release.",
+    "cancelled": "Packet withdrawn; no decision."
+  },
+  "binding": false,
+  "default_changed": false,
+  "proposal": {
+    "id": "lane-default-e8-6-5-to-7-5",
+    "from": "e8.v1.d64.b8.q6.r5",
+    "to": "e8.v1.d64.b8.q7.r5",
+    "scope": "new collections only; existing collections keep their lane and stay readable",
+    "byte_delta_per_code": 8,
+    "byte_delta_pct": 8.6,
+    "recall_delta": 0.006,
+    "mse_from": 5.13e-06,
+    "mse_to": 1.24e-06,
+    "evidence_summary": "7+5 gained +0.60 recall points for +8 B/code on a 20 Newsgroups LSA holdout and a larger sklearn digits holdout; Node reads the same bytes.",
+    "migration_note": "docs/MIGRATION.md"
+  },
+  "roles": [
+    {
+      "id": "hobbyist",
+      "label": "hobbyist",
+      "mandate": "Personal and small-archive use on a laptop or single node.",
+      "question": "Is the recall and MSE gain worth 8 more bytes per code and a new default?",
+      "weighs": "bytes, simplicity, local storage",
+      "seats": 1,
+      "cast_weight": 1
+    },
+    {
+      "id": "edge-maintainer",
+      "label": "edge maintainer",
+      "mandate": "Free-tier storage, cache, transfer, and cold-start budgets.",
+      "question": "Does +8.6% code size break a storage, cache, or transfer budget?",
+      "weighs": "bytes, cold start, transfer",
+      "seats": 1,
+      "cast_weight": 1
+    },
+    {
+      "id": "release-maintainer",
+      "label": "release maintainer",
+      "mandate": "Default changes, migration, support, and release notes.",
+      "question": "Is the migration and support burden acceptable, and is the release ready?",
+      "weighs": "migration, compatibility, support",
+      "seats": 1,
+      "cast_weight": 1
+    },
+    {
+      "id": "accuracy-reviewer",
+      "label": "accuracy reviewer",
+      "mandate": "Retrieval quality and evidence review.",
+      "question": "Is the +0.60 recall point and lower MSE real and robust across both corpora?",
+      "weighs": "recall, MSE, corpus breadth",
+      "seats": 1,
+      "cast_weight": 1
+    }
+  ],
+  "observers": [
+    {
+      "id": "agent-developer",
+      "treatment": "advisory observer; no seat and no ballot weight in this packet",
+      "note": "T41 simulated this role. Its concerns are represented by the four seated questions."
+    },
+    {
+      "id": "community-reviewer",
+      "treatment": "advisory observer; no seat and no ballot weight in this packet",
+      "note": "T41 simulated this role. Public comments are welcome but are not ballots."
+    }
+  ],
+  "ballot": {
+    "options": [
+      {
+        "id": "keep-e8.v1.d64.b8.q6.r5",
+        "label": "keep",
+        "effect": "Keep 6+5 as the default."
+      },
+      {
+        "id": "promote-e8.v1.d64.b8.q7.r5",
+        "label": "promote",
+        "effect": "Promote 7+5 for new collections in a future release; existing collections are not rewritten."
+      },
+      {
+        "id": "abstain",
+        "label": "abstain",
+        "effect": "Recorded, but not counted toward quorum or the majority."
+      }
+    ],
+    "required_fields": [
+      "voter_id",
+      "role",
+      "choice",
+      "confidence",
+      "reason",
+      "coi"
+    ],
+    "confidence_range": [
+      0.0,
+      1.0
+    ],
+    "cast_via": "A pull request to staging that appends one vote object to `votes`. The reviewer checks the public handle, the role, the conflict-of-interest declaration, and that the ballot is the voter's own.",
+    "vote_template": {
+      "voter_id": "<public handle>",
+      "role": "<hobbyist|edge-maintainer|release-maintainer|accuracy-reviewer>",
+      "choice": "<keep-e8.v1.d64.b8.q6.r5|promote-e8.v1.d64.b8.q7.r5|abstain>",
+      "confidence": 0.0,
+      "reason": "<answer the role question in one or two sentences>",
+      "coi": {
+        "declared": true,
+        "relationships": [],
+        "recusal": false,
+        "detail": "<none or the specific relationship>"
+      },
+      "blocking_objection": false,
+      "objection": "<required when blocking_objection is true>"
+    }
+  },
+  "conflict_of_interest": {
+    "required": true,
+    "declare_before_vote": true,
+    "material_interests": [
+      "employment, contract, or grant funding from an organization that ships or depends on this lane",
+      "authorship of the candidate lane, the sweep, the second-corpus run, or this packet",
+      "a financial interest in the outcome",
+      "a close personal or reporting relationship with another voter or the proposal author",
+      "any other interest a reasonable reviewer would want disclosed"
+    ],
+    "rules": [
+      "A vote with coi.declared=false is invalid and is not counted.",
+      "Anyone who authored the candidate lane or the evidence being voted on is ineligible to vote on it; if they hold a seat they must recuse.",
+      "A recusal sets choice=abstain and coi.recusal=true; it is recorded and excluded from the quorum denominator.",
+      "A material interest discovered after the ballot closes voids that ballot and forces a re-tally.",
+      "A false declaration voids the ballot and is recorded in the packet notes."
+    ]
+  },
+  "eligibility": {
+    "roster": [],
+    "roster_status": "awaiting-nominations",
+    "seats_per_role": 1,
+    "one_person_one_seat": true,
+    "one_ballot_per_voter": true,
+    "how_to_join": "Open a pull request to staging that adds one {voter_id, role, coi} entry to `roster` before status=open. A maintainer checks that the handle is a real person, the role is declared, and no seat is double-filled.",
+    "roster_fixed_at": "open",
+    "synthetic_voters": false,
+    "note": "The roster is empty on purpose. An empty roster cannot meet quorum; this packet contains no names, aliases, or generated voters."
+  },
+  "quorum": {
+    "rule": "Quorum is met when at least 75% of the fixed roster casts a non-abstaining ballot and every voting role has at least one non-abstaining ballot.",
+    "min_fraction_of_roster": 0.75,
+    "min_non_abstaining_per_role": 1,
+    "denominator": "roster at status=open, excluding voters who declared recusal before the ballot closed",
+    "empty_roster": "Quorum cannot be met.",
+    "rounding": "ceil"
+  },
+  "tally": {
+    "state": "not-tallied",
+    "counts": {
+      "keep": 0,
+      "promote": 0,
+      "abstain": 0
+    },
+    "by_role": {
+      "hobbyist": {
+        "keep": 0,
+        "promote": 0,
+        "abstain": 0
+      },
+      "edge-maintainer": {
+        "keep": 0,
+        "promote": 0,
+        "abstain": 0
+      },
+      "release-maintainer": {
+        "keep": 0,
+        "promote": 0,
+        "abstain": 0
+      },
+      "accuracy-reviewer": {
+        "keep": 0,
+        "promote": 0,
+        "abstain": 0
+      }
+    },
+    "quorum_met": false,
+    "result": null,
+    "rules": {
+      "majority": "simple majority of non-abstaining ballots",
+      "tie": "keep (the status quo)",
+      "no_non_abstaining": "no decision; keep the status quo",
+      "blocking_objection": "any voter may file one; it stops promotion even if the count passes, until resolved or withdrawn in a new packet",
+      "invalid_ballots": "excluded from counts and quorum; listed in notes",
+      "recount": "the recorded votes are the record; a changed vote is a new entry that marks the first as superseded"
+    }
+  },
+  "authority": {
+    "current": "advisory; no default change",
+    "binding_requires": [
+      "status=closed with a published tally and quorum met",
+      "no invalid ballots and no unresolved blocking objection",
+      "every evidence gate true in labs/data/lane_gate.json",
+      "release-maintainer sign-off recorded in `signoff`",
+      "maintainer sign-off recorded in `signoff`",
+      "a release that updates CHANGELOG.md, labs/LANE_DEFAULT.md, labs/data/lane_default.json, and the default codec constant"
+    ],
+    "who_can_mark_binding": [
+      "repository maintainer",
+      "release maintainer"
+    ],
+    "cannot": [
+      "change the default lane",
+      "rewrite an existing collection",
+      "treat the T41 simulated panel as real votes",
+      "treat a comment or reaction as a ballot",
+      "bypass a release"
+    ],
+    "simulation_is_not_a_vote": "labs/data/lane_promotion_vote.json is a labeled simulation and carries no authority."
+  },
+  "signoff": {
+    "required": true,
+    "state": "missing",
+    "maintainer": null,
+    "release_maintainer": null,
+    "format": {
+      "name": "<public handle>",
+      "role": "<maintainer|release-maintainer>",
+      "signed_at": "<YYYY-MM-DD>",
+      "basis": "<what was reviewed>"
+    },
+    "note": "Sign-off is recorded only after the ballot closes and the tally is public. A sign-off is not a vote and does not replace quorum."
+  },
+  "votes": [],
+  "vote_count": 0,
+  "evidence": {
+    "gate": "labs/data/lane_gate.json",
+    "first_corpus": "labs/data/lane_real_report.json",
+    "second_corpus": "labs/data/lane_second_corpus.json",
+    "node_conformance": "labs/data/lane_node_conformance.json",
+    "fixed_corpus_sweep": "labs/data/lane_sweep_report.json",
+    "migration": "docs/MIGRATION.md",
+    "promotion_policy": "docs/PROMOTION.md",
+    "simulated_panel": "labs/data/lane_promotion_vote.json"
+  },
+  "reproduce": [
+    "python -m experiments.lane_vote_packet --validate",
+    "python -m experiments.lane_promotion_gate",
+    "python -m pytest -q tests/test_lane_vote_packet.py"
+  ],
+  "notes": [
+    "No votes have been cast. `votes` and `eligibility.roster` are empty on purpose.",
+    "T42c cleared the evidence gates; real votes and sign-off are the only open gates.",
+    "The T41 panel was synthetic; it is calibration, not a mandate.",
+    "This packet does not change the default and does not authorize a migration."
+  ],
+  "next_actions": [
+    "Nominate one real person per role and fill `roster` with public handles and COI declarations.",
+    "Open the ballot, collect votes through pull requests to staging, then close it.",
+    "Publish the tally, then record maintainer and release-maintainer sign-off.",
+    "Only a release may change the default, after every gate passes."
+  ]
+}
