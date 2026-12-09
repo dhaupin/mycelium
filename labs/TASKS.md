@@ -1129,6 +1129,9 @@ Acceptance:
 
 - `python -m experiments.succession_proof` writes
   `labs/data/succession_report.json` with `status: proven`;
+- `python -m experiments.succession_real` repeats the transitions on real
+  embeddings and writes `labs/data/succession_real_report.json` with
+  `status: proven` on the bundled digits corpus;
 - exact -> D4, exact -> E8, D4 -> E8 chained, E8 -> 4 shards, and E8 -> portable
   all preserve the key set and payloads;
 - compact generations report MSE, max error, and recall@10;
@@ -1401,3 +1404,14 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `experiments/succession_proof.py` proves exact -> D4 -> E8 -> chained -> 4
   shards -> portable, plus rollback, post-migration mutation, truncation, and
   tamper rejection. 12 checks pass; report committed.
+- 2026-12-09: T54b real-corpus succession (branch
+  `scout/succession-real-20261209`). `experiments/succession_real.py` repeats
+  the same transitions on 1500 sklearn digits and 1500 20 Newsgroups LSA
+  records at 64 dimensions. Both report `proven` in
+  `labs/data/succession_real_report.json`; writeup in
+  `labs/reports/T54_REAL_CORPUS.md`. E8 stayed near-lossless (relative MSE
+  1.6e-4 / 4.9e-6, recall 0.985 / 0.9983). D4@6 was rejected by the default
+  policy on standardized pixels (recall 0.825); the 4-shard refit was rejected
+  on LSA (recall 0.875 despite 9.7e-6 relative MSE). `recall_at_k` now uses one
+  stable tie-break so an exact generation scores 1.0; test added. No default
+  lane change.

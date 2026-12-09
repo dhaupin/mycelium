@@ -1,6 +1,6 @@
 # Storage succession
 
-**Status:** proven locally (T54), 2026-12-09
+**Status:** proven locally (T54) and on two real corpora (T54b), 2026-12-09
 **Scope:** one local writer, local readers, no network or distributed claims.
 
 Storage succession means the corpus survives the storage mechanism. A codec,
@@ -42,6 +42,34 @@ The report also proves:
 - **sharded portable output:** four `MYCS3` shard files plus a manifest are
   written.
 
+## Real-corpus follow-up
+
+`python -m experiments.succession_real` repeats the same transitions on
+sklearn's bundled `load_digits` (1500 records, 64 dimensions) and on a 20
+Newsgroups TF-IDF + LSA corpus (1500 records, 64 dimensions). Both runs report
+`status: proven` in `labs/data/succession_real_report.json`; the full writeup is
+`labs/reports/T54_REAL_CORPUS.md`.
+
+Headline results:
+
+- keys, payloads, rollback, mutation, truncation, and tamper behaved exactly as
+  in the synthetic proof;
+- E8 stayed near-lossless (relative MSE 1.6e-4 on digits, 4.9e-6 on LSA) with
+  recall 0.985 and 0.9983;
+- D4@6 was corpus-dependent: relative MSE 0.052 and recall 0.825 on
+  standardized digit pixels, so the default policy rejected it there;
+- the 4-shard refit had relative MSE 9.7e-6 on LSA but recall 0.875 because the
+  corpus contains near-duplicate posts whose distances tie, so the policy
+  rejected the shard there.
+
+The policy selected `e8-6-5` on both corpora. These are quality results about
+lossy candidates, not failures of the succession invariants.
+
+The run also exposed a measurement bug: the recall helper broke distance ties
+differently on the expected and decoded rankings, so an unchanged corpus could
+score below 1.0. `recall_at_k` now uses one stable tie-break; the exact
+generation scores 1.0 by construction. See the report for details.
+
 ## Invariants
 
 For every generation:
@@ -80,12 +108,16 @@ the target and signs off.
 
 ```bash
 python -m experiments.succession_proof
+python -m experiments.succession_real
 python -m pytest -q tests/test_succession.py
 ```
 
 The proof writes `labs/data/succession_report.json` and a disposable working
-tree under `labs/data/succession/`. The report is the evidence; the working tree
-is not committed.
+tree under `labs/data/succession/`. The real-corpus run writes
+`labs/data/succession_real_report.json` and `labs/data/succession_real/`. The
+reports are the evidence; the working trees are not committed. A machine
+without the 20 Newsgroups cache can run `--datasets digits` or populate the
+cache once with `--fetch-news`.
 
 ## What this does not prove
 
@@ -93,7 +125,8 @@ is not committed.
 - crash safety during a migration (the source is kept untouched, so rollback is
   a pointer change, but the migration process itself is not online);
 - arbitrary third-party codecs or plugins;
-- real-embedding quality on a production corpus;
+- real-embedding quality on a production corpus (two public corpora are now
+  covered, but they are not a production embedding stream);
 - cryptographic signatures or provenance. The manifest hash is content
   addressing, not a signature.
 

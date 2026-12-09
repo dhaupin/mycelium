@@ -169,21 +169,20 @@ def read_generation(path, generation: Generation, dim: int) -> dict[str, tuple]:
         return {key: db.get(key) for key in db.keys()}
 
 
-def _recall(target: dict[str, tuple], vectors, keys, queries, k: int) -> float:
+def recall_at_k(target: dict[str, tuple], vectors, keys, queries, k: int = 10) -> float:
     if not len(queries):
         return 1.0
     array = np.asarray(vectors, dtype=float)
-    key_array = list(keys)
+    # Rank both sides in the same ``keys`` order with a stable sort. Real
+    # corpora contain duplicate or orthogonal vectors that tie at the k
+    # boundary; a key-based tie-break on one side only would make an exact
+    # generation look lossy.
+    decoded = np.asarray([np.asarray(target[key][0], dtype=float) for key in keys])
     found = 0
     total = 0
     for query in np.asarray(queries, dtype=float):
-        distances = np.sum((array - query) ** 2, axis=1)
-        expected = {key_array[index] for index in np.argsort(distances)[:k]}
-        scored = sorted(
-            ((float(np.sum((np.asarray(value[0], dtype=float) - query) ** 2)), key) for key, value in target.items()),
-            key=lambda item: (item[0], item[1]),
-        )
-        actual = {key for _, key in scored[:k]}
+        expected = set(np.argsort(np.sum((array - query) ** 2, axis=1), kind="stable")[:k])
+        actual = set(np.argsort(np.sum((decoded - query) ** 2, axis=1), kind="stable")[:k])
         found += len(expected & actual)
         total += len(expected)
     return found / total if total else 1.0
@@ -212,7 +211,7 @@ def verify_generation(
     errors = decoded - array
     mse = float(np.mean(np.sum(errors**2, axis=1)))
     max_abs = float(np.max(np.abs(errors)))
-    recall = _recall(target, array, keys, array[:8] if queries is None else queries, k)
+    recall = recall_at_k(target, array, keys, array[:8] if queries is None else queries, k)
     fingerprint = corpus_fingerprint(keys, decoded, target_payloads)
     return Evidence(
         generation=generation,
@@ -289,6 +288,7 @@ def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) ->
         raise AssertionError("portable payloads changed")
     errors = decoded - array
     fingerprint = corpus_fingerprint(keys, decoded, payloads)
+    recall = recall_at_k(target, array, keys, array[:8] if queries is None else queries, k)
     return Evidence(
         generation=Generation("portable-e8", compact=True),
         count=len(target),
@@ -297,6 +297,6 @@ def verify_portable(path, keys, vectors, payloads, queries=None, k: int = 10) ->
         vectors_sha256=fingerprint["vectors_sha256"],
         vector_mse=float(np.mean(np.sum(errors**2, axis=1))),
         max_abs_error=float(np.max(np.abs(errors))),
-        recall_at_k=_recall(target, array, keys, array[:8] if queries is None else queries, k),
+        recall_at_k=recall,
         bytes=Path(path).stat().st_size,
     )
