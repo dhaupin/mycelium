@@ -15,3 +15,7 @@ node_modules/
 
 # Local verified-grid receipts
 labs/data/grid/
+
+# Disposable succession working trees
+labs/data/succession/
+labs/data/succession_real/

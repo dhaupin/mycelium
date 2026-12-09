@@ -81,7 +81,13 @@ python -m experiments.build_web
 
 ```bash
 python -m experiments.succession_proof
+python -m experiments.succession_real
 python -m pytest -q tests/test_succession.py
 ```
 
-Writes `labs/data/succession_report.json`; see `docs/SUCCESSION.md`.
+`succession_proof` writes `labs/data/succession_report.json` on seeded Gaussian
+vectors. `succession_real` repeats the transitions on sklearn's bundled digits
+and, when cached, 20 Newsgroups LSA; it writes
+`labs/data/succession_real_report.json`. Use `--datasets digits` offline or
+`--fetch-news` once to populate the scikit-learn cache. See
+`docs/SUCCESSION.md` and `labs/reports/T54_REAL_CORPUS.md`.
