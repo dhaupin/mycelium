@@ -1,0 +1,45 @@
+name: test
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,experiments]"
+      - run: python -m pytest -q
+
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
+        with:
+          node-version: "20"
+      - run: node --test tests/*.test.mjs
+
+  web-drift:
+    # The site is generated and committed, so the commit has to be what the
+    # builder produces. This is the check that would have caught d4-store.html
+    # shipping numbers from before labs/data/vertical_slice_report.json moved.
+    # A numpy upgrade may shift the last digits of the geometry output: if this
+    # fails on a version bump, rebuild and commit the new bytes by hand.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: python -m experiments.build_web
+      - run: git diff --exit-code -- web labs/data

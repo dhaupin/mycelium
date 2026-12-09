@@ -1229,7 +1229,8 @@ follow-ups: #146, #147, #148.
   The build was nondeterministic because `d4-store.html` baked wall-clock
   timings; it now reads `labs/data/d4_store_bench.json`, a committed receipt.
   New: 404/robots/sitemap/_headers, the document contract, `og.png` rendered
-  from the tiling, `tests/test_web_contract.py`. No shell adoption: the site
+  from the tiling, `tests/test_web_contract.py`, and the repo's first CI
+  (pytest + node + a drift gate that rebuilds and diffs `web/`). No shell adoption: the site
   keeps its own markup, which is ADR-36's call. Next if wanted: 16 pages of
   Python string templates -> shell routes with a mycelium theme pack (the
   viewers stay as generated static artifacts), which is a PRD-sized task.

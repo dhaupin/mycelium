@@ -23,6 +23,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   holds the measured timings and the builder reads it, so two builds are
   byte-identical and `git diff --exit-code -- web` can pass. Refresh with
   `python -m experiments.build_web --refresh-bench`.
+- `.github/workflows/test.yml`: pytest, the node sidecar tests, and a drift gate
+  that rebuilds the site and fails if `web/` or `labs/data` differ from the
+  commit. The repository had no CI at all, so nothing was checking either.
 - `tests/test_web_contract.py` (21 assertions): the contract above, the 404
   noindex rule, sitemap coverage, the header baseline, the card's dimensions, and
   internal link resolution (pretty URLs included).
