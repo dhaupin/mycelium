@@ -515,6 +515,14 @@ set is 0.116 MB. Twenty deletes disappear after reload; 492 keys remain. The
 first fanout costs 4.12 ms versus 2.30 ms flat, so this is a boundary/durability
 win, not a latency win.
 
+## Result 40: Portable shards, Node fanout
+
+T38 exports one `MYCS3` per shard plus a checksummed `mycelium-shard-portable@1`
+manifest. On 512 x 64D with 4 compact shards: 93 B/code, 0.0506 MB, Node load
+10.3 ms, Node search 8.8 ms for 24 queries. Top-1 matches the Python source on
+all 24 queries; recall@10 is 0.9958 because the portable reader searches decoded
+codes, not the original vectors. Node verifies every shard SHA-256 before load.
+
 ## Reproduce
 
 ```bash

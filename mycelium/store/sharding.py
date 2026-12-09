@@ -233,5 +233,47 @@ class ShardedDB:
             "manifest": str(self.manifest_path),
         }
 
+    def export_portable(self, output_dir, checksum: bool = True, fsync: bool = True) -> dict:
+        """Write a top-level shard manifest plus one ``MYCS3`` per shard."""
+        from ..portable import export_snapshot
+
+        output = Path(output_dir)
+        if output.resolve() == self.root.resolve():
+            raise ValueError("use a separate directory for a portable shard export")
+        if not all(shard.compact for shard in self.shards):
+            raise ValueError("portable shard export requires compact=True")
+        output.mkdir(parents=True, exist_ok=True)
+        self.flush()
+        entries = []
+        for number, shard in enumerate(self.shards):
+            target = output / f"shard-{number:03d}.mycs"
+            detail = export_snapshot(
+                shard.path, target, checksum=checksum, fsync=fsync
+            )
+            entries.append(
+                {
+                    "id": number,
+                    "file": target.name,
+                    "count": len(shard),
+                    "sha256": _sha256_file(target),
+                    "codec": self._storage.get("compact_codec", "packed-residual-e8"),
+                    "code_nbytes": detail["code_nbytes"],
+                }
+            )
+        manifest = {
+            "schema": "mycelium-shard-portable@1",
+            "version": 1,
+            "spec": self.spec.to_dict(),
+            "spec_hash": self.spec.spec_hash(),
+            "dim": self.dim,
+            "shard_count": self.spec.shards,
+            "storage": self._storage,
+            "shards": entries,
+        }
+        temporary = output / "manifest.tmp"
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, output / "manifest.json")
+        return manifest
+
     def close(self) -> Path:
         return self.flush()

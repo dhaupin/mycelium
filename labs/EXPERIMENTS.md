@@ -42,6 +42,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E35 | Community worker + edge validator | `python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5`; `node --test tests/lane_edge.test.mjs` | fixed 128 x 64D | E8 6+5 reproduced; 6 edge tests |
 | E36 | Free-tier edge guards | `node --test tests/lane_edge.test.mjs` | edge routes | 64 KiB, cooldown, denylist, JSON-only |
 | E37 | Local shard contract | `python -m experiments.sharded_db` | 512 x 64D, 4 shards | recall 1.0; reload 3.89 ms; 0.116 MB |
+| E38 | Portable shard fanout | `python -m experiments.sharded_portable` | 512 x 64D, 4 compact shards | 0.0506 MB; Node top-1 exact; recall 0.9958 |
 
 ## Reproduce
 

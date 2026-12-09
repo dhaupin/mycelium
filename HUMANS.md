@@ -1,0 +1,169 @@
+# HUMANS.md
+
+A human-first on-ramp for **mycelium**. The [README](README.md) is the lander,
+[AGENTS.md](AGENTS.md) is the agent contract, and [DEPLOY.md](DEPLOY.md) is the
+operator runbook. This file is the missing middle: what to read, what is real,
+what is blocked, and how to help without guessing.
+
+Mycelium is a new OSS project probing a deliberately strange question: can 4D
+geometry, lattice quantization, and portable codes become a useful database
+primitive? It is a research preview, not a drop-in vector database.
+
+## Read in this order
+
+1. [README.md](README.md) — the one-screen lander.
+2. **HUMANS.md** — this orientation.
+3. [docs/FINDINGS.md](docs/FINDINGS.md) — what has actually been measured.
+4. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
+5. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
+6. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
+7. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+
+## What is real today
+
+- **Geometry:** duoprisms, intersections, Penrose tilings, regular 4-polytopes,
+  projections, D4/E8 cell logic.
+- **Store:** `MyceliumKV` and `MyceliumDB` with flat, D4, D4-PQ, E8-PQ, IVF,
+  and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes.
+- **Portability:** `MYCS3` checksummed snapshots, `MYCD3` delta journals, Python
+  read/write, Node read/write.
+- **Lanes:** versioned data-only `LaneSpec`, fixed-corpus sweep, Pareto
+  leaderboard, validator, community worker.
+- **Edge:** a bounded Pages Function validator with cooldown and denylist.
+- **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
+  checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
+  a Node fanout reader.
+
+Not real yet: network shards, replication, consensus, cross-shard transactions,
+online rebalancing, and production Cloudflare deployment.
+
+## Try it
+
+```bash
+pip install -e ".[dev,plot,experiments]"
+
+python -m experiments.sharded_db          # local 4-shard fanout
+python -m experiments.sharded_portable    # Python export + Node fanout
+python -m experiments.lane_sweep          # E8/D4 Pareto sweep
+python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+python -m experiments.build_web           # static site in web/
+python -m pytest -q
+node --test tests/lane_edge.test.mjs
+```
+
+Then serve the site:
+
+```bash
+python -m http.server -d web 8000
+```
+
+## T36 bind-up checklist
+
+T36 is the one piece waiting on a human with Cloudflare access. The edge code is
+done; the following is the bind-up. The full operator version is in
+[DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy).
+
+### What you need
+
+- Cloudflare account and the Pages project for this repo.
+- Project name, account ID, and a Pages/Workers API token for CLI work.
+- Permission to create and bind a KV namespace.
+- Dashboard access for rate limiting / Bot Fight Mode.
+
+Never commit the token. The automation environment has no `wrangler` install and
+no Cloudflare credentials, which is why T36 is blocked here.
+
+### Bind it
+
+1. Confirm the Pages project:
+   - production branch `main`
+   - preview branch `staging`
+   - output directory `web`
+   - build command empty for the committed-site path
+   - `functions/` present at the repo root
+2. Create the KV namespace:
+   ```bash
+   npx wrangler kv namespace create LANE_EDGE_KV
+   ```
+3. Bind `LANE_EDGE_KV` for **production and preview**:
+   ```text
+   Pages project -> Settings -> Functions -> KV namespace bindings
+   ```
+4. Add a dashboard rate-limit rule for `/api/lanes/validate` (for example
+   10 requests/minute/IP), and enable Bot Fight Mode if the free plan exposes
+   it. Turnstile is optional.
+5. Preview:
+   ```bash
+   npx wrangler pages dev web
+   curl -i http://127.0.0.1:8788/api/lanes/validate
+   curl -i -X POST http://127.0.0.1:8788/api/lanes/validate \
+     -H 'content-type: application/json' \
+     --data @labs/data/lane_worker_submission.json
+   ```
+6. Deploy: push `main` for a Git-integrated project, or from the repo root:
+   ```bash
+   npx wrangler pages deploy web --project-name <project-name>
+   ```
+7. Verify production:
+   - `/api/lanes/validate` GET → `200`, `status: ready`
+   - POST example → `200`, `status: measured`
+   - second POST within 60s → `429` with `Retry-After`
+   - body >64 KiB → `413`
+   - non-JSON → `415`
+   - `/lanes.html` still `200`
+
+The edge only validates. It never runs the worker and never stores a submission
+body. If the free-tier budget or abuse threshold is hit, disable the edge route
+rather than exhausting the project.
+
+## Why sharding is in the day-1 architecture
+
+Sharding is not a day-1 feature for most projects. It is a day-1 *contract* here
+because changing key routing, manifests, and query fanout after the web surface
+and leaderboard exist is expensive.
+
+The first contract is intentionally local:
+
+- **Storage shard:** `sha256(key)[:8] % shard_count` owns a key.
+- **Search partition:** IVF cells are vector-space search partitions, not shards.
+- **Manifest:** per-shard counts and SHA-256; `ShardSpec` pins dim/count/hash.
+- **Fanout:** every shard returns `k`; merge globally.
+
+See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
+`MYCS3` and a Node fanout reader; it does not add network shards.
+
+## Contributing
+
+- The maintainer flow is direct: commit to `staging`, fast-forward `main`, push
+  both. There is no PR requirement in the current repo.
+- External contributors should open an issue first; keep changes small and
+  measured.
+- Lane submissions are **data only**. Do not add dynamic code execution, `eval`,
+  or an unreviewed decoder.
+- Add a reproduce command for every claim. Negative results stay.
+- Add an AI-disclosure line to content posted to external services on behalf of
+  the project.
+- Never commit secrets; use environment variables for Cloudflare and GitHub.
+
+## Repo map
+
+| Path | What it is |
+| --- | --- |
+| `mycelium/geometry/` | polytopes, duoprisms, Penrose, cut-and-project, SO(4) |
+| `mycelium/lattice/` | D4 quantization, integer keys, cell offsets |
+| `mycelium/store/` | codecs, indexes, WAL/deltas, LaneSpec, sharding |
+| `mycelium/viz/` | self-contained 2D/4D viewers |
+| `experiments/` | reproducible benchmarks and static site builder |
+| `web/` | committed static site |
+| `functions/` | bounded Pages Function edge validator |
+| `tests/` | Python and Node tests |
+| `docs/` | findings, lanes, sharding |
+| `labs/` | PRD, tasks, laws, decisions, reports, lane program |
+
+## Next
+
+T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
+Node verifies the manifest, loads every shard, and merges top-k. The next honest
+lane work is T39: a real-corpus sweep with held-out queries, rather than more
+synthetic self-hit results.

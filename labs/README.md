@@ -72,6 +72,7 @@ Start here:
 - Lane leaderboard: 15 rows; validator + default/promotion docs.
 - Community worker: E8 6+5 reproduced; edge validator in `functions/`.
 - Shard contract: 4 local shards, exact global top-k, checksummed manifest.
-- T1-T35 and T37 are done; T36 is blocked; shard-aware portable export is next.
+- Portable shards: per-shard MYCS3 + Node top-1 exact at recall@10 0.9958.
+- T1-T35 and T37-T38 are done; T36 is blocked; real-corpus lane sweep is next.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

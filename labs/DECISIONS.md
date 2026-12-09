@@ -459,3 +459,16 @@ clean delete/reload. The fanout costs 4.12 ms vs 2.30 ms flat; that is acceptabl
 for the first contract.
 Consequences: T38 can export per-shard `MYCS3` and prove Node fanout. No
 cross-shard transactions, replication, rebalancing, or network calls are implied.
+
+## ADR-40 - Portable shard export is a manifest plus ordinary MYCS3 files
+
+Context: T37 made local shards, but Node and the web surface could not read them.
+A private shard format would defeat the portable-snapshot promise.
+Decision: `ShardedDB.export_portable()` writes a top-level
+`mycelium-shard-portable@1` manifest and one ordinary `MYCS3` per shard. Node
+verifies the manifest SHA-256 and each `MYCS3` checksum, then fans out top-k.
+Why: 512 x 64D, 4 compact shards, 93 B/code, 0.0506 MB, Node load 10.3 ms,
+top-1 exact on 24 queries, recall@10 0.9958 vs source. The small gap is codec
+quantization/tie-breaking, not shard routing.
+Consequences: T39 can benchmark real corpora without inventing a second shard
+format. No network shards, replication, or cross-shard transactions.

@@ -509,3 +509,22 @@ ranking: transform, layout, and permutation axes are deliberately excluded.
 
 The fanout is about 1.8x flat at four shards; the win is the contract and
 durability, not latency. Shards are storage routing, not IVF/search partitions.
+
+## L38 - Portable shard fanout keeps top-1 exact
+
+T38 exported 512 x 64D into 4 compact shards as per-shard `MYCS3` plus a
+checksummed `mycelium-shard-portable@1` manifest.
+
+| metric | value |
+| --- | --- |
+| code size | 93 B/code |
+| portable size | 0.0506 MB |
+| Node load | 10.3 ms |
+| Node search, 24 queries | 8.8 ms |
+| Python search | 4.2 ms |
+| top-1 | exact, 24/24 |
+| recall@10 | 0.9958 vs source |
+| checksums | shard + manifest |
+
+The recall gap is quantization/tie-breaking between source vectors and decoded
+portable codes; top-1 is stable. No network shards.

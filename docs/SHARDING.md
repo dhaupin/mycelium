@@ -70,3 +70,25 @@ boundary and durability, not latency.
 
 Those are future layers. The manifest and `ShardSpec` hash are the stable
 contract they will extend.
+
+## Portable export and Node fanout (T38)
+
+`ShardedDB.export_portable(directory)` writes:
+
+```text
+portable/
+  manifest.json          # mycelium-shard-portable@1
+  shard-000.mycs         # normal MYCS3
+  shard-001.mycs
+  ...
+```
+
+The top manifest carries the `ShardSpec` hash and per-shard SHA-256. Each
+`MYCS3` carries its own checksum. The Node reader
+`integrations/vant/lib/sharded-snapshot.js` verifies both, loads every shard,
+and merges top-k with the shard id attached.
+
+On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
+Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is
+0.9958 against the original-vector source because the portable reader searches
+decoded codes. No network shards.

@@ -5,7 +5,8 @@ audience; this exists so the next session does not re-learn the same lessons.
 
 Read first:
 
-- [README.md](./README.md) - product, quick start, current results
+- [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 bind-up
+- [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
 - [labs/PRD.md](./labs/PRD.md) - intent, users, cadence, lane program
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
@@ -101,8 +102,10 @@ git diff --check
   (64 KiB, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed client
   key, optional `LANE_EDGE_KV`); 6 Node tests.
 - T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
-  per-shard snapshots, checksummed manifest, global top-k fanout. Next is T38
-  (portable shard export + Node fanout).
+  per-shard snapshots, checksummed manifest, global top-k fanout.
+- T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`
+  fanout. 4 shards, 93 B/code, 0.0506 MB, Node top-1 exact, recall 0.9958.
+  Next is T39 (real-corpus lane sweep).
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147
