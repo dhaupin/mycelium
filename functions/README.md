@@ -47,6 +47,11 @@ lane, never executes a submitted command, and never changes the default lane.
 - If the KV binding is missing or throws, `POST` and `GET ?id=` return `503`
   with `{"error": "receipt store unavailable"}`. Nothing is reported as stored
   when it was not.
+- A new receipt is limited to one write per hashed client per 60 seconds
+  (`429` with `Retry-After`). A duplicate is returned before the gate, so an
+  idempotent retry still succeeds.
+- Both endpoints return public CORS headers and answer `OPTIONS`, so the
+  canonical host and the direct Pages origin can call each other.
 
 Validation is structural only:
 

@@ -6,7 +6,9 @@ export const MAX_BODY_BYTES = 256 * 1024;
 export const MAX_RUNS = 10;
 export const MAX_ROWS = 64;
 export const RECEIPT_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const RECEIPT_COOLDOWN_SECONDS = 60;
 export const KEY_PREFIX = "lane:receipt:v1:";
+export const RATE_PREFIX = "lane:receipt:rate:v1:";
 export const RECEIPT_ID_LENGTH = 32;
 
 const MAX_TASK_ID = 64;
@@ -16,10 +18,24 @@ const MAX_LANE_ID = 64;
 const KERNEL_BLOCKS = { d4: 4, e8: 8 };
 const RECEIPT_ID_PATTERN = new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`);
 
-function json(body, status = 200) {
+// Public, stateless store. The canonical host and the direct Pages origin may
+// both call it; no credentials or cookies are accepted.
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "86400",
+};
+
+function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      ...CORS,
+      ...extra,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
   });
 }
 
@@ -285,12 +301,18 @@ async function kvGet(kv, key) {
   }
 }
 
-async function kvPut(kv, key, value) {
+async function kvPut(kv, key, value, expirationTtl = RECEIPT_TTL_SECONDS) {
   try {
-    await kv.put(key, value, { expirationTtl: RECEIPT_TTL_SECONDS });
+    await kv.put(key, value, { expirationTtl });
   } catch {
     throw new StoreUnavailable();
   }
+}
+
+async function clientKey(request) {
+  const ip = request.headers.get("cf-connecting-ip") || "local";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function storedReceipt(value) {
@@ -311,9 +333,14 @@ function readiness(kv) {
     kv_bound: Boolean(kv),
     max_body_bytes: MAX_BODY_BYTES,
     max_runs: MAX_RUNS,
+    cooldown_seconds: RECEIPT_COOLDOWN_SECONDS,
     ttl_seconds: RECEIPT_TTL_SECONDS,
     note: "Data-only receipt store. No command is executed and no compute runs here.",
   };
+}
+
+export async function onRequestOptions() {
+  return new Response(null, { status: 204, headers: CORS });
 }
 
 export async function onRequestGet({ request, env } = {}) {
@@ -378,6 +405,17 @@ export async function onRequestPost({ request, env } = {}) {
       duplicate = true;
       stored = previous;
     } else {
+      // Bound write volume on the free tier. A duplicate is returned before the
+      // gate so an idempotent retry still succeeds.
+      const rateKey = `${RATE_PREFIX}${await clientKey(request)}`;
+      if (await kvGet(kv, rateKey)) {
+        return json(
+          { error: "cooldown" },
+          429,
+          { "retry-after": String(RECEIPT_COOLDOWN_SECONDS) },
+        );
+      }
+      await kvPut(kv, rateKey, "1", RECEIPT_COOLDOWN_SECONDS);
       await kvPut(kv, key, canonical);
     }
   } catch {

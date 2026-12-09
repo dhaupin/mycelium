@@ -46,8 +46,8 @@ without recomputing a lane or executing a submitted command.
 
 ## Evidence
 
-`npm run test:edge` passes 26/26: 10 validator tests (unchanged behavior) and 16
-new receipt-store tests using a fake KV.
+`npm run test:edge` passes 29/29: 11 validator tests (including CORS/OPTIONS) and
+18 new receipt-store tests using a fake KV.
 
 `npm run smoke:edge` boots the real local Pages runtime (wrangler `4.172.1`,
 workerd) with no KV binding and passes 10/10, including:
@@ -100,8 +100,8 @@ produces the same id, so the canonical form is stable across Python and Node.
 
 ## Open findings (not fixed here)
 
-1. **No receipt rate limit or quota** (gap, low). TTL bounds retention, not write
-   volume. The validator's `EdgeLimiter` is not reused here, so a client can
+1. **Receipt writes are rate-limited per hashed client (60 seconds)**. TTL still
+   bounds retention, and the dashboard rule remains the outer guard. The validator's `EdgeLimiter` is not reused here, so a client can
    fill KV with 256 KiB values for 30 days. The route is data-only and still
    undeployed.
 2. **No verification link** (gap, low). `GET` returns the claim, not a verdict.
@@ -126,5 +126,5 @@ node --test tests/lane_receipts.test.mjs
 python -m pytest -q
 ```
 
-NEXT: add a per-client receipt quota (or gate the route on the task manifest
+NEXT: gate the route on the signed task manifest / kill switch, or add a stricter quota
 kill switch) before production deploy.

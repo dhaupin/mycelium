@@ -9,12 +9,15 @@ import {
   MAX_BODY_BYTES,
   MAX_ROWS,
   MAX_RUNS,
+  RATE_PREFIX,
+  RECEIPT_COOLDOWN_SECONDS,
   RECEIPT_ID_LENGTH,
   RECEIPT_TTL_SECONDS,
   STORE_SCHEMA,
   canonicalJson,
   normalizeReceipt,
   onRequestGet,
+  onRequestOptions,
   onRequestPost,
   parseLaneId,
   receiptId,
@@ -111,10 +114,13 @@ test("stores one normalized receipt under a namespaced key with a TTL", async ()
   assert.match(result.receipt_id, new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`));
   assert.equal(result.receipt_id, EXAMPLE_ID);
 
-  assert.equal(kv.puts.length, 1);
-  const put = kv.puts[0];
-  assert.equal(put.key, `${KEY_PREFIX}${EXAMPLE_ID}`);
+  const receiptPuts = kv.puts.filter((entry) => entry.key === `${KEY_PREFIX}${EXAMPLE_ID}`);
+  assert.equal(receiptPuts.length, 1);
+  const put = receiptPuts[0];
   assert.equal(put.options.expirationTtl, RECEIPT_TTL_SECONDS);
+  const ratePut = kv.puts.find((entry) => entry.key.startsWith(RATE_PREFIX));
+  assert.ok(ratePut, "a per-client cooldown key is written");
+  assert.equal(ratePut.options.expirationTtl, RECEIPT_COOLDOWN_SECONDS);
 
   const stored = JSON.parse(put.value);
   assert.equal(stored.network, false);
@@ -137,8 +143,28 @@ test("a duplicate submission is idempotent and does not rewrite the key", async 
   const second = await (await onRequestPost({ request: post(body(example)), env })).json();
   assert.equal(second.receipt_id, first.receipt_id);
   assert.equal(second.duplicate, true);
-  assert.equal(kv.puts.length, 1);
+  assert.equal(kv.puts.filter((entry) => entry.key === `${KEY_PREFIX}${EXAMPLE_ID}`).length, 1);
   assert.deepEqual(second.receipt, first.receipt);
+});
+
+test("allows the canonical and direct-origin preflight", async () => {
+  const options = await onRequestOptions();
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get("access-control-allow-origin"), "*");
+  assert.match(options.headers.get("access-control-allow-methods"), /POST/);
+});
+
+test("rate-limits a second distinct receipt from the same client", async () => {
+  const kv = fakeKV();
+  const env = { LANE_EDGE_KV: kv };
+  const first = await onRequestPost({ request: post(body(example)), env });
+  assert.equal(first.status, 200);
+  const second = structuredClone(example);
+  second.elapsed_ms = 1850;
+  const response = await onRequestPost({ request: post(body(second)), env });
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), String(RECEIPT_COOLDOWN_SECONDS));
+  assert.equal((await response.json()).error, "cooldown");
 });
 
 test("the receipt id is stable across key order and whitespace but not across metrics", async () => {
@@ -401,7 +427,9 @@ test("accepts a full 56-lane one-run receipt", async () => {
     env: { LANE_EDGE_KV: kv },
   });
   assert.equal(response.status, 200);
-  const stored = JSON.parse(kv.puts[0].value);
+  const receiptPut = kv.puts.find((entry) => entry.key.startsWith(KEY_PREFIX));
+  assert.ok(receiptPut);
+  const stored = JSON.parse(receiptPut.value);
   assert.equal(stored.rows.length, 56);
-  assert.ok(Buffer.byteLength(kv.puts[0].value) < MAX_BODY_BYTES);
+  assert.ok(Buffer.byteLength(receiptPut.value) < MAX_BODY_BYTES);
 });

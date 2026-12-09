@@ -122,6 +122,9 @@ never recomputes a lane or executes a submitted command.
 - Re-posting the same canonical receipt is idempotent.
 - If `LANE_EDGE_KV` is missing or throws, the store returns `503` and never
   reports a receipt as stored.
+- A new receipt is limited to one write per hashed client per 60 seconds;
+  a duplicate is still idempotent. The route is public CORS and answers
+  `OPTIONS` for the canonical and direct-origin hosts.
 
 The trusted recompute is still `experiments/browser_verify.mjs`. Promotion
 remains in `docs/PROMOTION.md`; a stored receipt is not a vote. See
