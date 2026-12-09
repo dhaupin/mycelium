@@ -94,3 +94,27 @@ It serves a data-only 56-lane task, accepts a receipt at
 `POST /api/lanes/receipt` (256 KiB cap), stores it under `labs/data/grid/`, and
 runs the trusted recompute. It is not a compute backend and does not change the
 default. Report: `labs/reports/T44C_LOCAL_GRID.md`.
+
+## Edge receipt store (T44d)
+
+`functions/api/lanes/receipts.js` is the Pages Function half of T44. It is a
+store, not a verifier: it checks structure, writes one normalized receipt, and
+never recomputes a lane or executes a submitted command.
+
+- `GET /api/lanes/receipts` reports readiness (`degraded` without the binding).
+- `GET /api/lanes/receipts?id=<id>` returns one stored receipt by id.
+- `POST /api/lanes/receipts` accepts one `mycelium-browser-job@1` receipt,
+  JSON only, up to 256 KiB, with the same streamed byte-cap discipline as the
+  validator.
+- `network` must be `false`; `verification: true` is rejected. `runs` is
+  `1..10`, lane ids must be canonical, and rows/`pareto_ids`/`best_bytes` are
+  checked structurally. No metric is recomputed.
+- The id is `sha256(canonical-json(normalized receipt))[:32]`; the normalized
+  receipt is stored at `lane:receipt:v1:<id>` with a 30-day TTL.
+- Re-posting the same canonical receipt is idempotent.
+- If `LANE_EDGE_KV` is missing or throws, the store returns `503` and never
+  reports a receipt as stored.
+
+The trusted recompute is still `experiments/browser_verify.mjs`. Promotion
+remains in `docs/PROMOTION.md`; a stored receipt is not a vote. See
+`functions/README.md` and `labs/reports/T44D_EDGE_RECEIPT_STORE.md`.

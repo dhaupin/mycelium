@@ -1,0 +1,407 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { laneId, laneSpecs } from "../web/js/lane-codec.mjs";
+import {
+  JOB_SCHEMA,
+  KEY_PREFIX,
+  MAX_BODY_BYTES,
+  MAX_ROWS,
+  MAX_RUNS,
+  RECEIPT_ID_LENGTH,
+  RECEIPT_TTL_SECONDS,
+  STORE_SCHEMA,
+  canonicalJson,
+  normalizeReceipt,
+  onRequestGet,
+  onRequestPost,
+  parseLaneId,
+  receiptId,
+} from "../functions/api/lanes/receipts.js";
+
+const example = JSON.parse(
+  readFileSync(new URL("../labs/data/browser_receipt_example.json", import.meta.url)),
+);
+
+// Python: hashlib.sha256(json.dumps(receipt, sort_keys=True,
+// separators=(",", ":")).encode()).hexdigest()[:32] over the normalized example.
+const EXAMPLE_ID = "d2ddc4cc0677e55895b74ff4797e3dbb";
+
+function fakeKV(store = new Map()) {
+  return {
+    store,
+    puts: [],
+    async get(key) {
+      return this.store.get(key) ?? null;
+    },
+    async put(key, value, options) {
+      this.puts.push({ key, value, options });
+      this.store.set(key, value);
+    },
+    async delete(key) {
+      this.store.delete(key);
+    },
+  };
+}
+
+function post(body, { env, headers = {} } = {}) {
+  const init = {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body,
+  };
+  if (body && typeof body.getReader === "function") init.duplex = "half";
+  return new Request("https://example.test/api/lanes/receipts", init);
+}
+
+function get(id) {
+  const url = new URL("https://example.test/api/lanes/receipts");
+  if (id !== undefined) url.searchParams.set("id", id);
+  return new Request(url);
+}
+
+function streamOf(bytes, chunkSize = 16 * 1024, onPull) {
+  let offset = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (offset >= bytes.length) {
+        controller.close();
+        return;
+      }
+      const chunk = bytes.subarray(offset, offset + chunkSize);
+      offset += chunk.length;
+      onPull?.(chunk.length);
+      controller.enqueue(chunk.slice());
+    },
+  });
+}
+
+function body(payload) {
+  return JSON.stringify(payload);
+}
+
+test("readiness reports a degraded store without the KV binding", async () => {
+  const response = await onRequestGet({ request: get() });
+  assert.equal(response.status, 200);
+  const ready = await response.json();
+  assert.equal(ready.schema, STORE_SCHEMA);
+  assert.equal(ready.status, "degraded");
+  assert.equal(ready.kv_bound, false);
+  assert.equal(ready.max_body_bytes, MAX_BODY_BYTES);
+  assert.equal(ready.max_runs, MAX_RUNS);
+  assert.equal(ready.ttl_seconds, RECEIPT_TTL_SECONDS);
+});
+
+test("receipt id matches the Python canonical hash", async () => {
+  const { receipt, errors } = normalizeReceipt(example);
+  assert.deepEqual(errors, []);
+  const canonical = canonicalJson(receipt);
+  assert.equal(await receiptId(canonical), EXAMPLE_ID);
+});
+
+test("stores one normalized receipt under a namespaced key with a TTL", async () => {
+  const kv = fakeKV();
+  const response = await onRequestPost({ request: post(body(example)), env: { LANE_EDGE_KV: kv } });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.schema, STORE_SCHEMA);
+  assert.equal(result.status, "stored");
+  assert.equal(result.duplicate, false);
+  assert.match(result.receipt_id, new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`));
+  assert.equal(result.receipt_id, EXAMPLE_ID);
+
+  assert.equal(kv.puts.length, 1);
+  const put = kv.puts[0];
+  assert.equal(put.key, `${KEY_PREFIX}${EXAMPLE_ID}`);
+  assert.equal(put.options.expirationTtl, RECEIPT_TTL_SECONDS);
+
+  const stored = JSON.parse(put.value);
+  assert.equal(stored.network, false);
+  assert.equal(stored.verification, false);
+  assert.equal(stored.rows.length, 2);
+  assert.equal(stored.rows[0].lane_id, "d4.v1.d64.b4.q6");
+  assert.equal(stored.rows[0].fit_ms, undefined, "unverified extras are dropped");
+  assert.equal(stored.rows[0].search_ms, undefined);
+  assert.deepEqual(stored.best_bytes, {
+    lane_id: "d4.v1.d64.b4.q2",
+    kernel: "d4",
+    bytes: 16,
+  });
+});
+
+test("a duplicate submission is idempotent and does not rewrite the key", async () => {
+  const kv = fakeKV();
+  const env = { LANE_EDGE_KV: kv };
+  const first = await (await onRequestPost({ request: post(body(example)), env })).json();
+  const second = await (await onRequestPost({ request: post(body(example)), env })).json();
+  assert.equal(second.receipt_id, first.receipt_id);
+  assert.equal(second.duplicate, true);
+  assert.equal(kv.puts.length, 1);
+  assert.deepEqual(second.receipt, first.receipt);
+});
+
+test("the receipt id is stable across key order and whitespace but not across metrics", async () => {
+  const { rows, ...rest } = example;
+  const reordered = JSON.stringify(
+    {
+      ...Object.fromEntries(Object.entries(rest).reverse()),
+      rows: rows.map((row) => Object.fromEntries(Object.entries(row).reverse())),
+    },
+    null,
+    2,
+  );
+  const first = await (
+    await onRequestPost({ request: post(body(example)), env: { LANE_EDGE_KV: fakeKV() } })
+  ).json();
+  const again = await (
+    await onRequestPost({ request: post(reordered), env: { LANE_EDGE_KV: fakeKV() } })
+  ).json();
+  assert.equal(again.receipt_id, first.receipt_id);
+
+  const tampered = structuredClone(example);
+  tampered.rows[0].mse += 1;
+  const changed = await (
+    await onRequestPost({ request: post(body(tampered)), env: { LANE_EDGE_KV: fakeKV() } })
+  ).json();
+  assert.notEqual(changed.receipt_id, first.receipt_id);
+});
+
+test("GET returns the stored receipt by id and bounds unknown ids", async () => {
+  const kv = fakeKV();
+  const env = { LANE_EDGE_KV: kv };
+  await onRequestPost({ request: post(body(example)), env });
+
+  const found = await onRequestGet({ request: get(EXAMPLE_ID), env });
+  assert.equal(found.status, 200);
+  const result = await found.json();
+  assert.equal(result.status, "found");
+  assert.equal(result.receipt_id, EXAMPLE_ID);
+  assert.equal(result.receipt.rows.length, 2);
+
+  const missing = await onRequestGet({ request: get("0".repeat(RECEIPT_ID_LENGTH)), env });
+  assert.equal(missing.status, 404);
+
+  assert.equal((await onRequestGet({ request: get("ABCDEF"), env })).status, 400);
+  assert.equal((await onRequestGet({ request: get("a".repeat(4096)), env })).status, 400);
+});
+
+test("rejects a network receipt, a false verification claim, and a legacy shape", async () => {
+  const kv = fakeKV();
+  const env = { LANE_EDGE_KV: kv };
+  const networked = structuredClone(example);
+  networked.network = true;
+  assert.equal((await onRequestPost({ request: post(body(networked)), env })).status, 400);
+
+  const claimed = structuredClone(example);
+  claimed.verification = true;
+  assert.equal((await onRequestPost({ request: post(body(claimed)), env })).status, 400);
+
+  const legacy = { type: "done", rows: example.rows, runs: 1 };
+  const response = await onRequestPost({ request: post(body(legacy)), env });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).errors.join(" "), /schema/);
+
+  assert.equal(kv.puts.length, 0);
+});
+
+test("rejects unbounded runs without recomputing", async () => {
+  const env = { LANE_EDGE_KV: fakeKV() };
+  const tooMany = structuredClone(example);
+  tooMany.runs = MAX_RUNS + 1;
+  tooMany.corpus.runs = tooMany.runs;
+  tooMany.rows = tooMany.rows.map((row) => ({ ...row, runs: tooMany.runs }));
+  const response = await onRequestPost({ request: post(body(tooMany)), env });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).errors.join(" "), /runs must be 1\.\.10/);
+
+  const zero = structuredClone(example);
+  zero.runs = 0;
+  zero.corpus.runs = 0;
+  zero.rows = zero.rows.map((row) => ({ ...row, runs: 0, pareto_runs: 0 }));
+  assert.equal((await onRequestPost({ request: post(body(zero)), env })).status, 400);
+});
+
+test("rejects invalid and non-canonical lane ids", () => {
+  for (const id of [
+    "d4.v1.d64.b4.q9",
+    "d4.v1.d64.b4.q1",
+    "d4.v1.d64.b8.q2",
+    "d4.v1.d064.b4.q2",
+    "e8.v1.d64.b8.q5",
+    "e8.v1.d64.b8.q5.r1",
+    "e8.v1.d64.b8.q5.r0",
+    "d4.v1.d64.b4.q2.r0",
+    "x8.v1.d64.b8.q5.r5",
+    "d4.v1.d62.b4.q2",
+    "d4.v2.d64.b4.q2",
+  ]) {
+    assert.equal(parseLaneId(id), null, `${id} must be rejected`);
+  }
+  for (const id of ["d4.v1.d64.b4.q2", "e8.v1.d64.b8.q5.r5", "d4.v1.d16.b4.q8"]) {
+    assert.equal(parseLaneId(id)?.lane_id, id);
+  }
+  for (const spec of laneSpecs(64)) {
+    assert.equal(parseLaneId(laneId(spec))?.lane_id, laneId(spec));
+  }
+});
+
+test("rejects malformed rows, duplicates, and dangling pareto ids", async () => {
+  const env = { LANE_EDGE_KV: fakeKV() };
+  const cases = [
+    (payload) => { payload.rows[0].lane_id = "d4.v1.d64.b4.q9"; },
+    (payload) => { payload.rows[0].lane_id = payload.rows[1].lane_id; },
+    (payload) => { payload.rows[0].bytes = 0; },
+    (payload) => { payload.rows[0].mse = Number.NaN; },
+    (payload) => { payload.rows[0].recall_at_10 = 1.5; },
+    (payload) => { payload.rows[0].runs = 4; },
+    (payload) => { payload.rows[0].pareto_runs = 6; },
+    (payload) => { payload.pareto_ids = ["e8.v1.d64.b8.q6.r5"]; },
+    (payload) => { payload.pareto_ids = [payload.rows[0].lane_id, payload.rows[0].lane_id]; },
+    (payload) => { payload.rows = []; },
+    (payload) => { payload.corpus.dim = 60; },
+    (payload) => { payload.best_bytes = { lane_id: "nope", bytes: 1 }; },
+  ];
+  for (const mutate of cases) {
+    const payload = structuredClone(example);
+    mutate(payload);
+    const response = await onRequestPost({ request: post(body(payload)), env });
+    assert.equal(response.status, 400, mutate.toString());
+    const result = await response.json();
+    assert.equal(result.status, "invalid");
+    assert.ok(result.errors.length > 0);
+  }
+
+  const tooManyRows = structuredClone(example);
+  tooManyRows.rows = Array.from({ length: MAX_ROWS + 1 }, (_, index) => ({
+    ...example.rows[index % 2],
+  }));
+  tooManyRows.pareto_ids = [];
+  assert.equal(
+    (await onRequestPost({ request: post(body(tooManyRows)), env })).status,
+    400,
+  );
+});
+
+test("never stores a submitted command", async () => {
+  const kv = fakeKV();
+  const payload = structuredClone(example);
+  payload.command = "lane_worker --lane e8.v1.d64.b8.q6.r5";
+  payload.exec = "rm -rf /";
+  const response = await onRequestPost({
+    request: post(body(payload)),
+    env: { LANE_EDGE_KV: kv },
+  });
+  assert.equal(response.status, 200);
+  const stored = kv.puts[0].value;
+  assert.doesNotMatch(stored, /lane_worker|rm -rf/);
+  assert.equal(JSON.parse(stored).command, undefined);
+});
+
+test("rejects a non-JSON content type", async () => {
+  const response = await onRequestPost({
+    request: post(body(example), { headers: { "content-type": "text/plain" } }),
+    env: { LANE_EDGE_KV: fakeKV() },
+  });
+  assert.equal(response.status, 415);
+});
+
+test("enforces the 256 KiB cap on declared, multibyte, and streamed bodies", async () => {
+  const env = { LANE_EDGE_KV: fakeKV() };
+
+  const declared = await onRequestPost({
+    request: post(body(example), { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
+    env,
+  });
+  assert.equal(declared.status, 413);
+
+  const text = JSON.stringify({ ...example, padding: "\u4e00".repeat(100000) });
+  assert.ok(text.length < MAX_BODY_BYTES, "precondition: under the UTF-16 cap");
+  assert.ok(Buffer.byteLength(text) > MAX_BODY_BYTES, "precondition: over the byte cap");
+  const multibyte = await onRequestPost({
+    request: post(text, { headers: { "content-length": "" } }),
+    env,
+  });
+  assert.equal(multibyte.status, 413);
+
+  let pulled = 0;
+  const huge = new Uint8Array(4 * 1024 * 1024).fill(0x20);
+  const streamed = await onRequestPost({
+    request: post(streamOf(huge, 16 * 1024, (n) => { pulled += n; }), { headers: { "content-length": "" } }),
+    env,
+  });
+  assert.equal(streamed.status, 413);
+  assert.ok(pulled < huge.length, `read the whole body (${pulled} bytes)`);
+  assert.ok(pulled <= MAX_BODY_BYTES + 4 * 16 * 1024, `read too far: ${pulled} bytes`);
+});
+
+test("rejects invalid UTF-8 with 400 instead of a lossy decode", async () => {
+  const response = await onRequestPost({
+    request: post(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d])),
+    env: { LANE_EDGE_KV: fakeKV() },
+  });
+  assert.equal(response.status, 400);
+});
+
+test("fails closed when the KV binding is absent or throws", async () => {
+  const payload = body(example);
+  assert.equal((await onRequestPost({ request: post(payload) })).status, 503);
+  assert.equal((await onRequestPost({ request: post(payload), env: {} })).status, 503);
+  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: {} })).status, 503);
+
+  const readDown = {
+    async get() { throw new Error("kv down"); },
+    async put() { throw new Error("kv down"); },
+  };
+  const readFailure = await onRequestPost({ request: post(payload), env: { LANE_EDGE_KV: readDown } });
+  assert.equal(readFailure.status, 503);
+  assert.deepEqual(await readFailure.json(), { error: "receipt store unavailable" });
+
+  const writeDown = {
+    async get() { return null; },
+    async put() { throw new Error("kv down"); },
+  };
+  assert.equal(
+    (await onRequestPost({ request: post(payload), env: { LANE_EDGE_KV: writeDown } })).status,
+    503,
+  );
+  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { LANE_EDGE_KV: readDown } })).status, 503);
+
+  const oversized = {
+    async get() { return "x".repeat(MAX_BODY_BYTES + 1); },
+    async put() {},
+  };
+  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { LANE_EDGE_KV: oversized } })).status, 503);
+});
+
+test("accepts a full 56-lane one-run receipt", async () => {
+  const rows = laneSpecs(64).map((spec) => ({
+    lane_id: laneId(spec),
+    bytes: spec.kernel === "d4" ? 48 : 93,
+    runs: 1,
+    pareto_runs: 1,
+    mse: 0.5,
+    recall_at_10: 0.9,
+  }));
+  const payload = {
+    schema: JOB_SCHEMA,
+    task_id: "local-synthetic-56",
+    codec_version: "0.1.0",
+    network: false,
+    verification: false,
+    runs: 1,
+    corpus: { source: "synthetic-local-seed-39", dim: 64, train: 192, queries: 64, seed: 39, lanes: 56, runs: 1 },
+    rows,
+    pareto_ids: rows.map((row) => row.lane_id),
+    best_bytes: { lane_id: rows[0].lane_id, bytes: rows[0].bytes },
+  };
+  const kv = fakeKV();
+  const response = await onRequestPost({
+    request: post(body(payload)),
+    env: { LANE_EDGE_KV: kv },
+  });
+  assert.equal(response.status, 200);
+  const stored = JSON.parse(kv.puts[0].value);
+  assert.equal(stored.rows.length, 56);
+  assert.ok(Buffer.byteLength(kv.puts[0].value) < MAX_BODY_BYTES);
+});

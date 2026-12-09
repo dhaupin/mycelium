@@ -55,6 +55,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
 | T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
+| T44d | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, idempotent, fail-closed; 16 Node tests; real workerd KV |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -63,7 +64,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
-| T44 | Opt-in verified grid | in_progress | local recompute/store done (T44b/c); edge binding blocked on T36/KV |
+| T44 | Opt-in verified grid | in_progress | local recompute/store + edge receipt store done (T44b/c/d); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
 
@@ -1331,3 +1332,10 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 - 2026-12-09: T44c local verified grid. `python -m experiments.lane_grid` serves
   the 56-lane data-only task, stores a bounded receipt, and runs the Node
   recompute; 4 tests pass. Cloudflare storage remains blocked on T36.
+- 2026-12-09: T44d edge receipt store. `functions/api/lanes/receipts.js` accepts
+  one `mycelium-browser-job@1` receipt (256 KiB, streamed cap), rejects
+  `network: true`, bad lane ids, and `runs > 10`, stores the normalized form at
+  `lane:receipt:v1:<id>` with a 30-day TTL, is idempotent, and returns 503 when
+  `LANE_EDGE_KV` is absent. 16 Node tests; `npm run smoke:edge` and
+  `smoke:edge:kv` pass on the real local Pages runtime. No deploy; `web/`
+  untouched.
