@@ -1418,7 +1418,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `labs/reports/T54_BREAK_HUNT.md`. Fixed duplicate-key acceptance, empty and
   one-record corpora, portable trailing bytes, ignored generation declarations,
   write-on-read shard access, and unvalidated shard manifest entries (duplicate
-  files, storage codec, routing). Suite 248 passed; proof 13/13; Node 50.
+  files, storage codec, routing). Suite 250 passed; proof 13/13; Node 50.
 - 2026-12-09: T54b real-corpus succession (branch
   `scout/succession-real-20261209`). `experiments/succession_real.py` repeats
   the same transitions on 1500 sklearn digits and 1500 20 Newsgroups LSA
@@ -1427,7 +1427,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   `labs/reports/T54_REAL_CORPUS.md`. E8 stayed near-lossless (relative MSE
   1.6e-4 / 4.9e-6, recall 0.985 / 0.9983). D4@6 was rejected by the default
   policy on standardized pixels (recall 0.825, MSE above budget); the 4-shard
-  refit was rejected on LSA (recall 0.8817 despite 9.7e-6 relative MSE). The
-  merged base's key-based tie-break is now public as `recall_at_k` (behavior
-  unchanged) so the experiment can score merged shard portable output. No
-  default lane change.
+  refit was rejected on LSA (recall 0.875 despite 9.7e-6 relative MSE). The
+  merged base's stable tie-break is now public as `recall_at_k` (behavior
+  unchanged) so the experiment can score merged shard portable output. Suite
+  250 passed; Node 50. No default lane change.

@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T54 storage succession is proven across codecs, shards, and languages.**
+  `mycelium/store/succession.py` records generations, migrates between them,
+  and rejects changed keys, payloads, declarations, corrupt shard manifests,
+  portable truncation, and trailing bytes. The Python proof covers exact -> D4
+  -> E8 -> chained -> 4 shards -> portable plus rollback, mutation, empty
+  corpora, and tamper rejection; a Node reader verifies the same fixtures. A
+  real-corpus run on sklearn digits and 20 Newsgroups LSA reports `proven`,
+  with E8 near-lossless and D4/sharding quality rejected by policy where
+  appropriate. No default lane change.
 - **A real-vote packet for the 7+5 promotion.** `labs/data/lane_vote_packet.json`
   and `docs/VOTES.md` define four voting roles (hobbyist, edge maintainer,
   release maintainer, accuracy reviewer), a mandatory conflict-of-interest
