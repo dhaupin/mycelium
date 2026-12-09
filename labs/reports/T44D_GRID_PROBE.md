@@ -25,7 +25,7 @@ The binding and claim checks are fixed. Regression tests cover each fix.
 ```text
 AGENT: mycelium-break-hunter
 BRANCH: hunter/t44-grid-probe-20261209
-PR: <opened to staging>
+PR: https://github.com/dhaupin/mycelium/pull/13
 SURFACE: browser receipt / local grid
 HYPOTHESIS: a receipt computed on a corpus that is not the served task is
             accepted as verified because the verifier trusts receipt.corpus and
