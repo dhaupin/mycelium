@@ -74,3 +74,37 @@ def test_wal_only_database_recovers_after_crash_before_first_snapshot(tmp_path):
     reopened = MyceliumDB.open(path, dim=8)
     assert reopened.keys() == ["acked"]
     reopened.close()
+
+
+def test_shared_readers_coexist_and_block_writer(tmp_path):
+    path = tmp_path / "shared.npz"
+    with MyceliumDB.open(path, dim=8) as db:
+        db.put("a", np.ones(8))
+
+    reader_one = MyceliumDB.open(path, readonly=True)
+    reader_two = MyceliumDB.open(path, readonly=True)
+    assert reader_one.keys() == ["a"]
+    assert reader_two.keys() == ["a"]
+    with pytest.raises(DatabaseLockedError, match="locked"):
+        MyceliumDB.open(path)
+    reader_one.close()
+    reader_two.close()
+
+    writer = MyceliumDB.open(path)
+    writer.put("b", np.full(8, 2.0))
+    writer.close()
+
+
+def test_readonly_rejects_mutation(tmp_path):
+    path = tmp_path / "readonly.npz"
+    with MyceliumDB.open(path, dim=8) as db:
+        db.put("a", np.ones(8))
+
+    with MyceliumDB.open(path, readonly=True) as db:
+        assert db["a"][0].shape == (8,)
+        with pytest.raises(PermissionError, match="read-only"):
+            db.put("b", np.ones(8))
+        with pytest.raises(PermissionError, match="read-only"):
+            db.delete("a")
+        with pytest.raises(PermissionError, match="read-only"):
+            db.flush()

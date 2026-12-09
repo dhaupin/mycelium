@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-08
-Current focus: T44 (opt-in verified grid; gated by T36/T42).
+Current focus: T42 remaining gates (real votes/migration review); T44 blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -48,11 +48,14 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | in_progress | Node 7+5 gate cleared; second corpus/votes/migration open |
+| T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; migration draft ready |
+| T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
+| T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
+| T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
@@ -954,8 +957,12 @@ maintainer/release sign-off + all evidence gates; old collections remain readabl
 with matching top-1 (`node-000`), checksum, and codec. See
 `labs/data/lane_node_conformance.json`.
 
-Remaining T42 gates: second real corpus or larger holdout, real role votes with
-COI disclosure, and the migration note.
+T42b cleared the second-corpus/larger-holdout gate on sklearn digits
+(1197 fit / 600 holdout, seeds 7/11/23, 168/168 pass, 24 Pareto lanes).
+Remaining T42 gates: real role votes with COI disclosure and the migration note.
+Evidence: `labs/reports/T42B_SECOND_CORPUS.md`. Gate summary:
+`python -m experiments.lane_promotion_gate` writes `labs/data/lane_gate.json`;
+evidence gates pass, binding remains false until real votes and sign-off.
 
 ## T43 - Local browser lab
 
@@ -1084,11 +1091,11 @@ no crypto, no arbitrary code.
 
 ## Next action
 
-T46 is done. The local DB contract is explicit: one writer, context-managed
-close, iteration/items, closed-state errors, WAL replay, checksummed export.
-Next: T42b second corpus/larger holdout and remaining promotion gates; T44 grid
-remains blocked on T36/KV. T36 still waits on Cloudflare access. Coreforge
-follow-ups: #146, #147, #148.
+T42b is done. 7+5 cleared Node conformance and the second-corpus/larger-holdout
+gate on digits (1,197 fit / 600 queries, seeds 7/11/23; 168/168 pass; 24 Pareto).
+The default remains 6+5. Next T42 gates: real role votes with COI disclosure and
+maintainer/release review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV.
+T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
 
 ## Session log
 

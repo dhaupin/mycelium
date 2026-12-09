@@ -6,8 +6,14 @@ database use and failure.
 
 ## What is guaranteed now
 
-- **One writer per path.** Opening a database acquires an exclusive
+- **One writer per path.** Opening a writable database acquires an exclusive
   `<path>.lock`; a second writer raises `DatabaseLockedError`.
+- **Shared readers.** `MyceliumDB.open(path, readonly=True)` takes a shared
+  lock. Multiple readers can coexist; a writable open is blocked while they
+  hold it, and readers are blocked while a writer holds the exclusive lock.
+- **Read-only means read-only.** A readonly handle supports reads and search;
+  `put`, `put_many`, `delete`, `flush`, and `export_portable` raise
+  `PermissionError`.
 - **Context manager.** `with MyceliumDB.open(...) as db:` closes and flushes on
   exit, including when the body raises.
 - **Closed means closed.** Reads and writes after `close()` raise `RuntimeError`.
@@ -20,7 +26,7 @@ database use and failure.
 
 ## Not guaranteed yet
 
-- Multi-writer concurrency or read replicas.
+- Multi-writer concurrency or network read replicas.
 - Cross-process transactions.
 - Range queries, secondary indexes, or SQL.
 - Online rebalancing across shards.
@@ -37,10 +43,15 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
     vector_out, payload = db["doc-1"]
     hits = db.search(query, k=5)
     db.export_portable("demo.mycs")
+
+with MyceliumDB.open("demo.npz", readonly=True) as reader:
+    hits = reader.search(query, k=5)
 ```
 
-## T46 checks
+## T46 / T50 checks
 
 Tests cover the context manager, iteration/items, reopen after close, second
-writer rejection, lock release, and closed-state errors. The current scope is
-one local writer; distributed semantics are not claimed.
+writer rejection, lock release, and closed-state errors. T50 adds shared
+read-only readers, writer/reader exclusion, and read-only mutation rejection.
+The current scope is one local writer plus local shared readers; distributed
+semantics are not claimed.
