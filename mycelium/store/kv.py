@@ -207,11 +207,11 @@ class MyceliumKV:
     def _append_log(self, record: dict) -> None:
         self._append_records([record])
 
-    def _replay_log(self) -> int:
+    def _replay_log(self, repair: bool = True) -> int:
         if self.log_path is None or not self.log_path.exists():
             return 0
         applied = 0
-        for record in read_records(self.log_path):
+        for record in read_records(self.log_path, repair=repair):
             operation = record.get("op")
             if operation == "put":
                 self._put_array(
@@ -534,7 +534,7 @@ class MyceliumKV:
         return load_portable(path).to_store(**overrides)
 
     @classmethod
-    def load(cls, path, **overrides) -> "MyceliumKV":
+    def load(cls, path, repair_wal: bool = True, **overrides) -> "MyceliumKV":
         source = Path(path)
         with np.load(source, allow_pickle=False) as data:
             meta = json.loads(str(data["meta"]))
@@ -617,5 +617,5 @@ class MyceliumKV:
                 index_meta, index_arrays, store._vectors, store._payloads
             )
             store._dirty = False
-        store._replay_log()
+        store._replay_log(repair=repair_wal)
         return store

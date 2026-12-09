@@ -50,12 +50,15 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
 | T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; migration draft ready |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
+| T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
+| T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
+| T50 | Read-only shared readers | done | shared `<path>.lock`; readers coexist; writer excludes; mutation rejected |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -957,7 +960,9 @@ with matching top-1 (`node-000`), checksum, and codec. See
 T42b cleared the second-corpus/larger-holdout gate on sklearn digits
 (1197 fit / 600 holdout, seeds 7/11/23, 168/168 pass, 24 Pareto lanes).
 Remaining T42 gates: real role votes with COI disclosure and the migration note.
-Evidence: `labs/reports/T42B_SECOND_CORPUS.md`.
+Evidence: `labs/reports/T42B_SECOND_CORPUS.md`. Gate summary:
+`python -m experiments.lane_promotion_gate` writes `labs/data/lane_gate.json`;
+evidence gates pass, binding remains false until real votes and sign-off.
 
 ## T43 - Local browser lab
 
@@ -1238,3 +1243,12 @@ T36 still waits on Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   pages (`_page()` string templates) -> shell routes with a mycelium theme
   pack, leaving the 8 viewers as generated static artifacts. That is a
   PRD-sized task, and ADR-36 is the decision it would have to overturn.
+- 2026-12-09: T49 break-hunter probe (branch `hunter/wal-residual-20261209`).
+  After PR #1's WAL-only recovery, a torn frame left on disk was never removed,
+  so the next append was absorbed into it: replay resurrected a record with a
+  garbage vector and the reader stopped mid-frame, losing every later fsynced
+  write on the next crash. Repro and numbers in
+  `labs/reports/WAL_TORN_TAIL_2026-12-09.md`. Fix: `wal.read_records(repair=)`
+  truncates the unreadable tail at the last valid boundary; `_replay_log` uses
+  it. Review added `repair_wal=not readonly` so read-only opens never truncate,
+  plus a no-truncate regression test. 3 WAL tests; suite 185 passed.

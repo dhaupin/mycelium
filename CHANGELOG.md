@@ -111,4 +111,6 @@ connector, delta journal, and Python portable reader.
 - Documented OpenHands Cloud Canvas agentic flow and human launch/review steps.
 - T42b second-corpus evidence: digits 1197/600, 168/168 pass, 24 Pareto; 7+5 +0.60 pt for +8 B.
 - Lane migration note with explicit no-rewrite, opt-in re-encode, verification, and rollback.
+- Promotion evidence evaluator records evidence_ready without binding; raw-pixel sensitivity documented.
+- Read-only shared readers for local DBs; writer/reader exclusion and read-only mutation rejection.
 - Node 7+5 conformance cleared at 101 B/code.

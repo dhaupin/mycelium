@@ -1,4 +1,4 @@
-"""Exclusive writer lock for a local database path."""
+"""Shared-reader / exclusive-writer lock for a local database path."""
 
 from __future__ import annotations
 
@@ -20,25 +20,29 @@ class FileLock:
     def __init__(self, path: Path):
         self.path = Path(path)
         self._handle = None
+        self.shared = False
 
-    def acquire(self) -> "FileLock":
+    def acquire(self, shared: bool = False) -> "FileLock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
         handle = open(self.path, "a+")
         try:
             if fcntl is not None:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+                fcntl.flock(handle.fileno(), mode | fcntl.LOCK_NB)
             else:  # pragma: no cover - Windows
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
         except (BlockingIOError, OSError) as exc:
             handle.close()
             raise DatabaseLockedError(
-                f"database is locked by another writer: {self.path}"
+                f"database is locked by another process: {self.path}"
             ) from exc
-        handle.seek(0)
-        handle.truncate()
-        handle.write(f"{os.getpid()}\n")
-        handle.flush()
+        if not shared:
+            handle.seek(0)
+            handle.truncate()
+            handle.write(f"{os.getpid()}\n")
+            handle.flush()
+        self.shared = shared
         self._handle = handle
         return self
 

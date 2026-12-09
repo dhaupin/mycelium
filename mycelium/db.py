@@ -1,8 +1,9 @@
 """Small durable database facade over the KV, WAL, and snapshot layers.
 
 The facade keeps the public surface narrow: open, put, get, delete, search,
-flush, and export. Index/codec choices still pass through to ``MyceliumKV``, so
-D4/E8/IVF lanes can be selected per database.
+flush, and export. ``readonly=True`` takes a shared lock and rejects mutation.
+Index/codec choices still pass through to ``MyceliumKV``, so D4/E8/IVF lanes
+can be selected per database.
 """
 
 from __future__ import annotations
@@ -17,13 +18,18 @@ from .store.locking import FileLock
 class MyceliumDB:
     """Open or create a persistent Mycelium database."""
 
-    def __init__(self, path, dim: int | None = None, **options):
+    def __init__(self, path, dim: int | None = None, readonly: bool = False, **options):
         self.path = Path(path)
+        self.readonly = readonly
         self._closed = False
-        self._lock = FileLock(Path(f"{self.path}.lock")).acquire()
+        if readonly and not self.path.exists():
+            raise FileNotFoundError(f"database does not exist: {self.path}")
+        self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
         try:
             if self.path.exists():
-                loaded = MyceliumKV.load(self.path, **options)
+                loaded = MyceliumKV.load(
+                    self.path, repair_wal=not readonly, **options
+                )
                 if dim is not None and dim != loaded.dim:
                     raise ValueError(f"database dimension is {loaded.dim}, not {dim}")
                 self.store = loaded
@@ -66,6 +72,11 @@ class MyceliumDB:
         if self._closed:
             raise RuntimeError("database is closed")
 
+    def _check_writable(self) -> None:
+        self._check_open()
+        if self.readonly:
+            raise PermissionError("database is read-only")
+
     def __enter__(self) -> "MyceliumDB":
         self._check_open()
         return self
@@ -97,12 +108,12 @@ class MyceliumDB:
         return self.store.items()
 
     def put(self, key: str, vector, payload=None) -> "MyceliumDB":
-        self._check_open()
+        self._check_writable()
         self.store.put(key, vector, payload)
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumDB":
-        self._check_open()
+        self._check_writable()
         self.store.put_many(keys, vectors, payloads)
         return self
 
@@ -111,7 +122,7 @@ class MyceliumDB:
         return self.store.get(key)
 
     def delete(self, key: str) -> "MyceliumDB":
-        self._check_open()
+        self._check_writable()
         self.store.delete(key)
         return self
 
@@ -120,11 +131,11 @@ class MyceliumDB:
         return self.store.nearest(vector, k=k, **kwargs)
 
     def flush(self):
-        self._check_open()
+        self._check_writable()
         return self.store.save()
 
     def export_portable(self, output, *, checksum: bool = True, fsync: bool = True):
-        self._check_open()
+        self._check_writable()
         self.flush()
         return export_snapshot(self.path, output, checksum=checksum, fsync=fsync)
 
@@ -144,7 +155,8 @@ class MyceliumDB:
         if self._closed:
             return
         try:
-            self.flush()
+            if not self.readonly:
+                self.flush()
         finally:
             self._closed = True
             if self._lock is not None:
