@@ -31,6 +31,7 @@ def evaluate(root: Path = ROOT) -> dict:
     real = _read(root / "labs/data/lane_real_report.json")
     second = _read(root / "labs/data/lane_second_corpus.json")
     node = _read(root / "labs/data/lane_node_conformance.json")
+    shard = _read(root / "labs/reports/vant_shard_75_parity.json")
     packet = load_vote_packet(root / "labs/data/lane_vote_packet.json")
     migration = root / "docs/MIGRATION.md"
 
@@ -48,6 +49,9 @@ def evaluate(root: Path = ROOT) -> dict:
         "node_conformance": node.get("lane") == CANDIDATE
         and bool(node.get("node_top_matches"))
         and bool(node.get("node_reads_7_5")),
+        "sharded_portable": shard.get("lane") == CANDIDATE
+        and shard.get("verdict") == "parity"
+        and bool(shard.get("checks", {}).get("mixed_lane_rejected")),
         "migration_note": migration.exists()
         and "not authorized" in migration.read_text(encoding="utf-8").lower(),
         "real_votes": real_votes_ready(packet),
@@ -61,6 +65,7 @@ def evaluate(root: Path = ROOT) -> dict:
             "first_corpus",
             "second_corpus",
             "node_conformance",
+            "sharded_portable",
             "migration_note",
         )
     )
@@ -85,6 +90,7 @@ def evaluate(root: Path = ROOT) -> dict:
             "first_corpus": "labs/data/lane_real_report.json",
             "second_corpus": "labs/data/lane_second_corpus.json",
             "node_conformance": "labs/data/lane_node_conformance.json",
+            "sharded_portable": "labs/reports/vant_shard_75_parity.json",
             "migration": "docs/MIGRATION.md",
             "votes": "labs/data/lane_vote_packet.json",
             "votes_simulation": "labs/data/lane_promotion_vote.json",

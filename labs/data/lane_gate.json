@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-lane-gate@1",
-  "generated_at": "2026-12-09T02:25:11.185835+00:00",
+  "generated_at": "2026-12-09T02:28:33.139479+00:00",
   "default": "e8.v1.d64.b8.q6.r5",
   "candidate": "e8.v1.d64.b8.q7.r5",
   "gates": {
@@ -9,6 +9,7 @@
     "first_corpus": true,
     "second_corpus": true,
     "node_conformance": true,
+    "sharded_portable": true,
     "migration_note": true,
     "real_votes": false,
     "maintainer_signoff": false
@@ -22,6 +23,7 @@
     "first_corpus": "labs/data/lane_real_report.json",
     "second_corpus": "labs/data/lane_second_corpus.json",
     "node_conformance": "labs/data/lane_node_conformance.json",
+    "sharded_portable": "labs/reports/vant_shard_75_parity.json",
     "migration": "docs/MIGRATION.md",
     "votes": "labs/data/lane_vote_packet.json",
     "votes_simulation": "labs/data/lane_promotion_vote.json"
