@@ -51,6 +51,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
 | E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
 | E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
+| E47 | E8/D4 lane probe | `python -m experiments.lane_probe` | digits 64D fallback, 1497 fit / 300 holdout, seeds 7/11/23 | E8 7+5 +0.79 pt recall for +8 B; D4 8-bit -3.9 pt at 64 B; default kept |
 
 ## Reproduce
 

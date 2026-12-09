@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 Current focus: T44 (opt-in verified grid; gated by T36/T42).
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
@@ -53,6 +53,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
+| T47 | E8/D4 scout probe | done | 7+5 +0.79 pt for +8 B; D4 8 -3.9 pt; default unchanged |
 | T44 | Opt-in verified grid | todo | T36/KV + T44a receipt + server recompute |
 
 ## T5 - Real embeddings benchmark
@@ -1034,6 +1035,22 @@ JSON receipt. The edge stores receipts; CI or a trusted batch job recomputes top
 candidates. No browser result is a vote. No service worker, no hidden compute,
 no crypto, no arbitrary code.
 
+## T47 - E8/D4 scout probe
+
+One bounded lane probe on the T39 harness functions with the loader's local
+digits fallback (20 Newsgroups fetch is 403 here), 1497 fit / 300 holdout,
+seeds 7, 11, 23. Report: `labs/reports/2026-12-09-e8-d4-lane-probe.md`.
+
+| lane | B | MSE | recall@10 | delta vs default |
+| --- | ---: | ---: | ---: | ---: |
+| `e8.v1.d64.b8.q6.r5` (default) | 93 | 1.15e-02 | 98.48% | - |
+| `e8.v1.d64.b8.q7.r5` | 101 | 2.54e-03 | 99.27% | +0.79 pt |
+| `d4.v1.d64.b4.q8` | 64 | 1.80e-01 | 94.56% | -3.92 pt |
+| `d4.v1.d64.b4.q7` | 56 | 7.36e-01 | 89.92% | -8.56 pt |
+
+7+5 gains at all three seeds but costs +8 B/code, so it is a trade, not
+dominance. D4 is cheaper and less accurate. Default unchanged; no promotion.
+
 ## Handoff checklist
 
 - [x] `python -m pytest -q` passes (144 tests).
@@ -1075,6 +1092,7 @@ no crypto, no arbitrary code.
 - [x] `examples/quickstart.py`, `experiments/package_vslice.py`, and `labs/data/package_vslice_report.json` are committed.
 - [x] `docs/DB.md`, `mycelium/store/locking.py`, and `tests/test_db_contract.py` are committed.
 - [x] `labs/data/lane_node_conformance.json` is committed.
+- [x] `labs/data/lane_probe_e8d4_20261209.json` and `labs/reports/2026-12-09-e8-d4-lane-probe.md` are committed.
 - [x] `TASKS.md` statuses and "Next action" are current.
 - [x] Pushed T8/T9/T12/T13/T14/T15/T16/T17/T18/T19/T20/T21/T22/T23/T24/T25/T26/T27/T28/T29/T30/T31/T32/T33/T34/T35/T37/T38/T39/T40/T41/T43/T44a/T45/T46 to `staging`; `main` is fast-forwarded to match, so CF
       Pages serves the new sections. Pretty URLs strip `.html`.
@@ -1216,3 +1234,6 @@ follow-ups: #146, #147, #148.
   put 11.8 ms, search 0.086 ms, flush 261.5 ms, export 40.1 ms.
 - 2026-12-08: T46 DB contract. One writer lock, context close, iteration/items,
   closed-state errors; tests 144.
+- 2026-12-09: T47 scout probe. E8 6+5 vs 7+5 vs D4 7/8-bit on digits 64D
+  fallback (20 Newsgroups 403), 1497 fit / 300 holdout, seeds 7/11/23;
+  7+5 +0.79 pt recall for +8 B, D4 8 -3.92 pt at 64 B; default unchanged.

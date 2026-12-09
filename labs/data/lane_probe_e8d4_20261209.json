@@ -1,0 +1,325 @@
+{
+  "generated_at": "2026-12-09T01:31:54.260161+00:00",
+  "code_version": "0.1.0",
+  "harness": "experiments.lane_real.evaluate_spec",
+  "dataset": {
+    "source": "digits",
+    "documents": 1797,
+    "dim": 64,
+    "fallback_reason": "HTTPError: HTTP Error 403: Forbidden",
+    "holdout": true
+  },
+  "seeds": [
+    7,
+    11,
+    23
+  ],
+  "runs": [
+    {
+      "seed": 7,
+      "corpus": {
+        "hash": "fccc407a4a01b58ea9349f8321c51681fbc43582c729a545c57d4806fa105b68",
+        "train": 1497,
+        "queries": 300
+      },
+      "lanes": {
+        "e8.v1.d64.b8.q6.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 6,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574",
+          "metrics": {
+            "bytes_per_code": 93,
+            "compression_ratio": 2.752688,
+            "mse": 0.01119486,
+            "recall_at_10": 0.984667,
+            "fit_ms": 0.61,
+            "encode_ms": 900.3,
+            "decode_ms": 91.53,
+            "search_ms": 75.37
+          }
+        },
+        "e8.v1.d64.b8.q7.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 7,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "f75c49874e55a93b6afbbf7413278ced5c481e6a6c5f7779ba27ed9d554a8614",
+          "metrics": {
+            "bytes_per_code": 101,
+            "compression_ratio": 2.534653,
+            "mse": 0.00252138,
+            "recall_at_10": 0.995667,
+            "fit_ms": 0.99,
+            "encode_ms": 937.42,
+            "decode_ms": 91.14,
+            "search_ms": 75.07
+          }
+        },
+        "d4.v1.d64.b4.q7": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 7,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "4aae89e0fb75ab6d19a7618db7f58a834b130a662bcf9e6a720bfcd936e4873f",
+          "metrics": {
+            "bytes_per_code": 56,
+            "compression_ratio": 4.571429,
+            "mse": 0.71254351,
+            "recall_at_10": 0.900333,
+            "fit_ms": 1.52,
+            "encode_ms": 393.64,
+            "decode_ms": 80.94,
+            "search_ms": 74.81
+          }
+        },
+        "d4.v1.d64.b4.q8": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 8,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "2cc18dcac2c7da11fd8c5415772fada5c334282b738fc66f7f0b1728483a70b2",
+          "metrics": {
+            "bytes_per_code": 64,
+            "compression_ratio": 4.0,
+            "mse": 0.17393823,
+            "recall_at_10": 0.942667,
+            "fit_ms": 1.51,
+            "encode_ms": 389.02,
+            "decode_ms": 82.72,
+            "search_ms": 74.58
+          }
+        }
+      }
+    },
+    {
+      "seed": 11,
+      "corpus": {
+        "hash": "1486f7a499d814225ee7f9b0fbbe721ae1b7b3d777eabf112ad2e7fd5907a2a3",
+        "train": 1497,
+        "queries": 300
+      },
+      "lanes": {
+        "e8.v1.d64.b8.q6.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 6,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574",
+          "metrics": {
+            "bytes_per_code": 93,
+            "compression_ratio": 2.752688,
+            "mse": 0.01182251,
+            "recall_at_10": 0.984,
+            "fit_ms": 1.02,
+            "encode_ms": 916.57,
+            "decode_ms": 98.73,
+            "search_ms": 77.42
+          }
+        },
+        "e8.v1.d64.b8.q7.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 7,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "f75c49874e55a93b6afbbf7413278ced5c481e6a6c5f7779ba27ed9d554a8614",
+          "metrics": {
+            "bytes_per_code": 101,
+            "compression_ratio": 2.534653,
+            "mse": 0.00261936,
+            "recall_at_10": 0.991,
+            "fit_ms": 1.02,
+            "encode_ms": 908.27,
+            "decode_ms": 90.46,
+            "search_ms": 84.14
+          }
+        },
+        "d4.v1.d64.b4.q7": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 7,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "4aae89e0fb75ab6d19a7618db7f58a834b130a662bcf9e6a720bfcd936e4873f",
+          "metrics": {
+            "bytes_per_code": 56,
+            "compression_ratio": 4.571429,
+            "mse": 0.84567707,
+            "recall_at_10": 0.886667,
+            "fit_ms": 1.47,
+            "encode_ms": 398.48,
+            "decode_ms": 82.81,
+            "search_ms": 79.23
+          }
+        },
+        "d4.v1.d64.b4.q8": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 8,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "2cc18dcac2c7da11fd8c5415772fada5c334282b738fc66f7f0b1728483a70b2",
+          "metrics": {
+            "bytes_per_code": 64,
+            "compression_ratio": 4.0,
+            "mse": 0.21027044,
+            "recall_at_10": 0.941333,
+            "fit_ms": 1.5,
+            "encode_ms": 388.47,
+            "decode_ms": 83.69,
+            "search_ms": 76.91
+          }
+        }
+      }
+    },
+    {
+      "seed": 23,
+      "corpus": {
+        "hash": "527ce663dcf82d496348e2122501de8833e302ae7036b774baedc6f4a3ef4318",
+        "train": 1497,
+        "queries": 300
+      },
+      "lanes": {
+        "e8.v1.d64.b8.q6.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 6,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574",
+          "metrics": {
+            "bytes_per_code": 93,
+            "compression_ratio": 2.752688,
+            "mse": 0.01138727,
+            "recall_at_10": 0.985667,
+            "fit_ms": 0.97,
+            "encode_ms": 914.14,
+            "decode_ms": 91.16,
+            "search_ms": 77.1
+          }
+        },
+        "e8.v1.d64.b8.q7.r5": {
+          "spec": {
+            "spec": 1,
+            "kernel": "e8",
+            "dim": 64,
+            "block": 8,
+            "base_bits": 7,
+            "residual_bits": 5,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "f75c49874e55a93b6afbbf7413278ced5c481e6a6c5f7779ba27ed9d554a8614",
+          "metrics": {
+            "bytes_per_code": 101,
+            "compression_ratio": 2.534653,
+            "mse": 0.00247237,
+            "recall_at_10": 0.991333,
+            "fit_ms": 1.02,
+            "encode_ms": 925.68,
+            "decode_ms": 90.57,
+            "search_ms": 76.89
+          }
+        },
+        "d4.v1.d64.b4.q7": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 7,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "4aae89e0fb75ab6d19a7618db7f58a834b130a662bcf9e6a720bfcd936e4873f",
+          "metrics": {
+            "bytes_per_code": 56,
+            "compression_ratio": 4.571429,
+            "mse": 0.64991925,
+            "recall_at_10": 0.910667,
+            "fit_ms": 1.49,
+            "encode_ms": 390.53,
+            "decode_ms": 80.53,
+            "search_ms": 77.05
+          }
+        },
+        "d4.v1.d64.b4.q8": {
+          "spec": {
+            "spec": 1,
+            "kernel": "d4",
+            "dim": 64,
+            "block": 4,
+            "base_bits": 8,
+            "residual_bits": 0,
+            "fit": "per-block-center-scale",
+            "packing": "little-endian-contiguous"
+          },
+          "spec_hash": "2cc18dcac2c7da11fd8c5415772fada5c334282b738fc66f7f0b1728483a70b2",
+          "metrics": {
+            "bytes_per_code": 64,
+            "compression_ratio": 4.0,
+            "mse": 0.15508209,
+            "recall_at_10": 0.952667,
+            "fit_ms": 1.47,
+            "encode_ms": 393.38,
+            "decode_ms": 81.21,
+            "search_ms": 76.22
+          }
+        }
+      }
+    }
+  ]
+}
