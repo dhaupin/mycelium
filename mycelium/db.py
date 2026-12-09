@@ -37,6 +37,9 @@ class MyceliumDB:
                 }
                 defaults.update(options)
                 self.store = MyceliumKV(dim, path=self.path, **defaults)
+                # A crash before the first snapshot leaves only the WAL; replay
+                # it so fsync-acknowledged writes survive the reopen.
+                self.store._replay_log()
             self.dim = self.store.dim
         except Exception:
             self._lock.release()
