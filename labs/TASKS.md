@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-09
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 blocked on T36/KV.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 local half done, edge binding blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -63,7 +63,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
-| T44 | Opt-in verified grid | in_progress | local recompute done (T44b); edge storage/binding blocked on T36/KV |
+| T44 | Opt-in verified grid | in_progress | local recompute/store done (T44b/c); edge binding blocked on T36/KV |
 
 ## T5 - Real embeddings benchmark
 
