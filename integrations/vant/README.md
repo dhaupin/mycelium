@@ -319,16 +319,21 @@ node integrations/vant/bin/mycelium-db.js inspect labs/data/succession_node/sing
 node integrations/vant/bin/mycelium-db.js verify labs/data/succession_node/single.mycs --json
 node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/single.mycs \
   --vector '[0.1, -0.2, ...]' --k 5 --json
+node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/shards \
+  --vector '[0.1, -0.2, ...]' --k 5 --where '{"bucket": 2}' --json
 node integrations/vant/bin/mycelium-db.js inspect-shards labs/data/succession_node/shards
 ```
 
 `inspect` reports count, dim, codec, checksum, and bytes. `search` reports the
-ranked key, distance, and payload. `verify` re-checks the `MYCS3` SHA-256 and
+ranked key, distance, and payload. `search FILE|DIR --where JSON` applies the
+same payload predicate as Python before the global top-k; sharded search scans
+each shard's full candidate set, so a matching low-ranked record is not lost. `verify` re-checks the `MYCS3` SHA-256 and
 metadata. `inspect-shards` validates the `mycelium-shard-portable@1` manifest
 and every per-shard checksum before reporting. Every command accepts `--json`.
 
 Exit codes: `0` ok, `2` usage or validation, `3` missing file or shard, `5`
-integrity failure. The CLI is read-only, uses only Node built-ins and the local
+integrity failure. `--where` accepts the predicate documented in
+`docs/FILTERS.md`; invalid JSON or an invalid operator exits `2`. The CLI is read-only, uses only Node built-ins and the local
 snapshot readers, and is covered by `node --test tests/db_cli_node.test.mjs`.
 
 ## Install into Vant

@@ -7,7 +7,7 @@
  * the live `.npz` database, writes files, or starts a sidecar.
  *
  *   mycelium-db inspect FILE [--json]
- *   mycelium-db search FILE --vector JSON --k N [--json]
+ *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
  *
@@ -21,6 +21,7 @@ const path = require('path');
 
 const { MyceliumSnapshot } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
+const { compileWhere } = require('../lib/payload-filter');
 
 const EXIT_OK = 0;
 const EXIT_USAGE = 2;
@@ -30,7 +31,7 @@ const EXIT_INTEGRITY = 5;
 const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
 const USAGE = `usage:
   mycelium-db inspect FILE [--json]
-  mycelium-db search FILE --vector JSON --k N [--json]
+  mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]`;
 
@@ -46,14 +47,14 @@ function usageError(message) {
 }
 
 function parseArgs(argv) {
-    const options = { json: false, help: false, vector: undefined, k: undefined, positional: [] };
+    const options = { json: false, help: false, vector: undefined, k: undefined, where: undefined, positional: [] };
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index];
         if (arg === '--json') {
             options.json = true;
         } else if (arg === '--help' || arg === '-h') {
             options.help = true;
-        } else if (arg === '--vector' || arg === '--k') {
+        } else if (arg === '--vector' || arg === '--k' || arg === '--where') {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
                 throw usageError(`${arg} needs a value`);
@@ -64,6 +65,8 @@ function parseArgs(argv) {
             options.vector = arg.slice('--vector='.length);
         } else if (arg.startsWith('--k=')) {
             options.k = arg.slice('--k='.length);
+        } else if (arg.startsWith('--where=')) {
+            options.where = arg.slice('--where='.length);
         } else if (arg.startsWith('--')) {
             throw usageError(`unknown option: ${arg}`);
         } else {
@@ -97,6 +100,23 @@ function parseTopK(raw) {
         throw usageError(`--k must be a positive integer, got ${raw}`);
     }
     return value;
+}
+
+function parseWhere(raw) {
+    if (raw === undefined) return { spec: null, predicate: null };
+    let spec;
+    try {
+        spec = JSON.parse(raw);
+    } catch (error) {
+        throw usageError(`--where is not valid JSON: ${error.message}`);
+    }
+    let predicate;
+    try {
+        predicate = compileWhere(spec);
+    } catch (error) {
+        throw usageError(`--where: ${error.message}`);
+    }
+    return { spec, predicate };
 }
 
 function loadFailure(error, target) {
@@ -188,23 +208,80 @@ async function inspectFile(file) {
     return snapshotSummary(snapshot, file);
 }
 
-async function searchFile(file, vector, k) {
+async function searchFile(file, vector, k, where = { spec: null, predicate: null }) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (stat.isDirectory()) {
+        return searchShards(file, vector, k, where);
+    }
     const snapshot = await loadSnapshot(file);
     if (vector.length !== snapshot.dim) {
         throw usageError(`--vector must be ${snapshot.dim}D, got ${vector.length}D`);
     }
-    const results = snapshot.search(vector, k).map((hit) => ({
-        key: hit.id,
-        distance: hit.distance,
-        score: hit.score,
-        payload: snapshot.payloads[hit.index] || { text: hit.text, metadata: hit.metadata }
-    }));
+    const candidates = snapshot.search(vector, where.predicate ? snapshot.count : k);
+    const results = candidates
+        .map((hit) => ({
+            ...hit,
+            payload: snapshot.payloads[hit.index] || { text: hit.text, metadata: hit.metadata }
+        }))
+        .filter((hit) => !where.predicate || where.predicate(hit.payload))
+        .slice(0, k)
+        .map((hit) => ({
+            key: hit.id,
+            distance: hit.distance,
+            score: hit.score,
+            payload: hit.payload
+        }));
     return {
         path: file,
+        kind: 'single',
         count: snapshot.count,
         dim: snapshot.dim,
         k,
+        where: where.spec,
         results
+    };
+}
+
+async function searchShards(directory, vector, k, where = { spec: null, predicate: null }) {
+    const info = await inspectShards(directory);
+    const sharded = await ShardedSnapshot.load(directory);
+    if (vector.length !== info.dim) {
+        throw usageError(`--vector must be ${info.dim}D, got ${vector.length}D`);
+    }
+    const matches = [];
+    sharded.snapshots.forEach((snapshot, shard) => {
+        const candidates = snapshot.search(vector, where.predicate ? snapshot.count : k);
+        for (const hit of candidates) {
+            const payload = snapshot.payloads[hit.index] || {
+                text: hit.text,
+                metadata: hit.metadata
+            };
+            if (where.predicate && !where.predicate(payload)) continue;
+            matches.push({ ...hit, shard, payload });
+        }
+    });
+    matches.sort(
+        (left, right) => left.distance - right.distance || left.id.localeCompare(right.id)
+    );
+    return {
+        path: directory,
+        kind: 'sharded',
+        count: info.count,
+        dim: info.dim,
+        k,
+        where: where.spec,
+        results: matches.slice(0, k).map((hit) => ({
+            key: hit.id,
+            distance: hit.distance,
+            score: hit.score,
+            shard: hit.shard,
+            payload: hit.payload
+        }))
     };
 }
 
@@ -398,6 +475,7 @@ function printHuman(command, result, io) {
     if (command === 'search') {
         write(`file: ${result.path}`);
         write(`k: ${result.k} count: ${result.count} dim: ${result.dim}`);
+        if (result.where) write(`where: ${JSON.stringify(result.where)}`);
         result.results.forEach((hit, index) => {
             write(`${index + 1}. ${hit.key}  distance=${hit.distance}  ${payloadPreview(hit.payload)}`);
         });
@@ -455,7 +533,8 @@ async function run(argv, io = process) {
         } else if (command === 'search') {
             const vector = parseVector(options.vector);
             const k = parseTopK(options.k);
-            result = await searchFile(target, vector, k);
+            const where = parseWhere(options.where);
+            result = await searchFile(target, vector, k, where);
         } else if (command === 'inspect-shards') {
             if (!target) throw usageError('inspect-shards needs DIR');
             result = await inspectShards(target);

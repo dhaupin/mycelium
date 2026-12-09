@@ -54,3 +54,21 @@ exact as the underlying index. There is no filter pushdown or secondary index
 yet.
 
 `where=None` is the existing unfiltered search path.
+
+## Node read-only CLI
+
+The same predicate is available without Python:
+
+```bash
+node integrations/vant/bin/mycelium-db.js search single.mycs \
+  --vector '[0.1, 0.2, ...]' --k 5 \
+  --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
+
+node integrations/vant/bin/mycelium-db.js search shards/ \
+  --vector '[0.1, 0.2, ...]' --k 5 \
+  --where '{"bucket": 2}' --json
+```
+
+A directory target uses the portable shard manifest and scans every shard's
+candidates before the global top-k. The Node module uses strict equality and
+only compares numbers with numbers or strings with strings.
