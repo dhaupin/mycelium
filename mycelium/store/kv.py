@@ -24,6 +24,7 @@ from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
 from .codecs import make_codec
 from .wal import append_records, read_records
+from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
 SNAPSHOT_VERSION = 1
 
@@ -146,6 +147,7 @@ class MyceliumKV:
         self._codes: list[bytes | None] | None = [] if compact else None
         self._index = self._make_index()
         self._dirty = False
+        self._payload_index: PayloadIndex | None = None
 
     def _make_index(self):
         if self.index_name == "flat":
@@ -286,6 +288,7 @@ class MyceliumKV:
         return self._put_array(key, array, payload, code=code)
 
     def _put_array(self, key, array, payload=None, flush: bool = True, code=None):
+        self._payload_index = None
         if key in self._key_to_id:
             index = self._key_to_id[key]
             self._vectors[index] = array
@@ -381,6 +384,7 @@ class MyceliumKV:
         return self._delete(key)
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
+        self._payload_index = None
         try:
             index = self._key_to_id.pop(key)
         except KeyError:
@@ -396,12 +400,42 @@ class MyceliumKV:
             self._maybe_flush()
         return self
 
-    def nearest(self, vector, k: int = 10, **search_kwargs) -> list[Match]:
+    def payload_candidates(self, where):
+        """Return an index candidate set, or ``None`` when a scan is needed."""
+        if not is_plannable(where):
+            return None
+        if self._payload_index is None:
+            self._payload_index = PayloadIndex(self._keys, self._payloads)
+        return candidate_keys(where, self._payload_index)
+
+    def payload_index_stats(self) -> dict:
+        if self._payload_index is None:
+            return {"built": False}
+        return {"built": True, **self._payload_index.stats()}
+
+    def nearest(self, vector, k: int = 10, keys=None, **search_kwargs) -> list[Match]:
         if k <= 0:
             raise ValueError("k must be positive")
         if not self._keys:
             return []
         query = self._vector(vector)
+        if keys is not None:
+            ids = sorted(
+                {self._key_to_id[key] for key in keys if key in self._key_to_id}
+            )
+            if not ids:
+                return []
+            matrix = np.asarray([self._vectors[index] for index in ids])
+            distances = np.sum((matrix - query) ** 2, axis=1)
+            order = np.argsort(distances)[:k]
+            return [
+                Match(
+                    self._keys[ids[int(position)]],
+                    float(distances[int(position)]),
+                    self._payloads[ids[int(position)]],
+                )
+                for position in order
+            ]
         self._ensure_index()
         ids, distances = self._index.search(query, k=k, **search_kwargs)
         return [

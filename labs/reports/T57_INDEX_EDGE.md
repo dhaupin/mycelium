@@ -1,0 +1,71 @@
+# T57 payload-index edge report
+
+Date: 2026-12-10
+
+Scope: the Python in-memory payload index and its interaction with
+`MyceliumDB.search(where=...)`. The Node CLI keeps its full-scan filter path.
+
+## Attack surface
+
+- Candidate planning for literal equality, `$eq`, `$in`, `$exists`, `$and`, and
+  `$or`.
+- Conservative plans that mix supported and unsupported conditions.
+- Top-k interaction when a conservative candidate set contains records that do
+  not satisfy the full predicate.
+- Puts, deletes, WAL replay, and reopen.
+- Empty databases, empty candidate sets, and empty `$and`/`$or`.
+- JSON equality for numbers, booleans, strings, lists, and objects.
+- Approximate (`e8ivf`) databases.
+
+## Findings
+
+### Fixed: conservative candidate set plus `k` could lose matches
+
+The first integration asked the store for the nearest `k` records inside a
+conservative candidate set, then applied the full predicate. A predicate such
+as `{"$and": [{"bucket": 1}, {"i": {"$gte": 10}}]}` produced a `bucket`-only
+candidate set. The nearest `k` in that set could all fail `i >= 10`, so the
+result was shorter than it should be even though later candidates matched.
+
+Fix: rank every candidate in the conservative set, apply the full predicate,
+then take the first `k`. This keeps the index reduction without changing the
+result contract. Regression coverage is in
+`tests/test_payload_index.py::test_index_assisted_search_matches_full_scan`.
+
+### Verified: unsupported predicates stay on the scan path
+
+`$ne`, `$nin`, `$gt`, `$gte`, `$lt`, and `$lte` return `mode: "scan"`. A
+top-level `$or` with any unsupported branch also falls back. A top-level `$and`
+may still use a supported sibling as a conservative restriction.
+
+### Verified: mutation invalidation
+
+`put`, `put_many`, and `delete` discard the index. `payload_index_stats()`
+returns `{"built": false}` until the next plan or filtered search. A mutation
+that changes a payload changes the next candidate count.
+
+### Verified: reopen rebuilds, does not persist
+
+The snapshot format is unchanged. A readonly reopen rebuilds the index from
+keys and payloads on first use. There is no on-disk index to corrupt or migrate.
+
+### Verified: JSON equality
+
+`1` and `1.0` share a posting; `true` and `1` do not. Nested lists and objects
+use canonical recursive keys. Non-object payloads have no field postings, so
+only `$exists: false` can select them.
+
+### Verified: approximate index databases
+
+When the planner returns a candidate set, filtered search ranks exact decoded
+vectors over that set. This avoids the approximate index's candidate order for
+the supported filter case. The scan fallback still uses the database's normal
+approximate search path.
+
+## Remaining limits
+
+- The index is rebuilt per handle and costs O(records × fields) memory.
+- Broad equality filters still rank most records.
+- Ordered comparisons, `$ne`, and `$nin` have no index.
+- The Node reader has no index and still scans.
+- No persistence, no SQL, no full-text search, no distributed execution.

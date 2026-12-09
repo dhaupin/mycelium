@@ -281,6 +281,24 @@ class MyceliumDB:
         self.store.delete(key)
         return self
 
+    def plan_filter(self, where) -> dict:
+        """Describe whether ``where`` can use the payload index."""
+        if where is None:
+            return {"mode": "scan", "indexed": False, "candidate_count": len(self)}
+        compile_where(where)
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is None:
+            return {"mode": "scan", "indexed": False, "candidate_count": len(self)}
+        return {
+            "mode": "index",
+            "indexed": True,
+            "candidate_count": len(candidate_keys),
+        }
+
+    def payload_index_stats(self) -> dict:
+        self._check_open()
+        return self.store.payload_index_stats()
+
     def search(self, vector, k: int = 10, where=None, **kwargs) -> list[Match]:
         self._check_open()
         if k <= 0:
@@ -290,10 +308,19 @@ class MyceliumDB:
             return self.store.nearest(vector, k=k, **kwargs)
         if not len(self):
             return []
-        # Filtering happens after candidate retrieval. Asking for every record
-        # keeps flat search exact; approximate indexes still return their own
-        # approximate candidate order.
-        candidates = self.store.nearest(vector, k=len(self), **kwargs)
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
+            if not candidate_keys:
+                return []
+            # The candidate set is conservative. Rank every candidate before
+            # applying the full predicate so an unsupported condition cannot
+            # hide a matching record outside the first k candidates.
+            candidates = self.store.nearest(
+                vector, k=len(candidate_keys), keys=candidate_keys, **kwargs
+            )
+        else:
+            # Unsupported predicates still need a full candidate scan.
+            candidates = self.store.nearest(vector, k=len(self), **kwargs)
         return [match for match in candidates if predicate(match.payload)][:k]
 
     def flush(self):

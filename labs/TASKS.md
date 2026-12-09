@@ -1558,3 +1558,46 @@ equality. `python -m experiments.filter_receipt` writes
 `labs/data/filter_receipt.json`; `labs/reports/T56_FILTER_EDGE.md` records the
 attack surface and remaining candidate-scan limits. Python suite 308 passed;
 Node 75 passed.
+
+## T57 - Payload-index acceleration
+
+Status: done (2026-12-10).
+
+T56 filters scan every record. Add a local, rebuildable payload index that
+turns equality, `$in`, `$exists`, and compatible `$and`/`$or` predicates into a
+candidate set, then ranks that set exactly. Unsupported operators keep the
+full-scan path.
+
+Acceptance:
+
+- `MyceliumDB.search(..., where=...)` uses the payload index automatically when
+  the predicate is supported; results stay identical to the full-scan
+  reference.
+- `MyceliumDB.plan_filter(where)` reports `index` or `scan`, the candidate
+  count, and whether the index was used. `payload_index_stats()` reports the
+  built index size.
+- The index is rebuilt lazily after puts, deletes, replay, or reopen; it is not
+  persisted in the snapshot.
+- `python -m mycelium search ... --explain` returns the same plan in JSON and a
+  one-line plan in human output.
+- Supported: literal equality, `$eq`, `$in`, `$exists`, and `$and`/`$or` whose
+  branches are supported. `$ne`, `$nin`, and ordered comparisons fall back to a
+  scan. A conservative candidate set is ranked in full before the final
+  predicate, so an unsupported sibling condition cannot hide a match.
+- Tests cover planner supersets, index/scan parity, mutation invalidation,
+  reopen, empty matches, approximate-index databases, and the CLI plan.
+- Docs state that the index is in-memory, Python-only, and not a persisted
+  secondary index.
+
+Do not claim persistent index storage, SQL, full-text search, or distributed
+execution.
+
+Delivery (2026-12-10): `mycelium/payload_index.py` builds the in-memory index
+and conservative planner. `MyceliumKV.payload_candidates`, `nearest(keys=...)`,
+`MyceliumDB.plan_filter`, and `payload_index_stats` integrate it. The Python CLI
+adds `search --explain`. `tests/test_payload_index.py` covers planner supersets,
+index/scan parity, mutation invalidation, reopen, empty matches, and an `e8ivf`
+database. `python -m experiments.filter_index_receipt` writes
+`labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md` records
+the conservative-plan bug found and fixed. Python suite 319 passed; Node 75
+passed.

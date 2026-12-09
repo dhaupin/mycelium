@@ -25,7 +25,7 @@ put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 get      PATH --key KEY
 delete   PATH --key KEY
-search   PATH --vector JSON [-k N] [--where JSON]
+search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 stats    PATH
 export   PATH OUTPUT
 import   SOURCE PATH
@@ -43,7 +43,7 @@ verify   PATH
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
-| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; see [FILTERS.md](FILTERS.md). |
+| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
@@ -155,7 +155,7 @@ Command fields:
 | `put-many` | `path`, `written`, `count` |
 | `get` | `path`, `key`, `dim`, `vector`, `payload` |
 | `delete` | `path`, `key`, `count` |
-| `search` | `path`, `k`, `dim`, `where`, `results[{key, distance, payload}]` |
+| `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
@@ -165,8 +165,10 @@ Command fields:
 
 `search` distances are squared L2 distances, matching `MyceliumDB.search`.
 `--where` accepts the JSON predicate documented in [FILTERS.md](FILTERS.md);
-invalid JSON or an invalid predicate exits 2.
-`stats.snapshot_bytes` is the on-disk snapshot size, not the WAL size.
+invalid JSON or an invalid predicate exits 2. `--explain` adds a `plan` object
+with `mode` (`index` or `scan`), `indexed`, and `candidate_count`; without the
+flag `plan` is `null`. `stats.snapshot_bytes` is the on-disk snapshot size, not
+the WAL size.
 
 ## Examples
 
@@ -179,6 +181,8 @@ python -m mycelium get demo.npz --key doc-1 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
+python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
+  --where '{"bucket": 2}' --explain
 python -m mycelium stats demo.npz
 ```
 

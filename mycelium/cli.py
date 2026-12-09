@@ -483,6 +483,7 @@ def cmd_search(args) -> dict:
             raise ValidationError(f"--where must be valid JSON: {exc}") from None
     with _open_db(path, readonly=True) as db:
         query = _parse_vector(args.vector, db.dim)
+        plan = db.plan_filter(where) if args.explain else None
         matches = db.search(query, k=args.k, where=where)
         return _result(
             "search",
@@ -490,6 +491,7 @@ def cmd_search(args) -> dict:
             k=args.k,
             dim=db.dim,
             where=where,
+            plan=plan,
             results=[
                 {
                     "key": match.key,
@@ -724,6 +726,11 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--vector", required=True, help="JSON array")
     search.add_argument("-k", "--k", type=int, default=10)
     search.add_argument("--where", help="JSON payload predicate")
+    search.add_argument(
+        "--explain",
+        action="store_true",
+        help="report whether --where used the payload index",
+    )
     search.set_defaults(handler=cmd_search)
 
     stats = _command(subparsers, "stats", "show database metadata")
@@ -782,9 +789,14 @@ def _human(data: dict) -> str:
     if command == "delete":
         return f"deleted {data['key']} ({data['count']} records)"
     if command == "search":
+        plan = data.get("plan")
+        if plan is not None:
+            prefix = f"plan: {plan['mode']} candidates={plan['candidate_count']}\n"
+        else:
+            prefix = ""
         if not data["results"]:
-            return "no matches"
-        return "\n".join(
+            return prefix + "no matches"
+        return prefix + "\n".join(
             f"{position}. {match['key']} distance={match['distance']:.6f} "
             f"payload={json.dumps(match['payload'])}"
             for position, match in enumerate(data["results"], 1)

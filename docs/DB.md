@@ -37,7 +37,9 @@ database use and failure.
   snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
   checksums and bad delta journals fail closed before the target changes.
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
-  the top `k`; see [FILTERS.md](FILTERS.md).
+  the top `k`; equality-style predicates use an in-memory payload index, while
+  unsupported predicates fall back to a scan. `plan_filter(where)` and
+  `payload_index_stats()` expose the plan. See [FILTERS.md](FILTERS.md).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data
@@ -48,7 +50,9 @@ database use and failure.
 
 - Multi-writer concurrency or network read replicas.
 - Cross-process transactions.
-- Range queries, secondary indexes, or SQL.
+- A persisted payload index; the index is rebuilt in memory after writes or
+  reopen.
+- Range queries, persistent secondary indexes, or SQL.
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale
   `.lock` file is harmless but remains on disk.

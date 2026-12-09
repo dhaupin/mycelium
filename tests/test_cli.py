@@ -442,6 +442,33 @@ def test_cli_search_where_filters_and_validates(tmp_path):
     )
     assert empty["results"] == []
 
+    explained = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--where",
+        json.dumps({"bucket": 1}),
+        "--explain",
+        cwd=tmp_path,
+    )
+    assert explained["plan"] == {
+        "mode": "index",
+        "indexed": True,
+        "candidate_count": 3,
+    }
+    scanned = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--where",
+        json.dumps({"bucket": {"$ne": 1}}),
+        "--explain",
+        cwd=tmp_path,
+    )
+    assert scanned["plan"]["mode"] == "scan"
+
     invalid_json = run_json(
         "search", db, "--vector", json.dumps(vector(0)), "--where", "{", expect=2, cwd=tmp_path
     )

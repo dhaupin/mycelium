@@ -1,0 +1,75 @@
+{
+  "schema": "mycelium-filter-index-receipt@1",
+  "generated": "2026-12-09T09:15:47.333952+00:00",
+  "dim": 16,
+  "count": 10000,
+  "k": 7,
+  "where": {
+    "$and": [
+      {
+        "bucket": 1
+      },
+      {
+        "i": {
+          "$gte": 1000
+        }
+      }
+    ]
+  },
+  "scan_where": {
+    "i": {
+      "$gte": 1000
+    }
+  },
+  "index_plan": {
+    "mode": "index",
+    "indexed": true,
+    "candidate_count": 3333
+  },
+  "scan_plan": {
+    "mode": "scan",
+    "indexed": false,
+    "candidate_count": 10000
+  },
+  "index": {
+    "keys": [
+      "k01000",
+      "k01003",
+      "k01006",
+      "k01009",
+      "k01012",
+      "k01015",
+      "k01018"
+    ]
+  },
+  "reference": {
+    "keys": [
+      "k01000",
+      "k01003",
+      "k01006",
+      "k01009",
+      "k01012",
+      "k01015",
+      "k01018"
+    ]
+  },
+  "stats": {
+    "built": true,
+    "keys": 10000,
+    "fields": 3,
+    "values": 10005,
+    "postings": 30000
+  },
+  "checks": {
+    "index_plan": true,
+    "scan_plan": true,
+    "index_matches_reference": true,
+    "distances_match_reference": true,
+    "empty_match": true,
+    "stats_built": true,
+    "mutation_invalidates": true,
+    "mutation_rebuilds": true,
+    "reopen_rebuilds": true,
+    "reopen_stats_built": true
+  }
+}

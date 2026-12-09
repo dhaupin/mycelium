@@ -202,11 +202,11 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
    landing/docs shell.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
 
-## Current notes (2026-12-09)
+## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 308 Python, 75 Node; T55 and T56 merged on `staging`; CI `test` green
-  at `a1efade`; 0 open PRs.
+- Tests: 319 Python, 75 Node; T55-T57 merged on `staging`; CI `test` green
+  through T56 at `a1efade`; T57 CI pending; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -248,6 +248,14 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   indexes keep their own candidate order. `python -m experiments.filter_receipt`
   writes `labs/data/filter_receipt.json`; `labs/reports/T56_FILTER_EDGE.md` has
   the break-hunt notes.
+- T57: `mycelium/payload_index.py` adds a lazy in-memory payload index for
+  equality, `$eq`, `$in`, `$exists`, and compatible `$and`/`$or`; unsupported
+  predicates stay on the scan path. `MyceliumDB.plan_filter` and
+  `payload_index_stats` expose the plan, and `search --explain` exposes it in
+  the Python CLI. The index is invalidated on writes/replay/reopen and is not
+  persisted. `python -m experiments.filter_index_receipt` writes
+  `labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md`
+  records the conservative-candidate top-k bug found and fixed.
 - T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
   `python -m mycelium` and the `mycelium` console script expose init/put/
   put-many/get/delete/search/stats/export/import/backup/restore/verify with

@@ -50,13 +50,56 @@ predicates raise `ValueError` before ranking.
 
 ## Search semantics
 
-Filtered search asks the store for all current candidates, filters their
-payloads, and returns the nearest `k`. Flat search is exact. Approximate indexes
-still use their own candidate order, so filtered approximate search is only as
-exact as the underlying index. There is no filter pushdown or secondary index
-yet.
+Filtered search returns the nearest `k` records whose payload matches the
+predicate. With no index plan, the store scans every record and filters before
+the final top-k. Flat search is exact. Approximate indexes still use their own
+candidate order on the scan path, so a filtered search there is only as exact
+as the underlying index.
 
 `where=None` is the existing unfiltered search path.
+
+## Payload index
+
+A local payload index accelerates equality-style filters. It is built lazily
+from the current records, kept in memory, and discarded on close. It is not
+stored in the snapshot.
+
+The index can produce candidates for literal equality, `$eq`, `$in`, `$exists`,
+and `$and`/`$or` trees whose branches use those forms. `$ne`, `$nin`, and
+ordered comparisons still need the scan path. When a predicate mixes supported
+and unsupported conditions, the index supplies a conservative superset and the
+full predicate is applied before the final top-k.
+
+The planner is visible through `MyceliumDB.plan_filter` and the CLI
+`--explain` flag:
+
+```python
+db.plan_filter({"bucket": 2})
+# {"mode": "index", "indexed": True, "candidate_count": 3}
+
+db.plan_filter({"score": {"$gte": 0.5}})
+# {"mode": "scan", "indexed": False, "candidate_count": 128}
+```
+
+```bash
+python -m mycelium search demo.npz --vector '[0.1, 0.2, ...]' \
+  --where '{"bucket": 2}' --explain --json
+```
+
+The candidate set is always ranked in full before the predicate is applied, so
+a conservative plan cannot lose a matching record outside the first `k`. For a
+supported predicate the index path uses exact decoded vectors and is exact even
+when the database's normal search index is approximate. The index is Python-only;
+the Node read-only CLI keeps its full-scan filter path.
+
+`MyceliumDB.payload_index_stats()` reports the built index size:
+
+```python
+{"built": True, "keys": 128, "fields": 3, "values": 12, "postings": 384}
+```
+
+Puts, deletes, WAL replay, and reopen invalidate the index; the next filtered
+search or plan rebuilds it.
 
 ## Node read-only CLI
 
