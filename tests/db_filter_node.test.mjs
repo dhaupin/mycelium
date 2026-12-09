@@ -4,9 +4,12 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'integrations/vant/bin/mycelium-db.js');
+const require = createRequire(import.meta.url);
+const { compileWhere } = require(path.join(ROOT, 'integrations/vant/lib/payload-filter.js'));
 const FIXTURE_DIR = path.join(ROOT, 'labs/data/succession_node');
 const fixture = JSON.parse(
   fs.readFileSync(path.join(FIXTURE_DIR, 'fixture.json'), 'utf8')
@@ -150,4 +153,17 @@ test('invalid where JSON and operators exit 2', () => {
   );
   assert.equal(badExists.status, 2);
   assert.match(badExists.body.error, /\$exists needs a boolean/);
+});
+
+test('filter module deep-equals JSON values and fails missing fields closed', () => {
+  assert.equal(compileWhere({ meta: { tag: 'a' } })({ meta: { tag: 'a' } }), true);
+  assert.equal(compileWhere({ meta: { tag: 'a' } })({ meta: { tag: 'b' } }), false);
+  assert.equal(
+    compileWhere({ meta: { $in: [{ tag: 'a' }] } })({ meta: { tag: 'a' } }),
+    true
+  );
+  assert.equal(compileWhere({ missing: { $ne: 1 } })({}), false);
+  assert.equal(compileWhere({ missing: { $nin: [1] } })({}), false);
+  assert.equal(compileWhere({ missing: { $exists: false } })({}), true);
+  assert.equal(compileWhere({ value: { $gt: 1 } })({ value: '2' }), false);
 });

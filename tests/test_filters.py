@@ -59,6 +59,11 @@ def test_filtered_search_keeps_filter_before_top_k(tmp_path):
         assert db.search(vectors[0], k=3, where={"bucket": 99}) == []
 
 
+def test_filtered_search_on_empty_database_returns_empty(tmp_path):
+    with MyceliumDB.open(tmp_path / "db.npz", dim=2) as db:
+        assert db.search([0.0, 0.0], where={"bucket": 1}) == []
+
+
 def test_filtered_search_rejects_bad_k_and_filter(tmp_path):
     with MyceliumDB.open(tmp_path / "db.npz", dim=2, auto_flush=False) as db:
         db.put("a", [0.0, 0.0], {"bucket": 1})

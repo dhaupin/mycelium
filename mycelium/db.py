@@ -288,6 +288,8 @@ class MyceliumDB:
         predicate = compile_where(where)
         if predicate is None:
             return self.store.nearest(vector, k=k, **kwargs)
+        if not len(self):
+            return []
         # Filtering happens after candidate retrieval. Asking for every record
         # keeps flat search exact; approximate indexes still return their own
         # approximate candidate order.

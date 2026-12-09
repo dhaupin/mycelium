@@ -13,16 +13,37 @@ from typing import Any, Callable
 
 Predicate = Callable[[Any], bool]
 
-_COMPARISONS = {
-    "$eq": lambda actual, expected: actual == expected,
-    "$ne": lambda actual, expected: actual != expected,
-    "$gt": lambda actual, expected: actual > expected,
-    "$gte": lambda actual, expected: actual >= expected,
-    "$lt": lambda actual, expected: actual < expected,
-    "$lte": lambda actual, expected: actual <= expected,
-}
 _MEMBERSHIP = {"$in", "$nin"}
+_COMPARISONS = {"$eq", "$ne", "$gt", "$gte", "$lt", "$lte"}
 _COMBINATORS = {"$and", "$or"}
+
+
+def _json_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if isinstance(left, str) and isinstance(right, str):
+        return left == right
+    if left is None or right is None:
+        return left is right
+    if isinstance(left, (list, tuple)) and isinstance(right, (list, tuple)):
+        return len(left) == len(right) and all(
+            _json_equal(a, b) for a, b in zip(left, right)
+        )
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        return left.keys() == right.keys() and all(
+            _json_equal(left[key], right[key]) for key in left
+        )
+    return left == right
+
+
+def _ordered(left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return False
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return True
+    return isinstance(left, str) and isinstance(right, str)
 
 
 def _validate_field(expected: Any) -> None:
@@ -49,7 +70,7 @@ def _field_matches(actual: Any, expected: Any) -> bool:
         operators = [key for key in expected if isinstance(key, str) and key.startswith("$")]
         if operators:
             return all(_operator_matches(actual, key, value) for key, value in expected.items())
-    return actual == expected
+    return _json_equal(actual, expected)
 
 
 def _operator_matches(actual: Any, operator: str, expected: Any) -> bool:
@@ -62,16 +83,23 @@ def _operator_matches(actual: Any, operator: str, expected: Any) -> bool:
     if operator in _MEMBERSHIP:
         if not isinstance(expected, (list, tuple)):
             raise ValueError(f"{operator} needs a list")
-        if operator == "$in":
-            return actual in expected
-        return actual not in expected
-    comparison = _COMPARISONS.get(operator)
-    if comparison is None:
+        found = any(_json_equal(actual, entry) for entry in expected)
+        return found if operator == "$in" else not found
+    if operator == "$eq":
+        return _json_equal(actual, expected)
+    if operator == "$ne":
+        return not _json_equal(actual, expected)
+    if operator not in _COMPARISONS:
         raise ValueError(f"unknown filter operator: {operator}")
-    try:
-        return bool(comparison(actual, expected))
-    except (TypeError, ValueError):
+    if not _ordered(actual, expected):
         return False
+    if operator == "$gt":
+        return actual > expected
+    if operator == "$gte":
+        return actual >= expected
+    if operator == "$lt":
+        return actual < expected
+    return actual <= expected
 
 
 class _Missing:

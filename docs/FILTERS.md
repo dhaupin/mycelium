@@ -42,8 +42,11 @@ combined with AND. Top-level `$and` and `$or` take lists of predicate objects.
 ```
 
 A missing field does not match any field operator except `$exists: false`.
-Non-object payloads do not match field operators. Invalid operators, malformed
-operator values, and non-object predicates raise `ValueError` before ranking.
+Non-object payloads do not match field operators. Equality is JSON-aware:
+booleans, numbers, and strings are distinct kinds, while integer and floating
+point numbers compare numerically. Ordered comparisons require two numbers or
+two strings. Invalid operators, malformed operator values, and non-object
+predicates raise `ValueError` before ranking.
 
 ## Search semantics
 
