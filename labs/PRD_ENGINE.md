@@ -1,7 +1,8 @@
 # PRD - shared engine
 
 **Version:** 0.1 draft
-**Status:** active; Phase 0 spec drafted, conformance harness in progress. Phase 2 is the go/no-go gate.
+**Status:** active; Phase 0 frozen and passing, Phase 1 in progress. Phase 2 is
+the go/no-go gate.
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -198,9 +199,12 @@ N-API tooling, memory safety, and no runtime GC. Alternatives considered:
 
 ### Phase 0 - contract and conformance harness
 
-**Status:** spec and section plan drafted in [../docs/FORMAT.md](../docs/FORMAT.md)
-and [../docs/FORMAT_PLAN.md](../docs/FORMAT_PLAN.md); conformance harness in
-progress.
+**Status:** complete, 2026-12-10. The normative spec is
+[../docs/FORMAT.md](../docs/FORMAT.md), the section plan is
+[../docs/FORMAT_PLAN.md](../docs/FORMAT_PLAN.md), the executable gate is
+[../experiments/conformance/README.md](../experiments/conformance/README.md),
+and the boundary audit is
+[reports/e1-format-boundary-audit.md](reports/e1-format-boundary-audit.md).
 
 **Goal:** make the format and expected bytes explicit before moving code.
 
@@ -222,6 +226,12 @@ Acceptance:
 - the harness fails on a one-byte change in each format;
 - every current cross-language receipt is represented;
 - the spec names versioning and endianness rules.
+
+Evidence: `python -m experiments.conformance` reports `verdict: parity` with
+123/123 checks; `labs/reports/conformance_phase0.json` is compared to a live run
+by `tests/test_conformance.py`; `tests/test_codec_golden.py` and
+`tests/codec_golden.test.mjs` pin non-64D E8 code bytes. The boundary audit
+records the mutations each reader rejects and the remaining gaps.
 
 ### Phase 1 - deduplicate the JavaScript codec
 

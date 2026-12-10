@@ -1,10 +1,11 @@
 # TASKS
 
 Last updated: 2026-12-10
-Current focus: E1 engine Phase 0 (format spec + conformance harness). R0 web
-cutover is complete. T42 real votes/sign-off and T52 roster are still pending;
-engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL decision:
-PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
+Current focus: E1 engine Phase 1 (deduplicate the JavaScript codec). Phase 0 is
+frozen and passing. R0 web cutover is complete. T42 real votes/sign-off and T52
+roster are still pending; engine/runtime/feature/compatibility/serverless PRDs
+are drafted. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2,
+SQLite separate lane.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -83,7 +84,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
-| E1 | Engine Phase 0: format spec + conformance harness | in_progress | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` drafted; harness landed (`experiments/conformance`, `tests/test_conformance.py`, `labs/reports/conformance_phase0.*`, 123 checks parity); no Rust spike yet |
+| E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
+| E2 | Engine Phase 1: deduplicate the JavaScript codec | in_progress | One shared codec core for Node snapshot and browser lane lab; no second `nearestE8`/`decodeE8`; build copies the shared module; parity tests |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | PRD_REPO; after E1; `cargo test --workspace` |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |

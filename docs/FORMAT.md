@@ -1,15 +1,17 @@
 # Mycelium byte formats
 
-**Status:** E1 Phase 0 draft, 2026-12-10
+**Status:** E1 Phase 0 frozen, 2026-12-10
 **Scope:** the bytes shared by Python, Node, and the browser codec.
 **Related:** [DB.md](DB.md), [PACKAGE.md](PACKAGE.md),
 [SUCCESSION.md](SUCCESSION.md), [SHARDING.md](SHARDING.md),
 [BROWSER_COMPUTE.md](BROWSER_COMPUTE.md), [FORMAT_PLAN.md](FORMAT_PLAN.md),
-[../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md)
+[../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md),
+[../experiments/conformance/README.md](../experiments/conformance/README.md),
+[../labs/reports/e1-format-boundary-audit.md](../labs/reports/e1-format-boundary-audit.md)
 
 This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
-revised.
+revised. Run `python -m experiments.conformance` to see the current verdict.
 
 ## 1. Rules
 
@@ -527,6 +529,10 @@ The harness should reuse these existing artifacts before adding new fixtures:
 
 | Artifact | What it proves |
 | --- | --- |
+| `experiments/conformance/golden/` | D4/E8 `MYCS3` and `MYCD3` corpus; 123 parity checks across Python, Node, and the browser |
+| `labs/reports/conformance_phase0.json` | committed conformance receipt; the test fails if a live run differs |
+| `labs/data/codec_golden/packed_e8.json` | non-64D E8 code bytes and decoded float32 bytes |
+| `labs/reports/e1-format-boundary-audit.md` | mutation matrix, observed reader behavior, and open gaps |
 | `labs/data/browser_receipt_example.json` | canonical receipt id `d2ddc4cc0677e55895b74ff4797e3dbb` |
 | `labs/data/lane_node_conformance.json` | E8 7+5, 101 B/code, 256 records, Node top-1 |
 | `labs/data/lane_scores.jsonl` | lane ids and measured lane rows |
