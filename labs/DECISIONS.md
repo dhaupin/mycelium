@@ -616,3 +616,22 @@ permissive default, and OIDC avoids storing registry credentials in GitHub.
 Consequences: do not publish under `mycelium`; reserve `mycelium-db` before the
 first release; do not add a second license without an ADR. Package publishing
 must wait for the first manual publish and the OIDC workflow.
+
+## ADR-51 - Freeze the byte contract before adding a section directory
+
+Context: E1 needs a shared engine contract, but serverless and browser reads want
+range-readable snapshots. Adding a section directory changes the snapshot
+header and every reader. Doing both at once would make a byte drift impossible
+to localize.
+Decision: document the current `MYCS3`, `MYCD3`, packed-code, checksum, and
+canonical-JSON contract first, then add a conformance harness. Treat `MYCS4` as
+a planned format with its own plan and gate; keep `MYCS3` as the default and
+readable path until the harness, Python, Node, browser, and shard readers pass
+the same vectors. Never rewrite an existing snapshot in place.
+Why: the harness can only fail on a one-byte change if the current bytes are
+frozen. A section directory without a frozen baseline would move the target
+while the tests are being written.
+Consequences: `docs/FORMAT.md` is the byte contract; `docs/FORMAT_PLAN.md` is a
+plan, not a shipped format. `MYCS4` writers must be opt-in, and readers must
+reject unknown required flags. Do not start the Rust spike until Phase 0 and
+Phase 1 pass.
