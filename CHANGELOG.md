@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T66: filtered counts and deletion.** `MyceliumDB.count(where=...)` counts
+  matches and `delete_where(where)` removes them through one batch-delete WAL
+  frame; Python and Node CLIs add `count` and `delete-where`.
 - **T65: atomic mixed write batches.** `MyceliumDB.write_batch` applies ordered
   puts and deletes through one `batch` WAL frame; Python and Node CLIs add
   `batch`.

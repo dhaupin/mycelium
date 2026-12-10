@@ -668,6 +668,25 @@ def cmd_delete_if(args) -> dict:
     )
 
 
+def cmd_count(args) -> dict:
+    path = _existing_db(args.path)
+    where = _loads(args.where, "--where") if args.where is not None else None
+    with _open_db(path, readonly=True) as db:
+        count = db.count(where)
+    return _result("count", path=str(path), where=where, count=count)
+
+
+def cmd_delete_where(args) -> dict:
+    path = _existing_db(args.path)
+    where = _loads(args.where, "--where")
+    with _open_db(path, readonly=False) as db:
+        deleted = db.delete_where(where)
+        count = len(db)
+    return _result(
+        "delete-where", path=str(path), where=where, deleted=deleted, count=count
+    )
+
+
 def cmd_search(args) -> dict:
     path = _existing_db(args.path)
     if args.k <= 0:
@@ -1026,6 +1045,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    count = _command(subparsers, "count", "count records, optionally filtered")
+    count.add_argument("path")
+    count.add_argument("--where", help="JSON payload filter")
+    count.set_defaults(handler=cmd_count)
+
+    delete_where = _command(subparsers, "delete-where", "delete records matching a filter")
+    delete_where.add_argument("path")
+    delete_where.add_argument("--where", required=True, help="JSON payload filter")
+    delete_where.set_defaults(handler=cmd_delete_where)
+
     scan = _command(subparsers, "scan", "scan records in key order")
     scan.add_argument("path")
     scan.add_argument("--prefix", help="only keys with this prefix")
@@ -1146,6 +1175,12 @@ def _human(data: dict) -> str:
             f"payload={json.dumps(match['payload'])}"
             for position, match in enumerate(data["results"], 1)
         )
+    if command == "count":
+        return f"count: {data['count']}" + (
+            f" where={json.dumps(data['where'])}" if data["where"] is not None else ""
+        )
+    if command == "delete-where":
+        return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "scan":
         lines = [
             f"scan: {len(data['results'])} records "

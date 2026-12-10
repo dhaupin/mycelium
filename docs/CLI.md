@@ -38,6 +38,8 @@ delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
 search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
          [--reverse] [--vectors]
+count    PATH [--where JSON]
+delete-where PATH --where JSON
 stats    PATH
 export   PATH OUTPUT
 import   SOURCE PATH
@@ -62,6 +64,8 @@ verify   PATH
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `scan` | Enumerate records in key order with an exclusive `--after` cursor. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
+| `count` | Count all records or only those matching a payload filter. |
+| `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
@@ -195,6 +199,8 @@ Command fields:
 | `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
 | `scan` | `path`, `prefix`, `where`, `limit`, `after`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
+| `count` | `path`, `where`, `count` |
+| `delete-where` | `path`, `where`, `deleted`, `count` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
@@ -218,6 +224,8 @@ Create, batch write, query, and inspect:
 python -m mycelium init demo.npz --dim 64
 python -m mycelium put-many demo.npz --file batch.jsonl
 python -m mycelium batch demo.npz --file ops.json --json
+python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
+python -m mycelium delete-where demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium get demo.npz --key doc-1 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \

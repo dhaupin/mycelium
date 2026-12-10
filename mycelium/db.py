@@ -474,6 +474,40 @@ class MyceliumDB:
     def clear(self) -> int:
         return self.delete_prefix("")
 
+    def count(self, where=None) -> int:
+        """Count records, optionally after a payload filter."""
+        self._check_open()
+        predicate = compile_where(where)
+        if predicate is None:
+            return len(self)
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
+            return sum(
+                1 for key in candidate_keys if predicate(self.store.get(key)[1])
+            )
+        return sum(
+            1 for _, payload in self.store.iter_payloads() if predicate(payload)
+        )
+
+    def delete_where(self, where) -> int:
+        """Delete records matching a payload filter through one WAL frame."""
+        self._check_writable()
+        if where is None:
+            raise ValueError("delete_where needs a filter; use clear() to delete all")
+        predicate = compile_where(where)
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
+            keys = sorted(
+                key for key in candidate_keys if predicate(self.store.get(key)[1])
+            )
+        else:
+            keys = sorted(
+                key for key, payload in self.store.iter_payloads() if predicate(payload)
+            )
+        if not keys:
+            return 0
+        return self.delete_many(keys)
+
     def plan_filter(self, where) -> dict:
         """Describe whether ``where`` can use the payload index."""
         if where is None:

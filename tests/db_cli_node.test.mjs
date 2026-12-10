@@ -861,3 +861,44 @@ test('batch validates operations and no-ops cleanly', (t) => {
   );
   assert.equal(runJson('batch', file).status, 2);
 });
+
+test('count filters payloads without changing the snapshot', (t) => {
+  const file = copySingle(t);
+  const bucket0 = fixture.single.payloads.filter((payload) => payload.bucket === 0).length;
+  const atLeast4 = fixture.single.payloads.filter((payload) => payload.bucket >= 4).length;
+
+  assert.equal(runJson('count', file).body.count, fixture.single.count);
+  assert.equal(runJson('count', file, '--where', '{"bucket":0}').body.count, bucket0);
+  assert.equal(
+    runJson('count', file, '--where', '{"bucket":{"$gte":4}}').body.count,
+    atLeast4
+  );
+  assert.equal(
+    runJson('count', file, '--where', '{"bucket":{"$exists":false}}').body.count,
+    0
+  );
+  assert.equal(runJson('count', file, '--where', '{"bucket":{"$bogus":1}}').status, 2);
+  assert.equal(runJson('count', file, '--where', 'not-json').status, 2);
+});
+
+test('delete-where removes matching keys and is idempotent', (t) => {
+  const file = copySingle(t);
+  const bucket0 = fixture.single.payloads.filter((payload) => payload.bucket === 0).length;
+  const result = runJson('delete-where', file, '--where', '{"bucket":0}');
+  assert.equal(result.status, 0);
+  assert.equal(result.body.deleted, bucket0);
+  assert.equal(result.body.count, fixture.single.count - bucket0);
+  assert.equal(result.body.mode, 'full');
+  assert.equal(runJson('get', file, '--key', fixture.single.keys[0]).status, 3);
+  assert.equal(runJson('count', file).body.count, fixture.single.count - bucket0);
+
+  const again = runJson('delete-where', file, '--where', '{"bucket":0}');
+  assert.equal(again.status, 0);
+  assert.equal(again.body.deleted, 0);
+  assert.equal(again.body.mode, 'unchanged');
+  assert.equal(runJson('delete-where', file).status, 2);
+
+  const human = runCli('delete-where', file, '--where', '{"bucket":1}');
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^deleted \d+ records \(\d+ remain\)$/m);
+});

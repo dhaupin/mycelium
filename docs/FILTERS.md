@@ -48,6 +48,22 @@ point numbers compare numerically. Ordered comparisons require two numbers or
 two strings. Invalid operators, malformed operator values, and non-object
 predicates raise `ValueError` before ranking.
 
+## Counts and deletion
+
+`count(where=None)` returns the number of matching records. With a filter it
+uses the payload index when possible and applies the full predicate to the
+conservative candidate set.
+
+```python
+assert db.count({"kind": "drop"}) == 2
+assert db.delete_where({"kind": "drop"}) == 2
+```
+
+`delete_where(where)` removes every matching key in key order through one
+`delete_many` WAL frame. A missing filter is rejected; use `clear()` to delete
+everything. No matches writes no frame. The Node CLI mirrors both operations
+for single `MYCS3` snapshots.
+
 ## Search semantics
 
 Filtered search returns the nearest `k` records whose payload matches the

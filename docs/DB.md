@@ -34,6 +34,9 @@ database use and failure.
   [CONDITIONAL_WRITES.md](CONDITIONAL_WRITES.md).
 - **Atomic mixed batches.** `write_batch` applies ordered puts and deletes
   through one `batch` WAL frame. See [BATCHES.md](BATCHES.md).
+- **Filtered counts and deletion.** `count(where=...)` and
+  `delete_where(where)` reuse the payload planner; deletion is one
+  `delete_many` frame. See [FILTERS.md](FILTERS.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
   flush uses a temporary snapshot and atomic replace; portable export is
   checksummed.

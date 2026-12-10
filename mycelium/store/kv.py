@@ -582,6 +582,9 @@ class MyceliumKV:
         for key, vector, payload in zip(self._keys, self._vectors, self._payloads):
             yield key, vector.copy(), payload
 
+    def iter_payloads(self):
+        yield from zip(self._keys, self._payloads)
+
     def flush(self, path=None) -> Path:
         target = Path(path) if path is not None else self.path
         if target is None:

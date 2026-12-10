@@ -12,6 +12,8 @@
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--after KEY] [--reverse] [--vectors] [--json]
+ *   mycelium-db count FILE [--where JSON] [--json]
+ *   mycelium-db delete-where FILE --where JSON [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
  *   mycelium-db put-many FILE --file BATCH [--json]
  *   mycelium-db batch FILE --file OPS [--json]
@@ -53,6 +55,8 @@ const USAGE = `usage:
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--after KEY] [--reverse] [--vectors] [--json]
+  mycelium-db count FILE [--where JSON] [--json]
+  mycelium-db delete-where FILE --where JSON [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
   mycelium-db put-many FILE --file BATCH [--json]
   mycelium-db batch FILE --file OPS [--json]
@@ -988,6 +992,36 @@ async function deletePrefixFile(file, prefix, limit) {
     });
 }
 
+async function countFile(file, where) {
+    const snapshot = await loadSnapshot(file);
+    const count = where.predicate
+        ? snapshot.payloads.filter((payload) => where.predicate(payload)).length
+        : snapshot.count;
+    return {
+        path: file,
+        kind: 'single',
+        count,
+        dim: snapshot.dim,
+        where: where.spec
+    };
+}
+
+async function deleteWhereFile(file, where) {
+    return writeSnapshot(file, (snapshot) => {
+        const keys = snapshot.keys.filter((key, index) =>
+            where.predicate(snapshot.payloads[index])
+        );
+        const deleted = snapshot.deleteMany(keys).length;
+        return {
+            where: where.spec,
+            deleted,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: deleted > 0
+        };
+    });
+}
+
 async function deleteManyFile(file, keys) {
     return writeSnapshot(file, (snapshot) => {
         const removed = snapshot.deleteMany(keys);
@@ -1384,6 +1418,17 @@ function printHuman(command, result, io) {
         write(`deleted ${result.deleted} records (${result.count} remain)`);
         return;
     }
+    if (command === 'count') {
+        write(
+            `count: ${result.count}` +
+                (result.where ? ` where=${JSON.stringify(result.where)}` : '')
+        );
+        return;
+    }
+    if (command === 'delete-where') {
+        write(`deleted ${result.deleted} records (${result.count} remain)`);
+        return;
+    }
     if (command === 'delete-prefix') {
         write(
             `deleted ${result.deleted} records with prefix ${JSON.stringify(result.prefix)} (${result.count} remain)`
@@ -1455,6 +1500,8 @@ async function run(argv, io = process) {
             command === 'verify' ||
             command === 'search' ||
             command === 'scan' ||
+            command === 'count' ||
+            command === 'delete-where' ||
             command === 'put' ||
             command === 'put-many' ||
             command === 'batch' ||
@@ -1483,6 +1530,18 @@ async function run(argv, io = process) {
             result = await searchFile(target, vector, k, where);
         } else if (command === 'scan') {
             result = await scanFile(target, scanOptions(options));
+        } else if (command === 'count') {
+            result = await countFile(target, parseWhere(options.where));
+        } else if (command === 'delete-where') {
+            if (options.where === undefined) {
+                throw usageError('delete-where needs --where JSON');
+            }
+            const written = await deleteWhereFile(target, parseWhere(options.where));
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
         } else if (command === 'put') {
             const vector = parseVector(options.vector);
             const payload = writePayload(options.payload);

@@ -1,0 +1,49 @@
+{
+  "schema": "mycelium-count-delete-where-receipt@1",
+  "generated": "2026-12-10T16:27:06.979202+00:00",
+  "dim": 8,
+  "checks": {
+    "counts": true,
+    "deleted": true,
+    "live": true,
+    "wal": true,
+    "reopen": true,
+    "node_count": true,
+    "node_delete": true,
+    "node_count_after": true,
+    "node_payload": true,
+    "import": true
+  },
+  "counts": {
+    "total": 4,
+    "dropped": 2,
+    "high": 2
+  },
+  "deleted": 2,
+  "payloads": {
+    "a": {
+      "kind": "keep",
+      "score": 1
+    },
+    "d": {
+      "kind": "keep",
+      "score": 4
+    }
+  },
+  "wal": {
+    "op": "delete_many",
+    "keys": [
+      "b",
+      "c"
+    ]
+  },
+  "node": {
+    "count": 2,
+    "deleted": 1,
+    "count_after": 1,
+    "payload": {
+      "kind": "keep",
+      "score": 4
+    }
+  }
+}

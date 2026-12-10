@@ -69,6 +69,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
+| T66 | Filtered counts and deletion | done | `count`/`delete_where`; one `delete_many` frame; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1845,3 +1846,33 @@ Do not claim cross-process transactions or rollback of a committed batch.
 Delivery (2026-12-10): `MyceliumKV.write_batch`, `BatchResult`, `MyceliumDB`
 facade, Python and Node `batch` commands, `docs/BATCHES.md`, tests
 `tests/test_write_batch.py` and `tests/test_write_batch_receipt.py`.
+
+
+## T66 - Filtered counts and deletion
+
+Status: done (2026-12-10).
+
+Let callers count and clean up a collection by payload without loading every
+record into application code.
+
+Acceptance:
+
+- `MyceliumDB.count(where=None)` returns the total or the matching count. It
+  validates the filter, uses the payload index when available, and applies the
+  full predicate to the candidate set.
+- `MyceliumDB.delete_where(where)` deletes matching keys in key order through
+  one `delete_many` WAL frame. `where=None` is rejected; no matches write no
+  frame.
+- Reads work on read-only handles; deletion rejects read-only handles.
+- Python CLI adds `count` and `delete-where`; Node adds both for single
+  `MYCS3` snapshots with a full save.
+- Receipt `python -m experiments.count_delete_where_receipt` writes
+  `labs/data/count_delete_where_receipt.json` and checks Python WAL replay,
+  Node parity, and Python import of the Node result.
+
+Do not add a persisted secondary index or SQL.
+
+Delivery (2026-12-10): `count`, `delete_where`, `iter_payloads`, Python and
+Node commands, `docs/FILTERS.md`, tests
+`tests/test_count_delete_where.py` and
+`tests/test_count_delete_where_receipt.py`.
