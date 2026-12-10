@@ -90,6 +90,8 @@ npm ci                     # installs the pinned wrangler dev dependency
 npm run test:edge          # handler unit tests with a fake KV, no server
 npm run smoke:edge         # real local Pages runtime: validate + receipts
 npm run smoke:edge:full    # adds the 403 denylist path (~2 min)
+npm run smoke:edge:prod    # live production receipt store smoke
+npm run drill:edge:kill    # live kill-switch check (set LANE_GRID_ENABLED=false first)
 npm run preview            # manual server on http://127.0.0.1:8788
 ```
 

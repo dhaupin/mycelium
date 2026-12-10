@@ -64,8 +64,9 @@ The store is real and wired end to end: Python writes, Node reads and writes,
   binding. `mycelium.creadev.org/api/lanes/receipts` reports `status: ready`,
   `kv_bound: true`. The staging preview reports `degraded` because the current
   Pages UI exposes no Preview binding; preview is optional.
-- **Next:** T42 real votes/sign-off; T44 production receipt store is live, and
-  the remaining item is a real production kill-switch drill.
+- **Next:** T42 real votes/sign-off; T44 production receipt store is verified
+  (`npm run smoke:edge:prod`), and the remaining item is the disabled-state
+  kill-switch drill.
 
 ## Use it
 

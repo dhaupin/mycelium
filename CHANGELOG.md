@@ -19,6 +19,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T44g: production receipt smoke.** `npm run smoke:edge:prod` checks the live
+  Pages receipt store (readiness, write, idempotency, readback, 404), and
+  `npm run drill:edge:kill` checks the `LANE_GRID_ENABLED` disabled state.
 - **T73: sharded bounded counts.** `ShardedDB.count` applies the same bounds
   and filters across local shards; Node counts portable shard directories.
 - **T72: bounded counts.** `count` accepts `prefix`, exclusive `after`, and

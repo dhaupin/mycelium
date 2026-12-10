@@ -188,15 +188,21 @@ dashboard.
 4. Add a dashboard rate-limit rule for `/api/lanes/validate` (for example
    10 requests/minute/IP), and enable Bot Fight Mode if the free plan exposes
    it. Turnstile is optional.
-5. Preview:
+5. Preview and production checks:
    ```bash
    npm ci && npm run smoke:edge
+   npm run smoke:edge:prod
    npm run preview
    curl -i http://127.0.0.1:8788/api/lanes/validate
    curl -i -X POST http://127.0.0.1:8788/api/lanes/validate \
      -H 'content-type: application/json' \
      --data @labs/data/lane_worker_submission.json
    ```
+   `smoke:edge:prod` checks live readiness, a bounded write, idempotency,
+   readback, and a missing id. The disabled-state drill is `T44h`:
+   set `LANE_GRID_ENABLED=false`, redeploy, run `npm run drill:edge:kill`,
+   restore the variable, redeploy, and run
+   `EXPECT=enabled npm run drill:edge:kill`.
 6. Deploy: push `main` for a Git-integrated project, or from the repo root:
    ```bash
    npx wrangler pages deploy web --project-name <project-name>

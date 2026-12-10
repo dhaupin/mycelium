@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-10
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done and the production receipt store is live.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 production receipt store verified, kill-switch drill pending.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -58,6 +58,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
 | T44e | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, 60s per-client gate, CORS, idempotent, fail-closed; 19 Node tests; real workerd KV |
 | T44f | Task manifest + kill switch | done | content-addressed `web/task-manifest.json`; local `--disabled`; edge `LANE_GRID_ENABLED`; tests |
+| T44g | Production receipt smoke | done | live readiness/write/idempotency/readback/404; `npm run smoke:edge:prod`; report `T44G_PRODUCTION_RECEIPT_SMOKE.md` |
+| T44h | Production kill-switch drill | todo | set `LANE_GRID_ENABLED=false`, redeploy, run `npm run drill:edge:kill`; restore and check `EXPECT=enabled` |
 | T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
@@ -77,7 +79,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
-| T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); production receipt store live; remaining production kill-switch drill |
+| T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); production receipt store verified (T44g); remaining disabled-state drill |
 
 ## T5 - Real embeddings benchmark
 
@@ -1133,8 +1135,9 @@ explicit submit CLI, the edge receipt store, and a versioned content-addressed
 task manifest with a kill switch exist. `python -m experiments.lane_grid`
 serves the data-only task and rejects writes when started with `--disabled`;
 the edge rejects writes when `LANE_GRID_ENABLED=false`. The public manifest is
-`web/task-manifest.json`. The production receipt store is live; remaining work
-is a real production kill-switch drill.
+`web/task-manifest.json`. The production receipt store is verified by
+`npm run smoke:edge:prod`; remaining work is the real disabled-state drill
+(`T44h`).
 
 ## T54 - Storage succession proof
 
@@ -2094,3 +2097,8 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   binding is dashboard-managed under `MYCELIUM_LANE_EDGE_KV`; `wrangler.jsonc`
   is local-preview only. T44 production receipt store is therefore live; the
   remaining item is the real production kill-switch drill.
+
+- 2026-12-10: T44g production receipt smoke. `npm run smoke:edge:prod` passed
+  readiness, write, idempotent duplicate, readback, and unknown-id 404 against
+  `mycelium.creadev.org`. Baseline kill switch is enabled; `T44h` is the
+  disabled-state drill. Report: `labs/reports/T44G_PRODUCTION_RECEIPT_SMOKE.md`.

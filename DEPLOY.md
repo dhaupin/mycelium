@@ -262,6 +262,8 @@ documented paths (no Cloudflare account or token needed):
 npm ci
 npm run smoke:edge        # GET/POST/429/415/413 against http://127.0.0.1:8788
 npm run smoke:edge:full   # adds the 403 denylist path (~2 min)
+npm run smoke:edge:prod   # live production receipt store readiness/write/readback
+npm run drill:edge:kill   # after setting LANE_GRID_ENABLED=false and redeploying
 ```
 
 For a manual session use `npm run preview` (or `npx wrangler pages dev web`);
@@ -330,6 +332,8 @@ Python batch validator remains the only reproduction authority.
 - [x] production GET/POST works
 - [x] static `lanes.html` still 200
 - [x] 64 KiB / 415 / 429 paths observed
+- [x] production receipt store smoke (T44g)
+- [ ] production disabled-state kill-switch drill (T44h)
 - [ ] dashboard rate limit configured or explicitly deferred
 
 ## 4. Coreforge rigging
@@ -414,6 +418,8 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] `web/lanes.html` and `web/data/` are present
 - [x] `/api/lanes/validate` GET/POST works in production (T36)
 - [x] `MYCELIUM_LANE_EDGE_KV` binding live in production; preview is optional
+- [x] production receipt store smoke (T44g)
+- [ ] production disabled-state kill-switch drill (T44h)
 - [ ] dashboard rate limit configured or explicitly deferred
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree

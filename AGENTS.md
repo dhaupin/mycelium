@@ -213,6 +213,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `functions/api/lanes/validate.js`.
+- T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
+  readiness, write, idempotent duplicate, readback, unknown-id 404. The
+  disabled-state kill-switch drill is `T44h` (`npm run drill:edge:kill` after
+  setting `LANE_GRID_ENABLED=false`).
 - T36: **production live** at `mycelium.creadev.org/api/lanes/validate` and
   `mycelium-pub.pages.dev/api/lanes/validate`; `/api/lanes/receipts` reports
   `status: ready`, `kv_bound: true`. Local preview proven
