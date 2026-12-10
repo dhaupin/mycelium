@@ -688,6 +688,36 @@ def cmd_update_where(args) -> dict:
     )
 
 
+def cmd_update_range(args) -> dict:
+    path = _existing_db(args.path)
+    if args.start is None and args.end is None:
+        raise ValidationError("update-range needs --start or --end")
+    if args.payload is not None and args.merge_payload is not None:
+        raise ValidationError("--payload and --merge-payload are mutually exclusive")
+    if args.payload is None and args.merge_payload is None:
+        raise ValidationError("update-range needs --payload or --merge-payload")
+    with _open_db(path, readonly=False) as db:
+        if args.merge_payload is not None:
+            updated = db.update_range(
+                args.start,
+                args.end,
+                merge_payload=_loads(args.merge_payload, "--merge-payload"),
+            )
+        else:
+            updated = db.update_range(
+                args.start, args.end, payload=_loads(args.payload, "--payload")
+            )
+        count = len(db)
+    return _result(
+        "update-range",
+        path=str(path),
+        start=args.start,
+        end=args.end,
+        updated=updated,
+        count=count,
+    )
+
+
 def cmd_count(args) -> dict:
     path = _existing_db(args.path)
     where = _loads(args.where, "--where") if args.where is not None else None
@@ -1091,6 +1121,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    update_range = _command(
+        subparsers, "update-range", "update payloads for keys in [start, end)"
+    )
+    update_range.add_argument("path")
+    update_range.add_argument("--start", help="inclusive lower key bound")
+    update_range.add_argument("--end", help="exclusive upper key bound")
+    update_range.add_argument("--payload", help="replacement payload JSON")
+    update_range.add_argument("--merge-payload", help="payload JSON to shallow-merge")
+    update_range.set_defaults(handler=cmd_update_range)
+
     update_where = _command(
         subparsers, "update-where", "update records matching a filter"
     )
@@ -1243,6 +1283,8 @@ def _human(data: dict) -> str:
             f"payload={json.dumps(match['payload'])}"
             for position, match in enumerate(data["results"], 1)
         )
+    if command == "update-range":
+        return f"updated {data['updated']} records ({data['count']} remain)"
     if command == "update-where":
         return f"updated {data['updated']} records ({data['count']} remain)"
     if command == "count":

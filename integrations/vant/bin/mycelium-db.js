@@ -17,6 +17,8 @@
  *   mycelium-db count FILE [--where JSON] [--json]
  *   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
  *       [--json]
+ *   mycelium-db update-range FILE [--start KEY] [--end KEY]
+ *       (--payload JSON | --merge-payload JSON) [--json]
  *   mycelium-db delete-where FILE --where JSON [--json]
  *   mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
@@ -65,6 +67,8 @@ const USAGE = `usage:
   mycelium-db count FILE [--where JSON] [--json]
   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
       [--json]
+  mycelium-db update-range FILE [--start KEY] [--end KEY]
+      (--payload JSON | --merge-payload JSON) [--json]
   mycelium-db delete-where FILE --where JSON [--json]
   mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
@@ -1085,6 +1089,42 @@ async function updateWhereFile(file, where, changes) {
     });
 }
 
+async function updateRangeFile(file, start, end, changes) {
+    return writeSnapshot(file, (snapshot) => {
+        const indices = [];
+        snapshot.keys.forEach((key, index) => {
+            if (
+                (start === undefined || compareKeys(key, start) >= 0) &&
+                (end === undefined || compareKeys(key, end) < 0)
+            ) {
+                indices.push(index);
+            }
+        });
+        if (changes.mergePayload !== undefined) {
+            for (const index of indices) {
+                if (!isPlainObject(snapshot.payloads[index])) {
+                    throw usageError('cannot merge payload into a non-object payload');
+                }
+            }
+        }
+        for (const index of indices) {
+            const payload =
+                changes.mergePayload !== undefined
+                    ? { ...snapshot.payloads[index], ...changes.mergePayload }
+                    : changes.payload;
+            snapshot.setPayloadAt(index, payload);
+        }
+        return {
+            start: start === undefined ? null : start,
+            end: end === undefined ? null : end,
+            updated: indices.length,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: indices.length > 0
+        };
+    });
+}
+
 async function countFile(file, where) {
     const snapshot = await loadSnapshot(file);
     const count = where.predicate
@@ -1557,6 +1597,10 @@ function printHuman(command, result, io) {
         write(`updated ${result.updated} records (${result.count} remain)`);
         return;
     }
+    if (command === 'update-range') {
+        write(`updated ${result.updated} records (${result.count} remain)`);
+        return;
+    }
     if (command === 'delete-range') {
         write(`deleted ${result.deleted} records (${result.count} remain)`);
         return;
@@ -1640,6 +1684,7 @@ async function run(argv, io = process) {
             command === 'scan' ||
             command === 'count' ||
             command === 'update-where' ||
+            command === 'update-range' ||
             command === 'delete-where' ||
             command === 'delete-range' ||
             command === 'put' ||
@@ -1705,6 +1750,30 @@ async function run(argv, io = process) {
                 throw usageError('--merge-payload must be a JSON object');
             }
             const written = await updateWhereFile(target, parseWhere(options.where), {
+                payload,
+                mergePayload
+            });
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'update-range') {
+            if (options.start === undefined && options.end === undefined) {
+                throw usageError('update-range needs --start or --end');
+            }
+            const payload = parsePayload(options.payload);
+            const mergePayload = parsePayload(options.mergePayload, '--merge-payload');
+            if (payload !== undefined && mergePayload !== undefined) {
+                throw usageError('--payload and --merge-payload are mutually exclusive');
+            }
+            if (payload === undefined && mergePayload === undefined) {
+                throw usageError('update-range needs --payload or --merge-payload');
+            }
+            if (mergePayload !== undefined && !isPlainObject(mergePayload)) {
+                throw usageError('--merge-payload must be a JSON object');
+            }
+            const written = await updateRangeFile(target, options.start, options.end, {
                 payload,
                 mergePayload
             });

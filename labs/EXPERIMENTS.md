@@ -72,6 +72,7 @@ python -m experiments.update_where_receipt
 python -m experiments.node_init_receipt
 python -m experiments.compact_receipt
 python -m experiments.range_receipt
+python -m experiments.update_range_receipt
 ```
 
 ## Notes

@@ -1,0 +1,73 @@
+{
+  "schema": "mycelium-update-range-receipt@1",
+  "generated": "2026-12-10T17:25:04.943572+00:00",
+  "dim": 8,
+  "checks": {
+    "python_update": true,
+    "wal": true,
+    "node_update": true,
+    "import": true
+  },
+  "python": {
+    "updated": 2,
+    "keys": [
+      "b",
+      "c"
+    ],
+    "payloads": {
+      "a": {
+        "n": 0
+      },
+      "b": {
+        "n": 1,
+        "r": 1
+      },
+      "c": {
+        "n": 2,
+        "r": 1
+      },
+      "d": {
+        "n": 3
+      }
+    }
+  },
+  "node": {
+    "updated": 1,
+    "count": 4,
+    "payloads": {
+      "a": {
+        "n": 0
+      },
+      "b": {
+        "n": 1,
+        "r": 1
+      },
+      "c": {
+        "n": 2,
+        "r": 1
+      },
+      "d": {
+        "r": 2
+      }
+    }
+  },
+  "import": {
+    "payloads": {
+      "a": {
+        "n": 0
+      },
+      "b": {
+        "n": 1,
+        "r": 1
+      },
+      "c": {
+        "n": 2,
+        "r": 1
+      },
+      "d": {
+        "r": 2
+      }
+    },
+    "vector_drift": 0.0005376414628699422
+  }
+}

@@ -1137,3 +1137,91 @@ test('delete-range needs at least one bound', (t) => {
   const file = copySingle(t);
   assert.equal(runJson('delete-range', file).status, 2);
 });
+
+test('update-range merges payloads without changing vectors', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'update-range.mycs');
+  const batch = path.join(directory, 'update-range.json');
+  fs.writeFileSync(
+    batch,
+    JSON.stringify(
+      ['a', 'b', 'c', 'd'].map((key, offset) => ({
+        key,
+        vector: Array.from({ length: 8 }, (_, index) => (index === offset ? 1 : 0)),
+        payload: { n: offset }
+      }))
+    )
+  );
+  assert.equal(runJson('init', file, '--dim', '8').status, 0);
+  assert.equal(runJson('put-many', file, '--file', batch).status, 0);
+  const before = runJson('get', file, '--key', 'b').body;
+
+  const merged = runJson(
+    'update-range',
+    file,
+    '--start',
+    'b',
+    '--end',
+    'd',
+    '--merge-payload',
+    '{"r":1}'
+  );
+  assert.equal(merged.status, 0);
+  assert.equal(merged.body.updated, 2);
+  assert.equal(merged.body.count, 4);
+  const b = runJson('get', file, '--key', 'b').body;
+  const c = runJson('get', file, '--key', 'c').body;
+  assert.deepEqual(b.payload, { n: 1, r: 1 });
+  assert.deepEqual(c.payload, { n: 2, r: 1 });
+  assertVectorsClose(b.vector, before.vector);
+  assert.deepEqual(runJson('get', file, '--key', 'a').body.payload, { n: 0 });
+  assert.deepEqual(runJson('get', file, '--key', 'd').body.payload, { n: 3 });
+
+  const replaced = runJson(
+    'update-range',
+    file,
+    '--start',
+    'd',
+    '--payload',
+    '{"r":2}'
+  );
+  assert.equal(replaced.body.updated, 1);
+  assert.deepEqual(runJson('get', file, '--key', 'd').body.payload, { r: 2 });
+
+  const noMatch = runJson(
+    'update-range',
+    file,
+    '--start',
+    'x',
+    '--payload',
+    '{"r":3}'
+  );
+  assert.equal(noMatch.body.updated, 0);
+  assert.equal(noMatch.body.mode, 'unchanged');
+
+  const human = runCli(
+    'update-range',
+    file,
+    '--end',
+    'b',
+    '--merge-payload',
+    '{"done":true}'
+  );
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^updated 1 records \(4 remain\)$/m);
+});
+
+test('update-range validates bounds and payload options', (t) => {
+  const file = copySingle(t);
+  assert.equal(runJson('update-range', file, '--payload', '{}').status, 2);
+  assert.equal(runJson('update-range', file, '--start', 'a').status, 2);
+  assert.equal(
+    runJson('update-range', file, '--start', 'a', '--payload', '{}', '--merge-payload', '{}')
+      .status,
+    2
+  );
+  assert.equal(
+    runJson('update-range', file, '--start', 'a', '--merge-payload', '[]').status,
+    2
+  );
+});

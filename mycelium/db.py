@@ -510,6 +510,13 @@ class MyceliumDB:
             keys = sorted(
                 key for key, value in self.store.iter_payloads() if predicate(value)
             )
+        operations = self._payload_update_operations(keys, payload, merge_payload)
+        if not operations:
+            return 0
+        self.write_batch(operations)
+        return len(operations)
+
+    def _payload_update_operations(self, keys, payload, merge_payload):
         operations = []
         for key in keys:
             vector, current = self.store.get(key)
@@ -528,6 +535,31 @@ class MyceliumDB:
                     "payload": next_payload,
                 }
             )
+        return operations
+
+    def update_range(
+        self, start=None, end=None, *, payload=_UNSET, merge_payload=_UNSET
+    ) -> int:
+        """Replace or shallow-merge payloads for keys in ``[start, end)``."""
+        self._check_writable()
+        if start is None and end is None:
+            raise ValueError("update_range needs start or end")
+        if start is not None and not isinstance(start, str):
+            raise ValueError("start must be a string or None")
+        if end is not None and not isinstance(end, str):
+            raise ValueError("end must be a string or None")
+        if payload is not _UNSET and merge_payload is not _UNSET:
+            raise ValueError("update_range accepts payload or merge_payload, not both")
+        if payload is _UNSET and merge_payload is _UNSET:
+            raise ValueError("update_range needs payload or merge_payload")
+        if merge_payload is not _UNSET and not isinstance(merge_payload, Mapping):
+            raise TypeError("merge_payload must be an object")
+        keys = [
+            key
+            for key in sorted(self.store.keys())
+            if (start is None or key >= start) and (end is None or key < end)
+        ]
+        operations = self._payload_update_operations(keys, payload, merge_payload)
         if not operations:
             return 0
         self.write_batch(operations)

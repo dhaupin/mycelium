@@ -74,6 +74,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T68 | Node snapshot creation | done | `init --dim` and `--file` seed; codec fit; Python import receipt |
 | T69 | Explicit compaction | done | `compact` flushes WAL; Node full rewrite; cross-language receipt |
 | T70 | Key-range reads and deletes | done | `scan(before=...)`, `delete_range`; Python + Node CLI; cross-language receipt |
+| T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1993,3 +1994,30 @@ this operation.
 
 Delivery (2026-12-10): `delete_range`, `scan(before=...)`, Python and Node
 commands, docs, `tests/test_ranges.py`, and `tests/test_range_receipt.py`.
+
+
+## T71 - Key-range payload updates
+
+Status: done (2026-12-10).
+
+Apply the existing payload replacement and shallow-merge semantics to a
+half-open key interval without listing keys.
+
+Acceptance:
+
+- `MyceliumDB.update_range(start=None, end=None, payload=... |
+  merge_payload=...)` updates keys in `[start, end)` and preserves vectors.
+- Matching keys commit through one `batch` WAL frame; no matches writes no
+  frame. Both bounds omitted is an error.
+- The same payload/merge validation as `update_where` applies, including
+  non-object merges.
+- Python CLI adds `update-range`; Node mirrors it for single `MYCS3` snapshots.
+- Receipt `python -m experiments.update_range_receipt` writes
+  `labs/data/update_range_receipt.json` and checks Python WAL order, Node
+  updates, and Python import.
+
+Do not add range-wide vector replacement, partial payload key deletion, or
+background batching to this operation.
+
+Delivery (2026-12-10): `update_range`, Python and Node commands, docs,
+`tests/test_update_range.py`, and `tests/test_update_range_receipt.py`.

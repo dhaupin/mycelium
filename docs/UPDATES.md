@@ -46,12 +46,32 @@ snapshot. It replaces payloads in place, so keys and vectors keep their order.
 ```bash
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
   --merge-payload '{"seen":true}' --json
+python -m mycelium update-range demo.npz --start doc-0010 --end doc-0020 \
+  --merge-payload '{"seen":true}' --json
 node integrations/vant/bin/mycelium-db.js update-where demo.mycs \
   --where '{"kind":"drop"}' --merge-payload '{"seen":true}' --json
+node integrations/vant/bin/mycelium-db.js update-range demo.mycs \
+  --start doc-0010 --end doc-0020 --merge-payload '{"seen":true}' --json
 ```
 
 `update_where` is not a compare-and-set. It reads matching records under the
 writer lock and then commits the batch.
+
+## Key-range payload updates
+
+`update_range` applies the same payload replacement or shallow merge to keys in
+`[start, end)`; either bound may be omitted.
+
+```python
+db.update_range("doc-0010", "doc-0020", merge_payload={"seen": True})
+db.update_range("doc-0010", payload={"state": "ready"})
+db.update_range(None, "doc-0010", payload={"state": "ready"})
+```
+
+Vectors are preserved. Matching keys are written through one `batch` WAL frame.
+Both bounds omitted is an error; use `update_where` or `clear` instead. The
+same payload/merge validation as `update_where` applies, including rejecting a
+merge into a non-object payload. No matches writes no frame.
 
 ## CLI
 

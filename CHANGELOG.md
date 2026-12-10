@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T71: key-range payload updates.** `update_range` replaces or merges
+  payloads for `[start, end)` while preserving vectors.
 - **T70: key-range reads and deletes.** `scan(before=...)` adds an exclusive
   upper bound; `delete_range` removes `[start, end)` through one WAL frame.
 - **T69: explicit compaction.** `MyceliumDB.compact` and Python/Node `compact`

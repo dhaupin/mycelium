@@ -41,6 +41,7 @@ scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
 count    PATH [--where JSON]
 compact  PATH
 update-where PATH --where JSON (--payload JSON | --merge-payload JSON)
+update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JSON)
 delete-where PATH --where JSON
 delete-range PATH [--start KEY] [--end KEY]
 stats    PATH
@@ -70,6 +71,7 @@ verify   PATH
 | `count` | Count all records or only those matching a payload filter. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
+| `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
@@ -208,6 +210,7 @@ Command fields:
 | `count` | `path`, `where`, `count` |
 | `compact` | `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, `compacted` |
 | `update-where` | `path`, `where`, `updated`, `count` |
+| `update-range` | `path`, `start`, `end`, `updated`, `count` |
 | `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
@@ -236,6 +239,8 @@ python -m mycelium batch demo.npz --file ops.json --json
 python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium compact demo.npz --json
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
+  --merge-payload '{"seen":true}' --json
+python -m mycelium update-range demo.npz --start doc-0010 --end doc-0020 \
   --merge-payload '{"seen":true}' --json
 python -m mycelium delete-range demo.npz --start doc-0010 --end doc-0020 --json
 python -m mycelium delete-where demo.npz --where '{"kind":"drop"}' --json
