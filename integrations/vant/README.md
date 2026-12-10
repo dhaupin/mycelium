@@ -317,6 +317,7 @@ network call.
 ```bash
 node integrations/vant/bin/mycelium-db.js init demo.mycs --dim 64 --json
 node integrations/vant/bin/mycelium-db.js init seeded.mycs --dim 64 --file seed.json --json
+node integrations/vant/bin/mycelium-db.js compact demo.mycs --json
 node integrations/vant/bin/mycelium-db.js inspect labs/data/succession_node/single.mycs
 node integrations/vant/bin/mycelium-db.js verify labs/data/succession_node/single.mycs --json
 node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/single.mycs \
@@ -349,7 +350,8 @@ node integrations/vant/bin/mycelium-db.js compare-and-set demo.mycs --key doc-1 
   --expected-payload '{"state":"draft"}' --json
 ```
 
-`init` creates a new packed-residual-e8 snapshot. `--dim` must be a positive
+`compact` loads a single snapshot and rewrites it with a full durable save,
+removing any delta sidecar. `init` creates a new packed-residual-e8 snapshot. `--dim` must be a positive
 multiple of 8, and an existing path is refused. With `--file BATCH`, the seed
 records fit the base codec; without it, the empty snapshot uses unit base scale
 until the first records are written. `inspect` reports count, dim, codec,

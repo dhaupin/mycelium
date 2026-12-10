@@ -72,6 +72,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T66 | Filtered counts and deletion | done | `count`/`delete_where`; one `delete_many` frame; Python + Node CLI; cross-language receipt |
 | T67 | Filtered payload updates | done | `update_where`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T68 | Node snapshot creation | done | `init --dim` and `--file` seed; codec fit; Python import receipt |
+| T69 | Explicit compaction | done | `compact` flushes WAL; Node full rewrite; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1936,3 +1937,29 @@ Do not add packed-d4 creation to Node or overwrite an existing path.
 Delivery (2026-12-10): `MyceliumSnapshot.create`, Node `init`, docs,
 `tests/db_cli_node.test.mjs` cases, and
 `tests/test_node_init_receipt.py`.
+
+
+## T69 - Explicit compaction
+
+Status: done (2026-12-10).
+
+Give operators a direct way to fold a WAL into the snapshot and report the
+space involved, instead of relying on close or backup.
+
+Acceptance:
+
+- `MyceliumDB.compact()` records WAL bytes, flushes the snapshot, and returns
+  `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, and `compacted`.
+- A second call reports zero WAL bytes and `compacted: false`.
+- Read-only handles reject compaction.
+- Python CLI adds `compact`; Node adds `compact` for a single `MYCS3` snapshot,
+  which rewrites it with a full durable save and removes any delta sidecar.
+- Receipt `python -m experiments.compact_receipt` writes
+  `labs/data/compact_receipt.json` and checks WAL removal, Node rewrite, and
+  Python import.
+
+Do not add background compaction, WAL truncation policies, or shard-directory
+compaction to this operation.
+
+Delivery (2026-12-10): `compact`, Python and Node commands, docs,
+`tests/test_compact_command.py`, and `tests/test_compact_receipt.py`.

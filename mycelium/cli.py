@@ -778,6 +778,13 @@ def cmd_scan(args) -> dict:
         )
 
 
+def cmd_compact(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        info = db.compact()
+    return _result("compact", **info)
+
+
 def cmd_stats(args) -> dict:
     path = _existing_db(args.path)
     with _open_db(path, readonly=True) as db:
@@ -1094,6 +1101,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--vectors", action="store_true", help="include vectors")
     scan.set_defaults(handler=cmd_scan)
 
+    compact = _command(subparsers, "compact", "flush the WAL into the snapshot")
+    compact.add_argument("path")
+    compact.set_defaults(handler=cmd_compact)
+
     stats = _command(subparsers, "stats", "show database metadata")
     stats.add_argument("path")
     stats.set_defaults(handler=cmd_stats)
@@ -1224,6 +1235,11 @@ def _human(data: dict) -> str:
                 line += f" vector={json.dumps(item['vector'])}"
             lines.append(line)
         return "\n".join(lines)
+    if command == "compact":
+        return (
+            f"compacted {data['wal_bytes']} WAL bytes into "
+            f"{data['snapshot_bytes']} snapshot bytes ({data['count']} records)"
+        )
     if command == "stats":
         return "\n".join(
             f"{key}: {value}"

@@ -1062,3 +1062,27 @@ test('init validates paths, dimensions, and seed vectors', (t) => {
   assert.match(human.stdout, /^dim: 16$/m);
   assert.match(human.stdout, /^count: 0$/m);
 });
+
+test('compact rewrites a snapshot and preserves its records', (t) => {
+  const file = copySingle(t);
+  const before = runJson('inspect', file).body;
+  const compacted = runJson('compact', file);
+  assert.equal(compacted.status, 0);
+  assert.equal(compacted.body.count, before.count);
+  assert.equal(compacted.body.dim, before.dim);
+  assert.equal(compacted.body.mode, 'full');
+  assert.ok(compacted.body.bytes > 0);
+  assert.equal(runJson('inspect', file).body.count, before.count);
+  assert.equal(runJson('get', file, '--key', fixture.single.keys[0]).body.found, true);
+
+  const human = runCli('compact', file);
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^compacted: /m);
+  assert.match(human.stdout, new RegExp(`^count: ${before.count}$`, 'm'));
+});
+
+test('compact rejects missing files and shard directories', (t) => {
+  const directory = scratch(t);
+  assert.equal(runJson('compact', path.join(directory, 'missing.mycs')).status, 3);
+  assert.equal(runJson('compact', shardDir).status, 2);
+});

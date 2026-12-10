@@ -646,6 +646,25 @@ class MyceliumDB:
         self._check_writable()
         return self.store.save()
 
+    def compact(self) -> dict:
+        """Flush the WAL into the snapshot and report the reclaimed bytes."""
+        self._check_writable()
+        log_path = getattr(self.store, "log_path", None)
+        wal_bytes = (
+            log_path.stat().st_size
+            if log_path is not None and log_path.exists()
+            else 0
+        )
+        self.flush()
+        return {
+            "path": str(self.path),
+            "dim": self.dim,
+            "count": len(self),
+            "wal_bytes": wal_bytes,
+            "snapshot_bytes": self.path.stat().st_size,
+            "compacted": wal_bytes > 0,
+        }
+
     def export_portable(self, output, *, checksum: bool = True, fsync: bool = True):
         self._check_open()
         if not self.readonly:

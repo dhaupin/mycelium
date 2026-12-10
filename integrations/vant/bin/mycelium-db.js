@@ -7,7 +7,11 @@
  * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
  *
  *   mycelium-db init FILE --dim N [--file BATCH] [--json]
+  mycelium-db compact FILE [--json]
+ *   mycelium-db compact FILE [--json]
  *   mycelium-db init FILE --dim N [--file BATCH] [--json]
+  mycelium-db compact FILE [--json]
+ *   mycelium-db compact FILE [--json]
   mycelium-db inspect FILE [--json]
  *   mycelium-db get FILE --key KEY [--json]
  *   mycelium-db get-many FILE --keys JSON [--json]
@@ -54,6 +58,7 @@ const EXIT_INTEGRITY = 5;
 const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
 const USAGE = `usage:
   mycelium-db init FILE --dim N [--file BATCH] [--json]
+  mycelium-db compact FILE [--json]
   mycelium-db inspect FILE [--json]
   mycelium-db get FILE --key KEY [--json]
   mycelium-db get-many FILE --keys JSON [--json]
@@ -398,6 +403,14 @@ async function getManyFile(file, keys) {
         found: results.filter((item) => item.found).length,
         results
     };
+}
+
+async function compactFile(file) {
+    return writeSnapshot(file, (snapshot) => ({
+        count: snapshot.count,
+        dim: snapshot.dim,
+        changed: true
+    }));
 }
 
 async function initFile(file, dim, records) {
@@ -1420,6 +1433,13 @@ function printHuman(command, result, io) {
         }
         return;
     }
+    if (command === 'compact') {
+        write(`compacted: ${result.path}`);
+        write(`count: ${result.count}`);
+        write(`dim: ${result.dim}`);
+        write(`bytes: ${result.bytes}`);
+        return;
+    }
     if (command === 'init') {
         write(`created: ${result.path}`);
         write(`dim: ${result.dim}`);
@@ -1572,6 +1592,7 @@ async function run(argv, io = process) {
         let result;
         if (
             command === 'init' ||
+            command === 'compact' ||
             command === 'inspect' ||
             command === 'get' ||
             command === 'get-many' ||
@@ -1602,6 +1623,14 @@ async function run(argv, io = process) {
                 path: target,
                 ...created.saved,
                 codec: created.snapshot.codec
+            };
+        } else if (command === 'compact') {
+            const compacted = await compactFile(target);
+            result = {
+                path: target,
+                ...compacted.result,
+                ...compacted.saved,
+                bytes: fs.statSync(target).size
             };
         } else if (command === 'inspect') {
             result = await inspectFile(target);

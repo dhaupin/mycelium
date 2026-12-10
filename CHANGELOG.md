@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T69: explicit compaction.** `MyceliumDB.compact` and Python/Node `compact`
+  flush pending WAL/delta state into the snapshot and report reclaimed bytes.
 - **T68: Node snapshot creation.** The Node CLI `init` creates a new
   packed-residual-e8 `MYCS3` file, optionally seeded from a batch; Python can
   import and search the result.

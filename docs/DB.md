@@ -40,6 +40,8 @@ database use and failure.
 - **Filtered payload updates.** `update_where(where, payload=...)` or
   `merge_payload=...` updates matching payloads and preserves vectors. See
   [UPDATES.md](UPDATES.md).
+- **Explicit compaction.** `compact()` flushes pending WAL frames into the
+  snapshot and reports the WAL bytes consumed. See [CLI.md](CLI.md).
 - **Node-created snapshots.** The Node CLI `init` creates a new `MYCS3` file,
   optionally seeded from a batch, and Python can import it. See
   [../integrations/vant/README.md](../integrations/vant/README.md).

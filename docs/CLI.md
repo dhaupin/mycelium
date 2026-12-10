@@ -39,6 +39,7 @@ search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
          [--reverse] [--vectors]
 count    PATH [--where JSON]
+compact  PATH
 update-where PATH --where JSON (--payload JSON | --merge-payload JSON)
 delete-where PATH --where JSON
 stats    PATH
@@ -66,6 +67,7 @@ verify   PATH
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `scan` | Enumerate records in key order with an exclusive `--after` cursor. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
 | `count` | Count all records or only those matching a payload filter. |
+| `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
@@ -202,6 +204,7 @@ Command fields:
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
 | `scan` | `path`, `prefix`, `where`, `limit`, `after`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
 | `count` | `path`, `where`, `count` |
+| `compact` | `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, `compacted` |
 | `update-where` | `path`, `where`, `updated`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
@@ -228,6 +231,7 @@ python -m mycelium init demo.npz --dim 64
 python -m mycelium put-many demo.npz --file batch.jsonl
 python -m mycelium batch demo.npz --file ops.json --json
 python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
+python -m mycelium compact demo.npz --json
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
   --merge-payload '{"seen":true}' --json
 python -m mycelium delete-where demo.npz --where '{"kind":"drop"}' --json
