@@ -23,6 +23,7 @@ mycelium [--json] COMMAND ...
 init     PATH --dim N [--index INDEX] [--codec CODEC] [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
+batch    PATH (--file OPS | --ops JSON)
 update   PATH --key KEY [--vector JSON] [--payload JSON | --merge-payload JSON]
          [--create]
 get      PATH --key KEY
@@ -52,6 +53,7 @@ verify   PATH
 | `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
+| `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](BATCHES.md). |
 | `update` | Replace the vector and/or payload, or shallow-merge a payload object. A missing key returns `updated: false` unless `--create` is given; creating requires `--vector`. |
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
@@ -88,6 +90,18 @@ verify   PATH
 Unknown record fields, duplicate keys in one batch, a non-string key, a
 non-array vector, and a vector whose length differs from the database dimension
 are validation errors.
+
+### Batch operations
+
+`batch` accepts a JSON list or an object with an `items` list:
+
+```json
+[{"op": "put", "key": "a", "vector": [0.1, 0.2], "payload": {"source": "x"}},
+ {"op": "delete", "key": "b"}]
+```
+
+Operations run in order. Deletes of missing keys are ignored. `--file` and
+`--ops` are mutually exclusive; an empty list is a successful no-op.
 
 ### Export and import
 
@@ -169,6 +183,7 @@ Command fields:
 | `init` | `path`, `dim`, `index`, `compact`, `codec`, `count` |
 | `put` | `path`, `key`, `count` |
 | `put-many` | `path`, `written`, `count` |
+| `batch` | `path`, `written`, `deleted`, `count` |
 | `update` | `path`, `key`, `updated`, `count` |
 | `get` | `path`, `key`, `dim`, `vector`, `payload` |
 | `get-many` | `path`, `dim`, `requested`, `found`, `results` |
@@ -202,6 +217,7 @@ Create, batch write, query, and inspect:
 ```bash
 python -m mycelium init demo.npz --dim 64
 python -m mycelium put-many demo.npz --file batch.jsonl
+python -m mycelium batch demo.npz --file ops.json --json
 python -m mycelium get demo.npz --key doc-1 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \

@@ -25,6 +25,7 @@ OP_DELETE = 3
 OP_PUT_CODE = 4
 OP_PUT_MANY_CODE = 5
 OP_DELETE_MANY = 6
+OP_BATCH = 7
 
 _MAX_FRAME = 1 << 30
 
@@ -91,6 +92,27 @@ def _code(code) -> bytes:
     return struct.pack("<H", len(raw)) + raw
 
 
+def _batch_item(item: dict) -> bytes:
+    operation = item["op"]
+    if operation == "put":
+        return (
+            bytes([OP_PUT])
+            + _key(item["key"])
+            + _payload(item.get("payload"))
+            + _vector(item["vector"])
+        )
+    if operation == "put_code":
+        return (
+            bytes([OP_PUT_CODE])
+            + _key(item["key"])
+            + _payload(item.get("payload"))
+            + _code(item["code"])
+        )
+    if operation == "delete":
+        return bytes([OP_DELETE]) + _key(item["key"])
+    raise ValueError(f"unknown batch operation: {operation}")
+
+
 def encode_record(record: dict) -> bytes:
     """Encode one record as a length-prefixed frame."""
     operation = record["op"]
@@ -121,6 +143,13 @@ def encode_record(record: dict) -> bytes:
             bytes([OP_DELETE_MANY])
             + struct.pack("<I", len(keys))
             + b"".join(_key(key) for key in keys)
+        )
+    elif operation == "batch":
+        items = record.get("items", [])
+        body = (
+            bytes([OP_BATCH])
+            + struct.pack("<I", len(items))
+            + b"".join(_batch_item(item) for item in items)
         )
     elif operation == "put_code":
         body = (
@@ -156,6 +185,36 @@ def decode_record(body: bytes) -> dict:
             "op": "delete_many",
             "keys": [reader.key() for _ in range(reader.u32())],
         }
+    if operation == OP_BATCH:
+        items = []
+        for _ in range(reader.u32()):
+            item_operation = reader.u8()
+            if item_operation == OP_DELETE:
+                items.append({"op": "delete", "key": reader.key()})
+            elif item_operation in (OP_PUT, OP_PUT_CODE):
+                item_key = reader.key()
+                item_payload = reader.payload()
+                if item_operation == OP_PUT:
+                    items.append(
+                        {
+                            "op": "put",
+                            "key": item_key,
+                            "vector": reader.vector(),
+                            "payload": item_payload,
+                        }
+                    )
+                else:
+                    items.append(
+                        {
+                            "op": "put_code",
+                            "key": item_key,
+                            "code": base64.b64encode(reader.code()).decode("ascii"),
+                            "payload": item_payload,
+                        }
+                    )
+            else:
+                raise ValueError(f"unknown batch operation: {item_operation}")
+        return {"op": "batch", "items": items}
     if operation in (OP_PUT_MANY, OP_PUT_MANY_CODE):
         items = []
         for _ in range(reader.u32()):

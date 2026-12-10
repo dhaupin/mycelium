@@ -1,0 +1,46 @@
+{
+  "schema": "mycelium-write-batch-receipt@1",
+  "generated": "2026-12-10T16:21:57.478408+00:00",
+  "dim": 8,
+  "checks": {
+    "result": true,
+    "live": true,
+    "wal_one_frame": true,
+    "wal_order": true,
+    "reopen": true,
+    "node_result": true,
+    "node_payloads": true,
+    "import": true
+  },
+  "count": 2,
+  "payloads": {
+    "a": {
+      "v": 9
+    },
+    "c": {
+      "v": 3
+    }
+  },
+  "wal": {
+    "op": "batch",
+    "items": [
+      "put",
+      "delete",
+      "delete",
+      "put"
+    ]
+  },
+  "node": {
+    "written": 1,
+    "deleted": 1,
+    "count": 2,
+    "payloads": {
+      "a": {
+        "v": 9
+      },
+      "d": {
+        "node": true
+      }
+    }
+  }
+}

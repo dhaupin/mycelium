@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T65: atomic mixed write batches.** `MyceliumDB.write_batch` applies ordered
+  puts and deletes through one `batch` WAL frame; Python and Node CLIs add
+  `batch`.
 - **T64: batch reads.** `MyceliumDB.get_many` preserves input order, duplicates,
   and misses; Python and Node CLIs add `get-many`, and Node adds `get`. See
   `docs/READS.md`; the receipt is `labs/data/get_many_receipt.json`.

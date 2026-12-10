@@ -14,6 +14,7 @@
  *       [--after KEY] [--reverse] [--vectors] [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
  *   mycelium-db put-many FILE --file BATCH [--json]
+ *   mycelium-db batch FILE --file OPS [--json]
  *   mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
  *       [--merge-payload JSON] [--create] [--json]
  *   mycelium-db delete FILE --key KEY [--json]
@@ -54,6 +55,7 @@ const USAGE = `usage:
       [--after KEY] [--reverse] [--vectors] [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
   mycelium-db put-many FILE --file BATCH [--json]
+  mycelium-db batch FILE --file OPS [--json]
   mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
       [--merge-payload JSON] [--create] [--json]
   mycelium-db delete FILE --key KEY [--json]
@@ -783,6 +785,102 @@ function normalizeBatch(items) {
     });
 }
 
+function normalizeOperations(items) {
+    return items.map((item, index) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw usageError(`operation ${index + 1} must be a JSON object`);
+        }
+        const extra = Object.keys(item).filter(
+            (field) => !['op', 'key', 'vector', 'payload'].includes(field)
+        );
+        if (extra.length > 0) {
+            throw usageError(
+                `operation ${index + 1} has unknown fields: ${extra.sort().join(', ')}`
+            );
+        }
+        if (item.op !== 'put' && item.op !== 'delete') {
+            throw usageError(`operation ${index + 1} op must be put or delete`);
+        }
+        if (typeof item.key !== 'string' || item.key.length === 0) {
+            throw usageError(`operation ${index + 1} needs a non-empty string key`);
+        }
+        if (item.op === 'delete') {
+            return { op: 'delete', key: item.key };
+        }
+        if (!Array.isArray(item.vector) && !(item.vector instanceof Float32Array)) {
+            throw usageError(`operation ${index + 1} vector must be an array`);
+        }
+        if (
+            item.vector.length === 0 ||
+            !Array.from(item.vector).every(
+                (value) => typeof value === 'number' && Number.isFinite(value)
+            )
+        ) {
+            throw usageError(`operation ${index + 1} vector must contain finite numbers`);
+        }
+        return {
+            op: 'put',
+            key: item.key,
+            vector:
+                item.vector instanceof Float32Array
+                    ? item.vector
+                    : Float32Array.from(item.vector),
+            payload: item.payload === undefined ? null : item.payload
+        };
+    });
+}
+
+function parseOperationsFile(file) {
+    if (typeof file !== 'string' || file.length === 0) {
+        throw usageError('batch needs --file OPS');
+    }
+    let text;
+    try {
+        text = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch (error) {
+        throw usageError(`--file is not valid JSON: ${error.message}`);
+    }
+    if (data && !Array.isArray(data) && typeof data === 'object') {
+        if (!Array.isArray(data.items)) {
+            throw usageError('batch JSON object needs an items list');
+        }
+        data = data.items;
+    }
+    if (!Array.isArray(data)) {
+        throw usageError('batch JSON must be a list of operations');
+    }
+    return normalizeOperations(data);
+}
+
+async function batchFile(file, operations) {
+    return writeSnapshot(file, (snapshot) => {
+        let written = 0;
+        let deleted = 0;
+        for (const operation of operations) {
+            if (operation.op === 'put') {
+                requireVectorLength(operation.vector, snapshot);
+                upsert(snapshot, operation.key, operation.vector, operation.payload);
+                written += 1;
+            } else {
+                deleted += snapshot.deleteMany([operation.key]).length;
+            }
+        }
+        return {
+            written,
+            deleted,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: written > 0 || deleted > 0
+        };
+    });
+}
+
 async function putManyFile(file, records) {
     return writeSnapshot(file, (snapshot) => {
         for (const record of records) {
@@ -1264,6 +1362,12 @@ function printHuman(command, result, io) {
         write(`wrote ${result.written} records (${result.count} records)`);
         return;
     }
+    if (command === 'batch') {
+        write(
+            `applied ${result.written} writes, deleted ${result.deleted} (${result.count} records)`
+        );
+        return;
+    }
     if (command === 'update') {
         write(
             `${result.updated ? 'updated' : 'unchanged'} ${result.key} (${result.count} records)`
@@ -1353,6 +1457,7 @@ async function run(argv, io = process) {
             command === 'scan' ||
             command === 'put' ||
             command === 'put-many' ||
+            command === 'batch' ||
             command === 'update' ||
             command === 'delete' ||
             command === 'delete-many' ||
@@ -1391,6 +1496,15 @@ async function run(argv, io = process) {
         } else if (command === 'put-many') {
             const records = parseBatchFile(options.file);
             const written = await putManyFile(target, records);
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged',
+                file_mb: written.saved ? written.saved.file_mb : null
+            };
+        } else if (command === 'batch') {
+            const operations = parseOperationsFile(options.file);
+            const written = await batchFile(target, operations);
             result = {
                 path: target,
                 ...written.result,

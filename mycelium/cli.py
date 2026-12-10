@@ -466,6 +466,35 @@ def cmd_update(args) -> dict:
     )
 
 
+def _read_operations(text: str, label: str):
+    data = _loads(text, label)
+    if isinstance(data, dict) and "items" in data:
+        data = data["items"]
+    if not isinstance(data, list):
+        raise ValidationError(f"{label} must be a JSON array or an object with items")
+    return data
+
+
+def cmd_batch(args) -> dict:
+    path = _existing_db(args.path)
+    if args.file is not None:
+        text = Path(args.file).read_text(encoding="utf-8")
+        label = "--file"
+    else:
+        text = args.ops
+        label = "--ops"
+    operations = _read_operations(text, label)
+    with _open_db(path, readonly=False) as db:
+        result = db.write_batch(operations)
+    return _result(
+        "batch",
+        path=str(path),
+        written=result.written,
+        deleted=result.deleted,
+        count=result.count,
+    )
+
+
 def cmd_put_many(args) -> dict:
     path = _existing_db(args.path)
     records = _batch_records(_read_batch(args.file))
@@ -918,6 +947,13 @@ def build_parser() -> argparse.ArgumentParser:
     put_many.add_argument("--file", required=True)
     put_many.set_defaults(handler=cmd_put_many)
 
+    batch = _command(subparsers, "batch", "apply mixed puts and deletes atomically")
+    batch.add_argument("path")
+    batch_source = batch.add_mutually_exclusive_group(required=True)
+    batch_source.add_argument("--file", help="JSON file of operations")
+    batch_source.add_argument("--ops", help="JSON array of operations")
+    batch.set_defaults(handler=cmd_batch)
+
     update = _command(subparsers, "update", "replace or merge one record")
     update.add_argument("path")
     update.add_argument("--key", required=True)
@@ -1045,6 +1081,11 @@ def _human(data: dict) -> str:
         return f"put {data['key']} ({data['count']} records)"
     if command == "put-many":
         return f"put {data['written']} records ({data['count']} total)"
+    if command == "batch":
+        return (
+            f"applied {data['written']} writes, deleted {data['deleted']} "
+            f"({data['count']} records)"
+        )
     if command == "update":
         return (
             f"updated {data['key']} ({data['count']} records)"

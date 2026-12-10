@@ -47,6 +47,12 @@ class GetItem(NamedTuple):
     found: bool
 
 
+class BatchResult(NamedTuple):
+    written: int
+    deleted: int
+    count: int
+
+
 def _fsync_directory(directory: Path) -> None:
     try:
         descriptor = os.open(directory, os.O_RDONLY)
@@ -294,6 +300,14 @@ class MyceliumDB:
         self._check_writable()
         self.store.put_many(keys, vectors, payloads)
         return self
+
+    def write_batch(self, operations) -> BatchResult:
+        """Apply put/delete operations as one atomic WAL frame."""
+        self._check_writable()
+        result = self.store.write_batch(operations)
+        return BatchResult(
+            written=result["written"], deleted=result["deleted"], count=result["count"]
+        )
 
     def get(self, key: str):
         self._check_open()

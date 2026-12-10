@@ -760,3 +760,104 @@ test('update creates only with a vector and validates options', (t) => {
     2
   );
 });
+
+test('batch applies mixed puts and deletes in order', (t) => {
+  const file = copySingle(t);
+  const directory = scratch(t);
+  const ops = path.join(directory, 'ops.json');
+  const key = fixture.single.keys[0];
+  fs.writeFileSync(
+    ops,
+    JSON.stringify([
+      {
+        op: 'put',
+        key: 'batch-new',
+        vector: fixture.queries[0].vector,
+        payload: { batch: true }
+      },
+      { op: 'delete', key },
+      { op: 'delete', key: 'missing' }
+    ])
+  );
+  const result = runJson('batch', file, '--file', ops);
+  assert.equal(result.status, 0);
+  assert.equal(result.body.written, 1);
+  assert.equal(result.body.deleted, 1);
+  assert.equal(result.body.count, fixture.single.count);
+  assert.deepEqual(runJson('get', file, '--key', 'batch-new').body.payload, {
+    batch: true
+  });
+  assert.equal(runJson('get', file, '--key', key).status, 3);
+
+  const sequential = path.join(directory, 'sequential.json');
+  fs.writeFileSync(
+    sequential,
+    JSON.stringify([
+      { op: 'put', key: 'temporary', vector: fixture.queries[0].vector },
+      { op: 'delete', key: 'temporary' }
+    ])
+  );
+  const ordered = runJson('batch', file, '--file', sequential);
+  assert.equal(ordered.status, 0);
+  assert.equal(ordered.body.written, 1);
+  assert.equal(ordered.body.deleted, 1);
+  assert.equal(ordered.body.count, fixture.single.count);
+  assert.equal(runJson('get', file, '--key', 'temporary').status, 3);
+});
+
+test('batch validates operations and no-ops cleanly', (t) => {
+  const file = copySingle(t);
+  const directory = scratch(t);
+  const write = (name, value) => {
+    const target = path.join(directory, name);
+    fs.writeFileSync(target, JSON.stringify(value));
+    return target;
+  };
+
+  const empty = runJson('batch', file, '--file', write('empty.json', []));
+  assert.equal(empty.status, 0);
+  assert.equal(empty.body.written, 0);
+  assert.equal(empty.body.deleted, 0);
+  assert.equal(empty.body.mode, 'unchanged');
+
+  const missing = runJson(
+    'batch',
+    file,
+    '--file',
+    write('missing.json', [{ op: 'delete', key: 'no-such-key' }])
+  );
+  assert.equal(missing.status, 0);
+  assert.equal(missing.body.deleted, 0);
+  assert.equal(missing.body.mode, 'unchanged');
+
+  const wrapped = runJson(
+    'batch',
+    file,
+    '--file',
+    write('wrapped.json', {
+      items: [{ op: 'delete', key: 'no-such-key' }]
+    })
+  );
+  assert.equal(wrapped.status, 0);
+
+  assert.equal(
+    runJson('batch', file, '--file', write('bad-op.json', [{ op: 'merge', key: 'a' }]))
+      .status,
+    2
+  );
+  assert.equal(
+    runJson('batch', file, '--file', write('bad-key.json', [{ op: 'delete', key: '' }]))
+      .status,
+    2
+  );
+  assert.equal(
+    runJson(
+      'batch',
+      file,
+      '--file',
+      write('bad-vector.json', [{ op: 'put', key: 'a', vector: [1, 2] }])
+    ).status,
+    2
+  );
+  assert.equal(runJson('batch', file).status, 2);
+});

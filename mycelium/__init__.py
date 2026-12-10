@@ -2,7 +2,7 @@
 
 __version__ = "0.1.0"
 
-from .db import GetItem, MyceliumDB, ScanItem, ScanPage
+from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
@@ -12,6 +12,7 @@ from .store.locking import DatabaseLockedError
 __all__ = [
     "MyceliumDB",
     "MyceliumKV",
+    "BatchResult",
     "GetItem",
     "ScanItem",
     "ScanPage",

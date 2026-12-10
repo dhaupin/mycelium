@@ -32,6 +32,8 @@ database use and failure.
 - **Conditional writes.** `compare_and_set`, `delete_if`, and `delete_many`
   add compare-and-set, conditional delete, and one-frame batch delete. See
   [CONDITIONAL_WRITES.md](CONDITIONAL_WRITES.md).
+- **Atomic mixed batches.** `write_batch` applies ordered puts and deletes
+  through one `batch` WAL frame. See [BATCHES.md](BATCHES.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
   flush uses a temporary snapshot and atomic replace; portable export is
   checksummed.
@@ -62,7 +64,7 @@ database use and failure.
 ## Not guaranteed yet
 
 - Multi-writer concurrency or network read replicas.
-- Cross-process transactions.
+- Cross-process transactions or rollback of a committed batch.
 - A persisted payload index; the index is rebuilt in memory after writes or
   reopen.
 - Snapshot-isolated scans or offset pagination.

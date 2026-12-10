@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -260,6 +261,34 @@ class MyceliumKV:
                 for key in record.get("keys", []):
                     if key in self._key_to_id:
                         self._delete(key, flush=False)
+            elif operation == "batch":
+                for item in record.get("items", []):
+                    item_operation = item.get("op")
+                    if item_operation == "put":
+                        self._put_array(
+                            item["key"],
+                            self._vector(item["vector"]),
+                            item.get("payload"),
+                            flush=False,
+                        )
+                    elif item_operation == "put_code":
+                        if self._codec is None:
+                            raise ValueError("compact WAL record without a codec")
+                        code = base64.b64decode(item["code"])
+                        self._put_array(
+                            item["key"],
+                            self._codec.decode(code),
+                            item.get("payload"),
+                            flush=False,
+                            code=code,
+                        )
+                    elif item_operation == "delete":
+                        if item["key"] in self._key_to_id:
+                            self._delete(item["key"], flush=False)
+                    else:
+                        raise ValueError(
+                            f"unknown batch WAL operation: {item_operation}"
+                        )
             applied += 1
         if applied:
             self._dirty = True
@@ -373,6 +402,86 @@ class MyceliumKV:
             )
         self._maybe_flush()
         return self
+
+    def write_batch(self, operations) -> dict:
+        """Apply puts and deletes as one WAL frame and one in-memory commit."""
+        if isinstance(operations, (str, bytes, Mapping)):
+            raise TypeError("operations must be an iterable of mappings")
+        prepared = []
+        for position, operation in enumerate(operations):
+            if not isinstance(operation, Mapping):
+                raise TypeError(f"operation {position} must be a mapping")
+            name = operation.get("op")
+            if name == "put":
+                key = operation.get("key")
+                if not isinstance(key, str):
+                    raise TypeError(f"operation {position} key must be a string")
+                array = self._vector(operation.get("vector"))
+                payload = operation.get("payload")
+                code = None
+                if self.compact and self._codec is not None:
+                    code = self._codec.encode(array)
+                prepared.append(
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": array,
+                        "payload": payload,
+                        "code": code,
+                    }
+                )
+            elif name == "delete":
+                key = operation.get("key")
+                if not isinstance(key, str):
+                    raise TypeError(f"operation {position} key must be a string")
+                prepared.append({"op": "delete", "key": key})
+            else:
+                raise ValueError(f"operation {position} has unknown op: {name!r}")
+        if not prepared:
+            return {"written": 0, "deleted": 0, "count": len(self)}
+
+        items = []
+        for item in prepared:
+            if item["op"] == "put":
+                if item["code"] is not None:
+                    items.append(
+                        {
+                            "op": "put_code",
+                            "key": item["key"],
+                            "code": base64.b64encode(item["code"]).decode("ascii"),
+                            "payload": item["payload"],
+                        }
+                    )
+                else:
+                    items.append(
+                        {
+                            "op": "put",
+                            "key": item["key"],
+                            "vector": [float(value) for value in item["vector"]],
+                            "payload": item["payload"],
+                        }
+                    )
+            else:
+                items.append({"op": "delete", "key": item["key"]})
+        self._append_log({"op": "batch", "items": items})
+
+        written = 0
+        deleted = 0
+        for item in prepared:
+            if item["op"] == "put":
+                self._put_array(
+                    item["key"],
+                    item["vector"],
+                    item["payload"],
+                    flush=False,
+                    code=item["code"],
+                )
+                written += 1
+            elif item["key"] in self._key_to_id:
+                self._delete(item["key"], flush=False)
+                deleted += 1
+        self._maybe_flush()
+        return {"written": written, "deleted": deleted, "count": len(self)}
 
     def get(self, key: str):
         try:

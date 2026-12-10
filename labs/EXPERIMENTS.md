@@ -66,6 +66,7 @@ python -m experiments.wal_bench
 python -m experiments.compact_snapshot
 python -m experiments.incremental_compact
 python -m experiments.build_web
+python -m experiments.write_batch_receipt
 ```
 
 ## Notes

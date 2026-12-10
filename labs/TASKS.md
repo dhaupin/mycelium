@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
@@ -68,6 +68,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
+| T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1814,3 +1815,33 @@ Acceptance:
 Delivery (2026-12-10): `GetItem`, `MyceliumDB.get_many`; Python and Node
 commands; `docs/READS.md`; tests `tests/test_get_many.py`,
 `tests/test_get_many_receipt.py`, and Node CLI tests.
+
+
+## T65 - Atomic mixed write batches
+
+Status: done (2026-12-10).
+
+Add a single-call batch that can mix puts and deletes without partial state.
+
+Acceptance:
+
+- `MyceliumDB.write_batch(operations)` applies ordered `put` and `delete`
+  operations and returns `BatchResult(written, deleted, count)`.
+- Puts validate key, vector dimension, and JSON payload before any state
+  changes; unknown operations, non-mappings, and bad keys raise before the WAL
+  or memory changes.
+- A delete of a missing key is a no-op and is not counted. An empty list writes
+  no WAL frame.
+- The whole batch is one `batch` WAL frame. Replay applies operations in order,
+  including compact `put_code` records after the codec is fitted.
+- Python CLI `batch` accepts `--file` or `--ops`; Node CLI `batch` accepts
+  `--file` and one full-save snapshot write.
+- Receipt `python -m experiments.write_batch_receipt` writes
+  `labs/data/write_batch_receipt.json` and checks Python replay, Node parity,
+  and Python import of the Node result.
+
+Do not claim cross-process transactions or rollback of a committed batch.
+
+Delivery (2026-12-10): `MyceliumKV.write_batch`, `BatchResult`, `MyceliumDB`
+facade, Python and Node `batch` commands, `docs/BATCHES.md`, tests
+`tests/test_write_batch.py` and `tests/test_write_batch_receipt.py`.
