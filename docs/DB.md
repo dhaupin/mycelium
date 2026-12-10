@@ -37,6 +37,9 @@ database use and failure.
 - **Filtered counts and deletion.** `count(where=...)` and
   `delete_where(where)` reuse the payload planner; deletion is one
   `delete_many` frame. See [FILTERS.md](FILTERS.md).
+- **Filtered payload updates.** `update_where(where, payload=...)` or
+  `merge_payload=...` updates matching payloads and preserves vectors. See
+  [UPDATES.md](UPDATES.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
   flush uses a temporary snapshot and atomic replace; portable export is
   checksummed.

@@ -767,6 +767,21 @@ class MyceliumSnapshot {
         }));
     }
 
+    setPayloadAt(index, payload) {
+        if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+            throw new Error(`payload index out of range: ${index}`);
+        }
+        this.payloads[index] = payload;
+        const value = payload || {};
+        this.records[index] = {
+            id: this.keys[index],
+            text: value.text || '',
+            metadata: value.metadata || {}
+        };
+        this.manifest.payloads = this.payloads;
+        this.dirty = true;
+    }
+
     delete(id) {
         return this.deleteMany([id])[0] || null;
     }

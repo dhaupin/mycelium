@@ -64,6 +64,11 @@ assert db.delete_where({"kind": "drop"}) == 2
 everything. No matches writes no frame. The Node CLI mirrors both operations
 for single `MYCS3` snapshots.
 
+`update_where(where, payload=...)` or `update_where(where,
+merge_payload=...)` changes payloads on matching records while preserving their
+vectors. The Python path commits one `batch` WAL frame; Node replaces payloads
+in place and saves one snapshot. See [UPDATES.md](UPDATES.md).
+
 ## Search semantics
 
 Filtered search returns the nearest `k` records whose payload matches the

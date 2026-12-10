@@ -668,6 +668,26 @@ def cmd_delete_if(args) -> dict:
     )
 
 
+def cmd_update_where(args) -> dict:
+    path = _existing_db(args.path)
+    where = _loads(args.where, "--where")
+    if args.payload is not None and args.merge_payload is not None:
+        raise ValidationError("--payload and --merge-payload are mutually exclusive")
+    if args.payload is None and args.merge_payload is None:
+        raise ValidationError("update-where needs --payload or --merge-payload")
+    with _open_db(path, readonly=False) as db:
+        if args.merge_payload is not None:
+            updated = db.update_where(
+                where, merge_payload=_loads(args.merge_payload, "--merge-payload")
+            )
+        else:
+            updated = db.update_where(where, payload=_loads(args.payload, "--payload"))
+        count = len(db)
+    return _result(
+        "update-where", path=str(path), where=where, updated=updated, count=count
+    )
+
+
 def cmd_count(args) -> dict:
     path = _existing_db(args.path)
     where = _loads(args.where, "--where") if args.where is not None else None
@@ -1045,6 +1065,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    update_where = _command(
+        subparsers, "update-where", "update records matching a filter"
+    )
+    update_where.add_argument("path")
+    update_where.add_argument("--where", required=True, help="JSON payload filter")
+    update_where.add_argument("--payload", help="replacement JSON payload")
+    update_where.add_argument("--merge-payload", help="shallow-merge JSON object")
+    update_where.set_defaults(handler=cmd_update_where)
+
     count = _command(subparsers, "count", "count records, optionally filtered")
     count.add_argument("path")
     count.add_argument("--where", help="JSON payload filter")
@@ -1175,6 +1204,8 @@ def _human(data: dict) -> str:
             f"payload={json.dumps(match['payload'])}"
             for position, match in enumerate(data["results"], 1)
         )
+    if command == "update-where":
+        return f"updated {data['updated']} records ({data['count']} remain)"
     if command == "count":
         return f"count: {data['count']}" + (
             f" where={json.dumps(data['where'])}" if data["where"] is not None else ""

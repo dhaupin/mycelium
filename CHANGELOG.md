@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T67: filtered payload updates.** `MyceliumDB.update_where` replaces or
+  shallow-merges payloads on matching records through one `batch` WAL frame;
+  Python and Node CLIs add `update-where`.
 - **T66: filtered counts and deletion.** `MyceliumDB.count(where=...)` counts
   matches and `delete_where(where)` removes them through one batch-delete WAL
   frame; Python and Node CLIs add `count` and `delete-where`.

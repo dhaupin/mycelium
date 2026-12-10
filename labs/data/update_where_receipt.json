@@ -1,0 +1,70 @@
+{
+  "schema": "mycelium-update-where-receipt@1",
+  "generated": "2026-12-10T16:57:38.347070+00:00",
+  "dim": 8,
+  "checks": {
+    "merged": true,
+    "python": true,
+    "frames": true,
+    "reopen": true,
+    "node_merge": true,
+    "node_replace": true,
+    "node": true,
+    "import": true
+  },
+  "updated": {
+    "merged": 2,
+    "replaced": 1
+  },
+  "payloads": {
+    "a": {
+      "kind": "keep",
+      "score": 1
+    },
+    "b": {
+      "kind": "drop",
+      "score": 2,
+      "seen": true
+    },
+    "c": {
+      "kind": "drop",
+      "score": 3,
+      "seen": true
+    },
+    "d": {
+      "kind": "top"
+    }
+  },
+  "wal": {
+    "frames": [
+      {
+        "keys": [
+          "b",
+          "c"
+        ]
+      },
+      {
+        "keys": [
+          "d"
+        ]
+      }
+    ]
+  },
+  "node": {
+    "updated": {
+      "merged": 2,
+      "replaced": 1
+    },
+    "payloads": {
+      "b": {
+        "kind": "drop",
+        "score": 2,
+        "seen": true,
+        "node": true
+      },
+      "d": {
+        "final": true
+      }
+    }
+  }
+}

@@ -489,6 +489,50 @@ class MyceliumDB:
             1 for _, payload in self.store.iter_payloads() if predicate(payload)
         )
 
+    def update_where(self, where, *, payload=_UNSET, merge_payload=_UNSET) -> int:
+        """Replace or shallow-merge payloads on matching records."""
+        self._check_writable()
+        if where is None:
+            raise ValueError("update_where needs a filter")
+        if payload is not _UNSET and merge_payload is not _UNSET:
+            raise ValueError("update_where accepts payload or merge_payload, not both")
+        if payload is _UNSET and merge_payload is _UNSET:
+            raise ValueError("update_where needs payload or merge_payload")
+        if merge_payload is not _UNSET and not isinstance(merge_payload, Mapping):
+            raise TypeError("merge_payload must be an object")
+        predicate = compile_where(where)
+        candidate_keys = self.store.payload_candidates(where)
+        if candidate_keys is not None:
+            keys = sorted(
+                key for key in candidate_keys if predicate(self.store.get(key)[1])
+            )
+        else:
+            keys = sorted(
+                key for key, value in self.store.iter_payloads() if predicate(value)
+            )
+        operations = []
+        for key in keys:
+            vector, current = self.store.get(key)
+            if merge_payload is not _UNSET:
+                if not isinstance(current, Mapping):
+                    raise TypeError("cannot merge payload into a non-object payload")
+                next_payload = dict(current)
+                next_payload.update(merge_payload)
+            else:
+                next_payload = payload
+            operations.append(
+                {
+                    "op": "put",
+                    "key": key,
+                    "vector": vector,
+                    "payload": next_payload,
+                }
+            )
+        if not operations:
+            return 0
+        self.write_batch(operations)
+        return len(operations)
+
     def delete_where(self, where) -> int:
         """Delete records matching a payload filter through one WAL frame."""
         self._check_writable()

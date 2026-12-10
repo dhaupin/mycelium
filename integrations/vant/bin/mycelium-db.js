@@ -13,6 +13,8 @@
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--after KEY] [--reverse] [--vectors] [--json]
  *   mycelium-db count FILE [--where JSON] [--json]
+ *   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
+ *       [--json]
  *   mycelium-db delete-where FILE --where JSON [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
  *   mycelium-db put-many FILE --file BATCH [--json]
@@ -56,6 +58,8 @@ const USAGE = `usage:
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--after KEY] [--reverse] [--vectors] [--json]
   mycelium-db count FILE [--where JSON] [--json]
+  mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
+      [--json]
   mycelium-db delete-where FILE --where JSON [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
   mycelium-db put-many FILE --file BATCH [--json]
@@ -992,6 +996,39 @@ async function deletePrefixFile(file, prefix, limit) {
     });
 }
 
+async function updateWhereFile(file, where, changes) {
+    return writeSnapshot(file, (snapshot) => {
+        const indices = [];
+        for (let index = 0; index < snapshot.count; index += 1) {
+            if (where.predicate(snapshot.payloads[index])) indices.push(index);
+        }
+        if (changes.mergePayload !== undefined) {
+            for (const index of indices) {
+                if (!isPlainObject(snapshot.payloads[index])) {
+                    throw usageError('cannot merge payload into a non-object payload');
+                }
+            }
+        }
+        const updates = indices.map((index) => ({
+            index,
+            payload:
+                changes.mergePayload !== undefined
+                    ? { ...snapshot.payloads[index], ...changes.mergePayload }
+                    : changes.payload
+        }));
+        for (const update of updates) {
+            snapshot.setPayloadAt(update.index, update.payload);
+        }
+        return {
+            where: where.spec,
+            updated: indices.length,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: indices.length > 0
+        };
+    });
+}
+
 async function countFile(file, where) {
     const snapshot = await loadSnapshot(file);
     const count = where.predicate
@@ -1425,6 +1462,10 @@ function printHuman(command, result, io) {
         );
         return;
     }
+    if (command === 'update-where') {
+        write(`updated ${result.updated} records (${result.count} remain)`);
+        return;
+    }
     if (command === 'delete-where') {
         write(`deleted ${result.deleted} records (${result.count} remain)`);
         return;
@@ -1501,6 +1542,7 @@ async function run(argv, io = process) {
             command === 'search' ||
             command === 'scan' ||
             command === 'count' ||
+            command === 'update-where' ||
             command === 'delete-where' ||
             command === 'put' ||
             command === 'put-many' ||
@@ -1532,6 +1574,30 @@ async function run(argv, io = process) {
             result = await scanFile(target, scanOptions(options));
         } else if (command === 'count') {
             result = await countFile(target, parseWhere(options.where));
+        } else if (command === 'update-where') {
+            if (options.where === undefined) {
+                throw usageError('update-where needs --where JSON');
+            }
+            const payload = parsePayload(options.payload);
+            const mergePayload = parsePayload(options.mergePayload, '--merge-payload');
+            if (payload !== undefined && mergePayload !== undefined) {
+                throw usageError('--payload and --merge-payload are mutually exclusive');
+            }
+            if (payload === undefined && mergePayload === undefined) {
+                throw usageError('update-where needs --payload or --merge-payload');
+            }
+            if (mergePayload !== undefined && !isPlainObject(mergePayload)) {
+                throw usageError('--merge-payload must be a JSON object');
+            }
+            const written = await updateWhereFile(target, parseWhere(options.where), {
+                payload,
+                mergePayload
+            });
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
         } else if (command === 'delete-where') {
             if (options.where === undefined) {
                 throw usageError('delete-where needs --where JSON');

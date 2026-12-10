@@ -46,8 +46,8 @@ A benchmark winner that degrades the installed path does not become the default.
 - D4 and E8 quantizers; packed E8 residual and packed D4 codecs.
 - `MyceliumKV`: persistent put/get/delete/nearest with WAL, compact snapshots,
   flat and PQ/IVF indexes.
-- `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts
-  and deletion, flush, portable export.
+- `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
+  deletion and payload updates, flush, portable export.
 - `MYCS3`: checksummed, fsynced, code-only portable snapshot.
 - Node/Vant connector: reads and writes E8 `MYCS3`, batch operations, durable
   save, deletes.

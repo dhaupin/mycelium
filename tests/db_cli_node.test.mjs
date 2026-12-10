@@ -902,3 +902,96 @@ test('delete-where removes matching keys and is idempotent', (t) => {
   assert.equal(human.status, 0);
   assert.match(human.stdout, /^deleted \d+ records \(\d+ remain\)$/m);
 });
+
+test('update-where merges or replaces payloads without changing vectors', (t) => {
+  const file = copySingle(t);
+  const first = fixture.single.keys[0];
+  const second = fixture.single.keys[1];
+  const beforeFirst = runJson('get', file, '--key', first).body.vector;
+  const beforeSecond = runJson('get', file, '--key', second).body.vector;
+
+  const merged = runJson(
+    'update-where',
+    file,
+    '--where',
+    '{"bucket":0}',
+    '--merge-payload',
+    '{"seen":true}'
+  );
+  assert.equal(merged.status, 0);
+  assert.equal(merged.body.updated, 19);
+  assert.equal(merged.body.count, fixture.single.count);
+  const afterFirst = runJson('get', file, '--key', first).body;
+  assert.equal(afterFirst.payload.seen, true);
+  assertVectorsClose(afterFirst.vector, beforeFirst);
+
+  const replaced = runJson(
+    'update-where',
+    file,
+    '--where',
+    '{"bucket":1}',
+    '--payload',
+    '{"kind":"top"}'
+  );
+  assert.equal(replaced.status, 0);
+  assert.equal(replaced.body.updated, 19);
+  const afterSecond = runJson('get', file, '--key', second).body;
+  assert.deepEqual(afterSecond.payload, { kind: 'top' });
+  assertVectorsClose(afterSecond.vector, beforeSecond);
+
+  const missing = runJson(
+    'update-where',
+    file,
+    '--where',
+    '{"bucket":99}',
+    '--payload',
+    '{"kind":"top"}'
+  );
+  assert.equal(missing.status, 0);
+  assert.equal(missing.body.updated, 0);
+  assert.equal(missing.body.mode, 'unchanged');
+});
+
+test('update-where validates its options', (t) => {
+  const file = copySingle(t);
+  assert.equal(runJson('update-where', file, '--where', '{"bucket":0}').status, 2);
+  assert.equal(
+    runJson(
+      'update-where',
+      file,
+      '--where',
+      '{"bucket":0}',
+      '--payload',
+      '{}',
+      '--merge-payload',
+      '{}'
+    ).status,
+    2
+  );
+  assert.equal(
+    runJson(
+      'update-where',
+      file,
+      '--where',
+      '{"bucket":0}',
+      '--merge-payload',
+      '[]'
+    ).status,
+    2
+  );
+  assert.equal(
+    runJson(
+      'update-where',
+      file,
+      '--where',
+      '{"bucket":{"$bogus":1}}',
+      '--payload',
+      '{}'
+    ).status,
+    2
+  );
+
+  const human = runCli('update-where', file, '--where', '{"bucket":0}', '--payload', '{"x":1}');
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^updated \d+ records \(\d+ remain\)$/m);
+});

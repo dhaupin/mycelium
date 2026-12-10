@@ -70,6 +70,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T66 | Filtered counts and deletion | done | `count`/`delete_where`; one `delete_many` frame; Python + Node CLI; cross-language receipt |
+| T67 | Filtered payload updates | done | `update_where`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1876,3 +1877,33 @@ Delivery (2026-12-10): `count`, `delete_where`, `iter_payloads`, Python and
 Node commands, `docs/FILTERS.md`, tests
 `tests/test_count_delete_where.py` and
 `tests/test_count_delete_where_receipt.py`.
+
+
+## T67 - Filtered payload updates
+
+Status: done (2026-12-10).
+
+Let callers change metadata on a collection without loading every matching
+record into application code.
+
+Acceptance:
+
+- `MyceliumDB.update_where(where, payload=...)` replaces payloads and
+  `merge_payload=...` shallow-merges them on every match.
+- Vectors are preserved. Matching keys are written through one `batch` WAL
+  frame.
+- `where=None`, both payload options, neither option, a non-object merge, and
+  merging into a non-object payload raise before any frame is written.
+- No matches write no frame. Read-only handles reject the operation.
+- Python CLI adds `update-where`; Node adds `update-where` for single `MYCS3`
+  snapshots and replaces payloads in place.
+- Receipt `python -m experiments.update_where_receipt` writes
+  `labs/data/update_where_receipt.json` and checks Python WAL frames, Node
+  parity, and Python import of the Node result.
+
+Do not add vector changes, conditional matching, or cross-process transactions
+to this operation.
+
+Delivery (2026-12-10): `update_where`, Python and Node commands,
+`MyceliumSnapshot.setPayloadAt`, `docs/UPDATES.md`, tests
+`tests/test_update_where.py` and `tests/test_update_where_receipt.py`.

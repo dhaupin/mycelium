@@ -25,6 +25,34 @@ db.update("doc-1", merge_payload={"state": "ready", "attempts": 2})
 `update` is not a compare-and-set. Use `compare_and_set` when the write must
 depend on the previous state.
 
+## Bulk payload updates
+
+`update_where` applies the same payload replacement or shallow merge to every
+record that matches a payload filter.
+
+```python
+db.update_where({"kind": "drop"}, merge_payload={"seen": True})
+db.update_where({"score": {"$gte": 4}}, payload={"kind": "top"})
+```
+
+It updates payloads only; vectors are preserved. All matching keys are written
+through one `batch` WAL frame, so the bulk change is atomic with respect to
+replay. `where=None` is rejected. A missing `payload` and `merge_payload`, both
+at once, or a non-object merge is an error. No matches writes no frame.
+
+The Node CLI applies the same filter, validates the same options, and saves one
+snapshot. It replaces payloads in place, so keys and vectors keep their order.
+
+```bash
+python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
+  --merge-payload '{"seen":true}' --json
+node integrations/vant/bin/mycelium-db.js update-where demo.mycs \
+  --where '{"kind":"drop"}' --merge-payload '{"seen":true}' --json
+```
+
+`update_where` is not a compare-and-set. It reads matching records under the
+writer lock and then commits the batch.
+
 ## CLI
 
 ```bash

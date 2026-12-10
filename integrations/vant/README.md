@@ -334,6 +334,7 @@ node integrations/vant/bin/mycelium-db.js put demo.mycs --key doc-1 \
 node integrations/vant/bin/mycelium-db.js put-many demo.mycs --file batch.jsonl --json
 node integrations/vant/bin/mycelium-db.js batch demo.mycs --file ops.json --json
 node integrations/vant/bin/mycelium-db.js count demo.mycs --where '{"kind":"drop"}' --json
+node integrations/vant/bin/mycelium-db.js update-where demo.mycs --where '{"kind":"drop"}' --merge-payload '{"seen":true}' --json
 node integrations/vant/bin/mycelium-db.js delete-where demo.mycs --where '{"kind":"drop"}' --json
 node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-1 \
   --merge-payload '{"state":"ready"}' --json
@@ -353,7 +354,7 @@ each shard's full candidate set, so a matching low-ranked record is not lost.
 `scan` reports key-ordered pages with `--prefix`, `--where`, `--limit`,
 `--after`, `--reverse`, and `--vectors`; sharded scans merge the union in
 global key order. `put`, `put-many`, `delete`, `delete-many`,
-`update`, `batch`, `delete-where`, `delete-prefix`, `clear`,
+`update`, `update-where`, `batch`, `delete-where`, `delete-prefix`, `clear`,
 `compare-and-set`, and `delete-if` write a single `MYCS3` snapshot with a full
 durable save. Writes
 require a packed-residual-e8 snapshot; shard directories stay read-only. The
