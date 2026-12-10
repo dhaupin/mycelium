@@ -1,0 +1,82 @@
+{
+  "implementation": "python-native",
+  "iterations": 3,
+  "python": {
+    "mode": "off",
+    "lanes": {
+      "d4_6": {
+        "encode_ns": 198859.27066666665,
+        "decode_ns": 45898.00266666667,
+        "encode_batch_ns": 197205.88066666666,
+        "decode_batch_ns": 45715.836,
+        "code_nbytes": 48,
+        "count": 1000
+      },
+      "e8_6_5": {
+        "encode_ns": 482064.1533333333,
+        "decode_ns": 53415.97266666666,
+        "encode_batch_ns": 490098.55,
+        "decode_batch_ns": 55008.952333333335,
+        "code_nbytes": 93,
+        "count": 1000
+      }
+    },
+    "snapshot_load_ns": 6591200.0,
+    "db": {
+      "put_save_ns": 519613.383,
+      "nearest_ns": 130552.06,
+      "load_ns": 54244116.0,
+      "count": 1000
+    }
+  },
+  "native": {
+    "mode": "on",
+    "lanes": {
+      "d4_6": {
+        "encode_ns": 5937.773,
+        "decode_ns": 3765.2433333333333,
+        "encode_batch_ns": 5238.99,
+        "decode_batch_ns": 3913.4466666666667,
+        "code_nbytes": 48,
+        "count": 1000
+      },
+      "e8_6_5": {
+        "encode_ns": 10141.18,
+        "decode_ns": 6031.009666666667,
+        "encode_batch_ns": 9694.973333333333,
+        "decode_batch_ns": 4790.636666666667,
+        "code_nbytes": 93,
+        "count": 1000
+      }
+    },
+    "snapshot_load_ns": 804902.0,
+    "db": {
+      "put_save_ns": 23651.489,
+      "nearest_ns": 121914.53333333334,
+      "load_ns": 8365586.666666667,
+      "count": 1000
+    }
+  },
+  "speedup": {
+    "lanes": {
+      "d4_6": {
+        "encode_ns": 33.490547831092,
+        "decode_ns": 12.189916720743149,
+        "encode_batch_ns": 37.641965467898714,
+        "decode_batch_ns": 11.681732215591712
+      },
+      "e8_6_5": {
+        "encode_ns": 47.535311801322266,
+        "decode_ns": 8.856887257517798,
+        "encode_batch_ns": 50.55182032475936,
+        "decode_batch_ns": 11.482597441815317
+      }
+    },
+    "snapshot_load": 8.188822987146262,
+    "db": {
+      "put_save_ns": 21.969584367394372,
+      "nearest_ns": 1.0708490319447832,
+      "load_ns": 6.484197482065413
+    }
+  }
+}

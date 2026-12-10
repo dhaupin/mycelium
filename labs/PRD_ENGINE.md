@@ -311,6 +311,12 @@ codec in the browser. Details and measurements:
 
 ### Phase 3 - Python integration
 
+**Progress (2026-12-11):** the optional PyO3 bridge is in place. `MYCELIUM_NATIVE`
+selects `auto`, `off`, `on`, or `shadow`; the Python codec remains the fallback.
+Shadow mode compares bytes and float bits. The `native-python` CI job builds the
+extension and runs the full suite. Platform wheels and real-receipt shadow runs
+remain. Report: `reports/e1-native-python.md`.
+
 **Goal:** make Python use the core without breaking the package.
 
 Deliverables:

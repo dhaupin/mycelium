@@ -117,6 +117,17 @@ node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm_full
 python -m experiments.rust_bench --iterations 500 --wasm-dir /tmp/mycelium_wasm_full
 ```
 
+Phase 3 native bridge:
+
+```bash
+cargo build --release --features python
+mkdir -p /tmp/mycelium_py
+cp target/release/libmycelium_core.so /tmp/mycelium_py/mycelium_core.so
+PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
+PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=shadow python -m pytest -q
+PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --iterations 3 --write
+```
+
 The PyO3 module is built into `target/release/libmycelium_core.so`; copy it to
 `/tmp/mycelium_py/mycelium_core.so` for the smoke check. The codec-only WASM
 build uses `--no-default-features --features wasm`. Results and the go/no-go

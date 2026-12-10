@@ -112,6 +112,96 @@ fn write_delta_records(records: Vec<(u8, String, Vec<u8>, Option<Vec<f32>>)>) ->
     encode_journal(&records).map_err(py_error)
 }
 
+#[pyclass]
+pub struct NativeD4 {
+    codec: D4Codec,
+}
+
+#[pymethods]
+impl NativeD4 {
+    #[new]
+    fn new(manifest_json: &str) -> PyResult<Self> {
+        let manifest = parse_manifest(manifest_json)?;
+        Ok(Self {
+            codec: D4Codec::from_manifest(&manifest).map_err(py_error)?,
+        })
+    }
+
+    fn encode(&self, vector: Vec<f64>) -> PyResult<Vec<u8>> {
+        self.codec.encode(&vector).map_err(py_error)
+    }
+
+    fn decode(&self, code: &[u8]) -> PyResult<Vec<f64>> {
+        self.codec.decode(code).map_err(py_error)
+    }
+
+    fn encode_batch(&self, vectors: Vec<Vec<f64>>) -> PyResult<Vec<Vec<u8>>> {
+        vectors
+            .iter()
+            .map(|vector| self.codec.encode(vector).map_err(py_error))
+            .collect()
+    }
+
+    fn decode_batch(&self, codes: Vec<Vec<u8>>) -> PyResult<Vec<Vec<f64>>> {
+        codes
+            .iter()
+            .map(|code| self.codec.decode(code).map_err(py_error))
+            .collect()
+    }
+
+    #[getter]
+    fn code_nbytes(&self) -> usize {
+        self.codec.code_nbytes()
+    }
+}
+
+#[pyclass]
+pub struct NativeE8 {
+    codec: E8Codec,
+}
+
+#[pymethods]
+impl NativeE8 {
+    #[new]
+    fn new(manifest_json: &str) -> PyResult<Self> {
+        let manifest = parse_manifest(manifest_json)?;
+        Ok(Self {
+            codec: E8Codec::from_manifest(&manifest).map_err(py_error)?,
+        })
+    }
+
+    fn encode(&self, vector: Vec<f64>) -> PyResult<Vec<u8>> {
+        self.codec.encode(&vector).map_err(py_error)
+    }
+
+    fn decode(&self, code: &[u8]) -> PyResult<Vec<f64>> {
+        self.codec.decode(code).map_err(py_error)
+    }
+
+    fn decode_f32(&self, code: &[u8]) -> PyResult<Vec<f32>> {
+        self.codec.decode_f32(code).map_err(py_error)
+    }
+
+    fn encode_batch(&self, vectors: Vec<Vec<f64>>) -> PyResult<Vec<Vec<u8>>> {
+        vectors
+            .iter()
+            .map(|vector| self.codec.encode(vector).map_err(py_error))
+            .collect()
+    }
+
+    fn decode_batch(&self, codes: Vec<Vec<u8>>) -> PyResult<Vec<Vec<f64>>> {
+        codes
+            .iter()
+            .map(|code| self.codec.decode(code).map_err(py_error))
+            .collect()
+    }
+
+    #[getter]
+    fn code_nbytes(&self) -> usize {
+        self.codec.code_nbytes()
+    }
+}
+
 #[pymodule]
 fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -126,5 +216,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(write_portable_snapshot, module)?)?;
     module.add_function(wrap_pyfunction!(read_delta_records, module)?)?;
     module.add_function(wrap_pyfunction!(write_delta_records, module)?)?;
+    module.add_class::<NativeD4>()?;
+    module.add_class::<NativeE8>()?;
     Ok(())
 }

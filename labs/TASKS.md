@@ -1,10 +1,10 @@
 # TASKS
 
-Last updated: 2026-12-10
-Current focus: E1 engine Phase 3 (native/PyO3 integration) after the Phase 2
-Rust spike passed. Phase 0 and Phase 1 are complete. R0 web cutover is
-complete. T42 real votes/sign-off and T52 roster are still pending;
-engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
+Last updated: 2026-12-11
+Current focus: E1 Phase 3 wheel packaging and shadow receipts after the native
+PyO3 bridge landed. Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
+R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
+pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
 decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate
 lane.
 
@@ -88,6 +88,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
+| E4 | Engine Phase 3: Python native bridge | in_progress | PyO3 `NativeD4`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity tests; native CI; 22x put+save, 6.5x load, 1.07x nearest; wheels and real-receipt shadow runs remain; `labs/reports/e1-native-python.md` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |

@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..lattice import d4, e8
+from . import native as _native
 
 
 class PackedD4Codec:
@@ -31,6 +32,8 @@ class PackedD4Codec:
         self.center: np.ndarray | None = None
         self.scale: np.ndarray | None = None
         self.codec_id = "packed-d4"
+        self._native_codec = None
+        self._native_checked = False
 
     def describe(self) -> dict:
         if self.center is None or self.scale is None:
@@ -54,6 +57,8 @@ class PackedD4Codec:
         self.center = blocks.mean(axis=0)
         max_abs = np.abs(blocks - self.center[None]).max(axis=(0, 2))
         self.scale = np.maximum(max_abs / self.limit, 1e-9)
+        self._native_codec = None
+        self._native_checked = False
         return self
 
     def _quantize_block(self, block: np.ndarray, index: int) -> np.ndarray:
@@ -70,10 +75,20 @@ class PackedD4Codec:
                 point[i] += 1
         return point
 
+    def _native(self):
+        if not self._native_checked:
+            self._native_codec = _native.for_codec(self)
+            self._native_checked = True
+        return self._native_codec
+
     def encode(self, vector) -> bytes:
         if self.center is None:
             raise RuntimeError("fit the codec before encoding")
-        blocks = np.asarray(vector, dtype=float).reshape(self.n_blocks, 4)
+        array = np.asarray(vector, dtype=float)
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return bytes(native.encode(array.reshape(-1).tolist()))
+        blocks = array.reshape(self.n_blocks, 4)
         accumulator = 0
         shift = 0
         for index in range(self.n_blocks):
@@ -81,11 +96,19 @@ class PackedD4Codec:
             for coordinate in point:
                 accumulator |= (int(coordinate) + self.offset) << shift
                 shift += self.bits
-        return accumulator.to_bytes(self.nbytes, "little")
+        result = accumulator.to_bytes(self.nbytes, "little")
+        if native is not None:
+            _native.check(
+                "encode", result, native.encode(array.reshape(-1).tolist()), self.codec_id
+            )
+        return result
 
     def decode(self, code: bytes) -> np.ndarray:
         if self.center is None:
             raise RuntimeError("fit the codec before decoding")
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode(code), dtype=float)
         accumulator = int.from_bytes(code, "little")
         result = np.empty((self.n_blocks, 4), dtype=float)
         shift = 0
@@ -95,12 +118,22 @@ class PackedD4Codec:
                 result[index, coordinate] = value - self.offset
                 shift += self.bits
             result[index] = result[index] * self.scale[index] + self.center[index]
-        return result.reshape(self.dim)
+        result = result.reshape(self.dim)
+        if native is not None:
+            _native.check("decode", result, native.decode(code), self.codec_id)
+        return result
 
     def encode_batch(self, vectors) -> list[bytes]:
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            array = np.asarray(vectors, dtype=float)
+            return [bytes(code) for code in native.encode_batch(array.tolist())]
         return [self.encode(vector) for vector in np.asarray(vectors, dtype=float)]
 
     def decode_batch(self, codes) -> np.ndarray:
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)
         return np.asarray([self.decode(code) for code in codes])
 
     def reconstruction_mse(self, vectors) -> float:
@@ -379,6 +412,8 @@ class PackedResidualE8Codec:
         self.nbytes = self.base.nbytes + self.residual_nbytes + 4
         self.scale: float | None = None
         self.codec_id = "packed-residual-e8"
+        self._native_codec = None
+        self._native_checked = False
 
     def describe(self) -> dict:
         if self.base.center is None or self.base.scale is None:
@@ -404,6 +439,8 @@ class PackedResidualE8Codec:
             raise ValueError(f"expected an (N, {self.dim}) array")
         self.base.fit(array)
         self.scale = None
+        self._native_codec = None
+        self._native_checked = False
         return self
 
     def _pack_residual(self, residual: np.ndarray, scale: float) -> bytes:
@@ -419,14 +456,32 @@ class PackedResidualE8Codec:
             shift += self.residual_bits
         return accumulator.to_bytes(self.residual_nbytes, "little")
 
+    def _native(self):
+        if not self._native_checked:
+            self._native_codec = _native.for_codec(self)
+            self._native_checked = True
+        return self._native_codec
+
     def encode(self, vector) -> bytes:
+        array = np.asarray(vector, dtype=float)
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return bytes(native.encode(array.reshape(-1).tolist()))
         base_code = self.base.encode(vector)
         base = self.base.decode(base_code)
-        residual = np.asarray(vector, dtype=float) - base
+        residual = array - base
         scale = max(float(np.abs(residual).max()) / self.residual_limit, 1e-12)
-        return base_code + self._pack_residual(residual, scale) + np.float32(scale).tobytes()
+        result = base_code + self._pack_residual(residual, scale) + np.float32(scale).tobytes()
+        if native is not None:
+            _native.check(
+                "encode", result, native.encode(array.reshape(-1).tolist()), self.codec_id
+            )
+        return result
 
     def decode(self, code: bytes) -> np.ndarray:
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode(code), dtype=float)
         base = self.base.decode(code[: self.base.nbytes])
         residual_bytes = code[self.base.nbytes : self.base.nbytes + self.residual_nbytes]
         scale = float(
@@ -439,12 +494,22 @@ class PackedResidualE8Codec:
             value = (accumulator >> shift) & self.residual_mask
             residual[index] = value - self.residual_offset
             shift += self.residual_bits
-        return base + residual * scale
+        result = base + residual * scale
+        if native is not None:
+            _native.check("decode", result, native.decode(code), self.codec_id)
+        return result
 
     def encode_batch(self, vectors) -> list[bytes]:
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            array = np.asarray(vectors, dtype=float)
+            return [bytes(code) for code in native.encode_batch(array.tolist())]
         return [self.encode(vector) for vector in np.asarray(vectors, dtype=float)]
 
     def decode_batch(self, codes) -> np.ndarray:
+        native = self._native()
+        if native is not None and not _native.is_shadow():
+            return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)
         return np.asarray([self.decode(code) for code in codes])
 
     def reconstruction_mse(self, vectors) -> float:
@@ -463,6 +528,8 @@ class PackedResidualE8Codec:
         self.base.center = np.asarray(state["base_center"], dtype=float)
         self.base.scale = np.asarray(state["base_scale"], dtype=float)
         self.scale = None
+        self._native_codec = None
+        self._native_checked = False
         return self
 
     @property

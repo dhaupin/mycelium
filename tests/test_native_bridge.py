@@ -1,0 +1,93 @@
+"""Optional native codec bridge: fallback, parity, and shadow checks."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from mycelium.portable import read_snapshot
+from mycelium.store import native
+from mycelium.store.codecs import codec_from_metadata
+
+ROOT = Path(__file__).resolve().parents[1]
+GOLDEN = ROOT / "experiments/conformance/golden"
+LANES = ("d4_6", "e8_6_5", "e8_7_5")
+
+
+def _lane(name: str):
+    manifest, codes, _ = read_snapshot(GOLDEN / f"{name}.mycs")
+    corpus = json.loads((GOLDEN / "corpus.json").read_text(encoding="utf-8"))
+    vectors = [np.asarray(vector, dtype=float) for vector in corpus["vectors"]]
+    return codec_from_metadata(manifest), codes, vectors
+
+
+def _per_code(codec, codes: bytes) -> list[bytes]:
+    return [codes[index * codec.nbytes : (index + 1) * codec.nbytes] for index in range(6)]
+
+
+@pytest.mark.parametrize("name", LANES)
+def test_fallback_without_extension(monkeypatch, name):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    codec, codes, vectors = _lane(name)
+    for vector, code in zip(vectors, _per_code(codec, codes)):
+        assert codec.encode(vector) == code
+        assert codec.decode(code).shape == (codec.dim,)
+    assert codec.encode_batch(vectors) == _per_code(codec, codes)
+
+
+def test_auto_falls_back_when_extension_is_missing(monkeypatch):
+    monkeypatch.setattr(native, "_core", None)
+    monkeypatch.setenv("MYCELIUM_NATIVE", "auto")
+    codec, codes, vectors = _lane("e8_6_5")
+    assert codec.encode(vectors[0]) == _per_code(codec, codes)[0]
+
+
+def test_on_requires_extension(monkeypatch):
+    monkeypatch.setattr(native, "_core", None)
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    codec, _, vectors = _lane("d4_6")
+    with pytest.raises(RuntimeError, match="mycelium_core"):
+        codec.encode(vectors[0])
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+@pytest.mark.parametrize("name", LANES)
+def test_native_matches_python(monkeypatch, name):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    python_codec, codes, vectors = _lane(name)
+    expected_codes = _per_code(python_codec, codes)
+    expected_vectors = [python_codec.decode(code) for code in expected_codes]
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    native_codec, _, _ = _lane(name)
+    for vector, code, decoded in zip(vectors, expected_codes, expected_vectors):
+        assert native_codec.encode(vector) == code
+        assert np.array_equal(native_codec.decode(code), decoded)
+    assert native_codec.encode_batch(vectors) == expected_codes
+    assert np.array_equal(native_codec.decode_batch(expected_codes), np.asarray(expected_vectors))
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+@pytest.mark.parametrize("name", LANES)
+def test_shadow_matches_python(monkeypatch, name):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    python_codec, codes, vectors = _lane(name)
+    expected = _per_code(python_codec, codes)
+    expected_decoded = python_codec.decode_batch(expected)
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    codec, _, _ = _lane(name)
+    assert codec.encode_batch(vectors) == expected
+    assert np.array_equal(codec.decode_batch(expected), expected_decoded)
+
+
+def test_check_rejects_encode_drift():
+    with pytest.raises(RuntimeError, match="encode mismatch"):
+        native.check("encode", b"a", b"b")
+
+
+def test_check_rejects_float_bit_drift():
+    with pytest.raises(RuntimeError, match="decode mismatch"):
+        native.check("decode", [1.0], [np.nextafter(1.0, 2.0)])
