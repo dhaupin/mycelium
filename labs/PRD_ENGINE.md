@@ -4,7 +4,8 @@
 **Status:** proposed; Phase 2 is the go/no-go gate
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
-[PRD_FEATURES.md](PRD_FEATURES.md), [TASKS.md](TASKS.md),
+[PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
+[PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md), [TASKS.md](TASKS.md),
 [DECISIONS.md](DECISIONS.md), [../docs/DB.md](../docs/DB.md),
 [../docs/PACKAGE.md](../docs/PACKAGE.md)
 

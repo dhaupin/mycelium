@@ -216,8 +216,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 - Engine direction: `labs/PRD_ENGINE.md` proposes a shared Rust core with PyO3
   and WASM bindings, gated by a Phase 2 spike. Node and Python are both
   first-class. Runtime/package/sharding plans are in `labs/PRD_RUNTIMES.md`;
-  differentiated features are in `labs/PRD_FEATURES.md`. No rewrite is
-  committed yet.
+  differentiated features are in `labs/PRD_FEATURES.md`; SQL compatibility is
+  in `labs/PRD_COMPATIBILITY.md`; writable serverless decisions are in
+  `labs/PRD_SERVERLESS_WRITES.md`. No rewrite is committed yet.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
   disabled/enabled kill-switch drill is `T44h` and **passes**: with

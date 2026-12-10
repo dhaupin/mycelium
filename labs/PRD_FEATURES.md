@@ -33,6 +33,7 @@ verifiability, it is probably not a differentiator.
 | Next | Snapshot branches and time travel | immutable snapshots + deltas already exist | M | GC and conflicts |
 | Next | Adaptive lane selection | lane sweep already measures Pareto lanes | S/M | selection stability |
 | Next | Vector-aware sharding | IVF already exists | M | rebalancing |
+| Later | SQL/dialect compatibility | familiar front-end over the same engine | L | semantics and scope |
 | Next | Query explain / observability | content-addressed plan and byte accounting | S | low |
 | Later | Verifiable build receipts | extends T44 receipts from votes to index builds | M | scope |
 | Later | Browser-local private search | WASM codec + snapshot loading | M | memory and UX |
@@ -337,12 +338,29 @@ accident.
 
 **Status.** Later. It needs a key-management story and a clear threat model.
 
+## 12. SQL and dialect compatibility
+
+**Problem.** Users and tools expect SQL. A vector database that cannot accept a
+familiar query is a hard sell outside a narrow SDK audience.
+
+**Proposal.** A SQL front-end that parses and plans into the same Mycelium
+operations. Start with a documented single-table subset, then add writes,
+aggregates, joins, and wire protocol. Treat "EWS" as a dialect adapter once its
+spec is known.
+
+**Why it is different.** It combines a familiar interface with the geometry and
+portable snapshot underneath. It is not a second storage engine.
+
+See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
+syntax, semantics decisions, and testing.
+
 ## Explicit non-goals
 
 - Multi-writer consensus or distributed transactions.
 - A blockchain, token, or crypto incentive.
 - Arbitrary code execution in the grid.
-- A SQL dialect.
+- A full SQL standard or a second storage engine. SQL is a front-end over the
+  same engine; see [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md).
 - An HNSW clone with no geometric or portability advantage.
 - Silent recall guarantees that the planner cannot measure.
 - Serverless writes before a consistency model is proven.

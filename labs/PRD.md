@@ -24,7 +24,10 @@ geometry bet.
 Shared-engine direction: [PRD_ENGINE.md](PRD_ENGINE.md) proposes one Rust core
 for formats and storage semantics, with first-class Python and Node bindings.
 Runtime and packaging plans are in [PRD_RUNTIMES.md](PRD_RUNTIMES.md);
-differentiated features are in [PRD_FEATURES.md](PRD_FEATURES.md).
+differentiated features are in [PRD_FEATURES.md](PRD_FEATURES.md);
+SQL compatibility is in [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md);
+writable serverless decisions are in
+[PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md).
 
 ## Package quality bar
 

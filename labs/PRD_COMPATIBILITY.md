@@ -1,0 +1,295 @@
+# PRD - SQL and dialect compatibility
+
+**Version:** 0.1 draft
+**Status:** proposed; dialect scope needs a decision
+**Updated:** 2026-12-10
+**Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
+[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
+[../docs/FILTERS.md](../docs/FILTERS.md), [../docs/DB.md](../docs/DB.md)
+
+## Thesis
+
+SQL compatibility should be a **front-end over Mycelium**, not a second storage
+engine. The parser, catalog, planner, and execution layer translate SQL into the
+same core operations: exact key access, filters, vector search, and portable
+snapshots.
+
+This is compatibility, not a clone. We should support a documented subset,
+measure it against a dialect test corpus, and never claim full SQL support.
+
+The killer feature is:
+
+```sql
+SELECT id, title, embedding <-> :query AS distance
+FROM documents
+WHERE tenant = :tenant
+ORDER BY distance
+LIMIT 10;
+```
+
+A user gets a familiar SQL surface with a vector-native engine underneath.
+
+## Compatibility levels
+
+| Level | Surface | Status |
+| --- | --- | --- |
+| L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
+| L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by | next |
+| L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
+| L3 | transactions and savepoints within one shard | later |
+| L4 | PostgreSQL/MySQL wire protocol | later, separate project |
+| L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
+
+Each level is a contract. Do not advertise L2 because the parser accepts a
+query; advertise only what the planner and executor can run correctly.
+
+## Dialects
+
+| Dialect | Why | First use |
+| --- | --- | --- |
+| SQLite | embedded/local, single-file mental model | first parser target |
+| PostgreSQL | server and tooling ecosystem | server target |
+| MySQL | broad hosting compatibility | later |
+| EWS | requested; definition needed | adapter after spec |
+
+### EWS
+
+"EWS" is not defined in this repo yet. Before we commit to it, we need:
+
+- the exact dialect name and version;
+- sample DDL, DML, and `SELECT` statements;
+- type system and NULL semantics;
+- functions, operators, and pagination;
+- vector syntax, if any;
+- transaction and isolation expectations;
+- transport: SQL text, HTTP API, or wire protocol;
+- authentication and tenancy model;
+- a conformance corpus or reference documentation.
+
+The design should expose a `Dialect` adapter so EWS can be added without forking
+the planner. It should not guess at EWS semantics.
+
+## SQL surface
+
+### Schema
+
+```sql
+CREATE TABLE documents (
+  id TEXT PRIMARY KEY,
+  tenant TEXT NOT NULL,
+  title TEXT,
+  embedding VECTOR(64) NOT NULL,
+  metadata JSON
+);
+
+CREATE INDEX documents_embedding
+  ON documents USING mycelium (embedding);
+```
+
+Mapping:
+
+- table -> collection/namespace;
+- row -> key + payload;
+- `PRIMARY KEY` -> Mycelium key;
+- scalar columns -> payload fields;
+- `VECTOR(dim)` -> vector column;
+- index -> lane/index selection.
+
+### Writes
+
+```sql
+INSERT INTO documents (id, tenant, title, embedding)
+VALUES (:id, :tenant, :title, :embedding);
+
+UPDATE documents
+SET title = :title
+WHERE id = :id AND tenant = :tenant;
+
+DELETE FROM documents
+WHERE tenant = :tenant AND id = :id;
+```
+
+### Reads
+
+```sql
+SELECT id, title
+FROM documents
+WHERE tenant = :tenant
+ORDER BY embedding <-> :query
+LIMIT 10;
+```
+
+Optional vector syntax:
+
+```sql
+SELECT id, vector_distance(embedding, :query, 'cosine') AS distance
+FROM documents
+WHERE tenant = :tenant
+ORDER BY distance
+LIMIT 10;
+```
+
+The first target should use one canonical operator and one function form. Do not
+support five spellings before the planner is stable.
+
+### Aggregates and filters
+
+```sql
+SELECT tenant, COUNT(*)
+FROM documents
+WHERE created_at >= :since
+GROUP BY tenant;
+```
+
+Filter pushdown matters. A SQL `WHERE` on payload fields should use the payload
+index, not decode every vector.
+
+## Architecture
+
+```text
+SQL text
+   |
+   v
+dialect parser (sqlparser-rs or equivalent)
+   |
+   v
+logical plan: scan, filter, vector_search, project, aggregate, join
+   |
+   v
+Mycelium planner: index choice, lane choice, candidate count, shard fanout
+   |
+   v
+core execution: exact KV, filters, vector search, rerank
+```
+
+### Parser
+
+- Prefer a Rust parser shared by Python and Node.
+- `sqlparser-rs` is a candidate; evaluate dialect coverage and AST stability.
+- Keep the parser separate from execution.
+- Reject unsupported syntax with a clear error, not a silent rewrite.
+
+### Catalog
+
+SQL needs a catalog that Mycelium does not have today:
+
+- tables/collections;
+- columns and types;
+- primary keys;
+- vector dimensions and metrics;
+- indexes and lane choices;
+- tenant and schema version;
+- statistics for planning.
+
+The catalog can live in a metadata snapshot or a separate metadata store. It must
+be versioned and backed up with the data.
+
+### Planner
+
+The planner must answer:
+
+- which index to use;
+- which lane/codec to use;
+- whether to use exact rerank;
+- which filters push down;
+- whether the query needs all shards;
+- what the estimated cost is.
+
+`EXPLAIN` should show the Mycelium plan, not only the SQL plan.
+
+### Execution
+
+- exact key operations use the KV path;
+- filters use the payload index;
+- vector search uses flat/IVF/lane paths;
+- joins and aggregates run in the host or a shared execution layer;
+- results preserve deterministic ordering for ties.
+
+## Semantics decisions
+
+| Topic | Decision needed |
+| --- | --- |
+| Types | SQLite-like dynamic types, PostgreSQL-like strict types, or a small fixed set? |
+| NULL | three-valued logic and index behavior |
+| Text | case sensitivity, collation, Unicode normalization |
+| Numbers | integer/float precision and overflow |
+| JSON | path operators and indexing |
+| Time | timestamp type, timezone, formatting |
+| Vector | dimension, metric, normalization, NULL vectors |
+| Transactions | autocommit only, batch transactions, or savepoints |
+| Joins | nested loop first, hash join later, or no joins in v1 |
+| Aggregates | exact only, or approximate for large sets |
+| Errors | SQLSTATE-like codes or Mycelium errors |
+| Limits | max query size, max result size, max vector k |
+
+These are product decisions, not parser details. A query that parses but has
+undefined semantics is a bug.
+
+## Wire protocol
+
+A SQL text API over HTTP is much cheaper than PostgreSQL/MySQL wire
+compatibility. Wire protocol is a separate project:
+
+- PostgreSQL `pgwire` is the most valuable for tooling;
+- MySQL protocol is useful for hosting compatibility;
+- both need authentication, prepared statements, transactions, and type
+  mapping;
+- both create a large compatibility surface.
+
+Do not put wire protocol in the first SQL release. Start with an HTTP SQL
+endpoint and SDK methods, then decide.
+
+## Non-goals
+
+- Full SQL standard compliance.
+- SQLite file-format compatibility.
+- Stored procedures, triggers, foreign keys, and user-defined functions.
+- Multi-writer or cross-shard transactions.
+- A general-purpose relational optimizer.
+- Silent acceptance of unsupported syntax.
+- Claiming a dialect is supported without a conformance corpus.
+
+## Compatibility testing
+
+- A golden query corpus per dialect.
+- `sqllogictest`-style cases where applicable.
+- Parser fuzz tests for malformed SQL.
+- Planner tests for filter pushdown and vector index choice.
+- Execution tests against the Python and Node APIs.
+- Cross-dialect tests for the same logical query.
+- A documented unsupported-feature list.
+- `EXPLAIN` snapshots for cost regressions.
+
+The compatibility claim is the test corpus, not the parser's grammar.
+
+## Phases
+
+| Phase | Scope |
+| --- | --- |
+| C0 | choose first dialect, define EWS requirements, collect query corpus |
+| C1 | parser, catalog, read-only single-table `SELECT` |
+| C2 | writes, filters, vector search, `EXPLAIN` |
+| C3 | aggregates, group by, joins, subqueries, CTEs |
+| C4 | transactions/savepoints within one shard |
+| C5 | PostgreSQL or MySQL wire protocol |
+| C6 | additional dialects through the adapter |
+
+## Open questions
+
+1. What exactly is EWS, and where is its dialect specified?
+2. Is SQLite or PostgreSQL the first dialect?
+3. Is the first interface HTTP SQL, an SDK, or a CLI?
+4. Do we need PostgreSQL wire compatibility for v1?
+5. What type system do we expose: dynamic, strict, or minimal?
+6. Which vector syntax is canonical?
+7. Are joins required for the first release?
+8. Are transactions required, or is autocommit enough?
+9. Where does the catalog live?
+10. What is the supported SQL subset we are willing to promise?
+
+## Success definition
+
+A user can write a familiar single-table SQL query with a vector `ORDER BY`,
+filter on payload fields, and get the same result as the native API. The query
+plan shows the Mycelium index and lane. Unsupported SQL fails clearly. A
+documented dialect corpus proves the compatibility claim.

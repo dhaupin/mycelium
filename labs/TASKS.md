@@ -2,7 +2,8 @@
 
 Last updated: 2026-12-10
 Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster;
-engine/runtime/feature PRDs are drafted, with Phase 0 awaiting approval.
+engine/runtime/feature/compatibility/serverless PRDs are drafted, with
+Phase 0 awaiting approval.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -2119,3 +2120,8 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   and phased migration; `PRD_RUNTIMES.md` covers packaging, local/server/
   serverless, and sharding; `PRD_FEATURES.md` covers differentiated features.
   No implementation started. Phase 0 is the next engine step.
+
+- 2026-12-10: Compatibility and serverless-write PRDs added.
+  `PRD_COMPATIBILITY.md` defines SQL/dialect levels and the EWS open question;
+  `PRD_SERVERLESS_WRITES.md` lays out the managed single-writer decision table.
+  No implementation started.

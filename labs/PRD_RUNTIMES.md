@@ -132,21 +132,13 @@ The strong first serverless target is **read-only snapshots in object storage**:
 - no filesystem assumption;
 - no write path in the first version.
 
-Writable serverless is a separate, harder problem:
+Writable serverless is a separate, harder problem. The decision checklist and
+recommended v1 shape live in
+[PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md).
 
-- KV stores are eventually consistent;
-- object stores have weak conditional-write semantics across providers;
-- there is no local filesystem;
-- single-writer guarantees are difficult.
-
-Options to evaluate later:
-
-- a single writer service with serverless readers;
-- an append-only object log where the backend supports conditional writes;
-- a metadata database plus immutable snapshot objects;
-- per-tenant single-writer shards.
-
-Do not promise writable serverless until one of these is proven.
+Short version: serverless clients with a managed single-writer coordinator is
+the first target. Pure stateless writers need a durable log and a conflict model
+and are a separate research track.
 
 ### Browser
 
@@ -287,6 +279,10 @@ This reuses succession rather than inventing a live rebalance protocol.
 | Shard rebalancing is unsafe | immutable manifests, dual-read, checksum/top-k proof |
 | Server auth is underspecified | start read-only, explicit token model, no anonymous writes |
 | Format changes break old snapshots | format version, reader compatibility, succession |
+
+SQL and dialect compatibility are covered in
+[PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md). That is a front-end over the same
+engine, not a second database.
 
 ## Open questions
 

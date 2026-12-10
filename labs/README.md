@@ -11,6 +11,8 @@ Start here:
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless, and sharding.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
+- [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - SQL and dialect compatibility plan.
+- [`PRD_SERVERLESS_WRITES.md`](PRD_SERVERLESS_WRITES.md) - writable serverless decisions.
 - [`THEOREMS.md`](THEOREMS.md) - mathematical claims and their status.
 - [`LAWS.md`](LAWS.md) - empirical regularities with parameters and caveats.
 - [`EXPERIMENTS.md`](EXPERIMENTS.md) - experiment log and reproduce commands.
