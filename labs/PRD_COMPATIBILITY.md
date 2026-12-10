@@ -29,6 +29,10 @@ LIMIT 10;
 
 A user gets a familiar SQL surface with a vector-native engine underneath.
 
+Think of dialects as **doors into Mycelium**. The engine and the snapshot stay
+the same; each door changes the grammar, types, and protocol a client expects.
+SQL is the first door.
+
 ## Compatibility levels
 
 | Level | Surface | Status |
@@ -48,26 +52,41 @@ query; advertise only what the planner and executor can run correctly.
 | Dialect | Why | First use |
 | --- | --- | --- |
 | SQLite | embedded/local, single-file mental model | first parser target |
-| PostgreSQL | server and tooling ecosystem | server target |
-| MySQL | broad hosting compatibility | later |
-| EWS | requested; definition needed | adapter after spec |
+| PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora | first wire target |
+| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | later |
+| Redshift | AWS warehouse SQL | later |
+| Athena/Trino | AWS federated/read-only SQL over S3 | later |
+| Spark SQL | AWS Glue/EMR analytics | later |
+| PartiQL | DynamoDB item queries | separate door, not SQL |
 
-### EWS
+### AWS
 
-"EWS" is not defined in this repo yet. Before we commit to it, we need:
+AWS is a family of SQL surfaces, not one dialect. The first AWS door should be
+**PostgreSQL**, because RDS/Aurora PostgreSQL is the default managed SQL target
+and `pgwire` unlocks existing clients and tools.
 
-- the exact dialect name and version;
-- sample DDL, DML, and `SELECT` statements;
-- type system and NULL semantics;
-- functions, operators, and pagination;
-- vector syntax, if any;
+Recommended order:
+
+1. PostgreSQL (Aurora/RDS) — SQL text and, later, `pgwire`.
+2. MySQL/MariaDB (Aurora/RDS) — dialect adapter later.
+3. Redshift — warehouse SQL; PostgreSQL-derived but not identical.
+4. Athena/Trino — read-only federated SQL over S3; separate connector.
+5. Spark SQL (Glue/EMR) — batch/analytics; later.
+6. PartiQL (DynamoDB) — not SQL; a separate door, not part of this PRD.
+
+Before we commit to AWS compatibility, decide:
+
+- which AWS service is first: Aurora PostgreSQL, Redshift, or Athena;
+- whether "compatibility" means SQL text, `pgwire`, or both;
+- authentication: IAM, username/password, Secrets Manager, or a proxy;
+- type mapping and unsupported functions;
 - transaction and isolation expectations;
-- transport: SQL text, HTTP API, or wire protocol;
-- authentication and tenancy model;
-- a conformance corpus or reference documentation.
+- vector support and whether `pgvector` syntax matters;
+- a conformance corpus from the target service.
 
-The design should expose a `Dialect` adapter so EWS can be added without forking
-the planner. It should not guess at EWS semantics.
+The design should expose a `Dialect` adapter so each AWS surface can be added
+without forking the planner. Do not guess at semantics the target does not
+document.
 
 ## SQL surface
 
@@ -236,6 +255,10 @@ compatibility. Wire protocol is a separate project:
   mapping;
 - both create a large compatibility surface.
 
+For AWS, PostgreSQL `pgwire` is the highest-leverage first wire target. Redshift,
+Athena, and Spark SQL need separate adapters; do not pretend one wire protocol
+covers them.
+
 Do not put wire protocol in the first SQL release. Start with an HTTP SQL
 endpoint and SDK methods, then decide.
 
@@ -266,7 +289,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 | Phase | Scope |
 | --- | --- |
-| C0 | choose first dialect, define EWS requirements, collect query corpus |
+| C0 | choose first dialect and first AWS target; collect query corpus |
 | C1 | parser, catalog, read-only single-table `SELECT` |
 | C2 | writes, filters, vector search, `EXPLAIN` |
 | C3 | aggregates, group by, joins, subqueries, CTEs |
@@ -276,7 +299,8 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 ## Open questions
 
-1. What exactly is EWS, and where is its dialect specified?
+1. Which AWS service is the first compatibility target: Aurora PostgreSQL,
+   Redshift, or Athena?
 2. Is SQLite or PostgreSQL the first dialect?
 3. Is the first interface HTTP SQL, an SDK, or a CLI?
 4. Do we need PostgreSQL wire compatibility for v1?

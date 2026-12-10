@@ -2122,6 +2122,6 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   No implementation started. Phase 0 is the next engine step.
 
 - 2026-12-10: Compatibility and serverless-write PRDs added.
-  `PRD_COMPATIBILITY.md` defines SQL/dialect levels and the EWS open question;
+  `PRD_COMPATIBILITY.md` defines SQL/dialect levels and the AWS target order;
   `PRD_SERVERLESS_WRITES.md` lays out the managed single-writer decision table.
   No implementation started.
