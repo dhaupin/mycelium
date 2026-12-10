@@ -3,7 +3,8 @@
 **Version:** 0.1 draft
 **Status:** proposed; Phase 2 is the go/no-go gate
 **Updated:** 2026-12-10
-**Related:** [PRD.md](PRD.md), [TASKS.md](TASKS.md),
+**Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
+[PRD_FEATURES.md](PRD_FEATURES.md), [TASKS.md](TASKS.md),
 [DECISIONS.md](DECISIONS.md), [../docs/DB.md](../docs/DB.md),
 [../docs/PACKAGE.md](../docs/PACKAGE.md)
 
@@ -109,6 +110,9 @@ The risk is not only effort. It is divergence:
 - No database engine, no WAL, no filesystem.
 - May share validation helpers later, but is not a core consumer.
 
+Runtime and packaging details live in [PRD_RUNTIMES.md](PRD_RUNTIMES.md).
+Differentiated features live in [PRD_FEATURES.md](PRD_FEATURES.md).
+
 ## Architecture
 
 ```text
@@ -184,6 +188,10 @@ Deliverables:
 
 - A format spec covering `MYCS3`, `MYCD3`, packed codes, CRC, manifests, lane
   ids, and canonical JSON.
+- A format plan for a section directory with offsets and lengths, so serverless
+  and browser reads can fetch only what they need. This may be `MYCS4`; the
+  `MYCS3` compatibility path must be explicit. See
+  [PRD_FEATURES.md](PRD_FEATURES.md).
 - A conformance harness that runs the same vectors through Python, Node, and the
   browser codec.
 - Golden vectors from existing receipts and tests.

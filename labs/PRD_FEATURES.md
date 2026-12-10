@@ -1,0 +1,409 @@
+# PRD - differentiated features
+
+**Version:** 0.1 draft
+**Status:** proposed; candidates, not commitments
+**Updated:** 2026-12-10
+**Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
+[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [TASKS.md](TASKS.md),
+[../docs/DB.md](../docs/DB.md), [../docs/BROWSER_COMPUTE.md](../docs/BROWSER_COMPUTE.md)
+
+## Positioning
+
+Mycelium should not win by being a generic vector database with one more index.
+It already has unusual primitives:
+
+- geometry-aware codecs (D4, E8, packed lanes);
+- exact decode from compact codes;
+- a portable, checksummed snapshot;
+- content-addressed manifests;
+- snapshot succession and rollback;
+- a local-first, single-writer model;
+- verifiable browser/edge receipts.
+
+The feature strategy should exploit those primitives. If a feature could be
+copied from any vector DB with no connection to geometry, portability, or
+verifiability, it is probably not a differentiator.
+
+## Candidate tiers
+
+| Tier | Feature | Why it fits | Effort | Risk |
+| --- | --- | --- | --- | --- |
+| Now | Range-readable snapshot layout | serverless and browser need partial reads | M | format change |
+| Now | Query budget API + planner | makes recall/latency/bytes explicit | M | calibration |
+| Next | Snapshot branches and time travel | immutable snapshots + deltas already exist | M | GC and conflicts |
+| Next | Adaptive lane selection | lane sweep already measures Pareto lanes | S/M | selection stability |
+| Next | Vector-aware sharding | IVF already exists | M | rebalancing |
+| Next | Query explain / observability | content-addressed plan and byte accounting | S | low |
+| Later | Verifiable build receipts | extends T44 receipts from votes to index builds | M | scope |
+| Later | Browser-local private search | WASM codec + snapshot loading | M | memory and UX |
+| Later | Zero-copy mmap / borrowed buffers | Rust core can expose slices | M | binding complexity |
+| Later | Local-first sync | append-only deltas + snapshots | L | conflict semantics |
+| Later | Encryption at rest | envelope encryption over snapshots | L | key management |
+| No | Multi-writer consensus | conflicts with single-writer model | XL | product risk |
+| No | Blockchain / token | no product need | XL | distraction |
+| No | Arbitrary code in the grid | violates T44 constraints | XL | security |
+
+## 1. Range-readable snapshots
+
+**Problem.** A serverless function or browser should not download a 1 GB
+snapshot to answer one query. `MYCS3` already keeps codes raw so a reader can
+slice them, but it has no section directory, no per-section checksum, and no
+IVF-list locality. A query cannot know which byte ranges to fetch without first
+loading the manifest and index.
+
+**Proposal.** Add a section directory to the snapshot format:
+
+- header with format version and section table;
+- offsets, lengths, and checksums per section;
+- independently fetchable manifest, codes, coarse centroids, IVF lists, and
+  payload index;
+- IVF lists stored contiguously so a query fetches only probed lists;
+- optional compression blocks with a block index;
+- `RangeSource` interface in the core: filesystem, HTTP, S3, R2.
+
+**Why it is different.** The snapshot becomes a queryable artifact over HTTP,
+not just a file that must be copied locally. This is the enabling feature for
+serverless, CDN, and browser modes.
+
+**Acceptance.**
+
+- a query fetches only the manifest and required sections;
+- bytes read are reported and bounded;
+- results match a full local read exactly;
+- old `MYCS3` readers still work;
+- a format version bump is documented with succession evidence.
+
+**Format decisions needed in engine Phase 0.**
+
+- section table shape and alignment;
+- whether sections are independently compressed;
+- checksum granularity;
+- IVF list locality;
+- compatibility with `MYCS3` and future `MYCS4`.
+
+Do not freeze the format without deciding these. A range-readable layout is much
+cheaper to design now than to retrofit later.
+
+## 2. Query budget API and planner
+
+**Problem.** Most vector APIs expose `k` and maybe `nprobe`. Users actually care
+about recall, latency, memory, and bytes read. Those are hidden implementation
+details.
+
+**Proposal.** A query can declare a budget:
+
+```text
+search(query, k=10, recall_target=0.95, latency_budget_ms=20, bytes_budget=...)
+```
+
+The planner chooses:
+
+- flat vs IVF vs packed lane;
+- candidate count and probe count;
+- exact rerank or code-only;
+- shards to contact;
+- whether to fetch more sections.
+
+The response includes an `explain` block: lane, index, candidates, shards,
+bytes read, estimated recall, and actual latency.
+
+**Why it is different.** It turns storage geometry into a service-level
+contract. The user asks for an outcome, not an index knob.
+
+**Acceptance.**
+
+- measured recall and latency are reported honestly;
+- the planner falls back when a budget cannot be met;
+- results are deterministic for the same plan;
+- `explain` matches actual bytes and shards;
+- a calibration report covers synthetic and real corpora.
+
+Do not claim a hard recall guarantee. Call it a target and report the estimate
+and the measured result.
+
+## 3. Snapshot branches and time travel
+
+**Problem.** A database that can only move forward is awkward for experiments,
+rollbacks, audits, and local-first work. Copying a full snapshot for every
+branch is wasteful.
+
+**Proposal.** Treat a snapshot as an immutable base and a delta as a branch:
+
+- a branch manifest references a base snapshot plus one or more deltas;
+- reads overlay the delta;
+- writes go to the branch delta;
+- a branch can be compacted into a new base;
+- garbage collection retires unreachable bases and deltas;
+- one writer per branch.
+
+**Why it is different.** It is cheap versioning built on the existing
+succession and delta primitives, not a bolt-on backup system.
+
+**Acceptance.**
+
+- branch creation does not copy the base;
+- branch reads are isolated;
+- compacting a branch is deterministic;
+- rollback is a manifest swap;
+- GC never removes a reachable generation;
+- tampered deltas are rejected.
+
+This is not multi-writer. Branches are separate single-writer histories.
+
+## 4. Adaptive lane selection
+
+**Problem.** Users should not need to know whether D4, E8, 6-bit, or another lane
+is best for their data. The lane sweep already measures a Pareto frontier.
+
+**Proposal.** On first compact, sample the corpus, evaluate a bounded lane set,
+and choose a lane by a declared objective:
+
+- smallest bytes within a recall target;
+- lowest MSE within a byte budget;
+- fastest search within a recall target.
+
+Store the choice and the evidence in the manifest. Re-evaluate on compact when
+the distribution changes enough.
+
+**Why it is different.** The geometry search becomes an automatic storage
+optimizer, not a research demo.
+
+**Acceptance.**
+
+- chosen lane is within a stated gap of the best measured lane;
+- selection is deterministic for the same sample and seed;
+- the manifest records why the lane was chosen;
+- a user can override the lane;
+- re-evaluation does not silently change bytes without a new generation.
+
+## 5. Vector-aware sharding
+
+**Problem.** Key-hash sharding is simple but a vector query must ask every shard.
+That is expensive in serverless mode.
+
+**Proposal.** Add a shard strategy that routes by coarse centroid or IVF list:
+
+- each shard owns a set of centroids;
+- a query contacts the shards that own the nearest centroids;
+- the manifest records centroid assignments and shard checksums;
+- merge is global top-k with deterministic tie-breaking;
+- rebalancing uses snapshot export/import and a manifest swap.
+
+**Why it is different.** Sharding follows the geometry, so query cost scales
+with the number of probed regions, not the total shard count.
+
+**Acceptance.**
+
+- recall matches a single-shard baseline within a stated tolerance;
+- the query reports shards contacted and bytes read;
+- rebalancing preserves checksums and top-k;
+- stale manifests fail closed;
+- updates have a documented path.
+
+Start with key-hash. Add this only after range-readable snapshots and the IVF
+layout exist.
+
+## 6. Query explain and observability
+
+**Problem.** Vector search is opaque. Users cannot see why a query was slow or
+why recall changed.
+
+**Proposal.** Every query can return an explain record:
+
+- lane and codec version;
+- index and probe count;
+- candidates scanned;
+- exact rerank count;
+- shards contacted;
+- bytes read;
+- cache hits;
+- estimated recall;
+- wall time.
+
+**Why it is different.** It makes the geometry and the cost model visible. It
+also gives the planner and benchmarks a shared vocabulary.
+
+**Acceptance.**
+
+- explain matches actual counters;
+- explain is optional and zero-cost when disabled;
+- logs do not leak vectors or payloads;
+- a benchmark can aggregate explain records.
+
+## 7. Verifiable build receipts
+
+**Problem.** T44 proves that a browser can submit a bounded receipt and a
+trusted job can recompute it. That idea can cover more than lane votes.
+
+**Proposal.** Generalize receipts to index builds and compactions:
+
+- receipt includes corpus hash, lane, parameters, output snapshot hash;
+- trusted job recomputes and compares;
+- a snapshot can carry the build receipt that produced it;
+- a reader can verify provenance without trusting the builder.
+
+**Why it is different.** It gives portable snapshots a supply-chain story. A
+downloaded snapshot can prove what produced it and that the bytes match.
+
+**Acceptance.**
+
+- tampered receipts are rejected;
+- a deterministic build produces the same snapshot hash;
+- verification is optional for normal reads;
+- no arbitrary code runs;
+- the receipt schema is versioned.
+
+This is not a blockchain. It is a reproducibility and provenance record.
+
+## 8. Browser-local private search
+
+**Problem.** Sending queries and vectors to a server is a privacy and latency
+cost. Many browser workloads are small enough to search locally.
+
+**Proposal.** Load a snapshot or a range slice into WASM memory, then query it
+without a network call:
+
+- snapshot fetched from a static host or CDN;
+- codec and search in WASM;
+- memory budget and eviction policy;
+- no query upload;
+- optional persistent cache later.
+
+**Why it is different.** It combines the portable snapshot with the geometry
+codec to make private, local vector search a deployment mode, not a demo.
+
+**Acceptance.**
+
+- query works offline after the snapshot is loaded;
+- memory stays within a declared budget;
+- results match Python/Node;
+- no network calls after load;
+- the UI states the privacy contract clearly.
+
+## 9. Zero-copy reads and mmap
+
+**Problem.** A Python/Node binding that copies every vector across the boundary
+can lose the performance benefit of a native core.
+
+**Proposal.** Expose borrowed buffers where the host supports them:
+
+- mmap a snapshot in Python/Node;
+- Rust core reads slices without copying;
+- Python exposes `memoryview`/NumPy views where safe;
+- Node exposes `Buffer` views;
+- lifetimes are explicit and safe.
+
+**Why it is different.** It makes the portable snapshot a first-class query
+format, not an import step.
+
+**Acceptance.**
+
+- no full-snapshot copy on open;
+- query results match the copying path;
+- mutation after open is rejected or documented;
+- benchmarks show the expected win;
+- unsafe lifetimes are not exposed to users.
+
+## 10. Local-first sync (later)
+
+**Problem.** Local-first apps want offline writes and later reconciliation.
+
+**Proposal.** Sync append-only deltas between peers, with explicit conflict
+policy:
+
+- per-device branch;
+- vector clock or generation vector;
+- deterministic merge for non-conflicting keys;
+- conflict surface for conflicting keys;
+- index rebuild from merged deltas.
+
+**Why it is different.** It extends the snapshot/delta model to offline work.
+
+**Status.** Research only. Do not start until branches and receipts are stable.
+This is the feature most likely to turn into a distributed-systems project by
+accident.
+
+## 11. Encryption at rest (later)
+
+**Problem.** Portable snapshots may live on object storage or be shared.
+
+**Proposal.** Optional envelope encryption:
+
+- per-snapshot data key;
+- key wrapping by a user-provided key;
+- encrypted sections with authenticated encryption;
+- manifest remains readable enough to select a key;
+- no key material in logs.
+
+**Status.** Later. It needs a key-management story and a clear threat model.
+
+## Explicit non-goals
+
+- Multi-writer consensus or distributed transactions.
+- A blockchain, token, or crypto incentive.
+- Arbitrary code execution in the grid.
+- A SQL dialect.
+- An HNSW clone with no geometric or portability advantage.
+- Silent recall guarantees that the planner cannot measure.
+- Serverless writes before a consistency model is proven.
+
+## Prioritization
+
+### P0 - before the format freezes
+
+- section directory and offsets for range reads;
+- checksum granularity;
+- IVF list locality;
+- compatibility plan for `MYCS3`.
+
+### P1 - after the core spike
+
+- query budget API and explain;
+- adaptive lane selection;
+- snapshot branches.
+
+### P2 - after range reads
+
+- vector-aware sharding;
+- browser-local search;
+- zero-copy reads.
+
+### P3 - research
+
+- verifiable build receipts beyond T44;
+- local-first sync;
+- encryption.
+
+## Acceptance for the first three
+
+The first three features should be considered ready only when:
+
+1. a serverless read fetches less than the full snapshot and returns exact
+   results;
+2. a query budget produces a measured recall/latency report and a truthful
+   explain record;
+3. a branch can be created, written, compacted, and rolled back without copying
+   the base snapshot.
+
+## Open questions
+
+1. Is `MYCS4` the range-readable format, or can `MYCS3` gain a compatible
+   section table?
+2. Do we compress sections independently, or only the code section?
+3. Is the budget API a hard cap or a target with a fallback?
+4. How much recall drift is acceptable for vector-aware sharding?
+5. Do branches need merge, or only independent histories?
+6. Is snapshot provenance a default field or an optional sidecar?
+7. What is the browser memory budget?
+8. Which feature is the first public differentiator: serverless range reads,
+   budgeted search, or snapshot branches?
+
+## Success definition
+
+A user can point Mycelium at a snapshot over HTTP, ask for a recall/latency
+budget, see exactly what the planner did, and get the same answer as a local
+read. A branch can be created and rolled back without copying the base. A shard
+query touches only the geometry it needs.
+
+Those are features a generic vector DB does not get for free from Mycelium's
+existing primitives.

@@ -1,7 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-10
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster;
+engine/runtime/feature PRDs are drafted, with Phase 0 awaiting approval.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -2113,3 +2114,8 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
 - 2026-12-10: T44h restore check. After removing the production override,
   `EXPECT=enabled npm run drill:edge:kill` passed (`status: ready`) and
   `npm run smoke:edge:prod` passed write/idempotency/readback/404. T44 closes.
+
+- 2026-12-10: Planning docs added. `PRD_ENGINE.md` defines the shared Rust core
+  and phased migration; `PRD_RUNTIMES.md` covers packaging, local/server/
+  serverless, and sharding; `PRD_FEATURES.md` covers differentiated features.
+  No implementation started. Phase 0 is the next engine step.
