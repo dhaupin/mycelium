@@ -21,10 +21,10 @@ two low-severity gaps remain:
 | 3 | `MYCD3` payload bytes are not validated as UTF-8 JSON; Python rejects malformed payloads | gap | low |
 | 4 | `E8Codec::decode` accepts a code longer than `code_nbytes`; Python rejects some over-long codes | gap | low |
 
-Findings 1 and 2 are encoded as `#[ignore]`d regression tests that currently
-fail. Findings 3 and 4 are reported only: 3 is a deliberate byte-level split
-(host owns JSON), and 4 cannot occur when a reader slices codes by the
-manifest's `code_nbytes`.
+Findings 1 and 2 are fixed and covered by un-ignored regression tests in
+`crates/mycelium-core/tests/edge_contract.rs`. Findings 3 and 4 remain reported
+only: 3 is a deliberate byte-level split (host owns JSON), and 4 cannot occur
+when a reader slices codes by the manifest's `code_nbytes`.
 
 ## Method
 
@@ -234,3 +234,16 @@ Fix finding 1 with checked arithmetic or a range rejection in
 `finite_extreme_vector_encode_must_not_panic`. Finding 2 is a two-line
 `total_in()` check in `format.rs`; un-ignore
 `zlib_manifest_trailing_bytes_must_be_rejected` with it.
+
+## Resolution
+
+`73b971b` fixes the two real failures:
+
+- D4 and E8 encoding reject scaled coordinates outside the safe `f64` integer
+  range with a named error instead of overflowing `i64`. `nearest_d4` and
+  `nearest_d8` accumulate parity in `i128`.
+- The legacy zlib reader checks `ZlibDecoder::total_in()` and rejects trailing
+  bytes after the compressed manifest stream.
+
+Both former repros are un-ignored and pass in `cargo test --workspace`.
+Findings 3 and 4 stay as documented gaps, not crashes.
