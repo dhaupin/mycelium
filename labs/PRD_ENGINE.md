@@ -1,0 +1,435 @@
+# PRD - shared engine
+
+**Version:** 0.1 draft
+**Status:** proposed; Phase 2 is the go/no-go gate
+**Updated:** 2026-12-10
+**Related:** [PRD.md](PRD.md), [TASKS.md](TASKS.md),
+[DECISIONS.md](DECISIONS.md), [../docs/DB.md](../docs/DB.md),
+[../docs/PACKAGE.md](../docs/PACKAGE.md)
+
+## Decision summary
+
+Node and Python are both first-class runtimes. The project should stop treating
+Node as a port of Python and Python as the only source of truth.
+
+The proposed architecture is:
+
+- one shared core for byte-level formats and storage semantics;
+- thin, idiomatic Python and Node wrappers over that core;
+- a Rust core, exposed through PyO3 for Python and WASM for Node and the
+  browser;
+- optional native Node bindings later, only if WASM misses a measured target;
+- Python remains the reference oracle until parity is proven;
+- the edge validation and receipt functions stay outside the core.
+
+This is a staged migration, not a rewrite. Phase 2 decides whether the Rust core
+is worth adopting.
+
+## Why this exists
+
+The repo currently has three implementations of the same low-level ideas:
+
+| Layer | Main files | Approx. size |
+| --- | --- | ---: |
+| Python core | `mycelium/db.py`, `mycelium/store/*`, `mycelium/portable*.py` | ~5k lines |
+| Node snapshot + CLI | `integrations/vant/lib/*.js`, `integrations/vant/bin/mycelium-db.js` | ~3.2k lines |
+| Browser codec | `web/js/lane-codec.mjs` | ~425 lines |
+
+Those layers independently implement D4/E8 encode and decode, packed codes,
+CRC32, `MYCS3` snapshot headers, `MYCD3` frames, manifests, filters, and lane
+ids.
+
+T62 through T73 made the cost visible: almost every storage feature needed a
+Python implementation, a Node implementation, and a cross-language receipt.
+The receipts are valuable evidence, but they also measure duplicated work.
+
+The risk is not only effort. It is divergence:
+
+- a Python write that Node cannot read;
+- a Node compact that changes bytes Python does not expect;
+- a browser codec that agrees on easy vectors and drifts on edge cases;
+- a format change that has to be discovered by tests instead of designed once.
+
+## Goals
+
+1. Make the byte-level format and core operations have one implementation.
+2. Keep Python and Node as first-class, idiomatic surfaces.
+3. Make new storage features land once, with bindings, not twice.
+4. Preserve every existing `MYCS3`, `MYCD3`, key, and receipt.
+5. Keep `pip install mycelium` free of a Rust toolchain.
+6. Keep `npm install` free of a native build by default.
+7. Reuse the same core in the browser where it makes sense.
+8. Open a stable path for future languages through WASM or a narrow ABI.
+9. Keep the Python reference implementation available during migration.
+10. Leave the edge Functions as a small HTTP/KV layer, not a database.
+
+## Non-goals
+
+- Rewriting the whole DB in this pass.
+- Moving research geometry, NumPy/SciPy experiments, or lane sweeps into Rust.
+- Running a filesystem database inside Cloudflare Pages Functions.
+- Replacing the Python API with a Rust-shaped API.
+- Replacing the Node connector with a Python sidecar.
+- Changing lane semantics, default lane, or promotion rules.
+- Adding a new storage backend before the core is stable.
+- Promising a performance win before measuring it.
+
+## Consumers and constraints
+
+### Python
+
+- Installed with `pip install -e .` today and `pip install mycelium` later.
+- Python 3.11+.
+- Base install must not require Rust, Cargo, or a compiler.
+- Native extension must ship as wheels for supported platforms.
+- Pure-Python fallback must remain possible for research and unsupported
+  platforms.
+- NumPy/SciPy stay for research code and current index paths.
+
+### Node
+
+- First-class runtime, not a compatibility reader.
+- `npm install` must not require a native compiler by default.
+- WASM is the default shared-core delivery.
+- Native N-API addon is optional and only after benchmarks justify it.
+- Node needs filesystem access for WAL, snapshots, and CLI operations.
+- The existing connector and CLI behavior must remain.
+
+### Browser
+
+- No filesystem, no Python, no Node built-ins.
+- Memory storage only.
+- WASM bundle must stay small enough for the lane lab and Pages hosting.
+- No network or hidden compute.
+- The browser codec may share the core codec without sharing the DB layer.
+
+### Edge Functions
+
+- Stateless request validation and bounded KV receipt storage.
+- No database engine, no WAL, no filesystem.
+- May share validation helpers later, but is not a core consumer.
+
+## Architecture
+
+```text
+                    mycelium-core (Rust)
+        codec | packed formats | CRC | manifest | WAL frames | filters
+                 |                    |                    |
+             PyO3 bindings       WASM bindings       optional N-API
+                 |                    |                    |
+          Python package       Node + browser       native Node addon
+                 |                    |
+          filesystem adapter   filesystem or memory adapter
+```
+
+### Core responsibilities
+
+The first core scope is deliberately narrow:
+
+- D4 and E8 encode/decode.
+- Packed D4/E8 codecs.
+- `MYCS3` header, manifest, checksums, and section layout.
+- `MYCD3` record framing and CRC.
+- Canonical JSON for receipt ids where it affects bytes.
+- Filter and predicate evaluation once the format layer is stable.
+
+The core owns bytes and pure operations. It does not own:
+
+- opening files;
+- fsync;
+- directory layout;
+- process locks;
+- HTTP;
+- Cloudflare KV;
+- NumPy/SciPy research code.
+
+### Storage adapters
+
+The host language supplies storage:
+
+- Python: filesystem adapter.
+- Node: filesystem adapter.
+- Browser: memory adapter.
+- Edge: no adapter; KV remains outside the core.
+
+This is the key portability rule. A filesystem assumption inside the core would
+make the browser and edge impossible.
+
+### Binding rules
+
+- Do not expose Rust structs directly across the boundary.
+- Use byte buffers, plain records, and explicit error codes.
+- Keep one format version and one canonical byte order.
+- Map errors into each language's existing exception/error style.
+- Keep Python and Node APIs idiomatic; bindings are implementation details.
+- The core must be usable without the Python or Node wrappers.
+
+### Delivery order
+
+Rust is the proposed core language because it has mature PyO3, wasm-bindgen, and
+N-API tooling, memory safety, and no runtime GC. Alternatives considered:
+
+- **C/C++:** fast and universal, but more memory-safety and build complexity.
+- **Zig:** promising, but the binding and packaging ecosystem is less mature.
+- **Pure JavaScript:** would unify Node and browser, but not Python.
+- **Python sidecar:** adds a process boundary and does not help browser/edge.
+
+## Phases
+
+### Phase 0 - contract and conformance harness
+
+**Goal:** make the format and expected bytes explicit before moving code.
+
+Deliverables:
+
+- A format spec covering `MYCS3`, `MYCD3`, packed codes, CRC, manifests, lane
+  ids, and canonical JSON.
+- A conformance harness that runs the same vectors through Python, Node, and the
+  browser codec.
+- Golden vectors from existing receipts and tests.
+- A list of every operation that must be byte-identical.
+
+Acceptance:
+
+- the harness fails on a one-byte change in each format;
+- every current cross-language receipt is represented;
+- the spec names versioning and endianness rules.
+
+### Phase 1 - deduplicate the JavaScript codec
+
+**Goal:** remove the cheapest duplication before adding Rust.
+
+Deliverables:
+
+- one shared JS codec module used by the Node snapshot layer and the browser
+  lane codec;
+- no second `nearestE8`/`decodeE8` implementation;
+- browser build copies or bundles the shared module;
+- parity tests for both consumers.
+
+Acceptance:
+
+- Node and browser produce identical bytes and decoded vectors;
+- browser lane lab still runs;
+- no new runtime dependency.
+
+This phase is useful even if the Rust core is rejected.
+
+### Phase 2 - Rust core spike
+
+**Goal:** prove or reject the shared core on the byte-level layer. Timebox the
+spike to 10 working days.
+
+Scope:
+
+- codec;
+- packed formats;
+- CRC;
+- `MYCS3` header/manifest;
+- `MYCD3` frame encoding.
+
+Deliverables:
+
+- `mycelium-core` crate;
+- PyO3 binding;
+- WASM binding;
+- a benchmark harness against the current Python and Node implementations;
+- a parity report.
+
+Go criteria:
+
+- byte-for-byte parity on all golden vectors;
+- no API break in Python or Node;
+- Python import and Node startup remain acceptable;
+- put/search/compact/load regressions stay inside the agreed budget;
+- WASM bundle stays inside the browser budget;
+- the core removes more code than it adds after Phase 3/4.
+
+No-go criteria:
+
+- WASM is materially slower than the JS codec;
+- Python wheels become a release burden without a clear win;
+- the Rust core needs filesystem or platform assumptions;
+- the spike cannot preserve existing bytes.
+
+If Phase 2 fails, keep the conformance harness and the JS dedupe, and stop.
+
+### Phase 3 - Python integration
+
+**Goal:** make Python use the core without breaking the package.
+
+Deliverables:
+
+- optional native extension;
+- pure-Python fallback;
+- `mycelium` API unchanged;
+- wheels in CI for supported platforms;
+- a feature flag for shadow comparison.
+
+Acceptance:
+
+- `pip install mycelium` works without Rust;
+- all existing Python tests pass;
+- cross-language receipts pass;
+- import time and search latency stay within budget;
+- fallback path is tested.
+
+### Phase 4 - Node and browser integration
+
+**Goal:** make Node first-class on the shared core.
+
+Deliverables:
+
+- WASM package for Node;
+- Node snapshot and CLI use the core;
+- browser lane lab uses the same codec;
+- native N-API addon remains optional.
+
+Acceptance:
+
+- Node CLI behavior is unchanged;
+- Node reads and writes existing snapshots;
+- browser bundle budget is met;
+- Node and Python produce identical bytes;
+- no native compiler required for normal install.
+
+### Phase 5 - WAL and DB semantics
+
+**Goal:** move upward only after the byte layer is stable.
+
+Scope:
+
+- WAL framing and replay;
+- batch frames;
+- manifests and shard routing;
+- filters and counts;
+- DB operations where the core boundary is clean.
+
+Acceptance:
+
+- existing `MyceliumDB` behavior and tests pass;
+- one writer lock and atomic replace remain host-owned;
+- crash/replay tests pass;
+- performance does not regress;
+- Python reference remains available until parity is proven.
+
+### Phase 6 - optional native Node addon
+
+Only if WASM misses a measured target. Native builds add distribution cost and
+must be justified by a benchmark, not by preference.
+
+### Indicative effort
+
+| Phase | Effort |
+| --- | --- |
+| 0 - contract and harness | 1-2 days |
+| 1 - JS codec dedupe | 2-4 days |
+| 2 - Rust spike | 10 working days, timeboxed |
+| 3 - Python integration | 1-2 weeks |
+| 4 - Node/browser integration | 1-2 weeks |
+| 5 - WAL/DB semantics | 2-4 weeks |
+| 6 - native Node addon | only after a measured miss |
+
+These are planning bands, not commitments. Phase 2 decides whether the later
+phases happen.
+
+## Performance plan
+
+Measure the same workloads in every implementation:
+
+- 512 x 64D batch put;
+- 10k x 64D compact snapshot;
+- 918 x 384D real LSA snapshot;
+- search at 1, 10, and 100 queries;
+- WAL replay;
+- portable import/export;
+- Python import time;
+- Node startup;
+- browser bundle size and first search.
+
+Record:
+
+- wall time;
+- peak memory;
+- bytes written;
+- output bytes and checksums;
+- platform and toolchain versions.
+
+The current Python numbers are the baseline, not a promise: batch put around
+11.8 ms, search around 0.086 ms, compact around 261 ms, export around 40 ms.
+Rust is not justified by speed alone until these are compared.
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| Rust learning curve | Spike only the byte layer; keep Python oracle; pair/review |
+| Python wheel matrix | Optional extension; pure-Python fallback; CI matrix |
+| WASM slower than JS | Benchmark before cutover; native N-API only if needed |
+| Node native build pain | WASM default; native addon optional |
+| Format churn | Spec and versioning before extraction |
+| Dual maintenance during migration | Freeze new format features; port only after parity |
+| Debugging across FFI | Golden vectors, shadow mode, byte diffs |
+| Browser bundle growth | Size budget in CI; codec-only WASM |
+| Edge scope creep | Keep edge Functions outside the core |
+| Rust core grows too large | Narrow phase scope; stop at no-go gate |
+
+## Migration strategy
+
+1. Add the core alongside existing code.
+2. Keep the Python and Node public APIs unchanged.
+3. Run shadow comparisons on writes and reads.
+4. Cut over one operation at a time.
+5. Keep the old implementation behind a flag until parity is proven.
+6. Remove duplicate code only after the receipts pass.
+7. Record every cutover in `labs/DECISIONS.md` and `labs/TASKS.md`.
+
+Rollback is a flag change, not a revert of the product.
+
+## Proposed repository layout
+
+```text
+crates/
+  mycelium-core/          Rust format and codec core
+  mycelium-core-py/       PyO3 binding
+  mycelium-core-wasm/     wasm-bindgen binding
+shared/
+  lane-codec.mjs          one JS codec for Node and browser
+packages/
+  mycelium-node/          future first-class Node package
+```
+
+The exact paths can change; the boundary cannot.
+
+## Open questions
+
+1. Is the Node package a separate npm package, or does it stay under
+   `integrations/vant` until the core is stable?
+2. What is the browser bundle budget?
+3. Is a pure-Python fallback required forever, or only during migration?
+4. Which platforms must ship Python wheels in the first release?
+5. Does Node need full DB semantics, or snapshot read/write plus CLI first?
+6. What performance regression is acceptable for the first shared-core release?
+7. Is a native N-API addon ever worth the distribution cost?
+8. Do we need a C ABI for future languages, or is WASM enough?
+
+## Immediate next actions
+
+1. Write the format spec and conformance harness (Phase 0).
+2. Deduplicate the JS codec (Phase 1).
+3. Open a Rust core spike branch with a strict scope (Phase 2).
+4. Add the phase tasks to `labs/TASKS.md` when work starts.
+5. Record the architecture decision in `labs/DECISIONS.md`.
+
+## Success definition
+
+The shared engine is successful when:
+
+- a new format or storage feature is implemented once;
+- Python and Node remain first-class and idiomatic;
+- existing bytes and receipts still pass;
+- browser code uses the same codec where practical;
+- a new language can bind to the core without reimplementing the format;
+- the maintenance cost is lower than the current two-engine model.
+
+Until then, this is a proposal, not a commitment to rewrite.

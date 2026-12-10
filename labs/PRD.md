@@ -21,6 +21,9 @@ Origin: intersecting two 12-5 duoprisms (`{5}x{12}`), a toroid with hard edges.
 D4 and E8 are the first production lanes; the duoprism work is the long-range
 geometry bet.
 
+Shared-engine direction: [PRD_ENGINE.md](PRD_ENGINE.md) proposes one Rust core
+for formats and storage semantics, with first-class Python and Node bindings.
+
 ## Package quality bar
 
 The installed package is the product. Frontier lanes, browser jobs, and

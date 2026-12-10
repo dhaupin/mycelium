@@ -212,6 +212,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `functions/api/lanes/validate.js`.
+- Engine direction: `labs/PRD_ENGINE.md` proposes a shared Rust core with PyO3
+  and WASM bindings, gated by a Phase 2 spike. Node and Python are both
+  first-class. No rewrite is committed yet.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
   disabled/enabled kill-switch drill is `T44h` and **passes**: with

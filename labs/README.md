@@ -8,6 +8,7 @@ Start here:
 
 - [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
+- [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`THEOREMS.md`](THEOREMS.md) - mathematical claims and their status.
 - [`LAWS.md`](LAWS.md) - empirical regularities with parameters and caveats.
 - [`EXPERIMENTS.md`](EXPERIMENTS.md) - experiment log and reproduce commands.
