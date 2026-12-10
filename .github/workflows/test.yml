@@ -49,11 +49,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: rustup toolchain install stable --profile minimal
-      - run: pip install -e ".[dev,experiments]"
-      - run: cargo build --release --features python
-      - run: mkdir -p /tmp/mycelium_py && cp target/release/libmycelium_core.so /tmp/mycelium_py/mycelium_core.so
-      - run: PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
-      - run: PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=auto python -m pytest -q
+      - run: pip install -e ".[dev,experiments]" maturin
+      - run: python -m maturin build --release --manifest-path crates/mycelium-core/Cargo.toml --out dist
+      - run: pip install dist/*.whl
+      - run: MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
+      - run: MYCELIUM_NATIVE=auto python -m pytest -q
 
   web-drift:
     # The site is generated and committed, so the commit has to be what the

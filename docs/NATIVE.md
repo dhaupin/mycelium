@@ -65,6 +65,16 @@ Full output: `labs/reports/e1-native-bench.json`. Decision record:
 
 ## Packaging
 
-The current CI builds the extension in-tree and runs the Python suite with it.
-Wheels are not published yet. Until they are, `pip install mycelium-db` remains
-pure Python and needs no Rust toolchain.
+The extension builds as its own abi3 wheel, so the main package stays pure
+Python:
+
+```bash
+python -m maturin build --release \
+  --manifest-path crates/mycelium-core/Cargo.toml --out dist
+pip install dist/*.whl
+```
+
+The wheel is `mycelium-core`, supports CPython 3.11+, and contains only the
+`mycelium_core` extension. `pip install mycelium-db` still needs no Rust
+toolchain. The `native-python` CI job builds and installs this wheel before
+running the full suite. Publishing to an index is not enabled yet.

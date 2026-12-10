@@ -238,8 +238,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   `PackedD4Codec` and `PackedResidualE8Codec` use PyO3 `NativeD4`/`NativeE8`
   when present and keep the Python path as fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
-  `native-python` CI job builds the extension and runs the full suite. Wheels
-  are not published yet. Report: `labs/reports/e1-native-python.md`.
+  `native-python` CI job builds and installs the abi3 `mycelium-core` wheel
+  with maturin, then runs the full suite. Index publishing is not enabled yet.
+  Report: `labs/reports/e1-native-python.md`.
 - Tests: 474 Python with the native extension (468 without), 143 Node;
   conformance 123/123; T62-T73 merged on `staging`
   and `main`; R0/OSS CI green on `main` (run 48648329564); 0 open PRs.
