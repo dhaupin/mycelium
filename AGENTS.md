@@ -218,9 +218,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   `npm pack` ships 10 files (library + CLI + README/LICENSE); packed CLI
   `init`/`put`/`get` passes.
 - Next: E1 engine Phase 0 (format spec + conformance harness).
-- Tests: 419 Python, 115 Node; T62-T73 merged on `staging` and `main`; CI
-  green through the repo layout and OSS plan (runs 48643849203,
-  48643849471); 0 open PRs.
+- Tests: 420 Python, 115 Node; T62-T73 merged on `staging` and `main`; R0/OSS
+  CI green on `main` (run 48648329564); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
