@@ -206,8 +206,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 
 - Version: `0.1.0`.
 - Tests: 366 Python, 96 Node; T62-T64 merged on `staging` and `main`; CI
-  green for the first T62-T64 push (runs 48452520745, 48452521325); Node
-  `update` parity is staged for commit; 0 open PRs.
+  green (runs 48452520745, 48452521325, 48453453025, 48453453552); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
