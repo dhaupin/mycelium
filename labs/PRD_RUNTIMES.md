@@ -4,7 +4,8 @@
 **Status:** proposed
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
-[PRD_FEATURES.md](PRD_FEATURES.md), [TASKS.md](TASKS.md),
+[PRD_FEATURES.md](PRD_FEATURES.md), [PRD_REPO.md](PRD_REPO.md),
+[TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md)
 
 ## Agent brief

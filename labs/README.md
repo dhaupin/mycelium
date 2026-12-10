@@ -9,6 +9,7 @@ Start here:
 - [`PRD_INDEX.md`](PRD_INDEX.md) - agent entry point: order, gates, first action.
 - [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
+- [`PRD_REPO.md`](PRD_REPO.md) - monorepo layout, `web/` Pages root, OSS readiness.
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless, and sharding.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.

@@ -226,7 +226,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   in `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
   HTTP stage 2; ADR-48/49); SQLite/D1 is a separate lane in
   `labs/PRD_SQLITE.md`; writable serverless decisions are in
-  `labs/PRD_SERVERLESS_WRITES.md`. No rewrite is committed yet.
+  `labs/PRD_SERVERLESS_WRITES.md`; repo layout and OSS readiness are in
+  `labs/PRD_REPO.md`. No rewrite is committed yet.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
   disabled/enabled kill-switch drill is `T44h` and **passes**: with

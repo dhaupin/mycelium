@@ -84,6 +84,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | todo | PRD_ENGINE; decide section directory and byte ranges before freezing the format; no Rust spike yet |
+| R0 | Web cutover: `web/dist` + `web/functions` | todo | PRD_REPO; needs Pages dashboard root change in the same window; do not move before then |
+| R1 | Rust workspace and `crates/` boundaries | todo | PRD_REPO; after E1; `cargo test --workspace` |
 
 ## T5 - Real embeddings benchmark
 
@@ -2132,3 +2134,9 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   action) and `PRD_TEMPLATE.md` (required structure). Added `PRD_SQLITE.md` as a
   separate lane; ADR-49 records that Supabase-style HTTP is stage 2 and SQLite
   is not a phase of Postgres compatibility. No implementation started.
+
+- 2026-12-10: Repo layout PRD added. `PRD_REPO.md` defines the monorepo target:
+  `crates/` for the Rust engine and bindings, `js/` for npm packages, `web/` as
+  the Cloudflare Pages root with `web/dist` output and `web/functions`, `sql/`
+  for dialect corpora, and OSS readiness. No files moved yet; the web cutover
+  needs a Pages dashboard window.

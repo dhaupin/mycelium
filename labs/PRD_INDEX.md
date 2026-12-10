@@ -23,6 +23,7 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active | - | R0 cutover |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | next | PRD.md | Phase 0 |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read, sharding | planned | engine Phase 3/4 | R0 packaging |
@@ -35,6 +36,9 @@ goes into `DECISIONS.md`.
 **Engine Phase 0:** write the format spec and the cross-language conformance
 harness. Before freezing the format, decide the section directory and byte
 ranges needed for range-readable snapshots.
+
+R0, the `web/` cutover, can run in parallel only when the Pages dashboard root
+can change in the same window. It must not block engine Phase 0.
 
 Do not start the Rust spike until Phase 0 and Phase 1 are complete.
 
@@ -70,6 +74,7 @@ A PRD slice is done when:
 
 ## Lanes
 
+- **Repo:** `PRD_REPO.md`. Monorepo layout, `web/` root, OSS files.
 - **Engine:** `PRD_ENGINE.md`. Shared bytes, bindings, conformance.
 - **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL first, `pgwire` gate,
   Supabase-style HTTP stage 2.
@@ -89,4 +94,5 @@ These are not allowed without a new ADR:
 - a Rust toolchain requirement for normal installs;
 - arbitrary code execution in the grid;
 - multi-writer consensus or cross-shard transactions;
-- changing snapshot bytes without a succession plan.
+- changing snapshot bytes without a succession plan;
+- publishing under a package name the project does not own.
