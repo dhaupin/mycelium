@@ -42,7 +42,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
 | T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
-| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access |
+| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access; KV binding is Wrangler-managed via `wrangler.jsonc` |
 | T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
 | T38 | Shard-aware portable export | done | 0.0506 MB; Node top-1 exact, recall 0.9958 |
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
@@ -850,7 +850,7 @@ local preview is now proven: `npm ci && npm run smoke:edge` boots
 `wrangler pages dev` and exercises GET/POST/429/415/413 against the real Pages
 runtime; `npm run smoke:edge:full` also walks the 403 denylist path. Transcript
 and caveats: `labs/reports/T36_LOCAL_PREVIEW.md`. Production deploy still needs
-the Cloudflare project/account; `LANE_EDGE_KV` and dashboard rate limiting are
+the Cloudflare project/account; `MYCELIUM_LANE_EDGE_KV` and dashboard rate limiting are
 not configured yet.
 
 Run `npm run preview` (or `npx wrangler pages dev web`), exercise GET/POST
@@ -862,7 +862,7 @@ Free-tier guards:
 
 - 64 KiB body cap, JSON only, no command execution
 - 60s per-client cooldown, 3 failures -> 10-minute denylist
-- `LANE_EDGE_KV` binding for cross-isolate counters; isolate-local fallback
+- `MYCELIUM_LANE_EDGE_KV` binding for cross-isolate counters; isolate-local fallback
 - dashboard rate limit + Bot Fight Mode; optional Turnstile
 - heavy sweeps stay in `experiments/lane_worker.py`
 
@@ -1395,7 +1395,7 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   one `mycelium-browser-job@1` receipt (256 KiB, streamed cap), rejects
   `network: true`, bad lane ids, and `runs > 10`, stores the normalized form at
   `lane:receipt:v1:<id>` with a 30-day TTL, is idempotent, and returns 503 when
-  `LANE_EDGE_KV` is absent; new writes are gated to one per hashed client per 60s.
+  `MYCELIUM_LANE_EDGE_KV` is absent; new writes are gated to one per hashed client per 60s.
   19 Node receipt tests; `npm run smoke:edge` and
   `smoke:edge:kv` pass on the real local Pages runtime. No deploy; `web/`
   untouched.

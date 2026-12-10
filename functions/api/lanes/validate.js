@@ -141,7 +141,7 @@ export async function validatePayload(payload) {
 
 export class EdgeLimiter {
   constructor(env, options = {}) {
-    this.kv = env?.LANE_EDGE_KV || null;
+    this.kv = env?.MYCELIUM_LANE_EDGE_KV || env?.LANE_EDGE_KV || null;
     this.memory = new Map();
     this.cooldownSeconds = options.cooldownSeconds ?? COOLDOWN_SECONDS;
     this.failureLimit = options.failureLimit ?? FAILURE_LIMIT;
@@ -248,7 +248,10 @@ export async function onRequestPost({ request, env }) {
   if (!(request.headers.get("content-type") || "").includes("application/json")) {
     return json({ error: "content-type must be application/json" }, 415);
   }
-  const limiter = env?.LANE_EDGE_KV ? new EdgeLimiter(env) : isolateLimiter;
+  const limiter =
+    env?.MYCELIUM_LANE_EDGE_KV || env?.LANE_EDGE_KV
+      ? new EdgeLimiter(env)
+      : isolateLimiter;
   const key = await clientKey(request);
   const gate = await limiter.check(key);
   if (!gate.ok) {

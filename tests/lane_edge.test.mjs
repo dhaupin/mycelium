@@ -58,7 +58,7 @@ test("edge cooldown blocks a second request and denies repeat failures", async (
     async put(key, value) { store.set(key, value); },
     async delete(key) { store.delete(key); },
   };
-  const env = { LANE_EDGE_KV: kv };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv };
   const call = () => new Request("https://example.test/api/lanes/validate", {
     method: "POST",
     headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.10" },
@@ -106,7 +106,7 @@ function isolatedEnv(ip) {
   return {
     ip,
     env: {
-      LANE_EDGE_KV: {
+      MYCELIUM_LANE_EDGE_KV: {
         async get(key) { return store.get(key) ?? null; },
         async put(key, value) { store.set(key, value); },
         async delete(key) { store.delete(key); },
@@ -178,4 +178,21 @@ test("edge rejects invalid UTF-8 with 400 instead of a lossy decode", async () =
   const bad = new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]);
   const response = await onRequestPost({ request: post(bad, ip), env });
   assert.equal(response.status, 400);
+});
+
+test("legacy LANE_EDGE_KV binding remains accepted", async () => {
+  const store = new Map();
+  const env = {
+    LANE_EDGE_KV: {
+      async get(key) { return store.get(key) ?? null; },
+      async put(key, value) { store.set(key, value); },
+      async delete(key) { store.delete(key); },
+    },
+  };
+  const request = new Request("https://example.test/api/lanes/validate", {
+    method: "POST",
+    headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.99" },
+    body: JSON.stringify(submission),
+  });
+  assert.equal((await onRequestPost({ request, env })).status, 200);
 });

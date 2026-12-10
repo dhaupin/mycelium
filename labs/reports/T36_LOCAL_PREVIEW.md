@@ -170,7 +170,7 @@ GET /lanes -> 200
    That is the intended contract, not a bug; the full smoke run uses two 61s
    waits to walk it. A test that posts three failures back to back only sees
    `429`, never `403`.
-5. Without `LANE_EDGE_KV` the limiter is isolate-local, so restarting the local
+5. Without `MYCELIUM_LANE_EDGE_KV` the limiter is isolate-local, so restarting the local
    server clears cooldown and failure state. Each smoke run is independent.
 
 ## Caveats
@@ -211,7 +211,7 @@ Local preview acceptance is now satisfied. Production deploy remains blocked on
 access, not code:
 
 - confirm the Pages project, account ID, and production/preview branches
-- create `LANE_EDGE_KV` and bind it to production and preview
+- create `MYCELIUM_LANE_EDGE_KV` and bind it to production and preview
 - add the dashboard rate-limit rule
 - deploy and verify production GET/POST plus static `/lanes.html`
 

@@ -2,7 +2,7 @@
 # Exercise functions/api/lanes/validate.js and receipts.js through a real local
 # Cloudflare Pages runtime (wrangler + workerd). Local only: no Cloudflare
 # account, no network, no KV binding by default. Set SMOKE_KV=1 to restart
-# wrangler with a local `--kv LANE_EDGE_KV` namespace and walk the receipt
+# wrangler with a local `--kv MYCELIUM_LANE_EDGE_KV` namespace and walk the receipt
 # store. Set SMOKE_DENYLIST=1 to also walk the 3-failure denylist path, which
 # needs two 60s cooldown waits.
 set -uo pipefail
@@ -98,13 +98,13 @@ check "POST receipt >256 KiB (413)" 413 \
 
 if [ "${SMOKE_KV:-0}" = "1" ]; then
   echo
-  echo "KV binding path: restart wrangler with --kv LANE_EDGE_KV"
+  echo "KV binding path: restart wrangler with --kv MYCELIUM_LANE_EDGE_KV"
   kill "$WR_PID" 2>/dev/null
   wait "$WR_PID" 2>/dev/null
   KV_PORT=$((PORT + 1))
   KV_ROUTE="http://127.0.0.1:${KV_PORT}/api/lanes/receipts"
   PERSIST="$(mktemp -d)"
-  ./node_modules/.bin/wrangler pages dev --port "$KV_PORT" --kv LANE_EDGE_KV \
+  ./node_modules/.bin/wrangler pages dev --port "$KV_PORT" --kv MYCELIUM_LANE_EDGE_KV \
     --persist-to "$PERSIST" >"$LOG" 2>&1 &
   WR_PID=$!
   ready=""

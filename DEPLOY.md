@@ -150,10 +150,29 @@ not execute submitted commands, and does not read or write the database.
 - **No body storage:** only a receipt is returned.
 - **Retry-After** is returned on 429/403.
 
-For production, bind a KV namespace named `LANE_EDGE_KV` to the Pages project
-(Settings -> Functions -> KV namespace bindings). The 60-second/10-minute TTLs
-respect KV's minimum expiration. Without the binding, the limiter is isolate-local
-and must not be treated as a production control.
+For production, bind the KV namespace `MYCELIUM_LANE_EDGE_KV` to the Pages
+project. The 60-second/10-minute TTLs respect KV's minimum expiration. Without
+the binding, the limiter is isolate-local and must not be treated as a
+production control.
+
+This repo commits `wrangler.jsonc` with `pages_build_output_dir`, so Cloudflare
+treats that file as the source of truth for Pages bindings. The dashboard will
+show the binding but will not let you edit it. Add the namespace to
+`wrangler.jsonc` and redeploy:
+
+```jsonc
+"kv_namespaces": [
+  { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
+]
+```
+
+The namespace name and the binding name are both `MYCELIUM_LANE_EDGE_KV`; the
+function reads `env.MYCELIUM_LANE_EDGE_KV`. The old `LANE_EDGE_KV` binding name
+is still accepted as a fallback, but new deployments should use the canonical
+name. If you want dashboard-managed bindings instead, remove
+`pages_build_output_dir` from the committed Wrangler file so Pages stops using
+it as deployment configuration. That opts the project out of Wrangler-managed
+settings; it is not the recommended path here.
 
 Also configure, at the Cloudflare dashboard level:
 
@@ -189,20 +208,36 @@ implemented; this is what the deploy needs.
    - preview branch: `staging`
    - output directory: `web`
    - build command: empty for the committed-site path
-2. Create the KV namespace:
+2. Create the KV namespace in the same Cloudflare account as the Pages project:
    ```bash
-   npx wrangler kv namespace create LANE_EDGE_KV
+   npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
+   npx wrangler kv namespace list
    ```
-3. Bind it to the Pages project for production and preview:
-   - Pages project -> Settings -> Functions -> KV namespace bindings
-   - variable: `LANE_EDGE_KV`
+   The create output and the list both show the namespace `id`. If the
+   namespace does not appear in the Pages binding picker, check the account
+   selector first; a namespace created in a different account is not visible.
+3. Add the binding to `wrangler.jsonc` (it is the source of truth because
+   `pages_build_output_dir` is present):
+   ```jsonc
+   "kv_namespaces": [
+     { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
+   ]
+   ```
+   The top-level binding applies to production and preview. For separate
+   preview storage, put a `kv_namespaces` entry under `env.preview` with the
+   preview namespace id.
    - optional kill switch: add `LANE_GRID_ENABLED=false` as an environment
      variable when receipt writes must stop; unset means enabled
-4. Confirm the function is detected. The route should be:
+   - dashboard path for a project without a Wrangler file:
+     Settings -> Bindings -> Add -> KV namespace. Set the variable name to
+     `MYCELIUM_LANE_EDGE_KV` and select the namespace.
+4. Redeploy the Pages project. The binding only takes effect on a new
+   deployment.
+5. Confirm the function is detected. The route should be:
    ```text
    /api/lanes/validate
    ```
-5. Add a dashboard rate-limiting rule for that path (for example 10
+6. Add a dashboard rate-limiting rule for that path (for example 10
    requests/minute/IP), and Bot Fight Mode if the free plan exposes it.
    Turnstile is optional and not required for the API-only route.
 
@@ -278,7 +313,7 @@ Python batch validator remains the only reproduction authority.
 ### T36 acceptance
 
 - [ ] Pages project settings confirmed
-- [ ] `LANE_EDGE_KV` created and bound to production + preview
+- [ ] `MYCELIUM_LANE_EDGE_KV` created and bound to production + preview
 - [ ] preview GET/POST works
 - [ ] production GET/POST works
 - [ ] static `lanes.html` still 200
@@ -366,7 +401,7 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] `git diff --exit-code -- web` is clean
 - [ ] `web/lanes.html` and `web/data/` are present
 - [ ] `/api/lanes/validate` GET/POST works in preview (T36)
-- [ ] `LANE_EDGE_KV` binding + dashboard rate limit configured
+- [ ] `MYCELIUM_LANE_EDGE_KV` binding + dashboard rate limit configured
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree
 - [ ] `main` and `staging` point at the same commit

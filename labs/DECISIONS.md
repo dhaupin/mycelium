@@ -434,7 +434,7 @@ validator can be abused with oversized bodies, repeated requests, or invalid
 traffic.
 Decision: enforce a 64 KiB body cap, JSON-only content type, a 60s per-hashed-client
 cooldown, and a 10-minute denylist after three failed validations. The optional
-`LANE_EDGE_KV` binding makes counters cross-isolate; without it the limiter is
+`MYCELIUM_LANE_EDGE_KV` binding makes counters cross-isolate; without it the limiter is
 isolate-local. Dashboard rules (rate limit, Bot Fight Mode, optional Turnstile)
 are the outer layer. No request bodies are stored, no submitted commands run, and
 the heavy sweep stays in `experiments/lane_worker.py`.

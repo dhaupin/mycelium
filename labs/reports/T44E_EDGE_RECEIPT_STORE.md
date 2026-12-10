@@ -11,7 +11,7 @@ secret.
 
 The local T44c receiver proves the receipt contract but not the edge. A Pages
 Function can validate one `mycelium-browser-job@1` receipt, store the normalized
-form under `LANE_EDGE_KV` with a TTL, and fail closed when the binding is absent
+form under `MYCELIUM_LANE_EDGE_KV` with a TTL, and fail closed when the binding is absent
 without recomputing a lane or executing a submitted command.
 
 ## Contract
@@ -59,7 +59,7 @@ PASS POST receipt >256 KiB (413)        413
 ```
 
 `npm run smoke:edge:kv` restarts wrangler with a local
-`--kv LANE_EDGE_KV --persist-to <tmp>` namespace and passes 15/15:
+`--kv MYCELIUM_LANE_EDGE_KV --persist-to <tmp>` namespace and passes 15/15:
 
 ```text
 PASS GET receipts (KV bound)            200

@@ -350,7 +350,7 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet({ request, env } = {}) {
-  const kv = env?.LANE_EDGE_KV || null;
+  const kv = env?.MYCELIUM_LANE_EDGE_KV || env?.LANE_EDGE_KV || null;
   const enabled = gridEnabled(env);
   const id = request ? new URL(request.url).searchParams.get("id") : null;
   if (id === null) return json(readiness(kv, enabled), 200);
@@ -400,7 +400,7 @@ export async function onRequestPost({ request, env } = {}) {
   const canonical = canonicalJson(receipt);
   const id = await receiptId(canonical);
   const key = receiptKey(id);
-  const kv = env?.LANE_EDGE_KV || null;
+  const kv = env?.MYCELIUM_LANE_EDGE_KV || env?.LANE_EDGE_KV || null;
   if (!kv) return json({ error: "receipt store unavailable" }, 503);
 
   let duplicate = false;

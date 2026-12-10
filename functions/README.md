@@ -21,13 +21,13 @@ declared `content-length` is only a fast path.
   secret.
 - It returns `measured`; the Python validator (`experiments/lane_submit.py`)
   performs fixed-corpus reproduction.
-- The optional `LANE_EDGE_KV` binding is required for cross-isolate cooldowns;
+- The optional `MYCELIUM_LANE_EDGE_KV` binding is required for cross-isolate cooldowns;
   without it the limiter is isolate-local.
 
 ## `/api/lanes/receipts`
 
 The T44 receipt store. It accepts a browser-lab export, checks its structure,
-and writes one normalized receipt to `LANE_EDGE_KV`. It never recomputes a
+and writes one normalized receipt to `MYCELIUM_LANE_EDGE_KV`. It never recomputes a
 lane, never executes a submitted command, and never changes the default lane.
 
 - `GET /api/lanes/receipts` returns readiness. Without the KV binding the
@@ -73,7 +73,17 @@ Unverified extras such as `fit_ms`, `search_ms`, the client's `kernel`, and any
 submitted `command` are dropped by normalization. A trusted job
 (`experiments/browser_verify.mjs`) still has to recompute the metrics.
 
-Set the Pages KV binding `LANE_EDGE_KV` before relying on either function's
+The Pages project commits `wrangler.jsonc` with `pages_build_output_dir`, so
+that file is the source of truth for bindings. Add the namespace there:
+```jsonc
+"kv_namespaces": [
+  { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
+]
+```
+Dashboard-only projects can use Settings -> Bindings -> Add -> KV namespace
+instead. The legacy `LANE_EDGE_KV` name remains accepted as a fallback.
+
+Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either function's
 persistence or cross-isolate cooldowns.
 
 Local checks:

@@ -501,7 +501,7 @@ acceptance, tampering, non-finite metrics, readiness, and the 64 KiB cap.
 
 The edge validator is bounded for Cloudflare Pages free-tier limits: 64 KiB
 body cap, JSON-only content type, 60s per-hashed-client cooldown, and a
-10-minute denylist after three failed validations. `LANE_EDGE_KV` is the optional
+10-minute denylist after three failed validations. `MYCELIUM_LANE_EDGE_KV` is the optional
 cross-isolate binding; without it the limiter is isolate-local. No bodies are
 stored, no commands run, and the heavy sweep stays in `experiments/lane_worker.py`.
 Six Node tests cover the guard paths.

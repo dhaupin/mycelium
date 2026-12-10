@@ -7,6 +7,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **T36 edge KV binding.** `MYCELIUM_LANE_EDGE_KV` is the canonical Pages
+  binding name for edge cooldowns and receipts; `LANE_EDGE_KV` remains a
+  fallback. Because `wrangler.jsonc` sets `pages_build_output_dir`, add the
+  namespace under `kv_namespaces` there and redeploy instead of editing the
+  dashboard.
+
 ### Added
 
 - **T73: sharded bounded counts.** `ShardedDB.count` applies the same bounds
@@ -196,7 +204,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Root `DEPLOY.md` and `AGENTS.md` runbooks, with Pages Functions and coreforge
   guidance.
 - Fixed-corpus lane worker and bounded Pages Function edge validator.
-- Edge free-tier guards: 60s cooldown, failure denylist, optional `LANE_EDGE_KV`.
+- Edge free-tier guards: 60s cooldown, failure denylist, optional `MYCELIUM_LANE_EDGE_KV`.
 - Local shard contract: SHA-256 key routing, per-shard snapshots, checksummed
   manifest, global top-k fanout.
 - Portable shard export: per-shard `MYCS3` + Node `ShardedSnapshot` fanout.
@@ -266,6 +274,6 @@ connector, delta journal, and Python portable reader.
 - Local verified grid receiver: data-only task manifest, bounded receipt store, and trusted Node recompute.
 - Local receipt submission CLI: explicit POST to the local verified grid, no auto-upload.
 - Hosts: canonical `mycelium.creadev.org`; direct Cloudflare Pages origin `mycelium-pub.pages.dev` with no forced redirect, public `/data/*` CORS, and relative shard URLs.
-- Edge receipt store: bounded browser receipts in `LANE_EDGE_KV`, canonical id, 30-day TTL, 60s per-client write gate, CORS, idempotent, fail-closed.
+- Edge receipt store: bounded browser receipts in `MYCELIUM_LANE_EDGE_KV`, canonical id, 30-day TTL, 60s per-client write gate, CORS, idempotent, fail-closed.
 - Task manifest: versioned content-addressed `web/task-manifest.json`; local `--disabled` and edge `LANE_GRID_ENABLED=false` kill switches.
 - Storage succession: exact -> D4 -> E8 -> sharded -> portable proof, rollback, mutation, tamper rejection, and least-volatile policy.

@@ -98,7 +98,7 @@ test("readiness reports a degraded store without the KV binding", async () => {
 
 test("the LANE_GRID_ENABLED kill switch disables readiness and writes", async () => {
   const kv = fakeKV();
-  const env = { LANE_EDGE_KV: kv, LANE_GRID_ENABLED: "false" };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv, LANE_GRID_ENABLED: "false" };
   const ready = await (await onRequestGet({ request: get(), env })).json();
   assert.equal(ready.enabled, false);
   assert.equal(ready.status, "disabled");
@@ -117,7 +117,7 @@ test("receipt id matches the Python canonical hash", async () => {
 
 test("stores one normalized receipt under a namespaced key with a TTL", async () => {
   const kv = fakeKV();
-  const response = await onRequestPost({ request: post(body(example)), env: { LANE_EDGE_KV: kv } });
+  const response = await onRequestPost({ request: post(body(example)), env: { MYCELIUM_LANE_EDGE_KV: kv } });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.schema, STORE_SCHEMA);
@@ -150,7 +150,7 @@ test("stores one normalized receipt under a namespaced key with a TTL", async ()
 
 test("a duplicate submission is idempotent and does not rewrite the key", async () => {
   const kv = fakeKV();
-  const env = { LANE_EDGE_KV: kv };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv };
   const first = await (await onRequestPost({ request: post(body(example)), env })).json();
   const second = await (await onRequestPost({ request: post(body(example)), env })).json();
   assert.equal(second.receipt_id, first.receipt_id);
@@ -168,7 +168,7 @@ test("allows the canonical and direct-origin preflight", async () => {
 
 test("rate-limits a second distinct receipt from the same client", async () => {
   const kv = fakeKV();
-  const env = { LANE_EDGE_KV: kv };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv };
   const first = await onRequestPost({ request: post(body(example)), env });
   assert.equal(first.status, 200);
   const second = structuredClone(example);
@@ -190,24 +190,24 @@ test("the receipt id is stable across key order and whitespace but not across me
     2,
   );
   const first = await (
-    await onRequestPost({ request: post(body(example)), env: { LANE_EDGE_KV: fakeKV() } })
+    await onRequestPost({ request: post(body(example)), env: { MYCELIUM_LANE_EDGE_KV: fakeKV() } })
   ).json();
   const again = await (
-    await onRequestPost({ request: post(reordered), env: { LANE_EDGE_KV: fakeKV() } })
+    await onRequestPost({ request: post(reordered), env: { MYCELIUM_LANE_EDGE_KV: fakeKV() } })
   ).json();
   assert.equal(again.receipt_id, first.receipt_id);
 
   const tampered = structuredClone(example);
   tampered.rows[0].mse += 1;
   const changed = await (
-    await onRequestPost({ request: post(body(tampered)), env: { LANE_EDGE_KV: fakeKV() } })
+    await onRequestPost({ request: post(body(tampered)), env: { MYCELIUM_LANE_EDGE_KV: fakeKV() } })
   ).json();
   assert.notEqual(changed.receipt_id, first.receipt_id);
 });
 
 test("GET returns the stored receipt by id and bounds unknown ids", async () => {
   const kv = fakeKV();
-  const env = { LANE_EDGE_KV: kv };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv };
   await onRequestPost({ request: post(body(example)), env });
 
   const found = await onRequestGet({ request: get(EXAMPLE_ID), env });
@@ -226,7 +226,7 @@ test("GET returns the stored receipt by id and bounds unknown ids", async () => 
 
 test("rejects a network receipt, a false verification claim, and a legacy shape", async () => {
   const kv = fakeKV();
-  const env = { LANE_EDGE_KV: kv };
+  const env = { MYCELIUM_LANE_EDGE_KV: kv };
   const networked = structuredClone(example);
   networked.network = true;
   assert.equal((await onRequestPost({ request: post(body(networked)), env })).status, 400);
@@ -244,7 +244,7 @@ test("rejects a network receipt, a false verification claim, and a legacy shape"
 });
 
 test("rejects unbounded runs without recomputing", async () => {
-  const env = { LANE_EDGE_KV: fakeKV() };
+  const env = { MYCELIUM_LANE_EDGE_KV: fakeKV() };
   const tooMany = structuredClone(example);
   tooMany.runs = MAX_RUNS + 1;
   tooMany.corpus.runs = tooMany.runs;
@@ -285,7 +285,7 @@ test("rejects invalid and non-canonical lane ids", () => {
 });
 
 test("rejects malformed rows, duplicates, and dangling pareto ids", async () => {
-  const env = { LANE_EDGE_KV: fakeKV() };
+  const env = { MYCELIUM_LANE_EDGE_KV: fakeKV() };
   const cases = [
     (payload) => { payload.rows[0].lane_id = "d4.v1.d64.b4.q9"; },
     (payload) => { payload.rows[0].lane_id = payload.rows[1].lane_id; },
@@ -328,7 +328,7 @@ test("never stores a submitted command", async () => {
   payload.exec = "rm -rf /";
   const response = await onRequestPost({
     request: post(body(payload)),
-    env: { LANE_EDGE_KV: kv },
+    env: { MYCELIUM_LANE_EDGE_KV: kv },
   });
   assert.equal(response.status, 200);
   const stored = kv.puts[0].value;
@@ -339,13 +339,13 @@ test("never stores a submitted command", async () => {
 test("rejects a non-JSON content type", async () => {
   const response = await onRequestPost({
     request: post(body(example), { headers: { "content-type": "text/plain" } }),
-    env: { LANE_EDGE_KV: fakeKV() },
+    env: { MYCELIUM_LANE_EDGE_KV: fakeKV() },
   });
   assert.equal(response.status, 415);
 });
 
 test("enforces the 256 KiB cap on declared, multibyte, and streamed bodies", async () => {
-  const env = { LANE_EDGE_KV: fakeKV() };
+  const env = { MYCELIUM_LANE_EDGE_KV: fakeKV() };
 
   const declared = await onRequestPost({
     request: post(body(example), { headers: { "content-length": String(MAX_BODY_BYTES + 1) } }),
@@ -376,7 +376,7 @@ test("enforces the 256 KiB cap on declared, multibyte, and streamed bodies", asy
 test("rejects invalid UTF-8 with 400 instead of a lossy decode", async () => {
   const response = await onRequestPost({
     request: post(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d])),
-    env: { LANE_EDGE_KV: fakeKV() },
+    env: { MYCELIUM_LANE_EDGE_KV: fakeKV() },
   });
   assert.equal(response.status, 400);
 });
@@ -391,7 +391,7 @@ test("fails closed when the KV binding is absent or throws", async () => {
     async get() { throw new Error("kv down"); },
     async put() { throw new Error("kv down"); },
   };
-  const readFailure = await onRequestPost({ request: post(payload), env: { LANE_EDGE_KV: readDown } });
+  const readFailure = await onRequestPost({ request: post(payload), env: { MYCELIUM_LANE_EDGE_KV: readDown } });
   assert.equal(readFailure.status, 503);
   assert.deepEqual(await readFailure.json(), { error: "receipt store unavailable" });
 
@@ -400,16 +400,16 @@ test("fails closed when the KV binding is absent or throws", async () => {
     async put() { throw new Error("kv down"); },
   };
   assert.equal(
-    (await onRequestPost({ request: post(payload), env: { LANE_EDGE_KV: writeDown } })).status,
+    (await onRequestPost({ request: post(payload), env: { MYCELIUM_LANE_EDGE_KV: writeDown } })).status,
     503,
   );
-  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { LANE_EDGE_KV: readDown } })).status, 503);
+  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { MYCELIUM_LANE_EDGE_KV: readDown } })).status, 503);
 
   const oversized = {
     async get() { return "x".repeat(MAX_BODY_BYTES + 1); },
     async put() {},
   };
-  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { LANE_EDGE_KV: oversized } })).status, 503);
+  assert.equal((await onRequestGet({ request: get(EXAMPLE_ID), env: { MYCELIUM_LANE_EDGE_KV: oversized } })).status, 503);
 });
 
 test("accepts a full 56-lane one-run receipt", async () => {
@@ -436,7 +436,7 @@ test("accepts a full 56-lane one-run receipt", async () => {
   const kv = fakeKV();
   const response = await onRequestPost({
     request: post(body(payload)),
-    env: { LANE_EDGE_KV: kv },
+    env: { MYCELIUM_LANE_EDGE_KV: kv },
   });
   assert.equal(response.status, 200);
   const receiptPut = kv.puts.find((entry) => entry.key.startsWith(KEY_PREFIX));
@@ -444,4 +444,11 @@ test("accepts a full 56-lane one-run receipt", async () => {
   const stored = JSON.parse(receiptPut.value);
   assert.equal(stored.rows.length, 56);
   assert.ok(Buffer.byteLength(receiptPut.value) < MAX_BODY_BYTES);
+});
+
+test("legacy LANE_EDGE_KV binding remains accepted", async () => {
+  const env = { LANE_EDGE_KV: fakeKV() };
+  const ready = await (await onRequestGet({ request: get(), env })).json();
+  assert.equal(ready.kv_bound, true);
+  assert.equal(ready.status, "ready");
 });

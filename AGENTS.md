@@ -205,7 +205,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 419 Python, 113 Node; T62-T73 merged on `staging` and `main`; CI
+- Tests: 419 Python, 115 Node; T62-T73 merged on `staging` and `main`; CI
   green through T73 (runs 48609171269, 48609175199); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
@@ -216,7 +216,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   static routes and GET/POST/429/415/413; production deploy still blocked on
   Cloudflare project/KV access. Edge guards are implemented (64 KiB streamed
   byte cap, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed
-  client key, optional `LANE_EDGE_KV`).
+  client key, optional `MYCELIUM_LANE_EDGE_KV`). `wrangler.jsonc` has
+  `pages_build_output_dir`, so it is the Pages binding source of truth; add
+  `kv_namespaces` there and redeploy. Dashboard binding fields are read-only.
+  See `DEPLOY.md` section 3.
 - Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
   `https://mycelium-pub.pages.dev` with no forced redirect. `/data/*` is
   CORS-enabled and the CSP `connect-src` allows both hosts; shard manifests stay
@@ -238,7 +241,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   data-only task and binds a receipt to `task_id`, corpus, and runs before it
   stores it. T44d adds explicit local submission (`experiments/lane_grid_submit.py`).
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
-  `LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
+  `MYCELIUM_LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding still depends on T36.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and

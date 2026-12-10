@@ -2,5 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "mycelium-local-preview",
   "compatibility_date": "2026-12-01",
+  // KV binding is the source of truth for Pages when this file is deployed.
+  // Uncomment after creating the namespace and replace the id:
+  // "kv_namespaces": [
+  //   { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
+  // ],
   "pages_build_output_dir": "./web"
 }
