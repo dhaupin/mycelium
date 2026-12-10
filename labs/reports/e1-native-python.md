@@ -46,6 +46,12 @@ instead of failing.
 The binding reads contiguous NumPy buffers directly and returns NumPy arrays.
 The remaining gap to pure Rust is the per-call Python boundary.
 
+## Import overhead
+
+Importing `mycelium` took 81 ms with `MYCELIUM_NATIVE=off` and 91 ms with the
+extension available on this host. The extension adds about 10 ms once per
+process.
+
 ## Storage and DB path
 
 | Operation | Python | Native | Speedup |

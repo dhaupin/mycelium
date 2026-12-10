@@ -14,7 +14,8 @@ Set `MYCELIUM_NATIVE` before importing `mycelium`:
 | `on` | Require `mycelium_core`; raise on the first encode/decode if missing. |
 | `shadow` | Run Python, also run native, and raise on any byte or float-bit drift. |
 
-The switch covers `PackedD4Codec` and `PackedResidualE8Codec`. Other codecs keep
+An unknown value raises `ValueError` instead of silently falling back. The
+switch covers `PackedD4Codec` and `PackedResidualE8Codec`. Other codecs keep
 their Python path. Fit, state loading, manifests, WAL, locks, and shard routing
 remain Python-owned.
 

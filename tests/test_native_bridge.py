@@ -90,6 +90,12 @@ def test_empty_batch(name):
     assert codec.decode_batch([]).shape == (0, codec.dim)
 
 
+def test_unknown_mode_is_rejected(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shdaow")
+    with pytest.raises(ValueError, match="unknown MYCELIUM_NATIVE mode"):
+        native.mode()
+
+
 def test_check_rejects_encode_drift():
     with pytest.raises(RuntimeError, match="encode mismatch"):
         native.check("encode", b"a", b"b")

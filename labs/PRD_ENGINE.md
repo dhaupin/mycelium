@@ -315,8 +315,9 @@ codec in the browser. Details and measurements:
 selects `auto`, `off`, `on`, or `shadow`; the Python codec remains the fallback.
 Shadow mode compares bytes and float bits. The `native-python` CI job builds an
 abi3 `mycelium-core` wheel with maturin, installs it, and runs the full suite.
-The PyO3 methods use NumPy buffers. Index publishing and real-receipt shadow
-runs remain. Report: `reports/e1-native-python.md`.
+The PyO3 methods use NumPy buffers. Phase 3 acceptance is met on Linux: pure
+Python install, all tests, receipts, shadow mode, and latency budgets. Wheel
+index publishing remains release work. Report: `reports/e1-native-python.md`.
 
 **Goal:** make Python use the core without breaking the package.
 

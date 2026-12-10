@@ -32,7 +32,11 @@ def mode() -> str:
         return "on"
     if value in {"0", "false", "no"}:
         return "off"
-    return value if value in _MODES else "auto"
+    if value not in _MODES:
+        raise ValueError(
+            f"unknown MYCELIUM_NATIVE mode {value!r}; use auto, off, on, or shadow"
+        )
+    return value
 
 
 def available() -> bool:
