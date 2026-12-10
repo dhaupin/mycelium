@@ -74,6 +74,7 @@ python -m experiments.compact_receipt
 python -m experiments.range_receipt
 python -m experiments.update_range_receipt
 python -m experiments.count_bounds_receipt
+python -m experiments.sharded_count_receipt
 ```
 
 ## Notes

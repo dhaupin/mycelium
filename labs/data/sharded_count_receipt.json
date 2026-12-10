@@ -1,0 +1,39 @@
+{
+  "schema": "mycelium-sharded-count-receipt@1",
+  "generated": "2026-12-10T17:49:36.496415+00:00",
+  "dim": 8,
+  "shards": 4,
+  "checks": {
+    "python": true,
+    "node": true,
+    "portable": true
+  },
+  "expected": {
+    "all": 10,
+    "prefix": 1,
+    "range": 3,
+    "filtered": 3,
+    "combined": 4
+  },
+  "python": {
+    "all": 10,
+    "prefix": 1,
+    "range": 3,
+    "filtered": 3,
+    "combined": 4
+  },
+  "node": {
+    "all": 10,
+    "prefix": 1,
+    "range": 3,
+    "filtered": 3,
+    "combined": 4
+  },
+  "portable": {
+    "all": 10,
+    "prefix": 1,
+    "range": 3,
+    "filtered": 3,
+    "combined": 4
+  }
+}

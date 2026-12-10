@@ -334,6 +334,31 @@ class ShardedDB:
     def get(self, key: str):
         return self.shards[self.shard_for(key)].get(key)
 
+    def count(self, where=None, *, prefix=None, after=None, before=None) -> int:
+        """Count records across shards, optionally within key bounds."""
+        from ..filters import compile_where
+
+        if prefix is not None and not isinstance(prefix, str):
+            raise ValueError("prefix must be a string or None")
+        if after is not None and not isinstance(after, str):
+            raise ValueError("after must be a string or None")
+        if before is not None and not isinstance(before, str):
+            raise ValueError("before must be a string or None")
+        predicate = compile_where(where)
+        count = 0
+        for shard in self.shards:
+            for key in shard.keys():
+                if prefix is not None and not key.startswith(prefix):
+                    continue
+                if after is not None and key <= after:
+                    continue
+                if before is not None and key >= before:
+                    continue
+                if predicate is not None and not predicate(shard.get(key)[1]):
+                    continue
+                count += 1
+        return count
+
     def delete(self, key: str) -> "ShardedDB":
         self._check_writable()
         self.shards[self.shard_for(key)].delete(key)

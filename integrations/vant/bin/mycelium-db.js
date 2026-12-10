@@ -1127,7 +1127,39 @@ async function updateRangeFile(file, start, end, changes) {
     });
 }
 
+async function countShards(directory, where, bounds = {}) {
+    const sharded = await ShardedSnapshot.load(directory);
+    let count = 0;
+    for (const snapshot of sharded.snapshots) {
+        for (let index = 0; index < snapshot.count; index += 1) {
+            const key = snapshot.keys[index];
+            if (
+                (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
+                (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
+                (bounds.before === undefined || compareKeys(key, bounds.before) < 0) &&
+                (!where.predicate || where.predicate(snapshot.payloads[index]))
+            ) {
+                count += 1;
+            }
+        }
+    }
+    return {
+        path: directory,
+        kind: 'sharded',
+        count,
+        dim: sharded.dim,
+        shard_count: sharded.shard_count,
+        where: where.spec,
+        prefix: bounds.prefix === undefined ? null : bounds.prefix,
+        after: bounds.after === undefined ? null : bounds.after,
+        before: bounds.before === undefined ? null : bounds.before
+    };
+}
+
 async function countFile(file, where, bounds = {}) {
+    if (fs.statSync(file).isDirectory()) {
+        return countShards(file, where, bounds);
+    }
     const snapshot = await loadSnapshot(file);
     const indices = [];
     for (let index = 0; index < snapshot.count; index += 1) {

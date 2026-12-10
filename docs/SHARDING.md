@@ -46,6 +46,8 @@ Each shard is a normal `MyceliumKV` snapshot with its own WAL.
 - `put_many` groups by shard and writes each group once.
 - `search` asks every shard for `k`, merges by distance, returns top-k with the
   shard id.
+- `count(where=None, *, prefix=None, after=None, before=None)` counts across
+  shards, applying the same key bounds and payload filter as `MyceliumDB`.
 - `flush` saves every shard and then writes the manifest.
 
 Exact sharded search currently costs one fanout plus merge. On 512 x 64D,
@@ -92,3 +94,23 @@ On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
 Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is
 0.9958 against the original-vector source because the portable reader searches
 decoded codes. No network shards.
+
+## Bounded counts (T73)
+
+`ShardedDB.count` reads every shard and counts keys that match the supplied
+bounds and payload predicate. It is exact, but it is not a single query
+snapshot across shards: concurrent writes can make shards disagree.
+
+```python
+assert db.count() == 128
+assert db.count(prefix="doc-01", after="doc-0100", before="doc-0110") == 9
+assert db.count({"bucket": 0}) == 19
+```
+
+The Node CLI accepts a portable shard directory for `count`:
+
+```bash
+node integrations/vant/bin/mycelium-db.js count portable/   --prefix doc-01 --after doc-0100 --before doc-0110 --json
+```
+
+It returns `kind: "sharded"` and `shard_count` alongside `count`.

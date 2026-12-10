@@ -1268,3 +1268,62 @@ test('count applies key bounds and payload filters', (t) => {
   assert.equal(human.status, 0);
   assert.match(human.stdout, /^count: 2$/m);
 });
+
+test('count supports portable shard directories', (t) => {
+  const directory = copyShards(t);
+  const keys = fixture.sharded.keys;
+  const payloads = fixture.sharded.payloads;
+
+  const all = runJson('count', directory);
+  assert.equal(all.status, 0);
+  assert.equal(all.body.kind, 'sharded');
+  assert.equal(all.body.count, fixture.sharded.count);
+  assert.equal(all.body.shard_count, fixture.sharded.shard_count);
+
+  const expectedRange = keys.filter(
+    (key) => key > 'doc-0002' && key < 'doc-0006'
+  ).length;
+  assert.equal(
+    runJson('count', directory, '--after', 'doc-0002', '--before', 'doc-0006').body
+      .count,
+    expectedRange
+  );
+
+  const expectedPrefix = keys.filter((key) => key.startsWith('doc-0000')).length;
+  assert.equal(
+    runJson('count', directory, '--prefix', 'doc-0000').body.count,
+    expectedPrefix
+  );
+
+  const expectedBucket = payloads.filter((payload) => payload.bucket === 0).length;
+  assert.equal(
+    runJson('count', directory, '--where', '{"bucket":0}').body.count,
+    expectedBucket
+  );
+
+  const expectedCombined = keys.filter(
+    (key, index) =>
+      key.startsWith('doc-01') &&
+      key > 'doc-0100' &&
+      key < 'doc-0110' &&
+      payloads[index].bucket === 0
+  ).length;
+  const combined = runJson(
+    'count',
+    directory,
+    '--prefix',
+    'doc-01',
+    '--after',
+    'doc-0100',
+    '--before',
+    'doc-0110',
+    '--where',
+    '{"bucket":0}'
+  );
+  assert.equal(combined.body.count, expectedCombined);
+  assert.equal(combined.body.kind, 'sharded');
+
+  const human = runCli('count', directory);
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^count: 128$/m);
+});

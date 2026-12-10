@@ -68,7 +68,7 @@ verify   PATH
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
-| `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. |
+| `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
 | `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |

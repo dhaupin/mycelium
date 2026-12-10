@@ -76,6 +76,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T70 | Key-range reads and deletes | done | `scan(before=...)`, `delete_range`; Python + Node CLI; cross-language receipt |
 | T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
+| T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -2047,3 +2048,29 @@ Do not add approximate counts, counts across shards, or cursor state.
 
 Delivery (2026-12-10): bounded `count`, Python and Node commands, docs,
 `tests/test_count_bounds.py`, and `tests/test_count_bounds_receipt.py`.
+
+
+## T73 - Sharded bounded counts
+
+Status: done (2026-12-10).
+
+Apply the bounded count contract to the local shard layer without pretending
+shards share a query snapshot.
+
+Acceptance:
+
+- `ShardedDB.count(where=None, *, prefix=None, after=None, before=None)`
+  counts across every shard with the same bound semantics as `MyceliumDB`.
+- Bounds and payload filters compose with AND; non-string bounds raise.
+- Node `count` accepts a portable shard directory, returns `kind: "sharded"`
+  and `shard_count`, and reports the same counts.
+- Portable shards reload through `ShardedDB.load_portable` and keep counts.
+- Receipt `python -m experiments.sharded_count_receipt` writes
+  `labs/data/sharded_count_receipt.json` and checks Python, Node, and portable
+  counts.
+
+Do not add a cross-shard snapshot, approximate counts, or per-shard count
+caching.
+
+Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
+`tests/test_sharded_count.py`, and `tests/test_sharded_count_receipt.py`.

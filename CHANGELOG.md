@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T73: sharded bounded counts.** `ShardedDB.count` applies the same bounds
+  and filters across local shards; Node counts portable shard directories.
 - **T72: bounded counts.** `count` accepts `prefix`, exclusive `after`, and
   exclusive `before` bounds and composes them with payload filters.
 - **T71: key-range payload updates.** `update_range` replaces or merges
