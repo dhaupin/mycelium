@@ -64,9 +64,14 @@ node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm_codec
 | e8_7_5 | Node JS | 5,348 | 1,895 |
 | e8_7_5 | Python | 493,894 | 50,762 |
 
-Native Rust is roughly 2-6x faster than Node and roughly 200x faster than the
-Python reference. WASM beats Node on E8 encode, is near parity on E8 decode,
-and is slower on D4 decode. That is not a clear browser win.
+Native Rust is roughly 2-4x faster than Node on these kernels and roughly 200x
+faster than the pure-Python per-vector codec oracle. The 200x is a codec-kernel
+result, not an end-to-end database claim. The Python column runs
+`mycelium/store/packed.py`, whose `encode_batch` and `decode_batch` are Python
+loops; WAL, fsync, indexing, JSON, and process overhead dominate real
+put/search latency. Measure the full path before quoting a database speedup.
+WASM beats Node on E8 encode, is near parity on E8 decode, and is slower on D4
+decode. That is not a clear browser win.
 
 ## Bundle size
 

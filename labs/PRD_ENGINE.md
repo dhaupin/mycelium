@@ -301,11 +301,13 @@ No-go criteria:
 - the spike cannot preserve existing bytes.
 
 **Outcome (2026-12-10):** Go for the native Rust core and PyO3. Golden vectors,
-`MYCS3`, and `MYCD3` are byte-identical; native Rust is roughly 2-6x faster than
-Node and about 200x faster than the Python reference. Browser WASM is a no-go
-for now: the codec-only bundle is about 57 KiB gzip versus 3.2 KiB for
-`shared/codec-core.js`, and its speed is mixed. Keep the JavaScript codec in the
-browser. Details and measurements: `reports/e1-rust-spike.md`.
+`MYCS3`, and `MYCD3` are byte-identical; native Rust is roughly 2-4x faster than
+Node on the codec kernels. It is about 200x faster than the pure-Python
+per-vector codec oracle, but that is not an end-to-end database number. Browser
+WASM is a no-go for now: the codec-only bundle is about 57 KiB gzip versus
+3.2 KiB for `shared/codec-core.js`, and its speed is mixed. Keep the JavaScript
+codec in the browser. Details and measurements:
+`reports/e1-rust-spike.md`.
 
 ### Phase 3 - Python integration
 
