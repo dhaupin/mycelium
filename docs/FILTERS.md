@@ -50,12 +50,17 @@ predicates raise `ValueError` before ranking.
 
 ## Counts and deletion
 
-`count(where=None)` returns the number of matching records. With a filter it
-uses the payload index when possible and applies the full predicate to the
-conservative candidate set.
+`count(where=None, *, prefix=None, after=None, before=None)` returns the number
+of matching records. With a filter it uses the payload index when possible and
+applies the full predicate to the conservative candidate set.
+
+`prefix`, `after`, and `before` restrict the keyspace. `after` is exclusive
+lower, `before` is exclusive upper, and `prefix` is a string prefix. Bounds
+compose with `where` using AND.
 
 ```python
 assert db.count({"kind": "drop"}) == 2
+assert db.count(prefix="doc-", after="doc-0010", before="doc-0020") == 9
 assert db.delete_where({"kind": "drop"}) == 2
 ```
 

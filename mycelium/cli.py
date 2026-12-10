@@ -722,8 +722,18 @@ def cmd_count(args) -> dict:
     path = _existing_db(args.path)
     where = _loads(args.where, "--where") if args.where is not None else None
     with _open_db(path, readonly=True) as db:
-        count = db.count(where)
-    return _result("count", path=str(path), where=where, count=count)
+        count = db.count(
+            where, prefix=args.prefix, after=args.after, before=args.before
+        )
+    return _result(
+        "count",
+        path=str(path),
+        where=where,
+        prefix=args.prefix,
+        after=args.after,
+        before=args.before,
+        count=count,
+    )
 
 
 def cmd_delete_range(args) -> dict:
@@ -1143,6 +1153,9 @@ def build_parser() -> argparse.ArgumentParser:
     count = _command(subparsers, "count", "count records, optionally filtered")
     count.add_argument("path")
     count.add_argument("--where", help="JSON payload filter")
+    count.add_argument("--prefix", help="only keys with this prefix")
+    count.add_argument("--after", help="exclusive lower key bound")
+    count.add_argument("--before", help="exclusive upper key bound")
     count.set_defaults(handler=cmd_count)
 
     delete_range = _command(

@@ -337,6 +337,7 @@ node integrations/vant/bin/mycelium-db.js put demo.mycs --key doc-1 \
 node integrations/vant/bin/mycelium-db.js put-many demo.mycs --file batch.jsonl --json
 node integrations/vant/bin/mycelium-db.js batch demo.mycs --file ops.json --json
 node integrations/vant/bin/mycelium-db.js count demo.mycs --where '{"kind":"drop"}' --json
+node integrations/vant/bin/mycelium-db.js count demo.mycs --prefix doc- --after doc-0010 --before doc-0020 --json
 node integrations/vant/bin/mycelium-db.js update-where demo.mycs --where '{"kind":"drop"}' --merge-payload '{"seen":true}' --json
 node integrations/vant/bin/mycelium-db.js delete-where demo.mycs --where '{"kind":"drop"}' --json
 node integrations/vant/bin/mycelium-db.js update-range demo.mycs --start doc-0010 --end doc-0020 --merge-payload '{"seen":true}' --json

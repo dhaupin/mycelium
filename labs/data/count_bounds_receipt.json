@@ -1,0 +1,38 @@
+{
+  "schema": "mycelium-count-bounds-receipt@1",
+  "generated": "2026-12-10T17:43:26.969822+00:00",
+  "dim": 8,
+  "checks": {
+    "python": true,
+    "node": true,
+    "import": true
+  },
+  "expected": {
+    "all": 5,
+    "range": 2,
+    "prefix": 1,
+    "filtered": 2,
+    "combined": 2
+  },
+  "python": {
+    "all": 5,
+    "range": 2,
+    "prefix": 1,
+    "filtered": 2,
+    "combined": 2
+  },
+  "node": {
+    "all": 5,
+    "range": 2,
+    "prefix": 1,
+    "filtered": 2,
+    "combined": 2
+  },
+  "import": {
+    "all": 5,
+    "range": 2,
+    "prefix": 1,
+    "filtered": 2,
+    "combined": 2
+  }
+}

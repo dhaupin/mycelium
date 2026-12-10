@@ -1225,3 +1225,46 @@ test('update-range validates bounds and payload options', (t) => {
     2
   );
 });
+
+test('count applies key bounds and payload filters', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'count.mycs');
+  const batch = path.join(directory, 'count.json');
+  fs.writeFileSync(
+    batch,
+    JSON.stringify(
+      ['a', 'b', 'c', 'd', 'e'].map((key, offset) => ({
+        key,
+        vector: Array.from({ length: 8 }, (_, index) => (index === offset ? 1 : 0)),
+        payload: { n: offset }
+      }))
+    )
+  );
+  assert.equal(runJson('init', file, '--dim', '8').status, 0);
+  assert.equal(runJson('put-many', file, '--file', batch).status, 0);
+
+  assert.equal(runJson('count', file).body.count, 5);
+  assert.equal(runJson('count', file, '--after', 'b', '--before', 'e').body.count, 2);
+  assert.equal(runJson('count', file, '--prefix', 'c').body.count, 1);
+  assert.equal(runJson('count', file, '--where', '{"n":{"$gte":3}}').body.count, 2);
+  const combined = runJson(
+    'count',
+    file,
+    '--prefix',
+    '',
+    '--after',
+    'b',
+    '--before',
+    'e',
+    '--where',
+    '{"n":{"$gte":2}}'
+  );
+  assert.equal(combined.status, 0);
+  assert.equal(combined.body.count, 2);
+  assert.equal(combined.body.after, 'b');
+  assert.equal(combined.body.before, 'e');
+
+  const human = runCli('count', file, '--before', 'c');
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^count: 2$/m);
+});

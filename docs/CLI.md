@@ -38,7 +38,7 @@ delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
 search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
          [--before KEY] [--reverse] [--vectors]
-count    PATH [--where JSON]
+count    PATH [--where JSON] [--prefix P] [--after KEY] [--before KEY]
 compact  PATH
 update-where PATH --where JSON (--payload JSON | --merge-payload JSON)
 update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JSON)
@@ -68,7 +68,7 @@ verify   PATH
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
 | `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
-| `count` | Count all records or only those matching a payload filter. |
+| `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
 | `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |
@@ -207,7 +207,7 @@ Command fields:
 | `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
 | `scan` | `path`, `prefix`, `where`, `limit`, `after`, `before`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
-| `count` | `path`, `where`, `count` |
+| `count` | `path`, `where`, `prefix`, `after`, `before`, `count` |
 | `compact` | `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, `compacted` |
 | `update-where` | `path`, `where`, `updated`, `count` |
 | `update-range` | `path`, `start`, `end`, `updated`, `count` |
@@ -240,6 +240,7 @@ python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium compact demo.npz --json
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
   --merge-payload '{"seen":true}' --json
+python -m mycelium count demo.npz --prefix doc- --after doc-0010 --before doc-0020 --json
 python -m mycelium update-range demo.npz --start doc-0010 --end doc-0020 \
   --merge-payload '{"seen":true}' --json
 python -m mycelium delete-range demo.npz --start doc-0010 --end doc-0020 --json

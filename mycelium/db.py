@@ -474,20 +474,41 @@ class MyceliumDB:
     def clear(self) -> int:
         return self.delete_prefix("")
 
-    def count(self, where=None) -> int:
-        """Count records, optionally after a payload filter."""
+    def count(self, where=None, *, prefix=None, after=None, before=None) -> int:
+        """Count records, optionally within a key range and/or payload filter."""
         self._check_open()
+        if prefix is not None and not isinstance(prefix, str):
+            raise ValueError("prefix must be a string or None")
+        if after is not None and not isinstance(after, str):
+            raise ValueError("after must be a string or None")
+        if before is not None and not isinstance(before, str):
+            raise ValueError("before must be a string or None")
         predicate = compile_where(where)
+        bounded = prefix is not None or after is not None or before is not None
+        if not bounded:
+            if predicate is None:
+                return len(self)
+            candidate_keys = self.store.payload_candidates(where)
+            if candidate_keys is not None:
+                return sum(
+                    1 for key in candidate_keys if predicate(self.store.get(key)[1])
+                )
+            return sum(
+                1 for _, payload in self.store.iter_payloads() if predicate(payload)
+            )
+        keys = self.store.keys()
+        if prefix is not None:
+            keys = [key for key in keys if key.startswith(prefix)]
+        if after is not None:
+            keys = [key for key in keys if key > after]
+        if before is not None:
+            keys = [key for key in keys if key < before]
         if predicate is None:
-            return len(self)
+            return len(keys)
         candidate_keys = self.store.payload_candidates(where)
         if candidate_keys is not None:
-            return sum(
-                1 for key in candidate_keys if predicate(self.store.get(key)[1])
-            )
-        return sum(
-            1 for _, payload in self.store.iter_payloads() if predicate(payload)
-        )
+            keys = [key for key in keys if key in candidate_keys]
+        return sum(1 for key in keys if predicate(self.store.get(key)[1]))
 
     def update_where(self, where, *, payload=_UNSET, merge_payload=_UNSET) -> int:
         """Replace or shallow-merge payloads on matching records."""

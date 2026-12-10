@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T72: bounded counts.** `count` accepts `prefix`, exclusive `after`, and
+  exclusive `before` bounds and composes them with payload filters.
 - **T71: key-range payload updates.** `update_range` replaces or merges
   payloads for `[start, end)` while preserving vectors.
 - **T70: key-range reads and deletes.** `scan(before=...)` adds an exclusive

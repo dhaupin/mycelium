@@ -75,6 +75,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T69 | Explicit compaction | done | `compact` flushes WAL; Node full rewrite; cross-language receipt |
 | T70 | Key-range reads and deletes | done | `scan(before=...)`, `delete_range`; Python + Node CLI; cross-language receipt |
 | T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
+| T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -2021,3 +2022,28 @@ background batching to this operation.
 
 Delivery (2026-12-10): `update_range`, Python and Node commands, docs,
 `tests/test_update_range.py`, and `tests/test_update_range_receipt.py`.
+
+
+## T72 - Bounded counts
+
+Status: done (2026-12-10).
+
+Count a keyspace slice without materializing records or adding a scan page.
+
+Acceptance:
+
+- `MyceliumDB.count(where=None, *, prefix=None, after=None, before=None)`
+  counts keys matching all supplied bounds. `after` is exclusive lower,
+  `before` exclusive upper, `prefix` is a string prefix.
+- Key bounds compose with a payload filter using AND.
+- Non-string bounds raise before counting.
+- Python CLI adds `count --prefix --after --before`; Node mirrors it for single
+  `MYCS3` snapshots.
+- Receipt `python -m experiments.count_bounds_receipt` writes
+  `labs/data/count_bounds_receipt.json` and checks Python, Node, and import
+  counts.
+
+Do not add approximate counts, counts across shards, or cursor state.
+
+Delivery (2026-12-10): bounded `count`, Python and Node commands, docs,
+`tests/test_count_bounds.py`, and `tests/test_count_bounds_receipt.py`.

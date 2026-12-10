@@ -14,7 +14,8 @@
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
- *   mycelium-db count FILE [--where JSON] [--json]
+ *   mycelium-db count FILE [--where JSON] [--prefix P]
+ *       [--after KEY] [--before KEY] [--json]
  *   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
  *       [--json]
  *   mycelium-db update-range FILE [--start KEY] [--end KEY]
@@ -64,7 +65,8 @@ const USAGE = `usage:
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
-  mycelium-db count FILE [--where JSON] [--json]
+  mycelium-db count FILE [--where JSON] [--prefix P]
+      [--after KEY] [--before KEY] [--json]
   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
       [--json]
   mycelium-db update-range FILE [--start KEY] [--end KEY]
@@ -1125,17 +1127,29 @@ async function updateRangeFile(file, start, end, changes) {
     });
 }
 
-async function countFile(file, where) {
+async function countFile(file, where, bounds = {}) {
     const snapshot = await loadSnapshot(file);
-    const count = where.predicate
-        ? snapshot.payloads.filter((payload) => where.predicate(payload)).length
-        : snapshot.count;
+    const indices = [];
+    for (let index = 0; index < snapshot.count; index += 1) {
+        const key = snapshot.keys[index];
+        if (
+            (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
+            (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
+            (bounds.before === undefined || compareKeys(key, bounds.before) < 0) &&
+            (!where.predicate || where.predicate(snapshot.payloads[index]))
+        ) {
+            indices.push(index);
+        }
+    }
     return {
         path: file,
         kind: 'single',
-        count,
+        count: indices.length,
         dim: snapshot.dim,
-        where: where.spec
+        where: where.spec,
+        prefix: bounds.prefix === undefined ? null : bounds.prefix,
+        after: bounds.after === undefined ? null : bounds.after,
+        before: bounds.before === undefined ? null : bounds.before
     };
 }
 
@@ -1733,7 +1747,11 @@ async function run(argv, io = process) {
         } else if (command === 'scan') {
             result = await scanFile(target, scanOptions(options));
         } else if (command === 'count') {
-            result = await countFile(target, parseWhere(options.where));
+            result = await countFile(target, parseWhere(options.where), {
+                prefix: options.prefix,
+                after: options.after,
+                before: options.before
+            });
         } else if (command === 'update-where') {
             if (options.where === undefined) {
                 throw usageError('update-where needs --where JSON');

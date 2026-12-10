@@ -47,7 +47,8 @@ A benchmark winner that degrades the installed path does not become the default.
 - `MyceliumKV`: persistent put/get/delete/nearest with WAL, compact snapshots,
   flat and PQ/IVF indexes.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
-  deletion, payload updates, key ranges, flush, portable export.
+  deletion, payload updates, key ranges, bounded counts, flush, portable
+  export.
 - Node CLI: create, compact, read, write, filter, and verify `MYCS3` snapshots
   without Python.
 - `MYCS3`: checksummed, fsynced, code-only portable snapshot.
