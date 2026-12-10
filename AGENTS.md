@@ -206,8 +206,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 
 - Version: `0.1.0`.
 - Tests: 419 Python, 115 Node; T62-T73 merged on `staging` and `main`; CI
-  green through the AWS SQL-surface mapping (runs 48638746785,
-  48638747946); 0 open PRs.
+  green through the PostgreSQL-first SQL decision (runs 48639981004,
+  48639981805); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
