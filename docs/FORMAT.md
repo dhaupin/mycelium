@@ -37,7 +37,7 @@ vary with the zlib implementation. The conformance contract therefore separates:
 | --- | --- |
 | packed codec output | exact code bytes |
 | `MYCS3` codes section | exact concatenated code bytes |
-| `MYCS3` manifest content | exact canonical projection, excluding volatile metadata |
+| `MYCS3` manifest content | parsed JSON content; exact manifest bytes are producer-specific |
 | `MYCD3` record | exact frame bytes including CRC |
 | receipt id | exact canonical JSON and SHA-256 prefix |
 | lane id / spec hash | exact canonical JSON and SHA-256 |
@@ -45,7 +45,8 @@ vary with the zlib implementation. The conformance contract therefore separates:
 | `MYCS4` | exact section bytes and directory when implemented |
 
 The harness must also prove that a one-byte mutation in each covered surface is
-detected or changes the compared output.
+detected or changes the compared output. It does not yet compare canonical JSON
+across runtimes; see section 8.
 
 ## 2. Version matrix
 
@@ -254,10 +255,13 @@ scale     = max(max(abs(residual)) / residual_limit, 1e-12)
 quantized = clip(rint(residual / scale), -residual_limit - 1, residual_limit)
 ```
 
-`residual_limit = 2^(residual_bits - 1) - 1`. The quantized values are written
-as `quantized + residual_offset` in `residual_bits`, starting at bit
-`base_nbytes * 8`. The float32 residual scale follows the residual bits at byte
-offset `base_nbytes + residual_nbytes`.
+`residual_limit = 2^(residual_bits - 1) - 1`. The base code is a whole
+`base_nbytes`-byte section; when `n_blocks * (8 * base_bits + 1)` is not a
+multiple of 8, the unused high bits of the last base byte are zero. The
+quantized residual values are written as `quantized + residual_offset` in
+`residual_bits`, starting at bit `base_nbytes * 8`, not at the last used base
+bit. The float32 residual scale follows the residual bits at byte offset
+`base_nbytes + residual_nbytes`.
 
 Full code length:
 
@@ -463,7 +467,7 @@ Canonical JSON is used where a hash must be stable:
 
 Rules:
 
-- object keys sorted ascending;
+- object keys sorted ascending by Unicode code point;
 - no whitespace between tokens;
 - arrays preserve order;
 - strings use JSON escaping;
@@ -471,12 +475,24 @@ Rules:
 - `null` is allowed;
 - UTF-8 without a BOM.
 
-Python uses `json.dumps(value, sort_keys=True, separators=(",", ":"))`. Node
-uses an explicit recursive serializer that sorts `Object.keys(value)`. They
-must produce the same bytes for the receipt schema. The current receipt fields
-are strings, integers, booleans, `null`, arrays, and short decimal numbers, so
-the two implementations agree. Do not add a float field to a canonical receipt
-without a cross-language test.
+Python uses `json.dumps(value, sort_keys=True, separators=(",", ":"))`. The
+JavaScript receipt helper uses an explicit recursive serializer that sorts
+`Object.keys(value)` and calls `JSON.stringify` on scalars. These are not the
+same function:
+
+| value | Python | JavaScript |
+| --- | --- | --- |
+| `{"mse": 1.0}` | `{"mse":1.0}` | `{"mse":1}` |
+| `{"x": 1e-7}` | `{"x":1e-07}` | `{"x":1e-7}` |
+| `{"s": "café"}` | `{"s":"caf\u00e9"}` | `{"s":"café"}` |
+| `{"n": NaN}` | `{"n":NaN}` (invalid JSON) | `{"n":null}` |
+
+The current lane and shard spec objects contain only integers and ASCII strings,
+so their hashes are stable today. Receipt schemas with floats, non-ASCII labels,
+or `-0` are runtime-local until one canonicalizer is implemented in both
+runtimes. Do not compare a Python `spec_hash` with a JavaScript receipt id, and
+do not add a float or non-ASCII field to a canonical object without a shared
+fixture. RFC 8785 JCS or a documented Python subset is the planned fix.
 
 ## 9. Operations that must be byte-identical
 
@@ -489,7 +505,7 @@ without a cross-language test.
 | E8 decode | decoded float64 vector |
 | `LaneSpec` | canonical JSON, lane id, spec hash |
 | `MYCS3` codes | concatenated code bytes |
-| `MYCS3` manifest projection | canonical JSON without `created`/`updated` |
+| `MYCS3` manifest | parsed content; exact bytes are per producer |
 | `MYCD3` put frame | header + key + payload + vector + CRC |
 | `MYCD3` delete frame | header + key + CRC |
 | receipt id | canonical JSON + first 32 hex chars of SHA-256 |
@@ -542,8 +558,25 @@ the contract:
    write it.
 6. The Node portable shard reader does not verify key-to-shard routing; Python
    does.
-7. Canonical JSON has no cross-language test for non-ASCII keys or floats.
+7. Canonical JSON is not one function across Python and JavaScript. Integral
+   floats, exponent formatting, and non-ASCII strings differ; see section 8.
 8. The native `.myc` format is not a portable contract.
+9. The `MYCS3` digest excludes the magic, so a one-byte magic change plus
+   removal of the 32-byte trailer turns a checksummed file into an accepted
+   `MYCS2` file. Legacy reads need an explicit opt-in or an authenticated
+   version field.
+10. Neither reader validates that `code_nbytes`, `base_center`, and
+    `base_scale` match `(codec, dim, bits)` before decoding. A re-signed but
+    malformed manifest can return wrong vectors instead of a named error.
+11. A torn `MYCD3` tail is rejected but not repairable, so one interrupted
+    append makes the intact base snapshot unreadable too.
+12. Python writers use native-endian `float32` in `packed.py` and `wal.py`;
+    on a big-endian host they would not match the little-endian contract.
+13. `MYCS3` carries manifest `"version": 2`; the container and manifest
+    versions advance independently and this is not yet documented at the
+    writer.
+14. Python `LaneSpec.from_lane_id` normalizes some non-canonical ids that the
+    JavaScript edge parser rejects.
 
 Each gap needs either a test that closes it or an explicit decision that it is
 out of scope.
