@@ -1,9 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-11
-Current focus: E1 Phase 3 is complete on Linux. Next is wheel publishing (E5)
-and Phase 4 Node/browser integration. Phase 0, Phase 1, and the Phase 2 Rust
-spike are complete.
+Current focus: E1 Phase 3 is complete on Linux. The wheel build matrix now
+covers Linux, macOS, and Windows; publishing is still E5. Phase 4 Node/browser
+integration is next. Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
 pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
 decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate
@@ -90,7 +90,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.5x put+save, 13.4x load, 2.1x flat nearest, 6.2x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | todo | Linux abi3 wheel builds in CI; add macOS/Windows matrix and index publishing when the release lane starts |
+| E5 | Engine Phase 3 release: publish native wheels | todo | Linux/macOS/Windows abi3 wheel build jobs in CI; index publishing waits for the release lane |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |

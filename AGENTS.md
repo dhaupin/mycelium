@@ -239,7 +239,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   `PackedD4Codec` and `PackedResidualE8Codec` use PyO3 `NativeD4`/`NativeE8`
   when present and keep the Python path as fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
-  `native-python` CI job builds and installs the abi3 `mycelium-core` wheel
+  `native-python` and `native-wheel-matrix` CI jobs build and install the abi3
+  `mycelium-core` wheel
   with maturin, then runs the full suite. The PyO3 methods read contiguous
   NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~6x faster.

@@ -86,5 +86,6 @@ pip install dist/*.whl
 
 The wheel is `mycelium-core`, supports CPython 3.11+, and contains only the
 `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
-toolchain. The `native-python` CI job builds and installs this wheel before
+toolchain. The `native-python` and `native-wheel-matrix` CI jobs build and
+install this wheel on Linux, macOS, and Windows before
 running the full suite. Publishing to an index is not enabled yet.
