@@ -4,6 +4,17 @@
 **Status:** active research, working end to end  
 **Updated:** 2026-12-08
 
+## Agent brief
+
+- **Build:** the product database package, not the research lab.
+- **Start here:** the package quality bar and the current `TASKS.md`.
+- **Do not:** import experiments, web assets, or edge functions into the base
+  package; make a frontier lane the default without evidence; break the
+  one-writer contract.
+- **Done when:** `from mycelium import MyceliumDB` works, the package tests pass,
+  and the docs match the shipped behavior.
+- **Read next:** `PRD_INDEX.md`, `TASKS.md`.
+
 ## North star
 
 Make vector storage a geometric, decodable, portable primitive, and make better

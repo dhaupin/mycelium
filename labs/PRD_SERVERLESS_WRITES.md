@@ -7,6 +7,17 @@
 [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md)
 
+## Agent brief
+
+- **Build:** serverless clients with a managed single-writer coordinator.
+- **Start here:** S0 decisions D1-D15, then the local fake provider.
+- **Do not:** promise pure stateless writers; use KV as the write source;
+  acknowledge before durable; allow cross-shard writes.
+- **Done when:** the local fake provider and the Cloudflare DO/R2 path pass
+  crash, idempotency, lease, and fencing tests.
+- **Blocked by:** decisions D1-D15 and the serverless read path.
+- **Read next:** `PRD_RUNTIMES.md`, `PRD_INDEX.md`, `TASKS.md`.
+
 ## The actual question
 
 "Writable serverless" can mean two very different products:

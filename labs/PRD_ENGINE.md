@@ -9,6 +9,19 @@
 [DECISIONS.md](DECISIONS.md), [../docs/DB.md](../docs/DB.md),
 [../docs/PACKAGE.md](../docs/PACKAGE.md)
 
+## Agent brief
+
+- **Build:** the shared byte/storage contract and conformance harness, then a
+  timeboxed Rust core spike.
+- **Start here:** Phase 0. Do not start Phase 2 before Phase 0 and Phase 1 pass.
+- **Do not:** rewrite the database; change snapshot bytes without a succession
+  plan; move filesystem, locks, or KV into the core; add a native Node addon
+  before a measured miss.
+- **Done when:** Python, Node, and browser produce identical bytes on the
+  conformance corpus, and the Phase 2 go/no-go is recorded.
+- **Blocked by:** nothing for Phase 0.
+- **Read next:** `PRD_INDEX.md`, `PRD_COMPATIBILITY.md`, `TASKS.md`.
+
 ## Decision summary
 
 Node and Python are both first-class runtimes. The project should stop treating

@@ -1,0 +1,92 @@
+# PRD index
+
+**Status:** active
+**Updated:** 2026-12-10
+**Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
+and leave the repo with evidence.
+
+## How to use this index
+
+1. Read this page.
+2. Read the agent brief at the top of the chosen PRD.
+3. Check the PRD is not blocked.
+4. Add the task to `TASKS.md` before editing code.
+5. Implement the smallest slice that satisfies the acceptance evidence.
+6. Update `TASKS.md`, the PRD, and any ADR before stopping.
+7. Stop at a gate. Do not cross a no-go to make a demo work.
+
+If two PRDs disagree, the more specific PRD wins for its scope, and the conflict
+goes into `DECISIONS.md`.
+
+## Order
+
+| Order | PRD | Builds | Status | Depends on | Start here |
+| --- | --- | --- | --- | --- | --- |
+| 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
+| 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | next | PRD.md | Phase 0 |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
+| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read, sharding | planned | engine Phase 3/4 | R0 packaging |
+| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | planned | engine Phase 2/3 | P0 format decisions |
+| 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | decisions needed | runtimes + engine | S0 decisions |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | later | shared SQL core | S0 corpus |
+
+## Current next action
+
+**Engine Phase 0:** write the format spec and the cross-language conformance
+harness. Before freezing the format, decide the section directory and byte
+ranges needed for range-readable snapshots.
+
+Do not start the Rust spike until Phase 0 and Phase 1 are complete.
+
+## Gates
+
+| Gate | Pass condition | If it fails |
+| --- | --- | --- |
+| Engine Phase 2 | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
+| SQL native compatibility | `pgwire`, `pg_catalog`, and `information_schema` pass the corpus | call it "Postgres-style SQL", not native |
+| Serverless writes | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
+| SQLite lane | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
+| Packaging | install works without a Rust/C compiler | fix packages before release |
+
+## Definition of ready
+
+A PRD is ready to start when:
+
+- its agent brief is filled in;
+- dependencies are satisfied or explicitly waived;
+- the first task has a test or artifact;
+- no open question blocks the first slice;
+- the task is in `TASKS.md`.
+
+## Definition of done
+
+A PRD slice is done when:
+
+- acceptance evidence is committed;
+- tests pass in CI;
+- docs and ADRs match the code;
+- `TASKS.md` has the next unblocked task;
+- no no-go was crossed silently.
+
+## Lanes
+
+- **Engine:** `PRD_ENGINE.md`. Shared bytes, bindings, conformance.
+- **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL first, `pgwire` gate,
+  Supabase-style HTTP stage 2.
+- **SQLite:** `PRD_SQLITE.md`. Separate lane. Do not block Postgres on it.
+- **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read.
+- **Serverless writes:** `PRD_SERVERLESS_WRITES.md`. Decisions before code.
+- **Features:** `PRD_FEATURES.md`. Differentiators after the core is stable.
+
+## No-go list
+
+These are not allowed without a new ADR:
+
+- a second storage engine for SQL or SQLite;
+- claiming native Supabase/RDS before `pgwire` and catalogs pass;
+- SQLite file-format compatibility;
+- pure stateless writable serverless as a v1 promise;
+- a Rust toolchain requirement for normal installs;
+- arbitrary code execution in the grid;
+- multi-writer consensus or cross-shard transactions;
+- changing snapshot bytes without a succession plan.

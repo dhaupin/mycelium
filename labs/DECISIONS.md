@@ -581,3 +581,20 @@ Consequences: do not claim "native Supabase/RDS" until `pgwire` and the catalog
 surface pass a conformance corpus. Do not claim SQLite file-format compatibility;
 SQLite support means dialect plus API, not reading `.sqlite` B-trees. The shared
 parser/planner must keep dialect-specific semantics behind an adapter.
+
+## ADR-49 - SQLite is a separate lane; Supabase style is stage 2
+
+Context: PostgreSQL and SQLite are both popular SQL surfaces, but they pull in
+different directions. PostgreSQL needs `pgwire`, catalogs, and server tooling;
+SQLite needs dynamic typing, `rowid`, `PRAGMA`, and a D1-style HTTP shape.
+Mixing them would stall the first compatibility release. Supabase compatibility
+is also larger than a Postgres connection.
+Decision: stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a Supabase-style
+HTTP surface. SQLite/D1 is a separate lane with its own PRD, corpus, and gate.
+All three use the shared SQL core and dialect adapters.
+Why: the Postgres door is the primary product path; SQLite is a distinct concern
+that should not block it. Supabase client compatibility is an HTTP/API project,
+not part of the wire protocol.
+Consequences: do not implement SQLite syntax in the Postgres adapter. Do not
+claim Supabase platform compatibility from `pgwire` alone. Do not claim SQLite
+file-format compatibility. Each lane has its own acceptance corpus.

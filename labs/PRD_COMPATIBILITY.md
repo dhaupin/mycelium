@@ -1,11 +1,26 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** proposed; PostgreSQL first, SQLite second
+**Status:** proposed; PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
+[PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
 [../docs/FILTERS.md](../docs/FILTERS.md), [../docs/DB.md](../docs/DB.md)
+
+## Agent brief
+
+- **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
+  Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
+- **Start here:** C0 corpus and decisions; C1 is read-only L0 PostgreSQL over
+  HTTP/SDK.
+- **Do not:** claim native Supabase/RDS before `pgwire`, `pg_catalog`, and
+  `information_schema` pass; implement SQLite here; add joins or transactions
+  before L0 works.
+- **Done when:** a Postgres client can connect, run L0 queries, and introspect
+  the catalog, with results matching the native API.
+- **Blocked by:** engine contract for execution. C0 can start now.
+- **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
 
@@ -41,7 +56,7 @@ SQL is the first door.
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by | next |
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
 | L3 | transactions and savepoints within one shard | later |
-| L4 | PostgreSQL/MySQL wire protocol | later, separate project |
+| L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire later | after L1 |
 | L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
 
 Each level is a contract. Do not advertise L2 because the parser accepts a
@@ -53,27 +68,30 @@ are independent features, not prerequisites for a connection.
 
 ## Decision: PostgreSQL first
 
-PostgreSQL/Aurora/RDS is the primary compatibility target. SQLite is the second
-dialect adapter, not a competing engine. See `DECISIONS.md` ADR-48.
+Stage 1 is PostgreSQL/Aurora/RDS: SQL text plus `pgwire`. Stage 2 is a
+Supabase-style HTTP surface. SQLite is a **separate lane** in
+[PRD_SQLITE.md](PRD_SQLITE.md), not a phase of this PRD. See `DECISIONS.md`
+ADR-48 and ADR-49.
 
 The sequence matters:
 
 1. PostgreSQL SQL text over HTTP/SDK, starting at L0.
 2. Writes, filters, vector search, and `EXPLAIN`.
 3. `pgwire`, `pg_catalog`, and `information_schema`; this is the gate for
-   claiming native Supabase/RDS compatibility.
-4. SQLite dialect plus a D1-style HTTP surface for embedded/local.
-5. Joins, transactions, and additional dialects.
+   claiming native RDS/Supabase-direct compatibility.
+4. Joins, aggregates, subqueries, and transactions for the Postgres subset.
+5. Supabase-style HTTP stage 2, after the Postgres door is credible.
+6. Additional Postgres-family surfaces and dialects.
 
-SQLite is not abandoned. It is a cheaper second door once the shared SQL core
-exists. "SQLite compatibility" means dialect and API compatibility, not reading
-or writing the SQLite file format.
+SQLite is not abandoned. It is a separate concern with its own PRD, corpus, and
+release gate. "SQLite compatibility" means dialect and API compatibility, not
+reading or writing the SQLite file format.
 
 ## Dialects
 
 | Dialect | Why | First use |
 | --- | --- | --- |
-| SQLite | embedded/local, Cloudflare D1, single-file mental model | second door |
+| SQLite | embedded/local, Cloudflare D1, single-file mental model | separate lane: `PRD_SQLITE.md` |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
 | MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | later |
 | Redshift | AWS warehouse SQL | later |
@@ -281,13 +299,33 @@ For AWS, PostgreSQL `pgwire` is the highest-leverage first wire target. Redshift
 Athena, and Spark SQL need separate adapters; do not pretend one wire protocol
 covers them.
 
-Do not put wire protocol in the first SQL release. Start with an HTTP SQL
-endpoint and SDK methods, then decide.
+The first executable slice is SQL over HTTP/SDK. `pgwire` is the next gate in
+stage 1, not a later product. Do not call the door "native" until it passes.
+
+## Stage 2 - Supabase-style HTTP
+
+Stage 2 is an HTTP/API door over the same engine, not a second database. The
+first decision is what "Supabase-style" means:
+
+- **PostgREST-style table endpoints** over the catalog;
+- **Supabase client query compatibility** (`select`, filters, upsert, RPC);
+- **schema cache and OpenAPI**;
+- **Auth, RLS, Realtime, and Storage** only if separately approved.
+
+Recommended stage 2 scope: PostgREST-style HTTP plus the query operators needed
+by Supabase clients. Auth/RLS/Realtime/Storage are separate doors and are not
+implied by "Supabase-style."
+
+Stage 2 starts only after stage 1 can connect a Postgres client and pass the L0
+corpus. Do not let stage 2 delay `pgwire`.
 
 ## Non-goals
 
 - Full SQL standard compliance.
-- SQLite file-format compatibility.
+- SQLite dialect or file-format work in this PRD; see `PRD_SQLITE.md`.
+- Full Supabase platform parity (Auth, RLS, Realtime, Storage) unless stage 2
+  explicitly approves it.
+- MySQL, Redshift, Athena, or Spark in stage 1.
 - Stored procedures, triggers, foreign keys, and user-defined functions.
 - Multi-writer or cross-shard transactions.
 - A general-purpose relational optimizer.
@@ -315,23 +353,26 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` |
 | C2 | writes, filters, vector search, `EXPLAIN` |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate |
-| C4 | SQLite dialect and D1-style HTTP surface |
-| C5 | aggregates, group by, joins, subqueries, CTEs |
-| C6 | transactions/savepoints and additional dialects |
+| C4 | aggregates, group by, joins, subqueries, CTEs |
+| C5 | transactions/savepoints within one shard |
+| C6 | Supabase-style HTTP stage 2 |
+| C7 | additional Postgres-family surfaces and dialects |
 
 ## Open questions
 
-1. Does Supabase compatibility mean `pgwire`, PostgREST-style HTTP, or both?
-2. Which AWS service is the first real deployment target: Aurora PostgreSQL or
+1. Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
+   both?
+2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
+3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?
-3. Is the first interface HTTP SQL, an SDK, or a CLI?
-4. Do we need PostgreSQL wire compatibility for v1?
-5. What type system do we expose: dynamic, strict, or minimal?
-6. Which vector syntax is canonical?
-7. Are joins required for the first release?
-8. Are transactions required, or is autocommit enough?
-9. Where does the catalog live?
-10. What is the supported SQL subset we are willing to promise?
+4. Which Postgres client is the first certification target: `psql`, a Python
+   driver, a Node driver, or an ORM?
+5. Is the first interface HTTP SQL, an SDK, or a CLI?
+6. What type system do we expose: strict Postgres types or a smaller set?
+7. Which vector syntax is canonical?
+8. Are joins required for the first release?
+9. Are transactions required, or is autocommit enough?
+10. Where does the catalog live?
 
 ## Success definition
 

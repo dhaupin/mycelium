@@ -7,6 +7,18 @@
 [PRD_FEATURES.md](PRD_FEATURES.md), [TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md)
 
+## Agent brief
+
+- **Build:** packaging and runtime shapes over one snapshot format: embedded,
+  server, serverless read, and browser.
+- **Start here:** R0 packaging after the engine has a usable binding.
+- **Do not:** require a Rust or C compiler for normal installs; promise writable
+  serverless; put the DB in Pages Functions; assume a filesystem in serverless.
+- **Done when:** `pip` and `npm` installs work without a toolchain, and the same
+  snapshot gives the same results in Python, Node, and browser.
+- **Blocked by:** engine Phase 3/4.
+- **Read next:** `PRD_ENGINE.md`, `PRD_SERVERLESS_WRITES.md`, `TASKS.md`.
+
 ## Decision summary
 
 Mycelium should use one snapshot format and one core across four runtime shapes:
@@ -281,8 +293,10 @@ This reuses succession rather than inventing a live rebalance protocol.
 | Format changes break old snapshots | format version, reader compatibility, succession |
 
 SQL and dialect compatibility are covered in
-[PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md). That is a front-end over the same
-engine, not a second database.
+[PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md): PostgreSQL and `pgwire` first,
+Supabase-style HTTP stage 2. SQLite/D1 is a separate lane in
+[PRD_SQLITE.md](PRD_SQLITE.md). All are front-ends over the same engine, not a
+second database.
 
 ## Open questions
 

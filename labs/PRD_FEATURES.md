@@ -4,8 +4,21 @@
 **Status:** proposed; candidates, not commitments
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
-[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [TASKS.md](TASKS.md),
+[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
+[PRD_SQLITE.md](PRD_SQLITE.md), [TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/BROWSER_COMPUTE.md](../docs/BROWSER_COMPUTE.md)
+
+## Agent brief
+
+- **Build:** differentiated features that exploit geometry, portable snapshots,
+  and verifiable compute. One feature at a time.
+- **Start here:** P0 format decisions before the snapshot format freezes, then
+  the query budget API and explain record.
+- **Do not:** add multi-writer consensus, a blockchain, arbitrary code in the
+  grid, full SQL in this PRD, or a feature that delays engine Phase 0/2.
+- **Done when:** the first three acceptance criteria are measured and committed.
+- **Blocked by:** P0 before the format freeze; P1 after the core spike.
+- **Read next:** `PRD_ENGINE.md`, `PRD_COMPATIBILITY.md`, `TASKS.md`.
 
 ## Positioning
 
@@ -345,8 +358,9 @@ familiar query is a hard sell outside a narrow SDK audience.
 
 **Proposal.** A SQL front-end that parses and plans into the same Mycelium
 operations. Start with a documented single-table subset, then add writes,
-aggregates, joins, and wire protocol. PostgreSQL is the first door, SQLite/D1
-the second. Treat AWS as a dialect family: PostgreSQL first, then
+aggregates, joins, and wire protocol. PostgreSQL + `pgwire` is stage 1;
+Supabase-style HTTP is stage 2. SQLite/D1 is a separate lane in
+`PRD_SQLITE.md`. Treat AWS as a dialect family: PostgreSQL first, then
 MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
 
 **Why it is different.** It combines a familiar interface with the geometry and

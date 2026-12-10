@@ -8,6 +8,7 @@ Read first:
 - [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
+- [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
 - [labs/PRD.md](./labs/PRD.md) - intent, users, cadence, lane program
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
@@ -179,8 +180,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 
 1. **One active task at a time.** The current task is the first `in_progress`
    row in `labs/TASKS.md`. Finish it, update the handoff, then stop.
-2. **PRD is intent; TASKS is execution.** Change `labs/PRD.md` only for product
-   direction. Change `labs/TASKS.md` every session.
+2. **PRD is intent; TASKS is execution.** Start from `labs/PRD_INDEX.md`; read
+   the chosen PRD's agent brief and no-gos before coding. Change `labs/PRD.md`
+   only for product direction. Change `labs/TASKS.md` every session.
 3. **Evidence over claims.** `labs/LAWS.md` holds measured regularities,
    `labs/THEOREMS.md` holds math status, and `labs/EXPERIMENTS.md` holds
    reproduce commands. Negative results stay.
@@ -201,6 +203,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
    dependency. See `DEPLOY.md` before changing deployment or adopting its
    landing/docs shell.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
+11. **PRDs are agent contracts.** A PRD must state what to build, where to
+    start, what not to do, and how to prove it is done. If a PRD cannot be
+    picked up without asking a design question, fix the PRD first. Use
+    `labs/PRD_TEMPLATE.md` for new PRDs.
 
 ## Current notes (2026-12-10)
 
@@ -217,8 +223,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   and WASM bindings, gated by a Phase 2 spike. Node and Python are both
   first-class. Runtime/package/sharding plans are in `labs/PRD_RUNTIMES.md`;
   differentiated features are in `labs/PRD_FEATURES.md`; SQL compatibility is
-  in `labs/PRD_COMPATIBILITY.md` (PostgreSQL first, SQLite second; ADR-48);
-  writable serverless decisions are in
+  in `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
+  HTTP stage 2; ADR-48/49); SQLite/D1 is a separate lane in
+  `labs/PRD_SQLITE.md`; writable serverless decisions are in
   `labs/PRD_SERVERLESS_WRITES.md`. No rewrite is committed yet.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The

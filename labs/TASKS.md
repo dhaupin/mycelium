@@ -3,7 +3,8 @@
 Last updated: 2026-12-10
 Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster;
 engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL decision:
-PostgreSQL first, SQLite second; Phase 0 awaits approval.
+PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane;
+engine Phase 0 is the next implementation step.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -82,6 +83,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
+| E1 | Engine Phase 0: format spec + conformance harness | todo | PRD_ENGINE; decide section directory and byte ranges before freezing the format; no Rust spike yet |
 
 ## T5 - Real embeddings benchmark
 
@@ -2125,3 +2127,8 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   `PRD_COMPATIBILITY.md` defines SQL/dialect levels and the AWS target order;
   `PRD_SERVERLESS_WRITES.md` lays out the managed single-writer decision table.
   No implementation started.
+
+- 2026-12-10: PRDs made agent-ready. Added `PRD_INDEX.md` (order, gates, first
+  action) and `PRD_TEMPLATE.md` (required structure). Added `PRD_SQLITE.md` as a
+  separate lane; ADR-49 records that Supabase-style HTTP is stage 2 and SQLite
+  is not a phase of Postgres compatibility. No implementation started.

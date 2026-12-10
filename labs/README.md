@@ -6,13 +6,16 @@ what we have shown, what we only believe, and what to do next.
 
 Start here:
 
+- [`PRD_INDEX.md`](PRD_INDEX.md) - agent entry point: order, gates, first action.
 - [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless, and sharding.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
-- [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - SQL and dialect compatibility plan.
+- [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - PostgreSQL + `pgwire`; Supabase HTTP stage 2.
+- [`PRD_SQLITE.md`](PRD_SQLITE.md) - SQLite/D1 dialect lane, separate from Postgres.
 - [`PRD_SERVERLESS_WRITES.md`](PRD_SERVERLESS_WRITES.md) - writable serverless decisions.
+- [`PRD_TEMPLATE.md`](PRD_TEMPLATE.md) - required structure for new PRDs.
 - [`THEOREMS.md`](THEOREMS.md) - mathematical claims and their status.
 - [`LAWS.md`](LAWS.md) - empirical regularities with parameters and caveats.
 - [`EXPERIMENTS.md`](EXPERIMENTS.md) - experiment log and reproduce commands.
@@ -29,7 +32,9 @@ Start here:
 2. Every number in `LAWS.md` names its dataset, parameters, and command.
 3. Negative results stay in the record. They are the most useful part.
 4. `TASKS.md` is the handoff document. Update it before stopping.
-5. `labs/data/` holds small committed reports the site can read without
+5. `PRD_INDEX.md` is the agent entry point. Pick one unblocked PRD and respect
+   its gates; do not cross a no-go to make a demo work.
+6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
 ## Current state (2026-12-08)
