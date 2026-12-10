@@ -1,11 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-10
-Current focus: E1 engine Phase 2 (timeboxed Rust core spike) after Phase 0 and
-Phase 1 passed. R0 web cutover is complete. T42 real votes/sign-off and T52
-roster are still pending; engine/runtime/feature/compatibility/serverless PRDs
-are drafted. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2,
-SQLite separate lane.
+Current focus: E1 engine Phase 3 (native/PyO3 integration) after the Phase 2
+Rust spike passed. Phase 0 and Phase 1 are complete. R0 web cutover is
+complete. T42 real votes/sign-off and T52 roster are still pending;
+engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
+decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate
+lane.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -86,8 +87,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
+| E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
-| R1 | Rust workspace and `crates/` boundaries | todo | PRD_REPO; after E1; `cargo test --workspace` |
+| R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
 | R5 | Release automation: PyPI OIDC workflow and npm publish | todo | First publish manual; then coreforge OIDC pattern; no long-lived tokens |
 

@@ -1,0 +1,30 @@
+[package]
+name = "mycelium-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Byte-level D4/E8 codec and portable format core for Mycelium"
+
+[lib]
+name = "mycelium_core"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+flate2 = { version = "1", optional = true }
+# Default serde_json float parsing can differ from Python by one ULP.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = { version = "0.10", optional = true }
+
+pyo3 = { version = "0.24", optional = true, features = ["extension-module", "abi3-py311"] }
+wasm-bindgen = { version = "0.2", optional = true }
+
+[dev-dependencies]
+hex = "0.4"
+
+[features]
+default = ["format"]
+format = ["dep:flate2", "dep:sha2"]
+python = ["dep:pyo3", "format"]
+wasm = ["dep:wasm-bindgen"]

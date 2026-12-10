@@ -1,0 +1,87 @@
+{
+  "iterations": 500,
+  "node": {
+    "implementation": "node-js",
+    "iterations": 500,
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "decode_ns": 1247.9966666666667,
+        "encode_ns": 3862.4766666666665
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "decode_ns": 2226.41,
+        "encode_ns": 8748.12
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "decode_ns": 1895.26,
+        "encode_ns": 5348.316333333333
+      }
+    }
+  },
+  "python": {
+    "implementation": "python",
+    "iterations": 500,
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "decode_ns": 45283.90266666667,
+        "encode_ns": 200624.524
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "decode_ns": 50440.866,
+        "encode_ns": 486737.06333333335
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "decode_ns": 50761.81933333333,
+        "encode_ns": 493893.9033333333
+      }
+    }
+  },
+  "rust_native": {
+    "implementation": "rust-native",
+    "iterations": 500,
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "decode_ns": 478.48333333333335,
+        "encode_ns": 1014.6
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "decode_ns": 762.99,
+        "encode_ns": 2367.52
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "decode_ns": 821.1133333333333,
+        "encode_ns": 2467.646333333333
+      }
+    }
+  },
+  "rust_wasm": {
+    "implementation": "rust-wasm",
+    "iterations": 500,
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "decode_ns": 1944.0066666666667,
+        "encode_ns": 3286.266666666667
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "decode_ns": 2500.4566666666665,
+        "encode_ns": 3745.3896666666665
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "decode_ns": 1660.19,
+        "encode_ns": 2918.78
+      }
+    }
+  }
+}

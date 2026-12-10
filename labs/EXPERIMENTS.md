@@ -100,3 +100,24 @@ and, when cached, 20 Newsgroups LSA; it writes
 `labs/data/succession_real_report.json`. Use `--datasets digits` offline or
 `--fetch-news` once to populate the scikit-learn cache. See
 `docs/SUCCESSION.md` and `labs/reports/T54_REAL_CORPUS.md`.
+
+## E1 Rust spike
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release --features python
+PYTHONPATH=/tmp/mycelium_py python -m experiments.rust_binding_check
+cargo build --target wasm32-unknown-unknown --release --features wasm
+wasm-bindgen --target nodejs --out-dir /tmp/mycelium_wasm_full \
+  target/wasm32-unknown-unknown/release/mycelium_core.wasm
+wasm-opt -Oz /tmp/mycelium_wasm_full/mycelium_core_bg.wasm \
+  -o /tmp/mycelium_wasm_full/mycelium_core_bg.wasm
+node experiments/rust_wasm_check.mjs /tmp/mycelium_wasm_full
+python -m experiments.rust_bench --iterations 500 --wasm-dir /tmp/mycelium_wasm_full
+```
+
+The PyO3 module is built into `target/release/libmycelium_core.so`; copy it to
+`/tmp/mycelium_py/mycelium_core.so` for the smoke check. The codec-only WASM
+build uses `--no-default-features --features wasm`. Results and the go/no-go
+decision are in `reports/e1-rust-spike.md`.

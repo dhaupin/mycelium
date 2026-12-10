@@ -1,7 +1,8 @@
 # PRD - shared engine
 
 **Version:** 0.1 draft
-**Status:** active; Phase 0 and Phase 1 complete. Phase 2 is the go/no-go gate.
+**Status:** active; Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
+Phase 3 is next.
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -299,7 +300,12 @@ No-go criteria:
 - the Rust core needs filesystem or platform assumptions;
 - the spike cannot preserve existing bytes.
 
-If Phase 2 fails, keep the conformance harness and the JS dedupe, and stop.
+**Outcome (2026-12-10):** Go for the native Rust core and PyO3. Golden vectors,
+`MYCS3`, and `MYCD3` are byte-identical; native Rust is roughly 2-6x faster than
+Node and about 200x faster than the Python reference. Browser WASM is a no-go
+for now: the codec-only bundle is about 57 KiB gzip versus 3.2 KiB for
+`shared/codec-core.js`, and its speed is mixed. Keep the JavaScript codec in the
+browser. Details and measurements: `reports/e1-rust-spike.md`.
 
 ### Phase 3 - Python integration
 

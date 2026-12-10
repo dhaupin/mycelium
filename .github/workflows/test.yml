@@ -28,6 +28,19 @@ jobs:
           node-version: "20"
       - run: node --test tests/*.test.mjs
 
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo check --features python
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo check --target wasm32-unknown-unknown --no-default-features --features wasm
+
   web-drift:
     # The site is generated and committed, so the commit has to be what the
     # builder produces. This is the check that would have caught d4-store.html

@@ -21,3 +21,6 @@ labs/data/grid/
 # Disposable succession working trees
 labs/data/succession/
 labs/data/succession_real/
+
+# Rust build output
+target/
