@@ -1086,3 +1086,54 @@ test('compact rejects missing files and shard directories', (t) => {
   assert.equal(runJson('compact', path.join(directory, 'missing.mycs')).status, 3);
   assert.equal(runJson('compact', shardDir).status, 2);
 });
+
+test('scan before bounds and delete-range are half-open', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'range.mycs');
+  const batch = path.join(directory, 'range.json');
+  fs.writeFileSync(
+    batch,
+    JSON.stringify(
+      ['a', 'b', 'c', 'd', 'e'].map((key, offset) => ({
+        key,
+        vector: Array.from({ length: 8 }, (_, index) => (index === offset ? 1 : 0)),
+        payload: { n: offset }
+      }))
+    )
+  );
+  assert.equal(runJson('init', file, '--dim', '8').status, 0);
+  assert.equal(runJson('put-many', file, '--file', batch).status, 0);
+
+  const before = runJson('scan', file, '--before', 'd');
+  assert.deepEqual(before.body.results.map((item) => item.key), ['a', 'b', 'c']);
+  const bounded = runJson('scan', file, '--after', 'b', '--before', 'e');
+  assert.deepEqual(bounded.body.results.map((item) => item.key), ['c', 'd']);
+  const reverse = runJson('scan', file, '--before', 'd', '--reverse');
+  assert.deepEqual(reverse.body.results.map((item) => item.key), ['c', 'b', 'a']);
+
+  const deleted = runJson('delete-range', file, '--start', 'b', '--end', 'd');
+  assert.equal(deleted.status, 0);
+  assert.equal(deleted.body.deleted, 2);
+  assert.equal(deleted.body.count, 3);
+  assert.deepEqual(
+    runJson('scan', file).body.results.map((item) => item.key),
+    ['a', 'd', 'e']
+  );
+  assert.equal(runJson('get', file, '--key', 'b').status, 3);
+
+  const startOnly = runJson('delete-range', file, '--start', 'd');
+  assert.equal(startOnly.body.deleted, 2);
+  assert.deepEqual(runJson('scan', file).body.results.map((item) => item.key), ['a']);
+  const endOnly = runJson('delete-range', file, '--end', 'a');
+  assert.equal(endOnly.body.deleted, 0);
+  assert.equal(endOnly.body.mode, 'unchanged');
+
+  const human = runCli('delete-range', file, '--start', 'a');
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^deleted 1 records \(0 remain\)$/m);
+});
+
+test('delete-range needs at least one bound', (t) => {
+  const file = copySingle(t);
+  assert.equal(runJson('delete-range', file).status, 2);
+});

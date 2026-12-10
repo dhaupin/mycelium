@@ -696,6 +696,23 @@ def cmd_count(args) -> dict:
     return _result("count", path=str(path), where=where, count=count)
 
 
+def cmd_delete_range(args) -> dict:
+    path = _existing_db(args.path)
+    if args.start is None and args.end is None:
+        raise ValidationError("delete-range needs --start or --end")
+    with _open_db(path, readonly=False) as db:
+        deleted = db.delete_range(args.start, args.end)
+        count = len(db)
+    return _result(
+        "delete-range",
+        path=str(path),
+        start=args.start,
+        end=args.end,
+        deleted=deleted,
+        count=count,
+    )
+
+
 def cmd_delete_where(args) -> dict:
     path = _existing_db(args.path)
     where = _loads(args.where, "--where")
@@ -755,6 +772,7 @@ def cmd_scan(args) -> dict:
             where=where,
             limit=args.limit,
             after=args.after,
+            before=args.before,
             reverse=args.reverse,
             include_vectors=args.vectors,
         )
@@ -771,6 +789,7 @@ def cmd_scan(args) -> dict:
             where=where,
             limit=args.limit,
             after=args.after,
+            before=args.before,
             reverse=args.reverse,
             has_more=page.has_more,
             next_after=page.next_after,
@@ -1086,6 +1105,14 @@ def build_parser() -> argparse.ArgumentParser:
     count.add_argument("--where", help="JSON payload filter")
     count.set_defaults(handler=cmd_count)
 
+    delete_range = _command(
+        subparsers, "delete-range", "delete keys in [start, end)"
+    )
+    delete_range.add_argument("path")
+    delete_range.add_argument("--start", help="inclusive lower key bound")
+    delete_range.add_argument("--end", help="exclusive upper key bound")
+    delete_range.set_defaults(handler=cmd_delete_range)
+
     delete_where = _command(subparsers, "delete-where", "delete records matching a filter")
     delete_where.add_argument("path")
     delete_where.add_argument("--where", required=True, help="JSON payload filter")
@@ -1097,6 +1124,7 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--where", help="JSON payload predicate")
     scan.add_argument("--limit", type=int, default=100)
     scan.add_argument("--after", help="exclusive key cursor")
+    scan.add_argument("--before", help="exclusive upper key bound")
     scan.add_argument("--reverse", action="store_true")
     scan.add_argument("--vectors", action="store_true", help="include vectors")
     scan.set_defaults(handler=cmd_scan)
@@ -1221,6 +1249,8 @@ def _human(data: dict) -> str:
         return f"count: {data['count']}" + (
             f" where={json.dumps(data['where'])}" if data["where"] is not None else ""
         )
+    if command == "delete-range":
+        return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "delete-where":
         return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "scan":

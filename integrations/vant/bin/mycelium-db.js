@@ -7,21 +7,18 @@
  * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
  *
  *   mycelium-db init FILE --dim N [--file BATCH] [--json]
-  mycelium-db compact FILE [--json]
  *   mycelium-db compact FILE [--json]
- *   mycelium-db init FILE --dim N [--file BATCH] [--json]
-  mycelium-db compact FILE [--json]
- *   mycelium-db compact FILE [--json]
-  mycelium-db inspect FILE [--json]
+ *   mycelium-db inspect FILE [--json]
  *   mycelium-db get FILE --key KEY [--json]
  *   mycelium-db get-many FILE --keys JSON [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
- *       [--after KEY] [--reverse] [--vectors] [--json]
+ *       [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
  *   mycelium-db count FILE [--where JSON] [--json]
  *   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
  *       [--json]
  *   mycelium-db delete-where FILE --where JSON [--json]
+ *   mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
  *   mycelium-db put-many FILE --file BATCH [--json]
  *   mycelium-db batch FILE --file OPS [--json]
@@ -64,11 +61,12 @@ const USAGE = `usage:
   mycelium-db get-many FILE --keys JSON [--json]
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
-      [--after KEY] [--reverse] [--vectors] [--json]
+      [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
   mycelium-db count FILE [--where JSON] [--json]
   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
       [--json]
   mycelium-db delete-where FILE --where JSON [--json]
+  mycelium-db delete-range FILE [--start KEY] [--end KEY] [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
   mycelium-db put-many FILE --file BATCH [--json]
   mycelium-db batch FILE --file OPS [--json]
@@ -106,6 +104,9 @@ function parseArgs(argv) {
         prefix: undefined,
         limit: undefined,
         after: undefined,
+        before: undefined,
+        start: undefined,
+        end: undefined,
         key: undefined,
         keys: undefined,
         payload: undefined,
@@ -134,6 +135,9 @@ function parseArgs(argv) {
             arg === '--prefix' ||
             arg === '--limit' ||
             arg === '--after' ||
+            arg === '--before' ||
+            arg === '--start' ||
+            arg === '--end' ||
             arg === '--key' ||
             arg === '--keys' ||
             arg === '--payload' ||
@@ -164,6 +168,12 @@ function parseArgs(argv) {
             options.limit = arg.slice('--limit='.length);
         } else if (arg.startsWith('--after=')) {
             options.after = arg.slice('--after='.length);
+        } else if (arg.startsWith('--before=')) {
+            options.before = arg.slice('--before='.length);
+        } else if (arg.startsWith('--start=')) {
+            options.start = arg.slice('--start='.length);
+        } else if (arg.startsWith('--end=')) {
+            options.end = arg.slice('--end='.length);
         } else if (arg.startsWith('--key=')) {
             options.key = arg.slice('--key='.length);
         } else if (arg.startsWith('--keys=')) {
@@ -245,6 +255,7 @@ function scanOptions(options) {
         where: parseWhere(options.where),
         limit: parseLimit(options.limit),
         after: options.after,
+        before: options.before,
         reverse: Boolean(options.reverse),
         vectors: Boolean(options.vectors)
     };
@@ -529,6 +540,9 @@ function applyScanWindow(items, options) {
             options.reverse ? compareKeys(item.key, options.after) < 0 : compareKeys(item.key, options.after) > 0
         );
     }
+    if (options.before !== undefined) {
+        selected = selected.filter((item) => compareKeys(item.key, options.before) < 0);
+    }
     if (options.where.predicate) {
         selected = selected.filter((item) => options.where.predicate(item.payload));
     }
@@ -557,6 +571,7 @@ function scanResult(items, options, snapshot, pathValue, kind, shardCount) {
         where: options.where.spec,
         limit: options.limit,
         after: options.after === undefined ? null : options.after,
+        before: options.before === undefined ? null : options.before,
         reverse: options.reverse,
         has_more: window.has_more,
         next_after: window.next_after,
@@ -1084,6 +1099,26 @@ async function countFile(file, where) {
     };
 }
 
+async function deleteRangeFile(file, start, end) {
+    return writeSnapshot(file, (snapshot) => {
+        const keys = snapshot.keys
+            .filter(
+                (key) =>
+                    (start === undefined || compareKeys(key, start) >= 0) &&
+                    (end === undefined || compareKeys(key, end) < 0)
+            )
+            .sort(compareKeys);
+        snapshot.deleteMany(keys);
+        return {
+            start: start === undefined ? null : start,
+            end: end === undefined ? null : end,
+            deleted: keys.length,
+            count: snapshot.count,
+            changed: keys.length > 0
+        };
+    });
+}
+
 async function deleteWhereFile(file, where) {
     return writeSnapshot(file, (snapshot) => {
         const keys = snapshot.keys.filter((key, index) =>
@@ -1522,6 +1557,10 @@ function printHuman(command, result, io) {
         write(`updated ${result.updated} records (${result.count} remain)`);
         return;
     }
+    if (command === 'delete-range') {
+        write(`deleted ${result.deleted} records (${result.count} remain)`);
+        return;
+    }
     if (command === 'delete-where') {
         write(`deleted ${result.deleted} records (${result.count} remain)`);
         return;
@@ -1602,6 +1641,7 @@ async function run(argv, io = process) {
             command === 'count' ||
             command === 'update-where' ||
             command === 'delete-where' ||
+            command === 'delete-range' ||
             command === 'put' ||
             command === 'put-many' ||
             command === 'batch' ||
@@ -1672,6 +1712,16 @@ async function run(argv, io = process) {
                 path: target,
                 ...written.result,
                 mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'delete-range') {
+            if (options.start === undefined && options.end === undefined) {
+                throw usageError('delete-range needs --start or --end');
+            }
+            const removed = await deleteRangeFile(target, options.start, options.end);
+            result = {
+                path: target,
+                ...removed.result,
+                mode: removed.saved ? removed.saved.mode : 'unchanged'
             };
         } else if (command === 'delete-where') {
             if (options.where === undefined) {

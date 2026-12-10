@@ -9,6 +9,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T70: key-range reads and deletes.** `scan(before=...)` adds an exclusive
+  upper bound; `delete_range` removes `[start, end)` through one WAL frame.
 - **T69: explicit compaction.** `MyceliumDB.compact` and Python/Node `compact`
   flush pending WAL/delta state into the snapshot and report reclaimed bytes.
 - **T68: Node snapshot creation.** The Node CLI `init` creates a new

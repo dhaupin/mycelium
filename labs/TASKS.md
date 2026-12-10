@@ -73,6 +73,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T67 | Filtered payload updates | done | `update_where`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T68 | Node snapshot creation | done | `init --dim` and `--file` seed; codec fit; Python import receipt |
 | T69 | Explicit compaction | done | `compact` flushes WAL; Node full rewrite; cross-language receipt |
+| T70 | Key-range reads and deletes | done | `scan(before=...)`, `delete_range`; Python + Node CLI; cross-language receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1963,3 +1964,32 @@ compaction to this operation.
 
 Delivery (2026-12-10): `compact`, Python and Node commands, docs,
 `tests/test_compact_command.py`, and `tests/test_compact_receipt.py`.
+
+
+## T70 - Key-range reads and deletes
+
+Status: done (2026-12-10).
+
+Give ordered keyspace operations an explicit half-open range instead of asking
+callers to page or list keys.
+
+Acceptance:
+
+- `MyceliumDB.scan(..., before=...)` applies an exclusive upper key bound in
+  both directions; `after` and `before` compose as `(after, before)`.
+- `MyceliumDB.delete_range(start=None, end=None)` deletes `[start, end)` in key
+  order through one `delete_many` WAL frame. Either bound may be omitted; both
+  omitted is an error.
+- Non-string bounds, read-only handles, and invalid scans raise before any
+  mutation.
+- Python CLI adds `delete-range` and `scan --before`; Node mirrors both for
+  single `MYCS3` snapshots.
+- Receipt `python -m experiments.range_receipt` writes
+  `labs/data/range_receipt.json` and checks Python WAL order, Node range
+  operations, and Python import.
+
+Do not add range compaction, cross-process locks, or a range-scoped search to
+this operation.
+
+Delivery (2026-12-10): `delete_range`, `scan(before=...)`, Python and Node
+commands, docs, `tests/test_ranges.py`, and `tests/test_range_receipt.py`.

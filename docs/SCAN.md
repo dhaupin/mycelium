@@ -1,8 +1,8 @@
 # Keyspace scan
 
 `MyceliumDB.scan` enumerates records in key order without a vector query. It
-supports prefix and payload filters, forward or reverse pages, and an exclusive
-key cursor.
+supports prefix and payload filters, forward or reverse pages, and exclusive
+lower and upper key bounds.
 
 ```python
 page = db.scan(prefix="doc-", where={"bucket": 2}, limit=50)
@@ -16,12 +16,15 @@ if page.has_more:
 
 ## Contract
 
-- `scan(prefix=None, where=None, limit=100, after=None, reverse=False,
-  include_vectors=False)` returns a `ScanPage`.
+- `scan(prefix=None, where=None, limit=100, after=None, before=None,
+  reverse=False, include_vectors=False)` returns a `ScanPage`.
 - `items` is a list of `ScanItem(key, payload, vector)`, sorted by key.
 - `after` is exclusive. The next page starts strictly after that key. With
   `reverse=True`, the order is descending and the next page starts strictly
   before the cursor.
+- `before` is an exclusive upper bound: only keys `< before` are returned, in
+  either direction. Use `after` and `before` together for a `(after, before)`
+  range.
 - `prefix` is a string prefix. `where` is the payload predicate documented in
   [FILTERS.md](FILTERS.md); supported equality predicates use the payload index
   to narrow the candidate set, then apply the full predicate.
@@ -40,6 +43,7 @@ consistent snapshot and is not a transaction.
 python -m mycelium scan demo.npz --limit 50
 python -m mycelium scan demo.npz --prefix doc- --where '{"bucket": 2}' --json
 python -m mycelium scan demo.npz --limit 50 --after doc-0049
+python -m mycelium scan demo.npz --after doc-0049 --before doc-0100
 python -m mycelium scan demo.npz --limit 50 --reverse --vectors
 ```
 
@@ -53,6 +57,7 @@ The Node CLI uses the same cursor semantics:
 ```bash
 node integrations/vant/bin/mycelium-db.js scan demo.mycs --prefix doc- --limit 50
 node integrations/vant/bin/mycelium-db.js scan shards/ --where '{"bucket": 2}' --json
+node integrations/vant/bin/mycelium-db.js scan demo.mycs --after doc-0049 --before doc-0100 --json
 ```
 
 For a sharded directory the union is globally key-ordered and duplicate keys

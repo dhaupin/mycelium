@@ -37,11 +37,12 @@ compare-and-set PATH --key KEY --vector JSON [--payload JSON]
 delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
 search   PATH --vector JSON [-k N] [--where JSON] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
-         [--reverse] [--vectors]
+         [--before KEY] [--reverse] [--vectors]
 count    PATH [--where JSON]
 compact  PATH
 update-where PATH --where JSON (--payload JSON | --merge-payload JSON)
 delete-where PATH --where JSON
+delete-range PATH [--start KEY] [--end KEY]
 stats    PATH
 export   PATH OUTPUT
 import   SOURCE PATH
@@ -65,10 +66,11 @@ verify   PATH
 | `compare-and-set` | Write only when the current payload and/or vector matches. `--create` creates a missing key. A mismatch returns `updated: false`, not an error. |
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
-| `scan` | Enumerate records in key order with an exclusive `--after` cursor. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
+| `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
 | `count` | Count all records or only those matching a payload filter. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
+| `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
 | `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
@@ -202,10 +204,11 @@ Command fields:
 | `compare-and-set` | `path`, `key`, `updated`, `count` |
 | `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
-| `scan` | `path`, `prefix`, `where`, `limit`, `after`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
+| `scan` | `path`, `prefix`, `where`, `limit`, `after`, `before`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
 | `count` | `path`, `where`, `count` |
 | `compact` | `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, `compacted` |
 | `update-where` | `path`, `where`, `updated`, `count` |
+| `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
 | `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
 | `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
@@ -234,6 +237,7 @@ python -m mycelium count demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium compact demo.npz --json
 python -m mycelium update-where demo.npz --where '{"kind":"drop"}' \
   --merge-payload '{"seen":true}' --json
+python -m mycelium delete-range demo.npz --start doc-0010 --end doc-0020 --json
 python -m mycelium delete-where demo.npz --where '{"kind":"drop"}' --json
 python -m mycelium get demo.npz --key doc-1 --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json

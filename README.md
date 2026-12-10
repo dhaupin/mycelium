@@ -46,7 +46,7 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T69, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T70, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
   portable shard fanout, a real-corpus holdout frontier, a local browser lab,
   a clean package vertical slice, a one-writer DB contract, payload-filtered
@@ -54,8 +54,8 @@ The store is real and wired end to end: Python writes, Node reads and writes,
   filters, ordered and negative payload-index candidates, key-ordered
   scan/pagination, conditional writes/batch delete, partial updates, prefix
   deletion/clear, batch reads, atomic mixed write batches, filtered counts,
-  deletion and payload updates, Node snapshot creation, explicit compaction,
-  and Node read/write parity.
+  deletion and payload updates, key-range reads and deletes, Node snapshot
+  creation, explicit compaction, and Node read/write parity.
 - **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
   `mycelium-pub.pages.dev` remains reachable as a fallback. See
   **[docs/HOSTS.md](docs/HOSTS.md)**.

@@ -533,6 +533,24 @@ class MyceliumDB:
         self.write_batch(operations)
         return len(operations)
 
+    def delete_range(self, start=None, end=None) -> int:
+        """Delete keys in ``[start, end)``; either bound may be omitted."""
+        self._check_writable()
+        if start is None and end is None:
+            raise ValueError("delete_range needs start or end; use clear() for all")
+        if start is not None and not isinstance(start, str):
+            raise ValueError("start must be a string or None")
+        if end is not None and not isinstance(end, str):
+            raise ValueError("end must be a string or None")
+        keys = [
+            key
+            for key in sorted(self.store.keys())
+            if (start is None or key >= start) and (end is None or key < end)
+        ]
+        if not keys:
+            return 0
+        return self.delete_many(keys)
+
     def delete_where(self, where) -> int:
         """Delete records matching a payload filter through one WAL frame."""
         self._check_writable()
@@ -600,6 +618,7 @@ class MyceliumDB:
         where=None,
         limit: int = 100,
         after: str | None = None,
+        before: str | None = None,
         reverse: bool = False,
         include_vectors: bool = False,
     ) -> ScanPage:
@@ -611,6 +630,8 @@ class MyceliumDB:
             raise ValueError("prefix must be a string or None")
         if after is not None and not isinstance(after, str):
             raise ValueError("after must be a string or None")
+        if before is not None and not isinstance(before, str):
+            raise ValueError("before must be a string or None")
         predicate = compile_where(where)
         keys = sorted(self.store.keys(), reverse=reverse)
         if prefix is not None:
@@ -619,6 +640,8 @@ class MyceliumDB:
             keys = [key for key in keys if key < after] if reverse else [
                 key for key in keys if key > after
             ]
+        if before is not None:
+            keys = [key for key in keys if key < before]
         if predicate is not None:
             candidate_keys = self.store.payload_candidates(where)
             if candidate_keys is not None:

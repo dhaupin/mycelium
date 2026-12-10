@@ -1,0 +1,43 @@
+{
+  "schema": "mycelium-range-receipt@1",
+  "generated": "2026-12-10T17:19:39.517559+00:00",
+  "dim": 8,
+  "checks": {
+    "python_delete": true,
+    "python_scan": true,
+    "wal": true,
+    "node_scan": true,
+    "node_delete": true,
+    "node_keys": true,
+    "import": true
+  },
+  "python": {
+    "deleted": 2,
+    "keys": [
+      "a",
+      "d",
+      "e"
+    ],
+    "scan_before_d": [
+      "a"
+    ],
+    "wal_keys": [
+      "b",
+      "c"
+    ]
+  },
+  "node": {
+    "scan": [
+      "d"
+    ],
+    "deleted": 2,
+    "keys": [
+      "a"
+    ]
+  },
+  "import": {
+    "keys": [
+      "a"
+    ]
+  }
+}
