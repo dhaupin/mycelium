@@ -345,8 +345,9 @@ familiar query is a hard sell outside a narrow SDK audience.
 
 **Proposal.** A SQL front-end that parses and plans into the same Mycelium
 operations. Start with a documented single-table subset, then add writes,
-aggregates, joins, and wire protocol. Treat AWS as a dialect family:
-PostgreSQL first, then MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
+aggregates, joins, and wire protocol. PostgreSQL is the first door, SQLite/D1
+the second. Treat AWS as a dialect family: PostgreSQL first, then
+MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
 
 **Why it is different.** It combines a familiar interface with the geometry and
 portable snapshot underneath. It is not a second storage engine.

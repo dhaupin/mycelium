@@ -562,3 +562,22 @@ Why: people expect a DB to be safe to open, use, and close, not just fast on a
 benchmark.
 Consequences: callers must close before reopening. Distributed locks, read
 replicas, and transactions remain future work.
+
+## ADR-48 - PostgreSQL is the first SQL door
+
+Context: SQL compatibility is a product surface, not a second storage engine.
+The first target could be SQLite (embedded, D1) or PostgreSQL (server, Supabase,
+RDS). Both are popular, but they pull the first release in different directions.
+Decision: PostgreSQL/Aurora/RDS is the primary SQL compatibility target; SQLite
+is the second dialect adapter. Build one shared SQL core with dialect adapters.
+PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`, `pg_catalog`, and
+`information_schema` are required before claiming native Supabase/RDS
+compatibility. SQLite/D1 compatibility comes after the Postgres path.
+Why: PostgreSQL unlocks the server and managed-database ecosystem, and `pgwire`
+is the highest-leverage protocol for existing clients and BI tools. SQLite is
+still important for embedded/local and Cloudflare D1, but it is a second door,
+not a competing engine.
+Consequences: do not claim "native Supabase/RDS" until `pgwire` and the catalog
+surface pass a conformance corpus. Do not claim SQLite file-format compatibility;
+SQLite support means dialect plus API, not reading `.sqlite` B-trees. The shared
+parser/planner must keep dialect-specific semantics behind an adapter.

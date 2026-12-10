@@ -2,8 +2,8 @@
 
 Last updated: 2026-12-10
 Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster;
-engine/runtime/feature/compatibility/serverless PRDs are drafted, with
-Phase 0 awaiting approval.
+engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL decision:
+PostgreSQL first, SQLite second; Phase 0 awaits approval.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 

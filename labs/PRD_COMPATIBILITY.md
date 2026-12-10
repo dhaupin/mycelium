@@ -1,7 +1,7 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** proposed; dialect scope needs a decision
+**Status:** proposed; PostgreSQL first, SQLite second
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -47,12 +47,34 @@ SQL is the first door.
 Each level is a contract. Do not advertise L2 because the parser accepts a
 query; advertise only what the planner and executor can run correctly.
 
+The levels are not strictly ordered. L4 wire protocol can land after L1 because
+many clients only need single-table CRUD and parameters. Joins and transactions
+are independent features, not prerequisites for a connection.
+
+## Decision: PostgreSQL first
+
+PostgreSQL/Aurora/RDS is the primary compatibility target. SQLite is the second
+dialect adapter, not a competing engine. See `DECISIONS.md` ADR-48.
+
+The sequence matters:
+
+1. PostgreSQL SQL text over HTTP/SDK, starting at L0.
+2. Writes, filters, vector search, and `EXPLAIN`.
+3. `pgwire`, `pg_catalog`, and `information_schema`; this is the gate for
+   claiming native Supabase/RDS compatibility.
+4. SQLite dialect plus a D1-style HTTP surface for embedded/local.
+5. Joins, transactions, and additional dialects.
+
+SQLite is not abandoned. It is a cheaper second door once the shared SQL core
+exists. "SQLite compatibility" means dialect and API compatibility, not reading
+or writing the SQLite file format.
+
 ## Dialects
 
 | Dialect | Why | First use |
 | --- | --- | --- |
-| SQLite | embedded/local, single-file mental model | first parser target |
-| PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora | first wire target |
+| SQLite | embedded/local, Cloudflare D1, single-file mental model | second door |
+| PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
 | MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | later |
 | Redshift | AWS warehouse SQL | later |
 | Athena/Trino | AWS federated/read-only SQL over S3 | later |
@@ -289,19 +311,19 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 | Phase | Scope |
 | --- | --- |
-| C0 | choose first dialect and first AWS target; collect query corpus |
-| C1 | parser, catalog, read-only single-table `SELECT` |
+| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus |
+| C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` |
 | C2 | writes, filters, vector search, `EXPLAIN` |
-| C3 | aggregates, group by, joins, subqueries, CTEs |
-| C4 | transactions/savepoints within one shard |
-| C5 | PostgreSQL or MySQL wire protocol |
-| C6 | additional dialects through the adapter |
+| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate |
+| C4 | SQLite dialect and D1-style HTTP surface |
+| C5 | aggregates, group by, joins, subqueries, CTEs |
+| C6 | transactions/savepoints and additional dialects |
 
 ## Open questions
 
-1. Which AWS service is the first compatibility target: Aurora PostgreSQL,
-   Redshift, or Athena?
-2. Is SQLite or PostgreSQL the first dialect?
+1. Does Supabase compatibility mean `pgwire`, PostgREST-style HTTP, or both?
+2. Which AWS service is the first real deployment target: Aurora PostgreSQL or
+   RDS PostgreSQL?
 3. Is the first interface HTTP SQL, an SDK, or a CLI?
 4. Do we need PostgreSQL wire compatibility for v1?
 5. What type system do we expose: dynamic, strict, or minimal?
