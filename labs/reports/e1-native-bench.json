@@ -5,27 +5,27 @@
     "mode": "off",
     "lanes": {
       "d4_6": {
-        "encode_ns": 208935.881,
-        "decode_ns": 47715.0534,
-        "encode_batch_ns": 201637.5074,
-        "decode_batch_ns": 45801.429200000006,
+        "encode_ns": 207880.81319999998,
+        "decode_ns": 46456.2374,
+        "encode_batch_ns": 196688.8694,
+        "decode_batch_ns": 46605.117399999996,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 491063.5492,
-        "decode_ns": 51616.4134,
-        "encode_batch_ns": 481274.2594,
-        "decode_batch_ns": 52485.5154,
+        "encode_ns": 476960.75139999995,
+        "decode_ns": 55475.4132,
+        "encode_batch_ns": 478486.68960000004,
+        "decode_batch_ns": 54953.9752,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 7708493.8,
+    "snapshot_load_ns": 6835149.8,
     "db": {
-      "put_save_ns": 523719.153,
-      "nearest_ns": 121541.88,
-      "load_ns": 53084695.2,
+      "put_save_ns": 512655.213,
+      "nearest_ns": 144529.48,
+      "load_ns": 58069827.2,
       "count": 1000
     }
   },
@@ -33,50 +33,50 @@
     "mode": "on",
     "lanes": {
       "d4_6": {
-        "encode_ns": 4273.822,
-        "decode_ns": 1788.696,
-        "encode_batch_ns": 2834.3977999999997,
-        "decode_batch_ns": 1262.88,
+        "encode_ns": 4186.462,
+        "decode_ns": 1494.048,
+        "encode_batch_ns": 2797.946,
+        "decode_batch_ns": 1254.7,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 9092.739800000001,
-        "decode_ns": 1852.524,
-        "encode_batch_ns": 7307.2778,
-        "decode_batch_ns": 2640.872,
+        "encode_ns": 8872.458,
+        "decode_ns": 1861.7358000000002,
+        "encode_batch_ns": 7290.514,
+        "decode_batch_ns": 2143.034,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 442928.0,
+    "snapshot_load_ns": 445804.0,
     "db": {
-      "put_save_ns": 23941.4,
-      "nearest_ns": 67672.64,
-      "load_ns": 4460493.8,
+      "put_save_ns": 21837.909,
+      "nearest_ns": 68137.36,
+      "load_ns": 4325526.0,
       "count": 1000
     }
   },
   "speedup": {
     "lanes": {
       "d4_6": {
-        "encode_ns": 48.887361476448945,
-        "decode_ns": 26.675887573964495,
-        "encode_batch_ns": 71.13945240855043,
-        "decode_batch_ns": 36.26744362092994
+        "encode_ns": 49.6554879036284,
+        "decode_ns": 31.09420674570027,
+        "encode_batch_ns": 70.29759309150356,
+        "decode_batch_ns": 37.14443085996652
       },
       "e8_6_5": {
-        "encode_ns": 54.006114768620115,
-        "decode_ns": 27.8627501721975,
-        "encode_batch_ns": 65.86231871463816,
-        "decode_batch_ns": 19.874312499810667
+        "encode_ns": 53.75745384199057,
+        "decode_ns": 29.797683000992944,
+        "encode_batch_ns": 65.6314067293472,
+        "decode_batch_ns": 25.643072018456074
       }
     },
-    "snapshot_load": 17.403491763898423,
+    "snapshot_load": 15.332185893352236,
     "db": {
-      "put_save_ns": 21.87504293817404,
-      "nearest_ns": 1.7960268728987077,
-      "load_ns": 11.901080369173476
+      "put_save_ns": 23.475471621390124,
+      "nearest_ns": 2.1211488088179524,
+      "load_ns": 13.42491692339845
     }
   }
 }

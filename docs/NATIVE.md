@@ -15,8 +15,8 @@ Set `MYCELIUM_NATIVE` before importing `mycelium`:
 | `shadow` | Run Python, also run native, and raise on any byte or float-bit drift. |
 
 An unknown value raises `ValueError` instead of silently falling back. The
-switch covers `PackedD4Codec` and `PackedResidualE8Codec`. Other codecs keep
-their Python path. Fit, state loading, manifests, WAL, locks, and shard routing
+switch covers `PackedD4Codec` and `PackedResidualE8Codec`. The native squared-L2
+scan backs every store index search, including flat, D4, E8, and IVF. Fit, state loading, manifests, WAL, locks, and shard routing
 remain Python-owned.
 
 ## Build for development
@@ -47,14 +47,14 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 
 | Path | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode, per vector | 209 µs | 4.3 µs | 49x |
-| D4 decode, per vector | 48 µs | 1.8 µs | 27x |
-| E8 6+5 encode, per vector | 491 µs | 9.1 µs | 54x |
-| E8 6+5 decode, per vector | 52 µs | 1.9 µs | 28x |
-| Snapshot decode, 128 vectors | 7.7 ms | 0.44 ms | 17.4x |
-| DB put + first save, per vector | 524 µs | 23.9 µs | 22x |
-| DB load, 1000 vectors | 53.1 ms | 4.5 ms | 11.9x |
-| DB nearest, per query | 122 µs | 67.7 µs | 1.8x |
+| D4 encode, per vector | 208 µs | 4.2 µs | 50x |
+| D4 decode, per vector | 46 µs | 1.5 µs | 31x |
+| E8 6+5 encode, per vector | 477 µs | 8.9 µs | 54x |
+| E8 6+5 decode, per vector | 55 µs | 1.9 µs | 30x |
+| Snapshot decode, 128 vectors | 6.8 ms | 0.45 ms | 15.3x |
+| DB put + first save, per vector | 513 µs | 21.8 µs | 23.5x |
+| DB load, 1000 vectors | 58.1 ms | 4.3 ms | 13.4x |
+| DB nearest, per query | 145 µs | 68 µs | 2.1x |
 
 These are codec and storage-path numbers, not a claim that the whole database is
 22x faster. Search now uses a native squared-L2 top-k scan for the flat index,

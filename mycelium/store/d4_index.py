@@ -17,6 +17,7 @@ from collections import Counter
 import numpy as np
 
 from ..lattice import d4
+from . import l2
 
 
 class D4Index:
@@ -76,9 +77,8 @@ class D4Index:
         ids = list(dict.fromkeys(ids))
         self.last_candidate_count = len(ids)
         vectors = self._matrix_array()[ids]
-        distances = np.sum((vectors - np.asarray(query, dtype=float)) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return [ids[i] for i in order], [float(distances[i]) for i in order]
+        positions, distances = l2.nearest(vectors, query, k)
+        return [ids[i] for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]
@@ -229,16 +229,14 @@ class D4PQIndex:
         limit = self.candidates if candidates is None else candidates
         query_array = np.asarray(query, dtype=float)
         decoded = self._decoded_array()
-        adc = np.sum((decoded - query_array) ** 2, axis=1)
-        top = np.argsort(adc)[:limit]
+        top, _ = l2.nearest(decoded, query_array, limit)
         self.last_candidate_count = len(top)
         self.last_scanned = len(decoded)
         if len(top) == 0:
             return [], []
         vectors = np.asarray([self._vectors[i] for i in top])
-        distances = np.sum((vectors - query_array) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+        positions, distances = l2.nearest(vectors, query_array, k)
+        return [int(top[i]) for i in positions], distances
 
     def _search_voting(self, query, k, probes, candidates):
         radius = self.probes if probes is None else probes
@@ -261,9 +259,8 @@ class D4PQIndex:
             return [], []
         top = [index for index, _ in votes.most_common(limit)]
         vectors = np.asarray([self._vectors[i] for i in top])
-        distances = np.sum((vectors - np.asarray(query, dtype=float)) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return [top[i] for i in order], [float(distances[i]) for i in order]
+        positions, distances = l2.nearest(vectors, query, k)
+        return [top[i] for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]

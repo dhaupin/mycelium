@@ -20,7 +20,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from . import native as _native
+from . import l2
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
@@ -68,15 +68,7 @@ class FlatIndex:
             return [], []
         if self._matrix is None:
             self._matrix = np.asarray(self._vectors)
-        result = _native.nearest_l2(self._matrix, query, k)
-        if result is not None:
-            ids, distances = result
-            return [int(i) for i in ids], [float(d) for d in distances]
-        distances = np.sum(
-            (self._matrix - np.asarray(query, dtype=float)) ** 2, axis=1
-        )
-        order = np.argsort(distances)[:k]
-        return [int(i) for i in order], [float(distances[i]) for i in order]
+        return l2.nearest(self._matrix, query, k)
 
     def payload(self, index: int):
         return self._payloads[index]
@@ -366,7 +358,7 @@ class MyceliumKV:
         ]
         codes = None
         if self.compact and self._codec is not None:
-            codes = [self._codec.encode(vector) for _, vector, _ in prepared]
+            codes = self._codec.encode_batch([vector for _, vector, _ in prepared])
             self._append_log(
                 {
                     "op": "put_many_code",
@@ -557,15 +549,7 @@ class MyceliumKV:
             if not ids:
                 return []
             matrix = np.asarray([self._vectors[index] for index in ids])
-            result = _native.nearest_l2(matrix, query, k)
-            if result is None:
-                distances = np.sum((matrix - query) ** 2, axis=1)
-                order = np.argsort(distances)[:k]
-                result = (
-                    [int(position) for position in order],
-                    [float(distances[int(position)]) for position in order],
-                )
-            positions, distances = result
+            positions, distances = l2.nearest(matrix, query, k)
             return [
                 Match(
                     self._keys[ids[int(position)]],
@@ -629,9 +613,13 @@ class MyceliumKV:
             if self._vectors:
                 if self._codes is None or len(self._codes) != len(self._vectors):
                     self._codes = [None] * len(self._vectors)
-                for index, vector in enumerate(self._vectors):
-                    if self._codes[index] is None:
-                        self._codes[index] = codec.encode(vector)
+                missing = [
+                    index for index, code in enumerate(self._codes) if code is None
+                ]
+                if missing:
+                    fresh = codec.encode_batch([self._vectors[index] for index in missing])
+                    for index, code in zip(missing, fresh):
+                        self._codes[index] = code
                 encoded = [bytes(code) for code in self._codes]
                 arrays["codes"] = np.frombuffer(
                     b"".join(encoded), dtype=np.uint8

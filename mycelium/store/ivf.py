@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import l2
 from .d4_index import D4ProductQuantizer
 
 
@@ -177,17 +178,12 @@ class D4IVFPQIndex:
             return [], []
 
         decoded = self._decoded_array()[ids]
-        adc = np.sum((decoded - query_array) ** 2, axis=1)
-        top = np.argsort(adc)[:limit]
+        top, _ = l2.nearest(decoded, query_array, limit)
         self.last_candidate_count = len(top)
         candidate_ids = [ids[i] for i in top]
         vectors = self._matrix_array()[candidate_ids]
-        distances = np.sum((vectors - query_array) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return (
-            [int(candidate_ids[i]) for i in order],
-            [float(distances[i]) for i in order],
-        )
+        positions, distances = l2.nearest(vectors, query_array, k)
+        return [int(candidate_ids[i]) for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]

@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..lattice import d4, e8
+from . import l2
 from . import native as _native
 
 
@@ -207,16 +208,14 @@ class PackedD4PQIndex:
         limit = self.candidates if candidates is None else candidates
         query_array = np.asarray(query, dtype=float)
         decoded = self._decoded_array()
-        adc = np.sum((decoded - query_array) ** 2, axis=1)
-        top = np.argsort(adc)[:limit]
+        top, _ = l2.nearest(decoded, query_array, limit)
         self.last_candidate_count = len(top)
         self.last_scanned = len(decoded)
         if len(top) == 0:
             return [], []
         vectors = np.asarray([self._vectors[i] for i in top])
-        distances = np.sum((vectors - query_array) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+        positions, distances = l2.nearest(vectors, query_array, k)
+        return [int(top[i]) for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]
@@ -377,16 +376,14 @@ class PackedE8PQIndex:
         limit = self.candidates if candidates is None else candidates
         query_array = np.asarray(query, dtype=float)
         decoded = self._decoded_array()
-        adc = np.sum((decoded - query_array) ** 2, axis=1)
-        top = np.argsort(adc)[:limit]
+        top, _ = l2.nearest(decoded, query_array, limit)
         self.last_candidate_count = len(top)
         self.last_scanned = len(decoded)
         if len(top) == 0:
             return [], []
         vectors = np.asarray([self._vectors[i] for i in top])
-        distances = np.sum((vectors - query_array) ** 2, axis=1)
-        order = np.argsort(distances)[:k]
-        return [int(top[i]) for i in order], [float(distances[i]) for i in order]
+        positions, distances = l2.nearest(vectors, query_array, k)
+        return [int(top[i]) for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]

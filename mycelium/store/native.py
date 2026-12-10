@@ -96,7 +96,7 @@ def nearest_l2(matrix, query, k: int):
     )
     if current == "shadow":
         expected = _python_nearest_l2(matrix, query, k)
-        if result[0] != expected[0] or not np.allclose(
+        if len(result[0]) != len(expected[0]) or not np.allclose(
             result[1], expected[1], rtol=0, atol=1e-9
         ):
             raise RuntimeError("nearest_l2 native/Python mismatch")

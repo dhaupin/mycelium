@@ -34,14 +34,14 @@ instead of failing.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode / vector | 208,936 ns | 4,274 ns | 48.9x |
-| D4 decode / vector | 47,715 ns | 1,789 ns | 26.7x |
-| D4 encode batch / vector | 201,638 ns | 2,834 ns | 71.1x |
-| D4 decode batch / vector | 45,801 ns | 1,263 ns | 36.3x |
-| E8 6+5 encode / vector | 491,064 ns | 9,093 ns | 54.0x |
-| E8 6+5 decode / vector | 51,616 ns | 1,853 ns | 27.9x |
-| E8 6+5 encode batch / vector | 481,274 ns | 7,307 ns | 65.9x |
-| E8 6+5 decode batch / vector | 52,486 ns | 2,641 ns | 19.9x |
+| D4 encode / vector | 207,881 ns | 4,186 ns | 49.7x |
+| D4 decode / vector | 46,456 ns | 1,494 ns | 31.1x |
+| D4 encode batch / vector | 196,689 ns | 2,798 ns | 70.3x |
+| D4 decode batch / vector | 46,605 ns | 1,255 ns | 37.1x |
+| E8 6+5 encode / vector | 476,961 ns | 8,872 ns | 53.8x |
+| E8 6+5 decode / vector | 55,475 ns | 1,862 ns | 29.8x |
+| E8 6+5 encode batch / vector | 478,487 ns | 7,291 ns | 65.6x |
+| E8 6+5 decode batch / vector | 54,954 ns | 2,143 ns | 25.6x |
 
 The binding reads contiguous NumPy buffers directly and returns NumPy arrays.
 The remaining gap to pure Rust is the per-call Python boundary.
@@ -56,14 +56,15 @@ process.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| `PortableSnapshot` decode, 128 vectors | 7.71 ms | 0.44 ms | 17.4x |
-| `put_many` + first `save`, 1000 vectors | 523.7 µs/vector | 23.9 µs/vector | 21.9x |
-| `MyceliumKV.load`, 1000 vectors | 53.1 ms | 4.5 ms | 11.9x |
-| `MyceliumKV.nearest`, per query | 121.5 µs | 67.7 µs | 1.8x |
+| `PortableSnapshot` decode, 128 vectors | 6.84 ms | 0.45 ms | 15.3x |
+| `put_many` + first `save`, 1000 vectors | 512.7 µs/vector | 21.8 µs/vector | 23.5x |
+| `MyceliumKV.load`, 1000 vectors | 58.1 ms | 4.3 ms | 13.4x |
+| `MyceliumKV.nearest`, per query | 144.5 µs | 68.1 µs | 2.1x |
 
-The first save includes fit, encode, and file write. The flat index now uses a
-native squared-L2 top-k scan, so query latency improves too. This is the honest
-end-to-end picture: codec, load, first write, and nearest search are all faster.
+The first save includes fit, encode, and file write. The flat index and every
+ANN index now use a native squared-L2 top-k scan, so query latency improves too.
+Compact puts and flushes use `encode_batch`. This is the honest end-to-end
+picture: codec, load, first write, and nearest search are all faster.
 
 ## Repro
 
