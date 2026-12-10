@@ -1,7 +1,7 @@
 {
   "schema": "mycelium-update-receipt@1",
-  "generated": "2026-12-10T01:49:16.136355+00:00",
-  "dim": 4,
+  "generated": "2026-12-10T02:02:24.233498+00:00",
+  "dim": 8,
   "checks": {
     "merged": true,
     "merge_shallow": true,
@@ -11,7 +11,12 @@
     "missing": true,
     "created": true,
     "reopen": true,
-    "cli": true
+    "cli": true,
+    "node_merge": true,
+    "node_missing": true,
+    "node_vector": true,
+    "node_payloads": true,
+    "imported": true
   },
   "payloads": {
     "a": {
@@ -32,5 +37,23 @@
       "new": 3
     }
   },
-  "count": 3
+  "count": 3,
+  "node": {
+    "merged": true,
+    "missing": false,
+    "replaced": true,
+    "payloads": {
+      "a": {
+        "keep": 1,
+        "nested": {
+          "b": 2
+        },
+        "new": 3,
+        "node": true
+      },
+      "b": {
+        "node": 2
+      }
+    }
+  }
 }

@@ -28,11 +28,12 @@ def test_update_receipt_checks_are_green():
     }
     assert receipt["payloads"]["b"] == {"x": 1}
     assert receipt["count"] == 3
+    assert receipt["node"]["payloads"]["b"] == {"node": 2}
 
 
 @pytest.mark.skipif(
-    shutil.which("python3") is None,
-    reason="python is required to reproduce the receipt",
+    shutil.which("python3") is None or shutil.which("node") is None,
+    reason="python and node are required to reproduce the receipt",
 )
 def test_update_receipt_reproduces(tmp_path):
     output = tmp_path / "receipt.json"
@@ -47,6 +48,6 @@ def test_update_receipt_reproduces(tmp_path):
     assert proc.returncode == 0, proc.stderr
     expected = _load(RECEIPT)
     actual = _load(output)
-    fields = ("schema", "dim", "checks", "payloads", "count")
+    fields = ("schema", "dim", "checks", "payloads", "count", "node")
     for field in fields:
         assert actual[field] == expected[field], field

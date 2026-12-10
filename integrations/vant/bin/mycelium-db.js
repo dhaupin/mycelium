@@ -14,6 +14,8 @@
  *       [--after KEY] [--reverse] [--vectors] [--json]
  *   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
  *   mycelium-db put-many FILE --file BATCH [--json]
+ *   mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
+ *       [--merge-payload JSON] [--create] [--json]
  *   mycelium-db delete FILE --key KEY [--json]
  *   mycelium-db delete-many FILE --keys JSON [--json]
  *   mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
@@ -52,6 +54,8 @@ const USAGE = `usage:
       [--after KEY] [--reverse] [--vectors] [--json]
   mycelium-db put FILE --key KEY --vector JSON [--payload JSON] [--json]
   mycelium-db put-many FILE --file BATCH [--json]
+  mycelium-db update FILE --key KEY [--vector JSON] [--payload JSON]
+      [--merge-payload JSON] [--create] [--json]
   mycelium-db delete FILE --key KEY [--json]
   mycelium-db delete-many FILE --keys JSON [--json]
   mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
@@ -90,6 +94,7 @@ function parseArgs(argv) {
         file: undefined,
         expectedPayload: undefined,
         expectedVector: undefined,
+        mergePayload: undefined,
         reverse: false,
         vectors: false,
         create: false,
@@ -115,7 +120,8 @@ function parseArgs(argv) {
             arg === '--payload' ||
             arg === '--file' ||
             arg === '--expected-payload' ||
-            arg === '--expected-vector'
+            arg === '--expected-vector' ||
+            arg === '--merge-payload'
         ) {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
@@ -150,6 +156,8 @@ function parseArgs(argv) {
             options.expectedPayload = arg.slice('--expected-payload='.length);
         } else if (arg.startsWith('--expected-vector=')) {
             options.expectedVector = arg.slice('--expected-vector='.length);
+        } else if (arg.startsWith('--merge-payload=')) {
+            options.mergePayload = arg.slice('--merge-payload='.length);
         } else if (arg.startsWith('--')) {
             throw usageError(`unknown option: ${arg}`);
         } else {
@@ -598,6 +606,10 @@ function snapshotItem(snapshot, key) {
     };
 }
 
+function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function requireKey(raw) {
     if (typeof raw !== 'string' || raw.length === 0) {
         throw usageError('--key must be a non-empty string');
@@ -779,6 +791,68 @@ async function putManyFile(file, records) {
         }
         return {
             written: records.length,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: true
+        };
+    });
+}
+
+async function updateFile(file, key, changes) {
+    return writeSnapshot(file, (snapshot) => {
+        if (changes.vector !== undefined) {
+            requireVectorLength(changes.vector, snapshot);
+        }
+        const index = snapshot.keys.indexOf(key);
+        if (index < 0) {
+            if (!changes.create) {
+                return {
+                    key,
+                    updated: false,
+                    created: false,
+                    count: snapshot.count,
+                    dim: snapshot.dim,
+                    changed: false
+                };
+            }
+            if (changes.vector === undefined) {
+                throw usageError('creating an update needs --vector');
+            }
+            const initial =
+                changes.mergePayload !== undefined
+                    ? { ...changes.mergePayload }
+                    : changes.payload === undefined
+                      ? null
+                      : changes.payload;
+            snapshot.add(changes.vector, { id: key, payload: initial });
+            return {
+                key,
+                updated: true,
+                created: true,
+                count: snapshot.count,
+                dim: snapshot.dim,
+                changed: true
+            };
+        }
+        const currentPayload = snapshot.payloads[index];
+        let nextPayload = currentPayload;
+        if (changes.mergePayload !== undefined) {
+            if (!isPlainObject(currentPayload)) {
+                throw usageError('cannot merge payload into a non-object payload');
+            }
+            nextPayload = { ...currentPayload, ...changes.mergePayload };
+        } else if (changes.payload !== undefined) {
+            nextPayload = changes.payload;
+        }
+        const currentVector = Array.from(
+            snapshot.matrix.subarray(index * snapshot.dim, (index + 1) * snapshot.dim)
+        );
+        const nextVector = changes.vector === undefined ? currentVector : changes.vector;
+        upsert(snapshot, key, nextVector, nextPayload);
+        return {
+            key,
+            updated: true,
+            created: false,
             count: snapshot.count,
             dim: snapshot.dim,
             changed: true
@@ -1190,6 +1264,12 @@ function printHuman(command, result, io) {
         write(`wrote ${result.written} records (${result.count} records)`);
         return;
     }
+    if (command === 'update') {
+        write(
+            `${result.updated ? 'updated' : 'unchanged'} ${result.key} (${result.count} records)`
+        );
+        return;
+    }
     if (command === 'delete') {
         write(
             `${result.deleted ? 'deleted' : 'unchanged'} ${result.key} (${result.count} records)`
@@ -1273,6 +1353,7 @@ async function run(argv, io = process) {
             command === 'scan' ||
             command === 'put' ||
             command === 'put-many' ||
+            command === 'update' ||
             command === 'delete' ||
             command === 'delete-many' ||
             command === 'delete-prefix' ||
@@ -1310,6 +1391,32 @@ async function run(argv, io = process) {
         } else if (command === 'put-many') {
             const records = parseBatchFile(options.file);
             const written = await putManyFile(target, records);
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged',
+                file_mb: written.saved ? written.saved.file_mb : null
+            };
+        } else if (command === 'update') {
+            const vector =
+                options.vector === undefined ? undefined : parseVector(options.vector);
+            const payload = parsePayload(options.payload);
+            const mergePayload = parsePayload(options.mergePayload, '--merge-payload');
+            if (payload !== undefined && mergePayload !== undefined) {
+                throw usageError('--payload and --merge-payload are mutually exclusive');
+            }
+            if (vector === undefined && payload === undefined && mergePayload === undefined) {
+                throw usageError('update needs --vector, --payload, or --merge-payload');
+            }
+            if (mergePayload !== undefined && !isPlainObject(mergePayload)) {
+                throw usageError('--merge-payload must be a JSON object');
+            }
+            const written = await updateFile(target, requireKey(options.key), {
+                vector,
+                payload,
+                mergePayload,
+                create: Boolean(options.create)
+            });
             result = {
                 path: target,
                 ...written.result,

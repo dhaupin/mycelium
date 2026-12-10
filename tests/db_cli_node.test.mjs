@@ -32,6 +32,16 @@ function queryVector(name) {
   return JSON.stringify(query.vector);
 }
 
+function assertVectorsClose(actual, expected, tolerance = 1e-6) {
+  assert.equal(actual.length, expected.length);
+  actual.forEach((value, index) => {
+    assert.ok(
+      Math.abs(value - expected[index]) <= tolerance,
+      `vector ${index} drifted: ${value} vs ${expected[index]}`
+    );
+  });
+}
+
 function scratch(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mycelium-db-cli-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -670,4 +680,83 @@ test('get-many rejects bad key input and shard directories', () => {
   assert.equal(runCli('get-many', singlePath, '--keys', '["a",1]').status, 2);
   assert.equal(runCli('get-many', shardDir, '--keys', '["a"]').status, 2);
   assert.equal(runCli('get', shardDir, '--key', 'a').status, 2);
+});
+
+test('update merges payloads, replaces vectors, and preserves key order', (t) => {
+  const file = copySingle(t);
+  const key = fixture.single.keys[0];
+  const before = runJson('get', file, '--key', key).body;
+  const merged = runJson(
+    'update',
+    file,
+    '--key',
+    key,
+    '--merge-payload',
+    '{"state":"ready","attempts":2}'
+  );
+  assert.equal(merged.status, 0);
+  assert.equal(merged.body.updated, true);
+  assert.equal(merged.body.created, false);
+  const afterMerge = runJson('get', file, '--key', key).body;
+  assert.deepEqual(afterMerge.payload, {
+    ...before.payload,
+    state: 'ready',
+    attempts: 2
+  });
+  assertVectorsClose(afterMerge.vector, before.vector);
+
+  const otherVector = runJson('get', file, '--key', fixture.single.keys[1]).body.vector;
+  const replaced = runJson(
+    'update',
+    file,
+    '--key',
+    key,
+    '--vector',
+    JSON.stringify(otherVector),
+    '--payload',
+    '{"state":"replaced"}'
+  );
+  assert.equal(replaced.status, 0);
+  assert.equal(replaced.body.updated, true);
+  const afterReplace = runJson('get', file, '--key', key).body;
+  assertVectorsClose(afterReplace.vector, otherVector);
+  assert.deepEqual(afterReplace.payload, { state: 'replaced' });
+});
+
+test('update creates only with a vector and validates options', (t) => {
+  const file = copySingle(t);
+  const missing = runJson('update', file, '--key', 'missing', '--payload', '{"x":1}');
+  assert.equal(missing.status, 0);
+  assert.equal(missing.body.updated, false);
+  assert.equal(missing.body.mode, 'unchanged');
+
+  const vector = runJson('get', file, '--key', fixture.single.keys[0]).body.vector;
+  const created = runJson(
+    'update',
+    file,
+    '--key',
+    'created',
+    '--vector',
+    JSON.stringify(vector),
+    '--merge-payload',
+    '{"x":1}',
+    '--create'
+  );
+  assert.equal(created.status, 0);
+  assert.equal(created.body.created, true);
+  assert.deepEqual(runJson('get', file, '--key', 'created').body.payload, { x: 1 });
+
+  assert.equal(
+    runJson('update', file, '--key', 'new', '--merge-payload', '{"x":1}', '--create').status,
+    2
+  );
+  assert.equal(
+    runJson('update', file, '--key', 'a', '--payload', '{}', '--merge-payload', '{}').status,
+    2
+  );
+  assert.equal(runJson('update', file, '--key', 'a').status, 2);
+  assert.equal(
+    runJson('update', file, '--key', 'a', '--merge-payload', '[]').status,
+    2
+  );
 });

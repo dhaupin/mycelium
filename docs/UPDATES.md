@@ -38,3 +38,15 @@ python -m mycelium update demo.npz --key doc-2 --vector '[0.4, 0.3, 0.2, 0.1]' \
 A missing key without `--create` is a successful command with
 `updated: false`. Invalid combinations, a bad merge object, or a create without
 `--vector` exit `2`.
+
+## Node
+
+```bash
+node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-1 \
+  --merge-payload '{"state":"ready"}' --json
+node integrations/vant/bin/mycelium-db.js update demo.mycs --key doc-2 \
+  --vector '[0.4,0.3,0.2,0.1]' --create --json
+```
+
+Node follows the same merge, create, and miss rules and writes a full `MYCS3`
+snapshot. It stays limited to single `packed-residual-e8` files.

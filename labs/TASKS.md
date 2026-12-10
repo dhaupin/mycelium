@@ -1760,12 +1760,14 @@ Acceptance:
   non-object payload raises `TypeError`.
 - The write is a normal `put` WAL record and survives reopen.
 - Python CLI `update` supports the same options and reports `updated`.
+- Node CLI `update` follows the same merge/create/miss rules for single
+  packed-residual-e8 files.
 - Receipt `python -m experiments.update_receipt` writes
-  `labs/data/update_receipt.json`.
+  `labs/data/update_receipt.json` and checks Node parity.
 
-Delivery (2026-12-10): `MyceliumDB.update` and `_merge_only`; CLI `update`;
-`docs/UPDATES.md`; tests `tests/test_update.py` and
-`tests/test_update_receipt.py`.
+Delivery (2026-12-10): `MyceliumDB.update` and `_merge_only`; Python and Node
+`update`; `docs/UPDATES.md`; tests `tests/test_update.py`,
+`tests/test_update_receipt.py`, and Node CLI tests.
 
 ## T63 - Prefix deletion and clear
 

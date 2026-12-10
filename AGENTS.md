@@ -205,8 +205,9 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 366 Python, 94 Node; T62-T64 merged on `staging` and `main`; CI
-  green (runs 48452520745, 48452521325); 0 open PRs.
+- Tests: 366 Python, 96 Node; T62-T64 merged on `staging` and `main`; CI
+  green for the first T62-T64 push (runs 48452520745, 48452521325); Node
+  `update` parity is staged for commit; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -276,8 +277,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   dimensions. Shards stay read-only. Receipt at
   `labs/data/node_write_receipt.json`.
 - T62: `MyceliumDB.update` replaces or shallow-merges a payload and optionally
-  creates with a vector. CLI `update`. See `docs/UPDATES.md`; receipt at
-  `labs/data/update_receipt.json`.
+  creates with a vector. Python and Node CLI `update`. See `docs/UPDATES.md`;
+  receipt at `labs/data/update_receipt.json`.
 - T63: `delete_prefix`/`clear` delete key ranges in key order through one
   `delete_many` WAL frame; Python and Node CLIs. See `docs/PREFIX_DELETE.md`;
   receipt at `labs/data/prefix_delete_receipt.json`.
