@@ -159,9 +159,10 @@ no Cloudflare credentials, which is why T36 is blocked here.
 
 1. Confirm the Pages project `mycelium-pub` (`mycelium-pub.pages.dev`) and
    attach the custom domain `mycelium.creadev.org`:
+   - root directory blank (repo root)
    - production branch `main`
    - preview branch `staging`
-   - output directory `web`
+   - build output directory `web` (relative, no leading slash)
    - build command empty for the committed-site path
    - `functions/` present at the repo root
 2. Create the KV namespace in the Pages project's account:
@@ -176,8 +177,11 @@ no Cloudflare credentials, which is why T36 is blocked here.
      variable name: MYCELIUM_LANE_EDGE_KV
      KV namespace:  MYCELIUM_LANE_EDGE_KV
    ```
-   The namespace name and binding name are both `MYCELIUM_LANE_EDGE_KV`; the
-   old `LANE_EDGE_KV` name is still accepted as a fallback.
+   Pages has **Production** and **Preview** environments, not a separate
+   `staging` environment. Bind the namespace to both; the `staging` branch uses
+   Preview. The namespace name and binding name are both
+   `MYCELIUM_LANE_EDGE_KV`; the old `LANE_EDGE_KV` name is still accepted as a
+   fallback.
    `wrangler.jsonc` is local-preview only and has no
    `pages_build_output_dir`, so Cloudflare does not make these dashboard fields
    read-only. Redeploy after adding the binding.

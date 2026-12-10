@@ -208,10 +208,16 @@ implemented; this is what the deploy needs.
 ### Required configuration
 
 1. Confirm the Pages project:
+   - root directory: blank (repo root)
    - production branch: `main`
    - preview branch: `staging`
-   - output directory: `web`
+   - build output directory: `web` (relative, no leading slash)
    - build command: empty for the committed-site path
+   - framework preset: None
+
+   `web` is required even with an empty build command; Pages needs to know which
+   directory to serve. `functions/` stays at the repo root so Pages detects the
+   API routes.
 2. Create the KV namespace in the same Cloudflare account as the Pages project:
    ```bash
    npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
@@ -224,6 +230,10 @@ implemented; this is what the deploy needs.
    - Pages project -> Settings -> Bindings -> Add -> KV namespace
    - variable name: `MYCELIUM_LANE_EDGE_KV`
    - KV namespace: `MYCELIUM_LANE_EDGE_KV`
+   - Pages has two environments, **Production** and **Preview**. There is no
+     separate `staging` binding slot; the `staging` branch is a preview
+     deployment, so bind the namespace under Preview as well. Preview bindings
+     do not inherit production bindings.
    - optional kill switch: add `LANE_GRID_ENABLED=false` as an environment
      variable when receipt writes must stop; unset means enabled
 4. Redeploy the Pages project. The binding only takes effect on a new
