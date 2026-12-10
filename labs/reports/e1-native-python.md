@@ -1,7 +1,7 @@
 # E1 Phase 3 - Python native bridge
 
 **Date:** 2026-12-11
-**Status:** bridge landed; wheel packaging remains.
+**Status:** bridge and wheel build landed; index publishing remains.
 
 ## What landed
 
@@ -75,6 +75,15 @@ cp target/release/libmycelium_core.so /tmp/mycelium_py/mycelium_core.so
 PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
 PYTHONPATH=/tmp/mycelium_py MYCELIUM_NATIVE=auto python -m pytest -q
 PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --iterations 3 --write
+```
+
+Wheel path:
+
+```bash
+python -m maturin build --release \
+  --manifest-path crates/mycelium-core/Cargo.toml --out dist
+pip install dist/*.whl
+MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
 ```
 
 ## Remaining
