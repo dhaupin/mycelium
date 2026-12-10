@@ -23,9 +23,14 @@ mycelium [--json] COMMAND ...
 init     PATH --dim N [--index INDEX] [--codec CODEC] [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
+update   PATH --key KEY [--vector JSON] [--payload JSON | --merge-payload JSON]
+         [--create]
 get      PATH --key KEY
+get-many PATH --keys JSON
 delete   PATH --key KEY
 delete-many PATH --keys JSON
+delete-prefix PATH --prefix P [--limit N]
+clear    PATH
 compare-and-set PATH --key KEY --vector JSON [--payload JSON]
          [--expected-payload JSON] [--expected-vector JSON] [--create]
 delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
@@ -47,6 +52,7 @@ verify   PATH
 | `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
+| `update` | Replace the vector and/or payload, or shallow-merge a payload object. A missing key returns `updated: false` unless `--create` is given; creating requires `--vector`. |
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
 | `delete-many` | Delete existing keys from a JSON array. Missing keys are ignored and the command reports `deleted`. |
@@ -163,9 +169,13 @@ Command fields:
 | `init` | `path`, `dim`, `index`, `compact`, `codec`, `count` |
 | `put` | `path`, `key`, `count` |
 | `put-many` | `path`, `written`, `count` |
+| `update` | `path`, `key`, `updated`, `count` |
 | `get` | `path`, `key`, `dim`, `vector`, `payload` |
+| `get-many` | `path`, `dim`, `requested`, `found`, `results` |
 | `delete` | `path`, `key`, `count` |
 | `delete-many` | `path`, `keys`, `deleted`, `count` |
+| `delete-prefix` | `path`, `prefix`, `deleted`, `count` |
+| `clear` | `path`, `deleted`, `count` |
 | `compare-and-set` | `path`, `key`, `updated`, `count` |
 | `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
@@ -198,6 +208,10 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
+python -m mycelium get-many demo.npz --keys '["doc-1","missing"]' --json
+python -m mycelium delete-prefix demo.npz --prefix scratch- --limit 100 --json
+python -m mycelium update demo.npz --key doc-1 \
+  --merge-payload '{"state":"ready"}' --json
 python -m mycelium scan demo.npz --prefix doc- --limit 50 --json
 python -m mycelium compare-and-set demo.npz --key doc-1 \
   --vector '[0.1, 0.2, ...]' --payload '{"state":"ready"}' \

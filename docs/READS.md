@@ -1,0 +1,43 @@
+# Batch reads
+
+`get_many` reads several keys with one call while preserving the caller's
+order.
+
+```python
+items = db.get_many(["doc-2", "missing", "doc-1", "doc-2"])
+for item in items:
+    if item.found:
+        print(item.key, item.vector, item.payload)
+```
+
+Each result is a `GetItem` with `key`, `vector`, `payload`, and `found`.
+Missing keys are returned with `found=False`, `vector=None`, and
+`payload=None`; they do not raise. Duplicate keys are repeated in the result.
+A present key with a null payload has `found=True` and `payload=None`.
+
+Vectors are copies owned by the caller. Input must be an iterable of strings;
+a bare string, bytes, or a non-string key raises `TypeError`. `get_many([])`
+returns an empty list. Batch reads work on read-only handles.
+
+## CLI
+
+```bash
+python -m mycelium get-many demo.npz --keys '["doc-1","missing","doc-2"]'
+python -m mycelium get-many demo.npz --keys '["doc-1","missing"]' --json
+```
+
+The JSON result has `requested`, `found`, and a `results` array in input order.
+Each result has `key`, `found`, `vector`, and `payload`; missing entries use
+null vector and payload.
+
+## Node
+
+```bash
+node integrations/vant/bin/mycelium-db.js get demo.mycs --key doc-1 --json
+node integrations/vant/bin/mycelium-db.js get-many demo.mycs \
+  --keys '["doc-1","missing"]' --json
+```
+
+Node `get` exits `3` for a missing key. Node `get-many` follows the same order
+and miss rules as Python and reads a single `MYCS3` file; shard directories are
+rejected for these point reads.

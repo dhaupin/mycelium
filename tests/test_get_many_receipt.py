@@ -1,0 +1,48 @@
+"""T64 receipt: batch reads across Python and Node."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+RECEIPT = ROOT / "labs/data/get_many_receipt.json"
+
+
+def _load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_get_many_receipt_checks_are_green():
+    receipt = _load(RECEIPT)
+    assert receipt["schema"] == "mycelium-get-many-receipt@1"
+    assert all(receipt["checks"].values())
+    assert [item["key"] for item in receipt["python"]] == receipt["keys"]
+    assert receipt["node"]["found"] == 4
+    assert receipt["vector_delta"] < 1e-7
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None or shutil.which("python3") is None,
+    reason="node and python are required to reproduce the receipt",
+)
+def test_get_many_receipt_reproduces(tmp_path):
+    output = tmp_path / "receipt.json"
+    env = dict(os.environ, PYTHONPATH=str(ROOT))
+    proc = subprocess.run(
+        [sys.executable, "-m", "experiments.get_many_receipt", "--output", str(output)],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    expected = _load(RECEIPT)
+    actual = _load(output)
+    fields = ("schema", "dim", "keys", "checks", "python", "node")
+    for field in fields:
+        assert actual[field] == expected[field], field

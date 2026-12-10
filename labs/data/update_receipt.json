@@ -1,0 +1,36 @@
+{
+  "schema": "mycelium-update-receipt@1",
+  "generated": "2026-12-10T01:49:16.136355+00:00",
+  "dim": 4,
+  "checks": {
+    "merged": true,
+    "merge_shallow": true,
+    "vector_kept": true,
+    "vector_only": true,
+    "payload_kept": true,
+    "missing": true,
+    "created": true,
+    "reopen": true,
+    "cli": true
+  },
+  "payloads": {
+    "a": {
+      "keep": 1,
+      "nested": {
+        "b": 2
+      },
+      "new": 3
+    },
+    "b": {
+      "x": 1
+    },
+    "reopened": {
+      "keep": 1,
+      "nested": {
+        "b": 2
+      },
+      "new": 3
+    }
+  },
+  "count": 3
+}

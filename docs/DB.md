@@ -23,6 +23,12 @@ database use and failure.
 - **Closed means closed.** Reads and writes after `close()` raise `RuntimeError`.
 - **Keys and iteration.** `keys()`, `__iter__`, `__contains__`, `__len__`,
   `items()`, and `__getitem__` are available on the package facade.
+- **Batch reads.** `get_many` preserves input order and returns misses as
+  `found=False`. See [READS.md](READS.md).
+- **Partial updates.** `update` replaces the vector or payload, or shallow-merges
+  a payload object. See [UPDATES.md](UPDATES.md).
+- **Prefix deletion.** `delete_prefix` and `clear` remove a key range through
+  one batch-delete WAL frame. See [PREFIX_DELETE.md](PREFIX_DELETE.md).
 - **Conditional writes.** `compare_and_set`, `delete_if`, and `delete_many`
   add compare-and-set, conditional delete, and one-frame batch delete. See
   [CONDITIONAL_WRITES.md](CONDITIONAL_WRITES.md).

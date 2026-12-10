@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -37,6 +38,13 @@ class ScanPage(NamedTuple):
     items: list[ScanItem]
     next_after: str | None
     has_more: bool
+
+
+class GetItem(NamedTuple):
+    key: str
+    vector: Any | None
+    payload: Any
+    found: bool
 
 
 def _fsync_directory(directory: Path) -> None:
@@ -291,6 +299,83 @@ class MyceliumDB:
         self._check_open()
         return self.store.get(key)
 
+    def get_many(self, keys) -> list[GetItem]:
+        """Read keys in input order, preserving duplicates and misses."""
+        self._check_open()
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        key_list = list(keys)
+        if any(not isinstance(key, str) for key in key_list):
+            raise TypeError("keys must be strings")
+        items = []
+        for key in key_list:
+            try:
+                vector, payload = self.store.get(key)
+            except KeyError:
+                items.append(GetItem(key=key, vector=None, payload=None, found=False))
+            else:
+                items.append(GetItem(key=key, vector=vector, payload=payload, found=True))
+        return items
+
+    def update(
+        self,
+        key: str,
+        *,
+        vector=_UNSET,
+        payload=_UNSET,
+        merge_payload=_UNSET,
+        create: bool = False,
+    ) -> bool:
+        """Replace or shallow-merge a record, optionally creating it."""
+        self._check_writable()
+        if payload is not _UNSET and merge_payload is not _UNSET:
+            raise ValueError("update accepts payload or merge_payload, not both")
+        if vector is _UNSET and payload is _UNSET and merge_payload is not _UNSET:
+            return self._merge_only(key, merge_payload, create)
+        if vector is _UNSET and payload is _UNSET:
+            raise ValueError("update needs a vector, payload, or merge_payload")
+        if merge_payload is not _UNSET and not isinstance(merge_payload, Mapping):
+            raise TypeError("merge_payload must be an object")
+        exists = key in self.store
+        if not exists:
+            if not create:
+                return False
+            if vector is _UNSET:
+                raise ValueError("creating an update needs a vector")
+            initial = dict(merge_payload) if merge_payload is not _UNSET else (
+                None if payload is _UNSET else payload
+            )
+            self.put(key, vector, initial)
+            return True
+        current_vector, current_payload = self.store.get(key)
+        next_vector = current_vector if vector is _UNSET else vector
+        if merge_payload is not _UNSET:
+            if not isinstance(current_payload, Mapping):
+                raise TypeError("cannot merge payload into a non-object payload")
+            next_payload = dict(current_payload)
+            next_payload.update(merge_payload)
+        elif payload is not _UNSET:
+            next_payload = payload
+        else:
+            next_payload = current_payload
+        self.put(key, next_vector, next_payload)
+        return True
+
+    def _merge_only(self, key: str, merge_payload, create: bool) -> bool:
+        if not isinstance(merge_payload, Mapping):
+            raise TypeError("merge_payload must be an object")
+        if key not in self.store:
+            if not create:
+                return False
+            raise ValueError("creating an update needs a vector")
+        current_vector, current_payload = self.store.get(key)
+        if not isinstance(current_payload, Mapping):
+            raise TypeError("cannot merge payload into a non-object payload")
+        next_payload = dict(current_payload)
+        next_payload.update(merge_payload)
+        self.put(key, current_vector, next_payload)
+        return True
+
     def compare_and_set(
         self,
         key: str,
@@ -356,6 +441,24 @@ class MyceliumDB:
     def delete_many(self, keys) -> int:
         self._check_writable()
         return self.store.delete_many(keys)
+
+    def delete_prefix(self, prefix: str, *, limit: int | None = None) -> int:
+        """Delete keys starting with ``prefix`` in key order."""
+        self._check_writable()
+        if not isinstance(prefix, str):
+            raise TypeError("prefix must be a string")
+        if limit is not None:
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise TypeError("limit must be an integer")
+            if limit <= 0:
+                raise ValueError("limit must be positive")
+        keys = sorted(key for key in self.store.keys() if key.startswith(prefix))
+        if limit is not None:
+            keys = keys[:limit]
+        return self.delete_many(keys)
+
+    def clear(self) -> int:
+        return self.delete_prefix("")
 
     def plan_filter(self, where) -> dict:
         """Describe whether ``where`` can use the payload index."""

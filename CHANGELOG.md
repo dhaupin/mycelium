@@ -9,6 +9,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T64: batch reads.** `MyceliumDB.get_many` preserves input order, duplicates,
+  and misses; Python and Node CLIs add `get-many`, and Node adds `get`. See
+  `docs/READS.md`; the receipt is `labs/data/get_many_receipt.json`.
+- **T63: prefix deletion and clear.** `MyceliumDB.delete_prefix` and `clear`
+  remove keys in key order through one batch-delete WAL frame. Python and Node
+  CLIs add `delete-prefix` and `clear`. See `docs/PREFIX_DELETE.md`; the receipt
+  is `labs/data/prefix_delete_receipt.json`.
+- **T62: partial updates and payload merges.** `MyceliumDB.update` replaces the
+  vector and/or payload or shallow-merges a payload object, with optional
+  creation. The Python CLI adds `update`. See `docs/UPDATES.md`; the receipt is
+  `labs/data/update_receipt.json`.
 - **T61: Node write parity.** The Node `mycelium-db` CLI now writes a single
   `MYCS3` snapshot: `put` (create/replace), `put-many`, `delete`, `delete-many`,
   `compare-and-set`, and `delete-if`, each with a full durable save. E8 base

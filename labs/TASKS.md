@@ -1741,3 +1741,74 @@ Do not add multi-writer locking or sharded writes.
 Delivery (2026-12-10): `integrations/vant/bin/mycelium-db.js` adds the write
 commands and full-save path. `encodeVector` pads the E8 base byte. The Node
 writer is single-process; shard directories remain read-only.
+
+## T62 - Partial updates and payload merges
+
+Status: done (2026-12-10).
+
+Add a narrow update path for changing part of an existing record without a
+caller-side read-modify-write.
+
+Acceptance:
+
+- `MyceliumDB.update(key, vector=..., payload=..., merge_payload=...,
+  create=False)` replaces the vector and/or payload.
+- `merge_payload` shallow-merges an object; nested objects are replaced.
+- A missing key returns `False` unless `create=True`; creating requires a
+  vector.
+- `payload` and `merge_payload` are mutually exclusive; merging into a
+  non-object payload raises `TypeError`.
+- The write is a normal `put` WAL record and survives reopen.
+- Python CLI `update` supports the same options and reports `updated`.
+- Receipt `python -m experiments.update_receipt` writes
+  `labs/data/update_receipt.json`.
+
+Delivery (2026-12-10): `MyceliumDB.update` and `_merge_only`; CLI `update`;
+`docs/UPDATES.md`; tests `tests/test_update.py` and
+`tests/test_update_receipt.py`.
+
+## T63 - Prefix deletion and clear
+
+Status: done (2026-12-10).
+
+Add key-range deletion for collection cleanup.
+
+Acceptance:
+
+- `delete_prefix(prefix, limit=None)` deletes matching keys in key order.
+- `limit` is a positive integer and selects the smallest keys first.
+- `clear()` deletes every key through the same path.
+- The selected keys use one `delete_many` WAL frame; no matches write no frame.
+- Python and Node CLIs add `delete-prefix` and `clear`.
+- Node writes stay single-file, packed-residual-e8, full-save.
+- Receipt `python -m experiments.prefix_delete_receipt` writes
+  `labs/data/prefix_delete_receipt.json` and checks Python WAL replay plus Node
+  parity.
+
+Delivery (2026-12-10): `MyceliumDB.delete_prefix`/`clear`; Python and Node
+commands; `docs/PREFIX_DELETE.md`; tests `tests/test_prefix_delete.py`,
+`tests/test_prefix_delete_receipt.py`, and Node CLI tests.
+
+## T64 - Batch reads
+
+Status: done (2026-12-10).
+
+Add point-read batching without changing single-key miss behavior.
+
+Acceptance:
+
+- `get_many(keys)` returns `GetItem(key, vector, payload, found)` in input
+  order, preserving duplicates.
+- Missing keys return `found=False` with null vector and payload.
+- Present keys with null payloads return `found=True`.
+- Bare strings, bytes, and non-string keys raise `TypeError`.
+- Vectors are caller-owned copies; read-only handles are supported.
+- Python and Node CLIs add `get-many`; Node adds `get` with exit `3` on a
+  missing key.
+- Receipt `python -m experiments.get_many_receipt` writes
+  `labs/data/get_many_receipt.json` and checks Python/Node vector and payload
+  parity.
+
+Delivery (2026-12-10): `GetItem`, `MyceliumDB.get_many`; Python and Node
+commands; `docs/READS.md`; tests `tests/test_get_many.py`,
+`tests/test_get_many_receipt.py`, and Node CLI tests.

@@ -574,3 +574,100 @@ test('put-many validation failures exit 2', (t) => {
   assert.equal(runCli('put-many', file, '--file', unknown).status, 2);
   assert.equal(runCli('put-many', file).status, 2);
 });
+
+test('delete-prefix deletes in key order with an optional limit', (t) => {
+  const file = copySingle(t);
+  const before = runJson('scan', file, '--limit', '1000').body.results.map((item) => item.key);
+  const expected = before.filter((key) => key.startsWith('doc-00')).sort();
+  assert.ok(expected.length > 3);
+
+  const first = runJson('delete-prefix', file, '--prefix', 'doc-00', '--limit', '3');
+  assert.equal(first.status, 0);
+  assert.equal(first.body.deleted, 3);
+  assert.equal(first.body.count, fixture.single.count - 3);
+  const afterFirst = runJson('scan', file, '--limit', '1000').body.results.map(
+    (item) => item.key
+  );
+  for (const key of expected.slice(0, 3)) assert.ok(!afterFirst.includes(key));
+  for (const key of expected.slice(3)) assert.ok(afterFirst.includes(key));
+
+  const rest = runJson('delete-prefix', file, '--prefix', 'doc-00');
+  assert.equal(rest.status, 0);
+  assert.equal(rest.body.deleted, expected.length - 3);
+  assert.equal(rest.body.count, fixture.single.count - expected.length);
+});
+
+test('clear deletes every key and is idempotent', (t) => {
+  const file = copySingle(t);
+  const cleared = runJson('clear', file);
+  assert.equal(cleared.status, 0);
+  assert.equal(cleared.body.deleted, fixture.single.count);
+  assert.equal(cleared.body.count, 0);
+  assert.deepEqual(runJson('scan', file).body.results, []);
+
+  const again = runJson('clear', file);
+  assert.equal(again.status, 0);
+  assert.equal(again.body.deleted, 0);
+  assert.equal(again.body.mode, 'unchanged');
+});
+
+test('delete-prefix and clear reject bad options', (t) => {
+  const file = copySingle(t);
+  assert.equal(runCli('delete-prefix', file).status, 2);
+  assert.equal(runCli('delete-prefix', file, '--prefix', 'doc-', '--limit', '0').status, 2);
+  assert.equal(runCli('delete-prefix', file, '--prefix', 'doc-', '--limit', 'x').status, 2);
+});
+
+test('get reads one record and reports a missing key', () => {
+  const key = fixture.single.keys[0];
+  const { status, body } = runJson('get', singlePath, '--key', key);
+  assert.equal(status, 0);
+  assert.equal(body.key, key);
+  assert.equal(body.found, true);
+  assert.equal(body.dim, fixture.single.dim);
+  assert.equal(body.count, fixture.single.count);
+  assert.equal(body.vector.length, fixture.single.dim);
+  assert.equal(body.payload.id, key);
+
+  const missing = runJson('get', singlePath, '--key', 'missing');
+  assert.equal(missing.status, 3);
+  assert.equal(missing.body.code, 3);
+  assert.match(missing.body.error, /key not found/);
+});
+
+test('get-many preserves input order, duplicates, and misses', () => {
+  const [first, second] = fixture.single.keys;
+  const { status, body } = runJson(
+    'get-many',
+    singlePath,
+    '--keys',
+    JSON.stringify([second, 'missing', first, second])
+  );
+  assert.equal(status, 0);
+  assert.equal(body.requested, 4);
+  assert.equal(body.found, 3);
+  assert.deepEqual(
+    body.results.map((item) => item.key),
+    [second, 'missing', first, second]
+  );
+  assert.deepEqual(
+    body.results.map((item) => item.found),
+    [true, false, true, true]
+  );
+  assert.equal(body.results[0].payload.id, second);
+  assert.equal(body.results[1].vector, null);
+  assert.equal(body.results[1].payload, null);
+  assert.equal(body.results[0].vector.length, fixture.single.dim);
+
+  const human = runCli('get-many', singlePath, '--keys', JSON.stringify([first, 'missing']));
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /2 requested, 1 found/);
+  assert.match(human.stdout, /missing: missing/);
+});
+
+test('get-many rejects bad key input and shard directories', () => {
+  assert.equal(runCli('get-many', singlePath).status, 2);
+  assert.equal(runCli('get-many', singlePath, '--keys', '["a",1]').status, 2);
+  assert.equal(runCli('get-many', shardDir, '--keys', '["a"]').status, 2);
+  assert.equal(runCli('get', shardDir, '--key', 'a').status, 2);
+});

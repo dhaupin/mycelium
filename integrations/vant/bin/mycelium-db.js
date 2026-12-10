@@ -7,6 +7,8 @@
  * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
  *
  *   mycelium-db inspect FILE [--json]
+ *   mycelium-db get FILE --key KEY [--json]
+ *   mycelium-db get-many FILE --keys JSON [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
  *       [--after KEY] [--reverse] [--vectors] [--json]
@@ -14,6 +16,8 @@
  *   mycelium-db put-many FILE --file BATCH [--json]
  *   mycelium-db delete FILE --key KEY [--json]
  *   mycelium-db delete-many FILE --keys JSON [--json]
+ *   mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
+ *   mycelium-db clear FILE [--json]
  *   mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
  *       [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
  *   mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
@@ -41,6 +45,8 @@ const EXIT_INTEGRITY = 5;
 const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
 const USAGE = `usage:
   mycelium-db inspect FILE [--json]
+  mycelium-db get FILE --key KEY [--json]
+  mycelium-db get-many FILE --keys JSON [--json]
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
       [--after KEY] [--reverse] [--vectors] [--json]
@@ -48,6 +54,8 @@ const USAGE = `usage:
   mycelium-db put-many FILE --file BATCH [--json]
   mycelium-db delete FILE --key KEY [--json]
   mycelium-db delete-many FILE --keys JSON [--json]
+  mycelium-db delete-prefix FILE --prefix P [--limit N] [--json]
+  mycelium-db clear FILE [--json]
   mycelium-db compare-and-set FILE --key KEY --vector JSON [--payload JSON]
       [--expected-payload JSON] [--expected-vector JSON] [--create] [--json]
   mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
@@ -186,6 +194,15 @@ function parseLimit(raw) {
     return value;
 }
 
+function parseOptionalLimit(raw) {
+    if (raw === undefined) return undefined;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 1) {
+        throw usageError(`--limit must be a positive integer, got ${raw}`);
+    }
+    return value;
+}
+
 function compareKeys(left, right) {
     if (left < right) return -1;
     if (left > right) return 1;
@@ -302,6 +319,51 @@ function snapshotSummary(snapshot, file) {
         summary.delta_bytes = fs.existsSync(`${file}.delta`) ? fs.statSync(`${file}.delta`).size : 0;
     }
     return summary;
+}
+
+async function getFile(file, key) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (stat.isDirectory()) {
+        throw usageError('get needs a single MYCS3 file, not a shard directory');
+    }
+    const snapshot = await loadSnapshot(file);
+    validateSnapshotMetadata(snapshot, file);
+    const item = snapshotItem(snapshot, key);
+    if (!item.found) throw new CliError(EXIT_MISSING, `key not found: ${key}`);
+    return {
+        path: file,
+        dim: snapshot.dim,
+        count: snapshot.count,
+        ...item
+    };
+}
+
+async function getManyFile(file, keys) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch (error) {
+        throw loadFailure(error, file);
+    }
+    if (stat.isDirectory()) {
+        throw usageError('get-many needs a single MYCS3 file, not a shard directory');
+    }
+    const snapshot = await loadSnapshot(file);
+    validateSnapshotMetadata(snapshot, file);
+    const results = keys.map((key) => snapshotItem(snapshot, key));
+    return {
+        path: file,
+        dim: snapshot.dim,
+        count: snapshot.count,
+        requested: keys.length,
+        found: results.filter((item) => item.found).length,
+        results
+    };
 }
 
 async function inspectFile(file) {
@@ -509,7 +571,7 @@ function parsePayload(raw, label = '--payload') {
 }
 
 function parseKeys(raw) {
-    if (raw === undefined) throw usageError('delete-many needs --keys JSON');
+    if (raw === undefined) throw usageError('--keys JSON is required');
     let value;
     try {
         value = JSON.parse(raw);
@@ -520,6 +582,20 @@ function parseKeys(raw) {
         throw usageError('--keys must be a JSON array of strings');
     }
     return value;
+}
+
+function snapshotItem(snapshot, key) {
+    const index = snapshot.keys.indexOf(key);
+    if (index < 0) {
+        return { key, found: false, vector: null, payload: null };
+    }
+    const start = index * snapshot.dim;
+    return {
+        key,
+        found: true,
+        vector: Array.from(snapshot.matrix.subarray(start, start + snapshot.dim)),
+        payload: snapshot.payloads[index] === undefined ? null : snapshot.payloads[index]
+    };
 }
 
 function requireKey(raw) {
@@ -716,6 +792,23 @@ async function deleteFile(file, key) {
         return {
             key,
             deleted: removed.length > 0,
+            count: snapshot.count,
+            dim: snapshot.dim,
+            changed: removed.length > 0
+        };
+    });
+}
+
+async function deletePrefixFile(file, prefix, limit) {
+    return writeSnapshot(file, (snapshot) => {
+        const keys = snapshot.keys
+            .filter((key) => key.startsWith(prefix))
+            .sort(compareKeys);
+        const selected = limit === undefined ? keys : keys.slice(0, limit);
+        const removed = snapshot.deleteMany(selected);
+        return {
+            prefix,
+            deleted: removed.length,
             count: snapshot.count,
             dim: snapshot.dim,
             changed: removed.length > 0
@@ -1039,6 +1132,23 @@ function payloadPreview(payload) {
 
 function printHuman(command, result, io) {
     const write = (line) => io.stdout.write(`${line}\n`);
+    if (command === 'get') {
+        write(`${result.key} dim=${result.dim}`);
+        write(`vector: ${JSON.stringify(result.vector)}`);
+        write(`payload: ${JSON.stringify(result.payload)}`);
+        return;
+    }
+    if (command === 'get-many') {
+        write(`${result.requested} requested, ${result.found} found`);
+        for (const item of result.results) {
+            write(
+                item.found
+                    ? `${item.key}: vector=${JSON.stringify(item.vector)} payload=${JSON.stringify(item.payload)}`
+                    : `${item.key}: missing`
+            );
+        }
+        return;
+    }
     if (command === 'inspect') {
         write(`file: ${result.path}`);
         write(`count: ${result.count}`);
@@ -1087,6 +1197,16 @@ function printHuman(command, result, io) {
         return;
     }
     if (command === 'delete-many') {
+        write(`deleted ${result.deleted} records (${result.count} remain)`);
+        return;
+    }
+    if (command === 'delete-prefix') {
+        write(
+            `deleted ${result.deleted} records with prefix ${JSON.stringify(result.prefix)} (${result.count} remain)`
+        );
+        return;
+    }
+    if (command === 'clear') {
         write(`deleted ${result.deleted} records (${result.count} remain)`);
         return;
     }
@@ -1146,6 +1266,8 @@ async function run(argv, io = process) {
         let result;
         if (
             command === 'inspect' ||
+            command === 'get' ||
+            command === 'get-many' ||
             command === 'verify' ||
             command === 'search' ||
             command === 'scan' ||
@@ -1153,6 +1275,8 @@ async function run(argv, io = process) {
             command === 'put-many' ||
             command === 'delete' ||
             command === 'delete-many' ||
+            command === 'delete-prefix' ||
+            command === 'clear' ||
             command === 'compare-and-set' ||
             command === 'delete-if'
         ) {
@@ -1160,6 +1284,10 @@ async function run(argv, io = process) {
         }
         if (command === 'inspect') {
             result = await inspectFile(target);
+        } else if (command === 'get') {
+            result = await getFile(target, requireKey(options.key));
+        } else if (command === 'get-many') {
+            result = await getManyFile(target, parseKeys(options.keys));
         } else if (command === 'verify') {
             result = await verifyFile(target);
         } else if (command === 'search') {
@@ -1190,6 +1318,27 @@ async function run(argv, io = process) {
             };
         } else if (command === 'delete') {
             const written = await deleteFile(target, requireKey(options.key));
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'delete-prefix') {
+            if (options.prefix === undefined) {
+                throw usageError('delete-prefix needs --prefix P');
+            }
+            const written = await deletePrefixFile(
+                target,
+                options.prefix,
+                parseOptionalLimit(options.limit)
+            );
+            result = {
+                path: target,
+                ...written.result,
+                mode: written.saved ? written.saved.mode : 'unchanged'
+            };
+        } else if (command === 'clear') {
+            const written = await deletePrefixFile(target, '');
             result = {
                 path: target,
                 ...written.result,

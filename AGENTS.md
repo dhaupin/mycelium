@@ -205,8 +205,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
-- Tests: 346 Python, 88 Node; T55-T61 merged on `staging` and `main`; CI
-  green (runs 48413472812, 48413472722); 0 open PRs.
+- Tests: 366 Python, 94 Node; T62-T64 staged for commit on `staging`; CI
+  pending; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -275,6 +275,15 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   packed-residual-e8 `MYCS3` files. E8 base packing pads non-byte-aligned
   dimensions. Shards stay read-only. Receipt at
   `labs/data/node_write_receipt.json`.
+- T62: `MyceliumDB.update` replaces or shallow-merges a payload and optionally
+  creates with a vector. CLI `update`. See `docs/UPDATES.md`; receipt at
+  `labs/data/update_receipt.json`.
+- T63: `delete_prefix`/`clear` delete key ranges in key order through one
+  `delete_many` WAL frame; Python and Node CLIs. See `docs/PREFIX_DELETE.md`;
+  receipt at `labs/data/prefix_delete_receipt.json`.
+- T64: `get_many` preserves order, duplicates, and misses; Python and Node
+  `get-many`, Node `get`. See `docs/READS.md`; receipt at
+  `labs/data/get_many_receipt.json`.
 - T55: `MyceliumDB` adds `backup`, `restore`, `import_portable`, and `verify`.
   `python -m mycelium` and the `mycelium` console script expose init/put/
   put-many/get/delete/search/stats/export/import/backup/restore/verify with

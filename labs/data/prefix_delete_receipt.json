@@ -1,0 +1,40 @@
+{
+  "schema": "mycelium-prefix-delete-receipt@1",
+  "generated": "2026-12-10T01:51:30.827651+00:00",
+  "dim": 8,
+  "checks": {
+    "python_limited": true,
+    "python_order": true,
+    "wal_frame": true,
+    "python_cleared": true,
+    "node_limited": true,
+    "node_scan": true,
+    "node_cleared": true,
+    "node_empty": true,
+    "python_import_empty": true
+  },
+  "python": {
+    "limited": 1,
+    "keys": [
+      "doc-2",
+      "docx",
+      "other"
+    ],
+    "cleared": 3,
+    "count": 0,
+    "wal_op": "delete_many",
+    "wal_keys": [
+      "doc-1"
+    ]
+  },
+  "node": {
+    "limited": 1,
+    "scan_keys": [
+      "doc-2",
+      "docx",
+      "other"
+    ],
+    "cleared": 3,
+    "count": 0
+  }
+}

@@ -161,6 +161,20 @@ def _parse_payload(text):
     return _loads(text, "--payload")
 
 
+def _optional_payload(text, label):
+    return _UNSET if text is _UNSET else _loads(text, label)
+
+
+def _parse_keys(text):
+    try:
+        keys = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValidationError(f"--keys must be valid JSON: {exc}") from None
+    if not isinstance(keys, list) or any(not isinstance(key, str) for key in keys):
+        raise ValidationError("--keys must be a JSON array of strings")
+    return keys
+
+
 def _read_batch(path_value) -> list[dict]:
     path = Path(path_value)
     if not path.exists():
@@ -423,6 +437,35 @@ def cmd_put(args) -> dict:
     return _result("put", path=str(path), key=args.key, count=count)
 
 
+def cmd_update(args) -> dict:
+    path = _existing_db(args.path)
+    if not args.key:
+        raise ValidationError("--key must be non-empty")
+    with _open_db(path, readonly=False) as db:
+        vector = _UNSET if args.vector is None else _parse_vector(args.vector, db.dim)
+        payload = _optional_payload(args.payload, "--payload")
+        merge_payload = _optional_payload(args.merge_payload, "--merge-payload")
+        if payload is not _UNSET and merge_payload is not _UNSET:
+            raise ValidationError("--payload and --merge-payload are mutually exclusive")
+        if vector is _UNSET and payload is _UNSET and merge_payload is _UNSET:
+            raise ValidationError("update needs --vector, --payload, or --merge-payload")
+        updated = db.update(
+            args.key,
+            vector=vector,
+            payload=payload,
+            merge_payload=merge_payload,
+            create=args.create,
+        )
+        count = len(db)
+    return _result(
+        "update",
+        path=str(path),
+        key=args.key,
+        updated=updated,
+        count=count,
+    )
+
+
 def cmd_put_many(args) -> dict:
     path = _existing_db(args.path)
     records = _batch_records(_read_batch(args.file))
@@ -461,6 +504,53 @@ def cmd_get(args) -> dict:
         )
 
 
+def cmd_delete_prefix(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        deleted = db.delete_prefix(args.prefix, limit=args.limit)
+        count = len(db)
+    return _result(
+        "delete-prefix",
+        path=str(path),
+        prefix=args.prefix,
+        deleted=deleted,
+        count=count,
+    )
+
+
+def cmd_clear(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        deleted = db.clear()
+        count = len(db)
+    return _result("clear", path=str(path), deleted=deleted, count=count)
+
+
+def cmd_get_many(args) -> dict:
+    path = _existing_db(args.path)
+    keys = _parse_keys(args.keys)
+    with _open_db(path, readonly=True) as db:
+        items = db.get_many(keys)
+        dim = db.dim
+    results = [
+        {
+            "key": item.key,
+            "found": item.found,
+            "vector": [float(value) for value in item.vector] if item.found else None,
+            "payload": item.payload if item.found else None,
+        }
+        for item in items
+    ]
+    return _result(
+        "get-many",
+        path=str(path),
+        dim=dim,
+        requested=len(keys),
+        found=sum(1 for item in items if item.found),
+        results=results,
+    )
+
+
 def cmd_delete(args) -> dict:
     path = _existing_db(args.path)
     with _open_db(path, readonly=False) as db:
@@ -479,12 +569,7 @@ def _expected_payload(args):
 
 def cmd_delete_many(args) -> dict:
     path = _existing_db(args.path)
-    try:
-        keys = json.loads(args.keys)
-    except json.JSONDecodeError as exc:
-        raise ValidationError(f"--keys must be valid JSON: {exc}") from None
-    if not isinstance(keys, list) or any(not isinstance(key, str) for key in keys):
-        raise ValidationError("--keys must be a JSON array of strings")
+    keys = _parse_keys(args.keys)
     with _open_db(path, readonly=False) as db:
         deleted = db.delete_many(keys)
         count = len(db)
@@ -833,15 +918,41 @@ def build_parser() -> argparse.ArgumentParser:
     put_many.add_argument("--file", required=True)
     put_many.set_defaults(handler=cmd_put_many)
 
+    update = _command(subparsers, "update", "replace or merge one record")
+    update.add_argument("path")
+    update.add_argument("--key", required=True)
+    update.add_argument("--vector", help="JSON array")
+    update.add_argument("--payload", default=_UNSET, help="replacement JSON payload")
+    update.add_argument("--merge-payload", default=_UNSET, help="JSON object to merge")
+    update.add_argument("--create", action="store_true", help="create when absent")
+    update.set_defaults(handler=cmd_update)
+
     get = _command(subparsers, "get", "read one record")
     get.add_argument("path")
     get.add_argument("--key", required=True)
     get.set_defaults(handler=cmd_get)
 
+    get_many = _command(subparsers, "get-many", "read several records")
+    get_many.add_argument("path")
+    get_many.add_argument("--keys", required=True, help="JSON array of keys")
+    get_many.set_defaults(handler=cmd_get_many)
+
     delete = _command(subparsers, "delete", "delete one record")
     delete.add_argument("path")
     delete.add_argument("--key", required=True)
     delete.set_defaults(handler=cmd_delete)
+
+    delete_prefix = _command(
+        subparsers, "delete-prefix", "delete keys with a common prefix"
+    )
+    delete_prefix.add_argument("path")
+    delete_prefix.add_argument("--prefix", required=True)
+    delete_prefix.add_argument("--limit", type=int, help="delete at most N keys")
+    delete_prefix.set_defaults(handler=cmd_delete_prefix)
+
+    clear = _command(subparsers, "clear", "delete every key")
+    clear.add_argument("path")
+    clear.set_defaults(handler=cmd_clear)
 
     delete_many = _command(subparsers, "delete-many", "delete several records")
     delete_many.add_argument("path")
@@ -934,6 +1045,12 @@ def _human(data: dict) -> str:
         return f"put {data['key']} ({data['count']} records)"
     if command == "put-many":
         return f"put {data['written']} records ({data['count']} total)"
+    if command == "update":
+        return (
+            f"updated {data['key']} ({data['count']} records)"
+            if data["updated"]
+            else f"unchanged {data['key']} ({data['count']} records)"
+        )
     if command == "get":
         return "\n".join(
             [
@@ -942,8 +1059,25 @@ def _human(data: dict) -> str:
                 f"payload: {json.dumps(data['payload'])}",
             ]
         )
+    if command == "get-many":
+        lines = [
+            f"{data['requested']} requested, {data['found']} found",
+        ]
+        for item in data["results"]:
+            if not item["found"]:
+                lines.append(f"{item['key']}: missing")
+            else:
+                lines.append(
+                    f"{item['key']}: vector={json.dumps(item['vector'])} "
+                    f"payload={json.dumps(item['payload'])}"
+                )
+        return "\n".join(lines)
     if command == "delete":
         return f"deleted {data['key']} ({data['count']} records)"
+    if command == "delete-prefix":
+        return f"deleted {data['deleted']} keys with prefix {data['prefix']!r} ({data['count']} records)"
+    if command == "clear":
+        return f"deleted {data['deleted']} keys ({data['count']} records)"
     if command == "delete-many":
         return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "compare-and-set":

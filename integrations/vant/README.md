@@ -326,9 +326,14 @@ node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/single.
   --prefix doc- --limit 10 --json
 node integrations/vant/bin/mycelium-db.js scan labs/data/succession_node/shards \
   --where '{"bucket": 2}' --reverse --json
+node integrations/vant/bin/mycelium-db.js get demo.mycs --key doc-1 --json
+node integrations/vant/bin/mycelium-db.js get-many demo.mycs \
+  --keys '["doc-1","missing"]' --json
 node integrations/vant/bin/mycelium-db.js put demo.mycs --key doc-1 \
   --vector '[0.1, 0.2, ...]' --payload '{"bucket":2}' --json
 node integrations/vant/bin/mycelium-db.js put-many demo.mycs --file batch.jsonl --json
+node integrations/vant/bin/mycelium-db.js delete-prefix demo.mycs --prefix scratch- --json
+node integrations/vant/bin/mycelium-db.js clear demo.mycs --json
 node integrations/vant/bin/mycelium-db.js delete-many demo.mycs \
   --keys '["doc-1","doc-2"]' --json
 node integrations/vant/bin/mycelium-db.js compare-and-set demo.mycs --key doc-1 \
@@ -343,8 +348,8 @@ each shard's full candidate set, so a matching low-ranked record is not lost.
 `scan` reports key-ordered pages with `--prefix`, `--where`, `--limit`,
 `--after`, `--reverse`, and `--vectors`; sharded scans merge the union in
 global key order. `put`, `put-many`, `delete`, `delete-many`,
-`compare-and-set`, and `delete-if` write a single `MYCS3` snapshot with a full
-durable save. Writes
+`delete-prefix`, `clear`, `compare-and-set`, and `delete-if` write a single
+`MYCS3` snapshot with a full durable save. Writes
 require a packed-residual-e8 snapshot; shard directories stay read-only. The
 Node writer does not take the Python lock, so use one writer process.
 `verify` re-checks the `MYCS3` SHA-256 and metadata. `inspect-shards` validates

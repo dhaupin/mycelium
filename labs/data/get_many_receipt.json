@@ -1,0 +1,104 @@
+{
+  "schema": "mycelium-get-many-receipt@1",
+  "generated": "2026-12-10T01:53:25.719453+00:00",
+  "dim": 8,
+  "keys": [
+    "b",
+    "missing",
+    "a",
+    "c",
+    "b"
+  ],
+  "checks": {
+    "python_order": true,
+    "python_found": true,
+    "python_missing": true,
+    "python_payload": true,
+    "python_single": true,
+    "node_get": true,
+    "node_order": true,
+    "node_found": true,
+    "node_missing": true,
+    "vector_parity": true,
+    "imported_order": true,
+    "imported_payloads": true
+  },
+  "python": [
+    {
+      "key": "b",
+      "found": true,
+      "payload": {
+        "v": 2
+      }
+    },
+    {
+      "key": "missing",
+      "found": false,
+      "payload": null
+    },
+    {
+      "key": "a",
+      "found": true,
+      "payload": {
+        "v": 1
+      }
+    },
+    {
+      "key": "c",
+      "found": true,
+      "payload": null
+    },
+    {
+      "key": "b",
+      "found": true,
+      "payload": {
+        "v": 2
+      }
+    }
+  ],
+  "node": {
+    "single": {
+      "key": "b",
+      "payload": {
+        "v": 2
+      },
+      "vector_length": 8
+    },
+    "requested": 5,
+    "found": 4,
+    "results": [
+      {
+        "key": "b",
+        "found": true,
+        "payload": {
+          "v": 2
+        }
+      },
+      {
+        "key": "missing",
+        "found": false,
+        "payload": null
+      },
+      {
+        "key": "a",
+        "found": true,
+        "payload": {
+          "v": 1
+        }
+      },
+      {
+        "key": "c",
+        "found": true,
+        "payload": null
+      },
+      {
+        "key": "b",
+        "found": true,
+        "payload": {
+          "v": 2
+        }
+      }
+    ]
+  },
+  "vector_delta": 1.0593794286251068e-08
+}
