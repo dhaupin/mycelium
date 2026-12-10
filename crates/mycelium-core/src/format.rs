@@ -152,6 +152,11 @@ pub fn read_snapshot(raw: &[u8]) -> Result<Snapshot> {
         decoder
             .read_to_end(&mut output)
             .map_err(|_| Error::new("manifest is not valid zlib"))?;
+        if decoder.total_in() as usize != manifest_zlib.len() {
+            return Err(Error::new(
+                "manifest has trailing bytes after the zlib stream",
+            ));
+        }
         output
     } else {
         manifest_zlib.clone()
