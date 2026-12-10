@@ -1,0 +1,228 @@
+# `MYCS4` section-directory plan
+
+**Status:** E1 Phase 0 proposal, 2026-12-10
+**Decision:** keep `MYCS3` readable; add `MYCS4` only when ranged reads or
+per-section integrity are needed.
+**Related:** [FORMAT.md](FORMAT.md), [../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md),
+[../labs/PRD_FEATURES.md](../labs/PRD_FEATURES.md)
+
+## 1. Why a new container
+
+`MYCS3` is one compressed manifest followed by one codes blob. A reader that
+wants one record must read the whole manifest and know the code offset. That is
+fine for a local file and wasteful for a browser or serverless range read.
+
+`MYCS4` adds a fixed header and a section directory with offsets and lengths.
+It keeps the packed code bytes unchanged. It does not change the codec, the
+lattice rules, or the lane ids.
+
+The goals are:
+
+- fetch the header and directory once;
+- fetch one record's key, payload, and code with bounded ranges;
+- verify each section independently;
+- keep the format deterministic enough for a byte-level conformance harness;
+- keep `MYCS3` files readable without a migration step.
+
+Non-goals:
+
+- replacing the native `.myc` snapshot;
+- moving filesystem, locks, or WAL into the format;
+- compressing sections by default;
+- adding a dependency on ZIP, Parquet, or a schema library.
+
+## 2. Layout
+
+All integers are little-endian. All sections are 8-byte aligned; padding bytes
+are zero.
+
+```text
+offset  size                 field
+0       6                    magic "MYCS4\n"
+6       2                    header_version (u16, 1)
+8       2                    flags (u16)
+10      2                    header_size (u16, 64)
+12      4                    section_count (u32)
+16      8                    file_length (u64)
+24      8                    directory_offset (u64, 64)
+32      4                    directory_length (u32, section_count * 32)
+36      4                    header_crc32 (u32)
+40      8                    reserved0 (0)
+48      8                    reserved1 (0)
+56      8                    reserved2 (0)
+64      directory_length      section entries
+...     ...                  sections, 8-byte aligned
+```
+
+`header_crc32` covers bytes `0..35` (magic through `directory_length`). It uses
+the same IEEE CRC-32 as `MYCD3`.
+
+### 2.1 Directory entry
+
+```text
+offset  size  field
+0       4     section_id (u32)
+4       4     flags (u32)
+8       8     offset (u64)
+16      8     length (u64)
+24      4     crc32 (u32)
+28      4     reserved (0)
+```
+
+Directory rules:
+
+- entries are sorted by ascending `section_id`;
+- `section_id` is unique;
+- `offset >= 64 + directory_length`;
+- `offset` is a multiple of 8;
+- `offset + length <= file_length`;
+- sections do not overlap, except that a zero-length section may share an
+  offset with the next section;
+- `file_length` is exact; trailing bytes are invalid;
+- `crc32` covers exactly `length` bytes at `offset`.
+
+## 3. Section ids
+
+| Id | Name | Required | Contents |
+| ---: | --- | --- | --- |
+| 1 | `manifest` | yes | canonical JSON, UTF-8, uncompressed |
+| 2 | `record_index` | yes | `(count + 1)` entries of `u64 key_offset`, `u64 payload_offset` |
+| 3 | `key_blob` | yes | concatenated UTF-8 keys |
+| 4 | `payload_blob` | yes | concatenated canonical JSON payloads |
+| 5 | `codes` | yes | `count * code_nbytes` raw packed codes |
+| 6 | `lane_spec` | no | canonical JSON `LaneSpec` |
+| 7-255 | reserved | no | must be ignored by a v1 reader |
+| 256+ | application | no | private extensions |
+
+`record_index` is relative to `key_blob` and `payload_blob`, not to the file.
+The sentinel entry at index `count` gives the end offsets. A zero-record file
+has one 16-byte entry with both offsets zero.
+
+A record's code is at `codes.offset + index * code_nbytes`. It is not indexed
+separately because the code width is fixed.
+
+## 4. Manifest
+
+The `manifest` section is canonical JSON:
+
+```json
+{
+  "code_nbytes": 93,
+  "codec": "packed-residual-e8",
+  "content_hash": "<sha256>",
+  "count": 128,
+  "dim": 64,
+  "format": "mycelium-snapshot",
+  "metric": "l2",
+  "version": 4
+}
+```
+
+Codec-specific fields are the same as `MYCS3`; see
+[FORMAT.md](FORMAT.md#34-packed-residual-e8-manifest-fields).
+
+`content_hash` is `SHA-256(canonical_json(manifest_without_content_hash_and_volatile_fields))`.
+The volatile fields are `created` and `updated`. A conformance writer omits
+them. A production writer may include them, but they are excluded from the
+content hash and from byte-identity comparisons.
+
+`codes_sha256` may be added as a manifest field when the codes section is too
+large to verify in one pass. It is covered by `content_hash`.
+
+## 5. Read paths
+
+### Full read
+
+1. Read the 64-byte header.
+2. Validate magic, version, size, and header CRC.
+3. Read the directory.
+4. Validate ids, alignment, bounds, and overlap.
+5. Read each required section; verify its CRC.
+6. Parse the manifest; verify `content_hash` and count/code-width agreement.
+7. Decode codes through the codec named by the manifest.
+
+### One-record read
+
+1. Read header and directory.
+2. Fetch 16 bytes from `record_index` at `offset + 16 * index`.
+3. Fetch the key range from `key_blob`.
+4. Fetch the payload range from `payload_blob`.
+5. Fetch `code_nbytes` from `codes`.
+6. Verify the record-index bounds and, optionally, the section CRCs.
+
+A browser can do this with `Range` requests. A serverless function can do it
+with its storage API. A local reader can still memory-map the whole file.
+
+## 6. Integrity and versioning
+
+- A reader must reject an unknown `header_version`, an unknown required flag,
+  a directory whose entries are unsorted or overlapping, a section offset that
+  is not aligned, a section that exceeds `file_length`, and a CRC mismatch.
+- Flags are additive. Bit 0 is reserved for a compressed manifest; bit 1 for a
+  compressed codes section. A v1 reader that does not understand a set bit must
+  reject the file.
+- `MYCS4` readers must accept `MYCS1`, `MYCS2`, and `MYCS3` through the legacy
+  path.
+- `MYCS3` readers must reject `MYCS4` with an unsupported-version error.
+- Writers may emit `MYCS3` with an explicit `--format mycs3` flag. The default
+  can move to `MYCS4` only after the conformance harness and both readers pass.
+- No in-place conversion. Export to a new file, verify, then replace.
+
+## 7. Compatibility and migration
+
+| Reader | `MYCS1` | `MYCS2` | `MYCS3` | `MYCS4` |
+| --- | --- | --- | --- | --- |
+| current Python | yes | yes | yes | reject |
+| current Node | yes | yes | yes | reject |
+| `MYCS4` Python | yes | yes | yes | yes |
+| `MYCS4` Node | yes | yes | yes | yes |
+
+Migration steps when the format is implemented:
+
+1. Add `read_snapshot_sections()` and keep `read_snapshot()` as a wrapper.
+2. Add `MYCS4` dispatch to Node `MyceliumSnapshot.load`.
+3. Add a browser range helper that reads header, directory, and one record.
+4. Add the conformance corpus: one `MYCS3` fixture and one `MYCS4` fixture with
+   the same keys, payloads, and codes.
+5. Compare decoded vectors and search top-k, not only bytes.
+6. Keep `MYCS3` as the default until the harness, both readers, and the
+   browser helper pass on the same corpus.
+7. Record the cutover in `labs/DECISIONS.md` and `labs/TASKS.md`.
+
+## 8. Acceptance tests
+
+- Header and directory parse from a fixture; every offset and length matches
+  the expected value.
+- A one-byte mutation in the header, directory, manifest, record index, key
+  blob, payload blob, and codes section is detected by CRC or content hash.
+- A section offset that points outside the file is rejected.
+- Overlapping sections are rejected.
+- A missing required section is rejected.
+- A zero-record file has one sentinel index entry and empty blobs.
+- A full read and a one-record range read return the same key, payload, vector,
+  and code.
+- Python, Node, and the browser produce the same code bytes for the same
+  `LaneSpec` and input vectors.
+- A `MYCS3` fixture and an equivalent `MYCS4` fixture decode to the same
+  keys, payloads, vectors, and top-k.
+- The `MYCS3` reader still rejects a `MYCS4` file with a clear error.
+
+## 9. Open questions
+
+1. Should `payload_blob` store canonical JSON or a length-prefixed opaque byte
+   string? Canonical JSON is easier to diff and hash; opaque bytes are easier
+   to preserve exactly. Recommendation: canonical JSON for v1, because payloads
+   are already JSON values.
+2. Should `record_index` store a payload length as well as an offset? A sentinel
+   plus the next offset is enough, but a length makes a single-record read
+   cheaper and catches a bad next offset. Recommendation: keep offsets only in
+   v1; add lengths in v2 if measurement shows a need.
+3. Should `codes` be compressed? Not by default. Compression makes ranged
+   reads and byte identity harder. Use HTTP compression on the manifest and
+   key/payload blobs if needed.
+4. Should `lane_spec` be required? No. The manifest already carries the codec
+   parameters. The optional section is for consumers that want the full
+   versioned lane description without reconstructing it.
+5. Should `MYCS4` be implemented before the Rust spike? Only if the browser or
+   serverless read path needs it. The conformance harness can cover `MYCS3`
+   first; the section plan is a design gate, not a reason to delay Phase 1.

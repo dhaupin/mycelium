@@ -24,7 +24,7 @@ goes into `DECISIONS.md`.
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active (R0 done) | - | R1 after Phase 0 |
-| 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | next | PRD.md | Phase 0 |
+| 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active (Phase 0) | PRD.md | Phase 0 |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read, sharding | planned | engine Phase 3/4 | R0 packaging |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | planned | engine Phase 2/3 | P0 format decisions |
@@ -33,9 +33,11 @@ goes into `DECISIONS.md`.
 
 ## Current next action
 
-**Engine Phase 0:** write the format spec and the cross-language conformance
-harness. Before freezing the format, decide the section directory and byte
-ranges needed for range-readable snapshots.
+**Engine Phase 0:** the format spec and `MYCS4` section plan are drafted in
+[../docs/FORMAT.md](../docs/FORMAT.md) and
+[../docs/FORMAT_PLAN.md](../docs/FORMAT_PLAN.md). The cross-language
+conformance harness is in progress. Before freezing the format, decide the
+section directory and byte ranges needed for range-readable snapshots.
 
 R0 is complete: Pages root is `web`, output is `dist`, Functions are
 `web/functions`. Do not start the Rust spike until Phase 0 and Phase 1 are

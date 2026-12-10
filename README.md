@@ -25,6 +25,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for the work queue | **[labs/TASKS.md](labs/TASKS.md)** |
 | Looking for evidence | **[docs/FINDINGS.md](docs/FINDINGS.md)**, [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
+| Looking for byte formats | **[docs/FORMAT.md](docs/FORMAT.md)** — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
 | Running the database from a shell | **[docs/CLI.md](docs/CLI.md)** — commands, JSON, exit codes |
 | Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |

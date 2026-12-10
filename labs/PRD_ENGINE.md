@@ -1,14 +1,15 @@
 # PRD - shared engine
 
 **Version:** 0.1 draft
-**Status:** proposed; Phase 2 is the go/no-go gate
+**Status:** active; Phase 0 spec drafted, conformance harness in progress. Phase 2 is the go/no-go gate.
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_REPO.md](PRD_REPO.md), [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md),
 [TASKS.md](TASKS.md),
 [DECISIONS.md](DECISIONS.md), [../docs/DB.md](../docs/DB.md),
-[../docs/PACKAGE.md](../docs/PACKAGE.md)
+[../docs/PACKAGE.md](../docs/PACKAGE.md), [../docs/FORMAT.md](../docs/FORMAT.md),
+[../docs/FORMAT_PLAN.md](../docs/FORMAT_PLAN.md)
 
 ## Agent brief
 
@@ -196,6 +197,10 @@ N-API tooling, memory safety, and no runtime GC. Alternatives considered:
 ## Phases
 
 ### Phase 0 - contract and conformance harness
+
+**Status:** spec and section plan drafted in [../docs/FORMAT.md](../docs/FORMAT.md)
+and [../docs/FORMAT_PLAN.md](../docs/FORMAT_PLAN.md); conformance harness in
+progress.
 
 **Goal:** make the format and expected bytes explicit before moving code.
 

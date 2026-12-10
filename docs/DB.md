@@ -2,7 +2,8 @@
 
 Mycelium is a local vector database, not a benchmark wrapper. The installed
 object is `MyceliumDB`; the public surface must behave predictably under normal
-database use and failure.
+database use and failure. The shared byte contract is in
+[FORMAT.md](FORMAT.md).
 
 ## What is guaranteed now
 

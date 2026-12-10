@@ -1,0 +1,549 @@
+# Mycelium byte formats
+
+**Status:** E1 Phase 0 draft, 2026-12-10
+**Scope:** the bytes shared by Python, Node, and the browser codec.
+**Related:** [DB.md](DB.md), [PACKAGE.md](PACKAGE.md),
+[SUCCESSION.md](SUCCESSION.md), [SHARDING.md](SHARDING.md),
+[BROWSER_COMPUTE.md](BROWSER_COMPUTE.md), [FORMAT_PLAN.md](FORMAT_PLAN.md),
+[../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md)
+
+This document is the contract the conformance harness checks. If the code and
+this document disagree, the code is wrong until the format is deliberately
+revised.
+
+## 1. Rules
+
+- All integers are unsigned little-endian unless stated otherwise.
+- All floating-point values are IEEE-754 binary32 little-endian unless stated
+  otherwise.
+- Text is UTF-8. JSON is UTF-8 without a byte-order mark.
+- Bit fields are packed least-significant bit first into a little-endian
+  integer, then written as little-endian bytes. Unused high bits in the last
+  byte are zero.
+- A reader must reject truncation, trailing bytes, an unknown version, an
+  unknown codec, a count/length mismatch, and a checksum mismatch.
+- A reader must not infer a codec from the file name. The manifest names it.
+- A writer must not change an existing format in place. A new layout gets a new
+  magic or a new explicit version field.
+- Checksums detect corruption, not authorship. They are not signatures.
+
+### What "byte-identical" means
+
+For `MYCS3` the whole file is not currently deterministic: the manifest carries
+`created`/`updated` timestamps and is compressed, and the compressed bytes can
+vary with the zlib implementation. The conformance contract therefore separates:
+
+| Surface | Byte-identical rule |
+| --- | --- |
+| packed codec output | exact code bytes |
+| `MYCS3` codes section | exact concatenated code bytes |
+| `MYCS3` manifest content | exact canonical projection, excluding volatile metadata |
+| `MYCD3` record | exact frame bytes including CRC |
+| receipt id | exact canonical JSON and SHA-256 prefix |
+| lane id / spec hash | exact canonical JSON and SHA-256 |
+| shard spec hash / routing | exact canonical JSON, SHA-256, and integer routing |
+| `MYCS4` | exact section bytes and directory when implemented |
+
+The harness must also prove that a one-byte mutation in each covered surface is
+detected or changes the compared output.
+
+## 2. Version matrix
+
+| Magic | Meaning | Manifest | Codes | Integrity |
+| --- | --- | --- | --- | --- |
+| `MYCS1\n` | legacy portable snapshot | raw JSON | raw | none |
+| `MYCS2\n` | compressed portable snapshot | zlib JSON | raw | none |
+| `MYCS3\n` | current portable snapshot | zlib JSON | raw | SHA-256 trailer |
+| `MYCD1\n` | legacy delta journal | - | - | none |
+| `MYCD2\n` | compressed-era delta journal | - | - | CRC32 per record |
+| `MYCD3\n` | current delta journal | - | - | CRC32 per record |
+| `MYCW1\n` | native WAL | - | - | none |
+
+`MYCS4` is a planned section-directory format; see
+[FORMAT_PLAN.md](FORMAT_PLAN.md). It is not implemented in Phase 0.
+
+## 3. `MYCS3` portable snapshot
+
+### 3.1 Layout
+
+```text
+offset  size                 field
+0       6                    magic "MYCS3\n"
+6       4                    manifest_length (u32 LE)
+10      manifest_length      manifest bytes (zlib deflate)
+...     4                    codes_length (u32 LE)
+...     codes_length         concatenated fixed-width codes
+...     32                   SHA-256 digest
+```
+
+The digest is:
+
+```text
+SHA-256(bytes from offset 6 through the end of the codes section)
+```
+
+That range includes both length fields, the compressed manifest, and the codes.
+The digest itself is not hashed. `MYCS3` must have exactly 32 trailing bytes
+after the codes; extra bytes are an error.
+
+`MYCS2` is the same layout without the digest. `MYCS1` is the same layout with
+an uncompressed JSON manifest and no digest. All three use the same two length
+fields and little-endian integers.
+
+### 3.2 Manifest
+
+The manifest is a JSON object. The current writer emits these fields:
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `format` | string | yes | `"mycelium-snapshot"` |
+| `version` | integer | yes | currently `2` |
+| `created` | string | no | ISO-8601 timestamp; volatile |
+| `updated` | string | no | ISO-8601 timestamp; volatile |
+| `dim` | integer | yes | vector dimension |
+| `count` | integer | yes | record count |
+| `metric` | string | yes | `"l2"` today |
+| `codec` | string | yes | `"packed-d4"` or `"packed-residual-e8"` |
+| `keys` | array of strings | yes | one key per record, in record order |
+| `payloads` | array | yes | one JSON value per record, in record order |
+| `code_nbytes` | integer | yes | bytes per packed code |
+
+The `version` field is the manifest schema version, not the magic version. It
+stays `2` for `MYCS3`.
+
+Validation rules:
+
+- `count == len(keys) == len(payloads)`.
+- `count * code_nbytes == codes_length`.
+- every key is a string; duplicate keys are invalid for a new snapshot.
+- every payload is a JSON value; `null` is allowed.
+- `dim` must be a positive multiple of the codec block size.
+- the codec-specific fields below must be present and consistent.
+
+### 3.3 `packed-d4` manifest fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `bits` | integer | bits per coordinate, 2..8 |
+| `n_blocks` | integer | `dim / 4` |
+| `offset` | integer | `1 << (bits - 1)` |
+| `mask` | integer | `(1 << bits) - 1` |
+| `code_nbytes` | integer | `ceil(n_blocks * 4 * bits / 8)` |
+| `center` | array of numbers | length `dim`, row-major block centers |
+| `scale` | array of numbers | length `n_blocks` |
+
+### 3.4 `packed-residual-e8` manifest fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `base_bits` | integer | base bits per coordinate, 2..8 |
+| `residual_bits` | integer | residual bits per coordinate, 2..8 |
+| `base_nbytes` | integer | `ceil(n_blocks * (8 * base_bits + 1) / 8)` |
+| `residual_nbytes` | integer | `ceil(dim * residual_bits / 8)` |
+| `code_nbytes` | integer | `base_nbytes + residual_nbytes + 4` |
+| `base_offset` | integer | `1 << (base_bits - 1)` |
+| `residual_offset` | integer | `1 << (residual_bits - 1)` |
+| `base_mask` | integer | `(1 << base_bits) - 1` |
+| `residual_mask` | integer | `(1 << residual_bits) - 1` |
+| `base_center` | array of numbers | length `dim` |
+| `base_scale` | array of numbers | length `n_blocks` |
+
+The four trailing bytes are the residual scale as a little-endian float32.
+
+### 3.5 Compatibility
+
+- A `MYCS3` reader must accept `MYCS1`, `MYCS2`, and `MYCS3`.
+- A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown
+  magic.
+- A writer may emit `MYCS1`/`MYCS2` only through an explicit compatibility flag.
+- A `MYCS4` reader may accept `MYCS3`; a `MYCS3` reader must reject `MYCS4` with
+  a clear unsupported-version error.
+- No in-place upgrade is allowed. Conversion is export plus import.
+
+## 4. Packed codecs
+
+### 4.1 D4 lattice
+
+`D4 = {x in Z^4 : sum(x) is even}`. Nearest-point decoding:
+
+1. Round each coordinate to the nearest integer using round-half-to-even.
+2. If the integer sum is even, that is the point.
+3. Otherwise choose the coordinate with the largest absolute rounding deviation.
+   Move it one step away from the input: add 1 when the input is at or above
+   the rounded value, otherwise subtract 1.
+
+`PackedD4Codec`:
+
+- `n_blocks = dim / 4`
+- `limit = 2^(bits - 1) - 1`
+- `offset = 2^(bits - 1)`
+- `bits_per_vector = n_blocks * 4 * bits`
+- `nbytes = ceil(bits_per_vector / 8)`
+
+Encoding per block:
+
+```text
+scaled = (block - center[block]) / scale[block]
+point  = nearest_d4(scaled)
+point  = clip(point, -limit, limit)
+if sum(point) is odd:
+    i = argmax(abs(point))
+    if point[i] > -limit: point[i] -= 1
+    else:                 point[i] += 1
+write point[i] + offset in bits, LSB-first
+```
+
+Decoding reverses the bit reads:
+
+```text
+value = read_bits(bits) - offset
+decoded = value * scale[block] + center[block * 4 + i]
+```
+
+`scale` is one value per 4D block. `center` is one value per coordinate.
+
+### 4.2 E8 lattice
+
+`E8 = D8 union (D8 + (1/2, ..., 1/2))`. Nearest-point decoding:
+
+1. Decode the point against D8: round each coordinate half-to-even, and if the
+   sum is odd, move the coordinate with the largest absolute deviation one step
+   away from the input.
+2. Decode `point - 0.5` against D8, then add `0.5` back.
+3. Choose the closer of the integer and half-integer candidates. Ties go to the
+   integer candidate.
+
+`PackedE8Codec` base:
+
+- `n_blocks = dim / 8`
+- `limit = 2^(base_bits - 1) - 1`
+- `base_offset = 2^(base_bits - 1)`
+- `bits_per_block = 8 * base_bits + 1`
+- `base_nbytes = ceil(n_blocks * bits_per_block / 8)`
+
+Encoding per block:
+
+```text
+scaled = (block - base_center[block]) / base_scale[block]
+point  = nearest_e8(scaled)
+parity = 1 if any coordinate is half-integer else 0
+units  = floor(point)
+units  = clip(units, -limit, limit)
+if sum(units) is odd:
+    for i in descending abs(units):
+        if units[i] < limit:  units[i] += 1; break
+        if units[i] > -limit: units[i] -= 1; break
+write units[i] + base_offset in base_bits, then parity as 1 bit
+```
+
+Decoding:
+
+```text
+units[i] = read_bits(base_bits) - base_offset
+parity   = read_bits(1)
+decoded  = (units[i] + parity * 0.5) * base_scale[block] + base_center[block * 8 + i]
+```
+
+`PackedResidualE8Codec` adds a per-vector residual:
+
+```text
+base_code = encode_base(vector)
+base      = decode_base(base_code)
+residual  = vector - base
+scale     = max(max(abs(residual)) / residual_limit, 1e-12)
+quantized = clip(rint(residual / scale), -residual_limit - 1, residual_limit)
+```
+
+`residual_limit = 2^(residual_bits - 1) - 1`. The quantized values are written
+as `quantized + residual_offset` in `residual_bits`, starting at bit
+`base_nbytes * 8`. The float32 residual scale follows the residual bits at byte
+offset `base_nbytes + residual_nbytes`.
+
+Full code length:
+
+```text
+residual_nbytes = ceil(dim * residual_bits / 8)
+code_nbytes     = base_nbytes + residual_nbytes + 4
+```
+
+### 4.3 Rounding and parity rules
+
+- Round-half-to-even is required for D4, D8, and residual quantization.
+- Python uses `numpy.rint`; Node and the browser use the explicit `roundEven`
+  helper. They must agree on exact halves.
+- `floor` is required for E8 base units, not truncation toward zero.
+- The parity repair loop is part of the format. It must use the same descending
+  absolute-value order and the same first-eligible-coordinate rule in every
+  language.
+- Non-finite inputs (`NaN`, `+Inf`, `-Inf`) must be rejected before encoding.
+
+### 4.4 Lane ids
+
+A lane id is one of:
+
+```text
+d4.v1.d<dim>.b4.q<base_bits>
+e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
+```
+
+Examples: `d4.v1.d64.b4.q6`, `e8.v1.d64.b8.q7.r5`.
+
+The `LaneSpec` canonical object is:
+
+```json
+{
+  "base_bits": 6,
+  "block": 8,
+  "dim": 64,
+  "fit": "per-block-center-scale",
+  "kernel": "e8",
+  "packing": "little-endian-contiguous",
+  "residual_bits": 5,
+  "spec": 1
+}
+```
+
+`spec_hash` is `SHA-256(canonical_json(spec))`, lowercase hex. `lane_id` is
+derived from `kernel`, `spec`, `dim`, `block`, `base_bits`, and `residual_bits`;
+`fit` and `packing` are part of the hash but not the id.
+
+## 5. `MYCD3` delta journal
+
+### 5.1 Layout
+
+```text
+magic "MYCD3\n" (6 bytes)
+record*
+```
+
+Each `MYCD3` record:
+
+```text
+u8       op            1 = put, 2 = delete
+u16      key_length
+u32      payload_length
+u32      dim
+bytes    key           UTF-8, key_length bytes
+bytes    payload       UTF-8 JSON, payload_length bytes; empty for delete
+bytes    vector        dim * float32 LE; empty for delete
+u32      crc32         IEEE CRC-32 over header + key + payload + vector
+```
+
+CRC-32 uses polynomial `0xEDB88320`, initial value `0xFFFFFFFF`, and final XOR
+`0xFFFFFFFF` (the same result as zlib/`binascii.crc32`). It covers the record
+from the `op` byte through the last vector byte, not the CRC field itself.
+
+### 5.2 Legacy variants
+
+| Magic | Header | CRC |
+| --- | --- | --- |
+| `MYCD1\n` | `u16 key_length`, `u32 payload_length`, `u32 dim` | no |
+| `MYCD2\n` | same 10-byte header, always a put | yes |
+| `MYCD3\n` | 11-byte header with `op` | yes |
+
+A `MYCD3` reader may read `MYCD1`/`MYCD2`. A writer must not append a new record
+to a legacy journal; it must compact first.
+
+### 5.3 Replay
+
+Replay is last-operation-wins per key:
+
+1. Remove every base record whose key appears in any tombstone.
+2. Apply puts in journal order.
+3. A put after the last tombstone for that key is present; a put before it is
+   absent.
+4. Base records keep their original order; new puts append in journal order.
+5. A delete never stores a vector or payload.
+
+Readers must reject a put whose vector dimension does not match the base
+snapshot, a truncated record, an unknown operation, or a CRC mismatch.
+
+## 6. Native snapshots and WAL (host-owned)
+
+The shared core owns bytes, not files. These formats stay in the host:
+
+### 6.1 `.myc` snapshot
+
+The native Python snapshot is a `numpy.savez_compressed` archive containing:
+
+- `meta`: JSON string with dim, count, metric, index, compact codec, bits, keys,
+  payloads, and index options;
+- `index_meta`: JSON string for non-compact index state;
+- `vectors`: `float32` array `(N, dim)` when non-compact;
+- `codes`: `uint8` array `(N, code_nbytes)` when compact;
+- `compact_center`, `compact_scale`: `float32` fit arrays;
+- optional `idx_*` arrays for index state.
+
+This is a Python persistence format. It is not a portable cross-language
+contract, and its ZIP metadata is not byte-stable. Do not use it as a
+conformance vector.
+
+### 6.2 `MYCW1` WAL
+
+```text
+magic "MYCW1\n" (6 bytes)
+frame*
+frame = u32 body_length (LE) + body
+```
+
+The first body byte is the operation:
+
+| Op | Name | Body after the op byte |
+| ---: | --- | --- |
+| 1 | put | key, payload, vector |
+| 2 | put_many | `u32 count`, then count x (key, payload, vector) |
+| 3 | delete | key |
+| 4 | put_code | key, payload, code |
+| 5 | put_many_code | `u32 count`, then count x (key, payload, code) |
+| 6 | delete_many | `u32 count`, then count x key |
+| 7 | batch | `u32 count`, then count x item |
+
+Primitives:
+
+- key = `u16 length` + UTF-8 bytes
+- payload = `u32 length` + UTF-8 JSON
+- vector = `u16 dim` + `dim * float32 LE`
+- code = `u16 length` + raw bytes
+
+`MYCW1` has no per-frame CRC. A torn tail is truncated on repair; a reader must
+not append after a partial frame. WAL framing and replay are Phase 5 work, not
+part of the Phase 0 shared core.
+
+## 7. Shard manifests
+
+### 7.1 Key routing
+
+```text
+shard = int.from_bytes(SHA-256(UTF-8(key))[:8], "big") % shard_count
+```
+
+This is storage routing, not vector-space partitioning.
+
+### 7.2 Native manifest
+
+Schema `mycelium-shard-manifest@1`:
+
+```json
+{
+  "schema": "mycelium-shard-manifest@1",
+  "spec": {
+    "schema": "mycelium-shard@1",
+    "spec": 1,
+    "dim": 64,
+    "shards": 4,
+    "key_hash": "sha256"
+  },
+  "spec_hash": "<sha256 of canonical spec>",
+  "storage": {"index": "flat", "compact": true, "compact_codec": "packed-residual-e8", "compact_bits": 6, "residual_bits": 5},
+  "shards": [
+    {"id": 0, "file": "shard-000.myc", "count": 128, "sha256": "<file digest>"}
+  ]
+}
+```
+
+`shard` entries must be contiguous, ordered by `id`, unique by `file`, and
+present on disk with a matching SHA-256 and count. Every key in a shard must
+route to that shard.
+
+### 7.3 Portable manifest
+
+Schema `mycelium-shard-portable@1` adds `version: 1`, `dim`, `shard_count`, and
+per-shard `codec`/`code_nbytes`. Each shard file is a normal `MYCS3` snapshot.
+The top manifest's `spec_hash` and each shard's SHA-256 are verified before the
+shard is decoded.
+
+## 8. Canonical JSON
+
+Canonical JSON is used where a hash must be stable:
+
+- browser receipt ids (`web/functions/api/lanes/receipts.js`);
+- `LaneSpec.spec_hash()`;
+- `ShardSpec.spec_hash()`;
+- succession fingerprints (`mycelium/store/succession.py`).
+
+Rules:
+
+- object keys sorted ascending;
+- no whitespace between tokens;
+- arrays preserve order;
+- strings use JSON escaping;
+- numbers are finite JSON numbers; `NaN` and infinities are invalid;
+- `null` is allowed;
+- UTF-8 without a BOM.
+
+Python uses `json.dumps(value, sort_keys=True, separators=(",", ":"))`. Node
+uses an explicit recursive serializer that sorts `Object.keys(value)`. They
+must produce the same bytes for the receipt schema. The current receipt fields
+are strings, integers, booleans, `null`, arrays, and short decimal numbers, so
+the two implementations agree. Do not add a float field to a canonical receipt
+without a cross-language test.
+
+## 9. Operations that must be byte-identical
+
+| Operation | Compared bytes |
+| --- | --- |
+| D4 encode | packed code bytes |
+| D4 decode | decoded float64 vector after fixed arithmetic |
+| E8 base encode | base code bytes including parity bits |
+| E8 residual encode | full code bytes including float32 scale |
+| E8 decode | decoded float64 vector |
+| `LaneSpec` | canonical JSON, lane id, spec hash |
+| `MYCS3` codes | concatenated code bytes |
+| `MYCS3` manifest projection | canonical JSON without `created`/`updated` |
+| `MYCD3` put frame | header + key + payload + vector + CRC |
+| `MYCD3` delete frame | header + key + CRC |
+| receipt id | canonical JSON + first 32 hex chars of SHA-256 |
+| shard routing | shard index for a fixed key and count |
+| shard spec | canonical JSON + spec hash |
+| `MYCS4` sections | section bytes + directory when implemented |
+
+Not byte-identical today:
+
+- compressed manifest bytes across zlib implementations;
+- `created`/`updated` timestamps;
+- native `.myc` ZIP archives;
+- index internals (IVF state, graph state);
+- any host filesystem metadata.
+
+## 10. Golden vectors
+
+The harness should reuse these existing artifacts before adding new fixtures:
+
+| Artifact | What it proves |
+| --- | --- |
+| `labs/data/browser_receipt_example.json` | canonical receipt id `d2ddc4cc0677e55895b74ff4797e3dbb` |
+| `labs/data/lane_node_conformance.json` | E8 7+5, 101 B/code, 256 records, Node top-1 |
+| `labs/data/lane_scores.jsonl` | lane ids and measured lane rows |
+| `labs/data/lane_promotion_vote.json` | lane ids used by the promotion packet |
+| `labs/data/succession_report.json` | generation labels, codecs, counts, checksums |
+| `labs/data/succession_real_report.json` | real-corpus succession results |
+| `tests/lane_receipts.test.mjs` | canonical receipt hash and normalization |
+| `tests/test_lane_node_conformance.py` | Node 7+5 read contract |
+| `tests/test_portable.py` | `MYCS1`/`MYCS2`/`MYCS3` read/write/checksum |
+| `tests/test_portable_shards.py` | portable shard manifest and checksums |
+| `tests/test_succession_break.py` | truncation, trailing bytes, tamper, rollback |
+
+New fixtures must be small, deterministic, and checked in. Do not commit a
+large generated snapshot when a seed and a short vector list reproduce it.
+
+## 11. Known gaps
+
+These are Phase 0 findings, not promises that the current code already satisfies
+the contract:
+
+1. `MYCS3` has no section directory, so a ranged reader cannot fetch one code
+   without the full manifest and a byte-range request.
+2. `MYCS3` compresses the manifest, so exact whole-file bytes are not stable
+   across zlib versions.
+3. `MYCS3` has no per-section checksum; the single trailer covers the whole
+   payload.
+4. `MYCD3` has a per-record CRC, but `MYCW1` does not.
+5. Node writes only `packed-residual-e8`; it reads `packed-d4` but does not
+   write it.
+6. The Node portable shard reader does not verify key-to-shard routing; Python
+   does.
+7. Canonical JSON has no cross-language test for non-ASCII keys or floats.
+8. The native `.myc` format is not a portable contract.
+
+Each gap needs either a test that closes it or an explicit decision that it is
+out of scope.

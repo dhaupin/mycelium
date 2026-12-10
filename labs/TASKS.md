@@ -83,7 +83,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
-| E1 | Engine Phase 0: format spec + conformance harness | todo | PRD_ENGINE; decide section directory and byte ranges before freezing the format; no Rust spike yet |
+| E1 | Engine Phase 0: format spec + conformance harness | in_progress | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` drafted; harness in progress; no Rust spike yet |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | PRD_REPO; after E1; `cargo test --workspace` |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
