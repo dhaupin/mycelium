@@ -23,14 +23,27 @@ pub fn round_even(value: f64) -> f64 {
     }
 }
 
+const MAX_SCALED: f64 = 9_007_199_254_740_992.0;
+
+fn validate_scaled(values: &[f64]) -> Result<()> {
+    for (index, value) in values.iter().enumerate() {
+        if !value.is_finite() || value.abs() > MAX_SCALED {
+            return Err(Error::new(format!(
+                "scaled coordinate {index} is outside the safe quantization range"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn nearest_d4(point: &[f64; 4]) -> [i64; 4] {
     let mut rounded = [0i64; 4];
-    let mut sum = 0i64;
+    let mut sum = 0i128;
     let mut selected = 0usize;
     let mut deviation = -1.0f64;
     for index in 0..4 {
         rounded[index] = round_even(point[index]) as i64;
-        sum += rounded[index];
+        sum += rounded[index] as i128;
         let current = (point[index] - rounded[index] as f64).abs();
         if current > deviation {
             deviation = current;
@@ -49,12 +62,12 @@ fn nearest_d4(point: &[f64; 4]) -> [i64; 4] {
 
 fn nearest_d8(point: &[f64; 8]) -> [f64; 8] {
     let mut rounded = [0.0f64; 8];
-    let mut sum = 0i64;
+    let mut sum = 0i128;
     let mut selected = 0usize;
     let mut deviation = -1.0f64;
     for index in 0..8 {
         rounded[index] = round_even(point[index]);
-        sum += rounded[index] as i64;
+        sum += rounded[index] as i128;
         let current = (point[index] - rounded[index]).abs();
         if current > deviation {
             deviation = current;
@@ -216,6 +229,7 @@ impl D4Codec {
                 scaled[index] =
                     (vector[start + index] - self.center[start + index]) / self.scale[block];
             }
+            validate_scaled(&scaled)?;
             let mut point = nearest_d4(&scaled);
             for value in &mut point {
                 *value = (*value).clamp(-self.limit, self.limit);
@@ -389,6 +403,7 @@ impl E8Codec {
                 scaled[index] = (vector[start + index] - self.base_center[start + index])
                     / self.base_scale[block];
             }
+            validate_scaled(&scaled)?;
             let point = nearest_e8(&scaled);
             let parity = if point
                 .iter()

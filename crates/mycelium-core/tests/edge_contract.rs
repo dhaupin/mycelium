@@ -2,9 +2,8 @@
 //!
 //! The green tests lock in reader strictness the Rust core already enforces
 //! (reject truncation, bad checksums, bad magic, non-finite vectors, duplicate
-//! keys, malformed delta frames). The `#[ignore]` tests are deterministic
-//! reproductions of two open failures documented in
-//! `labs/reports/e1-rust-edge-hunt.md`; un-ignore them once fixed.
+//! keys, malformed delta frames). The two former failures in
+//! `labs/reports/e1-rust-edge-hunt.md` are now fixed and covered here.
 
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -58,7 +57,9 @@ fn e8_manifest() -> Value {
 
 fn with_records(mut manifest: Value, count: usize) -> Value {
     manifest["count"] = json!(count);
-    manifest["keys"] = json!((0..count).map(|index| format!("k{index}")).collect::<Vec<_>>());
+    manifest["keys"] = json!((0..count)
+        .map(|index| format!("k{index}"))
+        .collect::<Vec<_>>());
     manifest["payloads"] = json!(vec![Value::Null; count]);
     manifest
 }
@@ -87,7 +88,14 @@ fn legacy(magic: &[u8; 6], manifest: &Value, codes: &[u8], compress: bool) -> Ve
     out
 }
 
-fn record(op: u8, key: &[u8], payload: &[u8], vector: &[f32], version: u8, crc_ok: bool) -> Vec<u8> {
+fn record(
+    op: u8,
+    key: &[u8],
+    payload: &[u8],
+    vector: &[f32],
+    version: u8,
+    crc_ok: bool,
+) -> Vec<u8> {
     let mut body = Vec::new();
     if version == 3 {
         body.push(op);
@@ -127,8 +135,14 @@ fn snapshot_rejects_truncation_trailing_and_tamper() {
     let raw = mycs3(&manifest, &codes);
 
     assert!(read_snapshot(&raw).is_ok());
-    assert!(read_snapshot(&raw[..raw.len() - 1]).is_err(), "truncated checksum");
-    assert!(read_snapshot(&raw[..raw.len() - 20]).is_err(), "truncated codes");
+    assert!(
+        read_snapshot(&raw[..raw.len() - 1]).is_err(),
+        "truncated checksum"
+    );
+    assert!(
+        read_snapshot(&raw[..raw.len() - 20]).is_err(),
+        "truncated codes"
+    );
 
     let mut trailing = raw.clone();
     trailing.push(0);
@@ -254,7 +268,10 @@ fn snapshot_empty_and_single_record_round_trip() {
     let chunks = parsed.codec_codes().unwrap();
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0], codes.as_slice());
-    assert_eq!(parsed.codec().unwrap().decode(chunks[0]).unwrap(), codec.decode(&codes).unwrap());
+    assert_eq!(
+        parsed.codec().unwrap().decode(chunks[0]).unwrap(),
+        codec.decode(&codes).unwrap()
+    );
 }
 
 #[test]
@@ -290,7 +307,9 @@ fn delta_rejects_malformed_frames() {
 
     // Declared lengths larger than the frame must fail closed, not panic.
     let mut journal = b"MYCD3\n".to_vec();
-    journal.extend_from_slice(&[1, 4, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, b'k', 0, 0, 0, 0]);
+    journal.extend_from_slice(&[
+        1, 4, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, b'k', 0, 0, 0, 0,
+    ]);
     assert!(read_delta(&journal).is_err(), "huge vector length");
 }
 
@@ -316,12 +335,22 @@ fn delta_accepts_all_versions_and_round_trips_v3() {
 
     for (magic, version) in [(b"MYCD1\n", 1u8), (b"MYCD2\n", 2u8)] {
         let mut raw = magic.to_vec();
-        raw.extend_from_slice(&record(1, b"legacy", b"{\"a\":1}", &[1.0, 2.0], version, true));
+        raw.extend_from_slice(&record(
+            1,
+            b"legacy",
+            b"{\"a\":1}",
+            &[1.0, 2.0],
+            version,
+            true,
+        ));
         let journal = read_delta(&raw).unwrap();
         assert_eq!(journal.version, version);
         assert_eq!(journal.records.len(), 1);
         assert_eq!(journal.records[0].op, 1);
-        assert_eq!(journal.records[0].vector.as_deref(), Some(&[1.0f32, 2.0][..]));
+        assert_eq!(
+            journal.records[0].vector.as_deref(),
+            Some(&[1.0f32, 2.0][..])
+        );
     }
 
     let single = DeltaRecord::put("only", vec![1, 2], vec![0.5, -0.5]);
@@ -332,10 +361,9 @@ fn delta_accepts_all_versions_and_round_trips_v3() {
     assert_eq!(parsed.records[0].payload, vec![1, 2]);
 }
 
-// --- Open failures: un-ignore after the fix lands. ---
+// --- Regression coverage for the edge-hunt findings. ---
 
 #[test]
-#[ignore = "known bug: i64 overflow panic for finite out-of-range coordinates"]
 fn finite_extreme_vector_encode_must_not_panic() {
     // A zero-variance fit floors `scale` at 1e-9, so a moderate value scales
     // past i64::MAX. Debug builds panic in `nearest_d4`/`nearest_d8`; release
@@ -344,7 +372,10 @@ fn finite_extreme_vector_encode_must_not_panic() {
     manifest["scale"] = json!([1e-9f64, 1e-9f64]);
     let d4 = D4Codec::from_manifest(&manifest).unwrap();
     let outcome = catch_unwind(AssertUnwindSafe(|| d4.encode(&[1e18; 8])));
-    assert!(outcome.is_ok(), "packed-d4 encode panicked on a finite vector");
+    assert!(
+        outcome.is_ok(),
+        "packed-d4 encode panicked on a finite vector"
+    );
     assert!(
         outcome.unwrap().is_err(),
         "packed-d4 must return a named error for out-of-range input"
@@ -354,7 +385,10 @@ fn finite_extreme_vector_encode_must_not_panic() {
     manifest["base_scale"] = json!([1e-9f64]);
     let e8 = E8Codec::from_manifest(&manifest).unwrap();
     let outcome = catch_unwind(AssertUnwindSafe(|| e8.encode(&[1e18; 8])));
-    assert!(outcome.is_ok(), "packed-residual-e8 encode panicked on a finite vector");
+    assert!(
+        outcome.is_ok(),
+        "packed-residual-e8 encode panicked on a finite vector"
+    );
     assert!(
         outcome.unwrap().is_err(),
         "packed-residual-e8 must return a named error for out-of-range input"
@@ -362,7 +396,6 @@ fn finite_extreme_vector_encode_must_not_panic() {
 }
 
 #[test]
-#[ignore = "known bug: zlib manifest trailing bytes are accepted"]
 fn zlib_manifest_trailing_bytes_must_be_rejected() {
     let manifest = with_records(d4_manifest(), 1);
     let codes = vec![0u8; D4_CODE_NBYTES];
