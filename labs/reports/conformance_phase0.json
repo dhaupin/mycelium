@@ -1,0 +1,1125 @@
+{
+  "browser": {
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "codec": "packed-d4",
+        "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
+        "count": 6,
+        "decoded_sha256": "7b27cc6ea692217e1ef4b2a85ceab228fd381a0ffee9bb1e04e3654905e45fd4",
+        "dim": 64,
+        "lane_id": "d4.v1.d64.b4.q6",
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
+        "count": 6,
+        "decoded_sha256": "9f570d1836b1889c3b8ecfc25fe07f33f3c5e8191aaf122d16ce12bf256c2ec9",
+        "dim": 64,
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+        "count": 6,
+        "decoded_sha256": "145a932af8e4a287237c60a51491afb1e9136e0881731fb35ff1649967a94639",
+        "dim": 64,
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      }
+    }
+  },
+  "checks": {
+    "d4_6.browser.code_nbytes": true,
+    "d4_6.browser.codec": true,
+    "d4_6.browser.codes": true,
+    "d4_6.browser.count": true,
+    "d4_6.browser.decoded": true,
+    "d4_6.browser.lane_id": true,
+    "d4_6.browser.top_k": true,
+    "d4_6.node.code_nbytes": true,
+    "d4_6.node.codec": true,
+    "d4_6.node.codes": true,
+    "d4_6.node.count": true,
+    "d4_6.node.decoded": true,
+    "d4_6.node.keys": true,
+    "d4_6.node.lane_id": true,
+    "d4_6.node.manifest_sha256": true,
+    "d4_6.node.payloads": true,
+    "d4_6.node.snapshot_rebuild": true,
+    "d4_6.node.snapshot_sha256": true,
+    "d4_6.node.top_k": true,
+    "d4_6.python.code_nbytes": true,
+    "d4_6.python.codec": true,
+    "d4_6.python.codes": true,
+    "d4_6.python.count": true,
+    "d4_6.python.decoded": true,
+    "d4_6.python.keys": true,
+    "d4_6.python.lane_id": true,
+    "d4_6.python.payloads": true,
+    "d4_6.python.reencode": true,
+    "d4_6.python.refit": true,
+    "d4_6.python.top_k": true,
+    "delta.bytes": true,
+    "delta.deletes": true,
+    "delta.node_write": true,
+    "delta.records": true,
+    "delta.sha256": true,
+    "delta.version": true,
+    "e8_6_5.browser.code_nbytes": true,
+    "e8_6_5.browser.codec": true,
+    "e8_6_5.browser.codes": true,
+    "e8_6_5.browser.count": true,
+    "e8_6_5.browser.decoded": true,
+    "e8_6_5.browser.lane_id": true,
+    "e8_6_5.browser.top_k": true,
+    "e8_6_5.node.code_nbytes": true,
+    "e8_6_5.node.codec": true,
+    "e8_6_5.node.codes": true,
+    "e8_6_5.node.count": true,
+    "e8_6_5.node.decoded": true,
+    "e8_6_5.node.keys": true,
+    "e8_6_5.node.lane_id": true,
+    "e8_6_5.node.manifest_sha256": true,
+    "e8_6_5.node.payloads": true,
+    "e8_6_5.node.reencode": true,
+    "e8_6_5.node.snapshot_rebuild": true,
+    "e8_6_5.node.snapshot_sha256": true,
+    "e8_6_5.node.top_k": true,
+    "e8_6_5.python.code_nbytes": true,
+    "e8_6_5.python.codec": true,
+    "e8_6_5.python.codes": true,
+    "e8_6_5.python.count": true,
+    "e8_6_5.python.decoded": true,
+    "e8_6_5.python.keys": true,
+    "e8_6_5.python.lane_id": true,
+    "e8_6_5.python.payloads": true,
+    "e8_6_5.python.reencode": true,
+    "e8_6_5.python.refit": true,
+    "e8_6_5.python.top_k": true,
+    "e8_7_5.browser.code_nbytes": true,
+    "e8_7_5.browser.codec": true,
+    "e8_7_5.browser.codes": true,
+    "e8_7_5.browser.count": true,
+    "e8_7_5.browser.decoded": true,
+    "e8_7_5.browser.lane_id": true,
+    "e8_7_5.browser.top_k": true,
+    "e8_7_5.node.code_nbytes": true,
+    "e8_7_5.node.codec": true,
+    "e8_7_5.node.codes": true,
+    "e8_7_5.node.count": true,
+    "e8_7_5.node.decoded": true,
+    "e8_7_5.node.keys": true,
+    "e8_7_5.node.lane_id": true,
+    "e8_7_5.node.manifest_sha256": true,
+    "e8_7_5.node.payloads": true,
+    "e8_7_5.node.reencode": true,
+    "e8_7_5.node.snapshot_rebuild": true,
+    "e8_7_5.node.snapshot_sha256": true,
+    "e8_7_5.node.top_k": true,
+    "e8_7_5.python.code_nbytes": true,
+    "e8_7_5.python.codec": true,
+    "e8_7_5.python.codes": true,
+    "e8_7_5.python.count": true,
+    "e8_7_5.python.decoded": true,
+    "e8_7_5.python.keys": true,
+    "e8_7_5.python.lane_id": true,
+    "e8_7_5.python.payloads": true,
+    "e8_7_5.python.reencode": true,
+    "e8_7_5.python.refit": true,
+    "e8_7_5.python.top_k": true,
+    "format_invariants.node_padded_base_bits": true,
+    "mutation.delta.delta_crc.rejected": true,
+    "mutation.delta.delta_frame.rejected": true,
+    "mutation.delta.delta_magic.rejected": true,
+    "mutation.delta.delta_truncated.rejected": true,
+    "mutation.snapshot.checksum.rejected": true,
+    "mutation.snapshot.header_length.rejected": true,
+    "mutation.snapshot.header_magic.rejected": true,
+    "mutation.snapshot.manifest_byte.rejected": true,
+    "mutation.snapshot.manifest_byte_nochecksum.rejected": true,
+    "mutation.snapshot.packed_code.rejected": true,
+    "mutation.snapshot.packed_code_nochecksum.detected": true,
+    "mutation.snapshot.packed_code_nochecksum.parity": true,
+    "mutation.snapshot.truncated.rejected": true,
+    "product_writer.codes": true,
+    "product_writer.framing": true,
+    "product_writer.manifest": true,
+    "product_writer.node_reads": true,
+    "shard.count": true,
+    "shard.fanout_spans_shards": true,
+    "shard.keys": true,
+    "shard.manifest_mutation.rejected": true,
+    "shard.missing_shard.rejected": true,
+    "shard.schema": true,
+    "shard.top_k_sets": true
+  },
+  "contract": "lane+snapshot+delta+shard",
+  "corpus": {
+    "count": 6,
+    "dim": 64,
+    "golden_bytes": 24014,
+    "lanes": [
+      "d4_6",
+      "e8_6_5",
+      "e8_7_5"
+    ],
+    "path": "experiments/conformance/golden/corpus.json"
+  },
+  "failures": [],
+  "format_invariants": [
+    {
+      "agrees": true,
+      "base_bits": 7,
+      "dim": 16,
+      "id": "node-padded-base-bits",
+      "node_codes_sha256": "1c5bbbc727b9c678acc04f6a1bbb8f669a9cf83bdc6614ac49c8072f58bf8fad",
+      "node_error": null,
+      "node_rejected": false,
+      "python_code_nbytes": 29,
+      "python_codes_sha256": "1c5bbbc727b9c678acc04f6a1bbb8f669a9cf83bdc6614ac49c8072f58bf8fad",
+      "python_encodes": true,
+      "residual_bits": 5,
+      "status": "same-bytes"
+    }
+  ],
+  "mutations": {
+    "node": {
+      "delta": {
+        "delta_crc": {
+          "error": "mycelium delta checksum mismatch",
+          "rejected": true
+        },
+        "delta_frame": {
+          "error": "mycelium delta checksum mismatch",
+          "rejected": true
+        },
+        "delta_magic": {
+          "error": "not a mycelium delta journal",
+          "rejected": true
+        },
+        "delta_truncated": {
+          "error": "truncated mycelium delta journal",
+          "rejected": true
+        }
+      },
+      "snapshot": {
+        "checksum": {
+          "error": "mycelium portable snapshot checksum mismatch",
+          "rejected": true
+        },
+        "header_length": {
+          "error": "unexpected end of file",
+          "rejected": true
+        },
+        "header_magic": {
+          "error": "not a mycelium portable snapshot",
+          "rejected": true
+        },
+        "manifest_byte": {
+          "error": "incorrect data check",
+          "rejected": true
+        },
+        "manifest_byte_nochecksum": {
+          "error": "incorrect data check",
+          "rejected": true
+        },
+        "packed_code": {
+          "error": "mycelium portable snapshot checksum mismatch",
+          "rejected": true
+        },
+        "packed_code_nochecksum": {
+          "codes_sha256": "09bcdb440d7470df10a82632684f369e25f89d53368c02de65a9925c7279f347",
+          "decoded_sha256": "6cc4bde5542a48c33f17b1e6f4b59ff60a0ed9972dcda60c8c542bc2d2bda40f",
+          "manifest_sha256": "4cd80cd04c06543aba2131d63e09f21c03f63e82dbbd9883e8251038c993e1d1",
+          "rejected": false
+        },
+        "truncated": {
+          "error": "truncated mycelium portable snapshot",
+          "rejected": true
+        }
+      }
+    },
+    "python": {
+      "delta": {
+        "delta_crc": {
+          "error": "mycelium delta checksum mismatch",
+          "rejected": true
+        },
+        "delta_frame": {
+          "error": "mycelium delta checksum mismatch",
+          "rejected": true
+        },
+        "delta_magic": {
+          "error": "not a mycelium delta journal",
+          "rejected": true
+        },
+        "delta_truncated": {
+          "error": "truncated mycelium delta journal",
+          "rejected": true
+        }
+      },
+      "snapshot": {
+        "checksum": {
+          "error": "mycelium portable snapshot checksum mismatch",
+          "rejected": true
+        },
+        "header_length": {
+          "error": "truncated mycelium portable snapshot",
+          "rejected": true
+        },
+        "header_magic": {
+          "error": "not a mycelium portable snapshot",
+          "rejected": true
+        },
+        "manifest_byte": {
+          "error": "mycelium portable snapshot checksum mismatch",
+          "rejected": true
+        },
+        "manifest_byte_nochecksum": {
+          "error": "Error -3 while decompressing data: incorrect data check",
+          "rejected": true
+        },
+        "packed_code": {
+          "error": "mycelium portable snapshot checksum mismatch",
+          "rejected": true
+        },
+        "packed_code_nochecksum": {
+          "codes_sha256": "09bcdb440d7470df10a82632684f369e25f89d53368c02de65a9925c7279f347",
+          "decoded_sha256": "6cc4bde5542a48c33f17b1e6f4b59ff60a0ed9972dcda60c8c542bc2d2bda40f",
+          "manifest_sha256": "4cd80cd04c06543aba2131d63e09f21c03f63e82dbbd9883e8251038c993e1d1",
+          "rejected": false
+        },
+        "truncated": {
+          "error": "truncated mycelium portable snapshot",
+          "rejected": true
+        }
+      }
+    }
+  },
+  "node": {
+    "delta": {
+      "bytes": 964,
+      "deletes": 1,
+      "records": [
+        {
+          "key": "vec-000",
+          "op": 1,
+          "payload": {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          "vector_sha256": "0dc0deb4aa36d97cf2d77327dd0264b70ba7919252565059b328e4675a846809"
+        },
+        {
+          "key": "vec-001",
+          "op": 1,
+          "payload": {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          "vector_sha256": "556f00053477a32f54d134febd61f8900e6108d9c92417d466d5ddf9f80f7d16"
+        },
+        {
+          "key": "vec-002",
+          "op": 2,
+          "payload": null,
+          "vector_sha256": null
+        },
+        {
+          "key": "extra-000",
+          "op": 1,
+          "payload": {
+            "text": "extra"
+          },
+          "vector_sha256": "00f8ff162dd3d08c80cac20a2ff2b6d13ab0da69f617caf565b667469a41e4d5"
+        }
+      ],
+      "sha256": "441923ac8b4eb3c55a97550f62009b7b473a78470a6670a8e46877f46ffbd749",
+      "version": 3,
+      "write_matches": true,
+      "written_sha256": "441923ac8b4eb3c55a97550f62009b7b473a78470a6670a8e46877f46ffbd749"
+    },
+    "lanes": {
+      "d4_6": {
+        "checksum": "sha256",
+        "code_nbytes": 48,
+        "codec": "packed-d4",
+        "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
+        "count": 6,
+        "decoded_sha256": "7b27cc6ea692217e1ef4b2a85ceab228fd381a0ffee9bb1e04e3654905e45fd4",
+        "dim": 64,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "d4.v1.d64.b4.q6",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_6_5": {
+        "checksum": "sha256",
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
+        "count": 6,
+        "decoded_sha256": "9f570d1836b1889c3b8ecfc25fe07f33f3c5e8191aaf122d16ce12bf256c2ec9",
+        "dim": 64,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "e8_7_5": {
+        "checksum": "sha256",
+        "code_nbytes": 101,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+        "count": 6,
+        "decoded_sha256": "145a932af8e4a287237c60a51491afb1e9136e0881731fb35ff1649967a94639",
+        "dim": 64,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      }
+    },
+    "reencode": {
+      "d4_6": null,
+      "e8_6_5": {
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92"
+      },
+      "e8_7_5": {
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031"
+      }
+    },
+    "snapshots": {
+      "d4_6": {
+        "bytes": 1427,
+        "checksum_bytes": {
+          "data": [
+            19,
+            62,
+            182,
+            17,
+            233,
+            114,
+            43,
+            148,
+            117,
+            211,
+            7,
+            94,
+            67,
+            49,
+            13,
+            26,
+            163,
+            83,
+            252,
+            51,
+            154,
+            9,
+            219,
+            59,
+            98,
+            144,
+            144,
+            0,
+            250,
+            184,
+            205,
+            227
+          ],
+          "type": "Buffer"
+        },
+        "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
+        "manifest_sha256": "9adae4e3082cc2bf9d71ec3cdab5104aeb25d606e1834e7eeb33dbb6e1650eb2",
+        "rebuild_matches": true,
+        "rebuild_sha256": "7f59ad5ec627d71a95da1801a7b32fe9ec51fb68dbd58dffa39f7ca3aafc9a17",
+        "sha256": "7f59ad5ec627d71a95da1801a7b32fe9ec51fb68dbd58dffa39f7ca3aafc9a17"
+      },
+      "e8_6_5": {
+        "bytes": 1643,
+        "checksum_bytes": {
+          "data": [
+            30,
+            58,
+            83,
+            188,
+            181,
+            255,
+            240,
+            218,
+            42,
+            124,
+            227,
+            86,
+            133,
+            131,
+            189,
+            230,
+            242,
+            207,
+            38,
+            11,
+            174,
+            85,
+            30,
+            222,
+            99,
+            131,
+            18,
+            4,
+            222,
+            136,
+            75,
+            253
+          ],
+          "type": "Buffer"
+        },
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
+        "manifest_sha256": "0f8ad5d33e67ba2b1df88d2afec92ab7c0082bdc1a2814c0903a3075d59d3ce6",
+        "rebuild_matches": true,
+        "rebuild_sha256": "9e0f5da35f093106c100be73ed4d569ec8837e62bc73a18dce0dfd03aeb8398a",
+        "sha256": "9e0f5da35f093106c100be73ed4d569ec8837e62bc73a18dce0dfd03aeb8398a"
+      },
+      "e8_7_5": {
+        "bytes": 1687,
+        "checksum_bytes": {
+          "data": [
+            135,
+            252,
+            28,
+            33,
+            174,
+            84,
+            208,
+            47,
+            186,
+            51,
+            248,
+            143,
+            181,
+            35,
+            190,
+            184,
+            153,
+            241,
+            19,
+            168,
+            241,
+            90,
+            165,
+            56,
+            76,
+            246,
+            247,
+            59,
+            63,
+            174,
+            44,
+            251
+          ],
+          "type": "Buffer"
+        },
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+        "manifest_sha256": "4cd80cd04c06543aba2131d63e09f21c03f63e82dbbd9883e8251038c993e1d1",
+        "rebuild_matches": true,
+        "rebuild_sha256": "f1da3b5a5d5ff177c10c15d64f0eb158d2838c1258375bc4634869fd031106c9",
+        "sha256": "f1da3b5a5d5ff177c10c15d64f0eb158d2838c1258375bc4634869fd031106c9"
+      }
+    }
+  },
+  "product_writer": {
+    "builder_reproduces_product_file": true,
+    "codes_match_golden": true,
+    "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+    "manifest_matches_golden_within_float32": true,
+    "node": {
+      "code_nbytes": 101,
+      "codec": "packed-residual-e8",
+      "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+      "count": 6,
+      "decoded_sha256": "e43e87707d0ab2aab0b7b6fa0fccca8e886f04e3db863ce61ccdc998f534537e"
+    },
+    "path": "<work>/product/product.mycs"
+  },
+  "python": {
+    "delta": {
+      "bytes": 964,
+      "deletes": 1,
+      "records": [
+        {
+          "key": "vec-000",
+          "op": 1,
+          "payload": {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          "vector_sha256": "0dc0deb4aa36d97cf2d77327dd0264b70ba7919252565059b328e4675a846809"
+        },
+        {
+          "key": "vec-001",
+          "op": 1,
+          "payload": {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          "vector_sha256": "556f00053477a32f54d134febd61f8900e6108d9c92417d466d5ddf9f80f7d16"
+        },
+        {
+          "key": "vec-002",
+          "op": 2,
+          "payload": null,
+          "vector_sha256": null
+        },
+        {
+          "key": "extra-000",
+          "op": 1,
+          "payload": {
+            "text": "extra"
+          },
+          "vector_sha256": "00f8ff162dd3d08c80cac20a2ff2b6d13ab0da69f617caf565b667469a41e4d5"
+        }
+      ],
+      "sha256": "441923ac8b4eb3c55a97550f62009b7b473a78470a6670a8e46877f46ffbd749",
+      "version": 3
+    },
+    "lanes": {
+      "d4_6": {
+        "code_nbytes": 48,
+        "codec": "packed-d4",
+        "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
+        "count": 6,
+        "decoded_sha256": "7b27cc6ea692217e1ef4b2a85ceab228fd381a0ffee9bb1e04e3654905e45fd4",
+        "dim": 64,
+        "fit_max_delta": 0.0,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "d4.v1.d64.b4.q6",
+        "magic": "MYCS3",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "reencode_matches_golden": true,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ],
+        "top_k_distances": [
+          [
+            9.14393,
+            74.735218,
+            82.880478
+          ],
+          [
+            13.334741,
+            30.697284,
+            83.337872
+          ]
+        ]
+      },
+      "e8_6_5": {
+        "code_nbytes": 93,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
+        "count": 6,
+        "decoded_sha256": "9f570d1836b1889c3b8ecfc25fe07f33f3c5e8191aaf122d16ce12bf256c2ec9",
+        "dim": 64,
+        "fit_max_delta": 0.0,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "magic": "MYCS3",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "reencode_matches_golden": true,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ],
+        "top_k_distances": [
+          [
+            9.226455,
+            75.072822,
+            82.990572
+          ],
+          [
+            13.583836,
+            30.537963,
+            83.100123
+          ]
+        ]
+      },
+      "e8_7_5": {
+        "code_nbytes": 101,
+        "codec": "packed-residual-e8",
+        "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
+        "count": 6,
+        "decoded_sha256": "145a932af8e4a287237c60a51491afb1e9136e0881731fb35ff1649967a94639",
+        "dim": 64,
+        "fit_max_delta": 0.0,
+        "keys": [
+          "vec-000",
+          "vec-001",
+          "vec-002",
+          "vec-003",
+          "vec-004",
+          "vec-005"
+        ],
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "magic": "MYCS3",
+        "payloads": [
+          {
+            "metadata": {
+              "index": 0
+            },
+            "text": "vector 0"
+          },
+          {
+            "metadata": {
+              "index": 1
+            },
+            "text": "vector 1"
+          },
+          {
+            "metadata": {
+              "index": 2
+            },
+            "text": "vector 2"
+          },
+          {
+            "metadata": {
+              "index": 3
+            },
+            "text": "vector 3"
+          },
+          {
+            "metadata": {
+              "index": 4
+            },
+            "text": "vector 4"
+          },
+          {
+            "metadata": {
+              "index": 5
+            },
+            "text": "vector 5"
+          }
+        ],
+        "reencode_matches_golden": true,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ],
+        "top_k_distances": [
+          [
+            9.220727,
+            75.074646,
+            82.963111
+          ],
+          [
+            13.581162,
+            30.558608,
+            83.086051
+          ]
+        ]
+      }
+    }
+  },
+  "schema": "mycelium-conformance-report@1",
+  "shards": {
+    "loaded_keys": [
+      "vec-000",
+      "vec-001",
+      "vec-002",
+      "vec-003",
+      "vec-004",
+      "vec-005"
+    ],
+    "manifest_mutation": {
+      "error": "portable shard checksum mismatch: <work>/shards/manifest-mutation/shard-000.mycs",
+      "rejected": true
+    },
+    "missing_shard": {
+      "error": "missing portable shard file: <work>/shards/missing-shard/shard-000.mycs",
+      "rejected": true
+    },
+    "node": {
+      "loaded": {
+        "count": 6,
+        "dim": 64,
+        "per_shard": [
+          4,
+          2
+        ],
+        "schema": "mycelium-shard-portable@1",
+        "shard_count": 2,
+        "top_k": [
+          [
+            "vec-000",
+            "vec-002",
+            "vec-001"
+          ],
+          [
+            "vec-002",
+            "vec-003",
+            "vec-000"
+          ]
+        ]
+      },
+      "manifest_mutation": {
+        "error": "shard checksum mismatch: <work>/shards/manifest-mutation/shard-000.mycs",
+        "rejected": true
+      },
+      "missing_shard": {
+        "error": "missing shard: <work>/shards/missing-shard/shard-000.mycs",
+        "rejected": true
+      }
+    },
+    "python_keys": [
+      "vec-000",
+      "vec-001",
+      "vec-002",
+      "vec-003",
+      "vec-004",
+      "vec-005"
+    ],
+    "python_top_k": [
+      [
+        "vec-000",
+        "vec-002",
+        "vec-001"
+      ],
+      [
+        "vec-002",
+        "vec-003",
+        "vec-000"
+      ]
+    ],
+    "shard_of": {
+      "vec-000": 1,
+      "vec-001": 0,
+      "vec-002": 1,
+      "vec-003": 0,
+      "vec-004": 0,
+      "vec-005": 0
+    }
+  },
+  "verdict": "parity"
+}
