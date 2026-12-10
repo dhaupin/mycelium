@@ -242,8 +242,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   `native-python` CI job builds and installs the abi3 `mycelium-core` wheel
   with maturin, then runs the full suite. The PyO3 methods read contiguous
   NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
-  shadow mode checks its distances against NumPy. Index publishing is not
-  enabled yet.
+  shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~6x faster.
+  Index publishing is not enabled yet.
   Report: `labs/reports/e1-native-python.md`.
 - Tests: 482 Python with the native extension (474 without), 143 Node;
   conformance 123/123; T62-T73 merged on `staging`

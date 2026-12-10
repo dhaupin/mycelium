@@ -5,78 +5,123 @@
     "mode": "off",
     "lanes": {
       "d4_6": {
-        "encode_ns": 207880.81319999998,
-        "decode_ns": 46456.2374,
-        "encode_batch_ns": 196688.8694,
-        "decode_batch_ns": 46605.117399999996,
+        "encode_ns": 206982.76919999998,
+        "decode_ns": 48008.0974,
+        "encode_batch_ns": 207379.66919999997,
+        "decode_batch_ns": 46964.3634,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 476960.75139999995,
-        "decode_ns": 55475.4132,
-        "encode_batch_ns": 478486.68960000004,
-        "decode_batch_ns": 54953.9752,
+        "encode_ns": 521571.461,
+        "decode_ns": 54333.1832,
+        "encode_batch_ns": 504678.61319999996,
+        "decode_batch_ns": 53701.565200000005,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 6835149.8,
+    "snapshot_load_ns": 6603478.0,
     "db": {
-      "put_save_ns": 512655.213,
-      "nearest_ns": 144529.48,
-      "load_ns": 58069827.2,
+      "put_save_ns": 525255.653,
+      "nearest_ns": 588319.912,
+      "load_ns": 55377871.2,
       "count": 1000
+    },
+    "ann": {
+      "e8pq": {
+        "nearest_ns": 665938.272,
+        "scanned": 1000,
+        "candidates": 100
+      },
+      "e8ivf": {
+        "nearest_ns": 130945.84,
+        "scanned": 287,
+        "candidates": 100
+      },
+      "ivf": {
+        "nearest_ns": 129579.59599999999,
+        "scanned": 287,
+        "candidates": 100
+      }
     }
   },
   "native": {
     "mode": "on",
     "lanes": {
       "d4_6": {
-        "encode_ns": 4186.462,
-        "decode_ns": 1494.048,
-        "encode_batch_ns": 2797.946,
-        "decode_batch_ns": 1254.7,
+        "encode_ns": 4142.628,
+        "decode_ns": 1502.81,
+        "encode_batch_ns": 2804.76,
+        "decode_batch_ns": 1274.8078,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 8872.458,
-        "decode_ns": 1861.7358000000002,
-        "encode_batch_ns": 7290.514,
-        "decode_batch_ns": 2143.034,
+        "encode_ns": 8819.533800000001,
+        "decode_ns": 1841.884,
+        "encode_batch_ns": 7373.168,
+        "decode_batch_ns": 2134.112,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 445804.0,
+    "snapshot_load_ns": 448522.0,
     "db": {
-      "put_save_ns": 21837.909,
-      "nearest_ns": 68137.36,
-      "load_ns": 4325526.0,
+      "put_save_ns": 21516.699,
+      "nearest_ns": 65740.52,
+      "load_ns": 4268962.0,
       "count": 1000
+    },
+    "ann": {
+      "e8pq": {
+        "nearest_ns": 107668.72,
+        "scanned": 1000,
+        "candidates": 100
+      },
+      "e8ivf": {
+        "nearest_ns": 95292.92,
+        "scanned": 287,
+        "candidates": 100
+      },
+      "ivf": {
+        "nearest_ns": 104670.2,
+        "scanned": 287,
+        "candidates": 100
+      }
     }
   },
   "speedup": {
     "lanes": {
       "d4_6": {
-        "encode_ns": 49.6554879036284,
-        "decode_ns": 31.09420674570027,
-        "encode_batch_ns": 70.29759309150356,
-        "decode_batch_ns": 37.14443085996652
+        "encode_ns": 49.964121615554184,
+        "decode_ns": 31.945553596263,
+        "encode_batch_ns": 73.9384721687417,
+        "decode_batch_ns": 36.84034832544953
       },
       "e8_6_5": {
-        "encode_ns": 53.75745384199057,
-        "decode_ns": 29.797683000992944,
-        "encode_batch_ns": 65.6314067293472,
-        "decode_batch_ns": 25.643072018456074
+        "encode_ns": 59.13821215810749,
+        "decode_ns": 29.49869980954284,
+        "encode_batch_ns": 68.44800134758898,
+        "decode_batch_ns": 25.16342403772623
       }
     },
-    "snapshot_load": 15.332185893352236,
+    "snapshot_load": 14.72275161530538,
     "db": {
-      "put_save_ns": 23.475471621390124,
-      "nearest_ns": 2.1211488088179524,
-      "load_ns": 13.42491692339845
+      "put_save_ns": 24.41153510582641,
+      "nearest_ns": 8.9491216680367,
+      "load_ns": 12.972209918945168
+    },
+    "ann": {
+      "e8pq": {
+        "nearest_ns": 6.185067232154334
+      },
+      "e8ivf": {
+        "nearest_ns": 1.3741402824050306
+      },
+      "ivf": {
+        "nearest_ns": 1.2379798261587347
+      }
     }
   }
 }

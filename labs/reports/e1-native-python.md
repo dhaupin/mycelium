@@ -66,6 +66,17 @@ ANN index now use a native squared-L2 top-k scan, so query latency improves too.
 Compact puts and flushes use `encode_batch`. This is the honest end-to-end
 picture: codec, load, first write, and nearest search are all faster.
 
+ANN search, 1000 x 64 vectors, 50 queries, k=10:
+
+| Index | Python | Native | Speedup | Scanned |
+| --- | ---: | ---: | ---: | ---: |
+| `e8pq` | 665.9 µs | 107.7 µs | 6.19x | 1000 |
+| `e8ivf` | 130.9 µs | 95.3 µs | 1.37x | 287 |
+| `ivf` | 129.6 µs | 104.7 µs | 1.24x | 287 |
+
+The flat ADC path benefits most because it scans all 1000 decoded codes. IVF
+scans 287 candidates, so per-query Python overhead and reranking dominate.
+
 ## Repro
 
 ```bash

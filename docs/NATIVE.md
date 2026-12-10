@@ -57,9 +57,18 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 | DB nearest, per query | 145 µs | 68 µs | 2.1x |
 
 These are codec and storage-path numbers, not a claim that the whole database is
-22x faster. Search now uses a native squared-L2 top-k scan for the flat index,
-so nearest is about 1.8x faster. The binding reads contiguous NumPy buffers
-directly; earlier list conversion cost is gone.
+22x faster. Search now uses a native squared-L2 top-k scan for every index.
+Flat nearest is about 2.1x faster; flat ADC over E8-PQ codes is about 6x faster.
+The binding reads contiguous NumPy buffers directly; earlier list conversion
+cost is gone.
+
+ANN search, 1000 x 64 vectors, 50 queries, k=10:
+
+| Index | Python | Native | Speedup | Scanned |
+| --- | ---: | ---: | ---: | ---: |
+| `e8pq` | 666 µs | 108 µs | 6.2x | 1000 |
+| `e8ivf` | 131 µs | 95 µs | 1.37x | 287 |
+| `ivf` | 130 µs | 105 µs | 1.24x | 287 |
 
 Full output: `labs/reports/e1-native-bench.json`. Decision record:
 `labs/reports/e1-native-python.md`.

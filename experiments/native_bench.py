@@ -3,7 +3,7 @@
     PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --write
 
 The script requires a built ``mycelium_core`` extension. It measures the codec
-kernel, snapshot decode, and the DB put/save/load/nearest path.
+kernel, snapshot decode, the DB put/save/load/nearest path, and ANN search.
 """
 
 from __future__ import annotations
@@ -82,6 +82,32 @@ def _db_bench(vectors, iterations: int) -> dict:
     }
 
 
+def _ann_bench(vectors, iterations: int) -> dict:
+    queries = vectors[:50]
+    keys = [f"doc-{index:05d}" for index in range(len(vectors))]
+    configs = {
+        "e8pq": {"index": "e8pq", "candidates": 100},
+        "e8ivf": {"index": "e8ivf", "nlist": 16, "nprobe": 4, "candidates": 100},
+        "ivf": {"index": "ivf", "nlist": 16, "nprobe": 4, "candidates": 100},
+    }
+    result = {}
+    for name, kwargs in configs.items():
+        store = MyceliumKV(
+            64, auto_flush=False, log=False, fsync=False, **kwargs
+        )
+        store.put_many(keys, vectors)
+        store.build_index()
+        elapsed = _timed(
+            lambda: [store.nearest(query, k=10) for query in queries], iterations
+        )
+        result[name] = {
+            "nearest_ns": elapsed / len(queries),
+            "scanned": store._index.last_scanned,
+            "candidates": store._index.last_candidate_count,
+        }
+    return result
+
+
 def _run(mode: str, iterations: int) -> dict:
     os.environ["MYCELIUM_NATIVE"] = mode
     rng = np.random.default_rng(42)
@@ -93,7 +119,14 @@ def _run(mode: str, iterations: int) -> dict:
     manifest, codes, magic = read_snapshot(SNAPSHOT)
     load = _timed(lambda: PortableSnapshot(SNAPSHOT, manifest, codes, magic), 5)
     db = _db_bench(vectors, iterations)
-    return {"mode": mode, "lanes": lanes, "snapshot_load_ns": load, "db": db}
+    ann = _ann_bench(vectors, iterations)
+    return {
+        "mode": mode,
+        "lanes": lanes,
+        "snapshot_load_ns": load,
+        "db": db,
+        "ann": ann,
+    }
 
 
 def _speedup(fallback: dict, accelerated: dict) -> dict:
@@ -110,6 +143,13 @@ def _speedup(fallback: dict, accelerated: dict) -> dict:
         "db": {
             key: fallback["db"][key] / accelerated["db"][key]
             for key in ("put_save_ns", "nearest_ns", "load_ns")
+        },
+        "ann": {
+            name: {
+                "nearest_ns": fallback["ann"][name]["nearest_ns"]
+                / accelerated["ann"][name]["nearest_ns"]
+            }
+            for name in fallback["ann"]
         },
     }
 
