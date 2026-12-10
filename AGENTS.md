@@ -217,10 +217,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   static routes and GET/POST/429/415/413; production deploy still blocked on
   Cloudflare project/KV access. Edge guards are implemented (64 KiB streamed
   byte cap, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed
-  client key, optional `MYCELIUM_LANE_EDGE_KV`). `wrangler.jsonc` has
-  `pages_build_output_dir`, so it is the Pages binding source of truth; add
-  `kv_namespaces` there and redeploy. Dashboard binding fields are read-only.
-  See `DEPLOY.md` section 3.
+  client key, optional `MYCELIUM_LANE_EDGE_KV`). Pages bindings are managed in
+  the dashboard; `wrangler.jsonc` is local-preview only and omits
+  `pages_build_output_dir` so the dashboard stays editable. See `DEPLOY.md`
+  section 3.
 - Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
   `https://mycelium-pub.pages.dev` with no forced redirect. `/data/*` is
   CORS-enabled and the CSP `connect-src` allows both hosts; shard manifests stay

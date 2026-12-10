@@ -19,10 +19,11 @@ Result: **supported**. All documented edge paths answered as specified.
 
 - `package.json` - private, no runtime deps; `wrangler` 4.172.1 as a dev
   dependency; scripts `preview`, `test:edge`, `smoke:edge`, `smoke:edge:full`.
-- `wrangler.jsonc` - minimal Pages config: `pages_build_output_dir: "./web"` and
-  `compatibility_date: "2026-12-01"`. The `name` is a local placeholder; deploy
-  passes `--project-name`.
-- `scripts/edge_preview_smoke.sh` - boots `wrangler pages dev`, waits for
+- `wrangler.jsonc` - local-preview config only: `compatibility_date:
+  "2026-12-01"`. It deliberately omits `pages_build_output_dir` so Cloudflare
+  does not use it as deployment config and Pages dashboard bindings stay
+  editable. The `name` is a local placeholder.
+- `scripts/edge_preview_smoke.sh` - boots `wrangler pages dev web`, waits for
   readiness, asserts the status codes below, kills the server on exit. No
   network, no secrets, local only.
 - `package-lock.json` - committed for reproducible `npm ci`.
@@ -56,9 +57,8 @@ npm run smoke:edge:full   # above plus the 403 denylist path (~2 min, two 61s wa
 npm run preview           # manual server on http://127.0.0.1:8788
 ```
 
-`npm run preview` is `wrangler pages dev` with no directory argument;
-`wrangler.jsonc` supplies `pages_build_output_dir`. The older
-`npx wrangler pages dev web` still works.
+`npm run preview` is `wrangler pages dev web`; `wrangler.jsonc` supplies only
+local compatibility settings.
 
 ## Observed output
 
@@ -155,9 +155,9 @@ GET /lanes -> 200
 
 ## Findings
 
-1. The config-driven preview works: `wrangler pages dev` with
-   `pages_build_output_dir: "./web"` serves `web/` and mounts the
-   `functions/` tree at `/api/...` without a directory argument.
+1. The preview works: `wrangler pages dev web` serves `web/` and mounts the
+   `functions/` tree at `/api/...`. The Wrangler file is local-only so Pages
+   dashboard bindings remain editable.
 2. The committed static site is served by the same local runtime
    (`/` and `/lanes` both `200`), and `web/_headers` is parsed
    (`Parsed 5 valid header rules.`). The preview therefore exercises the real

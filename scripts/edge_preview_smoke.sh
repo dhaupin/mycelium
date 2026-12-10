@@ -53,7 +53,7 @@ echo "wrangler: $WRANGLER_VERSION"
 echo "node:     $(node --version)"
 echo "log:      $LOG"
 
-./node_modules/.bin/wrangler pages dev --port "$PORT" >"$LOG" 2>&1 &
+./node_modules/.bin/wrangler pages dev web --port "$PORT" >"$LOG" 2>&1 &
 WR_PID=$!
 
 ready=""
@@ -104,7 +104,7 @@ if [ "${SMOKE_KV:-0}" = "1" ]; then
   KV_PORT=$((PORT + 1))
   KV_ROUTE="http://127.0.0.1:${KV_PORT}/api/lanes/receipts"
   PERSIST="$(mktemp -d)"
-  ./node_modules/.bin/wrangler pages dev --port "$KV_PORT" --kv MYCELIUM_LANE_EDGE_KV \
+  ./node_modules/.bin/wrangler pages dev web --port "$KV_PORT" --kv MYCELIUM_LANE_EDGE_KV \
     --persist-to "$PERSIST" >"$LOG" 2>&1 &
   WR_PID=$!
   ready=""

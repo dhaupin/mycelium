@@ -3,7 +3,7 @@
   "private": true,
   "description": "Local Cloudflare Pages preview for functions/api/lanes/*.js",
   "scripts": {
-    "preview": "wrangler pages dev",
+    "preview": "wrangler pages dev web",
     "test:edge": "node --test tests/lane_edge.test.mjs tests/lane_receipts.test.mjs",
     "smoke:edge": "bash scripts/edge_preview_smoke.sh",
     "smoke:edge:full": "SMOKE_DENYLIST=1 bash scripts/edge_preview_smoke.sh",

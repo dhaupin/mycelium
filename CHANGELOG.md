@@ -11,9 +11,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - **T36 edge KV binding.** `MYCELIUM_LANE_EDGE_KV` is the canonical Pages
   binding name for edge cooldowns and receipts; `LANE_EDGE_KV` remains a
-  fallback. Because `wrangler.jsonc` sets `pages_build_output_dir`, add the
-  namespace under `kv_namespaces` there and redeploy instead of editing the
-  dashboard.
+  fallback. Pages bindings stay dashboard-managed; `wrangler.jsonc` is
+  local-preview only and omits `pages_build_output_dir` so Settings -> Bindings
+  remains editable.
 
 ### Added
 

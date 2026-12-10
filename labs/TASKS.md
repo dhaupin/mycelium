@@ -42,7 +42,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
 | T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
-| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access; KV binding is Wrangler-managed via `wrangler.jsonc` |
+| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access; KV binding is dashboard-managed |
 | T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
 | T38 | Shard-aware portable export | done | 0.0506 MB; Node top-1 exact, recall 0.9958 |
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
@@ -1378,8 +1378,9 @@ Cloudflare access. Coreforge follow-ups: #146, #147, #148.
   and open the sidecar read-only; Vant rejects a mixed-lane shard before
   search; the packet is awaiting a real roster. Suite 204 passed; default 6+5.
 - 2026-12-09: T36 local preview proven on `scout/t36-local-preview-20261209`.
-  Added a pinned `wrangler` dev dependency, `wrangler.jsonc`
-  (`pages_build_output_dir: ./web`), and `scripts/edge_preview_smoke.sh`.
+  Added a pinned `wrangler` dev dependency, `wrangler.jsonc`, and
+  `scripts/edge_preview_smoke.sh`. The config was later made local-preview only
+  so Pages dashboard bindings stay editable.
   `npm run smoke:edge` boots the real local Pages runtime and passes GET/POST/
   429/415/413 plus static `/` and `/lanes`; `smoke:edge:full` adds the 403
   denylist. No edge-contract change. Production deploy still blocked on

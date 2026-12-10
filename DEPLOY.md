@@ -155,24 +155,28 @@ project. The 60-second/10-minute TTLs respect KV's minimum expiration. Without
 the binding, the limiter is isolate-local and must not be treated as a
 production control.
 
-This repo commits `wrangler.jsonc` with `pages_build_output_dir`, so Cloudflare
-treats that file as the source of truth for Pages bindings. The dashboard will
-show the binding but will not let you edit it. Add the namespace to
-`wrangler.jsonc` and redeploy:
+Pages manages production and preview bindings in the dashboard. The committed
+`wrangler.jsonc` is kept for local preview only and deliberately omits
+`pages_build_output_dir`, so Cloudflare does not treat it as deployment
+configuration.
 
-```jsonc
-"kv_namespaces": [
-  { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
-]
+In the Pages project:
+
+```text
+Settings -> Bindings -> Add -> KV namespace
+  environment:     production and preview
+  variable name:   MYCELIUM_LANE_EDGE_KV
+  KV namespace:    MYCELIUM_LANE_EDGE_KV
 ```
 
-The namespace name and the binding name are both `MYCELIUM_LANE_EDGE_KV`; the
-function reads `env.MYCELIUM_LANE_EDGE_KV`. The old `LANE_EDGE_KV` binding name
-is still accepted as a fallback, but new deployments should use the canonical
-name. If you want dashboard-managed bindings instead, remove
-`pages_build_output_dir` from the committed Wrangler file so Pages stops using
-it as deployment configuration. That opts the project out of Wrangler-managed
-settings; it is not the recommended path here.
+The namespace label and the binding variable are both
+`MYCELIUM_LANE_EDGE_KV`; the function reads
+`env.MYCELIUM_LANE_EDGE_KV`. The old `LANE_EDGE_KV` binding name is still
+accepted as a fallback, but new deployments should use the canonical name.
+
+Redeploy after adding the binding. If a binding field is read-only, check that
+`pages_build_output_dir` was not added back to `wrangler.jsonc`; that key makes
+the file the deployment source of truth and disables dashboard editing.
 
 Also configure, at the Cloudflare dashboard level:
 
@@ -216,21 +220,12 @@ implemented; this is what the deploy needs.
    The create output and the list both show the namespace `id`. If the
    namespace does not appear in the Pages binding picker, check the account
    selector first; a namespace created in a different account is not visible.
-3. Add the binding to `wrangler.jsonc` (it is the source of truth because
-   `pages_build_output_dir` is present):
-   ```jsonc
-   "kv_namespaces": [
-     { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
-   ]
-   ```
-   The top-level binding applies to production and preview. For separate
-   preview storage, put a `kv_namespaces` entry under `env.preview` with the
-   preview namespace id.
+3. Bind it in the Pages dashboard for production and preview:
+   - Pages project -> Settings -> Bindings -> Add -> KV namespace
+   - variable name: `MYCELIUM_LANE_EDGE_KV`
+   - KV namespace: `MYCELIUM_LANE_EDGE_KV`
    - optional kill switch: add `LANE_GRID_ENABLED=false` as an environment
      variable when receipt writes must stop; unset means enabled
-   - dashboard path for a project without a Wrangler file:
-     Settings -> Bindings -> Add -> KV namespace. Set the variable name to
-     `MYCELIUM_LANE_EDGE_KV` and select the namespace.
 4. Redeploy the Pages project. The binding only takes effect on a new
    deployment.
 5. Confirm the function is detected. The route should be:
@@ -253,7 +248,7 @@ npm run smoke:edge:full   # adds the 403 denylist path (~2 min)
 ```
 
 For a manual session use `npm run preview` (or `npx wrangler pages dev web`);
-`wrangler.jsonc` supplies `pages_build_output_dir`. Recorded transcript:
+`wrangler.jsonc` supplies local compatibility settings only. Recorded transcript:
 `labs/reports/T36_LOCAL_PREVIEW.md`.
 
 Then:

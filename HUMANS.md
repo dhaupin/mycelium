@@ -169,19 +169,18 @@ no Cloudflare credentials, which is why T36 is blocked here.
    npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
    npx wrangler kv namespace list
    ```
-3. Bind `MYCELIUM_LANE_EDGE_KV` for **production and preview**. This repo
-   commits `wrangler.jsonc` with `pages_build_output_dir`, so the file is the
-   source of truth and the dashboard binding fields are read-only. Add to the
-   file and redeploy:
-   ```jsonc
-   "kv_namespaces": [
-     { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
-   ]
+3. Bind `MYCELIUM_LANE_EDGE_KV` for **production and preview** in the Pages
+   dashboard:
+   ```text
+   Pages project -> Settings -> Bindings -> Add -> KV namespace
+     variable name: MYCELIUM_LANE_EDGE_KV
+     KV namespace:  MYCELIUM_LANE_EDGE_KV
    ```
-   The dashboard path, for a project without a Wrangler file, is
-   Settings -> Bindings -> Add -> KV namespace. The namespace name and binding
-   name are both `MYCELIUM_LANE_EDGE_KV`; the old `LANE_EDGE_KV` name is still
-   accepted as a fallback.
+   The namespace name and binding name are both `MYCELIUM_LANE_EDGE_KV`; the
+   old `LANE_EDGE_KV` name is still accepted as a fallback.
+   `wrangler.jsonc` is local-preview only and has no
+   `pages_build_output_dir`, so Cloudflare does not make these dashboard fields
+   read-only. Redeploy after adding the binding.
 4. Add a dashboard rate-limit rule for `/api/lanes/validate` (for example
    10 requests/minute/IP), and enable Bot Fight Mode if the free plan exposes
    it. Turnstile is optional.

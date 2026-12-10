@@ -73,17 +73,14 @@ Unverified extras such as `fit_ms`, `search_ms`, the client's `kernel`, and any
 submitted `command` are dropped by normalization. A trusted job
 (`experiments/browser_verify.mjs`) still has to recompute the metrics.
 
-The Pages project commits `wrangler.jsonc` with `pages_build_output_dir`, so
-that file is the source of truth for bindings. Add the namespace there:
-```jsonc
-"kv_namespaces": [
-  { "binding": "MYCELIUM_LANE_EDGE_KV", "id": "<namespace-id>" }
-]
-```
-Dashboard-only projects can use Settings -> Bindings -> Add -> KV namespace
-instead. The legacy `LANE_EDGE_KV` name remains accepted as a fallback.
+Bind `MYCELIUM_LANE_EDGE_KV` in the Pages dashboard for production and preview:
+Settings -> Bindings -> Add -> KV namespace. The committed `wrangler.jsonc` is
+local-preview only and deliberately has no `pages_build_output_dir`, so the
+dashboard stays editable. The legacy `LANE_EDGE_KV` name remains accepted as a
+fallback.
 
-Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either function's
+Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either
+function's
 persistence or cross-isolate cooldowns.
 
 Local checks:
@@ -96,8 +93,8 @@ npm run smoke:edge:full    # adds the 403 denylist path (~2 min)
 npm run preview            # manual server on http://127.0.0.1:8788
 ```
 
-`wrangler.jsonc` sets `pages_build_output_dir: "./web"`, so `npm run preview`
-needs no directory argument. `npx wrangler pages dev web` still works. The smoke
+`npm run preview` runs `wrangler pages dev web`; `wrangler.jsonc` supplies only
+local compatibility settings. The smoke
 run needs no Cloudflare account, token, or KV namespace; see
 `labs/reports/T36_LOCAL_PREVIEW.md` and
 `labs/reports/T44E_EDGE_RECEIPT_STORE.md`.
