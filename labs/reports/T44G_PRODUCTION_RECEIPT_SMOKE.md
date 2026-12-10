@@ -39,6 +39,19 @@ PASS GET readiness (enabled)              200
 RESULT: pass (live Pages kill switch, enabled)
 ```
 
-The remaining T44 item is the real production disabled-state drill: set
-`LANE_GRID_ENABLED=false` in Pages, redeploy, run `npm run drill:edge:kill`,
-then remove the variable, redeploy, and rerun with `EXPECT=enabled`.
+The disabled-state drill passed on 2026-12-10 with
+`LANE_GRID_ENABLED=false` in production:
+
+```text
+PASS GET readiness (disabled)             200
+PASS POST receipt (503)                   503
+PASS GET existing receipt (read still works) 200
+
+RESULT: pass (live Pages kill switch, disabled)
+```
+
+Pages briefly served the previous deployment from an old isolate after the
+redeploy; the drill now polls for up to 60 seconds before asserting. The
+production variable still needs to be removed (or set to `true`) and the
+project redeployed; then `EXPECT=enabled npm run drill:edge:kill` confirms the
+restored state.

@@ -33,22 +33,51 @@ check() {
   fi
 }
 
+# Pages can briefly serve the previous deployment from an old isolate after a
+# redeploy. Poll until the requested state is visible before asserting.
+wait_get() {
+  local assertion="$1"
+  LAST_CODE=000
+  for _ in $(seq 1 30); do
+    LAST_CODE="$(request "$BASE/api/lanes/receipts")"
+    if [ "$LAST_CODE" = 200 ] && python3 -c "$assertion" <"$BODY"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+wait_post_disabled() {
+  LAST_CODE=000
+  for _ in $(seq 1 30); do
+    LAST_CODE="$(request -X POST "$BASE/api/lanes/receipts" -H 'content-type: application/json' --data @"$RECEIPT")"
+    if [ "$LAST_CODE" = 503 ] && python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["error"]=="grid disabled"' <"$BODY"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 echo "base:   $BASE"
 echo "expect: $EXPECT"
 
 case "$EXPECT" in
   disabled)
-    check "GET readiness (disabled)" 200 "$(request "$BASE/api/lanes/receipts")" \
+    wait_get 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="disabled" and d["enabled"] is False'
+    check "GET readiness (disabled)" 200 "$LAST_CODE" \
       'import json,sys; d=json.load(sys.stdin); assert d["status"]=="disabled" and d["enabled"] is False'
-    check "POST receipt (503)" 503 \
-      "$(request -X POST "$BASE/api/lanes/receipts" -H 'content-type: application/json' --data @"$RECEIPT")" \
+    wait_post_disabled
+    check "POST receipt (503)" 503 "$LAST_CODE" \
       'import json,sys; d=json.load(sys.stdin); assert d["error"]=="grid disabled"'
     check "GET existing receipt (read still works)" 200 \
       "$(request "$BASE/api/lanes/receipts?id=$RECEIPT_ID")" \
       'import json,sys; d=json.load(sys.stdin); assert d["status"]=="found"'
     ;;
   enabled)
-    check "GET readiness (enabled)" 200 "$(request "$BASE/api/lanes/receipts")" \
+    wait_get 'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ready" and d["enabled"] is True and d["kv_bound"] is True'
+    check "GET readiness (enabled)" 200 "$LAST_CODE" \
       'import json,sys; d=json.load(sys.stdin); assert d["status"]=="ready" and d["enabled"] is True and d["kv_bound"] is True'
     ;;
   *)

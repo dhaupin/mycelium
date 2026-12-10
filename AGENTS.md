@@ -215,8 +215,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   edge validator is in `functions/api/lanes/validate.js`.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
-  disabled-state kill-switch drill is `T44h` (`npm run drill:edge:kill` after
-  setting `LANE_GRID_ENABLED=false`).
+  disabled-state kill-switch drill is `T44h`; it passes with
+  `LANE_GRID_ENABLED=false` (readiness `disabled`, POST 503, reads 200). The
+  production variable still needs to be restored and checked with
+  `EXPECT=enabled npm run drill:edge:kill`.
 - T36: **production live** at `mycelium.creadev.org/api/lanes/validate` and
   `mycelium-pub.pages.dev/api/lanes/validate`; `/api/lanes/receipts` reports
   `status: ready`, `kv_bound: true`. Local preview proven
