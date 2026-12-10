@@ -49,6 +49,17 @@ def test_nearest_flat_is_exact():
         assert hits[0].key == f"k{expected}"
 
 
+def test_nearest_key_subset_is_exact():
+    data = _data(60, 16, seed=9)
+    store = MyceliumKV(16, index="flat", auto_flush=False)
+    store.put_many(_keys(len(data)), data)
+    subset = ["k3", "k10", "k20", "k30"]
+    positions = [int(key[1:]) for key in subset]
+    distances = np.sum((data[positions] - data[10]) ** 2, axis=1)
+    expected = [subset[int(index)] for index in np.argsort(distances)[:2]]
+    assert [match.key for match in store.nearest(data[10], k=2, keys=subset)] == expected
+
+
 def test_nearest_ann_recall():
     data = _data(400, 16, seed=3)
     queries = _data(40, 16, seed=4)

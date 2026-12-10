@@ -1,31 +1,31 @@
 {
   "implementation": "python-native",
-  "iterations": 3,
+  "iterations": 5,
   "python": {
     "mode": "off",
     "lanes": {
       "d4_6": {
-        "encode_ns": 199309.614,
-        "decode_ns": 46243.626,
-        "encode_batch_ns": 203018.874,
-        "decode_batch_ns": 46490.83933333334,
+        "encode_ns": 208935.881,
+        "decode_ns": 47715.0534,
+        "encode_batch_ns": 201637.5074,
+        "decode_batch_ns": 45801.429200000006,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 483344.3233333333,
-        "decode_ns": 52811.549333333336,
-        "encode_batch_ns": 494826.3396666667,
-        "decode_batch_ns": 52378.56933333333,
+        "encode_ns": 491063.5492,
+        "decode_ns": 51616.4134,
+        "encode_batch_ns": 481274.2594,
+        "decode_batch_ns": 52485.5154,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 6592287.8,
+    "snapshot_load_ns": 7708493.8,
     "db": {
-      "put_save_ns": 494782.254,
-      "nearest_ns": 127785.26,
-      "load_ns": 54444612.666666664,
+      "put_save_ns": 523719.153,
+      "nearest_ns": 121541.88,
+      "load_ns": 53084695.2,
       "count": 1000
     }
   },
@@ -33,50 +33,50 @@
     "mode": "on",
     "lanes": {
       "d4_6": {
-        "encode_ns": 4230.6466666666665,
-        "decode_ns": 1483.273,
-        "encode_batch_ns": 2917.7566666666667,
-        "decode_batch_ns": 1486.26,
+        "encode_ns": 4273.822,
+        "decode_ns": 1788.696,
+        "encode_batch_ns": 2834.3977999999997,
+        "decode_batch_ns": 1262.88,
         "code_nbytes": 48,
         "count": 1000
       },
       "e8_6_5": {
-        "encode_ns": 8772.333,
-        "decode_ns": 1828.4266666666667,
-        "encode_batch_ns": 7332.733333333333,
-        "decode_batch_ns": 2128.7633333333333,
+        "encode_ns": 9092.739800000001,
+        "decode_ns": 1852.524,
+        "encode_batch_ns": 7307.2778,
+        "decode_batch_ns": 2640.872,
         "code_nbytes": 93,
         "count": 1000
       }
     },
-    "snapshot_load_ns": 447382.0,
+    "snapshot_load_ns": 442928.0,
     "db": {
-      "put_save_ns": 22330.0,
-      "nearest_ns": 124240.52666666666,
-      "load_ns": 4252716.666666667,
+      "put_save_ns": 23941.4,
+      "nearest_ns": 67672.64,
+      "load_ns": 4460493.8,
       "count": 1000
     }
   },
   "speedup": {
     "lanes": {
       "d4_6": {
-        "encode_ns": 47.11090991605696,
-        "decode_ns": 31.17674629013,
-        "encode_batch_ns": 69.58046787086427,
-        "decode_batch_ns": 31.280421550289542
+        "encode_ns": 48.887361476448945,
+        "decode_ns": 26.675887573964495,
+        "encode_batch_ns": 71.13945240855043,
+        "decode_batch_ns": 36.26744362092994
       },
       "e8_6_5": {
-        "encode_ns": 55.09872041261239,
-        "decode_ns": 28.8836026602106,
-        "encode_batch_ns": 67.48184028693258,
-        "decode_batch_ns": 24.605163248145637
+        "encode_ns": 54.006114768620115,
+        "decode_ns": 27.8627501721975,
+        "encode_batch_ns": 65.86231871463816,
+        "decode_batch_ns": 19.874312499810667
       }
     },
-    "snapshot_load": 14.735254882851791,
+    "snapshot_load": 17.403491763898423,
     "db": {
-      "put_save_ns": 22.15773640841917,
-      "nearest_ns": 1.0285312162499418,
-      "load_ns": 12.802313658328204
+      "put_save_ns": 21.87504293817404,
+      "nearest_ns": 1.7960268728987077,
+      "load_ns": 11.901080369173476
     }
   }
 }

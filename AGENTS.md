@@ -241,9 +241,10 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
   `native-python` CI job builds and installs the abi3 `mycelium-core` wheel
   with maturin, then runs the full suite. The PyO3 methods read contiguous
-  NumPy buffers and return arrays. Index publishing is not enabled yet.
+  NumPy buffers and return arrays. `nearest_l2` accelerates the flat index;
+  shadow mode checks it against NumPy. Index publishing is not enabled yet.
   Report: `labs/reports/e1-native-python.md`.
-- Tests: 478 Python with the native extension (472 without), 143 Node;
+- Tests: 481 Python with the native extension (473 without), 143 Node;
   conformance 123/123; T62-T73 merged on `staging`
   and `main`; R0/OSS CI green on `main` (run 48648329564); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.

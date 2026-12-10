@@ -90,6 +90,35 @@ def test_empty_batch(name):
     assert codec.decode_batch([]).shape == (0, codec.dim)
 
 
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+def test_native_l2_matches_numpy(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(7)
+    matrix = rng.normal(size=(100, 8))
+    query = rng.normal(size=8)
+    ids, distances = native.nearest_l2(matrix, query, 5)
+    expected = np.sum((matrix - query) ** 2, axis=1)
+    order = np.argsort(expected)[:5]
+    assert ids == order.tolist()
+    assert np.allclose(distances, expected[order], rtol=0, atol=1e-12)
+    assert len(native.nearest_l2(matrix, query, 1000)[0]) == len(matrix)
+    assert native.nearest_l2(np.empty((0, 8)), query, 5) == ([], [])
+
+
+def test_native_l2_respects_mode(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    assert native.nearest_l2(np.zeros((2, 4)), np.zeros(4), 1) is None
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    assert native.nearest_l2(np.zeros((2, 4)), np.zeros(4), 1) is None
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+def test_native_l2_rejects_width_mismatch(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    with pytest.raises(ValueError, match="width"):
+        native.nearest_l2(np.zeros((2, 4)), np.zeros(3), 1)
+
+
 def test_unknown_mode_is_rejected(monkeypatch):
     monkeypatch.setenv("MYCELIUM_NATIVE", "shdaow")
     with pytest.raises(ValueError, match="unknown MYCELIUM_NATIVE mode"):

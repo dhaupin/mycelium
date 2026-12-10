@@ -59,6 +59,51 @@ fn decode_e8(manifest_json: &str, code: &[u8]) -> PyResult<Vec<f64>> {
 }
 
 #[pyfunction]
+fn nearest_l2(
+    matrix: PyReadonlyArray2<f64>,
+    query: PyReadonlyArray1<f64>,
+    k: usize,
+) -> PyResult<(Vec<usize>, Vec<f64>)> {
+    let rows = matrix.as_array();
+    let query = query
+        .as_slice()
+        .map_err(|_| PyValueError::new_err("query must be contiguous"))?;
+    if rows.shape()[1] != query.len() {
+        return Err(PyValueError::new_err(
+            "query width does not match the matrix",
+        ));
+    }
+    let limit = k.min(rows.shape()[0]);
+    let data = rows
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
+    let mut scored = Vec::with_capacity(rows.shape()[0]);
+    for (index, row) in data.chunks_exact(query.len()).enumerate() {
+        let mut distance = 0.0;
+        for (left, right) in row.iter().zip(query.iter()) {
+            let delta = left - right;
+            distance += delta * delta;
+        }
+        scored.push((distance, index));
+    }
+    let compare = |left: &(f64, usize), right: &(f64, usize)| {
+        left.0
+            .partial_cmp(&right.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(left.1.cmp(&right.1))
+    };
+    if limit < scored.len() {
+        scored.select_nth_unstable_by(limit, compare);
+        scored.truncate(limit);
+    }
+    scored.sort_unstable_by(compare);
+    Ok((
+        scored.iter().map(|(_, index)| *index).collect(),
+        scored.iter().map(|(distance, _)| *distance).collect(),
+    ))
+}
+
+#[pyfunction]
 fn read_snapshot_manifest(data: &[u8]) -> PyResult<String> {
     read_snapshot(data)
         .map(|snapshot| String::from_utf8_lossy(&snapshot.manifest_bytes).into_owned())
@@ -252,6 +297,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(decode_d4, module)?)?;
     module.add_function(wrap_pyfunction!(encode_e8, module)?)?;
     module.add_function(wrap_pyfunction!(decode_e8, module)?)?;
+    module.add_function(wrap_pyfunction!(nearest_l2, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_manifest, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_codes, module)?)?;
     module.add_function(wrap_pyfunction!(snapshot_code_nbytes, module)?)?;

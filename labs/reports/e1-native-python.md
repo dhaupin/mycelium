@@ -34,14 +34,14 @@ instead of failing.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode / vector | 199,310 ns | 4,231 ns | 47.1x |
-| D4 decode / vector | 46,244 ns | 1,483 ns | 31.2x |
-| D4 encode batch / vector | 203,019 ns | 2,918 ns | 69.6x |
-| D4 decode batch / vector | 46,491 ns | 1,486 ns | 31.3x |
-| E8 6+5 encode / vector | 483,344 ns | 8,772 ns | 55.1x |
-| E8 6+5 decode / vector | 52,812 ns | 1,828 ns | 28.9x |
-| E8 6+5 encode batch / vector | 494,826 ns | 7,333 ns | 67.5x |
-| E8 6+5 decode batch / vector | 52,379 ns | 2,129 ns | 24.6x |
+| D4 encode / vector | 208,936 ns | 4,274 ns | 48.9x |
+| D4 decode / vector | 47,715 ns | 1,789 ns | 26.7x |
+| D4 encode batch / vector | 201,638 ns | 2,834 ns | 71.1x |
+| D4 decode batch / vector | 45,801 ns | 1,263 ns | 36.3x |
+| E8 6+5 encode / vector | 491,064 ns | 9,093 ns | 54.0x |
+| E8 6+5 decode / vector | 51,616 ns | 1,853 ns | 27.9x |
+| E8 6+5 encode batch / vector | 481,274 ns | 7,307 ns | 65.9x |
+| E8 6+5 decode batch / vector | 52,486 ns | 2,641 ns | 19.9x |
 
 The binding reads contiguous NumPy buffers directly and returns NumPy arrays.
 The remaining gap to pure Rust is the per-call Python boundary.
@@ -56,15 +56,14 @@ process.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| `PortableSnapshot` decode, 128 vectors | 6.59 ms | 0.45 ms | 14.7x |
-| `put_many` + first `save`, 1000 vectors | 494.8 µs/vector | 22.3 µs/vector | 22.2x |
-| `MyceliumKV.load`, 1000 vectors | 54.4 ms | 4.3 ms | 12.8x |
-| `MyceliumKV.nearest`, per query | 127.8 µs | 124.2 µs | 1.03x |
+| `PortableSnapshot` decode, 128 vectors | 7.71 ms | 0.44 ms | 17.4x |
+| `put_many` + first `save`, 1000 vectors | 523.7 µs/vector | 23.9 µs/vector | 21.9x |
+| `MyceliumKV.load`, 1000 vectors | 53.1 ms | 4.5 ms | 11.9x |
+| `MyceliumKV.nearest`, per query | 121.5 µs | 67.7 µs | 1.8x |
 
-The first save includes fit, encode, and file write. Search is near parity
-because it is dominated by distance computation and index work, not codec
-decode. This is the honest end-to-end picture: the codec is much faster, the DB
-is faster on load and first write, and query latency barely moves.
+The first save includes fit, encode, and file write. The flat index now uses a
+native squared-L2 top-k scan, so query latency improves too. This is the honest
+end-to-end picture: codec, load, first write, and nearest search are all faster.
 
 ## Repro
 

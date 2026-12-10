@@ -72,6 +72,38 @@ def for_codec(codec):
     return cls(json.dumps(manifest, separators=(",", ":")))
 
 
+def _python_nearest_l2(matrix, query, k: int):
+    delta = np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)
+    distances = np.sum(delta**2, axis=1)
+    order = np.argsort(distances)[:k]
+    return [int(index) for index in order], [float(distances[int(index)]) for index in order]
+
+
+def nearest_l2(matrix, query, k: int):
+    """Return native ``(ids, distances)`` for a squared-L2 scan, or ``None``."""
+    current = mode()
+    if current == "off":
+        return None
+    core = _core
+    if core is None:
+        if current == "on":
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    result = core.nearest_l2(
+        np.ascontiguousarray(matrix, dtype=float),
+        np.ascontiguousarray(query, dtype=float),
+        int(k),
+    )
+    if current == "shadow":
+        expected = _python_nearest_l2(matrix, query, k)
+        if result[0] != expected[0] or not np.allclose(
+            result[1], expected[1], rtol=0, atol=1e-9
+        ):
+            raise RuntimeError("nearest_l2 native/Python mismatch")
+        return None
+    return result
+
+
 def check(kind: str, expected, actual, label: str = "codec") -> None:
     if kind == "encode":
         matches = bytes(expected) == bytes(actual)

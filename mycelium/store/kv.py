@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from . import native as _native
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
@@ -67,6 +68,10 @@ class FlatIndex:
             return [], []
         if self._matrix is None:
             self._matrix = np.asarray(self._vectors)
+        result = _native.nearest_l2(self._matrix, query, k)
+        if result is not None:
+            ids, distances = result
+            return [int(i) for i in ids], [float(d) for d in distances]
         distances = np.sum(
             (self._matrix - np.asarray(query, dtype=float)) ** 2, axis=1
         )
@@ -552,15 +557,22 @@ class MyceliumKV:
             if not ids:
                 return []
             matrix = np.asarray([self._vectors[index] for index in ids])
-            distances = np.sum((matrix - query) ** 2, axis=1)
-            order = np.argsort(distances)[:k]
+            result = _native.nearest_l2(matrix, query, k)
+            if result is None:
+                distances = np.sum((matrix - query) ** 2, axis=1)
+                order = np.argsort(distances)[:k]
+                result = (
+                    [int(position) for position in order],
+                    [float(distances[int(position)]) for position in order],
+                )
+            positions, distances = result
             return [
                 Match(
                     self._keys[ids[int(position)]],
-                    float(distances[int(position)]),
+                    float(distance),
                     self._payloads[ids[int(position)]],
                 )
-                for position in order
+                for position, distance in zip(positions, distances)
             ]
         self._ensure_index()
         ids, distances = self._index.search(query, k=k, **search_kwargs)

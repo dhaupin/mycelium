@@ -3,7 +3,7 @@
     PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --write
 
 The script requires a built ``mycelium_core`` extension. It measures the codec
-kernel and snapshot decode, not full DB put/search latency.
+kernel, snapshot decode, and the DB put/save/load/nearest path.
 """
 
 from __future__ import annotations
