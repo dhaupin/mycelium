@@ -1,5 +1,6 @@
 //! Optional PyO3 binding. Build with `--features python`.
 
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -9,6 +10,8 @@ use crate::codec::{D4Codec, E8Codec};
 use crate::delta::{encode_journal, read_delta, DeltaRecord};
 use crate::error::Error;
 use crate::format::{read_snapshot, write_snapshot};
+
+type DeltaTuple = (u8, String, Vec<u8>, Option<Vec<f32>>);
 
 fn py_error(error: Error) -> PyErr {
     PyValueError::new_err(error.to_string())
@@ -89,7 +92,7 @@ fn write_portable_snapshot(
 }
 
 #[pyfunction]
-fn read_delta_records(data: &[u8]) -> PyResult<Vec<(u8, String, Vec<u8>, Option<Vec<f32>>)>> {
+fn read_delta_records(data: &[u8]) -> PyResult<Vec<DeltaTuple>> {
     let journal = read_delta(data).map_err(py_error)?;
     Ok(journal
         .records
@@ -99,7 +102,7 @@ fn read_delta_records(data: &[u8]) -> PyResult<Vec<(u8, String, Vec<u8>, Option<
 }
 
 #[pyfunction]
-fn write_delta_records(records: Vec<(u8, String, Vec<u8>, Option<Vec<f32>>)>) -> PyResult<Vec<u8>> {
+fn write_delta_records(records: Vec<DeltaTuple>) -> PyResult<Vec<u8>> {
     let records = records
         .into_iter()
         .map(|(op, key, payload, vector)| DeltaRecord {
@@ -127,26 +130,45 @@ impl NativeD4 {
         })
     }
 
-    fn encode(&self, vector: Vec<f64>) -> PyResult<Vec<u8>> {
-        self.codec.encode(&vector).map_err(py_error)
+    fn encode(&self, vector: PyReadonlyArray1<f64>) -> PyResult<Vec<u8>> {
+        let values = vector
+            .as_slice()
+            .map_err(|_| PyValueError::new_err("vector must be contiguous"))?;
+        self.codec.encode(values).map_err(py_error)
     }
 
-    fn decode(&self, code: &[u8]) -> PyResult<Vec<f64>> {
-        self.codec.decode(code).map_err(py_error)
+    fn decode(&self, py: Python<'_>, code: &[u8]) -> PyResult<Py<PyArray1<f64>>> {
+        let values = self.codec.decode(code).map_err(py_error)?;
+        Ok(values.into_pyarray(py).unbind())
     }
 
-    fn encode_batch(&self, vectors: Vec<Vec<f64>>) -> PyResult<Vec<Vec<u8>>> {
-        vectors
-            .iter()
+    fn encode_batch(&self, vectors: PyReadonlyArray2<f64>) -> PyResult<Vec<Vec<u8>>> {
+        let array = vectors.as_array();
+        if array.shape()[1] != self.codec.dim {
+            return Err(PyValueError::new_err(
+                "batch width does not match the codec",
+            ));
+        }
+        let values = array
+            .as_slice()
+            .ok_or_else(|| PyValueError::new_err("vectors must be contiguous"))?;
+        values
+            .chunks_exact(self.codec.dim)
             .map(|vector| self.codec.encode(vector).map_err(py_error))
             .collect()
     }
 
-    fn decode_batch(&self, codes: Vec<Vec<u8>>) -> PyResult<Vec<Vec<f64>>> {
-        codes
+    fn decode_batch(&self, py: Python<'_>, codes: Vec<Vec<u8>>) -> PyResult<Py<PyArray2<f64>>> {
+        if codes.is_empty() {
+            return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim], false).unbind());
+        }
+        let rows = codes
             .iter()
             .map(|code| self.codec.decode(code).map_err(py_error))
-            .collect()
+            .collect::<PyResult<Vec<_>>>()?;
+        PyArray2::from_vec2(py, &rows)
+            .map(|array| array.unbind())
+            .map_err(|error| PyValueError::new_err(error.to_string()))
     }
 
     #[getter]
@@ -170,30 +192,50 @@ impl NativeE8 {
         })
     }
 
-    fn encode(&self, vector: Vec<f64>) -> PyResult<Vec<u8>> {
-        self.codec.encode(&vector).map_err(py_error)
+    fn encode(&self, vector: PyReadonlyArray1<f64>) -> PyResult<Vec<u8>> {
+        let values = vector
+            .as_slice()
+            .map_err(|_| PyValueError::new_err("vector must be contiguous"))?;
+        self.codec.encode(values).map_err(py_error)
     }
 
-    fn decode(&self, code: &[u8]) -> PyResult<Vec<f64>> {
-        self.codec.decode(code).map_err(py_error)
+    fn decode(&self, py: Python<'_>, code: &[u8]) -> PyResult<Py<PyArray1<f64>>> {
+        let values = self.codec.decode(code).map_err(py_error)?;
+        Ok(values.into_pyarray(py).unbind())
     }
 
-    fn decode_f32(&self, code: &[u8]) -> PyResult<Vec<f32>> {
-        self.codec.decode_f32(code).map_err(py_error)
+    fn decode_f32(&self, py: Python<'_>, code: &[u8]) -> PyResult<Py<PyArray1<f32>>> {
+        let values = self.codec.decode_f32(code).map_err(py_error)?;
+        Ok(values.into_pyarray(py).unbind())
     }
 
-    fn encode_batch(&self, vectors: Vec<Vec<f64>>) -> PyResult<Vec<Vec<u8>>> {
-        vectors
-            .iter()
+    fn encode_batch(&self, vectors: PyReadonlyArray2<f64>) -> PyResult<Vec<Vec<u8>>> {
+        let array = vectors.as_array();
+        if array.shape()[1] != self.codec.dim {
+            return Err(PyValueError::new_err(
+                "batch width does not match the codec",
+            ));
+        }
+        let values = array
+            .as_slice()
+            .ok_or_else(|| PyValueError::new_err("vectors must be contiguous"))?;
+        values
+            .chunks_exact(self.codec.dim)
             .map(|vector| self.codec.encode(vector).map_err(py_error))
             .collect()
     }
 
-    fn decode_batch(&self, codes: Vec<Vec<u8>>) -> PyResult<Vec<Vec<f64>>> {
-        codes
+    fn decode_batch(&self, py: Python<'_>, codes: Vec<Vec<u8>>) -> PyResult<Py<PyArray2<f64>>> {
+        if codes.is_empty() {
+            return Ok(PyArray2::<f64>::zeros(py, [0, self.codec.dim], false).unbind());
+        }
+        let rows = codes
             .iter()
             .map(|code| self.codec.decode(code).map_err(py_error))
-            .collect()
+            .collect::<PyResult<Vec<_>>>()?;
+        PyArray2::from_vec2(py, &rows)
+            .map(|array| array.unbind())
+            .map_err(|error| PyValueError::new_err(error.to_string()))
     }
 
     #[getter]

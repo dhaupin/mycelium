@@ -34,26 +34,26 @@ instead of failing.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode / vector | 198,859 ns | 5,938 ns | 33.5x |
-| D4 decode / vector | 45,898 ns | 3,765 ns | 12.2x |
-| D4 encode batch / vector | 197,206 ns | 5,239 ns | 37.6x |
-| D4 decode batch / vector | 45,716 ns | 3,913 ns | 11.7x |
-| E8 6+5 encode / vector | 482,064 ns | 10,141 ns | 47.5x |
-| E8 6+5 decode / vector | 53,416 ns | 6,031 ns | 8.9x |
-| E8 6+5 encode batch / vector | 490,099 ns | 9,695 ns | 50.6x |
-| E8 6+5 decode batch / vector | 55,009 ns | 4,791 ns | 11.5x |
+| D4 encode / vector | 199,310 ns | 4,231 ns | 47.1x |
+| D4 decode / vector | 46,244 ns | 1,483 ns | 31.2x |
+| D4 encode batch / vector | 203,019 ns | 2,918 ns | 69.6x |
+| D4 decode batch / vector | 46,491 ns | 1,486 ns | 31.3x |
+| E8 6+5 encode / vector | 483,344 ns | 8,772 ns | 55.1x |
+| E8 6+5 decode / vector | 52,812 ns | 1,828 ns | 28.9x |
+| E8 6+5 encode batch / vector | 494,826 ns | 7,333 ns | 67.5x |
+| E8 6+5 decode batch / vector | 52,379 ns | 2,129 ns | 24.6x |
 
-The native path still pays Python-list conversion on each call. Pure Rust is
-faster; a NumPy buffer binding is the obvious next step.
+The binding reads contiguous NumPy buffers directly and returns NumPy arrays.
+The remaining gap to pure Rust is the per-call Python boundary.
 
 ## Storage and DB path
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| `PortableSnapshot` decode, 128 vectors | 6.59 ms | 0.80 ms | 8.2x |
-| `put_many` + first `save`, 1000 vectors | 519.6 µs/vector | 23.7 µs/vector | 22.0x |
-| `MyceliumKV.load`, 1000 vectors | 54.2 ms | 8.4 ms | 6.5x |
-| `MyceliumKV.nearest`, per query | 130.6 µs | 121.9 µs | 1.07x |
+| `PortableSnapshot` decode, 128 vectors | 6.59 ms | 0.45 ms | 14.7x |
+| `put_many` + first `save`, 1000 vectors | 494.8 µs/vector | 22.3 µs/vector | 22.2x |
+| `MyceliumKV.load`, 1000 vectors | 54.4 ms | 4.3 ms | 12.8x |
+| `MyceliumKV.nearest`, per query | 127.8 µs | 124.2 µs | 1.03x |
 
 The first save includes fit, encode, and file write. Search is near parity
 because it is dominated by distance computation and index work, not codec
@@ -75,6 +75,5 @@ PYTHONPATH=/tmp/mycelium_py python -m experiments.native_bench --iterations 3 --
 
 - Publish the `mycelium-core` wheel for supported platforms. The build and
   install path is now covered in CI; index publishing is not enabled.
-- Add a NumPy buffer binding to remove list conversion.
 - Run shadow mode over real receipts before changing the default.
 - Decide whether `auto` or `off` is the package default once wheels exist.

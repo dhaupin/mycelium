@@ -87,7 +87,7 @@ class PackedD4Codec:
         array = np.asarray(vector, dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return bytes(native.encode(array.reshape(-1).tolist()))
+            return bytes(native.encode(np.ascontiguousarray(array.reshape(-1))))
         blocks = array.reshape(self.n_blocks, 4)
         accumulator = 0
         shift = 0
@@ -99,7 +99,10 @@ class PackedD4Codec:
         result = accumulator.to_bytes(self.nbytes, "little")
         if native is not None:
             _native.check(
-                "encode", result, native.encode(array.reshape(-1).tolist()), self.codec_id
+                "encode",
+                result,
+                native.encode(np.ascontiguousarray(array.reshape(-1))),
+                self.codec_id,
             )
         return result
 
@@ -124,13 +127,17 @@ class PackedD4Codec:
         return result
 
     def encode_batch(self, vectors) -> list[bytes]:
+        array = np.asarray(vectors, dtype=float)
+        if array.size == 0:
+            return []
         native = self._native()
         if native is not None and not _native.is_shadow():
-            array = np.asarray(vectors, dtype=float)
-            return [bytes(code) for code in native.encode_batch(array.tolist())]
-        return [self.encode(vector) for vector in np.asarray(vectors, dtype=float)]
+            return [bytes(code) for code in native.encode_batch(np.ascontiguousarray(array))]
+        return [self.encode(vector) for vector in array]
 
     def decode_batch(self, codes) -> np.ndarray:
+        if len(codes) == 0:
+            return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
             return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)
@@ -466,7 +473,7 @@ class PackedResidualE8Codec:
         array = np.asarray(vector, dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return bytes(native.encode(array.reshape(-1).tolist()))
+            return bytes(native.encode(np.ascontiguousarray(array.reshape(-1))))
         base_code = self.base.encode(vector)
         base = self.base.decode(base_code)
         residual = array - base
@@ -474,7 +481,10 @@ class PackedResidualE8Codec:
         result = base_code + self._pack_residual(residual, scale) + np.float32(scale).tobytes()
         if native is not None:
             _native.check(
-                "encode", result, native.encode(array.reshape(-1).tolist()), self.codec_id
+                "encode",
+                result,
+                native.encode(np.ascontiguousarray(array.reshape(-1))),
+                self.codec_id,
             )
         return result
 
@@ -500,13 +510,17 @@ class PackedResidualE8Codec:
         return result
 
     def encode_batch(self, vectors) -> list[bytes]:
+        array = np.asarray(vectors, dtype=float)
+        if array.size == 0:
+            return []
         native = self._native()
         if native is not None and not _native.is_shadow():
-            array = np.asarray(vectors, dtype=float)
-            return [bytes(code) for code in native.encode_batch(array.tolist())]
-        return [self.encode(vector) for vector in np.asarray(vectors, dtype=float)]
+            return [bytes(code) for code in native.encode_batch(np.ascontiguousarray(array))]
+        return [self.encode(vector) for vector in array]
 
     def decode_batch(self, codes) -> np.ndarray:
+        if len(codes) == 0:
+            return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
             return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)

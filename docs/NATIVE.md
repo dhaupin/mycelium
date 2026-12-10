@@ -46,19 +46,19 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 
 | Path | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode, per vector | 199 µs | 5.9 µs | 33x |
-| D4 decode, per vector | 46 µs | 3.8 µs | 12x |
-| E8 6+5 encode, per vector | 482 µs | 10.1 µs | 48x |
-| E8 6+5 decode, per vector | 53 µs | 6.0 µs | 9x |
-| Snapshot decode, 128 vectors | 6.6 ms | 0.8 ms | 8.2x |
-| DB put + first save, per vector | 520 µs | 23.7 µs | 22x |
-| DB load, 1000 vectors | 54.2 ms | 8.4 ms | 6.5x |
-| DB nearest, per query | 131 µs | 122 µs | 1.07x |
+| D4 encode, per vector | 199 µs | 4.2 µs | 47x |
+| D4 decode, per vector | 46 µs | 1.5 µs | 31x |
+| E8 6+5 encode, per vector | 483 µs | 8.8 µs | 55x |
+| E8 6+5 decode, per vector | 53 µs | 1.8 µs | 29x |
+| Snapshot decode, 128 vectors | 6.6 ms | 0.45 ms | 14.7x |
+| DB put + first save, per vector | 495 µs | 22.3 µs | 22x |
+| DB load, 1000 vectors | 54.4 ms | 4.3 ms | 12.8x |
+| DB nearest, per query | 128 µs | 124 µs | 1.03x |
 
 These are codec and storage-path numbers, not a claim that the whole database is
 22x faster. Search is dominated by distance computation and stays near parity.
-The native call still converts vectors through Python lists; a buffer-based
-binding is the next optimization.
+The binding now reads contiguous NumPy buffers directly; earlier list conversion
+cost is gone.
 
 Full output: `labs/reports/e1-native-bench.json`. Decision record:
 `labs/reports/e1-native-python.md`.

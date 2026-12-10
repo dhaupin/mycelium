@@ -83,6 +83,13 @@ def test_shadow_matches_python(monkeypatch, name):
     assert np.array_equal(codec.decode_batch(expected), expected_decoded)
 
 
+@pytest.mark.parametrize("name", LANES)
+def test_empty_batch(name):
+    codec, _, _ = _lane(name)
+    assert codec.encode_batch([]) == []
+    assert codec.decode_batch([]).shape == (0, codec.dim)
+
+
 def test_check_rejects_encode_drift():
     with pytest.raises(RuntimeError, match="encode mismatch"):
         native.check("encode", b"a", b"b")
