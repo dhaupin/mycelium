@@ -16,13 +16,19 @@ third-party code, no arbitrary submissions.
 
 ## What it runs
 
-`web/dist/js/lane-codec.mjs` implements the reviewed D4 and packed-residual-E8 codecs in
-plain JavaScript. `web/dist/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
+`web/dist/js/lane-codec.mjs` runs the reviewed D4 and packed-residual-E8 codecs
+on the shared core in `shared/codec-core.js`. `web/dist/js/codec-core.js` is a
+generated copy of that file because Pages cannot import outside `web/dist`;
+`python -m experiments.build_web` refreshes it. The Node snapshot layer requires
+the same source. `web/dist/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
 parameters as T33/T39 on a deterministic local corpus.
 
 The browser D4 and E8 encoders are checked byte-for-byte against Python golden
-vectors in `tests/lane_lab.test.mjs`. If browser and Python disagree by one bit,
-the lab result is not reusable.
+vectors in `tests/lane_lab.test.mjs`. `tests/codec_shared.test.mjs` checks that
+Node and the browser encode and decode the same vectors, and
+`tests/test_codec_shared.py` keeps the generated copy and the single-source rule
+in place. If browser and Python disagree by one bit, the lab result is not
+reusable.
 
 ## T43 result
 

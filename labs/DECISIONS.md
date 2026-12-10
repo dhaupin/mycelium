@@ -635,3 +635,24 @@ Consequences: `docs/FORMAT.md` is the byte contract; `docs/FORMAT_PLAN.md` is a
 plan, not a shipped format. `MYCS4` writers must be opt-in, and readers must
 reject unknown required flags. Do not start the Rust spike until Phase 0 and
 Phase 1 pass.
+
+## ADR-52 - One JavaScript codec core, copied into the web build
+
+Context: the Node snapshot layer and the browser lane lab each carried D4/E8
+nearest-point, bit packing, CRC32, and decode code. The copies agreed on the
+current corpus but could drift on a tie, a padded base section, or a decode
+order. Pages cannot import files outside `web/dist`, and the npm package must
+stay dependency-free.
+Decision: `shared/codec-core.js` is the single implementation. Node requires it
+directly. The browser imports a generated copy at `web/dist/js/codec-core.js`;
+`python -m experiments.build_web` writes that copy from the source. The core
+exposes into-variants (`decodeD4Into`, `decodeE8Into`) so Node can keep its
+Float32Array storage order and the browser can keep Float64 results without a
+second decoder. `shared/` ships in the npm package.
+Why: one source removes the cheapest divergence risk without adding a build
+tool, a bundler, a WASM dependency, or a network import. A copied file is a
+small, visible artifact; the copy test makes staleness a CI failure.
+Consequences: `tests/codec_shared.test.mjs` checks Node and browser bytes and
+decoded vectors; `tests/test_codec_shared.py` checks the generated copy and the
+single-definition rule. Editing the web copy by hand is an error. A future
+bundler or WASM core can replace the copy step without changing the consumers.

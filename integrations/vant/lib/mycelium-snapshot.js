@@ -11,6 +11,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
+const codecCore = require('../../../shared/codec-core');
+
 const MAGIC = Buffer.from('MYCS3\n');
 const MAGIC_V2 = Buffer.from('MYCS2\n');
 const MAGIC_V1 = Buffer.from('MYCS1\n');
@@ -76,26 +78,6 @@ function fsyncDirectory(file) {
     } catch (error) {
         if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
     }
-}
-
-const CRC_TABLE = (() => {
-    const table = new Uint32Array(256);
-    for (let value = 0; value < 256; value += 1) {
-        let current = value;
-        for (let bit = 0; bit < 8; bit += 1) {
-            current = current & 1 ? 0xedb88320 ^ (current >>> 1) : current >>> 1;
-        }
-        table[value] = current >>> 0;
-    }
-    return table;
-})();
-
-function crc32(buffer) {
-    let crc = 0xffffffff;
-    for (let index = 0; index < buffer.length; index += 1) {
-        crc = CRC_TABLE[(crc ^ buffer[index]) & 0xff] ^ (crc >>> 8);
-    }
-    return (crc ^ 0xffffffff) >>> 0;
 }
 
 function writeAll(descriptor, buffer) {
@@ -242,147 +224,20 @@ function readDelta(file) {
     return records;
 }
 
-function readBits(buffer, bitOffset, count) {
-    const byte = bitOffset >> 3;
-    const shift = bitOffset & 7;
-    const value = (buffer[byte] >> shift) | (buffer[byte + 1] << (8 - shift));
-    return value & ((1 << count) - 1);
-}
-
-function decodeD4Into(code, out, offset, manifest) {
-    const {
-        dim,
-        bits,
-        n_blocks: blocks,
-        offset: d4Offset,
-        center,
-        scale
-    } = manifest;
-    if (!bits || !blocks || !center || !scale) {
-        throw new Error('packed-d4 manifest is missing decode parameters');
-    }
-    let bit = 0;
-    for (let block = 0; block < blocks; block += 1) {
-        for (let coord = 0; coord < 4; coord += 1) {
-            const value = readBits(code, bit, bits) - d4Offset;
-            bit += bits;
-            const position = block * 4 + coord;
-            out[offset + position] = value * scale[block] + center[position];
-        }
-    }
-}
-
-function decodeE8Into(code, out, offset, manifest) {
-    const {
-        dim,
-        base_bits: baseBits,
-        residual_bits: residualBits,
-        base_nbytes: baseNbytes,
-        residual_nbytes: residualNbytes,
-        base_offset: baseOffset,
-        residual_offset: residualOffset,
-        base_center: baseCenter,
-        base_scale: baseScale
-    } = manifest;
-    const blocks = dim / 8;
-    const units = new Int32Array(8);
-    let bit = 0;
-
-    for (let block = 0; block < blocks; block += 1) {
-        for (let coord = 0; coord < 8; coord += 1) {
-            units[coord] = readBits(code, bit, baseBits) - baseOffset;
-            bit += baseBits;
-        }
-        const parity = readBits(code, bit, 1);
-        bit += 1;
-        const scale = baseScale[block];
-        const centerBase = block * 8;
-        for (let coord = 0; coord < 8; coord += 1) {
-            out[offset + centerBase + coord] =
-                (units[coord] + parity * 0.5) * scale + baseCenter[centerBase + coord];
-        }
-    }
-
-    const scale = code.readFloatLE(baseNbytes + residualNbytes);
-    let residualBit = baseNbytes * 8;
-    for (let index = 0; index < dim; index += 1) {
-        const value = readBits(code, residualBit, residualBits) - residualOffset;
-        residualBit += residualBits;
-        out[offset + index] += value * scale;
-    }
-}
-
-function roundEven(value) {
-    const floor = Math.floor(value);
-    const fraction = value - floor;
-    if (fraction < 0.5) return floor;
-    if (fraction > 0.5) return floor + 1;
-    return floor % 2 === 0 ? floor : floor + 1;
-}
-
-function nearestD8(point) {
-    const rounded = new Float64Array(8);
-    let maxAbs = -1;
-    let maxIndex = 0;
-    let sum = 0;
-    for (let index = 0; index < 8; index += 1) {
-        const value = roundEven(point[index]);
-        rounded[index] = value;
-        sum += value;
-        const deviation = Math.abs(point[index] - value);
-        if (deviation > maxAbs) {
-            maxAbs = deviation;
-            maxIndex = index;
-        }
-    }
-    if (sum % 2 !== 0) {
-        rounded[maxIndex] += point[maxIndex] - rounded[maxIndex] >= 0 ? 1 : -1;
-    }
-    return rounded;
-}
-
-function nearestE8(point) {
-    const integer = nearestD8(point);
-    const shifted = new Float64Array(8);
-    for (let index = 0; index < 8; index += 1) {
-        shifted[index] = point[index] - 0.5;
-    }
-    const halfRaw = nearestD8(shifted);
-    const half = new Float64Array(8);
-    let integerDistance = 0;
-    let halfDistance = 0;
-    for (let index = 0; index < 8; index += 1) {
-        half[index] = halfRaw[index] + 0.5;
-        const integerDelta = point[index] - integer[index];
-        const halfDelta = point[index] - half[index];
-        integerDistance += integerDelta * integerDelta;
-        halfDistance += halfDelta * halfDelta;
-    }
-    return integerDistance <= halfDistance ? integer : half;
-}
-
-function writeBits(buffer, bitOffset, value, count) {
-    for (let index = 0; index < count; index += 1) {
-        if ((value >> index) & 1) {
-            const bit = bitOffset + index;
-            buffer[bit >> 3] |= 1 << (bit & 7);
-        }
-    }
-}
+const {
+    CRC_TABLE,
+    crc32,
+    roundEven,
+    nearestE8,
+    readBits,
+    writeBits,
+    encodeE8,
+    d4CodecFromManifest,
+    e8CodecFromManifest
+} = codecCore;
 
 function encodeVector(vector, manifest) {
-    const {
-        dim,
-        base_bits: baseBits,
-        residual_bits: residualBits,
-        base_nbytes: baseNbytes,
-        residual_nbytes: residualNbytes,
-        code_nbytes: codeNbytes,
-        base_offset: baseOffset,
-        residual_offset: residualOffset,
-        base_center: baseCenter,
-        base_scale: baseScale
-    } = manifest;
+    const dim = manifest.dim;
     if (!vector || vector.length !== dim) {
         throw new Error(`vector must be ${dim}D, got ${vector ? vector.length : 0}D`);
     }
@@ -391,81 +246,15 @@ function encodeVector(vector, manifest) {
             throw new Error(`vector contains a non-finite value at ${index}`);
         }
     }
-    const code = Buffer.alloc(codeNbytes);
-    const blocks = dim / 8;
-    const baseLimit = (1 << (baseBits - 1)) - 1;
-    const residualLimit = (1 << (residualBits - 1)) - 1;
-    const base = new Float64Array(dim);
-    const units = new Int32Array(8);
-    const scaled = new Float64Array(8);
-    let bit = 0;
+    return Buffer.from(encodeE8(e8CodecFromManifest(manifest), vector));
+}
 
-    for (let block = 0; block < blocks; block += 1) {
-        const baseIndex = block * 8;
-        const scale = baseScale[block];
-        for (let coord = 0; coord < 8; coord += 1) {
-            scaled[coord] = (vector[baseIndex + coord] - baseCenter[baseIndex + coord]) / scale;
-        }
-        const point = nearestE8(scaled);
-        let parity = 0;
-        for (let coord = 0; coord < 8; coord += 1) {
-            if (Math.abs(point[coord] - Math.round(point[coord])) > 1e-9) parity = 1;
-            units[coord] = Math.max(
-                -baseLimit,
-                Math.min(baseLimit, Math.floor(point[coord]))
-            );
-        }
-        let sum = 0;
-        for (let coord = 0; coord < 8; coord += 1) sum += units[coord];
-        if (sum % 2 !== 0) {
-            const order = Array.from({ length: 8 }, (_, index) => index).sort(
-                (a, b) => Math.abs(units[b]) - Math.abs(units[a])
-            );
-            for (const coord of order) {
-                if (units[coord] < baseLimit) {
-                    units[coord] += 1;
-                    break;
-                }
-                if (units[coord] > -baseLimit) {
-                    units[coord] -= 1;
-                    break;
-                }
-            }
-        }
-        for (let coord = 0; coord < 8; coord += 1) {
-            writeBits(code, bit, units[coord] + baseOffset, baseBits);
-            bit += baseBits;
-        }
-        writeBits(code, bit, parity, 1);
-        bit += 1;
-        for (let coord = 0; coord < 8; coord += 1) {
-            base[baseIndex + coord] =
-                (units[coord] + parity * 0.5) * scale + baseCenter[baseIndex + coord];
-        }
-    }
-    if (bit > baseNbytes * 8) {
-        throw new Error(`base packing wrote ${bit} bits, expected ${baseNbytes * 8}`);
-    }
-    bit = baseNbytes * 8;
+function decodeD4Into(code, out, offset, manifest) {
+    return codecCore.decodeD4Into(d4CodecFromManifest(manifest), code, out, offset);
+}
 
-    const residual = new Float64Array(dim);
-    let maxAbs = 0;
-    for (let index = 0; index < dim; index += 1) {
-        residual[index] = vector[index] - base[index];
-        maxAbs = Math.max(maxAbs, Math.abs(residual[index]));
-    }
-    const residualScale = Math.max(maxAbs / residualLimit, 1e-12);
-    let residualBit = bit;
-    for (let index = 0; index < dim; index += 1) {
-        const quantized = Math.max(
-            -residualLimit - 1,
-            Math.min(residualLimit, roundEven(residual[index] / residualScale))
-        );
-        writeBits(code, residualBit, quantized + residualOffset, residualBits);
-        residualBit += residualBits;
-    }
-    code.writeFloatLE(residualScale, baseNbytes + residualNbytes);
-    return code;
+function decodeE8Into(code, out, offset, manifest) {
+    return codecCore.decodeE8Into(e8CodecFromManifest(manifest), code, out, offset);
 }
 
 function decodeInto(code, out, offset, manifest) {

@@ -1,8 +1,7 @@
 # PRD - shared engine
 
 **Version:** 0.1 draft
-**Status:** active; Phase 0 frozen and passing, Phase 1 in progress. Phase 2 is
-the go/no-go gate.
+**Status:** active; Phase 0 and Phase 1 complete. Phase 2 is the go/no-go gate.
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -235,6 +234,10 @@ records the mutations each reader rejects and the remaining gaps.
 
 ### Phase 1 - deduplicate the JavaScript codec
 
+**Status:** complete, 2026-12-10. `shared/codec-core.js` is the single source;
+Node requires it, and `web/dist/js/codec-core.js` is the generated browser copy.
+See [ADR-52](DECISIONS.md).
+
 **Goal:** remove the cheapest duplication before adding Rust.
 
 Deliverables:
@@ -250,6 +253,12 @@ Acceptance:
 - Node and browser produce identical bytes and decoded vectors;
 - browser lane lab still runs;
 - no new runtime dependency.
+
+Evidence: `tests/codec_shared.test.mjs` covers 18 dim/bit combinations through
+both consumers; `tests/test_codec_shared.py` pins the generated copy and the
+single-definition rule; `python -m experiments.conformance` remains 123/123; the
+browser lab completed one 56-lane sweep after the change. `shared/` is in the
+npm package file list.
 
 This phase is useful even if the Rust core is rejected.
 
