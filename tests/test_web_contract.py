@@ -1,6 +1,6 @@
 """The committed site keeps the contract the family's audits check.
 
-The output is generated and committed, so these run against ``web/`` as it
+The output is generated and committed, so these run against ``web/dist`` as it
 ships rather than rebuilding: a contract that only holds after a build is not
 the contract the deploy has.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
 PAGES = sorted(p for p in WEB.glob("*.html") if p.name != "404.html")
 
 
@@ -69,6 +69,13 @@ def test_sitemap_lists_every_page_once():
     assert not any(u.endswith("/404") for u in locs)
     assert all(u.startswith("https://mycelium.creadev.org/") for u in locs)
     assert all("<lastmod>" in row for row in sitemap.split("<url>")[1:])
+
+
+def test_routes_keep_static_requests_off_functions():
+    routes = json.loads((WEB / "_routes.json").read_text(encoding="utf-8"))
+    assert routes["version"] == 1
+    assert routes["include"] == ["/api/*"]
+    assert routes["exclude"] == []
 
 
 def test_headers_ship_the_security_baseline():

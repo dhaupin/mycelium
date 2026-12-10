@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise functions/api/lanes/validate.js and receipts.js through a real local
+# Exercise web/functions/api/lanes/validate.js and receipts.js through a real local
 # Cloudflare Pages runtime (wrangler + workerd). Local only: no Cloudflare
 # account, no network, no KV binding by default. Set SMOKE_KV=1 to restart
 # wrangler with a local `--kv MYCELIUM_LANE_EDGE_KV` namespace and walk the receipt
@@ -53,7 +53,7 @@ echo "wrangler: $WRANGLER_VERSION"
 echo "node:     $(node --version)"
 echo "log:      $LOG"
 
-./node_modules/.bin/wrangler pages dev web --port "$PORT" >"$LOG" 2>&1 &
+(cd web && ../node_modules/.bin/wrangler pages dev dist --port "$PORT") >"$LOG" 2>&1 &
 WR_PID=$!
 
 ready=""
@@ -75,7 +75,7 @@ echo
 python3 -c "open('$BIG','w').write('{\"x\":\"' + 'a'*70000 + '\"}')"
 python3 -c "open('$TOOBIG','w').write('{\"x\":\"' + 'a'*300000 + '\"}')"
 
-check "static / (web/index.html)" 200 "$(request "$BASE/")"
+check "static / (web/dist/index.html)" 200 "$(request "$BASE/")"
 check "static /lanes" 200 "$(request "$BASE/lanes")"
 check "GET /api/lanes/validate" 200 "$(request "$ROUTE")" '"status":"ready"'
 check "POST valid submission" 200 \
@@ -104,8 +104,8 @@ if [ "${SMOKE_KV:-0}" = "1" ]; then
   KV_PORT=$((PORT + 1))
   KV_ROUTE="http://127.0.0.1:${KV_PORT}/api/lanes/receipts"
   PERSIST="$(mktemp -d)"
-  ./node_modules/.bin/wrangler pages dev web --port "$KV_PORT" --kv MYCELIUM_LANE_EDGE_KV \
-    --persist-to "$PERSIST" >"$LOG" 2>&1 &
+  (cd web && ../node_modules/.bin/wrangler pages dev dist --port "$KV_PORT" --kv MYCELIUM_LANE_EDGE_KV \
+    --persist-to "$PERSIST") >"$LOG" 2>&1 &
   WR_PID=$!
   ready=""
   for _ in $(seq 1 120); do

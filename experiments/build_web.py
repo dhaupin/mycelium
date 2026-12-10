@@ -1,9 +1,9 @@
-"""Build the static site in /web (Cloudflare Pages ready).
+"""Build the committed static site in /web/dist (Cloudflare Pages ready).
 
 Run: python -m experiments.build_web
 
-The output is plain HTML/JS with no build step or server code, so Cloudflare
-Pages can serve the ``web/`` directory directly.
+The output is plain HTML/JS with no build step or server code. Cloudflare Pages
+uses ``web`` as the project root and serves ``web/dist`` as the output.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duop
 from experiments.og_image import render_og_png
 from experiments.task_manifest import build_task_manifest
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 CSS = """
 :root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
@@ -1665,6 +1665,10 @@ def main() -> None:
         f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8"
     )
     (WEB / "_headers").write_text(_HEADERS, encoding="utf-8")
+    (WEB / "_routes.json").write_text(
+        json.dumps({"version": 1, "include": ["/api/*"], "exclude": []}, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
     (WEB / "host-policy.json").write_text(
         json.dumps(HOST_POLICY, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

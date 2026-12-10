@@ -18,7 +18,7 @@ import {
   laneId,
   laneSpecs,
   pareto,
-} from '../web/js/lane-codec.mjs';
+} from '../web/dist/js/lane-codec.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA = 'mycelium-browser-verification@1';

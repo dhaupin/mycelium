@@ -74,7 +74,7 @@ submitted `command` are dropped by normalization. A trusted job
 (`experiments/browser_verify.mjs`) still has to recompute the metrics.
 
 Bind `MYCELIUM_LANE_EDGE_KV` under Production in the Pages dashboard:
-Settings -> Bindings -> Add -> KV namespace. The committed `wrangler.jsonc` is
+Settings -> Bindings -> Add -> KV namespace. The committed `web/wrangler.jsonc` is
 local-preview only and deliberately has no `pages_build_output_dir`, so the
 dashboard stays editable. Preview is optional; if the UI exposes it, bind the
 same namespace there, otherwise staging reports `degraded`. The legacy
@@ -83,7 +83,7 @@ same namespace there, otherwise staging reports `degraded`. The legacy
 Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either
 function's persistence or cross-isolate cooldowns.
 
-Local checks:
+Local checks, from the repo root:
 
 ```bash
 npm ci                     # installs the pinned wrangler dev dependency
@@ -95,8 +95,8 @@ npm run drill:edge:kill    # live kill-switch check (set LANE_GRID_ENABLED=false
 npm run preview            # manual server on http://127.0.0.1:8788
 ```
 
-`npm run preview` runs `wrangler pages dev web`; `wrangler.jsonc` supplies only
-local compatibility settings. The smoke
+`npm run preview` runs Wrangler from `web` against `dist`; `web/wrangler.jsonc`
+supplies only local compatibility settings. The smoke
 run needs no Cloudflare account, token, or KV namespace; see
 `labs/reports/T36_LOCAL_PREVIEW.md` and
 `labs/reports/T44E_EDGE_RECEIPT_STORE.md`.

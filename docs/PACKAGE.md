@@ -53,7 +53,8 @@ separately so a fast export is not mistaken for a fast first write.
 ## Quickstart
 
 ```bash
-pip install -e .
+pip install -e .            # local checkout
+# pip install mycelium-db  # after the first public release
 python -m examples.quickstart
 ```
 

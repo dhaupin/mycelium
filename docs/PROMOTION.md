@@ -163,6 +163,6 @@ Artifacts:
 - `labs/data/lane_promotion_vote.json` (T41 simulation, not votes)
 - `labs/data/lane_vote_packet.json` (T52 real-vote packet, awaiting votes)
 - [VOTES.md](VOTES.md) (roles, COI, ballot, quorum, authority)
-- `web/data/lane_promotion_vote.json`
-- `web/lanes.html`
+- `web/dist/data/lane_promotion_vote.json`
+- `web/dist/lanes.html`
 - `labs/LANE_DEFAULT.md`

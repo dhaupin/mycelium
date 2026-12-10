@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
+  "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "mycelium-local-preview",
   // Local preview only. Do not add pages_build_output_dir: that makes this
   // file the Pages deployment source of truth and makes dashboard bindings

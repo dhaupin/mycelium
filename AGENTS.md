@@ -29,7 +29,7 @@ thread turns lattice geometry into fixed-width codec lanes, portable snapshots,
 and cross-language delta journals. The geometry lab remains a separate research
 fork.
 
-The current public surface is a static site in `web/`, with Python and Node
+The current public surface is a static site in `web/dist/`, with Python and Node
 reference implementations behind it. There is no production backend service.
 
 ## North star: the package is the product
@@ -118,7 +118,7 @@ Never print or commit `OPENHANDS_API_KEY` or `GITHUB_TOKEN`.
 - Run the relevant Python, Node, and sidecar tests on the branch.
 - Only the main thread merges. A subagent report is evidence, not authority.
 - Prefer a squash/merge into `staging` after review, then fast-forward `main`.
-- Do not let a subagent modify `web/`, `functions/`, `pyproject.toml`, or the
+- Do not let a subagent modify `web/dist/`, `web/functions/`, `pyproject.toml`, or the
   default lane without an explicit task.
 
 ### Concurrency
@@ -140,11 +140,11 @@ mycelium/                 Python package
   db.py                   MyceliumDB facade
 experiments/              reproducible benchmarks + static site builder
 integrations/vant/        Node/Vant connector and demos
-functions/                Pages Function edge validator
+web/functions/           Pages Function edge validator
 tests/                    Python tests
 labs/                     PRD, tasks, laws, decisions, reports, lane program
 docs/                     findings + lane documentation
-web/                      committed static site (generated)
+web/dist/                 committed static site (generated)
 CHANGELOG.md              Keep a Changelog
 DEPLOY.md                 deploy/release runbook
 ```
@@ -173,7 +173,7 @@ git diff --check
 Parallel subagents are defined in `.agents/agents/`; see `docs/SUBAGENTS.md`.
 Each works on its own branch and opens a PR to `staging`, never `main`.
 
-`web/` is generated. Do not hand-edit generated HTML; edit
+`web/dist/` is generated. Do not hand-edit generated HTML; edit
 `experiments/build_web.py`, run the builder, and commit the result.
 
 ## Working rules
@@ -211,14 +211,21 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
 ## Current notes (2026-12-10)
 
 - Version: `0.1.0`.
+- R0 done: Cloudflare Pages root `web`, output `dist`, Functions
+  `web/functions`; local Pages smoke passes.
+- OSS: MIT; public package `mycelium-db` on PyPI and the repo-root npm package;
+  first publish manual, then coreforge OIDC. No long-lived registry token.
+  `npm pack` ships 10 files (library + CLI + README/LICENSE); packed CLI
+  `init`/`put`/`get` passes.
+- Next: E1 engine Phase 0 (format spec + conformance harness).
 - Tests: 419 Python, 115 Node; T62-T73 merged on `staging` and `main`; CI
   green through the repo layout and OSS plan (runs 48643849203,
   48643849471); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
-- T34: `web/lanes.html`, data-only submission schema/validator, default lane
+- T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
-  edge validator is in `functions/api/lanes/validate.js`.
+  edge validator is in `web/functions/api/lanes/validate.js`.
 - Engine direction: `labs/PRD_ENGINE.md` proposes a shared Rust core with PyO3
   and WASM bindings, gated by a Phase 2 spike. Node and Python are both
   first-class. Runtime/package/sharding plans are in `labs/PRD_RUNTIMES.md`;
@@ -240,30 +247,30 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   preview is `degraded` because the current Pages UI exposes no Preview binding;
   preview is optional. Edge guards: 64 KiB streamed byte cap, JSON only, 60s
   cooldown, 3-failure 10-minute denylist, hashed client key. Pages bindings are
-  dashboard-managed; `wrangler.jsonc` is local-preview only and omits
+  dashboard-managed; `web/wrangler.jsonc` is local-preview only and omits
   `pages_build_output_dir` so the dashboard stays editable. See `DEPLOY.md`
   section 3.
 - Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
   `https://mycelium-pub.pages.dev` with no forced redirect. `/data/*` is
   CORS-enabled and the CSP `connect-src` allows both hosts; shard manifests stay
-  relative. Policy: `web/host-policy.json`, `docs/HOSTS.md`.
+  relative. Policy: `web/dist/host-policy.json`, `docs/HOSTS.md`.
 - T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
   per-shard snapshots, checksummed manifest, global top-k fanout.
 - T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`
   fanout. 4 shards, 93 B/code, 0.0506 MB, Node top-1 exact, recall 0.9958.
 - T39/T40: real 20 Newsgroups LSA holdout frontier (2000 fit / 300 queries,
-  22 Pareto) integrated into `web/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
+  22 Pareto) integrated into `web/dist/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
   E8 7+5 97.4%.
 - T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
   binding false; default unchanged.
-- T43: local browser lab (`web/lab.html`, `web/js/lane-codec.mjs`,
-  `web/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
+- T43: local browser lab (`web/dist/lab.html`, `web/dist/js/lane-codec.mjs`,
+  `web/dist/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
   no upload path.
 - T44b/c: `node experiments/browser_verify.mjs` reruns all 56 lanes and rejects
   metric/byte/network/run tampering; `python -m experiments.lane_grid` serves a
   data-only task and binds a receipt to `task_id`, corpus, and runs before it
   stores it. T44d adds explicit local submission (`experiments/lane_grid_submit.py`).
-- T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
+- T44e: `web/functions/api/lanes/receipts.js` stores bounded browser receipts in
   `MYCELIUM_LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding is live; staging preview is
   degraded and optional.
@@ -326,7 +333,7 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   exact -> D4 -> E8 -> chained -> 4 shards -> portable, rollback, mutation, and
   tamper rejection; report at `labs/data/succession_report.json`. The verifier
   reads actual on-disk metadata, so a wrong codec/bits/shard label fails.
-- T44f: `web/task-manifest.json` is versioned and content-addressed
+- T44f: `web/dist/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the real production
   kill-switch drill remains.

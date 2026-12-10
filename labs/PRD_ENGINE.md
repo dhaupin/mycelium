@@ -426,8 +426,8 @@ The exact paths can change; the boundary cannot.
 
 ## Open questions
 
-1. Is the Node package a separate npm package, or does it stay under
-   `integrations/vant` until the core is stable?
+1. The Node package is a separate, unscoped npm package named `mycelium-db`;
+   `integrations/vant` stays an adapter. Extraction starts at R2.
 2. What is the browser bundle budget?
 3. Is a pure-Python fallback required forever, or only during migration?
 4. Which platforms must ship Python wheels in the first release?

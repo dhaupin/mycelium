@@ -1,0 +1,67 @@
+# Contributing
+
+Mycelium is a small database and format project. The main risk is not a missing
+feature; it is a format or protocol change that quietly breaks another language.
+Keep changes narrow, measured, and reproducible.
+
+## Before you start
+
+- Read [`AGENTS.md`](AGENTS.md), [`labs/PRD_INDEX.md`](labs/PRD_INDEX.md), and
+  the PRD for the area you are changing.
+- For a format, SQL, or wire-protocol change, open an issue or ADR first. Those
+  changes need a compatibility note, not just a patch.
+- Security reports do not go in public issues. Use [`SECURITY.md`](SECURITY.md).
+
+## Workflow
+
+- `main` is the release mirror. Do not target it with a pull request.
+- `staging` is the integration branch. External pull requests target `staging`.
+- Keep a pull request to one concern. Do not mix generated site output with
+  engine or SQL changes.
+- Add or update the test that proves the change. A behavior change without a
+  test is not ready.
+- Use `git commit -s` (Developer Certificate of Origin). No CLA is required.
+
+## Setup
+
+```bash
+pip install -e ".[dev,plot,experiments]"
+npm ci
+```
+
+## Checks
+
+```bash
+python -m pytest -q
+npm run test:edge
+python -m experiments.build_web
+git diff --exit-code -- web/dist labs/data
+```
+
+For Pages Functions changes, also run:
+
+```bash
+npm run smoke:edge
+```
+
+## Design constraints
+
+- **Data, not code.** Never execute a submitted command, query, or lane.
+- **One writer per database path.** Do not add a second writer to make a test
+  pass.
+- **Portable by default.** A snapshot must survive a Python/Node boundary.
+- **Generated output is committed.** Edit `experiments/build_web.py`, not
+  `web/dist/`. The drift gate is `git diff --exit-code -- web/dist labs/data`.
+- **No new dependency without a reason.** Prefer the standard library unless
+  the dependency is measured and necessary.
+
+## Package names
+
+The public package name is `mycelium-db` on PyPI and npm. The Python import name
+is `mycelium`. Do not publish under the bare `mycelium` name; it is already
+taken on both registries.
+
+## License
+
+By contributing, you agree that your contribution is licensed under the MIT
+License in [`LICENSE`](LICENSE).

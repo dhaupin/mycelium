@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { laneId, laneSpecs } from "../web/js/lane-codec.mjs";
+import { laneId, laneSpecs } from "../web/dist/js/lane-codec.mjs";
 import {
   JOB_SCHEMA,
   KEY_PREFIX,
@@ -21,7 +21,7 @@ import {
   onRequestPost,
   parseLaneId,
   receiptId,
-} from "../functions/api/lanes/receipts.js";
+} from "../web/functions/api/lanes/receipts.js";
 
 const example = JSON.parse(
   readFileSync(new URL("../labs/data/browser_receipt_example.json", import.meta.url)),

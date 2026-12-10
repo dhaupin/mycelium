@@ -301,8 +301,10 @@ second database.
 
 ## Open questions
 
-1. Python package name and first supported platform set?
-2. Node package name and whether native addon is a separate package?
+1. Python package name is `mycelium-db`; first platform set is Python 3.11+ on
+   Linux, macOS, and Windows.
+2. Node package name is `mycelium-db`; a native addon, if needed, is a separate
+   optional package.
 3. Is the first server protocol HTTP/JSON, or something binary?
 4. Which serverless target is first: Cloudflare R2 or AWS S3?
 5. Is browser mode read-only forever, or does IndexedDB persistence matter?

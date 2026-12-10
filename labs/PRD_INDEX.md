@@ -23,7 +23,7 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
-| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active | - | R0 cutover |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active (R0 done) | - | R1 after Phase 0 |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | next | PRD.md | Phase 0 |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read, sharding | planned | engine Phase 3/4 | R0 packaging |
@@ -37,10 +37,9 @@ goes into `DECISIONS.md`.
 harness. Before freezing the format, decide the section directory and byte
 ranges needed for range-readable snapshots.
 
-R0, the `web/` cutover, can run in parallel only when the Pages dashboard root
-can change in the same window. It must not block engine Phase 0.
-
-Do not start the Rust spike until Phase 0 and Phase 1 are complete.
+R0 is complete: Pages root is `web`, output is `dist`, Functions are
+`web/functions`. Do not start the Rust spike until Phase 0 and Phase 1 are
+complete.
 
 ## Gates
 

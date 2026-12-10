@@ -8,7 +8,7 @@ import {
   evaluateLane,
   laneSpecs,
   pareto,
-} from '../web/js/lane-codec.mjs';
+} from '../web/dist/js/lane-codec.mjs';
 import { verifyReceipt } from '../experiments/browser_verify.mjs';
 
 const example = JSON.parse(

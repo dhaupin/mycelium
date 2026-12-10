@@ -1,7 +1,11 @@
 # web
 
-Static site for the mycelium experiments. Everything is plain HTML/JS with no
-server code and no runtime dependencies, so it can be served directly.
+Cloudflare Pages project root for the mycelium site.
+
+- `dist/` is the committed static output: plain HTML/JS, no runtime
+  dependencies.
+- `functions/` contains the bounded Pages Functions. It stays beside `dist/`,
+  not inside it, because Pages discovers Functions at the project root.
 
 `lab.html` is the local browser lane lab. It starts only after explicit consent,
 uses one Web Worker, and has no upload path.
@@ -12,20 +16,33 @@ uses one Web Worker, and has no upload path.
 python -m experiments.build_web
 ```
 
-This regenerates every page in this directory from the geometry code.
+This regenerates `dist/` from the geometry code. Do not hand-edit `dist/`.
 
 ## Cloudflare Pages
 
-The site is committed prebuilt, so the simplest setup needs no build step:
+| Setting | Value |
+| --- | --- |
+| Root directory | `web` |
+| Build command | `exit 0` |
+| Build output directory | `dist` |
+| Functions | `web/functions` auto-detected |
 
-- Framework preset: **None**
-- Build command: *(leave empty)*
-- Build output directory: **web**
+The site is committed prebuilt, so Pages does not install Python or numpy. The
+`exit 0` command keeps the Functions path enabled without a real build step.
 
-If you prefer Cloudflare to rebuild it on each deploy, set:
+## Local preview
 
-- Build command: `pip install -e . && python -m experiments.build_web`
-- Build output directory: `web`
+From the repo root:
 
-The prebuilt route is faster and avoids installing numpy/scipy in the build
-image.
+```bash
+npm run preview
+```
+
+Or directly:
+
+```bash
+cd web
+../node_modules/.bin/wrangler pages dev dist
+```
+
+Run Wrangler from `web` so it sees `web/functions` and `web/wrangler.jsonc`.

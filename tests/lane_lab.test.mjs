@@ -13,7 +13,7 @@ import {
   fitE8,
   laneSpecs,
   pareto,
-} from '../web/js/lane-codec.mjs';
+} from '../web/dist/js/lane-codec.mjs';
 
 const train = Array.from({ length: 8 }, (_, i) =>
   Float64Array.from({ length: 16 }, (_, j) => Math.sin(i * 0.7 + j * 0.31) + 0.1 * j)

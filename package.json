@@ -1,9 +1,31 @@
 {
-  "name": "mycelium-edge",
-  "private": true,
-  "description": "Local Cloudflare Pages preview for functions/api/lanes/*.js",
+  "name": "mycelium-db",
+  "version": "0.1.0",
+  "description": "Compact, portable vector storage on D4/E8 lattices",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhaupin/mycelium.git"
+  },
+  "homepage": "https://mycelium.creadev.org",
+  "main": "integrations/vant/lib/mycelium-snapshot.js",
+  "bin": {
+    "mycelium-db": "integrations/vant/bin/mycelium-db.js"
+  },
+  "files": [
+    "integrations/vant/lib/",
+    "integrations/vant/bin/mycelium-db.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "preview": "wrangler pages dev web",
+    "preview": "cd web && ../node_modules/.bin/wrangler pages dev dist",
     "test:edge": "node --test tests/lane_edge.test.mjs tests/lane_receipts.test.mjs",
     "smoke:edge": "bash scripts/edge_preview_smoke.sh",
     "smoke:edge:full": "SMOKE_DENYLIST=1 bash scripts/edge_preview_smoke.sh",

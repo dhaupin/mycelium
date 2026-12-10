@@ -1,7 +1,7 @@
 # Command-line interface
 
 `python -m mycelium` and the installed `mycelium` console script expose the
-local database without importing `experiments/`, `web/`, or `functions/`.
+local database without importing `experiments/`, `web/`, or `web/functions/`.
 The CLI is a thin shell over `MyceliumDB`; it adds no server and no network
 access.
 

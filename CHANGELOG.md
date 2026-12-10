@@ -9,6 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **R0 web cutover.** Cloudflare Pages now uses `web` as the project root and
+  `dist` as the output. The committed site moved to `web/dist/`; Pages Functions
+  moved to `web/functions/`; `wrangler.jsonc` moved to `web/wrangler.jsonc`.
+  `_routes.json` limits Functions to `/api/*`. Build, test, smoke, drift, and
+  docs paths were updated in the same change.
+- **Package metadata renamed.** PyPI and the repo-root npm package are both
+  `mycelium-db`; the Python import name stays `mycelium`. The npm package ships
+  the Node library and CLI under `integrations/vant/`, not the site or tests.
 - **T36 edge KV binding.** `MYCELIUM_LANE_EDGE_KV` is the canonical Pages
   binding name for edge cooldowns and receipts; `LANE_EDGE_KV` remains a
   fallback. Pages bindings stay dashboard-managed; `wrangler.jsonc` is
@@ -19,6 +27,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
+  `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
+  `mycelium-db` on PyPI and npm; Python import stays `mycelium`.
 - **T44g/T44h: production receipt smoke and kill switch.**
   `npm run smoke:edge:prod` checks the live Pages receipt store (readiness,
   write, idempotency, readback, 404). `npm run drill:edge:kill` verifies the

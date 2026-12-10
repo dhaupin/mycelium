@@ -1,7 +1,7 @@
 # Hosts and fallback
 
 Mycelium has one canonical name and one direct Cloudflare Pages origin. Both
-serve the same committed `web/` bytes. The canonical name is for stable links and
+serve the same committed `web/dist/` bytes. The canonical name is for stable links and
 crawlers; the direct origin is a fallback and a deliberate option for
 security-centric users who prefer not to put a custom domain in the request path.
 
@@ -49,7 +49,7 @@ them relative. Do not rewrite a manifest to an absolute canonical host: a
 manifest fetched from either origin must keep working if the other origin is
 used as a fallback.
 
-- `web/_headers` allows `GET`/`HEAD`/`OPTIONS` from any origin on `/data/*`.
+- `web/dist/_headers` allows `GET`/`HEAD`/`OPTIONS` from any origin on `/data/*`.
   The data is public; no credentials or cookies are used.
 - The CSP `connect-src` allows any HTTPS origin (the two named hosts are the
   defaults), so a shard fallback is not blocked when the domain is down. A page served from either

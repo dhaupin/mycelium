@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAX_BODY_BYTES, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../functions/api/lanes/validate.js";
+import { MAX_BODY_BYTES, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../web/functions/api/lanes/validate.js";
 
 const submission = JSON.parse(
   readFileSync(new URL("../labs/data/lane_submission_example.json", import.meta.url)),
@@ -51,7 +51,7 @@ test("edge handlers return readiness and a bounded receipt", async () => {
 });
 
 test("edge cooldown blocks a second request and denies repeat failures", async () => {
-  const { EdgeLimiter } = await import("../functions/api/lanes/validate.js");
+  const { EdgeLimiter } = await import("../web/functions/api/lanes/validate.js");
   const store = new Map();
   const kv = {
     async get(key) { return store.get(key) ?? null; },

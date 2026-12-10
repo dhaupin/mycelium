@@ -16,8 +16,8 @@ third-party code, no arbitrary submissions.
 
 ## What it runs
 
-`web/lane-codec.mjs` implements the reviewed D4 and packed-residual-E8 codecs in
-plain JavaScript. `web/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
+`web/dist/js/lane-codec.mjs` implements the reviewed D4 and packed-residual-E8 codecs in
+plain JavaScript. `web/dist/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
 parameters as T33/T39 on a deterministic local corpus.
 
 The browser D4 and E8 encoders are checked byte-for-byte against Python golden
@@ -106,7 +106,7 @@ python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
 
 ## Task manifest and kill switch (T44f)
 
-`web/task-manifest.json` is the public, data-only task manifest. It names the
+`web/dist/task-manifest.json` is the public, data-only task manifest. It names the
 task, corpus, runs, and all 56 lanes, and carries a `manifest_version` plus a
 `manifest_sha256` over the canonical manifest body. It is content-addressed,
 not a cryptographic signature.
@@ -122,7 +122,7 @@ A disabled manifest still describes the task; it does not accept results.
 
 ## Edge receipt store (T44e)
 
-`functions/api/lanes/receipts.js` is the Pages Function half of T44. It is a
+`web/functions/api/lanes/receipts.js` is the Pages Function half of T44. It is a
 store, not a verifier: it checks structure, writes one normalized receipt, and
 never recomputes a lane or executes a submitted command.
 
@@ -145,7 +145,7 @@ never recomputes a lane or executes a submitted command.
 
 The trusted recompute is still `experiments/browser_verify.mjs`. Promotion
 remains in `docs/PROMOTION.md`; a stored receipt is not a vote. See
-`functions/README.md` and `labs/reports/T44E_EDGE_RECEIPT_STORE.md`.
+`web/functions/README.md` and `labs/reports/T44E_EDGE_RECEIPT_STORE.md`.
 
 Reports: `labs/reports/T44C_LOCAL_GRID.md` and the probe in
 `labs/reports/T44D_GRID_PROBE.md`.

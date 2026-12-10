@@ -128,7 +128,7 @@ python -m experiments.sharded_portable    # Python export + Node fanout
 python -m experiments.lane_sweep          # E8/D4 Pareto sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
-python -m experiments.build_web           # static site in web/
+python -m experiments.build_web           # static site in web/dist/
 python -m pytest -q
 node --test tests/lane_edge.test.mjs
 ```
@@ -136,7 +136,7 @@ node --test tests/lane_edge.test.mjs
 Then serve the site:
 
 ```bash
-python -m http.server -d web 8000
+python -m http.server -d web/dist 8000
 ```
 
 ## T36 bind-up checklist
@@ -160,12 +160,12 @@ dashboard.
 
 1. Confirm the Pages project `mycelium-pub` (`mycelium-pub.pages.dev`) and
    attach the custom domain `mycelium.creadev.org`:
-   - root directory blank (repo root)
+   - root directory `web`
    - production branch `main`
    - preview branch `staging`
-   - build output directory `web` (relative, no leading slash)
-   - build command empty for the committed-site path
-   - `functions/` present at the repo root
+   - build output directory `dist` (relative to `web`)
+   - build command `exit 0`
+   - `web/functions/` present beside `web/dist/`
 2. Create the KV namespace in the Pages project's account:
    ```bash
    npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
@@ -179,7 +179,7 @@ dashboard.
    ```
    The namespace name and binding name are both `MYCELIUM_LANE_EDGE_KV`; the
    old `LANE_EDGE_KV` name is still accepted as a fallback.
-   `wrangler.jsonc` is local-preview only and has no
+   `web/wrangler.jsonc` is local-preview only and has no
    `pages_build_output_dir`, so Cloudflare does not make these dashboard fields
    read-only. Redeploy after adding the binding.
    Preview is optional. If the UI exposes a Preview environment, bind the same
@@ -257,8 +257,8 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 | `mycelium/store/` | codecs, indexes, WAL/deltas, LaneSpec, sharding |
 | `mycelium/viz/` | self-contained 2D/4D viewers |
 | `experiments/` | reproducible benchmarks and static site builder |
-| `web/` | committed static site |
-| `functions/` | bounded Pages Function edge validator |
+| `web/dist/` | committed static site |
+| `web/functions/` | bounded Pages Function edge validator |
 | `tests/` | Python and Node tests |
 | `docs/` | findings, lanes, sharding |
 | `labs/` | PRD, tasks, laws, decisions, reports, lane program |

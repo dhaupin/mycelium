@@ -9,7 +9,7 @@ Start here:
 - [`PRD_INDEX.md`](PRD_INDEX.md) - agent entry point: order, gates, first action.
 - [`TASKS.md`](TASKS.md) - live task list, acceptance criteria, handoff notes.
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
-- [`PRD_REPO.md`](PRD_REPO.md) - monorepo layout, `web/` Pages root, OSS readiness.
+- [`PRD_REPO.md`](PRD_REPO.md) - monorepo layout, `web/dist` Pages output, OSS readiness.
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
 - [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless, and sharding.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
@@ -81,7 +81,7 @@ Start here:
 - Python writer: 40 records / 20 tombstones; Node 918 keys match and compacts.
 - Lane sweep: 56 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - Lane leaderboard: 15 rows; validator + default/promotion docs.
-- Community worker: E8 6+5 reproduced; edge validator in `functions/`.
+- Community worker: E8 6+5 reproduced; edge validator in `web/functions/`.
 - Shard contract: 4 local shards, exact global top-k, checksummed manifest.
 - Portable shards: per-shard MYCS3 + Node top-1 exact at recall@10 0.9958.
 - Real holdout: 22 Pareto lanes; E8 6+5 96.8% at 93 B, E8 7+5 97.4% at 101 B.
@@ -90,5 +90,6 @@ Start here:
 - T1-T46 and T44 are done; T42 real votes/sign-off and the T52 roster are next.
 - DB contract: one writer lock, context close, iteration, closed errors.
 - Package slice: `MyceliumDB` public API, 512x64D put 11.8 ms, search 0.086 ms.
+- Web cutover: Pages root `web`, output `dist`, Functions `web/functions`.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

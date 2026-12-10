@@ -4,6 +4,9 @@
 
 **0.1.0 research preview** · [Creadev.org](https://creadev.org)
 
+Public package name: **`mycelium-db`** on PyPI and npm. The Python import stays
+`mycelium`. License: **MIT**.
+
 Mycelium asks whether 4D geometry can become a useful storage primitive: a
 decodable vector code, a portable snapshot, a lane program, and a small database
 that can move between Python and Node without a service in the middle.
@@ -29,6 +32,7 @@ This README is the lander. The deeper docs are routed below.
 | Looking for lane migration | **[docs/MIGRATION.md](docs/MIGRATION.md)** |
 | Looking for browser compute | **[docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md)** |
 | Looking for changes | **[CHANGELOG.md](CHANGELOG.md)** |
+| Contributing or reporting a vulnerability | **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[SECURITY.md](SECURITY.md)**, **[GOVERNANCE.md](GOVERNANCE.md)** |
 
 ## What this is
 
@@ -110,10 +114,10 @@ pip install -e ".[dev,plot,experiments]"
 
 python -m experiments.package_vslice              # installed package slice
 python -m experiments.sharded_portable         # Python export + Node fanout
-python -m http.server -d web 8000             # open /lab.html for the local lab
+python -m http.server -d web/dist 8000        # open /lab.html for the local lab
 python -m experiments.lane_sweep               # E8/D4 Pareto sweep
-python -m experiments.build_web                # static site in web/
-python -m http.server -d web 8000              # open the local site
+python -m experiments.build_web                # static site in web/dist/
+python -m http.server -d web/dist 8000         # open the local site
 python -m pytest -q
 node --test tests/lane_edge.test.mjs
 ```
@@ -148,8 +152,8 @@ mycelium/store/      codecs, indexes, WAL/deltas, LaneSpec, sharding
 mycelium/viz/        self-contained 2D/4D viewers
 examples/            installed-package quickstart
 experiments/         reproducible benchmarks + static site builder
-web/                 committed static site (Cloudflare Pages ready)
-functions/           bounded Pages Function edge validator
+web/dist/            committed static site (Cloudflare Pages ready)
+web/functions/       bounded Pages Function edge validator
 tests/               Python + Node tests
 docs/                findings, lanes, sharding, DB/package/subagent contracts
 labs/                PRD, tasks, laws, decisions, reports, lane program
@@ -169,3 +173,6 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 - **DB semantics are pass/fail.** One writer per path, close flushes, closed
   errors, WAL replay, and checksummed exports are not optional. See
   [docs/DB.md](docs/DB.md).
+- **MIT, no CLA.** Contributions are accepted under the MIT license; use
+  `git commit -s` for DCO sign-off. See [CONTRIBUTING.md](CONTRIBUTING.md) and
+  [SECURITY.md](SECURITY.md).

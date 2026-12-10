@@ -1,7 +1,7 @@
 # PRD - repository layout and OSS readiness
 
 **Version:** 0.1 draft
-**Status:** proposed; web cutover needs a deployment window
+**Status:** active; R0 web cutover complete; R1/R2/R3 pending engine work
 **Owner:** unassigned
 **Updated:** 2026-12-10
 **Related:** [PRD_INDEX.md](PRD_INDEX.md), [PRD_ENGINE.md](PRD_ENGINE.md),
@@ -13,21 +13,19 @@
 
 - **Build:** a monorepo with clear engine, binding, SQL, web, research, and
   docs boundaries, plus the minimum files an OSS project needs.
-- **Start here:** R0, the `web/` cutover. Do not move files until the Pages
-  project root is ready to change to `web`.
-- **Do not:** create a second storage engine; publish under a package name we do
-  not own; move the Python package just for symmetry; put `functions/` inside
-  the static output; add a license without a decision.
+- **Start here:** engine Phase 0 (E1). R0 is complete; R1 starts after Phase 0.
+- **Do not:** create a second storage engine; publish under bare `mycelium`;
+  move the Python package just for symmetry; put `web/functions/` inside
+  `web/dist/`; commit generated output by hand.
 - **Done when:** the target tree exists, Pages serves `web/dist` with
   `web/functions`, CI uses path filters, and the OSS files and package names are
-  decided.
-- **Blocked by:** Pages dashboard access for the cutover; license and package
-  name decisions.
+  in place.
+- **Blocked by:** engine Phase 0 for R1; SQL C0/C1 for R3.
 - **Read next:** `DEPLOY.md`, `PRD_ENGINE.md`, `PRD_RUNTIMES.md`.
 
 ## Problem
 
-The repo currently mixes product code, research code, generated site output,
+Before R0, the repo mixed product code, research code, generated site output,
 edge functions, and deploy scripts at the top level:
 
 ```text
@@ -154,8 +152,10 @@ web/
 │   ├── _headers
 │   ├── _routes.json
 │   ├── host-policy.json
+│   ├── og.png
 │   ├── robots.txt
-│   └── sitemap.xml
+│   ├── sitemap.xml
+│   └── task-manifest.json
 ├── functions/
 │   ├── api/lanes/*.js
 │   └── README.md
@@ -173,19 +173,22 @@ web/
 | Functions | `web/functions` auto-detected |
 | Production branch | `main` |
 
-`functions/` must stay beside `dist/`, not inside it. The static output is
-`web/dist`; the Pages project root is `web`.
+`web/functions/` must stay beside `web/dist/`, not inside it. The static output
+is `web/dist`; the Pages project root is `web`.
 
 ### Cutover steps
+
+Executed 2026-12-10. Kept as the repeatable runbook.
 
 1. Create `web/dist/` and move the committed static files into it:
    `*.html`, `data/`, `js/`, `_headers`, `host-policy.json`,
    `task-manifest.json`, `og.png`, `robots.txt`, `sitemap.xml`.
-2. Move `functions/` to `web/functions/`; move `functions/README.md` too.
+2. Move the root `functions/` tree to `web/functions/`; keep its README.
 3. Move `wrangler.jsonc` to `web/wrangler.jsonc` if it is only local preview.
 4. Change `experiments/build_web.py`'s `WEB` path to `web/dist`.
-5. Add `web/dist/_routes.json` with `{"version":1,"include":["/api/*"]}` so
-   static requests stay on the static path.
+5. Add `web/dist/_routes.json` with
+   `{"version":1,"include":["/api/*"],"exclude":[]}` so static requests stay on
+   the static path.
 6. Update `package.json` preview and smoke scripts to run from `web` against
    `dist`.
 7. Update `scripts/edge_*` paths and the Node edge tests.
@@ -223,27 +226,28 @@ The obvious names are already taken:
 
 - PyPI `mycelium` is an existing workflow library;
 - npm `mycelium` is an existing package;
-- npm `@mycelium/core` appears unclaimed but must be reserved.
+- `mycelium-db` was unclaimed on both registries at the last check; reserve it
+  before the first publish.
 
-Recommended distribution names:
+Chosen distribution names:
 
 | Ecosystem | Name | Import/require |
 | --- | --- | --- |
 | PyPI | `mycelium-db` | `mycelium` |
-| npm | `@mycelium/core`, `@mycelium/node`, `@mycelium/browser` | `@mycelium/core` |
+| npm | `mycelium-db` | `mycelium-db` |
 | crates.io | `mycelium-core`, `mycelium-sql`, `mycelium-pgwire` | crate names |
 
-Do not publish under `mycelium` on PyPI or npm. Reserve the npm scope and PyPI
-name before the first public release.
+Do not publish under `mycelium` on PyPI or npm. Both are already taken. Reserve
+`mycelium-db` on both registries before the first public release.
 
 ### Required files
 
-- `LICENSE` — decision needed; recommend Apache-2.0 or dual MIT/Apache-2.0 for
-  code, with a separate docs license if desired.
-- `CONTRIBUTING.md` — setup, tests, PR rules, DCO/CLA decision.
-- `CODE_OF_CONDUCT.md` — Contributor Covenant or equivalent.
-- `SECURITY.md` — private disclosure, supported versions, no secrets in issues.
-- Issue and PR templates.
+- `LICENSE` — MIT, present.
+- `CONTRIBUTING.md` — setup, tests, PR rules, DCO, present.
+- `CODE_OF_CONDUCT.md` — Contributor Covenant 2.1, present.
+- `SECURITY.md` — private disclosure, supported versions, scope, present.
+- Issue and PR templates, present.
+- `GOVERNANCE.md` — maintainer model, ADR/RFC, release authority, present.
 - `CHANGELOG.md` — already present; keep it truthful.
 - `README.md` — install, quickstart, supported platforms, status.
 - `docs/` — user docs; keep `labs/` for research and PRDs.
@@ -255,7 +259,9 @@ name before the first public release.
 - Rust: `fmt`, `clippy`, `test`, `wasm32-unknown-unknown`.
 - Web: build drift, link check, edge tests, preview smoke.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
-- Release: PyPI trusted publishing, npm provenance, crates.io; signed tags and
+- Release: first PyPI and npm publish is manual. After that, use coreforge's
+  proven OIDC Trusted Publishing workflow; no long-lived `NPM_TOKEN` or PyPI
+  token. The PyPI workflow still has to be built. Use signed tags and a
   changelog.
 - Security: fuzz snapshot parsing, SQL parser, and delta replay; run
   `cargo audit`, `npm audit`, and `pip-audit` on a schedule.
@@ -283,11 +289,12 @@ is a map, not a checklist for one commit.
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| R0 | Web cutover: `web/dist` + `web/functions`, Pages root `web` | dashboard window | preview + production smoke |
+| R0 | Web cutover: `web/dist` + `web/functions`, Pages root `web` | done 2026-12-10 | preview + production smoke |
 | R1 | Rust workspace `crates/` with core, py, wasm, sql, pgwire stubs | engine Phase 0 | `cargo test --workspace` |
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | engine Phase 3/4 | npm pack + tests |
 | R3 | `sql/` corpus and `mycelium-sql` crate | SQL C0/C1 | corpus pass |
-| R4 | OSS files, package names, release automation | naming/license | `pip`/`npm` smoke |
+| R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
+| R5 | PyPI OIDC workflow and npm publish after first manual release | first manual publish | publish dry run + provenance |
 
 ## Acceptance evidence
 
@@ -296,7 +303,7 @@ is a map, not a checklist for one commit.
 - `web/dist` is generated by `experiments/build_web.py`; CI drift passes.
 - `cargo test --workspace` passes.
 - Python and Node tests still pass from their new locations.
-- `pip install mycelium-db` and `npm pack @mycelium/core` work without a Rust
+- `pip install mycelium-db` and `npm pack mycelium-db` work without a Rust
   toolchain.
 - No stale path references in README, DEPLOY, docs, scripts, or CI.
 - LICENSE, CONTRIBUTING, SECURITY, and CODE_OF_CONDUCT exist.
@@ -309,27 +316,26 @@ is a map, not a checklist for one commit.
 | Generated output committed under `dist` confuses contributors | README says "generated; do not hand-edit"; CI drift |
 | Path churn breaks smoke scripts | update scripts in the same commit; run both smokes |
 | Python package move adds noise | keep root for now; one mechanical move later |
-| Package names collide | reserve `mycelium-db` and `@mycelium/*` before release |
+| Package names collide | reserve `mycelium-db` on PyPI and npm before release |
 | Monorepo CI cost | path filters and per-language jobs |
 | Node extraction duplicates core | conformance corpus; `js/packages/core` is the only codec wrapper |
 
 ## Open questions
 
-1. License: Apache-2.0, MIT, or dual MIT/Apache-2.0?
-2. Is `mycelium-db` the PyPI name, and is `@mycelium` the npm scope?
-3. Keep Python at root, or move to `python/` now?
-4. `web/dist` or `web/public` for generated output?
-5. Does the site generator move to `web/build.py`, or stay in `experiments/`?
-6. Extract Node packages now, or at engine Phase 4?
-7. Does `sql/` hold corpora only, or also dialect docs?
-8. npm workspaces or a single root package for now?
-9. DCO or CLA for contributions?
-10. Is there a separate docs site, or does `docs/` stay Markdown in-repo?
+1. Keep Python at root, or move to `python/` now?
+2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
+3. Extract Node packages now, or at engine Phase 4?
+4. Does `sql/` hold corpora only, or also dialect docs?
+5. npm workspaces or a single root package for now?
+6. Is there a separate docs site, or does `docs/` stay Markdown in-repo?
+7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,
+   `poststruct`) become required release gates, and when?
 
 ## Handoff
 
-- Do not move `web/` until the Pages root can change in the same window.
+- R0 is complete: Pages root is `web`, output is `dist`, Functions are
+  `web/functions`.
 - Do not move `mycelium/` as part of the web cutover.
-- R0 is the first unblocked task; R1 waits for engine Phase 0.
+- R1 waits for engine Phase 0; E1 is the next implementation task.
 - Update `DEPLOY.md` and `AGENTS.md` path references in the same commit as the
   move.

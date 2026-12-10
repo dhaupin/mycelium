@@ -598,3 +598,21 @@ not part of the wire protocol.
 Consequences: do not implement SQLite syntax in the Postgres adapter. Do not
 claim Supabase platform compatibility from `pgwire` alone. Do not claim SQLite
 file-format compatibility. Each lane has its own acceptance corpus.
+
+## ADR-50 - OSS release baseline: MIT, `mycelium-db`, OIDC after first publish
+
+Context: the project is moving from a private research tree to a public package.
+The bare `mycelium` name is already taken on PyPI and npm, there is no license
+file, and there is no repeatable publish path.
+Decision: license the repository under MIT. Publish as `mycelium-db` on both
+PyPI and npm; keep the Python import name `mycelium`. The first publish is
+manual. After that, use coreforge's proven OIDC Trusted Publishing workflow, not
+a long-lived `NPM_TOKEN` or PyPI token. The PyPI workflow is still to be built.
+Use DCO sign-off, not a CLA. Add the standard OSS files now and leave packstruct
+gates (`crashtest`, `eyestruct`, `govstruct`, `poststruct`) as later release
+work.
+Why: `mycelium-db` is available on both registries, MIT is the simplest
+permissive default, and OIDC avoids storing registry credentials in GitHub.
+Consequences: do not publish under `mycelium`; reserve `mycelium-db` before the
+first release; do not add a second license without an ADR. Package publishing
+must wait for the first manual publish and the OIDC workflow.

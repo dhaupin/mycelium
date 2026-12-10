@@ -14,7 +14,7 @@ discovered when a conversation starts, so edits require a new conversation.
 - Work only in its own branch, based on `staging`.
 - Open a PR to `staging`; never push to `main`, never merge, never force-push.
 - Use local temp data only; no network beyond git/GitHub.
-- Do not modify generated `web/` by hand.
+- Do not modify generated `web/dist/` by hand.
 - Do not change the default lane without a promotion proposal.
 - Do not treat `verification:false` browser receipts or synthetic 100% recall as
   evidence.

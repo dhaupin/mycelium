@@ -42,4 +42,4 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: python -m experiments.build_web
-      - run: git diff --exit-code -- web labs/data
+      - run: git diff --exit-code -- web/dist labs/data
