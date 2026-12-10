@@ -236,17 +236,17 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   --features wasm`. Verdict and measurements: `labs/reports/e1-rust-spike.md`.
   Native/PyO3 is a go; browser WASM cutover is a no-go for now.
 - E1 Phase 3: `mycelium/store/native.py` selects `MYCELIUM_NATIVE=auto|off|on|shadow`;
-  `PackedD4Codec` and `PackedResidualE8Codec` use PyO3 `NativeD4`/`NativeE8`
+  `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec` use PyO3
+  `NativeD4`/`NativeE8Base`/`NativeE8`
   when present and keep the Python path as fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
   `native-python` and `native-wheel-matrix` CI jobs build and install the abi3
-  `mycelium-core` wheel
-  with maturin, then runs the full suite. The PyO3 methods read contiguous
+  `mycelium-core` wheel with maturin, then run the full suite. The PyO3 methods read contiguous
   NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
-  shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~6x faster.
+  shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Index publishing is not enabled yet.
   Report: `labs/reports/e1-native-python.md`.
-- Tests: 482 Python with the native extension (474 without), 143 Node;
+- Tests: 483 Python with the native extension (474 without), 143 Node;
   conformance 123/123; T62-T73 merged on `staging`
   and `main`; R0/OSS CI green on `main` (run 48648329564); 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.

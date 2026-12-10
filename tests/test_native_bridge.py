@@ -10,6 +10,7 @@ import pytest
 
 from mycelium.portable import read_snapshot
 from mycelium.store import native
+from mycelium.store.packed import PackedE8Codec
 from mycelium.store.codecs import codec_from_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,23 @@ def test_empty_batch(name):
     codec, _, _ = _lane(name)
     assert codec.encode_batch([]) == []
     assert codec.decode_batch([]).shape == (0, codec.dim)
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+def test_native_base_e8_matches_python(monkeypatch):
+    rng = np.random.default_rng(12)
+    vectors = rng.normal(size=(64, 64))
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    python_codec = PackedE8Codec(64, 6).fit(vectors)
+    expected_codes = python_codec.encode_batch(vectors)
+    expected_vectors = python_codec.decode_batch(expected_codes)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    native_codec = PackedE8Codec(64, 6).fit(vectors)
+    assert native_codec.encode_batch(vectors) == expected_codes
+    assert np.array_equal(native_codec.decode_batch(expected_codes), expected_vectors)
+    assert native_codec.encode_batch([]) == []
+    assert native_codec.decode_batch([]).shape == (0, 64)
 
 
 @pytest.mark.skipif(not native.available(), reason="native extension not built")

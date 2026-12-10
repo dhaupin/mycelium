@@ -30,18 +30,22 @@ instead of failing.
 
 ## Codec benchmark
 
-1000 x 64 vectors, 3 iterations, `experiments/native_bench.py`:
+1000 x 64 vectors, 50 iterations, `experiments/native_bench.py`:
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode / vector | 207,881 ns | 4,186 ns | 49.7x |
-| D4 decode / vector | 46,456 ns | 1,494 ns | 31.1x |
-| D4 encode batch / vector | 196,689 ns | 2,798 ns | 70.3x |
-| D4 decode batch / vector | 46,605 ns | 1,255 ns | 37.1x |
-| E8 6+5 encode / vector | 476,961 ns | 8,872 ns | 53.8x |
-| E8 6+5 decode / vector | 55,475 ns | 1,862 ns | 29.8x |
-| E8 6+5 encode batch / vector | 478,487 ns | 7,291 ns | 65.6x |
-| E8 6+5 decode batch / vector | 54,954 ns | 2,143 ns | 25.6x |
+| D4 encode / vector | 202,062 ns | 4,248 ns | 47.6x |
+| D4 decode / vector | 46,373 ns | 1,493 ns | 31.1x |
+| D4 encode batch / vector | 203,833 ns | 2,786 ns | 73.2x |
+| D4 decode batch / vector | 45,276 ns | 1,260 ns | 35.9x |
+| E8 6+5 encode / vector | 491,993 ns | 8,907 ns | 55.2x |
+| E8 6+5 decode / vector | 51,127 ns | 1,900 ns | 26.9x |
+| E8 6+5 encode batch / vector | 493,502 ns | 7,285 ns | 67.7x |
+| E8 6+5 decode batch / vector | 52,615 ns | 2,132 ns | 24.7x |
+| E8 base 6 encode / vector | 422,626 ns | 6,017 ns | 70.2x |
+| E8 base 6 decode / vector | 36,988 ns | 1,500 ns | 24.7x |
+| E8 base 6 encode batch / vector | 422,339 ns | 4,610 ns | 91.6x |
+| E8 base 6 decode batch / vector | 37,151 ns | 1,282 ns | 29.0x |
 
 The binding reads contiguous NumPy buffers directly and returns NumPy arrays.
 The remaining gap to pure Rust is the per-call Python boundary.
@@ -56,10 +60,10 @@ process.
 
 | Operation | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| `PortableSnapshot` decode, 128 vectors | 6.84 ms | 0.45 ms | 15.3x |
-| `put_many` + first `save`, 1000 vectors | 512.7 µs/vector | 21.8 µs/vector | 23.5x |
-| `MyceliumKV.load`, 1000 vectors | 58.1 ms | 4.3 ms | 13.4x |
-| `MyceliumKV.nearest`, per query | 144.5 µs | 68.1 µs | 2.1x |
+| `PortableSnapshot` decode, 128 vectors | 7.55 ms | 0.43 ms | 17.6x |
+| `put_many` + first `save`, 1000 vectors | 511.2 µs/vector | 21.4 µs/vector | 23.9x |
+| `MyceliumKV.load`, 1000 vectors | 53.7 ms | 4.1 ms | 13.0x |
+| `MyceliumKV.nearest`, per query | 126.9 µs | 62.9 µs | 2.0x |
 
 The first save includes fit, encode, and file write. The flat index and every
 ANN index now use a native squared-L2 top-k scan, so query latency improves too.
@@ -70,12 +74,12 @@ ANN search, 1000 x 64 vectors, 50 queries, k=10:
 
 | Index | Python | Native | Speedup | Scanned |
 | --- | ---: | ---: | ---: | ---: |
-| `e8pq` | 665.9 µs | 107.7 µs | 6.19x | 1000 |
-| `e8ivf` | 130.9 µs | 95.3 µs | 1.37x | 287 |
-| `ivf` | 129.6 µs | 104.7 µs | 1.24x | 287 |
+| `e8pq` | 183.1 µs | 105.7 µs | 1.73x | 1000 |
+| `e8ivf` | 131.8 µs | 87.2 µs | 1.51x | 287 |
+| `ivf` | 122.5 µs | 87.0 µs | 1.41x | 287 |
 
-The flat ADC path benefits most because it scans all 1000 decoded codes. IVF
-scans 287 candidates, so per-query Python overhead and reranking dominate.
+Flat E8-PQ scans all 1000 decoded codes and improves 1.7x. IVF scans 287
+candidates, so per-query Python overhead and reranking dominate.
 
 ## Repro
 

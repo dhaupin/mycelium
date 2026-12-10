@@ -15,8 +15,9 @@ Set `MYCELIUM_NATIVE` before importing `mycelium`:
 | `shadow` | Run Python, also run native, and raise on any byte or float-bit drift. |
 
 An unknown value raises `ValueError` instead of silently falling back. The
-switch covers `PackedD4Codec` and `PackedResidualE8Codec`. The native squared-L2
-scan backs every store index search, including flat, D4, E8, and IVF. Fit, state loading, manifests, WAL, locks, and shard routing
+switch covers `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec`.
+The native squared-L2 scan backs every store index search, including flat, D4,
+E8, and IVF. Fit, state loading, manifests, WAL, locks, and shard routing
 remain Python-owned.
 
 ## Build for development
@@ -47,18 +48,20 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 
 | Path | Python | Native | Speedup |
 | --- | ---: | ---: | ---: |
-| D4 encode, per vector | 208 µs | 4.2 µs | 50x |
+| D4 encode, per vector | 202 µs | 4.2 µs | 48x |
 | D4 decode, per vector | 46 µs | 1.5 µs | 31x |
-| E8 6+5 encode, per vector | 477 µs | 8.9 µs | 54x |
-| E8 6+5 decode, per vector | 55 µs | 1.9 µs | 30x |
-| Snapshot decode, 128 vectors | 6.8 ms | 0.45 ms | 15.3x |
-| DB put + first save, per vector | 513 µs | 21.8 µs | 23.5x |
-| DB load, 1000 vectors | 58.1 ms | 4.3 ms | 13.4x |
-| DB nearest, per query | 145 µs | 68 µs | 2.1x |
+| E8 6+5 encode, per vector | 492 µs | 8.9 µs | 55x |
+| E8 6+5 decode, per vector | 51 µs | 1.9 µs | 27x |
+| E8 base 6 encode, per vector | 423 µs | 6.0 µs | 70x |
+| E8 base 6 decode, per vector | 37 µs | 1.5 µs | 25x |
+| Snapshot decode, 128 vectors | 7.6 ms | 0.43 ms | 17.6x |
+| DB put + first save, per vector | 511 µs | 21.4 µs | 23.9x |
+| DB load, 1000 vectors | 53.7 ms | 4.1 ms | 13.0x |
+| DB nearest, per query | 127 µs | 63 µs | 2.0x |
 
 These are codec and storage-path numbers, not a claim that the whole database is
-22x faster. Search now uses a native squared-L2 top-k scan for every index.
-Flat nearest is about 2.1x faster; flat ADC over E8-PQ codes is about 6x faster.
+24x faster. Search now uses a native squared-L2 top-k scan for every index.
+Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about 1.7x faster.
 The binding reads contiguous NumPy buffers directly; earlier list conversion
 cost is gone.
 
@@ -66,9 +69,9 @@ ANN search, 1000 x 64 vectors, 50 queries, k=10:
 
 | Index | Python | Native | Speedup | Scanned |
 | --- | ---: | ---: | ---: | ---: |
-| `e8pq` | 666 µs | 108 µs | 6.2x | 1000 |
-| `e8ivf` | 131 µs | 95 µs | 1.37x | 287 |
-| `ivf` | 130 µs | 105 µs | 1.24x | 287 |
+| `e8pq` | 183 µs | 106 µs | 1.73x | 1000 |
+| `e8ivf` | 132 µs | 87 µs | 1.51x | 287 |
+| `ivf` | 122 µs | 87 µs | 1.41x | 287 |
 
 Full output: `labs/reports/e1-native-bench.json`. Decision record:
 `labs/reports/e1-native-python.md`.

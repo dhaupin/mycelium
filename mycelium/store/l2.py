@@ -14,8 +14,10 @@ def nearest(matrix, query, k: int):
             [int(index) for index in result[0]],
             [float(value) for value in result[1]],
         )
-    delta = np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)
-    distances = np.sum(delta**2, axis=1)
+    distances = np.sum(
+        (np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)) ** 2,
+        axis=1,
+    )
     order = np.argsort(distances)[:k]
     return (
         [int(index) for index in order],

@@ -20,7 +20,7 @@ import numpy as np
 from mycelium.portable import read_snapshot
 from mycelium.portable_reader import PortableSnapshot
 from mycelium.store import MyceliumKV, native
-from mycelium.store.packed import PackedD4Codec, PackedResidualE8Codec
+from mycelium.store.packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = ROOT / "labs/data/succession_node/single.mycs"
@@ -28,6 +28,7 @@ OUTPUT = ROOT / "labs/reports/e1-native-bench.json"
 
 
 def _timed(fn, iterations: int) -> float:
+    fn()
     start = time.perf_counter_ns()
     for _ in range(iterations):
         fn()
@@ -57,6 +58,7 @@ def _make_codecs(vectors) -> dict:
     return {
         "d4_6": PackedD4Codec(64, 6).fit(vectors),
         "e8_6_5": PackedResidualE8Codec(64, 6, 5).fit(vectors),
+        "e8_base_6": PackedE8Codec(64, 6).fit(vectors),
     }
 
 

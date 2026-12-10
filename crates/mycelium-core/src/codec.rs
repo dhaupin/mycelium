@@ -547,3 +547,172 @@ impl E8Codec {
         Ok(output)
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct E8BaseCodec {
+    pub dim: usize,
+    pub bits: u32,
+    pub blocks: usize,
+    pub limit: i64,
+    pub offset: u32,
+    pub nbytes: usize,
+    pub center: Vec<f64>,
+    pub scale: Vec<f64>,
+}
+
+impl E8BaseCodec {
+    pub fn new(dim: usize, bits: u32) -> Result<Self> {
+        if dim == 0 || dim % 8 != 0 {
+            return Err(Error::new("dim must be a positive multiple of 8"));
+        }
+        checked_mask(bits as u64)?;
+        let blocks = dim / 8;
+        Ok(Self {
+            dim,
+            bits,
+            blocks,
+            limit: (1i64 << (bits - 1)) - 1,
+            offset: 1u32 << (bits - 1),
+            nbytes: ceil_div(blocks * (8 * bits as usize + 1), 8),
+            center: Vec::new(),
+            scale: Vec::new(),
+        })
+    }
+
+    pub fn from_manifest(value: &Value) -> Result<Self> {
+        let view = ManifestView::new(value);
+        if view.string("codec")? != "packed-e8" {
+            return Err(Error::new("manifest codec is not packed-e8"));
+        }
+        let dim = view.usize("dim")?;
+        let bits =
+            u32::try_from(view.u64("bits")?).map_err(|_| Error::new("bits does not fit in u32"))?;
+        let mut codec = Self::new(dim, bits)?;
+        if view.usize("n_blocks")? != codec.blocks {
+            return Err(Error::new("packed-e8 n_blocks is inconsistent"));
+        }
+        if view.usize("code_nbytes")? != codec.nbytes {
+            return Err(Error::new("packed-e8 code_nbytes is inconsistent"));
+        }
+        if view.u64("offset")? != 1u64 << (bits - 1) {
+            return Err(Error::new("packed-e8 offset is inconsistent"));
+        }
+        if view.u64("mask")? != checked_mask(bits as u64)? {
+            return Err(Error::new("packed-e8 mask is inconsistent"));
+        }
+        codec.center = view.f64_array("center", dim)?;
+        codec.scale = view.f64_array("scale", codec.blocks)?;
+        Ok(codec)
+    }
+
+    pub fn code_nbytes(&self) -> usize {
+        self.nbytes
+    }
+
+    pub fn fit(&mut self, vectors: &[Vec<f64>]) -> Result<()> {
+        if vectors.is_empty() {
+            return Err(Error::new("cannot fit an empty vector set"));
+        }
+        for vector in vectors {
+            validate_vector(vector, self.dim)?;
+        }
+        let mut center = vec![0.0f64; self.dim];
+        for vector in vectors {
+            for index in 0..self.dim {
+                center[index] += vector[index];
+            }
+        }
+        for value in &mut center {
+            *value /= vectors.len() as f64;
+        }
+        let mut scale = vec![0.0f64; self.blocks];
+        for (block, slot) in scale.iter_mut().enumerate() {
+            let start = block * 8;
+            let mut max_abs = 0.0f64;
+            for vector in vectors {
+                for index in 0..8 {
+                    max_abs = max_abs.max((vector[start + index] - center[start + index]).abs());
+                }
+            }
+            *slot = (max_abs / self.limit as f64).max(1e-9);
+        }
+        self.center = center;
+        self.scale = scale;
+        Ok(())
+    }
+
+    pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>> {
+        if self.center.len() != self.dim || self.scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before encoding"));
+        }
+        validate_vector(vector, self.dim)?;
+        let mut writer = BitWriter::with_capacity(self.nbytes);
+        for block in 0..self.blocks {
+            let start = block * 8;
+            let mut scaled = [0.0f64; 8];
+            for index in 0..8 {
+                scaled[index] =
+                    (vector[start + index] - self.center[start + index]) / self.scale[block];
+            }
+            validate_scaled(&scaled)?;
+            let point = nearest_e8(&scaled);
+            let parity = if point
+                .iter()
+                .any(|value| (*value - round_even(*value)).abs() > 1e-9)
+            {
+                1u32
+            } else {
+                0u32
+            };
+            let mut units = [0i64; 8];
+            for index in 0..8 {
+                units[index] = (point[index].floor() as i64).clamp(-self.limit, self.limit);
+            }
+            if units.iter().sum::<i64>() % 2 != 0 {
+                let mut order: Vec<usize> = (0..8).collect();
+                order.sort_by(|left, right| units[*right].abs().cmp(&units[*left].abs()));
+                for index in order {
+                    if units[index] < self.limit {
+                        units[index] += 1;
+                        break;
+                    }
+                    if units[index] > -self.limit {
+                        units[index] -= 1;
+                        break;
+                    }
+                }
+            }
+            for unit in units {
+                writer.write((unit + self.offset as i64) as u32, self.bits as usize);
+            }
+            writer.write(parity, 1);
+        }
+        writer.pad_to(self.nbytes * 8);
+        Ok(writer.into_bytes())
+    }
+
+    pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>> {
+        if self.center.len() != self.dim || self.scale.len() != self.blocks {
+            return Err(Error::new("fit the codec before decoding"));
+        }
+        if code.len() < self.nbytes {
+            return Err(Error::new("packed-e8 code is truncated"));
+        }
+        let mut reader = BitReader::new(code);
+        let mut output = vec![0.0f64; self.dim];
+        for block in 0..self.blocks {
+            let start = block * 8;
+            let mut units = [0i64; 8];
+            for unit in &mut units {
+                *unit = reader.read(self.bits as usize)? as i64 - self.offset as i64;
+            }
+            let parity = reader.read(1)?;
+            for index in 0..8 {
+                output[start + index] = (units[index] as f64 + parity as f64 * 0.5)
+                    * self.scale[block]
+                    + self.center[start + index];
+            }
+        }
+        Ok(output)
+    }
+}

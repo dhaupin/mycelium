@@ -62,6 +62,8 @@ def for_codec(codec):
         cls = getattr(core, "NativeD4", None)
     elif name == "packed-residual-e8":
         cls = getattr(core, "NativeE8", None)
+    elif name == "packed-e8":
+        cls = getattr(core, "NativeE8Base", None)
     else:
         return None
     if cls is None:
@@ -73,8 +75,10 @@ def for_codec(codec):
 
 
 def _python_nearest_l2(matrix, query, k: int):
-    delta = np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)
-    distances = np.sum(delta**2, axis=1)
+    distances = np.sum(
+        (np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)) ** 2,
+        axis=1,
+    )
     order = np.argsort(distances)[:k]
     return [int(index) for index in order], [float(distances[int(index)]) for index in order]
 
