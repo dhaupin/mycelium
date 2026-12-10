@@ -69,6 +69,7 @@ python -m experiments.build_web
 python -m experiments.write_batch_receipt
 python -m experiments.count_delete_where_receipt
 python -m experiments.update_where_receipt
+python -m experiments.node_init_receipt
 ```
 
 ## Notes

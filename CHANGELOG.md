@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **T68: Node snapshot creation.** The Node CLI `init` creates a new
+  packed-residual-e8 `MYCS3` file, optionally seeded from a batch; Python can
+  import and search the result.
 - **T67: filtered payload updates.** `MyceliumDB.update_where` replaces or
   shallow-merges payloads on matching records through one `batch` WAL frame;
   Python and Node CLIs add `update-where`.

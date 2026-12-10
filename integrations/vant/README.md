@@ -308,13 +308,15 @@ before search: `ShardedSnapshot.load` now compares each shard's `codec`,
 Report: `labs/reports/vant_shard_75_parity.md`; regression:
 `tests/test_vant_shard_lane_guard.py`.
 
-### Read-only DB CLI (T55)
+### DB CLI (T55)
 
 `integrations/vant/bin/mycelium-db.js` inspects, searches, scans, writes, and verifies a
 portable snapshot or a portable shard set without Python, a sidecar, or a
 network call.
 
 ```bash
+node integrations/vant/bin/mycelium-db.js init demo.mycs --dim 64 --json
+node integrations/vant/bin/mycelium-db.js init seeded.mycs --dim 64 --file seed.json --json
 node integrations/vant/bin/mycelium-db.js inspect labs/data/succession_node/single.mycs
 node integrations/vant/bin/mycelium-db.js verify labs/data/succession_node/single.mycs --json
 node integrations/vant/bin/mycelium-db.js search labs/data/succession_node/single.mycs \
@@ -347,7 +349,11 @@ node integrations/vant/bin/mycelium-db.js compare-and-set demo.mycs --key doc-1 
   --expected-payload '{"state":"draft"}' --json
 ```
 
-`inspect` reports count, dim, codec, checksum, and bytes. `search` reports the
+`init` creates a new packed-residual-e8 snapshot. `--dim` must be a positive
+multiple of 8, and an existing path is refused. With `--file BATCH`, the seed
+records fit the base codec; without it, the empty snapshot uses unit base scale
+until the first records are written. `inspect` reports count, dim, codec,
+checksum, and bytes. `search` reports the
 ranked key, distance, and payload. `search FILE|DIR --where JSON` applies the
 same payload predicate as Python before the global top-k; sharded search scans
 each shard's full candidate set, so a matching low-ranked record is not lost.
@@ -365,8 +371,8 @@ and every per-shard checksum before reporting. Every command accepts `--json`.
 
 Exit codes: `0` ok, `2` usage or validation, `3` missing file or shard, `5`
 integrity failure. `--where` accepts the predicate documented in
-`docs/FILTERS.md`; invalid JSON or an invalid operator exits `2`. The CLI is read-only, uses only Node built-ins and the local
-snapshot readers, and is covered by `node --test tests/db_cli_node.test.mjs`.
+`docs/FILTERS.md`; invalid JSON or an invalid operator exits `2`. The CLI uses only Node built-ins and the local snapshot readers, and is
+covered by `node --test tests/db_cli_node.test.mjs`.
 
 ## Install into Vant
 

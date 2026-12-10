@@ -6,7 +6,9 @@
  * `mycelium-snapshot` reader/writer, and reads portable shard exports through
  * `sharded-snapshot`. Writes are single-snapshot only and use a full save.
  *
- *   mycelium-db inspect FILE [--json]
+ *   mycelium-db init FILE --dim N [--file BATCH] [--json]
+ *   mycelium-db init FILE --dim N [--file BATCH] [--json]
+  mycelium-db inspect FILE [--json]
  *   mycelium-db get FILE --key KEY [--json]
  *   mycelium-db get-many FILE --keys JSON [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
@@ -51,6 +53,7 @@ const EXIT_INTEGRITY = 5;
 
 const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
 const USAGE = `usage:
+  mycelium-db init FILE --dim N [--file BATCH] [--json]
   mycelium-db inspect FILE [--json]
   mycelium-db get FILE --key KEY [--json]
   mycelium-db get-many FILE --keys JSON [--json]
@@ -102,6 +105,7 @@ function parseArgs(argv) {
         keys: undefined,
         payload: undefined,
         file: undefined,
+        dim: undefined,
         expectedPayload: undefined,
         expectedVector: undefined,
         mergePayload: undefined,
@@ -129,6 +133,7 @@ function parseArgs(argv) {
             arg === '--keys' ||
             arg === '--payload' ||
             arg === '--file' ||
+            arg === '--dim' ||
             arg === '--expected-payload' ||
             arg === '--expected-vector' ||
             arg === '--merge-payload'
@@ -162,6 +167,8 @@ function parseArgs(argv) {
             options.payload = arg.slice('--payload='.length);
         } else if (arg.startsWith('--file=')) {
             options.file = arg.slice('--file='.length);
+        } else if (arg.startsWith('--dim=')) {
+            options.dim = arg.slice('--dim='.length);
         } else if (arg.startsWith('--expected-payload=')) {
             options.expectedPayload = arg.slice('--expected-payload='.length);
         } else if (arg.startsWith('--expected-vector=')) {
@@ -236,6 +243,15 @@ function scanOptions(options) {
         reverse: Boolean(options.reverse),
         vectors: Boolean(options.vectors)
     };
+}
+
+function parseDim(raw) {
+    if (raw === undefined) throw usageError('init needs --dim N');
+    const dim = Number(raw);
+    if (!Number.isInteger(dim) || dim < 8 || dim % 8 !== 0) {
+        throw usageError('--dim must be a positive multiple of 8');
+    }
+    return dim;
 }
 
 function parseWhere(raw) {
@@ -382,6 +398,18 @@ async function getManyFile(file, keys) {
         found: results.filter((item) => item.found).length,
         results
     };
+}
+
+async function initFile(file, dim, records) {
+    if (fs.existsSync(file)) throw usageError(`already exists: ${file}`);
+    let snapshot;
+    try {
+        snapshot = MyceliumSnapshot.create(dim, records);
+    } catch (error) {
+        throw usageError(error.message);
+    }
+    const saved = snapshot.save(file);
+    return { snapshot, saved };
 }
 
 async function inspectFile(file) {
@@ -1392,6 +1420,14 @@ function printHuman(command, result, io) {
         }
         return;
     }
+    if (command === 'init') {
+        write(`created: ${result.path}`);
+        write(`dim: ${result.dim}`);
+        write(`count: ${result.count}`);
+        write(`codec: ${result.codec}`);
+        write(`bytes: ${fs.statSync(result.path).size}`);
+        return;
+    }
     if (command === 'inspect') {
         write(`file: ${result.path}`);
         write(`count: ${result.count}`);
@@ -1535,6 +1571,7 @@ async function run(argv, io = process) {
     try {
         let result;
         if (
+            command === 'init' ||
             command === 'inspect' ||
             command === 'get' ||
             command === 'get-many' ||
@@ -1557,7 +1594,16 @@ async function run(argv, io = process) {
         ) {
             if (!target) throw usageError(`${command} needs FILE`);
         }
-        if (command === 'inspect') {
+        if (command === 'init') {
+            const dim = parseDim(options.dim);
+            const records = options.file === undefined ? [] : parseBatchFile(options.file);
+            const created = await initFile(target, dim, records);
+            result = {
+                path: target,
+                ...created.saved,
+                codec: created.snapshot.codec
+            };
+        } else if (command === 'inspect') {
             result = await inspectFile(target);
         } else if (command === 'get') {
             result = await getFile(target, requireKey(options.key));

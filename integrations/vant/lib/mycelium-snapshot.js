@@ -534,6 +534,77 @@ class MyceliumSnapshot {
         );
     }
 
+    static create(dim, records = []) {
+        if (!Number.isInteger(dim) || dim < 8 || dim % 8 !== 0) {
+            throw new Error(`dim must be a positive multiple of 8, got ${dim}`);
+        }
+        if (!Array.isArray(records)) throw new Error('records must be an array');
+        const blocks = dim / 8;
+        const baseBits = 6;
+        const residualBits = 5;
+        const baseNbytes = Math.ceil((dim * baseBits + blocks) / 8);
+        const residualNbytes = Math.ceil((dim * residualBits) / 8);
+        const codeNbytes = baseNbytes + residualNbytes + 4;
+        const center = new Float64Array(dim);
+        const scale = new Float64Array(blocks).fill(1);
+        if (records.length > 0) {
+            for (const record of records) {
+                if (!record || !record.vector || record.vector.length !== dim) {
+                    throw new Error(`every record needs a ${dim}D vector`);
+                }
+                for (let index = 0; index < dim; index += 1) {
+                    if (!Number.isFinite(record.vector[index])) {
+                        throw new Error(`vector contains a non-finite value at ${index}`);
+                    }
+                    center[index] += record.vector[index];
+                }
+            }
+            for (let index = 0; index < dim; index += 1) center[index] /= records.length;
+            const maxAbs = new Float64Array(blocks);
+            for (const record of records) {
+                for (let index = 0; index < dim; index += 1) {
+                    maxAbs[Math.floor(index / 8)] = Math.max(
+                        maxAbs[Math.floor(index / 8)],
+                        Math.abs(record.vector[index] - center[index])
+                    );
+                }
+            }
+            for (let block = 0; block < blocks; block += 1) {
+                scale[block] =
+                    maxAbs[block] > 0
+                        ? maxAbs[block] / ((1 << (baseBits - 1)) - 1)
+                        : 1;
+            }
+        }
+        const manifest = {
+            format: 'mycelium-snapshot',
+            version: 2,
+            created: new Date().toISOString(),
+            dim,
+            count: records.length,
+            metric: 'l2',
+            codec: 'packed-residual-e8',
+            keys: records.map((record) => record.key),
+            payloads: records.map((record) => record.payload === undefined ? {} : record.payload),
+            base_bits: baseBits,
+            residual_bits: residualBits,
+            base_nbytes: baseNbytes,
+            residual_nbytes: residualNbytes,
+            code_nbytes: codeNbytes,
+            base_offset: 1 << (baseBits - 1),
+            residual_offset: 1 << (residualBits - 1),
+            base_mask: (1 << baseBits) - 1,
+            residual_mask: (1 << residualBits) - 1,
+            base_center: Array.from(center),
+            base_scale: Array.from(scale)
+        };
+        const codes = Buffer.alloc(records.length * codeNbytes);
+        records.forEach((record, index) => {
+            encodeVector(record.vector, manifest).copy(codes, index * codeNbytes);
+        });
+        return new MyceliumSnapshot(Buffer.alloc(0), manifest, codes);
+    }
+
     static async load(file) {
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const raw = fs.readFileSync(file);

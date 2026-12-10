@@ -71,6 +71,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
 | T66 | Filtered counts and deletion | done | `count`/`delete_where`; one `delete_many` frame; Python + Node CLI; cross-language receipt |
 | T67 | Filtered payload updates | done | `update_where`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
+| T68 | Node snapshot creation | done | `init --dim` and `--file` seed; codec fit; Python import receipt |
 | T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
 
 ## T5 - Real embeddings benchmark
@@ -1907,3 +1908,31 @@ to this operation.
 Delivery (2026-12-10): `update_where`, Python and Node commands,
 `MyceliumSnapshot.setPayloadAt`, `docs/UPDATES.md`, tests
 `tests/test_update_where.py` and `tests/test_update_where_receipt.py`.
+
+
+## T68 - Node snapshot creation
+
+Status: done (2026-12-10).
+
+Remove the need for Python to create the first portable snapshot.
+
+Acceptance:
+
+- `mycelium-db init FILE --dim N` creates an empty packed-residual-e8 `MYCS3`
+  snapshot and refuses an existing path.
+- `--dim` must be a positive multiple of 8.
+- `--file BATCH` seeds the snapshot from the existing batch format and fits the
+  base center/scale from those vectors.
+- The empty form uses unit base scale so later writes still work; a seeded form
+  is preferred when representative vectors are available.
+- Python `import` and search read the Node-created file; the Node CLI can then
+  write to it without Python.
+- Receipt `python -m experiments.node_init_receipt` writes
+  `labs/data/node_init_receipt.json` and checks Node creation, search, Python
+  import of seeded and empty snapshots, and payloads.
+
+Do not add packed-d4 creation to Node or overwrite an existing path.
+
+Delivery (2026-12-10): `MyceliumSnapshot.create`, Node `init`, docs,
+`tests/db_cli_node.test.mjs` cases, and
+`tests/test_node_init_receipt.py`.

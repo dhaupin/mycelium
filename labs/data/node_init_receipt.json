@@ -1,0 +1,31 @@
+{
+  "schema": "mycelium-node-init-receipt@1",
+  "generated": "2026-12-10T17:05:55.805256+00:00",
+  "dim": 8,
+  "checks": {
+    "seeded": true,
+    "search": true,
+    "empty": true,
+    "python_seeded": true,
+    "python_empty": true
+  },
+  "created": {
+    "count": 4,
+    "codec": "packed-residual-e8"
+  },
+  "search": [
+    "a",
+    "b"
+  ],
+  "python": {
+    "seeded_count": 4,
+    "seeded_keys": [
+      "a",
+      "b"
+    ],
+    "empty_count": 1,
+    "empty_payload": {
+      "source": "node"
+    }
+  }
+}

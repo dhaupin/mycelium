@@ -40,6 +40,9 @@ database use and failure.
 - **Filtered payload updates.** `update_where(where, payload=...)` or
   `merge_payload=...` updates matching payloads and preserves vectors. See
   [UPDATES.md](UPDATES.md).
+- **Node-created snapshots.** The Node CLI `init` creates a new `MYCS3` file,
+  optionally seeded from a batch, and Python can import it. See
+  [../integrations/vant/README.md](../integrations/vant/README.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
   flush uses a temporary snapshot and atomic replace; portable export is
   checksummed.

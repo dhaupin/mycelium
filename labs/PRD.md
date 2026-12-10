@@ -48,6 +48,8 @@ A benchmark winner that degrades the installed path does not become the default.
   flat and PQ/IVF indexes.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
   deletion and payload updates, flush, portable export.
+- Node CLI: create, read, write, filter, and verify `MYCS3` snapshots without
+  Python.
 - `MYCS3`: checksummed, fsynced, code-only portable snapshot.
 - Node/Vant connector: reads and writes E8 `MYCS3`, batch operations, durable
   save, deletes.

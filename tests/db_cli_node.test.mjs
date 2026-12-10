@@ -995,3 +995,70 @@ test('update-where validates its options', (t) => {
   assert.equal(human.status, 0);
   assert.match(human.stdout, /^updated \d+ records \(\d+ remain\)$/m);
 });
+
+test('init creates an empty writable snapshot', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'new.mycs');
+  const created = runJson('init', file, '--dim', '8');
+  assert.equal(created.status, 0);
+  assert.equal(created.body.count, 0);
+  assert.equal(created.body.dim, 8);
+  assert.equal(created.body.codec, 'packed-residual-e8');
+  assert.equal(runJson('inspect', file).body.count, 0);
+
+  const written = runJson(
+    'put',
+    file,
+    '--key',
+    'a',
+    '--vector',
+    '[1,0,0,0,0,0,0,0]',
+    '--payload',
+    '{"source":"init"}'
+  );
+  assert.equal(written.status, 0);
+  assert.equal(runJson('get', file, '--key', 'a').body.payload.source, 'init');
+  assert.equal(runJson('count', file).body.count, 1);
+});
+
+test('init can seed a snapshot from a batch and fits its codec', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'seeded.mycs');
+  const batch = path.join(directory, 'seed.json');
+  fs.writeFileSync(
+    batch,
+    JSON.stringify([
+      { key: 'a', vector: [1, 0, 0, 0, 0, 0, 0, 0], payload: { k: 'a' } },
+      { key: 'b', vector: [0, 1, 0, 0, 0, 0, 0, 0], payload: { k: 'b' } },
+      { key: 'c', vector: [0, 0, 1, 0, 0, 0, 0, 0], payload: { k: 'c' } }
+    ])
+  );
+  const created = runJson('init', file, '--dim', '8', '--file', batch);
+  assert.equal(created.status, 0);
+  assert.equal(created.body.count, 3);
+  assert.equal(runJson('inspect', file).body.count, 3);
+  const top = runJson('search', file, '--vector', '[1,0,0,0,0,0,0,0]', '--k', '2');
+  assert.equal(top.status, 0);
+  assert.equal(top.body.results[0].key, 'a');
+  assert.equal(top.body.results[1].key, 'b');
+  assert.equal(runJson('get', file, '--key', 'c').body.payload.k, 'c');
+});
+
+test('init validates paths, dimensions, and seed vectors', (t) => {
+  const directory = scratch(t);
+  const file = path.join(directory, 'new.mycs');
+  const batch = path.join(directory, 'bad.json');
+  fs.writeFileSync(batch, JSON.stringify([{ key: 'a', vector: [1, 2] }]));
+
+  assert.equal(runJson('init', file).status, 2);
+  assert.equal(runJson('init', file, '--dim', '12').status, 2);
+  assert.equal(runJson('init', file, '--dim', '8', '--file', batch).status, 2);
+  assert.equal(runJson('init', file, '--dim', '8').status, 0);
+  assert.equal(runJson('init', file, '--dim', '8').status, 2);
+
+  const human = runCli('init', path.join(directory, 'human.mycs'), '--dim', '16');
+  assert.equal(human.status, 0);
+  assert.match(human.stdout, /^created: /m);
+  assert.match(human.stdout, /^dim: 16$/m);
+  assert.match(human.stdout, /^count: 0$/m);
+});
