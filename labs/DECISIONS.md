@@ -521,8 +521,10 @@ The browser codec must match Python golden bytes before any result is reusable.
 Why: 56 lanes run in 394 ms with 20 Pareto lanes, and browser D4/E8 bytes match
 Python. The exercise proves the codec port and the consent UX without risking
 the project or its hosting.
-Consequences: T44 can add public tasks and bounded receipts only after T36/KV
-and trusted recompute. Browser compute remains measurements, not votes.
+Consequences: T44 can add public tasks and bounded receipts only after the
+production KV binding and trusted recompute. The production binding is live;
+the staging preview is degraded and optional. Browser compute remains
+measurements, not votes.
 
 ## ADR-45 - Version the browser receipt before the grid
 

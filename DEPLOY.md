@@ -132,9 +132,11 @@ npx wrangler pages dev web
 ```
 
 The edge receipt is `measured`; reproduction stays in the Python batch validator.
-T36 is the preview/deploy pass; the guards are implemented, while the KV binding
-and dashboard rule are still pending. The function is intentionally stateless
-except for the optional abuse-control KV binding below.
+T36 production deploy is live. The production receipt store returns
+`status: "ready"` and `kv_bound: true`. The staging preview returns `degraded`
+because this Pages project's UI does not expose a Preview binding; that is
+accepted for a preview. The function is intentionally stateless except for the
+abuse-control KV binding below.
 
 ### Free-tier abuse controls
 
@@ -150,12 +152,12 @@ not execute submitted commands, and does not read or write the database.
 - **No body storage:** only a receipt is returned.
 - **Retry-After** is returned on 429/403.
 
-For production, bind the KV namespace `MYCELIUM_LANE_EDGE_KV` to the Pages
-project. The 60-second/10-minute TTLs respect KV's minimum expiration. Without
-the binding, the limiter is isolate-local and must not be treated as a
-production control.
+Production is bound: `GET https://mycelium.creadev.org/api/lanes/receipts`
+returns `status: "ready"` and `kv_bound: true`. The 60-second/10-minute TTLs
+respect KV's minimum expiration. Without the binding, the limiter is
+isolate-local and must not be treated as a production control.
 
-Pages manages production and preview bindings in the dashboard. The committed
+Production bindings are managed in the Pages dashboard. The committed
 `wrangler.jsonc` is kept for local preview only and deliberately omits
 `pages_build_output_dir`, so Cloudflare does not treat it as deployment
 configuration.
@@ -164,7 +166,7 @@ In the Pages project:
 
 ```text
 Settings -> Bindings -> Add -> KV namespace
-  environment:     production and preview
+  environment:     production
   variable name:   MYCELIUM_LANE_EDGE_KV
   KV namespace:    MYCELIUM_LANE_EDGE_KV
 ```
@@ -173,6 +175,11 @@ The namespace label and the binding variable are both
 `MYCELIUM_LANE_EDGE_KV`; the function reads
 `env.MYCELIUM_LANE_EDGE_KV`. The old `LANE_EDGE_KV` binding name is still
 accepted as a fallback, but new deployments should use the canonical name.
+
+Preview is optional. If the Pages UI exposes a Preview environment, bind the
+same namespace there; otherwise `staging.mycelium-pub.pages.dev` reports
+`degraded` and uses the isolate-local limiter. Production must not wait on a
+preview binding.
 
 Redeploy after adding the binding. If a binding field is read-only, check that
 `pages_build_output_dir` was not added back to `wrangler.jsonc`; that key makes
@@ -193,8 +200,8 @@ add an explicit KV/R2/D1 binding and document the migration.
 
 ## 3. T36 preflight and deploy
 
-T36 is **blocked** on access, not on code. The edge function and guards are
-implemented; this is what the deploy needs.
+T36 production deploy is **done** (2026-12-10). The edge function and guards
+are live; this is the repeatable bind-up for a rebuild.
 
 ### Required access
 
@@ -226,16 +233,16 @@ implemented; this is what the deploy needs.
    The create output and the list both show the namespace `id`. If the
    namespace does not appear in the Pages binding picker, check the account
    selector first; a namespace created in a different account is not visible.
-3. Bind it in the Pages dashboard for production and preview:
+3. Bind it in the Pages dashboard under **Production**:
    - Pages project -> Settings -> Bindings -> Add -> KV namespace
    - variable name: `MYCELIUM_LANE_EDGE_KV`
    - KV namespace: `MYCELIUM_LANE_EDGE_KV`
-   - Pages has two environments, **Production** and **Preview**. There is no
-     separate `staging` binding slot; the `staging` branch is a preview
-     deployment, so bind the namespace under Preview as well. Preview bindings
-     do not inherit production bindings.
    - optional kill switch: add `LANE_GRID_ENABLED=false` as an environment
      variable when receipt writes must stop; unset means enabled
+   - preview is optional. If the project exposes a Preview environment, bind
+     the same namespace there. If it does not, staging reports `degraded` and
+     uses the isolate-local limiter. Preview bindings do not inherit production
+     bindings.
 4. Redeploy the Pages project. The binding only takes effect on a new
    deployment.
 5. Confirm the function is detected. The route should be:
@@ -317,12 +324,12 @@ Python batch validator remains the only reproduction authority.
 
 ### T36 acceptance
 
-- [ ] Pages project settings confirmed
-- [ ] `MYCELIUM_LANE_EDGE_KV` created and bound to production + preview
-- [ ] preview GET/POST works
-- [ ] production GET/POST works
-- [ ] static `lanes.html` still 200
-- [ ] 64 KiB / 415 / 429 paths observed
+- [x] Pages project settings confirmed
+- [x] `MYCELIUM_LANE_EDGE_KV` created and bound to production
+- [ ] preview GET/POST bound (staging returns `degraded`; preview is optional)
+- [x] production GET/POST works
+- [x] static `lanes.html` still 200
+- [x] 64 KiB / 415 / 429 paths observed
 - [ ] dashboard rate limit configured or explicitly deferred
 
 ## 4. Coreforge rigging
@@ -405,8 +412,9 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [ ] `python -m experiments.build_web` is clean
 - [ ] `git diff --exit-code -- web` is clean
 - [ ] `web/lanes.html` and `web/data/` are present
-- [ ] `/api/lanes/validate` GET/POST works in preview (T36)
-- [ ] `MYCELIUM_LANE_EDGE_KV` binding + dashboard rate limit configured
+- [x] `/api/lanes/validate` GET/POST works in production (T36)
+- [x] `MYCELIUM_LANE_EDGE_KV` binding live in production; preview is optional
+- [ ] dashboard rate limit configured or explicitly deferred
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree
 - [ ] `main` and `staging` point at the same commit

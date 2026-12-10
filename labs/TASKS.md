@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-10
-Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done, production binding blocked on T36/KV.
+Current focus: T42 real votes/sign-off; T52 packet is awaiting a real roster; T44 code done and the production receipt store is live.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -42,7 +42,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T33 | Lane search harness | done | 56 candidates, 15 Pareto lanes |
 | T34 | Lane leaderboard | done | 15-row frontier; validator; promotion docs |
 | T35 | Community benchmark worker | done | worker reproduces; edge validator; 4 Node tests |
-| T36 | Pages Function preview + deploy | blocked | local preview proven (`npm run smoke:edge`); deploy awaits Cloudflare access; KV binding is dashboard-managed |
+| T36 | Pages Function preview + deploy | done | production live with `MYCELIUM_LANE_EDGE_KV`; staging preview `degraded` because the UI exposes no Preview binding |
 | T37 | Local shard contract | done | 4 shards; recall 1.0; checksummed manifest |
 | T38 | Shard-aware portable export | done | 0.0506 MB; Node top-1 exact, recall 0.9958 |
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
@@ -54,7 +54,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
-| T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; edge binding remains |
+| T44c | Local verified grid receiver | done | task manifest, bounded receipt store, Node recompute; production edge binding live |
 | T44d | Local receipt submission CLI | done | explicit POST to local grid; no auto-upload |
 | T44e | Edge receipt store | done | 256 KiB, canonical id, 30-day TTL, 60s per-client gate, CORS, idempotent, fail-closed; 19 Node tests; real workerd KV |
 | T44f | Task manifest + kill switch | done | content-addressed `web/task-manifest.json`; local `--disabled`; edge `LANE_GRID_ENABLED`; tests |
@@ -77,7 +77,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
-| T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); deploy blocked on T36 |
+| T44 | Opt-in verified grid | in_progress | local recompute/store + edge store + manifest/kill switch done (T44b-f); production receipt store live; remaining production kill-switch drill |
 
 ## T5 - Real embeddings benchmark
 
@@ -841,22 +841,30 @@ Results:
 
 The edge function validates schema, canonical `LaneSpec` hash, metrics, and the
 command label. Reproduction stays in the Python batch validator. The Pages
-Function has not been deployed yet; T36 is the preview/deploy task.
+Function is deployed in production; T36 records the production/preview binding
+state.
 
 ## T36 - Pages Function preview + deploy
 
-Status: **blocked** on deploy. Edge guards are implemented and tested, and the
-local preview is now proven: `npm ci && npm run smoke:edge` boots
-`wrangler pages dev` and exercises GET/POST/429/415/413 against the real Pages
-runtime; `npm run smoke:edge:full` also walks the 403 denylist path. Transcript
-and caveats: `labs/reports/T36_LOCAL_PREVIEW.md`. Production deploy still needs
-the Cloudflare project/account; `MYCELIUM_LANE_EDGE_KV` and dashboard rate limiting are
-not configured yet.
+Status: **done for production** (2026-12-10). The edge function and guards are
+live at `https://mycelium.creadev.org/api/lanes/validate` and
+`https://mycelium-pub.pages.dev/api/lanes/validate`.
 
-Run `npm run preview` (or `npx wrangler pages dev web`), exercise GET/POST
-`/api/lanes/validate`, then deploy the function to the Cloudflare Pages project.
-Acceptance: the edge route returns readiness and a bounded receipt in preview and
-production, the static site still serves, and no secrets or persistence are added.
+Verified readiness:
+
+- production: `GET /api/lanes/receipts` -> `status: "ready"`, `kv_bound: true`
+- staging preview: `GET /api/lanes/receipts` -> `status: "degraded"`,
+  `kv_bound: false`
+
+The current Pages project UI does not expose a Preview binding, so `staging`
+runs with the isolate-local limiter. Preview is optional; production does not
+depend on it. The production `MYCELIUM_LANE_EDGE_KV` binding is dashboard-managed.
+Dashboard rate limiting / Bot Fight Mode remain optional hardening.
+
+Local preview is also proven: `npm ci && npm run smoke:edge` boots
+`wrangler pages dev web` and exercises GET/POST/429/415/413 against the real
+Pages runtime; `npm run smoke:edge:full` also walks the 403 denylist path.
+Transcript and caveats: `labs/reports/T36_LOCAL_PREVIEW.md`.
 
 Free-tier guards:
 
@@ -1125,8 +1133,8 @@ explicit submit CLI, the edge receipt store, and a versioned content-addressed
 task manifest with a kill switch exist. `python -m experiments.lane_grid`
 serves the data-only task and rejects writes when started with `--disabled`;
 the edge rejects writes when `LANE_GRID_ENABLED=false`. The public manifest is
-`web/task-manifest.json`. Remaining: the T36 binding and a real production
-kill-switch drill.
+`web/task-manifest.json`. The production receipt store is live; remaining work
+is a real production kill-switch drill.
 
 ## T54 - Storage succession proof
 
@@ -1209,8 +1217,10 @@ T42b and T52 are done. 7+5 cleared Node conformance, sharded portable parity,
 and the second-corpus/larger-holdout gate on digits (1,197 fit / 600 queries,
 seeds 7/11/23; 168/168 pass; 24 Pareto). The default remains 6+5. Next T42 gates:
 a real roster with COI declarations, ballots, maintainer/release sign-off, and
-review of `docs/MIGRATION.md`. T44 remains blocked on T36/KV. T36 still waits on
-Cloudflare access. Coreforge follow-ups: #146, #147, #148.
+review of `docs/MIGRATION.md`. T44's production receipt store is live; the
+remaining item is a real production kill-switch drill. T36 production deploy is
+live; staging preview is degraded and optional. Coreforge follow-ups: #146,
+#147, #148.
 
 ## Session log
 
@@ -2075,3 +2085,12 @@ caching.
 
 Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
 `tests/test_sharded_count.py`, and `tests/test_sharded_count_receipt.py`.
+
+- 2026-12-10: T36 production live. `mycelium.creadev.org/api/lanes/receipts`
+  and `mycelium-pub.pages.dev/api/lanes/receipts` return `status: "ready"`,
+  `kv_bound: true`. `staging.mycelium-pub.pages.dev/api/lanes/receipts` returns
+  `status: "degraded"`, `kv_bound: false`; the current Pages UI exposes no
+  Preview binding, so staging is isolate-local. Preview is optional. Production
+  binding is dashboard-managed under `MYCELIUM_LANE_EDGE_KV`; `wrangler.jsonc`
+  is local-preview only. T44 production receipt store is therefore live; the
+  remaining item is the real production kill-switch drill.

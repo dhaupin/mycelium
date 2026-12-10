@@ -35,5 +35,6 @@ Node recompute from T44b.
 
 ## Scope
 
-This is a local receiver, not the Cloudflare edge. The edge receipt store,
-versioned task manifest with a kill switch, and T36 binding remain open.
+This is a local receiver, not the Cloudflare edge. The production edge receipt
+store, versioned task manifest with a kill switch, and `MYCELIUM_LANE_EDGE_KV`
+binding are live; the staging preview is degraded and optional.

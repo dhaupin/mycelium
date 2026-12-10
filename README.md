@@ -14,7 +14,7 @@ This README is the lander. The deeper docs are routed below.
 
 | If you are… | Read this |
 | --- | --- |
-| A human trying it or contributing | **[HUMANS.md](HUMANS.md)** — architecture, quick start, T36 bind-up, repo map |
+| A human trying it or contributing | **[HUMANS.md](HUMANS.md)** — architecture, quick start, T36 operations, repo map |
 | An AI coding agent | **[AGENTS.md](AGENTS.md)** — conventions, commands, persistent memory |
 | Deploying or releasing | **[DEPLOY.md](DEPLOY.md)** — Pages, Functions, KV, release flow |
 | Choosing a host or fallback | **[docs/HOSTS.md](docs/HOSTS.md)** — canonical, direct Pages origin, shard CORS |
@@ -60,11 +60,12 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 - **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
   `mycelium-pub.pages.dev` remains reachable as a fallback. See
   **[docs/HOSTS.md](docs/HOSTS.md)**.
-- **Blocked:** T36 production deploy — local Pages preview is proven; production
-  needs Cloudflare project and KV access. See
-  **[HUMANS.md](HUMANS.md#t36-bind-up-checklist)**.
-- **Next:** T42 real votes/sign-off; T44 local verifier and receipt store are
-  done, while edge storage/binding remains gated on T36/KV.
+- **Live:** T36 production Pages deploy with the `MYCELIUM_LANE_EDGE_KV`
+  binding. `mycelium.creadev.org/api/lanes/receipts` reports `status: ready`,
+  `kv_bound: true`. The staging preview reports `degraded` because the current
+  Pages UI exposes no Preview binding; preview is optional.
+- **Next:** T42 real votes/sign-off; T44 production receipt store is live, and
+  the remaining item is a real production kill-switch drill.
 
 ## Use it
 
@@ -117,7 +118,7 @@ python -m pytest -q
 node --test tests/lane_edge.test.mjs
 ```
 
-Full setup, commands, and the T36 bind-up live in **[HUMANS.md](HUMANS.md)**.
+Full setup, commands, and the T36 operations live in **[HUMANS.md](HUMANS.md)**.
 
 ## Selected results
 

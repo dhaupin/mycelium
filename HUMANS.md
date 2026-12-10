@@ -141,9 +141,9 @@ python -m http.server -d web 8000
 
 ## T36 bind-up checklist
 
-T36 is the one piece waiting on a human with Cloudflare access. The edge code is
-done; the following is the bind-up. The full operator version is in
-[DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy).
+T36 production bind-up is complete. The edge code and production KV binding are
+live; this checklist is the repeatable rebuild path. The full operator version
+is in [DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy).
 
 ### What you need
 
@@ -153,7 +153,8 @@ done; the following is the bind-up. The full operator version is in
 - Dashboard access for rate limiting / Bot Fight Mode.
 
 Never commit the token. The automation environment has no `wrangler` install and
-no Cloudflare credentials, which is why T36 is blocked here.
+no Cloudflare credentials, so the production binding is done manually in the
+dashboard.
 
 ### Bind it
 
@@ -170,21 +171,20 @@ no Cloudflare credentials, which is why T36 is blocked here.
    npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
    npx wrangler kv namespace list
    ```
-3. Bind `MYCELIUM_LANE_EDGE_KV` for **production and preview** in the Pages
-   dashboard:
+3. Bind `MYCELIUM_LANE_EDGE_KV` under **Production** in the Pages dashboard:
    ```text
    Pages project -> Settings -> Bindings -> Add -> KV namespace
      variable name: MYCELIUM_LANE_EDGE_KV
      KV namespace:  MYCELIUM_LANE_EDGE_KV
    ```
-   Pages has **Production** and **Preview** environments, not a separate
-   `staging` environment. Bind the namespace to both; the `staging` branch uses
-   Preview. The namespace name and binding name are both
-   `MYCELIUM_LANE_EDGE_KV`; the old `LANE_EDGE_KV` name is still accepted as a
-   fallback.
+   The namespace name and binding name are both `MYCELIUM_LANE_EDGE_KV`; the
+   old `LANE_EDGE_KV` name is still accepted as a fallback.
    `wrangler.jsonc` is local-preview only and has no
    `pages_build_output_dir`, so Cloudflare does not make these dashboard fields
    read-only. Redeploy after adding the binding.
+   Preview is optional. If the UI exposes a Preview environment, bind the same
+   namespace there; otherwise `staging` reports `degraded` and stays
+   isolate-local. Production does not depend on it.
 4. Add a dashboard rate-limit rule for `/api/lanes/validate` (for example
    10 requests/minute/IP), and enable Bot Fight Mode if the free plan exposes
    it. Turnstile is optional.
@@ -263,7 +263,8 @@ T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
 Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
 real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
 T43 added the local browser lab; T41 remains an advisory promotion dry run.
-T44's local verifier and receipt store are done; the edge half is gated on
-T36/KV. Canonical host and direct-origin fallback are documented in
-[docs/HOSTS.md](docs/HOSTS.md). Next: T42 real votes/sign-off; T44 edge binding
-remains open.
+T44's local verifier and receipt store are done, and the production edge
+receipt store is live with `MYCELIUM_LANE_EDGE_KV`; the staging preview is
+degraded because the Pages UI exposes no Preview binding. Canonical host and
+direct-origin fallback are documented in [docs/HOSTS.md](docs/HOSTS.md). Next:
+T42 real votes/sign-off and the T44 production kill-switch drill.

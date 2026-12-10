@@ -554,8 +554,9 @@ in `labs/data/lane_promotion_vote.json` and `docs/PROMOTION.md`.
 aggregate Pareto appearances. Browser D4/E8 encoders match Python golden bytes.
 The worker starts only after consent, pauses when the tab is hidden, and has no
 upload path. A 100% synthetic recall is possible and is not a real-corpus
-claim. This is a local lab, not a grid; T44 adds receipts only after T36/KV and
-trusted recomputation.
+claim. This is a local lab, not a grid; T44 adds receipts only after the
+production KV binding and trusted recomputation. Production receipts are live;
+the staging preview is degraded and optional.
 
 ## Result 45: Browser receipt and Node 7+5 gate
 

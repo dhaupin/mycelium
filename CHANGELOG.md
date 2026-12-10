@@ -13,7 +13,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   binding name for edge cooldowns and receipts; `LANE_EDGE_KV` remains a
   fallback. Pages bindings stay dashboard-managed; `wrangler.jsonc` is
   local-preview only and omits `pages_build_output_dir` so Settings -> Bindings
-  remains editable.
+  remains editable. Production is bound and reports `ready`; the staging
+  preview reports `degraded` because the project UI does not expose a Preview
+  binding.
 
 ### Added
 

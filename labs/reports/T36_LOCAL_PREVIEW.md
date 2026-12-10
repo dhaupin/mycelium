@@ -1,10 +1,10 @@
 # T36 - Local Pages preview, proven
 
-Date: 2026-12-09
+Date: 2026-12-09, updated 2026-12-10
 Branch: `scout/t36-local-preview-20261209`
 Base: `staging` (`1140562`)
-Status: **local preview proven; production deploy still blocked on Cloudflare
-access**
+Status: **local preview proven; production live since 2026-12-10; staging
+preview degraded because the Pages UI exposes no Preview binding**
 
 ## Hypothesis
 
@@ -205,15 +205,20 @@ python -m pytest -q                    204 passed
 `package.json` deliberately has no `"type"` field, so Node keeps treating both
 ESM `functions/*.js` and CJS `integrations/vant/lib/*.js` correctly.
 
-## What T36 still needs
+## Production status
 
-Local preview acceptance is now satisfied. Production deploy remains blocked on
-access, not code:
+T36 production is live (2026-12-10):
 
-- confirm the Pages project, account ID, and production/preview branches
-- create `MYCELIUM_LANE_EDGE_KV` and bind it to production and preview
-- add the dashboard rate-limit rule
-- deploy and verify production GET/POST plus static `/lanes.html`
+- `https://mycelium.creadev.org/api/lanes/validate` works
+- `https://mycelium.creadev.org/api/lanes/receipts` -> `status: "ready"`,
+  `kv_bound: true`
+- `https://mycelium-pub.pages.dev/api/lanes/receipts` -> same
+
+The current Pages project UI does not expose a Preview binding, so
+`staging.mycelium-pub.pages.dev/api/lanes/receipts` returns
+`status: "degraded"`, `kv_bound: false`. Preview is optional; production does not
+depend on it. Dashboard rate limiting / Bot Fight Mode remain optional
+hardening.
 
 ## Reproduce
 

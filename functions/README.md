@@ -21,8 +21,8 @@ declared `content-length` is only a fast path.
   secret.
 - It returns `measured`; the Python validator (`experiments/lane_submit.py`)
   performs fixed-corpus reproduction.
-- The optional `MYCELIUM_LANE_EDGE_KV` binding is required for cross-isolate cooldowns;
-  without it the limiter is isolate-local.
+- `MYCELIUM_LANE_EDGE_KV` is optional for local preview but required for
+  cross-isolate cooldowns; without it the limiter is isolate-local.
 
 ## `/api/lanes/receipts`
 
@@ -73,15 +73,15 @@ Unverified extras such as `fit_ms`, `search_ms`, the client's `kernel`, and any
 submitted `command` are dropped by normalization. A trusted job
 (`experiments/browser_verify.mjs`) still has to recompute the metrics.
 
-Bind `MYCELIUM_LANE_EDGE_KV` in the Pages dashboard for production and preview:
+Bind `MYCELIUM_LANE_EDGE_KV` under Production in the Pages dashboard:
 Settings -> Bindings -> Add -> KV namespace. The committed `wrangler.jsonc` is
 local-preview only and deliberately has no `pages_build_output_dir`, so the
-dashboard stays editable. The legacy `LANE_EDGE_KV` name remains accepted as a
-fallback.
+dashboard stays editable. Preview is optional; if the UI exposes it, bind the
+same namespace there, otherwise staging reports `degraded`. The legacy
+`LANE_EDGE_KV` name remains accepted as a fallback.
 
 Set the Pages KV binding `MYCELIUM_LANE_EDGE_KV` before relying on either
-function's
-persistence or cross-isolate cooldowns.
+function's persistence or cross-isolate cooldowns.
 
 Local checks:
 

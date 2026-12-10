@@ -1,7 +1,7 @@
 # T44f: task manifest and kill switch
 
 Date: 2026-12-09
-Status: done (local + edge code); production binding remains T36.
+Status: done (local + edge code); production binding live since 2026-12-10.
 
 ## What ships
 
@@ -47,4 +47,6 @@ reading the body. Unset or any other value means enabled.
 - `tests/lane_receipts.test.mjs`: `LANE_GRID_ENABLED=false` disables readiness
   and writes, and leaves KV untouched.
 
-The production kill-switch drill still requires the T36 Pages/KV binding.
+The production receipt store is live; the real production kill-switch drill
+remains. The staging preview is degraded because the Pages UI exposes no Preview
+binding.

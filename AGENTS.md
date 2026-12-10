@@ -5,7 +5,7 @@ audience; this exists so the next session does not re-learn the same lessons.
 
 Read first:
 
-- [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 bind-up
+- [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
 - [labs/PRD.md](./labs/PRD.md) - intent, users, cadence, lane program
@@ -213,12 +213,14 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `functions/api/lanes/validate.js`.
-- T36: local Pages preview **proven** (`npm ci && npm run smoke:edge`), including
-  static routes and GET/POST/429/415/413; production deploy still blocked on
-  Cloudflare project/KV access. Edge guards are implemented (64 KiB streamed
-  byte cap, JSON only, 60s cooldown, 3-failure 10-minute denylist, hashed
-  client key, optional `MYCELIUM_LANE_EDGE_KV`). Pages bindings are managed in
-  the dashboard; `wrangler.jsonc` is local-preview only and omits
+- T36: **production live** at `mycelium.creadev.org/api/lanes/validate` and
+  `mycelium-pub.pages.dev/api/lanes/validate`; `/api/lanes/receipts` reports
+  `status: ready`, `kv_bound: true`. Local preview proven
+  (`npm ci && npm run smoke:edge`), including GET/POST/429/415/413. The staging
+  preview is `degraded` because the current Pages UI exposes no Preview binding;
+  preview is optional. Edge guards: 64 KiB streamed byte cap, JSON only, 60s
+  cooldown, 3-failure 10-minute denylist, hashed client key. Pages bindings are
+  dashboard-managed; `wrangler.jsonc` is local-preview only and omits
   `pages_build_output_dir` so the dashboard stays editable. See `DEPLOY.md`
   section 3.
 - Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
@@ -243,7 +245,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   stores it. T44d adds explicit local submission (`experiments/lane_grid_submit.py`).
 - T44e: `functions/api/lanes/receipts.js` stores bounded browser receipts in
   `MYCELIUM_LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
-  CORS, and fail-closed `503`. Production KV binding still depends on T36.
+  CORS, and fail-closed `503`. Production KV binding is live; staging preview is
+  degraded and optional.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,
@@ -305,7 +308,8 @@ Each works on its own branch and opens a PR to `staging`, never `main`.
   reads actual on-disk metadata, so a wrong codec/bits/shard label fails.
 - T44f: `web/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
-  stop writes with `503`. Production drill remains T36.
+  stop writes with `503`. Production receipt store is live; the real production
+  kill-switch drill remains.
 - T42/T52: binding gates are clear; real votes and a real roster are still
   outstanding, so the default remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never

@@ -3,6 +3,7 @@
   "name": "mycelium-local-preview",
   // Local preview only. Do not add pages_build_output_dir: that makes this
   // file the Pages deployment source of truth and makes dashboard bindings
-  // read-only. Production and preview bindings live in Pages Settings -> Bindings.
+  // read-only. The production binding lives in Pages Settings -> Bindings;
+  // preview is optional and may not be exposed by the project UI.
   "compatibility_date": "2026-12-01"
 }

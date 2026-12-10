@@ -40,7 +40,7 @@ at 7+5.
 
 ## T44: opt-in verified grid
 
-A grid is only allowed after T36/KV and T43 parity:
+A grid is only allowed after the production KV binding and T43 parity:
 
 1. Static task manifest with public corpus and reviewed `LaneSpec` candidates.
 2. Explicit per-run opt-in; one worker; pause on hidden; stop on close.
@@ -81,8 +81,9 @@ codec, and checks `bytes` exactly, `mse` within 0.1%, `recall_at_10` within
 declared `best_bytes.bytes` against the recomputed cheapest lane. It writes
 `mycelium-browser-verification@1` and rejects `network: true`, unknown lanes,
 duplicate lanes, or more than 10 runs. A partial receipt is reported with its
-coverage. This is recomputation, not the grid: edge storage and the T36 binding
-are still separate. See `labs/reports/T44B_VERIFIER.md`.
+coverage. This is recomputation, not the grid: the production edge receipt
+store is live, while the staging preview is degraded and optional. See
+`labs/reports/T44B_VERIFIER.md`.
 
 A local receipt store is also available:
 
