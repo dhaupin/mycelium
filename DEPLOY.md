@@ -333,7 +333,7 @@ Python batch validator remains the only reproduction authority.
 - [x] static `lanes.html` still 200
 - [x] 64 KiB / 415 / 429 paths observed
 - [x] production receipt store smoke (T44g)
-- [ ] production disabled-state kill-switch drill (T44h)
+- [x] production disabled/enabled kill-switch drill (T44h)
 - [ ] dashboard rate limit configured or explicitly deferred
 
 ## 4. Coreforge rigging
@@ -419,7 +419,7 @@ Trusted Publishing pattern rather than an `NPM_TOKEN` secret.
 - [x] `/api/lanes/validate` GET/POST works in production (T36)
 - [x] `MYCELIUM_LANE_EDGE_KV` binding live in production; preview is optional
 - [x] production receipt store smoke (T44g)
-- [ ] production disabled-state kill-switch drill (T44h)
+- [x] production disabled/enabled kill-switch drill (T44h)
 - [ ] dashboard rate limit configured or explicitly deferred
 - [ ] `labs/data` reports are committed
 - [ ] version surfaces and changelog agree

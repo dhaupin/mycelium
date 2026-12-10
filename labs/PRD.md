@@ -195,7 +195,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-f code done and production receipt store live; T45 package vertical slice done; T46 DB contract done; T44 production kill-switch drill next.
+- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done; T42/T52 next.
 
 ## Release process
 

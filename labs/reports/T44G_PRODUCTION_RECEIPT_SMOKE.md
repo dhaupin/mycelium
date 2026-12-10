@@ -51,7 +51,13 @@ RESULT: pass (live Pages kill switch, disabled)
 ```
 
 Pages briefly served the previous deployment from an old isolate after the
-redeploy; the drill now polls for up to 60 seconds before asserting. The
-production variable still needs to be removed (or set to `true`) and the
-project redeployed; then `EXPECT=enabled npm run drill:edge:kill` confirms the
-restored state.
+redeploy; the drill now polls for up to 60 seconds before asserting.
+
+After restoring the production variable, the enabled check passed:
+
+```text
+PASS GET readiness (enabled)              200
+RESULT: pass (live Pages kill switch, enabled)
+```
+
+The production receipt smoke also passed again after restore, so T44h is done.

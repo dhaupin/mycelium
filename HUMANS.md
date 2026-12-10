@@ -199,9 +199,9 @@ dashboard.
      --data @labs/data/lane_worker_submission.json
    ```
    `smoke:edge:prod` checks live readiness, a bounded write, idempotency,
-   readback, and a missing id. The disabled-state drill is `T44h`:
-   set `LANE_GRID_ENABLED=false`, redeploy, run `npm run drill:edge:kill`,
-   restore the variable, redeploy, and run
+   readback, and a missing id. The `T44h` kill-switch drill passes for both
+   states: set `LANE_GRID_ENABLED=false`, redeploy, run
+   `npm run drill:edge:kill`, restore the variable, redeploy, and run
    `EXPECT=enabled npm run drill:edge:kill`.
 6. Deploy: push `main` for a Git-integrated project, or from the repo root:
    ```bash
