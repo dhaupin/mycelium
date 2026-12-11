@@ -98,7 +98,7 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(body["ok"])
         self.assertEqual(body["service"], "mycelium")
-        self.assertEqual(body["contract"], 1)
+        self.assertEqual(body["contract"], 2)
         self.assertEqual(body["dim"], 8)
         self.assertEqual(body["store"], "open")
         self.assertTrue(body["locked"])
@@ -228,6 +228,81 @@ class SidecarTest(unittest.TestCase):
             finally:
                 server.stop()
                 backend.close()
+
+    def test_get_get_many_scan_and_count(self):
+        self._reset()
+        self._index_three()
+
+        status, body = _request(
+            self.base + "/get", "POST", {"id": "a"}
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["found"])
+        self.assertEqual(body["key"], "a")
+        self.assertEqual(body["payload"]["text"], "alpha")
+        self.assertEqual(body["vector"], [1, 0, 0, 0, 0, 0, 0, 0])
+
+        status, body = _request(
+            self.base + "/get", "POST", {"id": "missing"}
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(body["found"])
+        self.assertIsNone(body["payload"])
+
+        status, body = _request(
+            self.base + "/get-many",
+            "POST",
+            {"ids": ["c", "missing", "a", "c"]},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [item["key"] for item in body["items"]],
+            ["c", "missing", "a", "c"],
+        )
+        self.assertEqual(
+            [item["found"] for item in body["items"]],
+            [True, False, True, True],
+        )
+
+        status, body = _request(
+            self.base + "/scan", "POST", {"limit": 2}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([item["key"] for item in body["items"]], ["a", "b"])
+        self.assertEqual(body["next_after"], "b")
+        self.assertTrue(body["has_more"])
+
+        status, body = _request(
+            self.base + "/scan", "POST", {"after": "b"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([item["key"] for item in body["items"]], ["c"])
+        self.assertFalse(body["has_more"])
+
+        status, body = _request(
+            self.base + "/scan",
+            "POST",
+            {"where": {"text": "beta"}, "include_vectors": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual([item["key"] for item in body["items"]], ["b"])
+        self.assertEqual(body["items"][0]["vector"][1], 1)
+
+        status, body = _request(self.base + "/count", "POST", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["count"], 3)
+
+        status, body = _request(
+            self.base + "/count", "POST", {"prefix": "a"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["count"], 1)
+
+        status, body = _request(
+            self.base + "/count", "POST", {"where": {"text": "alpha"}}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["count"], 1)
 
     def test_index_search_flush_delete(self):
         self._reset()

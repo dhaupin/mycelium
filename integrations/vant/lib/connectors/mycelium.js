@@ -110,9 +110,10 @@ class MyceliumConnector {
                     error: 'the endpoint did not identify as a mycelium sidecar'
                 };
             }
-            if (Number(health.contract) !== 1) {
+            if (![1, 2].includes(Number(health.contract))) {
                 throw new MyceliumError(
-                    `mycelium sidecar contract ${health.contract} is not supported (expected 1)`,
+                    `mycelium sidecar contract ${health.contract} is not supported ` +
+                        '(expected 1 or 2)',
                     'MYCELIUM_CONTRACT_MISMATCH',
                     false
                 );
@@ -220,6 +221,32 @@ class MyceliumConnector {
             'MYCELIUM_ASYNC_ONLY',
             false
         );
+    }
+
+    async getAsync(id) {
+        return this._request('POST', '/get', { id: String(id) });
+    }
+
+    async getManyAsync(ids) {
+        if (!Array.isArray(ids)) {
+            throw new MyceliumError(
+                'getManyAsync needs an array of ids',
+                'MYCELIUM_BAD_IDS',
+                false
+            );
+        }
+        return this._request('POST', '/get-many', {
+            ids: ids.map((id) => String(id))
+        });
+    }
+
+    async scanAsync(options = {}) {
+        return this._request('POST', '/scan', options);
+    }
+
+    async countAsync(options = {}) {
+        const result = await this._request('POST', '/count', options);
+        return result.count;
     }
 
     async deleteAsync(id) {

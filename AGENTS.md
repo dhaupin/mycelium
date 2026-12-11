@@ -370,6 +370,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   reads with `MYCELIUM_STORE_DAMAGED` (503), adds `/verify` and `/backup`, and
   the Vant connector rejects an unknown contract with
   `MYCELIUM_CONTRACT_MISMATCH`.
+- T64: sidecar contract 2 adds `/get`, `/get-many`, `/scan`, and `/count` with
+  the Python read shapes; the connector exposes `getAsync`, `getManyAsync`,
+  `scanAsync`, and `countAsync`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

@@ -17,11 +17,24 @@ function respond(body, status = 200) {
 test('connect refuses an unknown contract with a typed error', async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () =>
-    respond({ ok: true, service: 'mycelium', contract: 2, store: 'open' });
+    respond({ ok: true, service: 'mycelium', contract: 3, store: 'open' });
   try {
     const result = await new MyceliumConnector().connect();
     assert.equal(result.connected, false);
     assert.equal(result.code, 'MYCELIUM_CONTRACT_MISMATCH');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('connect accepts contract 2', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () =>
+    respond({ ok: true, service: 'mycelium', contract: 2, store: 'open', dim: 8 });
+  try {
+    const result = await new MyceliumConnector().connect();
+    assert.equal(result.connected, true);
+    assert.equal(result.contract, 2);
   } finally {
     globalThis.fetch = original;
   }

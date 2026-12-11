@@ -22,10 +22,12 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from mycelium.filters import compile_where
 from mycelium.store import MyceliumKV
 from mycelium.store.locking import DatabaseLockedError, FileLock
 
 MAX_TOP_K = 1000
+MAX_SCAN_LIMIT = 1000
 
 
 class SidecarRequestError(ValueError):
@@ -285,6 +287,157 @@ class MyceliumBackend:
                     }
                 )
             return results
+
+    def get(self, key) -> dict:
+        if not isinstance(key, str) or not key:
+            raise SidecarRequestError("id_required", "get requires a string id")
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            try:
+                vector, payload = self.store.get(key)
+            except KeyError:
+                return {"key": key, "vector": None, "payload": None, "found": False}
+            return {
+                "key": key,
+                "vector": np.asarray(vector, dtype=float).tolist(),
+                "payload": payload,
+                "found": True,
+            }
+
+    def get_many(self, ids) -> list[dict]:
+        if not isinstance(ids, list) or any(not isinstance(key, str) for key in ids):
+            raise SidecarRequestError(
+                "ids_required", "get-many requires an array of string ids"
+            )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            items = []
+            for key in ids:
+                try:
+                    vector, payload = self.store.get(key)
+                except KeyError:
+                    items.append(
+                        {"key": key, "vector": None, "payload": None, "found": False}
+                    )
+                else:
+                    items.append(
+                        {
+                            "key": key,
+                            "vector": np.asarray(vector, dtype=float).tolist(),
+                            "payload": payload,
+                            "found": True,
+                        }
+                    )
+            return items
+
+    def scan(
+        self,
+        prefix=None,
+        after=None,
+        before=None,
+        limit=100,
+        reverse=False,
+        where=None,
+        include_vectors=False,
+    ) -> dict:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise SidecarRequestError("limit_invalid", "limit must be an integer >= 1")
+        limit = min(limit, MAX_SCAN_LIMIT)
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise SidecarRequestError(
+                    "scan_invalid", f"{name} must be a string or null"
+                )
+        if not isinstance(reverse, bool):
+            raise SidecarRequestError("scan_invalid", "reverse must be a boolean")
+        if not isinstance(include_vectors, bool):
+            raise SidecarRequestError(
+                "scan_invalid", "include_vectors must be a boolean"
+            )
+        try:
+            predicate = compile_where(where)
+        except (TypeError, ValueError) as error:
+            raise SidecarRequestError("where_invalid", str(error)) from None
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            keys = sorted(self.store.keys(), reverse=reverse)
+            if prefix is not None:
+                keys = [key for key in keys if key.startswith(prefix)]
+            if after is not None:
+                keys = (
+                    [key for key in keys if key < after]
+                    if reverse
+                    else [key for key in keys if key > after]
+                )
+            if before is not None:
+                keys = [key for key in keys if key < before]
+            if predicate is not None:
+                candidate_keys = self.store.payload_candidates(where)
+                if candidate_keys is not None:
+                    keys = [key for key in keys if key in candidate_keys]
+                keys = [
+                    key for key in keys if predicate(self.store.get(key)[1])
+                ]
+            page_keys = keys[:limit]
+            items = []
+            for key in page_keys:
+                vector, payload = self.store.get(key)
+                items.append(
+                    {
+                        "key": key,
+                        "payload": payload,
+                        "vector": (
+                            np.asarray(vector, dtype=float).tolist()
+                            if include_vectors
+                            else None
+                        ),
+                    }
+                )
+            return {
+                "items": items,
+                "next_after": (
+                    page_keys[-1] if len(keys) > limit and page_keys else None
+                ),
+                "has_more": len(keys) > limit,
+            }
+
+    def count(self, where=None, prefix=None, after=None, before=None) -> int:
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise SidecarRequestError(
+                    "scan_invalid", f"{name} must be a string or null"
+                )
+        try:
+            predicate = compile_where(where)
+        except (TypeError, ValueError) as error:
+            raise SidecarRequestError("where_invalid", str(error)) from None
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            keys = self.store.keys()
+            if prefix is not None:
+                keys = [key for key in keys if key.startswith(prefix)]
+            if after is not None:
+                keys = [key for key in keys if key > after]
+            if before is not None:
+                keys = [key for key in keys if key < before]
+            if predicate is None:
+                return len(keys)
+            candidate_keys = self.store.payload_candidates(where)
+            if candidate_keys is not None:
+                keys = [key for key in keys if key in candidate_keys]
+            return sum(1 for key in keys if predicate(self.store.get(key)[1]))
 
     def delete(self, key: str) -> bool:
         with self._lock:

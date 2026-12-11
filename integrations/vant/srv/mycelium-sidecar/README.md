@@ -5,13 +5,17 @@ wire.
 
 ## Contract
 
-`contract: 1`. Additive fields are allowed; bump on breaking changes.
+`contract: 2`. Additive fields are allowed; bump on breaking changes.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"version":"mycelium-sidecar/0.1.0","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"version":"mycelium-sidecar/0.1.0","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
 | `POST /search` | `{"vector":[0.1,...],"top_k":5}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}]}` |
+| `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
+| `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
+| `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
+| `POST /count` | `{"where?":{},"prefix?":"doc-","after?":null,"before?":null}` | `{"ok":true,"count":2}` |
 | `POST /delete` | `{"id":"doc-1"}` | `{"ok":true,"deleted":true}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":1,"snapshot_mb":0.001,...}` |
 | `POST /verify` | `{}` | `{"ok":true,"count":1,"dim":384,"compact":true,"codes_ok":true,"snapshot":{"sha256":"..."}}` |
@@ -43,9 +47,10 @@ answer HTTP 503 with `MYCELIUM_STORE_DAMAGED` instead of an empty result.
 mismatched snapshot answers HTTP 200 with `ok:false` and a
 `MYCELIUM_SNAPSHOT_*` code. `/backup` flushes first and copies atomically.
 
-The connector refuses a `contract` other than 1 with
-`MYCELIUM_CONTRACT_MISMATCH`, and a health payload whose `store` is not `open`
-with `MYCELIUM_STORE_NOT_OPEN`.
+The connector accepts contract 1 or 2, refuses any other value with
+`MYCELIUM_CONTRACT_MISMATCH`, and refuses a health payload whose `store` is not
+`open` with `MYCELIUM_STORE_NOT_OPEN`. It exposes `getAsync`, `getManyAsync`,
+`scanAsync`, and `countAsync` for the read routes.
 
 ## Search validation
 

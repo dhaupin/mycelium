@@ -31,7 +31,7 @@ from backends import (
 )
 
 VERSION = "mycelium-sidecar/0.1.0"
-CONTRACT = 1
+CONTRACT = 2
 DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 
@@ -211,6 +211,33 @@ def make_server(
                 if path == "/backup":
                     result = backend.backup(body.get("path"))
                     return self._send_json(200, {"ok": True, **result})
+                if path == "/get":
+                    item = backend.get(body.get("id"))
+                    return self._send_json(200, {"ok": True, **item})
+                if path == "/get-many":
+                    items = backend.get_many(body.get("ids"))
+                    return self._send_json(
+                        200, {"ok": True, "items": items}
+                    )
+                if path == "/scan":
+                    page = backend.scan(
+                        prefix=body.get("prefix"),
+                        after=body.get("after"),
+                        before=body.get("before"),
+                        limit=body.get("limit", 100),
+                        reverse=body.get("reverse", False),
+                        where=body.get("where"),
+                        include_vectors=body.get("include_vectors", False),
+                    )
+                    return self._send_json(200, {"ok": True, **page})
+                if path == "/count":
+                    total = backend.count(
+                        where=body.get("where"),
+                        prefix=body.get("prefix"),
+                        after=body.get("after"),
+                        before=body.get("before"),
+                    )
+                    return self._send_json(200, {"ok": True, "count": total})
                 if path == "/delete":
                     deleted = backend.delete(body.get("id", ""))
                     return self._send_json(
