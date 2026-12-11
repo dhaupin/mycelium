@@ -54,10 +54,11 @@ NPM_TOKEN=<npm-token> node ~/web/mycelium-main/scripts/ship-from-download.cjs --
 NPM_TOKEN=<npm-token> node ~/web/mycelium-main/scripts/ship-from-download.cjs
 ```
 
-The script defaults to:
-
-- target: `/storage/emulated/0/Download/mycelium-main/mycelium-main`
-- staging root: `~/web/mycelium-main`
+The script auto-detects the extracted tree in the usual Download locations:
+`.../Download/mycelium-main/mycelium-main`, `.../Download/mycelium-main`, and
+the `~/storage/downloads` equivalents. It picks the first folder whose
+`package.json` is `mycelium-db`. The staging root defaults to
+`~/web/mycelium-main`.
 
 Override with `--target` or `--root` if the zip extracted elsewhere. Use
 `--token-file ~/npm-token` if the token is in a file. `--clean` removes the

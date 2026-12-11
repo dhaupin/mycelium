@@ -16,7 +16,7 @@
  *   NPM_TOKEN=<token> node scripts/ship-from-download.cjs [--dry-run] [--clean]
  *
  * Defaults for the phone:
- *   --target /storage/emulated/0/Download/mycelium-main/mycelium-main
+ *   --target auto-detected under Download (nested or flat mycelium-main)
  *   --root   ~/web/mycelium-main
  *
  * Override either path when the zip extracted somewhere else. The staged tree
@@ -60,8 +60,25 @@ const path = require('node:path')
 const TOKEN_ENV = 'NPM_TOKEN'
 const TOKEN_ENV_ALIAS = 'NPM_SHIP_TOKEN'
 const PACKAGE_NAME = 'mycelium-db'
-const DEFAULT_TARGET = '/storage/emulated/0/Download/mycelium-main/mycelium-main'
+const DEFAULT_TARGET_CANDIDATES = [
+  '/storage/emulated/0/Download/mycelium-main/mycelium-main',
+  '/storage/emulated/0/Download/mycelium-main',
+  path.join(os.homedir(), 'storage/downloads/mycelium-main/mycelium-main'),
+  path.join(os.homedir(), 'storage/downloads/mycelium-main'),
+]
+const DEFAULT_TARGET = DEFAULT_TARGET_CANDIDATES[0]
 const DEFAULT_ROOT = '~/web/mycelium-main'
+
+function defaultTarget(candidates = DEFAULT_TARGET_CANDIDATES) {
+  for (const candidate of candidates) {
+    const pkgPath = path.join(candidate, 'package.json')
+    if (!fs.existsSync(pkgPath)) continue
+    try {
+      if (JSON.parse(fs.readFileSync(pkgPath, 'utf8')).name === PACKAGE_NAME) return candidate
+    } catch { /* another candidate may be the real tree */ }
+  }
+  return candidates[0] || DEFAULT_TARGET
+}
 
 function expandHome(p) {
   if (p === '~') return os.homedir()
@@ -89,7 +106,7 @@ function tokenProblems(t) {
  * so tests drive the whole thing offline (no npm, no network).
  */
 function ship(opts = {}) {
-  const target = expandHome(String(opts.target || DEFAULT_TARGET))
+  const target = expandHome(String(opts.target || defaultTarget()))
   const rootArg = expandHome(String(opts.root || DEFAULT_ROOT))
   const dryRun = Boolean(opts.dryRun)
   const run = opts.run || ((cmd, args, o) => require('node:child_process').spawnSync(cmd, args, { stdio: 'inherit', ...o }))
@@ -227,7 +244,7 @@ if (require.main === module) {
   NPM_TOKEN=<token> node scripts/ship-from-download.cjs [options]
 
 Options:
-  --target <path>     extracted repo tree (default: ${DEFAULT_TARGET})
+  --target <path>     extracted repo tree (auto-detected; default tries nested/flat Download)
   --root <path>       staging folder in the Termux home (default: ${DEFAULT_ROOT})
   --token-file <path> first non-comment line is the npm token
   --dry-run           run npm publish --dry-run
@@ -262,4 +279,4 @@ target; --clean removes only the staged root.
   process.exit(res.code)
 }
 
-module.exports = { ship, tokenProblems, expandHome, TOKEN_ENV, TOKEN_ENV_ALIAS, PACKAGE_NAME, DEFAULT_TARGET, DEFAULT_ROOT }
+module.exports = { ship, tokenProblems, expandHome, defaultTarget, TOKEN_ENV, TOKEN_ENV_ALIAS, PACKAGE_NAME, DEFAULT_TARGET, DEFAULT_TARGET_CANDIDATES, DEFAULT_ROOT }

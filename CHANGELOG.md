@@ -50,9 +50,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Phone npm lane.** `scripts/ship-from-download.cjs` stages a GitHub zip
-  download inside the Termux home, installs runtime dependencies only, checks
-  the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
+- **Phone npm lane.** `scripts/ship-from-download.cjs` auto-detects a nested or
+  flat GitHub zip extraction, stages it inside the Termux home, installs runtime
+  dependencies only, checks the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
   the `prepublishOnly` gate. Tests cover refusals, token handling, staging, and
   cleanup.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI

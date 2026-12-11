@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const require = createRequire(import.meta.url)
-const { ship, tokenProblems, PACKAGE_NAME } = require('../scripts/ship-from-download.cjs')
+const { ship, tokenProblems, defaultTarget, PACKAGE_NAME } = require('../scripts/ship-from-download.cjs')
 const TOKEN = `npm_${'a'.repeat(30)}`
 
 function temp(prefix = 'mycelium-ship-') {
@@ -27,6 +27,19 @@ function fakeRun(calls) {
     return { status: 0 }
   }
 }
+
+test('defaultTarget finds flat or nested download folders', () => {
+  const base = temp()
+  const flat = join(base, 'mycelium-main')
+  const nested = join(flat, 'mycelium-main')
+  mkdirSync(nested, { recursive: true })
+  writeFileSync(join(flat, 'package.json'), JSON.stringify({ name: PACKAGE_NAME }))
+  assert.equal(defaultTarget([join(base, 'missing'), flat, nested]), flat)
+  writeFileSync(join(nested, 'package.json'), JSON.stringify({ name: PACKAGE_NAME }))
+  assert.equal(defaultTarget([join(base, 'missing'), nested, flat]), nested)
+  assert.equal(defaultTarget([join(base, 'missing')]), join(base, 'missing'))
+  rmSync(base, { recursive: true, force: true })
+})
 
 test('tokenProblems accepts only npm_-prefixed printable tokens', () => {
   assert.equal(tokenProblems(TOKEN), null)

@@ -33,8 +33,8 @@ npm publish --access public
 # npm from a phone (Termux), after unzipping the GitHub download:
 #   NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run
 #   NPM_TOKEN=<token> node scripts/ship-from-download.cjs
-# Defaults: target /storage/emulated/0/Download/mycelium-main/mycelium-main,
-# root ~/web/mycelium-main. See docs/PUBLISHING.md.
+# The script auto-detects the extracted tree in Download (nested or flat) and
+# stages under ~/web/mycelium-main. See docs/PUBLISHING.md.
 
 # PyPI: two projects
 python -m build --sdist --wheel --outdir python-dist

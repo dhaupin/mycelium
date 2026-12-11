@@ -275,7 +275,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 510 Python, 173 Node; conformance 123/123; T62-T79 merged on
+- Tests: 510 Python, 174 Node; conformance 123/123; T62-T79 merged on
   `staging` and `main`; CI green on both (main run 48701086963, staging run
   48701090276) with the npm-pack and python-wheel smoke jobs; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
