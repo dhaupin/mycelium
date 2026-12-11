@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -15,6 +16,33 @@ test('the repo package passes the prepublish check', () => {
   })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /mycelium-db@0\.1\.0 ok/)
+})
+
+test('npm pack ships the Vant connector and adapter', () => {
+  const result = spawnSync(
+    'npm',
+    ['pack', '--dry-run', '--json', '--ignore-scripts'],
+    { cwd: ROOT, encoding: 'utf8' }
+  )
+  assert.equal(result.status, 0, result.stderr)
+  const parsed = JSON.parse(result.stdout)
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed['mycelium-db']
+  const paths = new Set(entry.files.map((file) => file.path))
+  for (const rel of [
+    'integrations/vant/lib/connectors/mycelium.js',
+    'integrations/vant/lib/connectors/mycelium-snapshot.js',
+    'integrations/vant/lib/adapters/mycelium.js',
+  ]) {
+    assert.ok(paths.has(rel), `tarball is missing ${rel}`)
+  }
+})
+
+test('the package exposes the Vant connector on a subpath', () => {
+  const require = createRequire(import.meta.url)
+  const { MyceliumConnector } = require('mycelium-db/vant')
+  const { MyceliumAdapter } = require('mycelium-db/vant/adapter')
+  assert.equal(typeof MyceliumConnector, 'function')
+  assert.equal(typeof MyceliumAdapter, 'function')
 })
 
 test('the prepublish check refuses a different package name', () => {

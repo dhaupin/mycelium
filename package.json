@@ -55,5 +55,14 @@
   },
   "devDependencies": {
     "wrangler": "4.172.1"
+  },
+  "exports": {
+    ".": "./integrations/vant/lib/mycelium-snapshot.js",
+    "./vant": "./integrations/vant/lib/connectors/mycelium.js",
+    "./vant/connector": "./integrations/vant/lib/connectors/mycelium.js",
+    "./vant/snapshot": "./integrations/vant/lib/connectors/mycelium-snapshot.js",
+    "./vant/adapter": "./integrations/vant/lib/adapters/mycelium.js",
+    "./vant/*": "./integrations/vant/lib/*.js",
+    "./package.json": "./package.json"
   }
 }

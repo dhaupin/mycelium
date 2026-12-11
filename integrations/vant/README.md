@@ -22,7 +22,7 @@ integrations/vant/
   bin/
     mycelium-db.js                   inspect/search/scan/write/verify CLI
   patches/
-    0001-addbulk-connector.patch     pinned-copy addBulk patch (upstream #708 fixed)
+    0001-addbulk-connector.patch     legacy pinned-copy patch (upstream #708 fixed)
   demo/
     index-vant.js                    real end-to-end run over Vant docs
     search-snapshot.js               Node-only snapshot read/search
@@ -32,6 +32,18 @@ integrations/vant/
     durable-save.js                  Node-only fsync/checksum demo
     batch-delete.js                  Node-only 100-ID batch delete
 ```
+
+## Install from npm
+
+The connector and adapter ship in `mycelium-db`; no copy-in is required:
+
+```js
+const { MyceliumConnector } = require('mycelium-db/vant');
+const { MyceliumAdapter } = require('mycelium-db/vant/adapter');
+```
+
+`npm pack` includes all four Vant files, and `scripts/check-npm-package.cjs`
+fails the publish if one is missing.
 
 ## Wire contract
 
@@ -164,21 +176,13 @@ await store.addAsync('doc-1', 'written by Node');
 
 ### Batch write (T21)
 
-The pinned Vant copy loops `addAsync` inside `addBulk`. Upstream `axolotl`
-(`20e9a6b`) now delegates to `connector.addBulk` and closes issue #708, so the
-local patch is only needed for the pinned copy:
-
-```bash
-cd ../vant
-git apply ../mycelium/integrations/vant/patches/0001-addbulk-connector.patch
-cd ../mycelium
-node integrations/vant/demo/batch-write.js
-```
-
-The patched `addBulk` delegates to `connector.addBulk`; the connector embeds in
-parallel, appends all vectors with one code/matrix allocation, and saves once.
-Measured 918 -> 1018 vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector,
-16.6 ms reload, 100/100 exact self-hits, 0.803 MB file. Upstream issue: https://github.com/dhaupin/vant/issues/708.
+Upstream Vant `axolotl` (`20e9a6b`) delegates `addBulk` to
+`connector.addBulk` and closes issue #708. The patch is no longer needed; keep
+it only for old pinned copies. The connector embeds in parallel, appends all
+vectors with one code/matrix allocation, and saves once. Measured 918 -> 1018
+vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector, 16.6 ms reload,
+100/100 exact self-hits, 0.803 MB file. Upstream issue:
+https://github.com/dhaupin/vant/issues/708.
 
 ### Delete (T22)
 

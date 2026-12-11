@@ -373,6 +373,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T64: sidecar contract 2 adds `/get`, `/get-many`, `/scan`, and `/count` with
   the Python read shapes; the connector exposes `getAsync`, `getManyAsync`,
   `scanAsync`, and `countAsync`.
+- T65: the npm package exports `mycelium-db/vant`, `mycelium-db/vant/adapter`,
+  and `mycelium-db/vant/snapshot`; `npm pack` must contain the connector and
+  adapter, and the connector refuses an unsupported contract.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

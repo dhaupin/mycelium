@@ -14,6 +14,9 @@ const REQUIRED_FILES = [
   'README.md',
   'LICENSE',
   'integrations/vant/lib/mycelium-snapshot.js',
+  'integrations/vant/lib/connectors/mycelium.js',
+  'integrations/vant/lib/connectors/mycelium-snapshot.js',
+  'integrations/vant/lib/adapters/mycelium.js',
   'integrations/vant/bin/mycelium-db.js',
   'shared/codec-core.js',
 ]
@@ -43,6 +46,12 @@ function checkPackage(root = path.resolve(__dirname, '..')) {
   }
   if (pkg.bin?.['mycelium-db'] !== 'integrations/vant/bin/mycelium-db.js') {
     problems.push('bin.mycelium-db must point at integrations/vant/bin/mycelium-db.js')
+  }
+  if (pkg.exports?.['./vant'] !== './integrations/vant/lib/connectors/mycelium.js') {
+    problems.push('exports["./vant"] must point at the connector')
+  }
+  if (pkg.exports?.['./vant/adapter'] !== './integrations/vant/lib/adapters/mycelium.js') {
+    problems.push('exports["./vant/adapter"] must point at the adapter')
   }
   if (!Array.isArray(pkg.files) || pkg.files.length === 0) {
     problems.push('files allow-list is missing')
