@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { pythonCommand } from './python-command.mjs';
 
 const require = createRequire(import.meta.url);
 const { MyceliumConnector } = require(
@@ -44,7 +45,7 @@ test('the connector drives the real sidecar through collections and maintenance'
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const child = spawn(
-    process.env.PYTHON || 'python3',
+    pythonCommand(),
     [
       'integrations/vant/srv/mycelium-sidecar/main.py',
       '--path',
