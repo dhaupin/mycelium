@@ -43,15 +43,13 @@ def codec_from_metadata(meta: dict):
         # D4 fits one scale per block, matching ``MyceliumKV.load``.
 
         codec.scale = np.asarray(meta["scale"], dtype=float).reshape(codec.n_blocks)
-        return codec
-    if name == "packed-e8":
+    elif name == "packed-e8":
         codec = PackedE8Codec(dim, int(meta.get("bits", 6)))
         codec.center = np.asarray(meta["center"], dtype=float).reshape(
             codec.n_blocks, 8
         )
         codec.scale = np.asarray(meta["scale"], dtype=float).reshape(codec.n_blocks)
-        return codec
-    if name == "packed-residual-e8":
+    elif name == "packed-residual-e8":
         codec = PackedResidualE8Codec(
             dim,
             int(meta.get("base_bits", 6)),
@@ -64,5 +62,14 @@ def codec_from_metadata(meta: dict):
         codec.base.scale = np.asarray(meta["base_scale"], dtype=float).reshape(
             codec.base.n_blocks
         )
-        return codec
-    raise ValueError(f"unknown mycelium codec: {name}")
+    else:
+        raise ValueError(f"unknown mycelium codec: {name}")
+    # A declared width that disagrees with the codec would silently mis-slice
+    # every code, so treat it as a malformed manifest instead of trusting it.
+    declared = meta.get("code_nbytes")
+    if declared is not None and int(declared) != codec.nbytes:
+        raise ValueError(
+            f"{name} manifest declares code_nbytes={int(declared)} "
+            f"but encodes {codec.nbytes}"
+        )
+    return codec

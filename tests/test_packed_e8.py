@@ -1,10 +1,15 @@
 """Tests for the fixed-width packed E8 codec."""
 
+import hashlib
+import json
+import struct
+import zlib
+
 import numpy as np
 import pytest
 
 from mycelium import MyceliumKV
-from mycelium.portable import export_snapshot
+from mycelium.portable import export_snapshot, read_snapshot
 from mycelium.portable_reader import load_portable
 from mycelium.store.codecs import codec_from_metadata
 from mycelium.store.packed import (
@@ -146,3 +151,82 @@ def test_empty_packed_e8_snapshot_exports(tmp_path):
     exported = load_portable(portable)
     assert exported.manifest["codec"] == "packed-e8"
     assert exported.manifest["count"] == 0
+
+
+def _rewrite_mycs3(path, manifest, codes):
+    raw_manifest = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
+    manifest_bytes = zlib.compress(raw_manifest, 9)
+    body = (
+        b"MYCS3\n"
+        + struct.pack("<I", len(manifest_bytes))
+        + manifest_bytes
+        + struct.pack("<I", len(codes))
+        + codes
+    )
+    path.write_bytes(body + hashlib.sha256(body[6:]).digest())
+
+
+def test_portable_rejects_code_nbytes_mismatch(tmp_path):
+    data = _data(8, 64, seed=11)
+    keys = [f"key-{index}" for index in range(len(data))]
+    snapshot = tmp_path / "base.npz"
+    portable = tmp_path / "base.mycs"
+    tampered = tmp_path / "tampered.mycs"
+    store = MyceliumKV(
+        64,
+        compact=True,
+        compact_codec="packed-e8",
+        compact_bits=6,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many(keys, data)
+    store.save(snapshot)
+    export_snapshot(snapshot, portable, fsync=False)
+
+    manifest, codes, _ = read_snapshot(portable)
+    width = manifest["code_nbytes"]
+    manifest = dict(manifest)
+    manifest["code_nbytes"] = 1
+    short = b"".join(
+        codes[index * width : index * width + 1] for index in range(manifest["count"])
+    )
+    _rewrite_mycs3(tampered, manifest, short)
+
+    with pytest.raises(ValueError, match="code_nbytes"):
+        load_portable(tampered)
+
+
+def test_snapshot_load_rejects_code_width_mismatch(tmp_path):
+    data = _data(8, 64, seed=12)
+    keys = [f"key-{index}" for index in range(len(data))]
+    snapshot = tmp_path / "base.npz"
+    crafted = tmp_path / "crafted.npz"
+    store = MyceliumKV(
+        64,
+        compact=True,
+        compact_codec="packed-e8",
+        compact_bits=6,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many(keys, data)
+    store.save(snapshot)
+
+    with np.load(snapshot, allow_pickle=False) as arrays:
+        meta = json.loads(str(arrays["meta"]))
+        center = np.asarray(arrays["compact_center"])
+        scale = np.asarray(arrays["compact_scale"])
+        codes = np.asarray(arrays["codes"])
+    np.savez_compressed(
+        crafted,
+        meta=np.array(json.dumps(meta)),
+        compact_center=center,
+        compact_scale=scale,
+        codes=codes[:, :1],
+    )
+
+    with pytest.raises(ValueError, match="codes width"):
+        MyceliumKV.load(crafted)
