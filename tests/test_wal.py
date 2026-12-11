@@ -1,9 +1,12 @@
 """Tests for the append-only write-ahead log."""
 
+import struct
+
 import numpy as np
 
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
+from mycelium.store.wal import MAGIC, encode_record, read_records
 
 
 def _store(tmp_path, **kwargs):
@@ -243,3 +246,128 @@ def test_legacy_wal_keeps_appending_json(tmp_path):
     assert wal_path.read_text(encoding="utf-8").count("\n") == 2
     loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
     assert {"seed", "legacy", "new"} <= set(loaded.keys())
+
+
+def _six_frame_wal_with_corrupt_third(tmp_path):
+    """Snapshot + six 30-byte put frames; frame 3's length prefix is damaged."""
+    store = MyceliumKV(2, path=tmp_path / "s.npz", auto_flush=False, fsync=False)
+    store.put("seed", [0.0, 0.0])
+    store.flush()
+    frames = [
+        encode_record(
+            {
+                "op": "put",
+                "key": f"k{i}",
+                "vector": [float(i), 0.5],
+                "payload": {"i": i},
+            }
+        )
+        for i in range(6)
+    ]
+    for i in range(6):
+        store.put(f"k{i}", [float(i), 0.5], {"i": i})
+    wal = tmp_path / "s.npz.wal"
+    raw = bytearray(wal.read_bytes())
+    assert raw == MAGIC + b"".join(frames)
+    start = len(MAGIC) + len(frames[0]) + len(frames[1])
+    raw[start : start + 4] = struct.pack("<I", 0xFFFFFFF0)
+    wal.write_bytes(raw)
+    return wal, start, len(raw) - start
+
+
+def test_corrupt_middle_frame_reports_repair(tmp_path):
+    """Issue #41: a dropped tail must be visible, not silent data loss."""
+    wal, start, removed = _six_frame_wal_with_corrupt_third(tmp_path)
+    assert removed == 120
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+
+    assert loaded.keys() == ["seed", "k0", "k1"]
+    assert loaded.wal_repair == {
+        "truncated_bytes": 120,
+        "dropped_frames": 3,
+        "keys": ["k3", "k4", "k5"],
+    }
+    assert wal.stat().st_size == start
+    loaded.put("after", [9.0, 9.0])
+    assert "after" in MyceliumKV.load(
+        tmp_path / "s.npz", auto_flush=False, fsync=False
+    )
+
+
+def test_read_records_exposes_repair_report(tmp_path):
+    wal, _, _ = _six_frame_wal_with_corrupt_third(tmp_path)
+    report = {}
+
+    records = list(read_records(wal, repair=True, report=report))
+
+    assert [record["key"] for record in records] == ["k0", "k1"]
+    assert report == {
+        "truncated_bytes": 120,
+        "dropped_frames": 3,
+        "keys": ["k3", "k4", "k5"],
+    }
+
+
+def test_db_verify_is_degraded_after_wal_repair_until_acknowledged(tmp_path):
+    _six_frame_wal_with_corrupt_third(tmp_path)
+    expected = {
+        "truncated_bytes": 120,
+        "dropped_frames": 3,
+        "keys": ["k3", "k4", "k5"],
+    }
+
+    db = MyceliumDB.open(tmp_path / "s.npz")
+    try:
+        report = db.verify()
+        assert report["ok"] is False
+        assert report["degraded"] is True
+        assert report["wal"]["repaired"] == expected
+        assert report["wal"]["acknowledged"] is False
+        assert db.stats()["wal"]["repaired"] == expected
+
+        assert db.acknowledge_repair() == expected
+        after = db.verify()
+        assert after["ok"] is True
+        assert after["wal"]["repaired"] == expected
+        assert after["wal"]["acknowledged"] is True
+    finally:
+        db.close()
+
+
+def test_clean_wal_reports_no_repair(tmp_path):
+    store = _store(tmp_path)
+    store.put("a", [1, 1, 1, 1])
+    store.flush()
+    store.put("b", [2, 2, 2, 2])
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
+    assert loaded.wal_repair is None
+
+    db = MyceliumDB.open(tmp_path / "s.npz")
+    try:
+        report = db.verify()
+        assert report["ok"] is True
+        assert report["wal"]["repaired"] is None
+        assert db.stats()["wal"]["repaired"] is None
+    finally:
+        db.close()
+
+
+def test_torn_legacy_line_reports_repair(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    wal = tmp_path / "s.npz.wal"
+    wal.write_bytes(
+        b'{"op":"put","key":"legacy","vector":[3,3,3,3],"payload":null}\n'
+        b'{"op":"put","key":"half","vector":[2,2'
+    )
+
+    report = {}
+    records = list(read_records(wal, repair=True, report=report))
+
+    assert [record["key"] for record in records] == ["legacy"]
+    assert report["truncated_bytes"] == 38
+    assert report["dropped_frames"] == 0
+    assert report["keys"] == []

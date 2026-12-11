@@ -267,7 +267,7 @@ def _is_legacy(path: Path) -> bool:
                 return byte == b"{"
 
 
-def _truncate(path: Path, offset: int) -> None:
+def _truncate(path: Path, offset: int) -> bool:
     """Best-effort truncate; read-only media keeps the log as-is."""
     try:
         os.truncate(path, offset)
@@ -276,25 +276,118 @@ def _truncate(path: Path, offset: int) -> None:
             os.fsync(handle)
         finally:
             os.close(handle)
+        return True
     except OSError:
-        pass
+        return False
 
 
-def _legacy_records(path: Path, repair: bool = False) -> Iterator[dict]:
+_MAX_RESYNC_SCAN = 1 << 20
+
+
+def _record_keys(record: dict) -> list[str]:
+    operation = record.get("op")
+    if operation in ("put", "put_code", "delete"):
+        return [record["key"]]
+    if operation == "delete_many":
+        return list(record.get("keys", []))
+    if operation in ("put_many", "put_many_code", "batch"):
+        return [item["key"] for item in record.get("items", []) if "key" in item]
+    return []
+
+
+def _report_repair(report: dict | None, removed: int, records: list[dict]) -> None:
+    if report is None:
+        return
+    keys: list[str] = []
+    for record in records:
+        keys.extend(_record_keys(record))
+    report.update(
+        {
+            "truncated_bytes": removed,
+            "dropped_frames": len(records),
+            "keys": list(dict.fromkeys(keys)),
+        }
+    )
+
+
+def _frame_chain(handle, offset: int, end: int) -> tuple[list[dict], bool]:
+    """Decode consecutive frames from ``offset``; flag whether they reach EOF."""
+    records: list[dict] = []
+    while offset < end:
+        handle.seek(offset)
+        header = handle.read(4)
+        if len(header) < 4:
+            return records, False
+        length = struct.unpack("<I", header)[0]
+        if length > _MAX_FRAME or offset + 4 + length > end:
+            return records, False
+        body = handle.read(length)
+        if len(body) < length:
+            return records, False
+        try:
+            record = decode_record(body)
+        except (ValueError, struct.error, json.JSONDecodeError):
+            return records, False
+        records.append(record)
+        offset += 4 + length
+    return records, True
+
+
+def _dropped_tail_records(handle, start: int, end: int) -> list[dict]:
+    """Read intact frames after a damaged frame whose length prefix is unusable.
+
+    The damaged header gives no reliable boundary, so the tail is rescanned for
+    the first offset whose frame chain reaches EOF. The scan is bounded; a tail
+    larger than ``_MAX_RESYNC_SCAN`` reports the longest chain found.
+    """
+    best: list[dict] = []
+    limit = min(end, start + _MAX_RESYNC_SCAN)
+    for candidate in range(start, limit):
+        records, reached_end = _frame_chain(handle, candidate, end)
+        if reached_end:
+            return records
+        if len(records) > len(best):
+            best = records
+    return best
+
+
+def _legacy_records(
+    path: Path, repair: bool = False, report: dict | None = None
+) -> Iterator[dict]:
     offset = 0
+    end = path.stat().st_size
     with open(path, "rb") as handle:
-        for line in handle:
+        while True:
+            line = handle.readline()
+            if not line:
+                return
             try:
                 record = json.loads(line.decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError):
                 if repair:
-                    _truncate(path, offset)
+                    dropped = _legacy_tail(handle) if report is not None else []
+                    truncated = _truncate(path, offset)
+                    _report_repair(report, end - offset if truncated else 0, dropped)
                 return
             offset += len(line)
             yield record
 
 
-def read_records(path, repair: bool = False) -> Iterator[dict]:
+def _legacy_tail(handle) -> list[dict]:
+    records: list[dict] = []
+    for candidate in handle.readlines():
+        try:
+            record = json.loads(candidate.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def read_records(
+    path, repair: bool = False, report: dict | None = None
+) -> Iterator[dict]:
     """Yield complete records, stopping at a truncated or corrupt tail.
 
     ``repair`` truncates the unreadable tail so a later append starts on a frame
@@ -302,40 +395,53 @@ def read_records(path, repair: bool = False) -> Iterator[dict]:
     can be completed by the next frame's bytes (silent corruption) and the
     reader stops mid-frame, so every later acknowledged write is lost on the
     following crash.
+
+    Pass a ``report`` dict to observe the repair: on truncation it is filled
+    with ``truncated_bytes``, ``dropped_frames``, and the ``keys`` named by the
+    dropped frames. A clean log leaves the dict empty.
     """
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
         return
     if _is_legacy(path):
-        yield from _legacy_records(path, repair=repair)
+        yield from _legacy_records(path, repair=repair, report=report)
         return
+    end = path.stat().st_size
     with open(path, "rb") as handle:
         if handle.read(len(MAGIC)) != MAGIC:
             if repair:
-                _truncate(path, 0)
+                truncated = _truncate(path, 0)
+                _report_repair(report, end if truncated else 0, [])
             return
         offset = len(MAGIC)
+
+        def repair_tail() -> None:
+            if not repair:
+                return
+            dropped = (
+                _dropped_tail_records(handle, offset, end) if report is not None else []
+            )
+            truncated = _truncate(path, offset)
+            _report_repair(report, end - offset if truncated else 0, dropped)
+
         while True:
             header = handle.read(4)
             if len(header) < 4:
-                if repair and header:
-                    _truncate(path, offset)
+                if header:
+                    repair_tail()
                 return
             length = struct.unpack("<I", header)[0]
             if length > _MAX_FRAME:
-                if repair:
-                    _truncate(path, offset)
+                repair_tail()
                 return
             body = handle.read(length)
             if len(body) < length:
-                if repair:
-                    _truncate(path, offset)
+                repair_tail()
                 return
             try:
                 record = decode_record(body)
             except (ValueError, struct.error, json.JSONDecodeError):
-                if repair:
-                    _truncate(path, offset)
+                repair_tail()
                 return
             offset += 4 + length
             yield record

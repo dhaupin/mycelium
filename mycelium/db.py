@@ -121,6 +121,8 @@ class MyceliumDB:
                 # it so fsync-acknowledged writes survive the reopen.
                 self.store._replay_log()
             self.dim = self.store.dim
+            self._wal_repair = getattr(self.store, "wal_repair", None)
+            self._repair_acknowledged = False
         except Exception:
             self._lock.release()
             raise
@@ -141,6 +143,8 @@ class MyceliumDB:
         database.portable = True
         database._closed = False
         database._lock = None
+        database._wal_repair = None
+        database._repair_acknowledged = False
         return database
 
     @classmethod
@@ -252,6 +256,31 @@ class MyceliumDB:
             and log_path.exists()
             and log_path.stat().st_size > 0
         )
+
+    def _wal_state(self) -> dict:
+        repaired = getattr(self, "_wal_repair", None)
+        return {
+            "path": str(self.store.log_path) if self.store.log_path else None,
+            "pending": False
+            if getattr(self, "portable", False)
+            else self._pending_wal(),
+            "repaired": dict(repaired) if repaired else None,
+            "acknowledged": bool(getattr(self, "_repair_acknowledged", False)),
+        }
+
+    def acknowledge_repair(self) -> dict | None:
+        """Accept a WAL repair from open; ``verify()`` returns ``ok`` again.
+
+        Returns the repair report, or ``None`` when this handle did not truncate
+        a log. The truncation itself is never undone.
+        """
+        self._check_open()
+        repaired = getattr(self, "_wal_repair", None)
+        if repaired is not None:
+            self._repair_acknowledged = True
+        return dict(repaired) if repaired else None
+
+    acknowledgeRepair = acknowledge_repair
 
     def _check_open(self) -> None:
         if self._closed:
@@ -888,8 +917,11 @@ class MyceliumDB:
 
         snapshot = self._verify_backing_snapshot()
         portable = bool(getattr(self, "portable", False))
+        wal = self._wal_state()
+        degraded = bool(wal["repaired"] and not wal["acknowledged"])
         return {
-            "ok": True,
+            "ok": not degraded,
+            "degraded": degraded,
             "path": str(self.path),
             "dim": self.dim,
             "count": len(keys),
@@ -902,6 +934,7 @@ class MyceliumDB:
             "payloads_ok": True,
             "codes_ok": codes_ok,
             "wal_pending": False if portable else self._pending_wal(),
+            "wal": wal,
             "snapshot": snapshot,
         }
 
@@ -914,7 +947,7 @@ class MyceliumDB:
             "index": self.store.index_name,
             "compact": self.store.compact,
             "codec": self.store.compact_codec if self.store.compact else None,
-            "wal": str(self.store.log_path) if self.store.log_path else None,
+            "wal": self._wal_state(),
         }
 
     def close(self):

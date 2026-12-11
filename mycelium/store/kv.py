@@ -147,6 +147,7 @@ class MyceliumKV:
         self._index = self._make_index()
         self._dirty = False
         self._payload_index: PayloadIndex | None = None
+        self.wal_repair: dict | None = None
 
     def _make_index(self):
         if self.index_name == "flat":
@@ -209,10 +210,18 @@ class MyceliumKV:
         self._append_records([record])
 
     def _replay_log(self, repair: bool = True) -> int:
+        """Replay the WAL and record any repair on ``wal_repair``.
+
+        Returns the number of applied records. ``wal_repair`` is ``None`` for a
+        clean log or when ``repair`` is off, otherwise the truncation report
+        from :func:`mycelium.store.wal.read_records`.
+        """
+        self.wal_repair = None
         if self.log_path is None or not self.log_path.exists():
             return 0
+        report: dict = {}
         applied = 0
-        for record in read_records(self.log_path, repair=repair):
+        for record in read_records(self.log_path, repair=repair, report=report):
             operation = record.get("op")
             if operation == "put":
                 self._put_array(
@@ -288,6 +297,8 @@ class MyceliumKV:
                             f"unknown batch WAL operation: {item_operation}"
                         )
             applied += 1
+        if report:
+            self.wal_repair = report
         if applied:
             self._dirty = True
         return applied
