@@ -258,6 +258,25 @@ function encodeE8BaseVector(vector, manifest) {
     return Buffer.from(codecCore.encodeE8Base(e8BaseCodecFromManifest(manifest), vector));
 }
 
+const WRITABLE_CODECS = new Set(['packed-residual-e8', 'packed-e8']);
+
+function writableCodec(codec) {
+    return WRITABLE_CODECS.has(codec || 'packed-residual-e8');
+}
+
+function requireWritableCodec(codec) {
+    if (!writableCodec(codec)) {
+        throw new Error(
+            `Node writes only packed-residual-e8 or packed-e8, not ${codec || 'unknown'}`
+        );
+    }
+}
+
+function encodeForManifest(vector, manifest) {
+    if (manifest.codec === 'packed-e8') return encodeE8BaseVector(vector, manifest);
+    return encodeVector(vector, manifest);
+}
+
 function decodeD4Into(code, out, offset, manifest) {
     return codecCore.decodeD4Into(d4CodecFromManifest(manifest), code, out, offset);
 }
@@ -484,9 +503,7 @@ class MyceliumSnapshot {
     }
 
     _applyDelta(records) {
-        if (this.codec !== 'packed-residual-e8') {
-            throw new Error(`Node replays only packed-residual-e8, not ${this.codec}`);
-        }
+        requireWritableCodec(this.codec);
         const lastDelete = new Map();
         records.forEach((record, index) => {
             if (record.op === 2) lastDelete.set(record.id, index);
@@ -530,7 +547,7 @@ class MyceliumSnapshot {
 
         for (const index of putIndexes) {
             const record = records[index];
-            const code = encodeVector(record.vector, this.manifest);
+            const code = encodeForManifest(record.vector, this.manifest);
             code.copy(nextCodes, out * this.codeNbytes);
             decodeInto(code, nextMatrix, out * this.dim, this.manifest);
             let norm = 0;
@@ -576,9 +593,7 @@ class MyceliumSnapshot {
         if (!Array.isArray(items)) {
             throw new Error('snapshot.addMany needs an array');
         }
-        if (this.codec !== 'packed-residual-e8') {
-            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
-        }
+        requireWritableCodec(this.codec);
         if (items.length === 0) return [];
         const prepared = items.map((item) => {
             const id = item.id;
@@ -590,7 +605,7 @@ class MyceliumSnapshot {
                 : Float32Array.from(item.vector);
             return {
                 id,
-                code: encodeVector(values, this.manifest),
+                code: encodeForManifest(values, this.manifest),
                 payload: item.payload || {
                     text: item.text || '',
                     metadata: item.metadata || {}
@@ -726,9 +741,7 @@ class MyceliumSnapshot {
         if (!fs.existsSync(file)) {
             throw new Error('snapshot.append needs an existing base snapshot');
         }
-        if (this.codec !== 'packed-residual-e8') {
-            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
-        }
+        requireWritableCodec(this.codec);
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const normalized = items.map((item) => {
             if (typeof item.id !== 'string' || !item.id) {
@@ -778,9 +791,7 @@ class MyceliumSnapshot {
         if (!fs.existsSync(file)) {
             throw new Error('snapshot.deleteBulk needs an existing base snapshot');
         }
-        if (this.codec !== 'packed-residual-e8') {
-            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
-        }
+        requireWritableCodec(this.codec);
         const normalized = ids.map((id) => {
             if (typeof id !== 'string' || !id) {
                 throw new Error('snapshot.deleteBulk needs a string id for every item');
@@ -839,9 +850,7 @@ class MyceliumSnapshot {
 
     save(file, options = {}) {
         if (!file) throw new Error('snapshot.save needs a file path');
-        if (this.codec !== 'packed-residual-e8') {
-            throw new Error(`Node writes only packed-residual-e8, not ${this.codec}`);
-        }
+        requireWritableCodec(this.codec);
         const durable = options.fsync !== false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const manifest = {
@@ -973,5 +982,6 @@ module.exports = {
     nearestE8,
     roundEven,
     readBits,
-    writeBits
+    writeBits,
+    writableCodec
 };

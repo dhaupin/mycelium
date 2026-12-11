@@ -1,0 +1,225 @@
+{
+  "bits": [
+    6,
+    7
+  ],
+  "cases": [
+    {
+      "case": "d24_q6",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 19,
+      "codec": "packed-e8",
+      "codes_sha256": "bce5782453b780c54ce363dc00de02a44cab706e5f2add79adee856855e38455",
+      "count": 8,
+      "decoded_sha256": "915c1befb1a819d79e6b7fbb82ca1ad5e1109bb588b778d2eaface058a5c68c9",
+      "node_inspect": {
+        "bits": 6,
+        "checksum": "sha256",
+        "code_nbytes": 19,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    },
+    {
+      "case": "d24_q7",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 22,
+      "codec": "packed-e8",
+      "codes_sha256": "8fe7ed228a85784b08456ae7d4d454bdb78df371e7c12b4f67d0df8c609528cc",
+      "count": 8,
+      "decoded_sha256": "398f611e67c94cb0204c2347ab9f80fadf275186aa9f012e25ea60508a55befb",
+      "node_inspect": {
+        "bits": 7,
+        "checksum": "sha256",
+        "code_nbytes": 22,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    },
+    {
+      "case": "d64_q6",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 49,
+      "codec": "packed-e8",
+      "codes_sha256": "94fba139d9e525d2bb29429bceb05cd42e6192efd62b9deab4bcb76e08c0aea5",
+      "count": 8,
+      "decoded_sha256": "927f536c0c5ca38d67921e0f0b2dbddc5b2188481f2d35f5906628d2a0441ed7",
+      "node_inspect": {
+        "bits": 6,
+        "checksum": "sha256",
+        "code_nbytes": 49,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    },
+    {
+      "case": "d64_q7",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 57,
+      "codec": "packed-e8",
+      "codes_sha256": "dba8a842b9bec80162db081060f3a9b031caa565d159574cc47cbc66f676980d",
+      "count": 8,
+      "decoded_sha256": "d90024e815cd1970aac16ae102253546f4f6170ab6419a7022873bc6c136c5e1",
+      "node_inspect": {
+        "bits": 7,
+        "checksum": "sha256",
+        "code_nbytes": 57,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    },
+    {
+      "case": "d72_q6",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 56,
+      "codec": "packed-e8",
+      "codes_sha256": "ecdf851e9ec6971fd99166cd6982137d6cff03e5ae3d19712bec80845beda2e5",
+      "count": 8,
+      "decoded_sha256": "696829b4edbae8ff54974b6e0a3b4226e01a863fa32e70dbb160610d426e16c5",
+      "node_inspect": {
+        "bits": 6,
+        "checksum": "sha256",
+        "code_nbytes": 56,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    },
+    {
+      "case": "d72_q7",
+      "checks": {
+        "code_nbytes": true,
+        "codec": true,
+        "codes": true,
+        "count": true,
+        "decoded": true,
+        "keys": true,
+        "node_inspect": true,
+        "payloads": true
+      },
+      "code_nbytes": 65,
+      "codec": "packed-e8",
+      "codes_sha256": "bce1925257e9a1d7e70a59f67dab06f521e1b3053afb37948c4287bb0c69274e",
+      "count": 8,
+      "decoded_sha256": "4e048991cf450072b2dac69315eb13ac7edf93f4f8094c504e7c9d5c7f31bbec",
+      "node_inspect": {
+        "bits": 7,
+        "checksum": "sha256",
+        "code_nbytes": 65,
+        "codec": "packed-e8",
+        "count": 8
+      },
+      "stage": "put-delete"
+    }
+  ],
+  "checks": {
+    "d24_q6.code_nbytes": true,
+    "d24_q6.codec": true,
+    "d24_q6.codes": true,
+    "d24_q6.count": true,
+    "d24_q6.decoded": true,
+    "d24_q6.keys": true,
+    "d24_q6.node_inspect": true,
+    "d24_q6.payloads": true,
+    "d24_q7.code_nbytes": true,
+    "d24_q7.codec": true,
+    "d24_q7.codes": true,
+    "d24_q7.count": true,
+    "d24_q7.decoded": true,
+    "d24_q7.keys": true,
+    "d24_q7.node_inspect": true,
+    "d24_q7.payloads": true,
+    "d64_q6.code_nbytes": true,
+    "d64_q6.codec": true,
+    "d64_q6.codes": true,
+    "d64_q6.count": true,
+    "d64_q6.decoded": true,
+    "d64_q6.keys": true,
+    "d64_q6.node_inspect": true,
+    "d64_q6.payloads": true,
+    "d64_q7.code_nbytes": true,
+    "d64_q7.codec": true,
+    "d64_q7.codes": true,
+    "d64_q7.count": true,
+    "d64_q7.decoded": true,
+    "d64_q7.keys": true,
+    "d64_q7.node_inspect": true,
+    "d64_q7.payloads": true,
+    "d72_q6.code_nbytes": true,
+    "d72_q6.codec": true,
+    "d72_q6.codes": true,
+    "d72_q6.count": true,
+    "d72_q6.decoded": true,
+    "d72_q6.keys": true,
+    "d72_q6.node_inspect": true,
+    "d72_q6.payloads": true,
+    "d72_q7.code_nbytes": true,
+    "d72_q7.codec": true,
+    "d72_q7.codes": true,
+    "d72_q7.count": true,
+    "d72_q7.decoded": true,
+    "d72_q7.keys": true,
+    "d72_q7.node_inspect": true,
+    "d72_q7.payloads": true
+  },
+  "dimensions": [
+    24,
+    24,
+    64,
+    64,
+    72,
+    72
+  ],
+  "generator": "python -m experiments.packed_e8_node_write",
+  "passed": true,
+  "schema": "mycelium-packed-e8-node-write-receipt@1"
+}

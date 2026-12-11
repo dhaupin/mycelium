@@ -17,7 +17,7 @@ integrations/vant/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 write
+    mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 base/residual write
     sharded-snapshot.js              read-only portable shard fanout
   bin/
     mycelium-db.js                   inspect/search/scan/write/verify CLI
@@ -206,8 +206,10 @@ and Node read each other's `MYCS3` files.
 
 ### Codec lanes (T26)
 
-`MYCS3` manifests carry a `codec` id. Node dispatches `packed-residual-e8` and
-`packed-d4`; unknown codecs fail closed. Node writes only the E8 lane.
+`MYCS3` manifests carry a `codec` id. Node dispatches `packed-e8`,
+`packed-residual-e8`, and `packed-d4`; unknown codecs fail closed. Node writes
+the E8 lanes (`packed-residual-e8` and `packed-e8`) and keeps
+`packed-residual-e8` as the default for new snapshots.
 
 ```bash
 python -m experiments.lane_registry
@@ -370,8 +372,9 @@ global key order. `put`, `put-many`, `delete`, `delete-many`,
 `delete-prefix`, `clear`,
 `compare-and-set`, and `delete-if` write a single `MYCS3` snapshot with a full
 durable save. Writes
-require a packed-residual-e8 snapshot; shard directories stay read-only. The
-Node writer does not take the Python lock, so use one writer process.
+require a packed-residual-e8 or packed-e8 snapshot; shard directories stay
+read-only. The Node writer does not take the Python lock, so use one writer
+process.
 `verify` re-checks the `MYCS3` SHA-256 and metadata. `inspect-shards` validates
 the `mycelium-shard-portable@1` manifest
 and every per-shard checksum before reporting. Every command accepts `--json`.
