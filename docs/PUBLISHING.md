@@ -50,8 +50,9 @@ From Termux:
 pkg install nodejs
 cd ~/storage/downloads
 unzip mycelium-main.zip
-NPM_TOKEN=<npm-token> node ~/web/mycelium-main/scripts/ship-from-download.cjs --dry-run
-NPM_TOKEN=<npm-token> node ~/web/mycelium-main/scripts/ship-from-download.cjs
+cd mycelium-main                 # or mycelium-main/mycelium-main if nested
+NPM_TOKEN=<npm-token> node scripts/ship-from-download.cjs --dry-run
+NPM_TOKEN=<npm-token> node scripts/ship-from-download.cjs
 ```
 
 The script auto-detects the extracted tree in the usual Download locations:
