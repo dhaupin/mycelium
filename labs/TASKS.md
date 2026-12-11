@@ -101,7 +101,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
-| R5 | Release automation: PyPI OIDC workflow and npm publish | in_progress | PyPI OIDC workflow + version gate landed; npm publish and first manual bootstrap remain |
+| R5 | Release automation: PyPI OIDC workflow and npm publish | in_progress | PyPI OIDC workflow + npm OIDC job + version gate landed; first manual bootstrap remains |
 
 ## T5 - Real embeddings benchmark
 

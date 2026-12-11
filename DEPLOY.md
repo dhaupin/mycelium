@@ -387,6 +387,8 @@ Current version: **0.1.0**. The release surfaces are:
 
 - `pyproject.toml`
 - `mycelium/__init__.py` (`__version__`)
+- `Cargo.toml`
+- `package.json`
 - `CHANGELOG.md`
 - `labs/PRD.md` if the default lane or product direction changes
 
@@ -427,17 +429,21 @@ python -m build
 twine upload dist/*
 ```
 
-After the first publish, use the OIDC Trusted Publishing workflow rather than a
-long-lived `NPM_TOKEN` or PyPI token. `.github/workflows/release.yml` builds and
-checks the `mycelium-db` sdist/wheel plus the `mycelium-core` abi3 wheels on
-Linux, macOS, and Windows. A tag push (`v*`) or a `workflow_dispatch` with
-`dry_run: false` publishes both projects through PyPI OIDC. A dispatch with the
-default `dry_run: true` only builds and uploads workflow artifacts.
+After the first publish, use OIDC Trusted Publishing rather than a long-lived
+`NPM_TOKEN` or PyPI token. `.github/workflows/release.yml` builds and checks the
+`mycelium-db` sdist/wheel plus the `mycelium-core` abi3 wheels on Linux, macOS,
+and Windows. A tag push (`v*`) or a `workflow_dispatch` with `dry_run: false`
+publishes the Python projects through PyPI OIDC and `mycelium-db` through npm
+OIDC. npm adds a provenance attestation automatically when the source
+repository is public; a private repository publishes without one. A dispatch
+with the default `dry_run: true` only builds and uploads workflow artifacts.
 
 Before the first OIDC run, create the two PyPI projects and register this
-repository/workflow/environment (`pypi`) as a Trusted Publisher for each. Until
-that manual bootstrap exists, the first upload is the manual `twine upload`
-above. The workflow does not use a long-lived registry token.
+repository/workflow/environment (`pypi`) as a Trusted Publisher for each. On
+npm, register the repository/workflow and the `npm` environment as a Trusted
+Publisher for `mycelium-db`. Until those manual bootstraps exist, the first
+uploads are the manual commands above. The workflow does not use a long-lived
+registry token.
 
 ## 6. Deploy checklist
 

@@ -37,3 +37,16 @@ def test_release_tag_mismatch_fails():
     result = _run("--tag", "v999.999.999")
     assert result.returncode == 1
     assert "does not match" in result.stderr
+
+
+def test_release_workflow_publishes_python_and_npm():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "npm-publish:" in workflow
+    assert "registry-url: https://registry.npmjs.org" in workflow
+    assert "npm publish --access public" in workflow
+    assert "unset NODE_AUTH_TOKEN" in workflow
+    assert "id-token: write" in workflow
+    assert "NPM_TOKEN" not in workflow
+    assert "pypa/gh-action-pypi-publish" in workflow
