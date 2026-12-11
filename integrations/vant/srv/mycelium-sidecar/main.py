@@ -44,12 +44,33 @@ def main() -> int:
         default=os.environ.get("MYCELIUM_SIDECAR_COMPACT", "1")
         not in {"0", "false", "False"},
     )
+    parser.add_argument(
+        "--index",
+        choices=["flat", "ivf", "e8-ivf"],
+        default=os.environ.get("MYCELIUM_SIDECAR_INDEX", "flat"),
+        help="vector index; ivf/e8-ivf trade recall for speed at scale",
+    )
+    parser.add_argument(
+        "--nprobe",
+        type=int,
+        default=(
+            int(os.environ["MYCELIUM_SIDECAR_NPROBE"])
+            if os.environ.get("MYCELIUM_SIDECAR_NPROBE")
+            else None
+        ),
+        help="IVF cells to probe; defaults to the index default",
+    )
     parser.add_argument("--token", default=os.environ.get("MYCELIUM_SIDECAR_TOKEN"))
     args = parser.parse_args()
+    index = "e8ivf" if args.index == "e8-ivf" else args.index
 
     try:
         backend = MyceliumBackend(
-            args.path, dim=args.dim or None, compact=args.compact
+            args.path,
+            dim=args.dim or None,
+            compact=args.compact,
+            index=index,
+            nprobe=args.nprobe,
         )
     except DatabaseLockedError as exc:
         print(f"mycelium sidecar: {exc}", file=sys.stderr, flush=True)
@@ -57,7 +78,8 @@ def main() -> int:
     server = make_server(backend, args.host, args.port, args.token)
     print(
         f"mycelium sidecar listening on http://{args.host}:{args.port} "
-        f"(path={args.path}, dim={args.dim or 'auto'}, compact={args.compact})",
+        f"(path={args.path}, dim={args.dim or 'auto'}, compact={args.compact}, "
+        f"index={index}, nprobe={args.nprobe or 'default'})",
         flush=True,
     )
     try:

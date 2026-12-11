@@ -51,7 +51,7 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"dim":384,"locked":true,...}` |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"dim":384,"locked":true,"index":"flat","nprobe":null,...}` |
 | `POST /index` | `{"items":[{"id","vector","text","metadata"}]}` | `{"ok":true,"indexed":N,"count":N,...}` |
 | `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
 | `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |

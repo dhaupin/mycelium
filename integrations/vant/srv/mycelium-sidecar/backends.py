@@ -89,15 +89,25 @@ def normalize_top_k(top_k) -> int:
 
 
 class MyceliumBackend:
-    def __init__(self, path, dim: int | None = None, compact: bool = True):
+    def __init__(
+        self,
+        path,
+        dim: int | None = None,
+        compact: bool = True,
+        index: str = "flat",
+        nprobe: int | None = None,
+    ):
         self.path = Path(path)
         self.dim = dim
         self.compact = compact
+        self.index_name = index
+        self.nprobe = nprobe
         self.store: MyceliumKV | None = None
         self._lock = threading.RLock()
         self._file_lock: FileLock | None = None
         self._closed = False
         self._had_snapshot = False
+        self.last_search = {}
         self.open()
 
     @property
@@ -125,6 +135,8 @@ class MyceliumBackend:
             )
             self.dim = self.store.dim
             self.compact = self.store.compact
+            self.index_name = self.store.index_name
+            self.nprobe = getattr(self.store._index, "nprobe", None)
         elif self.dim:
             self._create(self.dim)
             wal = Path(str(self.path) + ".wal")
@@ -135,16 +147,22 @@ class MyceliumBackend:
         if dim <= 0:
             raise ValueError("dim must be positive")
         compact = bool(self.compact and dim % 8 == 0)
+        index_kwargs = {}
+        if self.nprobe is not None and self.index_name in {"ivf", "e8ivf"}:
+            index_kwargs["nprobe"] = self.nprobe
         self.store = MyceliumKV(
             dim,
-            index="flat",
+            index=self.index_name,
             compact=compact,
             path=self.path,
             auto_flush=False,
             fsync=False,
+            **index_kwargs,
         )
         self.dim = dim
         self.compact = compact
+        self.index_name = self.store.index_name
+        self.nprobe = getattr(self.store._index, "nprobe", None)
         self._had_snapshot = False
 
     def _ensure(self, dim: int) -> None:
@@ -298,6 +316,7 @@ class MyceliumBackend:
             if before is not None:
                 keys = [key for key in keys if key < before]
             candidate_keys = None
+            used_index = False
             if predicate is not None:
                 candidate_keys = self.store.payload_candidates(where)
                 if candidate_keys is not None:
@@ -314,7 +333,23 @@ class MyceliumBackend:
             elif prefix is not None or after is not None or before is not None:
                 matches = self.store.nearest(query, k=top_k, keys=keys)
             else:
-                matches = self.store.nearest(query, k=top_k)
+                used_index = True
+                search_kwargs = {}
+                if self.nprobe is not None and self.index_name in {"ivf", "e8ivf"}:
+                    search_kwargs["nprobe"] = self.nprobe
+                matches = self.store.nearest(query, k=top_k, **search_kwargs)
+            if used_index:
+                candidates = getattr(
+                    self.store._index, "last_candidate_count", len(matches)
+                )
+                searched = getattr(self.store._index, "last_scanned", len(keys))
+            else:
+                candidates = len(keys)
+                searched = len(keys)
+            self.last_search = {
+                "candidates": candidates,
+                "searched": searched,
+            }
 
             query_norm = float(np.linalg.norm(query))
             results = []
@@ -335,13 +370,15 @@ class MyceliumBackend:
                         "text": payload.get("text", ""),
                         "metadata": payload.get("metadata") or {},
                         "score": round(score, 6),
-                        "distance": round(float(match.distance), 6),
+                        "distance": round(1.0 - score, 6),
                     }
                 )
             if explain:
                 indexed = predicate is not None and candidate_keys is not None
                 return {
                     "results": results,
+                    "candidates": candidates,
+                    "searched": searched,
                     "plan": {
                         "mode": "index" if indexed else "scan",
                         "indexed": indexed,
@@ -716,6 +753,14 @@ class MyceliumBackend:
                 "dim": self.store.dim if self.store is not None else self.dim,
                 "compact": (
                     self.store.compact if self.store is not None else self.compact
+                ),
+                "index": (
+                    self.store.index_name if self.store is not None else self.index_name
+                ),
+                "nprobe": (
+                    getattr(self.store._index, "nprobe", None)
+                    if self.store is not None
+                    else self.nprobe
                 ),
                 "snapshot_mb": round(size / 1e6, 3),
                 "snapshot_bytes": size,

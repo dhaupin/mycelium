@@ -304,6 +304,57 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
 
+    def test_ivf_index_and_search_counters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "ivf.npz"
+            backend = MyceliumBackend(
+                path,
+                dim=8,
+                compact=False,
+                index="ivf",
+                nprobe=2,
+            )
+            server = _Server(backend)
+            try:
+                items = [
+                    {
+                        "id": f"ivf-{index:03d}",
+                        "vector": [
+                            float((index % 7) == axis)
+                            for axis in range(8)
+                        ],
+                        "text": f"ivf {index}",
+                    }
+                    for index in range(64)
+                ]
+                status, body = _request(
+                    server.base + "/index", "POST", {"items": items}
+                )
+                self.assertEqual(status, 200)
+
+                status, body = _request(server.base + "/health")
+                self.assertEqual(status, 200)
+                self.assertEqual(body["index"], "ivf")
+                self.assertEqual(body["nprobe"], 2)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {"vector": [1, 0, 0, 0, 0, 0, 0, 0], "top_k": 5},
+                )
+                self.assertEqual(status, 200)
+                self.assertGreater(body["searched"], 0)
+                self.assertGreater(body["candidates"], 0)
+                for result in body["results"]:
+                    self.assertAlmostEqual(
+                        result["score"],
+                        1 - result["distance"],
+                        places=6,
+                    )
+            finally:
+                server.stop()
+                backend.close()
+
     def test_search_filters_and_plan(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "filtered.npz"
@@ -495,6 +546,11 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(body["top_k"], 2)
         self.assertEqual(body["results"][0]["id"], "a")
         self.assertGreater(body["results"][0]["score"], 0.99)
+        self.assertAlmostEqual(
+            body["results"][0]["score"],
+            1 - body["results"][0]["distance"],
+            places=6,
+        )
 
         status, body = _request(self.base + "/flush", "POST", {})
         self.assertEqual(status, 200)

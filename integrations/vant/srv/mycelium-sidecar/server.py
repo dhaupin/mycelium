@@ -216,6 +216,7 @@ def make_server(
                         payload.update(result)
                     else:
                         payload["results"] = result
+                        payload.update(backend.last_search)
                     return self._send_json(200, payload)
                 if path == "/verify":
                     return self._send_json(200, backend.verify())

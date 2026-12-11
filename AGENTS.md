@@ -383,6 +383,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T67: `/search` accepts `where`, `prefix`, `after`, `before`, and `explain`;
   predicates run before ranking, the planner verdict returns when asked, and
   hit vectors are read from the store without an N+1 `get`.
+- T68: the sidecar accepts `--index flat|ivf|e8-ivf` and `--nprobe`; `/health`
+  reports both. Search returns `candidates`/`searched`, and `distance` is
+  `1 - score` from the same cosine read. Recall and latency are recorded in
+  `labs/reports/T68_SIDECAR_INDEX.md`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,
