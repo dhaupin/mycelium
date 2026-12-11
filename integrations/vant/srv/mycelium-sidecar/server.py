@@ -58,6 +58,8 @@ WRITE_ROUTES = READ_ROUTES | {
     "/put",
     "/write-batch",
     "/update",
+    "/compare-and-set",
+    "/delete-prefix",
     "/delete",
     "/delete-many",
     "/delete-where",
@@ -320,6 +322,22 @@ def make_server(
                         before=body.get("before"),
                     )
                     return self._send_json(200, {"ok": True, "count": total})
+                if path == "/put":
+                    result = backend.put(body)
+                    return self._send_json(200, {"ok": True, **result})
+                if path == "/write-batch":
+                    result = backend.write_batch(body.get("ops"))
+                    return self._send_json(200, {"ok": True, **result})
+                if path == "/compare-and-set":
+                    result = backend.compare_and_set(body)
+                    return self._send_json(200, {"ok": True, **result})
+                if path == "/update":
+                    return self._send_json(200, backend.update(body))
+                if path == "/delete-prefix":
+                    deleted = backend.delete_prefix(body.get("prefix"))
+                    return self._send_json(
+                        200, {"ok": True, "deleted": deleted}
+                    )
                 if path == "/delete-many":
                     result = backend.delete_many(body.get("ids"))
                     return self._send_json(200, {"ok": True, **result})

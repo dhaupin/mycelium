@@ -53,6 +53,11 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | --- | --- | --- |
 | `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"dim":384,"locked":true,"index":"flat","nprobe":null,...}` |
 | `POST /index` | `{"items":[{"id","vector","text","metadata"}]}` | `{"ok":true,"indexed":N,"count":N,...}` |
+| `POST /put` | `{"id","vector","text?","metadata?"}` | `{"ok":true,"count":N}` |
+| `POST /write-batch` | `{"ops":[{"op":"put",...},{"op":"delete","id"}]}` | `{"ok":true,"written":N,"deleted":N,"count":N}` |
+| `POST /compare-and-set` | `{"id","vector","expected":"<absent>"|{text,metadata}}` | `{"ok":true,"applied":true,"current":{...}}` |
+| `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":true,"count":N}` |
+| `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
 | `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |
 | `POST /delete-many` | `{"ids":[...]}` | `{"ok":true,"deleted":N,"missing":[...]}` |

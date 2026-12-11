@@ -45,8 +45,8 @@ is checked before the body is read; wrong or missing tokens get HTTP 401 with
 ```
 
 `read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, and `/verify`.
-`write` adds `/index`, `/put`, `/write-batch`, `/update`, and the `/delete*`
-routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
+`write` adds `/index`, `/put`, `/write-batch`, `/compare-and-set`, `/update`,
+and the `/delete*` routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
 HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` and is logged once to
 stderr. `/health` reports `auth:"token"` and the caller's `role`; it never
 echoes the token. With no token configured, the sidecar stays loopback-open and
@@ -68,6 +68,13 @@ answer HTTP 503 with `MYCELIUM_STORE_DAMAGED` instead of an empty result.
 `/verify` returns the same report shape as `MyceliumDB.verify()`; a corrupt or
 mismatched snapshot answers HTTP 200 with `ok:false` and a
 `MYCELIUM_SNAPSHOT_*` code. `/backup` flushes first and copies atomically.
+
+`/write-batch` applies puts and deletes in one `batch` WAL frame, so replay
+leaves either the whole batch or none of it. `/compare-and-set` answers
+`applied:false` with the current value instead of an error; `"<absent>"` means
+create only when the id is missing. The sidecar serializes the compare and the
+write, so two racing calls apply at most once. `/delete-prefix` needs a
+non-empty prefix; use `/reset` for everything.
 
 Batch deletes write one WAL frame per request. `/delete-many` reports absent
 ids in `missing` without failing, and `/delete-where` refuses an empty filter

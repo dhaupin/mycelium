@@ -391,6 +391,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `read`, `write`, and `admin`; forbidden routes answer 403
   `MYCELIUM_FORBIDDEN`, and `/health` reports `auth` and `role` without the
   token. A single token remains an admin token.
+- T70: sidecar writes cover `/put`, `/write-batch` (one WAL frame),
+  `/compare-and-set`, `/update`, and `/delete-prefix`; CAS returns
+  `applied:false` with the current value, and the backend lock makes racing
+  CAS calls apply once. Connector adds `putAsync`, `writeBatchAsync`,
+  `compareAndSetAsync`, `updateAsync`, and `deletePrefixAsync`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

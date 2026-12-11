@@ -197,6 +197,71 @@ class MyceliumConnector {
         return { success: true, ok: true, indexed: result.indexed, count: result.count };
     }
 
+    async putAsync(item) {
+        const vector =
+            item.vector ||
+            (await this._vectorFor(item.text || '', item.metadata || {}, {}));
+        return this._request('POST', '/put', {
+            ...item,
+            id: String(item.id),
+            vector
+        });
+    }
+
+    async writeBatchAsync(ops) {
+        if (!Array.isArray(ops)) {
+            throw new MyceliumError(
+                'writeBatchAsync needs an array of operations',
+                'MYCELIUM_BAD_OPS',
+                false
+            );
+        }
+        const prepared = [];
+        for (const operation of ops) {
+            if (operation.op === 'put' && !operation.vector) {
+                prepared.push({
+                    ...operation,
+                    id: String(operation.id),
+                    vector: await this._vectorFor(
+                        operation.text || '',
+                        operation.metadata || {},
+                        {}
+                    )
+                });
+            } else {
+                prepared.push({
+                    ...operation,
+                    id: String(operation.id)
+                });
+            }
+        }
+        return this._request('POST', '/write-batch', { ops: prepared });
+    }
+
+    async compareAndSetAsync(item) {
+        const vector =
+            item.vector ||
+            (await this._vectorFor(item.text || '', item.metadata || {}, {}));
+        return this._request('POST', '/compare-and-set', {
+            ...item,
+            id: String(item.id),
+            vector
+        });
+    }
+
+    async updateAsync(item) {
+        return this._request('POST', '/update', {
+            ...item,
+            id: String(item.id)
+        });
+    }
+
+    async deletePrefixAsync(prefix) {
+        return this._request('POST', '/delete-prefix', {
+            prefix: String(prefix)
+        });
+    }
+
     async searchAsync(query, options = {}) {
         const topK = options.topK === undefined ? 5 : Number(options.topK);
         if (!Number.isFinite(topK) || topK < 0) {

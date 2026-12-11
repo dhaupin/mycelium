@@ -23,6 +23,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from mycelium.filters import compile_where
+from mycelium.payload_index import canonical
 from mycelium.store import MyceliumKV
 from mycelium.store.locking import DatabaseLockedError, FileLock
 
@@ -537,6 +538,201 @@ class MyceliumBackend:
             if candidate_keys is not None:
                 keys = [key for key in keys if key in candidate_keys]
             return sum(1 for key in keys if predicate(self.store.get(key)[1]))
+
+    def _item_payload(self, item, *, position=None) -> dict:
+        label = "item" if position is None else f"operation {position}"
+        metadata = item.get("metadata")
+        if metadata is None:
+            metadata = {}
+        if not isinstance(metadata, dict):
+            raise SidecarRequestError(
+                "metadata_invalid", f"{label} metadata must be an object"
+            )
+        text = item.get("text", "")
+        if not isinstance(text, str):
+            raise SidecarRequestError(
+                "text_invalid", f"{label} text must be a string"
+            )
+        return {"text": text, "metadata": metadata}
+
+    def _item_vector(self, item, *, position=None) -> list:
+        label = "item" if position is None else f"operation {position}"
+        vector = item.get("vector")
+        if not isinstance(vector, list) or len(vector) != self.store.dim:
+            raise SidecarRequestError(
+                "vector_invalid", f"{label} needs a vector of width {self.store.dim}"
+            )
+        return vector
+
+    def _item_key(self, item, *, position=None) -> str:
+        label = "item" if position is None else f"operation {position}"
+        key = item.get("id", item.get("key"))
+        if not isinstance(key, str) or not key:
+            raise SidecarRequestError(
+                "id_required", f"{label} needs a string id"
+            )
+        return key
+
+    def _current(self, key) -> dict | None:
+        try:
+            _, payload = self.store.get(key)
+        except KeyError:
+            return None
+        return {
+            "id": key,
+            "text": payload.get("text", ""),
+            "metadata": payload.get("metadata") or {},
+        }
+
+    def put(self, item) -> dict:
+        if not isinstance(item, dict):
+            raise SidecarRequestError("item_required", "put needs an object")
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            key = self._item_key(item)
+            vector = self._item_vector(item)
+            payload = self._item_payload(item)
+            self.store.put_many([key], [vector], [payload])
+            return {"count": len(self.store)}
+
+    def write_batch(self, ops) -> dict:
+        if not isinstance(ops, list):
+            raise SidecarRequestError(
+                "ops_required", "write-batch needs an ops array"
+            )
+        operations = []
+        for position, operation in enumerate(ops):
+            if not isinstance(operation, dict):
+                raise SidecarRequestError(
+                    "batch_invalid", f"operation {position} must be an object"
+                )
+            name = operation.get("op")
+            key = self._item_key(operation, position=position)
+            if name == "put":
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": self._item_vector(
+                            operation, position=position
+                        ),
+                        "payload": self._item_payload(
+                            operation, position=position
+                        ),
+                    }
+                )
+            elif name == "delete":
+                operations.append({"op": "delete", "key": key})
+            else:
+                raise SidecarRequestError(
+                    "batch_invalid",
+                    f"operation {position} op must be put or delete",
+                )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            try:
+                result = self.store.write_batch(operations)
+            except (TypeError, ValueError) as error:
+                raise SidecarRequestError("batch_invalid", str(error)) from None
+            return result
+
+    def compare_and_set(self, item) -> dict:
+        if not isinstance(item, dict):
+            raise SidecarRequestError(
+                "item_required", "compare-and-set needs an object"
+            )
+        if "expected" not in item:
+            raise SidecarRequestError(
+                "expected_required", "compare-and-set needs expected"
+            )
+        expected = item["expected"]
+        if expected != "<absent>" and not isinstance(expected, dict):
+            raise SidecarRequestError(
+                "expected_invalid",
+                'expected must be "<absent>" or an object',
+            )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            key = self._item_key(item)
+            vector = self._item_vector(item)
+            payload = self._item_payload(item)
+            exists = key in self.store
+            applied = False
+            if expected == "<absent>":
+                if not exists:
+                    self.store.put_many([key], [vector], [payload])
+                    applied = True
+            elif exists:
+                _, current_payload = self.store.get(key)
+                expected_payload = {
+                    "text": expected.get("text", ""),
+                    "metadata": expected.get("metadata") or {},
+                }
+                if canonical(current_payload) == canonical(expected_payload):
+                    self.store.put_many([key], [vector], [payload])
+                    applied = True
+            return {"applied": applied, "current": self._current(key)}
+
+    def update(self, item) -> dict:
+        if not isinstance(item, dict):
+            raise SidecarRequestError("item_required", "update needs an object")
+        if "payload" in item and "merge_payload" in item:
+            raise SidecarRequestError(
+                "update_invalid", "update accepts payload or merge_payload, not both"
+            )
+        if "vector" not in item and "payload" not in item and "merge_payload" not in item:
+            raise SidecarRequestError(
+                "update_invalid", "update needs a vector, payload, or merge_payload"
+            )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            key = self._item_key(item)
+            if key not in self.store:
+                return {"ok": False, "count": len(self.store)}
+            current_vector, current_payload = self.store.get(key)
+            if "vector" in item:
+                vector = self._item_vector(item)
+            else:
+                vector = current_vector
+            if "payload" in item:
+                payload = item["payload"]
+            elif "merge_payload" in item:
+                merge = item["merge_payload"]
+                if not isinstance(merge, dict):
+                    raise SidecarRequestError(
+                        "update_invalid", "merge_payload must be an object"
+                    )
+                if not isinstance(current_payload, dict):
+                    raise SidecarRequestError(
+                        "update_invalid",
+                        "cannot merge into a non-object payload",
+                    )
+                payload = dict(current_payload)
+                payload.update(merge)
+            else:
+                payload = current_payload
+            try:
+                self.store.put_many([key], [vector], [payload])
+            except (TypeError, ValueError) as error:
+                raise SidecarRequestError("update_invalid", str(error)) from None
+            return {"ok": True, "count": len(self.store)}
+
+    def delete_prefix(self, prefix) -> int:
+        if not isinstance(prefix, str) or not prefix:
+            raise SidecarRequestError(
+                "prefix_required", "delete-prefix needs a non-empty prefix"
+            )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            keys = [
+                key for key in self.store.keys() if key.startswith(prefix)
+            ]
+            return self._delete_keys(keys)
 
     def delete_many(self, ids) -> dict:
         if not isinstance(ids, list) or any(not isinstance(key, str) for key in ids):

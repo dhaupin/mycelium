@@ -5,6 +5,7 @@ Run from this directory: python3 test_mycelium_sidecar.py
 
 from __future__ import annotations
 
+import concurrent.futures
 import http.client
 import json
 import sys
@@ -22,6 +23,7 @@ sys.path.insert(0, str(_HERE.parents[3]))
 from backends import MyceliumBackend
 from server import make_server
 from mycelium import DatabaseLockedError, MyceliumDB
+from mycelium.store.wal import read_records
 
 
 def _request(url, method="GET", body=None, token=None, timeout=5):
@@ -303,6 +305,132 @@ class SidecarTest(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
+
+    def test_write_surface_and_compare_and_set(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "writes.npz"
+            backend = MyceliumBackend(path, dim=8, compact=False)
+            server = _Server(backend)
+            vector = [1, 0, 0, 0, 0, 0, 0, 0]
+            try:
+                status, body = _request(
+                    server.base + "/put",
+                    "POST",
+                    {"id": "a", "vector": vector, "text": "alpha"},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["count"], 1)
+
+                status, body = _request(
+                    server.base + "/write-batch",
+                    "POST",
+                    {
+                        "ops": [
+                            {
+                                "op": "put",
+                                "id": "b",
+                                "vector": vector,
+                                "text": "beta",
+                            },
+                            {"op": "delete", "id": "a"},
+                        ]
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["written"], 1)
+                self.assertEqual(body["deleted"], 1)
+                self.assertEqual(body["count"], 1)
+
+                batch_frames = [
+                    record
+                    for record in read_records(backend.store.log_path)
+                    if record.get("op") == "batch"
+                ]
+                self.assertEqual(len(batch_frames), 1)
+
+                status, body = _request(
+                    server.base + "/compare-and-set",
+                    "POST",
+                    {
+                        "id": "b",
+                        "vector": vector,
+                        "text": "base",
+                        "expected": {"text": "beta", "metadata": {}},
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(body["applied"])
+                self.assertEqual(body["current"]["text"], "base")
+
+                def cas(text):
+                    return _request(
+                        server.base + "/compare-and-set",
+                        "POST",
+                        {
+                            "id": "b",
+                            "vector": vector,
+                            "text": text,
+                            "expected": {"text": "base", "metadata": {}},
+                        },
+                    )
+
+                with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=2
+                ) as pool:
+                    results = list(pool.map(cas, ["one", "two"]))
+                self.assertEqual(
+                    sum(1 for status, body in results if body["applied"]), 1
+                )
+
+                status, body = _request(
+                    server.base + "/compare-and-set",
+                    "POST",
+                    {
+                        "id": "new",
+                        "vector": vector,
+                        "text": "new",
+                        "expected": "<absent>",
+                    },
+                )
+                self.assertTrue(body["applied"])
+                status, body = _request(
+                    server.base + "/compare-and-set",
+                    "POST",
+                    {
+                        "id": "new",
+                        "vector": vector,
+                        "text": "again",
+                        "expected": "<absent>",
+                    },
+                )
+                self.assertFalse(body["applied"])
+                self.assertEqual(body["current"]["text"], "new")
+
+                status, body = _request(
+                    server.base + "/update",
+                    "POST",
+                    {"id": "new", "merge_payload": {"text": "updated"}},
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(body["ok"])
+
+                status, body = _request(
+                    server.base + "/put",
+                    "POST",
+                    {"id": "p-1", "vector": vector, "text": "one"},
+                )
+                _request(
+                    server.base + "/put",
+                    "POST",
+                    {"id": "p-2", "vector": vector, "text": "two"},
+                )
+                status, body = _request(
+                    server.base + "/delete-prefix", "POST", {"prefix": "p-"}
+                )
+                self.assertEqual(body["deleted"], 2)
+            finally:
+                server.stop()
+                backend.close()
 
     def test_scoped_token_roles(self):
         with tempfile.TemporaryDirectory() as temporary:
