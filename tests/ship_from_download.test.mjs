@@ -123,6 +123,22 @@ test('ship refuses shared-storage, home, occupied, and same-tree roots', () => {
   rmSync(occupied, { recursive: true, force: true })
 })
 
+test('ship reports a missing npm instead of treating a null status as success', () => {
+  const target = packageTree()
+  const root = join(temp(), 'staged')
+  const result = ship({
+    target,
+    root,
+    token: TOKEN,
+    run: () => ({ status: null, error: new Error('spawn npm ENOENT') }),
+    log: () => {},
+  })
+  assert.equal(result.code, 1)
+  assert.match(result.out.join('\n'), /failed \(exit spawn\)/)
+  rmSync(target, { recursive: true, force: true })
+  rmSync(root, { recursive: true, force: true })
+})
+
 test('ship refuses a non-npm token after a clean install', () => {
   const target = packageTree()
   const root = join(temp(), 'staged')

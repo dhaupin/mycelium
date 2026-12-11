@@ -234,8 +234,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   job. npm publishes with provenance. First-upload checklist:
   `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
-  CI installs the tarball in a clean directory and runs the CLI help. The phone
-  lane is `scripts/ship-from-download.cjs`; `prepublishOnly` runs
+  CI installs the tarball in a clean directory and runs the CLI help. Checkout
+  bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
+  `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
 - Registry names: `mycelium-db` is available on npm, PyPI, and crates.io, and
   is now the Cargo package name too. The optional native wheel is
@@ -290,7 +291,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 578 Python (9 skipped), 216 Node; conformance 123/123; T62-T80 plus
+- Tests: 578 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and

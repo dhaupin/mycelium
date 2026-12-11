@@ -184,9 +184,9 @@ function ship(opts = {}) {
   try {
     log(`ship: npm ${installCmd} --omit=dev (staged tree; no wrangler on the phone)`)
     const installed = run('npm', [installCmd, '--omit=dev', '--no-audit', '--no-fund'], { cwd: root })
-    if ((installed.status || 0) !== 0) {
-      log(`ship: npm ${installCmd} failed (exit ${installed.status}) - fix the install first; publishing an unproven tree is not on the menu`)
-      return { code: installed.status || 1, out }
+    if (!installed || installed.error || installed.status !== 0) {
+      log(`ship: npm ${installCmd} failed (exit ${installed && installed.status != null ? installed.status : 'spawn'}) - fix the install first; publishing an unproven tree is not on the menu`)
+      return { code: (installed && installed.status) || 1, out }
     }
 
     const token = opts.token != null ? String(opts.token) : null
@@ -210,9 +210,9 @@ function ship(opts = {}) {
     if (dryRun) publishArgs.push('--dry-run')
     log(`ship: npm ${publishArgs.join(' ')} (the repo's prepublishOnly gate runs inside this)`)
     const pub = run('npm', publishArgs, { cwd: root, env: { ...process.env, [TOKEN_ENV]: token } })
-    if ((pub.status || 0) !== 0) {
-      log(`ship: publish failed (exit ${pub.status}) - if npm demanded an OTP, use an automation-type token or set 2FA to token-only on the account level`)
-      return { code: pub.status || 1, out }
+    if (!pub || pub.error || pub.status !== 0) {
+      log(`ship: publish failed (exit ${pub && pub.status != null ? pub.status : 'spawn'}) - if npm demanded an OTP, use an automation-type token or set 2FA to token-only on the account level`)
+      return { code: (pub && pub.status) || 1, out }
     }
     log(dryRun ? 'ship: dry-run OK (nothing published)' : `ship: PUBLISHED ${name}@${version}`)
     return { code: 0, out }

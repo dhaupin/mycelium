@@ -37,6 +37,31 @@ The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
 packages. It is available on crates.io, so the product name stays consistent
 across all three registries.
 
+## npm: checkout bootstrap
+
+Use this for the first upload from a laptop or any shell that already has the
+repository. The script keeps the tree in place, writes a temporary userconfig,
+runs the same prepublish gate, publishes `mycelium-db`, and verifies the
+published version.
+
+```bash
+# Prove the lane without a real token.
+NPM_TOKEN=npm_PLACEHOLDER_0000000000000000 \
+  node scripts/npm-bootstrap.cjs --dry-run
+
+# First real upload. Replace the placeholder with a granular publish token.
+NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
+
+# If the token is in a one-line file:
+NPM_TOKEN=x node scripts/npm-bootstrap.cjs --token-file ~/npm-token
+```
+
+The placeholder is accepted only with `--dry-run`. The token is read from the
+environment or `--token-file`, never from argv. The temporary userconfig uses
+`${NPM_TOKEN}` expansion and is removed in a `finally`. The script refuses a
+non-`mycelium-db` package, an invalid dist-tag, an already-published version,
+and a token that is not `npm_`-prefixed. It does not run `npm login`.
+
 ## npm: phone publish lane
 
 The phone lane stages the zip-extracted tree inside the Termux home. A GitHub

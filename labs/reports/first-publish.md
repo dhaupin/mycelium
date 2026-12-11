@@ -27,9 +27,10 @@ registry. The first manual npm upload cannot carry provenance; later OIDC
 uploads can.
 
 ```bash
-# npm from a laptop
-npm pack --dry-run
-npm publish --access public
+# npm from a laptop: dry-run, then the real first upload.
+NPM_TOKEN=npm_PLACEHOLDER_0000000000000000 \
+  node scripts/npm-bootstrap.cjs --dry-run
+NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
 
 # npm from a phone (Termux), after unzipping the GitHub download:
 #   NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run

@@ -110,7 +110,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
 | E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
 | E5a | Crate publish name | done | crates.io `mycelium-db` is available; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
-| E5b | Phone npm publish lane | done | `scripts/ship-from-download.cjs` + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
+| E5b | npm publish lanes | done | `scripts/npm-bootstrap.cjs` (checkout) + `scripts/ship-from-download.cjs` (phone) + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | E5c | Native PyPI name | done | PyPI `mycelium-core` is not ours; native wheel renamed to `mycelium-db-native`; module stays `mycelium_core` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |

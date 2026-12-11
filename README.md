@@ -167,13 +167,13 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 578 Python (9 skipped), 216 Node, plus native wheels on Linux,
+- **Tests:** 578 Python (9 skipped), 223 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
   `mycelium-db-native`, then opening T42/T52 collection on the C1 store.
-  Research forks T10/T11 continue in parallel. The npm phone lane is ready; the
-  Cargo package now uses `mycelium-db` too. Steps are in
+  Research forks T10/T11 continue in parallel. The npm checkout and phone lanes
+  are ready; the Cargo package now uses `mycelium-db` too. Steps are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 

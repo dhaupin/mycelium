@@ -92,6 +92,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   dependencies only, checks the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
   the `prepublishOnly` gate. Tests cover refusals, token handling, staging, and
   cleanup.
+- **Checkout npm bootstrap.** `scripts/npm-bootstrap.cjs` is the first-publish
+  lane for a normal checkout. It runs the package gate and `npm pack --dry-run`,
+  writes a temporary `${NPM_TOKEN}` userconfig, refuses an already-published
+  version, publishes with public access, and verifies the version through
+  `npm view`. The placeholder token is accepted only with `--dry-run`.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
   `mycelium-db` is available on all three registries; the Cargo package now uses
