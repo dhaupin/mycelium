@@ -232,11 +232,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
   dry-run dispatch builds and installs all three native wheels and skips every
-  publish job. npm OIDC with provenance is wired but the Trusted Publisher
-  still needs to be configured; PyPI OIDC works for `mycelium-db`, and
-  `mycelium-db-native` still needs its Trusted Publisher. The crates.io Trusted
-  Publisher also needs to be configured. First-upload checklist:
-  `labs/reports/first-publish.md`.
+  publish job. Trusted Publishers are configured for npm, both PyPI projects,
+  and crates.io; the GitHub environments `npm`, `pypi`, and `crates-io` exist.
+  `python scripts/check_published.py` compares all four public projects with
+  the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
@@ -247,9 +246,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next: configure the `mycelium-db-native` and crates.io Trusted Publishers,
-  push the `v0.1.0` tag, then open T42/T52 collection on the C1 store. C1 now
-  writes roster, proposals, ballots, and receipts to MyceliumDB
+- Next: run the release dry run, push the `v0.1.0` tag, then open T42/T52
+  collection on the C1 store. C1 now writes roster, proposals, ballots, and
+  receipts to MyceliumDB
   and exports a read-only `MYCS3` snapshot for `/community`. The roster and
   votes are still empty, no real ballots exist, and `binding` is false. The
   lane leaderboard is live at `/lanes`; submissions are data-only through
@@ -295,7 +294,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 578 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
+- Tests: 581 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and

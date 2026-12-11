@@ -2,11 +2,12 @@
 
 Status after the first uploads. npm `mycelium-db@0.1.0`, PyPI
 `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three wheels, and
-crates.io `mycelium-db@0.1.0` are live. The repository is public, `staging` and
-`main` are green, and the release lane has passed a dry run. The remaining work
-is the `mycelium-db-native` and crates.io Trusted Publishers, then the `v0.1.0`
-tag. Account setup, token scopes, the phone npm lane, and current names are in
-[docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+crates.io `mycelium-db@0.1.0` are live. The repository is public and `staging`
+and `main` are green. Trusted Publishers are configured for npm, both PyPI
+projects, and crates.io. The remaining work is a fresh release dry run with the
+new crate job, then the `v0.1.0` tag. Account setup, token scopes, the phone npm
+lane, and current names are in [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+The canonical runbook is [DEPLOY.md section 5](../../DEPLOY.md#5-release).
 
 ## What is already verified
 
@@ -58,22 +59,24 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-All four registry projects now exist. Do not push a `v0.1.0` tag until the
-`mycelium-db-native` and crates.io Trusted Publishers are configured. The tag
-lane skips versions already on npm, PyPI, and crates.io, so it is safe after the
-manual 0.1.0 uploads. It will not add npm provenance to 0.1.0; bump the version
-for the first provenance-bearing release.
+All four registry projects now exist and their Trusted Publishers are
+configured. Do not push a `v0.1.0` tag until the release dry run and
+`python scripts/check_published.py` are green. The tag lane skips versions
+already on npm, PyPI, and crates.io, so it is safe after the manual 0.1.0
+uploads. It will not add npm provenance to 0.1.0; bump the version for the first
+provenance-bearing release.
 
 ## Trusted publishing after the bootstrap
 
-- PyPI: add a Trusted Publisher for `mycelium-db-native` with repository
+These are configured for 0.1.0. Keep the matrix for re-creation:
+
+- PyPI: `mycelium-db` and `mycelium-db-native` use repository
   `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
-  `mycelium-db` is already configured.
-- npm: add a Trusted Publisher for `mycelium-db` with repository
-  `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
-- crates.io: add a Trusted Publisher for `mycelium-db` with repository
-  `dhaupin/mycelium`, workflow `release.yml`, environment `crates-io`. The
-  release workflow uses `rust-lang/crates-io-auth-action` and needs no
-  long-lived token. See [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+- npm: `mycelium-db` uses repository `dhaupin/mycelium`, workflow `release.yml`,
+  environment `npm`.
+- crates.io: `mycelium-db` uses repository `dhaupin/mycelium`, workflow
+  `release.yml`, environment `crates-io`. The release workflow uses
+  `rust-lang/crates-io-auth-action` and needs no long-lived token. See
+  [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 The release workflow uses no long-lived PyPI, npm, or crates.io token.

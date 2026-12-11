@@ -1,8 +1,12 @@
 # Publishing
 
-How to create the registry projects and ship the first `0.1.0` release. npm and
-PyPI are complete; crates.io is the remaining first upload. The automated lane
-is `.github/workflows/release.yml`.
+How to create the registry projects and ship `mycelium-db`. All first uploads
+are live: npm, PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
+`mycelium-db`. Later releases use the OIDC lane in
+`.github/workflows/release.yml`.
+
+The canonical release runbook, including the full first-publish and automated
+flow tables, is [DEPLOY.md section 5](../DEPLOY.md#5-release).
 
 ## What we need from you
 
@@ -25,7 +29,7 @@ Checked against the public registries during this pass:
 | PyPI | `mycelium-db` | published `0.1.0` through OIDC |
 | PyPI | `mycelium-db-native` | published `0.1.0` manually |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
-| crates.io | `mycelium-db` | available |
+| crates.io | `mycelium-db` | published `0.1.0` manually |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
 The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
@@ -34,7 +38,7 @@ name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
 The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
-packages. It is available on crates.io, so the product name stays consistent
+packages. It is live on crates.io at 0.1.0, so the product name stays consistent
 across all three registries.
 
 ## npm: checkout bootstrap
@@ -104,9 +108,9 @@ lockfile), so the phone does not download `wrangler`. The repository’s
 
 For the first upload, an **Automation** token is the simplest choice; a
 **Granular Access Token** scoped to `mycelium-db` can be used after the package
-exists. The first manual upload cannot carry provenance. After it exists, add a
-Trusted Publisher for repository `dhaupin/mycelium`, workflow `release.yml`,
-environment `npm`.
+exists. The first manual upload cannot carry provenance. The configured Trusted
+Publisher is repository `dhaupin/mycelium`, workflow `release.yml`, environment
+`npm`.
 
 ## PyPI: `mycelium-db`
 
@@ -121,11 +125,12 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload python-dist/*
 ```
 
-The first upload needs an account-scoped API token because the project does not
-exist yet. After the project exists, replace it with a project-scoped token (or
-Trusted Publishing). Do not use your PyPI password.
+PyPI supports a pending Trusted Publisher before the project exists; this
+project used OIDC for the `mycelium-db` first upload. An account-scoped API token
+is the fallback if the pending publisher is not set up. Do not use your PyPI
+password.
 
-After the first upload, add a Trusted Publisher for `mycelium-db`:
+The configured Trusted Publisher for `mycelium-db` is:
 
 - owner: `dhaupin`
 - repository: `mycelium`
@@ -155,7 +160,8 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload native-wheels-*/*.whl
 ```
 
-Then add the same Trusted Publisher for `mycelium-db-native`.
+The configured Trusted Publisher for `mycelium-db-native` is the same:
+repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
@@ -167,11 +173,15 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first publish created the crate. Later releases use Trusted Publishing:
-configure the crate with repository `dhaupin/mycelium`, workflow `release.yml`,
-and environment `crates-io`. The release workflow exchanges a short-lived token
-with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
-secret is needed.
+The first publish created the crate. The bootstrap token only needs the
+`publish-new` scope and a short expiry; revoke it after the upload.
+`publish-update` is not needed once Trusted Publishing is configured.
+
+Later releases use Trusted Publishing: configure the crate with repository
+`dhaupin/mycelium`, workflow `release.yml`, and environment `crates-io`. The
+release workflow exchanges a short-lived token with
+`rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN` secret
+is needed.
 
 ## Release order
 
@@ -180,9 +190,9 @@ secret is needed.
 3. PyPI `mycelium-db-native` - done manually
 4. crates.io `mycelium-db` - done manually
 
-Do not push a `v0.1.0` tag until the `mycelium-db-native` and crates.io Trusted
-Publishers are configured. The tag runs the automated lane and expects every
-project to exist.
+Do not push a `v0.1.0` tag until the release dry run and
+`python scripts/check_published.py` are green. The tag runs the automated lane
+and expects every project to exist.
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
@@ -192,6 +202,25 @@ already-published npm 0.1.0; bump the version and tag the new one for the first
 provenance-bearing release.
 
 ## Verification after each upload
+
+The one-command check reads every public project and compares it with
+`mycelium/__init__.py`:
+
+```bash
+python scripts/check_published.py
+```
+
+Expected:
+
+```text
+registry   project              published    status
+npm        mycelium-db          0.1.0        ok
+PyPI       mycelium-db          0.1.0        ok
+PyPI       mycelium-db-native   0.1.0        ok
+crates.io  mycelium-db          0.1.0        ok
+```
+
+The individual commands are:
 
 ```bash
 npm view mycelium-db version
@@ -218,8 +247,10 @@ python -m venv /tmp/native-clean
 /tmp/native-clean/bin/python -c "import mycelium_core; print(mycelium_core.__name__)"
 ```
 
-## Current blockers
+## Current status
 
-- Trusted Publisher setup for `mycelium-db-native` on PyPI.
-- Trusted Publisher setup for `mycelium-db` on crates.io.
-- Then push the `v0.1.0` tag.
+- All four first uploads are live at 0.1.0.
+- Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
+- The GitHub environments `npm`, `pypi`, and `crates-io` exist.
+- Next: run the release dry run, then push the `v0.1.0` tag. Do not tag until
+  the dry run and `python scripts/check_published.py` are green.

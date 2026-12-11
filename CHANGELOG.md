@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Release runbook.** `DEPLOY.md` section 5 is now the canonical release
+  runbook: first-publish status for npm, PyPI, and crates.io; bootstrap
+  commands; the automated job matrix; Trusted Publisher environments; and the
+  tag procedure. `scripts/check_published.py` checks all four public projects
+  against the local version before a tag.
 - **Docs truth sweep.** Lane visibility is now described consistently as a
   lane-level publication scope across the PRDs, glossary, user flows, migration,
   succession, CLI, package, and root docs. `SearchSpec` is documented as lane
