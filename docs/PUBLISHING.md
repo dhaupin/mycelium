@@ -159,36 +159,37 @@ Then add the same Trusted Publisher for `mycelium-db-native`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is available and matches the npm and PyPI
-product names. The library crate name remains `mycelium_core`.
+The Cargo package is `mycelium-db`; it is live at 0.1.0 and matches the npm and
+PyPI product names. The library crate name remains `mycelium_core`.
 
 ```bash
-cargo login <crates-token>
 cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first publish creates the crate. Crates.io does not currently support
-Trusted Publishing here, so automated publishing would need a scoped
-`CARGO_REGISTRY_TOKEN` secret. The current release workflow does not publish the
-crate.
+The first publish created the crate. Later releases use Trusted Publishing:
+configure the crate with repository `dhaupin/mycelium`, workflow `release.yml`,
+and environment `crates-io`. The release workflow exchanges a short-lived token
+with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
+secret is needed.
 
 ## Release order
 
 1. npm `mycelium-db` - done
 2. PyPI `mycelium-db` - done through OIDC
 3. PyPI `mycelium-db-native` - done manually
-4. crates.io `mycelium-db` - pending
+4. crates.io `mycelium-db` - done manually
 
-Do not push a `v0.1.0` tag until the crates.io upload succeeds. The tag runs the
-automated lane and expects every project to exist and every Trusted Publisher
-to be configured.
+Do not push a `v0.1.0` tag until the `mycelium-db-native` and crates.io Trusted
+Publishers are configured. The tag runs the automated lane and expects every
+project to exist.
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
-`skip-existing`, and the npm job checks `npm view` before publishing. A `v0.1.0`
-tag after the manual uploads will verify the lane without republishing 0.1.0.
-It cannot add provenance to the already-published npm 0.1.0; bump the version
-and tag the new one for the first provenance-bearing release.
+`skip-existing`, the npm job checks `npm view`, and the crate job checks the
+crates.io API before publishing. A `v0.1.0` tag after the manual uploads will
+verify the lane without republishing 0.1.0. It cannot add provenance to the
+already-published npm 0.1.0; bump the version and tag the new one for the first
+provenance-bearing release.
 
 ## Verification after each upload
 
@@ -197,6 +198,7 @@ npm view mycelium-db version
 python -m pip index versions mycelium-db
 python -m pip index versions mycelium-db-native
 cargo search mycelium-db --limit 1
+cargo info mycelium-db
 ```
 
 Then install in clean environments, not the checkout:
@@ -218,5 +220,6 @@ python -m venv /tmp/native-clean
 
 ## Current blockers
 
-- crates.io `mycelium-db` first publish.
-- Trusted Publisher setup for `mycelium-db-native` after its first upload.
+- Trusted Publisher setup for `mycelium-db-native` on PyPI.
+- Trusted Publisher setup for `mycelium-db` on crates.io.
+- Then push the `v0.1.0` tag.

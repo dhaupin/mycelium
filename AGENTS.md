@@ -227,27 +227,29 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - Version: `0.1.0`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; npm `mycelium-db@0.1.0` and PyPI `mycelium-db@0.1.0` are live.
-  PyPI `mycelium-db-native@0.1.0` is live with all three native wheels. The
-  crates.io first publish remains. `.github/workflows/release.yml` is the
-  version-gated build/publish lane; no long-lived registry token. A dry-run
-  dispatch builds and installs all three native wheels and skips every publish
-  job. npm OIDC with provenance is wired but the Trusted Publisher still needs
-  to be configured; PyPI OIDC works for `mycelium-db`, and
-  `mycelium-db-native` still needs its Trusted Publisher. First-upload
-  checklist: `labs/reports/first-publish.md`.
+- OSS: MIT; all first uploads are live: npm `mycelium-db@0.1.0`, PyPI
+  `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
+  wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
+  is the version-gated build/publish lane; no long-lived registry token. A
+  dry-run dispatch builds and installs all three native wheels and skips every
+  publish job. npm OIDC with provenance is wired but the Trusted Publisher
+  still needs to be configured; PyPI OIDC works for `mycelium-db`, and
+  `mycelium-db-native` still needs its Trusted Publisher. The crates.io Trusted
+  Publisher also needs to be configured. First-upload checklist:
+  `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
-- Registry names: `mycelium-db` is live on npm and PyPI and is available on
-  crates.io; it is the Cargo package name too. The optional native wheel is
-  `mycelium-db-native`; the library crate remains `mycelium_core`. PyPI
-  `mycelium-core` belongs to `giskard09` and is not ours; crates.io
-  `mycelium-core` is taken by an unrelated 2019 crate.
-- Next: crates.io first publish, then opening T42/T52 collection on the C1
-  store. C1 now writes roster, proposals, ballots, and receipts to MyceliumDB
+- Registry names: `mycelium-db` is live on npm, PyPI, and crates.io; it is the
+  Cargo package name too. The optional native wheel is `mycelium-db-native`;
+  the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
+  `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
+  unrelated 2019 crate.
+- Next: configure the `mycelium-db-native` and crates.io Trusted Publishers,
+  push the `v0.1.0` tag, then open T42/T52 collection on the C1 store. C1 now
+  writes roster, proposals, ballots, and receipts to MyceliumDB
   and exports a read-only `MYCS3` snapshot for `/community`. The roster and
   votes are still empty, no real ballots exist, and `binding` is false. The
   lane leaderboard is live at `/lanes`; submissions are data-only through

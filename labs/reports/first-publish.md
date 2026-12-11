@@ -1,11 +1,11 @@
 # First publish bootstrap
 
-Status before the remaining registry upload. npm `mycelium-db@0.1.0` and PyPI
-`mycelium-db@0.1.0` are live; PyPI `mycelium-db-native@0.1.0` was uploaded
-manually with all three wheels. The repository is public, `staging` and `main`
-are green, and the release lane has passed a dry run. The remaining work is the
-crates.io first publish and the `mycelium-db-native` Trusted Publisher. Account
-setup, token scopes, the phone npm lane, and current names are in
+Status after the first uploads. npm `mycelium-db@0.1.0`, PyPI
+`mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three wheels, and
+crates.io `mycelium-db@0.1.0` are live. The repository is public, `staging` and
+`main` are green, and the release lane has passed a dry run. The remaining work
+is the `mycelium-db-native` and crates.io Trusted Publishers, then the `v0.1.0`
+tag. Account setup, token scopes, the phone npm lane, and current names are in
 [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 ## What is already verified
@@ -24,9 +24,9 @@ setup, token scopes, the phone npm lane, and current names are in
 
 ## First uploads
 
-npm and PyPI are done. These are the bootstrap commands, kept for reference and
-for the remaining crates.io publish. The first manual npm upload cannot carry
-provenance; later OIDC uploads can.
+npm, PyPI, and crates.io are done. These are the bootstrap commands, kept for
+reference. The first manual npm upload cannot carry provenance; later OIDC
+uploads can.
 
 ```bash
 # npm from a laptop: dry-run, then the real first upload.
@@ -58,20 +58,22 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-npm and both PyPI projects now exist. Do not push a `v0.1.0` tag until the
-crates.io upload succeeds; the tag runs the automated lane and expects the
-registry projects to exist. The tag lane skips versions already on npm and
-PyPI, so it is safe after the manual 0.1.0 uploads. It will not add npm
-provenance to 0.1.0; bump the version for the first provenance-bearing release.
+All four registry projects now exist. Do not push a `v0.1.0` tag until the
+`mycelium-db-native` and crates.io Trusted Publishers are configured. The tag
+lane skips versions already on npm, PyPI, and crates.io, so it is safe after the
+manual 0.1.0 uploads. It will not add npm provenance to 0.1.0; bump the version
+for the first provenance-bearing release.
 
 ## Trusted publishing after the bootstrap
 
-- PyPI: add a Trusted Publisher for `mycelium-db` and `mycelium-db-native` with
-  repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
+- PyPI: add a Trusted Publisher for `mycelium-db-native` with repository
+  `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
+  `mycelium-db` is already configured.
 - npm: add a Trusted Publisher for `mycelium-db` with repository
   `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
-- crates.io: the current workflow does not publish the crate. Use a scoped
-  `CARGO_REGISTRY_TOKEN` secret if that lane is added later. See
-  [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+- crates.io: add a Trusted Publisher for `mycelium-db` with repository
+  `dhaupin/mycelium`, workflow `release.yml`, environment `crates-io`. The
+  release workflow uses `rust-lang/crates-io-auth-action` and needs no
+  long-lived token. See [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
-The release workflow uses no long-lived PyPI or npm token.
+The release workflow uses no long-lived PyPI, npm, or crates.io token.

@@ -97,19 +97,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
   writes a temporary `${NPM_TOKEN}` userconfig, refuses an already-published
   version, publishes with public access, and verifies the version through
   `npm view`. The placeholder token is accepted only with `--dry-run`.
-- **First registry uploads.** `mycelium-db@0.1.0` is live on npm and PyPI.
-  PyPI `mycelium-db` published through OIDC; PyPI `mycelium-db-native` published
-  manually with the Linux, macOS, and Windows abi3 wheels. crates.io
-  `mycelium-db` remains the only first upload left. The latest release dry run
-  builds correctly named native wheels; older dry-run artifacts predate the
-  `mycelium-db-native` rename and must not be uploaded.
+- **First registry uploads.** `mycelium-db@0.1.0` is live on npm, PyPI, and
+  crates.io. PyPI `mycelium-db` published through OIDC; PyPI
+  `mycelium-db-native` published manually with the Linux, macOS, and Windows
+  abi3 wheels; crates.io `mycelium-db` published manually. The release lane now
+  has an idempotent crate job that uses crates.io Trusted Publishing. The latest
+  release dry run builds correctly named native wheels; older dry-run artifacts
+  predate the `mycelium-db-native` rename and must not be uploaded.
 - **Idempotent tag lane.** The release workflow now passes `skip-existing` to
-  PyPI and checks `npm view` before publishing npm, so a version already uploaded
-  manually does not fail the tag run.
+  PyPI, checks `npm view` before publishing npm, and checks the crates.io API
+  before publishing the crate, so a version already uploaded manually does not
+  fail the tag run.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
-  `mycelium-db` is live on npm and PyPI and still available on crates.io; the
-  Cargo package uses it too, while the library crate remains `mycelium_core`.
+  `mycelium-db` is live on npm, PyPI, and crates.io; the Cargo package uses it
+  too, while the library crate remains `mycelium_core`.
 - **Community store (C1).** `experiments.community_store` writes 25 community
   records to MyceliumDB, exports a public `MYCS3` snapshot with a checksummed
   pointer and receipt, and generates `/community`. The browser reader fails
