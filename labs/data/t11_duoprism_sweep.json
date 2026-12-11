@@ -1,0 +1,3650 @@
+{
+  "experiment": "T11",
+  "hypothesis": "A non-generic rotation or a {3}x{3}, {4}x{4}, or {3}x{5} duoprism intersection yields a known exceptional polytope (24-cell, 120-cell, 600-cell) or a reproducible candidate with a distinct f-vector signature.",
+  "seed": "none (fixed rational grid); random_so4(seed=0) control included",
+  "known_signatures": {
+    "24-cell": [
+      24,
+      96,
+      96,
+      24
+    ],
+    "120-cell": [
+      600,
+      1200,
+      720,
+      120
+    ],
+    "600-cell": [
+      120,
+      720,
+      1200,
+      600
+    ]
+  },
+  "f_vector_self_check": {
+    "8-cell": [
+      16,
+      32,
+      24,
+      8
+    ],
+    "16-cell": [
+      8,
+      24,
+      32,
+      16
+    ],
+    "24-cell": [
+      24,
+      96,
+      96,
+      24
+    ],
+    "600-cell": [
+      120,
+      720,
+      1200,
+      600
+    ]
+  },
+  "summary": {
+    "n_cases": 6441,
+    "by_family": {
+      "plane-preserving": 1728,
+      "plane-mixing": 4704,
+      "random-control": 3,
+      "cross": 6
+    },
+    "n_signature_matches": 0,
+    "matches": [],
+    "n_product_cases": 1728,
+    "n_product_match": 1728,
+    "n_duoprism_formula": 1728,
+    "n_degree4": 4524,
+    "n_with_degrees": 6441,
+    "max_mean_degree": 6.0,
+    "max_V_by_duoprism": {
+      "{3}x{3}": 49,
+      "{4}x{4}": 68,
+      "{3}x{5}": 71
+    },
+    "max_V_by_family": {
+      "plane-preserving": 64,
+      "plane-mixing": 71,
+      "random-control": 68
+    },
+    "max_V_overall": 71,
+    "distinct_signatures": 150,
+    "near_misses": {
+      "24-cell": {
+        "duoprism": "{3}x{3}",
+        "family": "plane-mixing",
+        "rotation_label": {
+          "xw": "2/4",
+          "yz": "1/12"
+        },
+        "signature": [
+          24,
+          51,
+          39,
+          12
+        ],
+        "d_V": 0,
+        "d_E": -45
+      },
+      "120-cell": {
+        "duoprism": "{3}x{5}",
+        "family": "plane-mixing",
+        "rotation_label": {
+          "xw": "2/5",
+          "yz": "1.0rad"
+        },
+        "signature": [
+          71,
+          142,
+          87,
+          16
+        ],
+        "d_V": -529,
+        "d_E": -1058
+      },
+      "600-cell": {
+        "duoprism": "{3}x{5}",
+        "family": "plane-mixing",
+        "rotation_label": {
+          "xw": "2/5",
+          "yz": "1.0rad"
+        },
+        "signature": [
+          71,
+          142,
+          87,
+          16
+        ],
+        "d_V": -49,
+        "d_E": -578
+      }
+    },
+    "signatures_at_known_vertex_counts": {
+      "24": [
+        [
+          24,
+          49,
+          36,
+          11
+        ],
+        [
+          24,
+          51,
+          39,
+          12
+        ]
+      ]
+    },
+    "signatures": {
+      "71,142,87,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 71
+      },
+      "70,140,86,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 70
+      },
+      "69,138,85,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 69
+      },
+      "68,136,84,16": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 68
+      },
+      "68,138,86,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 68
+      },
+      "67,134,83,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 67
+      },
+      "66,132,82,16": {
+        "count": 9,
+        "example": "{3}x{5}",
+        "max_V": 66
+      },
+      "65,130,81,16": {
+        "count": 47,
+        "example": "{3}x{5}",
+        "max_V": 65
+      },
+      "64,128,80,16": {
+        "count": 1028,
+        "example": "{4}x{4}",
+        "max_V": 64
+      },
+      "63,126,79,16": {
+        "count": 85,
+        "example": "{3}x{5}",
+        "max_V": 63
+      },
+      "63,128,81,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 63
+      },
+      "62,124,78,16": {
+        "count": 110,
+        "example": "{3}x{5}",
+        "max_V": 62
+      },
+      "61,122,77,16": {
+        "count": 136,
+        "example": "{3}x{5}",
+        "max_V": 61
+      },
+      "61,124,79,16": {
+        "count": 4,
+        "example": "{3}x{5}",
+        "max_V": 61
+      },
+      "60,120,76,16": {
+        "count": 600,
+        "example": "{3}x{5}",
+        "max_V": 60
+      },
+      "60,120,75,15": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 60
+      },
+      "60,122,78,16": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 60
+      },
+      "59,118,75,16": {
+        "count": 67,
+        "example": "{3}x{5}",
+        "max_V": 59
+      },
+      "59,118,74,15": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 59
+      },
+      "59,120,77,16": {
+        "count": 12,
+        "example": "{3}x{5}",
+        "max_V": 59
+      },
+      "58,116,74,16": {
+        "count": 21,
+        "example": "{3}x{5}",
+        "max_V": 58
+      },
+      "58,118,76,16": {
+        "count": 5,
+        "example": "{3}x{5}",
+        "max_V": 58
+      },
+      "58,119,77,16": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 58
+      },
+      "57,114,72,15": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 57
+      },
+      "57,114,73,16": {
+        "count": 13,
+        "example": "{3}x{5}",
+        "max_V": 57
+      },
+      "57,118,77,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 57
+      },
+      "57,116,75,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 57
+      },
+      "56,113,72,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 56
+      },
+      "56,112,72,16": {
+        "count": 42,
+        "example": "{3}x{5}",
+        "max_V": 56
+      },
+      "56,112,71,15": {
+        "count": 8,
+        "example": "{3}x{5}",
+        "max_V": 56
+      },
+      "56,114,74,16": {
+        "count": 9,
+        "example": "{3}x{5}",
+        "max_V": 56
+      },
+      "56,115,75,16": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 56
+      },
+      "55,110,70,15": {
+        "count": 8,
+        "example": "{3}x{5}",
+        "max_V": 55
+      },
+      "55,110,71,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 55
+      },
+      "55,118,79,16": {
+        "count": 4,
+        "example": "{3}x{5}",
+        "max_V": 55
+      },
+      "55,112,73,16": {
+        "count": 4,
+        "example": "{3}x{5}",
+        "max_V": 55
+      },
+      "54,109,70,15": {
+        "count": 27,
+        "example": "{3}x{5}",
+        "max_V": 54
+      },
+      "54,108,69,15": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 54
+      },
+      "54,108,70,16": {
+        "count": 12,
+        "example": "{3}x{5}",
+        "max_V": 54
+      },
+      "54,110,72,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 54
+      },
+      "54,111,73,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 54
+      },
+      "53,106,68,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 53
+      },
+      "53,106,69,16": {
+        "count": 4,
+        "example": "{3}x{5}",
+        "max_V": 53
+      },
+      "52,104,67,15": {
+        "count": 18,
+        "example": "{3}x{5}",
+        "max_V": 52
+      },
+      "52,105,69,16": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 52
+      },
+      "52,106,70,16": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 52
+      },
+      "52,108,72,16": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 52
+      },
+      "51,105,70,16": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 51
+      },
+      "51,106,71,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 51
+      },
+      "50,101,66,15": {
+        "count": 18,
+        "example": "{3}x{5}",
+        "max_V": 50
+      },
+      "50,101,67,16": {
+        "count": 12,
+        "example": "{3}x{5}",
+        "max_V": 50
+      },
+      "50,100,64,14": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 50
+      },
+      "50,105,71,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 50
+      },
+      "50,103,69,16": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 50
+      },
+      "49,98,61,12": {
+        "count": 1,
+        "example": "{3}x{3}",
+        "max_V": 49
+      },
+      "49,102,68,15": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 49
+      },
+      "49,98,63,14": {
+        "count": 14,
+        "example": "{3}x{5}",
+        "max_V": 49
+      },
+      "49,104,71,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 49
+      },
+      "48,96,60,12": {
+        "count": 23,
+        "example": "{3}x{3}",
+        "max_V": 48
+      },
+      "48,97,65,16": {
+        "count": 9,
+        "example": "{3}x{5}",
+        "max_V": 48
+      },
+      "48,96,62,14": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 48
+      },
+      "48,98,64,14": {
+        "count": 5,
+        "example": "{3}x{5}",
+        "max_V": 48
+      },
+      "47,94,59,12": {
+        "count": 6,
+        "example": "{3}x{3}",
+        "max_V": 47
+      },
+      "47,94,61,14": {
+        "count": 4,
+        "example": "{3}x{5}",
+        "max_V": 47
+      },
+      "47,101,70,16": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 47
+      },
+      "46,92,58,12": {
+        "count": 10,
+        "example": "{3}x{3}",
+        "max_V": 46
+      },
+      "46,93,62,15": {
+        "count": 9,
+        "example": "{3}x{5}",
+        "max_V": 46
+      },
+      "46,92,60,14": {
+        "count": 18,
+        "example": "{3}x{5}",
+        "max_V": 46
+      },
+      "46,94,62,14": {
+        "count": 21,
+        "example": "{3}x{5}",
+        "max_V": 46
+      },
+      "45,90,57,12": {
+        "count": 79,
+        "example": "{3}x{3}",
+        "max_V": 45
+      },
+      "45,90,59,14": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 45
+      },
+      "44,88,56,12": {
+        "count": 16,
+        "example": "{3}x{3}",
+        "max_V": 44
+      },
+      "44,93,65,16": {
+        "count": 5,
+        "example": "{3}x{5}",
+        "max_V": 44
+      },
+      "44,91,63,16": {
+        "count": 15,
+        "example": "{3}x{5}",
+        "max_V": 44
+      },
+      "43,86,55,12": {
+        "count": 42,
+        "example": "{3}x{3}",
+        "max_V": 43
+      },
+      "42,84,54,12": {
+        "count": 12,
+        "example": "{3}x{3}",
+        "max_V": 42
+      },
+      "42,85,57,14": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 42
+      },
+      "41,82,53,12": {
+        "count": 35,
+        "example": "{3}x{3}",
+        "max_V": 41
+      },
+      "41,87,61,15": {
+        "count": 12,
+        "example": "{3}x{5}",
+        "max_V": 41
+      },
+      "41,83,55,13": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 41
+      },
+      "41,89,64,16": {
+        "count": 18,
+        "example": "{3}x{5}",
+        "max_V": 41
+      },
+      "41,83,56,14": {
+        "count": 9,
+        "example": "{3}x{5}",
+        "max_V": 41
+      },
+      "40,80,52,12": {
+        "count": 57,
+        "example": "{3}x{3}",
+        "max_V": 40
+      },
+      "40,85,61,16": {
+        "count": 20,
+        "example": "{3}x{5}",
+        "max_V": 40
+      },
+      "40,83,59,16": {
+        "count": 10,
+        "example": "{3}x{5}",
+        "max_V": 40
+      },
+      "40,80,53,13": {
+        "count": 1,
+        "example": "{3}x{5} n {4}x{4}",
+        "max_V": 40
+      },
+      "39,78,51,12": {
+        "count": 199,
+        "example": "{3}x{3}",
+        "max_V": 39
+      },
+      "39,82,55,12": {
+        "count": 24,
+        "example": "{3}x{3}",
+        "max_V": 39
+      },
+      "38,76,50,12": {
+        "count": 52,
+        "example": "{3}x{3}",
+        "max_V": 38
+      },
+      "38,83,60,15": {
+        "count": 18,
+        "example": "{3}x{5}",
+        "max_V": 38
+      },
+      "38,77,52,13": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 38
+      },
+      "38,79,57,16": {
+        "count": 5,
+        "example": "{3}x{5}",
+        "max_V": 38
+      },
+      "37,74,49,12": {
+        "count": 114,
+        "example": "{3}x{3}",
+        "max_V": 37
+      },
+      "37,78,53,12": {
+        "count": 9,
+        "example": "{3}x{3}",
+        "max_V": 37
+      },
+      "37,76,51,12": {
+        "count": 46,
+        "example": "{3}x{3}",
+        "max_V": 37
+      },
+      "36,72,48,12": {
+        "count": 659,
+        "example": "{3}x{3}",
+        "max_V": 36
+      },
+      "36,74,50,12": {
+        "count": 38,
+        "example": "{3}x{3}",
+        "max_V": 36
+      },
+      "36,77,56,15": {
+        "count": 5,
+        "example": "{3}x{5}",
+        "max_V": 36
+      },
+      "36,75,54,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 36
+      },
+      "35,72,49,12": {
+        "count": 12,
+        "example": "{3}x{3}",
+        "max_V": 35
+      },
+      "35,70,47,12": {
+        "count": 3,
+        "example": "{3}x{3}",
+        "max_V": 35
+      },
+      "35,78,59,16": {
+        "count": 36,
+        "example": "{3}x{5}",
+        "max_V": 35
+      },
+      "34,69,46,11": {
+        "count": 6,
+        "example": "{3}x{3}",
+        "max_V": 34
+      },
+      "34,70,48,12": {
+        "count": 66,
+        "example": "{3}x{3}",
+        "max_V": 34
+      },
+      "33,68,47,12": {
+        "count": 60,
+        "example": "{3}x{3}",
+        "max_V": 33
+      },
+      "32,65,44,11": {
+        "count": 18,
+        "example": "{3}x{3}",
+        "max_V": 32
+      },
+      "32,64,44,12": {
+        "count": 270,
+        "example": "{4}x{4}",
+        "max_V": 32
+      },
+      "32,70,53,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 32
+      },
+      "32,69,52,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 32
+      },
+      "32,68,51,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 32
+      },
+      "31,66,47,12": {
+        "count": 6,
+        "example": "{3}x{3}",
+        "max_V": 31
+      },
+      "30,63,45,12": {
+        "count": 20,
+        "example": "{3}x{3}",
+        "max_V": 30
+      },
+      "30,60,43,13": {
+        "count": 81,
+        "example": "{3}x{5}",
+        "max_V": 30
+      },
+      "30,60,41,11": {
+        "count": 115,
+        "example": "{3}x{5}",
+        "max_V": 30
+      },
+      "30,66,51,15": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 30
+      },
+      "30,65,50,15": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 30
+      },
+      "29,62,45,12": {
+        "count": 30,
+        "example": "{3}x{3}",
+        "max_V": 29
+      },
+      "28,57,40,11": {
+        "count": 6,
+        "example": "{3}x{3}",
+        "max_V": 28
+      },
+      "28,59,43,12": {
+        "count": 10,
+        "example": "{3}x{3}",
+        "max_V": 28
+      },
+      "28,62,49,15": {
+        "count": 6,
+        "example": "{3}x{5}",
+        "max_V": 28
+      },
+      "27,60,45,12": {
+        "count": 12,
+        "example": "{3}x{3}",
+        "max_V": 27
+      },
+      "26,58,47,15": {
+        "count": 7,
+        "example": "{3}x{5}",
+        "max_V": 26
+      },
+      "25,56,43,12": {
+        "count": 56,
+        "example": "{3}x{3}",
+        "max_V": 25
+      },
+      "25,50,35,10": {
+        "count": 1,
+        "example": "{3}x{3} n {4}x{4}",
+        "max_V": 25
+      },
+      "24,49,36,11": {
+        "count": 27,
+        "example": "{3}x{3}",
+        "max_V": 24
+      },
+      "24,51,39,12": {
+        "count": 40,
+        "example": "{3}x{3}",
+        "max_V": 24
+      },
+      "23,52,43,14": {
+        "count": 16,
+        "example": "{3}x{5}",
+        "max_V": 23
+      },
+      "23,54,45,14": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 23
+      },
+      "22,49,38,11": {
+        "count": 18,
+        "example": "{3}x{3}",
+        "max_V": 22
+      },
+      "22,54,47,15": {
+        "count": 2,
+        "example": "{3}x{5}",
+        "max_V": 22
+      },
+      "22,49,40,13": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 22
+      },
+      "21,51,42,12": {
+        "count": 4,
+        "example": "{3}x{3}",
+        "max_V": 21
+      },
+      "20,43,35,12": {
+        "count": 18,
+        "example": "{3}x{3}",
+        "max_V": 20
+      },
+      "19,46,41,14": {
+        "count": 3,
+        "example": "{3}x{5}",
+        "max_V": 19
+      },
+      "18,36,27,9": {
+        "count": 179,
+        "example": "{3}x{3}",
+        "max_V": 18
+      },
+      "18,39,33,12": {
+        "count": 30,
+        "example": "{3}x{3}",
+        "max_V": 18
+      },
+      "18,40,33,11": {
+        "count": 18,
+        "example": "{3}x{3}",
+        "max_V": 18
+      },
+      "18,39,32,11": {
+        "count": 8,
+        "example": "{3}x{3}",
+        "max_V": 18
+      },
+      "16,36,32,12": {
+        "count": 24,
+        "example": "{3}x{3}",
+        "max_V": 16
+      },
+      "16,36,31,11": {
+        "count": 8,
+        "example": "{3}x{3}",
+        "max_V": 16
+      },
+      "16,32,24,8": {
+        "count": 171,
+        "example": "{4}x{4}",
+        "max_V": 16
+      },
+      "16,40,40,16": {
+        "count": 684,
+        "example": "{4}x{4}",
+        "max_V": 16
+      },
+      "15,34,29,10": {
+        "count": 19,
+        "example": "{3}x{3}",
+        "max_V": 15
+      },
+      "15,39,36,12": {
+        "count": 9,
+        "example": "{3}x{3}",
+        "max_V": 15
+      },
+      "15,30,23,8": {
+        "count": 28,
+        "example": "{3}x{5}",
+        "max_V": 15
+      },
+      "14,34,31,11": {
+        "count": 4,
+        "example": "{3}x{3}",
+        "max_V": 14
+      },
+      "12,31,30,11": {
+        "count": 6,
+        "example": "{3}x{3}",
+        "max_V": 12
+      },
+      "9,18,15,6": {
+        "count": 23,
+        "example": "{3}x{3}",
+        "max_V": 9
+      },
+      "8,24,32,16": {
+        "count": 72,
+        "example": "{4}x{4}",
+        "max_V": 8
+      },
+      "7,18,21,10": {
+        "count": 3,
+        "example": "{3}x{3}",
+        "max_V": 7
+      }
+    }
+  },
+  "notable_cases": [
+    {
+      "duoprism": "{3}x{3}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "1/4"
+      },
+      "V": 7,
+      "volume": 1.125,
+      "volume_ratio": 0.666667,
+      "signature": [
+        7,
+        18,
+        21,
+        10
+      ],
+      "match": null,
+      "duoprism_signature": [
+        9,
+        18,
+        15,
+        6
+      ],
+      "is_duoprism_signature": false,
+      "E": 18,
+      "F": 21,
+      "C": 10,
+      "edge_lengths": {
+        "n": 18,
+        "distinct": 4,
+        "cv": 0.152078
+      },
+      "vertex_degrees": {
+        "min": 5,
+        "max": 6,
+        "mean": 5.1429
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{3}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "2/8"
+      },
+      "V": 7,
+      "volume": 1.125,
+      "volume_ratio": 0.666667,
+      "signature": [
+        7,
+        18,
+        21,
+        10
+      ],
+      "match": null,
+      "duoprism_signature": [
+        9,
+        18,
+        15,
+        6
+      ],
+      "is_duoprism_signature": false,
+      "E": 18,
+      "F": 21,
+      "C": 10,
+      "edge_lengths": {
+        "n": 18,
+        "distinct": 4,
+        "cv": 0.152078
+      },
+      "vertex_degrees": {
+        "min": 5,
+        "max": 6,
+        "mean": 5.1429
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{3}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "3/12"
+      },
+      "V": 7,
+      "volume": 1.125,
+      "volume_ratio": 0.666667,
+      "signature": [
+        7,
+        18,
+        21,
+        10
+      ],
+      "match": null,
+      "duoprism_signature": [
+        9,
+        18,
+        15,
+        6
+      ],
+      "is_duoprism_signature": false,
+      "E": 18,
+      "F": 21,
+      "C": 10,
+      "edge_lengths": {
+        "n": 18,
+        "distinct": 4,
+        "cv": 0.152078
+      },
+      "vertex_degrees": {
+        "min": 5,
+        "max": 6,
+        "mean": 5.1429
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.0,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "0",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 0.0
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "0"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "2/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "3/6"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "4/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "5/10"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "1/4",
+        "yw": "6/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "2/4",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "2/4",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "2/4",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "3/6",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "3/6",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "3/6",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 0.0
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "0"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "2/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "3/6"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "4/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "5/10"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "2/8",
+        "yw": "6/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "4/8",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "4/8",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "4/8",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "5/10",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "5/10",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "5/10",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 0.0
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "0"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "2/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "3/6"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "4/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "5/10"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 1.570796327,
+        "yw": 3.141592654
+      },
+      "rotation_label": {
+        "xz": "3/12",
+        "yw": "6/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "6/12",
+        "yw": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "6/12",
+        "yw": "2/8"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 3.141592654,
+        "yw": 1.570796327
+      },
+      "rotation_label": {
+        "xz": "6/12",
+        "yw": "3/12"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 0.0,
+        "yz": 1.570796327
+      },
+      "rotation_label": {
+        "xw": "0",
+        "yz": "1/4"
+      },
+      "V": 8,
+      "volume": 2.666667,
+      "volume_ratio": 0.666667,
+      "signature": [
+        8,
+        24,
+        32,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 24,
+      "F": 32,
+      "C": 16,
+      "edge_lengths": {
+        "n": 24,
+        "distinct": 1,
+        "cv": 0.0
+      },
+      "vertex_degrees": {
+        "min": 6,
+        "max": 6,
+        "mean": 6.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.513274123,
+        "yz": 1.0
+      },
+      "rotation_label": {
+        "xw": "2/5",
+        "yz": "1.0rad"
+      },
+      "V": 71,
+      "volume": 1.796804,
+      "volume_ratio": 0.581745,
+      "signature": [
+        71,
+        142,
+        87,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 142,
+      "F": 87,
+      "C": 16,
+      "edge_lengths": {
+        "n": 142,
+        "distinct": 71,
+        "cv": 0.632432
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.513274123,
+        "yz": 1.0
+      },
+      "rotation_label": {
+        "xw": "4/10",
+        "yz": "1.0rad"
+      },
+      "V": 71,
+      "volume": 1.796804,
+      "volume_ratio": 0.581745,
+      "signature": [
+        71,
+        142,
+        87,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 142,
+      "F": 87,
+      "C": 16,
+      "edge_lengths": {
+        "n": 142,
+        "distinct": 71,
+        "cv": 0.632432
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.628318531
+      },
+      "rotation_label": {
+        "xw": "1/3",
+        "yz": "1/10"
+      },
+      "V": 70,
+      "volume": 1.788719,
+      "volume_ratio": 0.579127,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 67,
+        "cv": 0.560683
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.523598776
+      },
+      "rotation_label": {
+        "xw": "1/3",
+        "yz": "1/12"
+      },
+      "V": 70,
+      "volume": 1.799412,
+      "volume_ratio": 0.582589,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.571533
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.448798951
+      },
+      "rotation_label": {
+        "xw": "1/3",
+        "yz": "pi/7"
+      },
+      "V": 70,
+      "volume": 1.808513,
+      "volume_ratio": 0.585536,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.614832
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.628318531
+      },
+      "rotation_label": {
+        "xw": "2/6",
+        "yz": "1/10"
+      },
+      "V": 70,
+      "volume": 1.788719,
+      "volume_ratio": 0.579127,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 67,
+        "cv": 0.560683
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.523598776
+      },
+      "rotation_label": {
+        "xw": "2/6",
+        "yz": "1/12"
+      },
+      "V": 70,
+      "volume": 1.799412,
+      "volume_ratio": 0.582589,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.571533
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.448798951
+      },
+      "rotation_label": {
+        "xw": "2/6",
+        "yz": "pi/7"
+      },
+      "V": 70,
+      "volume": 1.808513,
+      "volume_ratio": 0.585536,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.614832
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 1.0
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "1.0rad"
+      },
+      "V": 70,
+      "volume": 1.784956,
+      "volume_ratio": 0.577909,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 70,
+        "cv": 0.581177
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.628318531
+      },
+      "rotation_label": {
+        "xw": "4/12",
+        "yz": "1/10"
+      },
+      "V": 70,
+      "volume": 1.788719,
+      "volume_ratio": 0.579127,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 67,
+        "cv": 0.560683
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.523598776
+      },
+      "rotation_label": {
+        "xw": "4/12",
+        "yz": "1/12"
+      },
+      "V": 70,
+      "volume": 1.799412,
+      "volume_ratio": 0.582589,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.571533
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.448798951
+      },
+      "rotation_label": {
+        "xw": "4/12",
+        "yz": "pi/7"
+      },
+      "V": 70,
+      "volume": 1.808513,
+      "volume_ratio": 0.585536,
+      "signature": [
+        70,
+        140,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 140,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 140,
+        "distinct": 69,
+        "cv": 0.614832
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 0.785398163
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "1/8"
+      },
+      "V": 69,
+      "volume": 1.802953,
+      "volume_ratio": 0.583736,
+      "signature": [
+        69,
+        138,
+        85,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 138,
+      "F": 85,
+      "C": 16,
+      "edge_lengths": {
+        "n": 138,
+        "distinct": 69,
+        "cv": 0.590718
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.617993878,
+        "yz": 0.785398163
+      },
+      "rotation_label": {
+        "xw": "5/12",
+        "yz": "1/8"
+      },
+      "V": 69,
+      "volume": 1.824118,
+      "volume_ratio": 0.590588,
+      "signature": [
+        69,
+        138,
+        85,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 138,
+      "F": 85,
+      "C": 16,
+      "edge_lengths": {
+        "n": 138,
+        "distinct": 69,
+        "cv": 0.637897
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.785398163
+      },
+      "rotation_label": {
+        "xw": "1/3",
+        "yz": "1/8"
+      },
+      "V": 68,
+      "volume": 1.775639,
+      "volume_ratio": 0.574892,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 66,
+        "cv": 0.620369
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.785398163
+      },
+      "rotation_label": {
+        "xw": "2/6",
+        "yz": "1/8"
+      },
+      "V": 68,
+      "volume": 1.775639,
+      "volume_ratio": 0.574892,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 66,
+        "cv": 0.620369
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 2.513274123
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "2/5"
+      },
+      "V": 68,
+      "volume": 1.796426,
+      "volume_ratio": 0.581623,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 68,
+        "cv": 0.666712
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 1.047197551
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "1/6"
+      },
+      "V": 68,
+      "volume": 1.778708,
+      "volume_ratio": 0.575886,
+      "signature": [
+        68,
+        138,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 138,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 138,
+        "distinct": 69,
+        "cv": 0.565818
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 8,
+        "mean": 4.0588
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 2.513274123
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "4/10"
+      },
+      "V": 68,
+      "volume": 1.796426,
+      "volume_ratio": 0.581623,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 68,
+        "cv": 0.666712
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.35619449,
+        "yz": 1.047197551
+      },
+      "rotation_label": {
+        "xw": "3/8",
+        "yz": "2/12"
+      },
+      "V": 68,
+      "volume": 1.778708,
+      "volume_ratio": 0.575886,
+      "signature": [
+        68,
+        138,
+        86,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 138,
+      "F": 86,
+      "C": 16,
+      "edge_lengths": {
+        "n": 138,
+        "distinct": 69,
+        "cv": 0.565818
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 8,
+        "mean": 4.0588
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xw": 2.094395102,
+        "yz": 0.785398163
+      },
+      "rotation_label": {
+        "xw": "4/12",
+        "yz": "1/8"
+      },
+      "V": 68,
+      "volume": 1.775639,
+      "volume_ratio": 0.574892,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 66,
+        "cv": 0.620369
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{4}x{4}",
+      "family": "random-control",
+      "rotation": {
+        "random_so4": 0
+      },
+      "rotation_label": {
+        "random_so4": "seed=0"
+      },
+      "V": 68,
+      "volume": 2.75336,
+      "volume_ratio": 0.68834,
+      "signature": [
+        68,
+        136,
+        84,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        16,
+        32,
+        24,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 136,
+      "F": 84,
+      "C": 16,
+      "edge_lengths": {
+        "n": 136,
+        "distinct": 68,
+        "cv": 0.495193
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.37,
+        "yw": 1.256637061
+      },
+      "rotation_label": {
+        "xz": "0.37rad",
+        "yw": "1/5"
+      },
+      "V": 67,
+      "volume": 1.906113,
+      "volume_ratio": 0.617135,
+      "signature": [
+        67,
+        134,
+        83,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 134,
+      "F": 83,
+      "C": 16,
+      "edge_lengths": {
+        "n": 134,
+        "distinct": 68,
+        "cv": 0.609732
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    },
+    {
+      "duoprism": "{3}x{5}",
+      "family": "plane-mixing",
+      "rotation": {
+        "xz": 0.37,
+        "yw": 1.256637061
+      },
+      "rotation_label": {
+        "xz": "0.37rad",
+        "yw": "2/10"
+      },
+      "V": 67,
+      "volume": 1.906113,
+      "volume_ratio": 0.617135,
+      "signature": [
+        67,
+        134,
+        83,
+        16
+      ],
+      "match": null,
+      "duoprism_signature": [
+        15,
+        30,
+        23,
+        8
+      ],
+      "is_duoprism_signature": false,
+      "E": 134,
+      "F": 83,
+      "C": 16,
+      "edge_lengths": {
+        "n": 134,
+        "distinct": 68,
+        "cv": 0.609732
+      },
+      "vertex_degrees": {
+        "min": 4,
+        "max": 4,
+        "mean": 4.0
+      },
+      "euler_check": 0
+    }
+  ]
+}

@@ -51,6 +51,7 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E42a | Node 7+5 | `python -m experiments.lane_node_conformance` | 256 x 64D | 101 B/code; Node top-1 matches Python |
 | E45 | Package vertical slice | `python -m experiments.package_vslice` | 512 x 64D base install | put 11.8 ms; search 0.086 ms; export 40.1 ms |
 | E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
+| E47 | Duoprism exceptional sweep | `python -m experiments.duoprism_exceptional` | 6,441 cases, `{3}x{3}` / `{4}x{4}` / `{3}x{5}` | 0 exceptional matches; plane-preserving cases are duoprisms (1,728/1,728); max V 71 |
 
 ## Reproduce
 
