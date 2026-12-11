@@ -10,7 +10,33 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "dhaupin" }]
+keywords = [
+  "vector database",
+  "similarity search",
+  "embeddings",
+  "quantization",
+  "lattice",
+  "key-value store",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = ["numpy>=1.26", "scipy>=1.11"]
+
+[project.urls]
+Homepage = "https://mycelium.creadev.org"
+Repository = "https://github.com/dhaupin/mycelium"
+Changelog = "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md"
+Issues = "https://github.com/dhaupin/mycelium/issues"
 
 [project.scripts]
 mycelium = "mycelium.cli:main"

@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import tomllib
@@ -70,3 +71,17 @@ def test_ci_installs_the_built_python_wheel():
     assert "python-wheel:" in workflow
     assert "/tmp/wheel-venv/bin/pip install dist/*.whl" in workflow
     assert "from mycelium import MyceliumDB" in workflow
+
+
+def test_publish_metadata_points_at_the_public_project():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    assert project["authors"] == [{"name": "dhaupin"}]
+    assert project["urls"]["Homepage"] == "https://mycelium.creadev.org"
+    assert project["urls"]["Repository"] == "https://github.com/dhaupin/mycelium"
+
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    assert package["author"] == "dhaupin"
+    assert package["bugs"]["url"] == "https://github.com/dhaupin/mycelium/issues"
+    assert "vector-database" in package["keywords"]

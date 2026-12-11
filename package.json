@@ -8,6 +8,18 @@
     "url": "git+https://github.com/dhaupin/mycelium.git"
   },
   "homepage": "https://mycelium.creadev.org",
+  "author": "dhaupin",
+  "keywords": [
+    "vector-database",
+    "similarity-search",
+    "embeddings",
+    "quantization",
+    "lattice",
+    "key-value-store"
+  ],
+  "bugs": {
+    "url": "https://github.com/dhaupin/mycelium/issues"
+  },
   "main": "integrations/vant/lib/mycelium-snapshot.js",
   "bin": {
     "mycelium-db": "integrations/vant/bin/mycelium-db.js"
