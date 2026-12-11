@@ -37,13 +37,13 @@ Rules:
 
 | metric | value |
 | --- | ---: |
-| import in a fresh process | 145.7 ms |
+| import in a fresh process | 121.2 ms |
 | optional/research modules loaded | false |
-| open | 0.1 ms |
-| batch put | 11.8 ms |
-| search avg | 0.086 ms |
-| first compact flush | 261.5 ms |
-| portable export after flush | 40.1 ms |
+| open | 0.35 ms |
+| batch put | 12.0 ms |
+| search avg | 0.092 ms |
+| first compact flush | 265.9 ms |
+| portable export after flush | 37.3 ms |
 | snapshot | 0.051 MB |
 | top-3 self-hit | true |
 

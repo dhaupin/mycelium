@@ -355,7 +355,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 0.1.0 research preview &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.1.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');

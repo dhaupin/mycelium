@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **README and footer.** The root README now follows the product home and lane
+  copy, adds measured performance receipts, and states the not-yet boundary.
+  The site footer carries a © Creadev.org line, and the README links the
+  sitemap for search indexing.
 - **Marketing site refresh.** The generated site now opens on the product:
   compact E8/D4 codes, portable `MYCS3` snapshots, the proof table, and an
   explicit "what is real / what is not" boundary. New routes give the three

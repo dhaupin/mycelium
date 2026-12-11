@@ -3,86 +3,87 @@
 [![test](https://github.com/dhaupin/mycelium/actions/workflows/test.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/test.yml)
 [![release](https://github.com/dhaupin/mycelium/actions/workflows/release.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/release.yml)
 
-**Explorations in 4D geometry, toward a new kind of store.**
+**A database engine for geometric vector codes.**
 
-**0.1.0 research preview** · [Creadev.org](https://creadev.org)
+**0.1.0 research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
 
-Public package name: **`mycelium-db`** on PyPI and npm. The Python import stays
-`mycelium`. License: **MIT**.
+mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
+Node reads and writes, and one checksummed snapshot moves between them without a
+service in the middle.
 
-Mycelium asks whether 4D geometry can become a useful storage primitive: a
-decodable vector code, a portable snapshot, a lane program, and a small database
-that can move between Python and Node without a service in the middle.
+Public package: **`mycelium-db`** on PyPI and npm. Python import: **`mycelium`**.
+Node CLI: **`mycelium-db`**.
 
-This README is the lander. The deeper docs are routed below.
+**[Start in ten minutes](https://mycelium.creadev.org/hobbyist)** ·
+**[Build with the API](https://mycelium.creadev.org/developer)** ·
+**[See the proof](https://mycelium.creadev.org/d4-store)**
 
-## Start here
+## Three promises
 
-| If you are… | Read this |
-| --- | --- |
-| Seeing the product | **[mycelium.creadev.org](https://mycelium.creadev.org)** — home, hobbyist/developer/agent lanes, and the proof pages |
-| A human trying it or contributing | **[HUMANS.md](HUMANS.md)** — architecture, quick start, T36 operations, repo map |
-| An AI coding agent | **[AGENTS.md](AGENTS.md)** — conventions, commands, persistent memory |
-| Deploying or releasing | **[DEPLOY.md](DEPLOY.md)** — Pages, Functions, KV, release flow |
-| Choosing a host or fallback | **[docs/HOSTS.md](docs/HOSTS.md)** — canonical, direct Pages origin, shard CORS |
-| Looking for product intent | **[labs/PRD.md](labs/PRD.md)** |
-| Looking for the work queue | **[labs/TASKS.md](labs/TASKS.md)** |
-| Looking for evidence | **[docs/FINDINGS.md](docs/FINDINGS.md)**, [labs/LAWS.md](labs/LAWS.md) |
-| Looking for codec lanes | **[docs/LANES.md](docs/LANES.md)**, [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
-| Looking for byte formats | **[docs/FORMAT.md](docs/FORMAT.md)** — `MYCS3`, `MYCD3`, packed codes, checksums |
-| Looking for the shard contract | **[docs/SHARDING.md](docs/SHARDING.md)** |
-| Running the database from a shell | **[docs/CLI.md](docs/CLI.md)** — commands, JSON, exit codes |
-| Looking for lane promotion | **[docs/PROMOTION.md](docs/PROMOTION.md)** |
-| Looking for the lane vote packet | **[docs/VOTES.md](docs/VOTES.md)** — roles, COI, ballot, quorum |
-| Looking for lane migration | **[docs/MIGRATION.md](docs/MIGRATION.md)** |
-| Looking for browser compute | **[docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md)** |
-| Looking for changes | **[CHANGELOG.md](CHANGELOG.md)** |
-| Contributing or reporting a vulnerability | **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[SECURITY.md](SECURITY.md)**, **[GOVERNANCE.md](GOVERNANCE.md)** |
+- **Codes you can decode.** Every stored vector has an exact decoder and a known
+  error budget. No opaque embedding blob and no vendor-only index format.
+- **Portable by default.** A checksummed `MYCS3` snapshot is the interchange
+  format. Python and Node read the same bytes, with the same keys and payloads.
+- **A frontier, not a magic index.** E8, D4, residual, and packed lanes are
+  measured on bytes, MSE, recall, and latency. The default lane is explicit and
+  can be replaced.
 
-## What this is
+## Pick your lane
 
-Three layers, one thread:
+One engine, three surfaces. The core does not fork by audience; the vocabulary,
+defaults, and on-ramp do.
 
-1. **Geometry lab** — duoprisms, Penrose tilings, 4-polytopes, D4/E8 lattices.
-2. **Codec/store** — fixed-width codes, portable snapshots, deltas, WAL,
-   exact/ANN search.
-3. **Lane/shard program** — measured codec lanes, a Pareto leaderboard, a
-   data-only submission path, and a local shard contract for future scale.
+| Lane | What it is | Start |
+| --- | --- | --- |
+| **Hobbyist** | Compact search with one default lane. No codec tuning and no benchmark setup. | [Start here](https://mycelium.creadev.org/hobbyist) |
+| **Developer** | Choose a lane, prove it on your corpus, and ship Python or Node without rewriting stored bytes. | [Build with it](https://mycelium.creadev.org/developer) |
+| **Agent** | Deterministic commands, stable identifiers, explicit exit codes, and no interactive prompts. | [Automate it](https://mycelium.creadev.org/agent) |
 
-The store is real and wired end to end: Python writes, Node reads and writes,
-`MYCS3` snapshots are checksummed, `MYCD3` deltas replay, and a local
-`ShardedDB` routes keys and merges global top-k.
+## How it works
 
-## Current state
+1. **Encode.** A vector is quantized to a compact E8 or D4 code. The code has an
+   exact decoder and a measured error budget.
+2. **Snapshot.** The code, manifest, and fitted parameters become one
+   checksummed `MYCS3` file. Deltas append to a `MYCD3` journal.
+3. **Search.** A query is encoded the same way, candidates come from the code or
+   an index, and the decoded vector reranks them exactly.
 
-- **Done:** T1–T78, including D4/E8 codecs, WAL/deltas, portable
-  snapshots, lane leaderboard, community worker, edge guards, local shards,
-  portable shard fanout, a real-corpus holdout frontier, a local browser lab,
-  a clean package vertical slice, a one-writer DB contract, payload-filtered
-  search across Python and Node, an in-memory payload index for equality
-  filters, ordered and negative payload-index candidates, key-ordered
-  scan/pagination, conditional writes/batch delete, partial updates, prefix
-  deletion/clear, batch reads, atomic mixed write batches, filtered counts,
-  deletion and payload updates, key-range reads, deletes, payload updates,
-  bounded counts, sharded counts, Node snapshot creation, explicit compaction,
-  Node read/write parity, cross-runtime codec width validation, a release lane
-  for PyPI and npm with provenance, and the product/marketing site refresh.
-- **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
-  `mycelium-pub.pages.dev` remains reachable as a fallback. See
-  **[docs/HOSTS.md](docs/HOSTS.md)**.
-- **Live:** T36 production Pages deploy with the `MYCELIUM_LANE_EDGE_KV`
-  binding. `mycelium.creadev.org/api/lanes/receipts` reports `status: ready`,
-  `kv_bound: true`. The staging preview reports `degraded` because the current
-  Pages UI exposes no Preview binding; preview is optional.
-- **Next:** the first registry bootstrap for `mycelium-db` and
-  `mycelium-core`, then T42 real votes/sign-off and the T52 roster. T44 is done:
-  production receipt store, smoke, and disabled/enabled kill-switch drill all
-  pass. CI is green on `staging` and `main`, including native wheels on Linux,
-  macOS, and Windows and a packed-npm-tarball smoke test.
+## Proof, not vibes
+
+The public holdout is 20 Newsgroups LSA. Recall is against exact brute force,
+not a synthetic self-hit.
+
+| lane | bytes / 64D vector | real holdout recall@10 | role |
+| --- | ---: | ---: | --- |
+| `packed-d4` 6-bit | 48 B | 92.9% | smallest code |
+| `packed-residual-e8` 6+5 | 93 B | 96.8% | default |
+| `packed-e8` 7+5 | 101 B | 97.4% | accuracy lane |
+
+[Open the full lane leaderboard](https://mycelium.creadev.org/lanes) ·
+[Read the benchmark receipts](https://mycelium.creadev.org/d4-store).
+
+## Performance receipts
+
+On a 512 × 64D package slice: open 0.35 ms, 512-vector batch put 12 ms, warm
+search 0.09 ms, export 37 ms. A cold import takes about 121 ms and the first
+compact flush about 266 ms; the flush includes fitting and encoding every
+vector.
+
+On synthetic 64D clustered data, the D4 IVF index reaches **99.85% recall@10 at
+0.30 ms/query** at 10k vectors, versus 1.14 ms for brute force. At 40k vectors
+it holds **98.8% at 0.71 ms**, versus 5.64 ms for brute force. One local core,
+receipts not promises.
+
+We are not yet claiming a win against mature ANN systems at million-vector
+scale. The current comparison is the codec frontier and brute-force/IVF
+baselines in this repo.
 
 ## Use it
 
 ```bash
+# 0.1.0 is a research preview; from a checkout:
+git clone https://github.com/dhaupin/mycelium.git
+cd mycelium
 pip install -e .
 python -m examples.quickstart
 ```
@@ -90,66 +91,98 @@ python -m examples.quickstart
 ```python
 from mycelium import MyceliumDB
 
-with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
+with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
     db.put_many(keys, vectors, payloads)
-    hits = db.search(query, k=10)
-    db.export_portable("demo.mycs")
+    hits = db.search(query, k=5)
+    db.export_portable("notes.mycs")
+```
+
+Node reads the same file:
+
+```bash
+mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
+```
+
+Registry installs wait on the first manual publish. After that:
+
+```bash
+pip install mycelium-db
+npm install mycelium-db
 ```
 
 The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
-`LaneSpec`. The frontier and browser lab stay outside it. The DB contract is
-in [docs/DB.md](docs/DB.md): one writer, context-managed close, WAL replay,
-checksummed export. See [docs/PACKAGE.md](docs/PACKAGE.md) for the package bar.
+`LaneSpec`. The frontier and browser lab stay outside it. The DB contract is in
+[docs/DB.md](docs/DB.md); the package bar is in [docs/PACKAGE.md](docs/PACKAGE.md).
 
-The same surface is available from a shell:
+## What is real
 
-```bash
-mycelium init demo.npz --dim 64
-mycelium put-many demo.npz --file batch.jsonl
-mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
-mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
-  --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
-mycelium export demo.npz demo.mycs
-mycelium verify demo.mycs
-```
+**Shipping today**
 
-Commands, stable JSON schemas, and exit codes are in
-[docs/CLI.md](docs/CLI.md).
+- Python and Node read and write `MYCS3` snapshots.
+- `MYCD3` deltas replay puts and tombstones with CRC32.
+- One-writer local DB with WAL, close-on-context, and checksums.
+- Payload filters, prefix/range reads, conditional writes, and bounded counts.
+- Local 4-shard fanout and a bounded browser lab.
+- A version-gated release lane for PyPI and npm OIDC.
 
-## Quick start (research tree)
+**Not yet**
 
-```bash
-pip install -e ".[dev,plot,experiments]"
+- Network shards, replication, or consensus.
+- Cross-shard transactions or online rebalancing.
+- A managed service or hosted control plane.
+- Universal ranking claims: the frontier is corpus-specific.
+- Community voting and the roster. The lane leaderboard and data-only
+  submission path are ready; T42 real votes/sign-off and T52 roster are next.
 
-python -m experiments.package_vslice              # installed package slice
-python -m experiments.sharded_portable         # Python export + Node fanout
-python -m http.server -d web/dist 8000        # open /lab.html for the local lab
-python -m experiments.lane_sweep               # E8/D4 Pareto sweep
-python -m experiments.build_web                # static site in web/dist/
-python -m http.server -d web/dist 8000         # open the local site
-python -m pytest -q
-node --test tests/lane_edge.test.mjs
-```
+## From the geometry lab
 
-Full setup, commands, and the T36 operations live in **[HUMANS.md](HUMANS.md)**.
+mycelium started as a question about 4D geometry: can a lattice, a quasicrystal,
+or the 600-cell become a useful storage primitive? The store is the part that
+survived contact with benchmarks. The geometry notes, negative results, and
+viewers are still public.
 
-## Selected results
+[Research notes](https://mycelium.creadev.org/research) ·
+[Run the browser lab](https://mycelium.creadev.org/lab).
 
-- Duoprism intersections double polygon sides under half-step rotations
-  (`{p}x{q}` → `{2p}x{q}`), verified on 120 cases.
-- D4 quantization is exact in the tested cells and beats Z⁴ by 8.6% at equal
-  density.
-- Packed E8 6+5 uses **93 bytes/vector** at MSE 8.1e-05 on the fixed corpus.
-- The lane sweep found **15 Pareto lanes** from 56 candidates.
-- Local 4-shard search preserves **recall@10 1.0**; portable Node fanout keeps
-  **top-1 exact** at recall@10 0.9958 against the source vectors.
-- Real 20 Newsgroups holdout: D4 6-bit **92.9%** at 48 B, E8 6+5 **96.8%** at
-  93 B, E8 7+5 **97.4%** at 101 B; 22 Pareto lanes.
-- Promotion dry run: **13 keep / 11 promote** simulated; advisory, `binding: false`.
-- Browser lab: **56 lanes**, **1–1000 runs**, **20 Pareto** in a single 394 ms run; no upload path.
+## Current state
 
-The full evidence, negative results, and reproduce commands are in
-`docs/FINDINGS.md`, `labs/LAWS.md`, and `labs/EXPERIMENTS.md`.
+- **Done:** T1–T79. The package, portable formats, lane leaderboard, community
+  worker, local shards, browser lab, release lane, and marketing site are wired
+  end to end.
+- **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
+  Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
+  [docs/HOSTS.md](docs/HOSTS.md).
+- **Tests:** 509 Python, 164 Node, plus native wheels on Linux, macOS, and
+  Windows. CI also installs the packed npm tarball and the built Python wheel in
+  clean environments.
+- **Next:** the first registry bootstrap for `mycelium-db` and
+  `mycelium-core`, then T42 real votes/sign-off and the T52 roster. The exact
+  first-upload steps are in [labs/reports/first-publish.md](labs/reports/first-publish.md).
+
+## Docs
+
+| If you are… | Read this |
+| --- | --- |
+| A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
+| An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
+| Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, release flow |
+| Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
+| Looking for product intent | [labs/PRD.md](labs/PRD.md) |
+| Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
+| Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
+| Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
+| Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
+| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
+| Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
+| Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
+| Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md) — roles, COI, ballot, quorum |
+| Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |
+| Looking for browser compute | [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) |
+| Looking for changes | [CHANGELOG.md](CHANGELOG.md) |
+| Contributing or reporting a vulnerability | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md) |
+
+Site discovery: [sitemap.xml](https://mycelium.creadev.org/sitemap.xml) ·
+[robots.txt](https://mycelium.creadev.org/robots.txt).
 
 ## Repository map
 
@@ -174,7 +207,8 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 - **Portable by default.** A snapshot should survive a language boundary.
 - **Measured, not asserted.** Claims live with reproduce commands and negative
   results stay.
-- **One active task.** `labs/TASKS.md` is the queue; the PRD is intent.
+- **One active task.** [labs/TASKS.md](labs/TASKS.md) is the queue; the PRD is
+  intent.
 - **No hidden services.** The static site stays deployable; edge is validation
   only.
 - **Package first.** Research results do not excuse a slow or bloated installed
@@ -185,3 +219,7 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 - **MIT, no CLA.** Contributions are accepted under the MIT license; use
   `git commit -s` for DCO sign-off. See [CONTRIBUTING.md](CONTRIBUTING.md) and
   [SECURITY.md](SECURITY.md).
+
+---
+
+© 2026 [Creadev.org](https://creadev.org). mycelium is MIT-licensed.

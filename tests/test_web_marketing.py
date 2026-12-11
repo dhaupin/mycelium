@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
@@ -56,6 +57,12 @@ def test_research_hub_links_the_geometry_and_store_proofs():
         assert f'href="/{slug}.html"' in research, slug
     assert "What is verified" in research
     assert "What is still a first pass" in research
+
+
+def test_footer_carries_the_creadev_copyright():
+    home = _text("index.html")
+    assert f"&copy; {date.today().year}" in home
+    assert '<a href="https://creadev.org">Creadev.org</a>' in home
 
 
 def test_marketing_pages_do_not_claim_a_registry_release():
