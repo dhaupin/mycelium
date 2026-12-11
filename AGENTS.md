@@ -233,12 +233,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   CI installs the tarball in a clean directory and runs the CLI help. The phone
   lane is `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
-- Registry names: npm/PyPI `mycelium-db` are available; PyPI `mycelium-core`
-  has a placeholder by `giskard09`; crates.io `mycelium-core` is taken by an
-  unrelated 2019 crate. `mycelium-codec` is available for the Cargo package. Do
-  not publish the crate until the name decision is recorded.
+- Registry names: `mycelium-db` is available on npm, PyPI, and crates.io, and
+  is now the Cargo package name too. The library crate remains `mycelium_core`.
+  PyPI `mycelium-core` has a placeholder by `giskard09`; crates.io
+  `mycelium-core` is taken by an unrelated 2019 crate.
 - Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
-  setup and crate name decision pending), then C1 (the community dogfood slice),
+  setup pending), then C1 (the community dogfood slice),
   then T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
   receipts run on MyceliumDB and export a read-only `MYCS3` snapshot. The T52
   packet is done (`docs/VOTES.md`), but the roster is empty, no real ballots
@@ -275,7 +275,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 510 Python, 174 Node; conformance 123/123; T62-T79 merged on
+- Tests: 511 Python, 174 Node; conformance 123/123; T62-T79 merged on
   `staging` and `main`; CI green on both (main run 48701086963, staging run
   48701090276) with the npm-pack and python-wheel smoke jobs; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.

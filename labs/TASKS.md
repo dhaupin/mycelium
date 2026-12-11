@@ -13,9 +13,9 @@ it opens. Engine/runtime/feature/compatibility/serverless PRDs are drafted. The
 runtime family now includes a site/operations profile, and the scale/benchmark
 contract is drafted in `labs/PRD_SCALE.md`; S0 is the next unblocked non-code
 task. The phone npm lane is done (`scripts/ship-from-download.cjs`), and
-`docs/PUBLISHING.md` covers PyPI/crates setup; the crates.io name is blocked on
-a decision. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2,
-SQLite separate lane.
+`docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is now
+`mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
+`pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -107,7 +107,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
 | E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-core` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
-| E5a | Crate publish name | blocked | crates.io `mycelium-core` is taken by an unrelated 2019 crate; `mycelium-codec` is available; needs name decision |
+| E5a | Crate publish name | done | crates.io `mycelium-db` is available; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
 | E5b | Phone npm publish lane | done | `scripts/ship-from-download.cjs` + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
@@ -2293,10 +2293,10 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Publishing guide: `docs/PUBLISHING.md` covers npm, PyPI, crates, token scopes,
   Trusted Publishers, and first uploads. `labs/reports/first-publish.md` links
   it.
-- Name blockers: npm and PyPI `mycelium-db` are available; PyPI
-  `mycelium-core` has a placeholder by `giskard09`; crates.io `mycelium-core`
-  is taken by an unrelated 2019 crate. `mycelium-codec` is available. E5a is
-  blocked until the crate name is decided.
+- Name check: `mycelium-db` is available on npm, PyPI, and crates.io, so the
+  Cargo package now uses that name too. PyPI `mycelium-core` has a placeholder
+  by `giskard09`; crates.io `mycelium-core` is taken by an unrelated 2019
+  crate. The library crate remains `mycelium_core`.
 - Browser benchmark arena: B1 is design-only. Fixed local workloads, Web
   Worker, opt-in aggregate field reports, no raw vectors or identifiers, and no
   automatic upload. Controlled scale evidence remains S1/S2.

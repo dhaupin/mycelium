@@ -153,12 +153,12 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 510 Python, 174 Node, plus native wheels on Linux, macOS, and
+- **Tests:** 511 Python, 174 Node, plus native wheels on Linux, macOS, and
   Windows. CI also installs the packed npm tarball and the built Python wheel in
   clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
   `mycelium-core`, then C1 (the community dogfood slice), then T42/T52. The npm
-  phone lane is ready; the crates.io name needs a decision. Steps are in
+  phone lane is ready; the Cargo package now uses `mycelium-db` too. Steps are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 

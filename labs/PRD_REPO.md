@@ -235,13 +235,13 @@ Chosen distribution names:
 | --- | --- | --- |
 | PyPI | `mycelium-db` | `mycelium` |
 | npm | `mycelium-db` | `mycelium-db` |
-| crates.io | `mycelium-codec`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
+| crates.io | `mycelium-db`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
 
 Do not publish under `mycelium` on PyPI or npm. Both are already taken. Reserve
-`mycelium-db` on both registries before the first public release. The Cargo
-package name is still a decision: crates.io `mycelium-core` belongs to an
-unrelated project. The recommended available name is `mycelium-codec`; keep the
-library crate name `mycelium_core` and the PyPI wheel `mycelium-core`.
+`mycelium-db` on all three registries before the first public release. The Cargo
+package is `mycelium-db`, which is available on crates.io and matches npm and
+PyPI. Keep the library crate name `mycelium_core`; the optional native PyPI
+extension remains `mycelium-core`.
 
 ### Required files
 
@@ -284,7 +284,7 @@ Start simple:
 ## What not to build yet
 
 Do not create empty crates or packages just to match the tree. Start with the
-codec crate (`crates/mycelium-core`; Cargo package name pending), `mycelium-py`,
+codec crate (`crates/mycelium-core`; Cargo package `mycelium-db`), `mycelium-py`,
 and `mycelium-wasm`; add `mycelium-sql`,
 `mycelium-pgwire`, and the npm packages when their lanes start. The target tree
 is a map, not a checklist for one commit.

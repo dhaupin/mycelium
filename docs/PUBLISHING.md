@@ -25,18 +25,17 @@ Checked against the public registries during this pass:
 | npm | `mycelium-db` | available |
 | PyPI | `mycelium-db` | available |
 | PyPI | `mycelium-core` | a placeholder exists, reserved by `giskard09` |
+| crates.io | `mycelium-db` | available |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
-| crates.io | `mycelium-codec` | available |
 
 The PyPI `mycelium-core` placeholder looks like the project reservation. If it
 is yours, keep the Python package name. If it is not, stop: the native wheel
 needs a different PyPI name, and the release workflow must change with it.
 
-The crates.io name cannot be reused. The recommended replacement is
-**`mycelium-codec`** for the Cargo package, while keeping the library crate name
-`mycelium_core` and the PyPI package `mycelium-core`. That keeps the Python
-import and wheel name stable. This rename is not done yet; it needs an explicit
-decision because crate names are public and effectively permanent.
+The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
+packages. It is available on crates.io, so the product name stays consistent
+across all three registries. Keep the library crate name `mycelium_core`; the
+optional native PyPI extension remains `mycelium-core`.
 
 ## npm: phone publish lane
 
@@ -130,15 +129,15 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
 Then add the same Trusted Publisher for `mycelium-core`. If the placeholder is
 not yours, do not upload; choose a new PyPI name first.
 
-## crates.io: `mycelium-codec`
+## crates.io: `mycelium-db`
 
-The crate cannot publish as `mycelium-core` because that name is taken. After
-the rename decision:
+The Cargo package is `mycelium-db`; it is available and matches the npm and PyPI
+product names. The library crate name remains `mycelium_core`.
 
 ```bash
 cargo login <crates-token>
-cargo publish --dry-run -p mycelium-codec
-cargo publish -p mycelium-codec
+cargo publish --dry-run -p mycelium-db
+cargo publish -p mycelium-db
 ```
 
 The first publish creates the crate. Crates.io does not currently support
@@ -151,7 +150,7 @@ crate.
 1. npm `mycelium-db`
 2. PyPI `mycelium-db`
 3. PyPI `mycelium-core` (three native wheels)
-4. crates.io `mycelium-codec` (after rename)
+4. crates.io `mycelium-db`
 
 Do not push a `v0.1.0` tag until all four uploads succeed. The tag runs the
 automated lane and expects every project to exist and every Trusted Publisher
@@ -163,7 +162,7 @@ to be configured.
 npm view mycelium-db version
 python -m pip index versions mycelium-db
 python -m pip index versions mycelium-core
-cargo search mycelium-codec --limit 1
+cargo search mycelium-db --limit 1
 ```
 
 Then install in clean environments, not the checkout:
@@ -182,6 +181,5 @@ python -m venv /tmp/pypi-clean
 ## Current blockers
 
 - Confirm the PyPI `mycelium-core` placeholder is yours.
-- Decide whether to rename the Cargo package to `mycelium-codec`.
 - First manual upload for each registry.
 - Trusted Publisher setup after the first upload.

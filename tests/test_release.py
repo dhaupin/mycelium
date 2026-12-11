@@ -88,6 +88,14 @@ def test_publish_metadata_points_at_the_public_project():
     assert package["scripts"]["prepublishOnly"] == "npm run check:package"
 
 
+def test_cargo_package_uses_the_public_product_name():
+    cargo = tomllib.loads(
+        (ROOT / "crates/mycelium-core/Cargo.toml").read_text(encoding="utf-8")
+    )
+    assert cargo["package"]["name"] == "mycelium-db"
+    assert cargo["lib"]["name"] == "mycelium_core"
+
+
 def test_phone_publish_script_is_repo_specific():
     script = (ROOT / "scripts/ship-from-download.cjs").read_text(encoding="utf-8")
     assert "const PACKAGE_NAME = 'mycelium-db'" in script

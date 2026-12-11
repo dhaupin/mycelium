@@ -454,8 +454,9 @@ the two PyPI projects and register this repository/workflow/environment
 repository/workflow and the `npm` environment as a Trusted Publisher for
 `mycelium-db`. Until those manual bootstraps exist, the first uploads are the
 manual commands above. The workflow does not use a long-lived registry token.
-The crates.io `mycelium-core` name is taken by an unrelated crate; do not publish
-the Rust package until the rename decision is recorded.
+The Cargo package is `mycelium-db`, the same product name as npm and PyPI; the
+library crate remains `mycelium_core`. The crates.io name `mycelium-core` is
+taken by an unrelated crate, so do not publish under that name.
 
 ## 6. Deploy checklist
 

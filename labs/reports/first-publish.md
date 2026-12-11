@@ -46,11 +46,10 @@ twine upload python-dist/*
 # native-wheels-windows-latest from the workflow run, then upload them together.
 twine upload native-wheels-*/*.whl
 
-# crates.io: blocked on the package name.
-# mycelium-core is taken by an unrelated 2019 crate. The recommended available
-# name is mycelium-codec; rename the Cargo package first, then:
-cargo publish --dry-run -p mycelium-codec
-cargo publish -p mycelium-codec
+# crates.io: the Cargo package is mycelium-db, the same product name as npm
+# and PyPI. The library crate name stays mycelium_core.
+cargo publish --dry-run -p mycelium-db
+cargo publish -p mycelium-db
 ```
 
 The first uploads only need to create each project. The automated release can
@@ -65,7 +64,7 @@ projects to exist.
 - npm: add a Trusted Publisher for `mycelium-db` with repository
   `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
 - crates.io: the current workflow does not publish the crate. Use a scoped
-  `CARGO_REGISTRY_TOKEN` secret if that lane is added later. The crate name is
-  still a decision; see [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+  `CARGO_REGISTRY_TOKEN` secret if that lane is added later. See
+  [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 The release workflow uses no long-lived PyPI or npm token.
