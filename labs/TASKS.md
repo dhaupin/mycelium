@@ -8,9 +8,11 @@ Node, and WASM read `packed-e8`, Node writes and mutates base-E8 `MYCS3`
 snapshots, and all readers reject a mismatched code width.
 Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
-pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
-decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate
-lane.
+pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. The
+runtime family now includes a site/operations profile, and the scale/benchmark
+contract is drafted in `labs/PRD_SCALE.md`; S0 is the next unblocked non-code
+task. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite
+separate lane.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -104,6 +106,22 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
 | R5 | Release automation: PyPI OIDC workflow and npm publish | done | PyPI OIDC workflow + npm OIDC provenance job + version gate; dry-run builds/installs all three native wheels; first manual bootstrap remains user action |
+
+## Backlog - scale and site/operations (not started)
+
+These are not active. S0 is documentation and harness work and can start before
+the engine gates; S1+ need the current release work to settle.
+
+| ID | Task | Status | Notes |
+| --- | --- | --- | --- |
+| S0 | Benchmark contract, corpus manifest, result schema | todo | `labs/PRD_SCALE.md`; no code claim |
+| S1 | 1M-vector harness on SIFT1M | todo | recall, p50/p95/p99, QPS, RSS, build |
+| S2 | External baselines with fair tuning | todo | FAISS, pgvector, Qdrant; publish configs |
+| S3 | 10M-vector and shard fanout | todo | range-readable plan + shard manifest |
+| S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
+| S5 | Fault injection, fuzz, 24h soak | todo | reliability gates before scale claim |
+| S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |
+| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
 ## T5 - Real embeddings benchmark
 

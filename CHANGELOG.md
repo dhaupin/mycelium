@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Runtime and scale PRDs.** The runtime family now includes a site/operations
+  profile for on-prem, business-backend, factory-floor, and automation
+  deployments, and a new `PRD_SCALE.md` defines scale tiers, external
+  benchmarks, p99/QPS targets, cost metrics, and reliability gates. The product
+  PRD, index, tasks, and agent docs link the new contracts. Nothing is claimed
+  or built at million scale yet.
 - **README and footer.** The root README now follows the product home and lane
   copy, adds measured performance receipts, and states the not-yet boundary.
   The site footer carries a © Creadev.org line, and the README links the

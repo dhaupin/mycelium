@@ -34,11 +34,12 @@ geometry bet.
 
 Shared-engine direction: [PRD_ENGINE.md](PRD_ENGINE.md) proposes one Rust core
 for formats and storage semantics, with first-class Python and Node bindings.
-Runtime and packaging plans are in [PRD_RUNTIMES.md](PRD_RUNTIMES.md);
-differentiated features are in [PRD_FEATURES.md](PRD_FEATURES.md);
-SQL compatibility is in [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md);
-writable serverless decisions are in
-[PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md).
+Runtime and packaging plans are in [PRD_RUNTIMES.md](PRD_RUNTIMES.md); the
+scale, benchmark, and reliability contract is in
+[PRD_SCALE.md](PRD_SCALE.md); differentiated features are in
+[PRD_FEATURES.md](PRD_FEATURES.md); SQL compatibility is in
+[PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md); writable serverless decisions are
+in [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md).
 
 ## Package quality bar
 
@@ -79,6 +80,28 @@ A benchmark winner that degrades the installed path does not become the default.
 - Local shard contract: deterministic key routing, checksummed manifest, global
   top-k fanout.
 - Labs: task log, laws, experiments, decisions, glossary, codec-search framing.
+
+## Runtime modes
+
+One engine, one snapshot format, five product runtime shapes. A mode is a
+deployment profile, not a second database.
+
+| Mode | State | Contract |
+| --- | --- | --- |
+| Local / embedded | shipping | one writer per path, local files, CLI |
+| Server | design next | one writer service, HTTP clients, read replicas |
+| Serverless read | design next | immutable object-store snapshots, range reads |
+| Browser | lab only | WASM, local memory, no query upload |
+| Site / operations | design only | on-prem or factory site, offline writes, store-and-forward |
+
+Edge Functions stay a bounded validation surface, not a database runtime.
+Site/operations is the enterprise/industrial shape for business backends,
+factory-floor services, and automation gateways. It is not embedded safety
+certification. See [PRD_RUNTIMES.md](PRD_RUNTIMES.md).
+
+Scale is a separate contract: tiers, corpora, external baselines, p99/QPS, RSS,
+and fault-injection gates live in [PRD_SCALE.md](PRD_SCALE.md). No runtime is
+"supported" without a report for its tier.
 
 ## Operating cadence
 
@@ -148,7 +171,9 @@ Non-functional:
 - Node reader/writer for portable snapshots;
 - no hidden services;
 - static site under `web/`, deployable without a build step;
-- tests for every codec/format claim the store relies on.
+- tests for every codec/format claim the store relies on;
+- a reproducible scale harness and a published report for every scale claim;
+- fault-injection, fuzz, and soak gates for durability claims.
 
 ## Codec lane program
 
@@ -190,7 +215,10 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 ## Non-goals (for now)
 
 - Running arbitrary community code.
-- A distributed production database.
+- A distributed production database with multi-writer consensus or cross-shard
+  transactions. The site/operations runtime and read replicas are runtime
+  profiles over one engine, not a second database.
+- A safety-certified automotive controller or an ISO 26262 claim.
 - GPU/SIMD kernels.
 - Replacing every vector index; the target is a credible, narrow lane.
 - Letting a leaderboard winner silently change an existing collection's codes.
@@ -198,10 +226,13 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 ## Success metrics
 
 - recall@10 at fixed candidate budget on real embeddings;
-- query latency versus exact brute force;
-- bytes per vector and bytes per code;
+- p50/p95/p99 at a fixed recall target, not only a best-case point;
+- QPS at 1M queries/day and 1M queries/hour;
+- bytes per vector, bytes per code, and bytes read per query;
+- RSS per 1M vectors and cold-start time;
 - exact decode/round-trip and quantization error;
-- build/encode/decode time;
+- build/encode/decode and compaction time;
+- recovery time and acknowledged-write loss after a crash;
 - Python/Node byte-for-byte compatibility;
 - lane frontier coverage: how many non-dominated lanes we can explain.
 
@@ -215,6 +246,10 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
 - M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done; T42/T52 next.
+- M8 (design): runtime family extended to site/operations; scale, benchmark,
+  reliability, and query-service contracts drafted in
+  [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No build
+  commitment until S0/S1 produce evidence.
 
 ## Release process
 
@@ -231,3 +266,9 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 - How much fit cost is acceptable for static snapshots versus live writes?
 - Can 12-5 duoprism blocks mix with E8/D4 at a fixed code width?
 - What fixed corpus predicts full-corpus ranking without overfitting?
+- Is site/operations the first enterprise runtime after server, or does the
+  server earn that slot first?
+- Which scale tier is the first public claim: 1M vectors or 1M queries/hour?
+- Does 10M require vector-aware sharding, or is key-hash fanout enough?
+- How much of the Vant mesh vocabulary should mycelium adopt without coupling
+  the storage runtime to Vant?

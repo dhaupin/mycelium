@@ -11,7 +11,8 @@ Start here:
 - [`PRD.md`](PRD.md) - what the store is for, requirements, milestones.
 - [`PRD_REPO.md`](PRD_REPO.md) - monorepo layout, `web/dist` Pages output, OSS readiness.
 - [`PRD_ENGINE.md`](PRD_ENGINE.md) - shared Python/Node engine architecture and phased plan.
-- [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless, and sharding.
+- [`PRD_RUNTIMES.md`](PRD_RUNTIMES.md) - packaging, local/server/serverless/browser/site operations, and sharding.
+- [`PRD_SCALE.md`](PRD_SCALE.md) - scale tiers, external benchmarks, p99/QPS, and reliability gates.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
 - [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - PostgreSQL + `pgwire`; Supabase HTTP stage 2.
 - [`PRD_SQLITE.md`](PRD_SQLITE.md) - SQLite/D1 dialect lane, separate from Postgres.
@@ -38,7 +39,7 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
-## Current state (2026-12-08)
+## Current state (2026-12-11)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
 - D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
@@ -93,3 +94,6 @@ Start here:
 - Web cutover: Pages root `web`, output `dist`, Functions `web/functions`.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.
+- Runtime family extended with a site/operations profile for on-prem and
+  factory-floor deployments; scale, benchmarking, and reliability contract
+  drafted in `labs/PRD_SCALE.md`. No million-scale claim yet.

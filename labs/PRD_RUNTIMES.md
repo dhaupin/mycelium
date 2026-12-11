@@ -1,33 +1,49 @@
 # PRD - runtimes, packaging, and sharding
 
-**Version:** 0.1 draft
-**Status:** proposed
-**Updated:** 2026-12-10
+**Version:** 0.2 draft
+**Status:** proposed; runtime family extended, build order unchanged
+**Updated:** 2026-12-11
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
-[PRD_FEATURES.md](PRD_FEATURES.md), [PRD_REPO.md](PRD_REPO.md),
-[TASKS.md](TASKS.md),
+[PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
+[PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md)
 
 ## Agent brief
 
 - **Build:** packaging and runtime shapes over one snapshot format: embedded,
-  server, serverless read, and browser.
+  server, serverless read, browser, and site/operations.
 - **Start here:** R0 packaging after the engine has a usable binding.
 - **Do not:** require a Rust or C compiler for normal installs; promise writable
-  serverless; put the DB in Pages Functions; assume a filesystem in serverless.
-- **Done when:** `pip` and `npm` installs work without a toolchain, and the same
-  snapshot gives the same results in Python, Node, and browser.
-- **Blocked by:** engine Phase 3/4.
-- **Read next:** `PRD_ENGINE.md`, `PRD_SERVERLESS_WRITES.md`, `TASKS.md`.
+  serverless; put the DB in Pages Functions; assume a filesystem in serverless;
+  claim a site runtime or safety certification before its gates.
+- **Done when:** `pip` and `npm` installs work without a toolchain; the same
+  snapshot gives the same results in Python, Node, browser, and server; and a
+  site runtime can keep serving through a WAN outage.
+- **Blocked by:** engine Phase 3/4; site runtime also blocked by PRD_SCALE
+  S3/S4/S5.
+- **Read next:** `PRD_ENGINE.md`, `PRD_SCALE.md`,
+  `PRD_SERVERLESS_WRITES.md`, `TASKS.md`.
 
 ## Decision summary
 
-Mycelium should use one snapshot format and one core across four runtime shapes:
+Mycelium should use one snapshot format and one core across five product
+runtime shapes:
 
 1. embedded, local-first, SQLite-like;
 2. long-running server;
 3. serverless read path over object storage;
-4. browser-local read path over WASM.
+4. browser-local read path over WASM;
+5. site/operations runtime for business backends, factory-floor services, and
+   automation gateways.
+
+Edge Functions remain a separate validation surface, not a database runtime.
+
+The site/operations runtime is the enterprise/industrial shape: on-prem or
+site-local, long-running, offline-capable, and store-and-forward. It is not
+embedded safety certification and not a second engine. It exists because the
+same snapshot, WAL, shard, and receipt contracts already point at it; designing
+the boundary now is cheaper than retrofitting it after the server and shard
+layers harden.
 
 The package manager delivers the runtime. Users do not install Rust or a C
 compiler to use Mycelium.
@@ -105,6 +121,7 @@ format change needs a reader compatibility plan and succession evidence.
 | Server | filesystem or object store | one writer service | HTTP clients, replicas | next |
 | Serverless read | object store | none | range reads + cache | next |
 | Browser | memory / IndexedDB later | none initially | WASM | later |
+| Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | design next |
 | Edge Functions | KV | bounded receipts | validation | current, separate |
 
 ### Embedded / local
@@ -166,6 +183,34 @@ The browser is a read-only, privacy-preserving query target:
 The lane lab already proves the codec path. A product browser mode needs a
 snapshot loader, a memory budget, and a clear "data stays local" contract.
 
+### Site / operations runtime
+
+This is the enterprise/industrial shape for business backends, site services,
+factory-floor runtimes, and automation gateways. It is a supported local daemon,
+not a safety-certified embedded controller.
+
+The site is the deployment boundary: one plant, one office, one store, one
+business unit, or one air-gapped environment. The runtime must keep working when
+the WAN does not.
+
+- local durable store with WAL, compact snapshots, backup/restore, and signed
+  generations;
+- one writer per database or shard, local readers over HTTP or a Unix socket;
+- no cloud dependency for local reads or writes;
+- store-and-forward: local deltas and immutable snapshots travel to a central
+  site or peer when connectivity exists;
+- explicit conflict policy and conflict surface; no multi-writer consensus;
+- site policy: namespace isolation, quotas, retention, audit, read-only mode,
+  release pinning;
+- fleet operations: manifest-based release, health, version skew, rollback,
+  offline activation;
+- resource budgets for memory, disk, query concurrency, and compaction windows;
+- optional Vant mesh alignment: pods, doors, and travelers are integration
+  vocabulary; mycelium remains the storage runtime.
+
+The first version is a single site with one writer and local readers. Site-local
+HA, multi-site active/active, and cross-site transactions are not promised.
+
 ### Edge Functions
 
 Cloudflare Pages Functions are not a database runtime. They remain:
@@ -175,6 +220,31 @@ Cloudflare Pages Functions are not a database runtime. They remain:
 - no filesystem;
 - no WAL;
 - no core DB.
+
+## Scale and reliability contract
+
+Runtime shapes share one benchmark and reliability contract; the detailed
+tiers, corpora, baselines, and fault matrix live in
+[PRD_SCALE.md](PRD_SCALE.md).
+
+The runtime obligations are:
+
+- no runtime is "supported" without a scale report for its tier;
+- every query reports recall, latency, bytes read, and shards contacted when
+  `explain` is enabled;
+- the server and site runtimes enforce admission control and bounded memory;
+- the site runtime requires the S3/S4/S5 gates before a pilot;
+- read replicas use immutable snapshots, not a second writer;
+- a failed reliability gate blocks the scale claim, not just the release note.
+
+Initial runtime targets, to be measured before they are promised:
+
+| Runtime | First target | Tail target | Memory target |
+| --- | --- | --- | --- |
+| Embedded | 1M vectors, 1M queries/day | p99 20 ms warm | report RSS |
+| Server | 1M vectors, 1M queries/day | p99 50 ms | bounded query pool |
+| Server 10M | 10M vectors, 1M queries/hour | p99 100 ms | shard + cache budget |
+| Site | local corpus, WAN offline | local p99 budget | fixed site budget |
 
 ## Sharding
 
@@ -234,6 +304,8 @@ This reuses succession rather than inventing a live rebalance protocol.
 | AWS Lambda read | yes | yes | optional | `/tmp` only | S3 range |
 | Cloudflare Worker read | no | yes | yes | no | R2 range |
 | Browser | no | yes | yes | no | HTTP range |
+| Site / operations daemon | yes | yes | no | yes | optional |
+| Factory / automation site | yes | yes | optional | yes | optional |
 | Pages Functions | no | yes | optional | no | KV receipts only |
 
 ## Acceptance criteria
@@ -269,6 +341,17 @@ This reuses succession rather than inventing a live rebalance protocol.
 - Object-store errors map to clear retryable/non-retryable errors.
 - The read path never assumes a writable filesystem.
 
+### Site / operations
+
+- Local reads and writes survive a WAN outage.
+- The local HTTP/Unix-socket API returns the same results as embedded mode.
+- Store-and-forward publishes immutable snapshots or deltas with checksums.
+- A site can run read-only during an upgrade and roll back to the prior
+  generation.
+- Resource budgets are enforced and reported.
+- Conflicts are explicit; no silent last-writer-wins across sites.
+- No multi-writer or safety-certification claim is made.
+
 ## Phases
 
 | Phase | Scope | Depends on |
@@ -280,6 +363,9 @@ This reuses succession rather than inventing a live rebalance protocol.
 | R4 | key-hash sharding in server/serverless | R2/R3 |
 | R5 | vector-aware sharding | R4, IVF layout |
 | R6 | writable serverless research | R3 plus a consistency design |
+| R7 | site/operations runtime pilot | R4/R5, PRD_SCALE S3/S4/S5 |
+| R8 | store-and-forward fleet sync | R7 plus conflict policy |
+| R9 | site enterprise hardening | R8 plus auth, audit, release pinning |
 
 ## Risks
 
@@ -292,6 +378,11 @@ This reuses succession rather than inventing a live rebalance protocol.
 | Shard rebalancing is unsafe | immutable manifests, dual-read, checksum/top-k proof |
 | Server auth is underspecified | start read-only, explicit token model, no anonymous writes |
 | Format changes break old snapshots | format version, reader compatibility, succession |
+| Site runtime becomes a second product | one engine, one format, runtime profile only |
+| Offline sync creates silent conflicts | explicit conflict policy and surface; no last-writer-wins |
+| Fleet version skew breaks sites | manifest-based release, read-only upgrade, rollback |
+| Safety or ISO claims outrun evidence | certification is out of scope; publish the gap |
+| Enterprise auth expands without bound | start with one site token, then namespace isolation |
 
 SQL and dialect compatibility are covered in
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md): PostgreSQL and `pgwire` first,
@@ -313,11 +404,19 @@ second database.
 8. What is the cold-start budget for a serverless query?
 9. Does the server need multi-tenant auth in v1, or a single token?
 10. How long must old snapshot generations remain readable?
+11. Is site/operations the first enterprise shape, or does server come first?
+12. Does store-and-forward ship snapshots, deltas, or both?
+13. What is the site identity and trust model for signed generations?
+14. Is Vant the first site integration, or a generic HTTP daemon?
+15. Does a site need local HA in v1, or is one writer plus restart enough?
+16. What resource budget defines a "site" profile?
 
 ## Success definition
 
 A user can install Mycelium from PyPI or npm, open a local database, serve it,
-put a snapshot in object storage and query it from a serverless function, or
-load it in a browser, with the same bytes and the same results in every mode.
+put a snapshot in object storage and query it from a serverless function, load
+it in a browser, or run a site/operations daemon that keeps working through a
+WAN outage, with the same bytes and the same results in every mode.
 
-Sharding scales the same snapshot format. It does not create a second database.
+Sharding scales the same snapshot format. The site runtime packages the same
+engine for an on-prem or industrial site. Neither creates a second database.

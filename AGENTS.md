@@ -9,7 +9,9 @@ Read first:
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
 - [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
-- [labs/PRD.md](./labs/PRD.md) - intent, users, cadence, lane program
+- [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
+- [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
+- [labs/PRD_SCALE.md](./labs/PRD_SCALE.md) - scale tiers, benchmarks, p99/QPS, reliability gates
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
@@ -274,12 +276,17 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - Engine direction: `labs/PRD_ENGINE.md` proposes a shared Rust core with PyO3
   and WASM bindings, gated by a Phase 2 spike. Node and Python are both
   first-class. Runtime/package/sharding plans are in `labs/PRD_RUNTIMES.md`;
-  differentiated features are in `labs/PRD_FEATURES.md`; SQL compatibility is
+  scale, external benchmark, p99/QPS, and reliability gates are in
+  `labs/PRD_SCALE.md`; differentiated features are in `labs/PRD_FEATURES.md`; SQL compatibility is
   in `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
   HTTP stage 2; ADR-48/49); SQLite/D1 is a separate lane in
   `labs/PRD_SQLITE.md`; writable serverless decisions are in
   `labs/PRD_SERVERLESS_WRITES.md`; repo layout and OSS readiness are in
-  `labs/PRD_REPO.md`. No rewrite is committed yet.
+  `labs/PRD_REPO.md`. The runtime family now includes a site/operations profile
+  for on-prem, business-backend, factory-floor, and automation deployments. It
+  is a runtime profile over the same engine, not a second database. No rewrite
+  is committed yet, and no million-scale or safety-certification claim is
+  allowed before the PRD_SCALE evidence exists.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
   disabled/enabled kill-switch drill is `T44h` and **passes**: with

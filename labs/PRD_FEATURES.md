@@ -4,7 +4,8 @@
 **Status:** proposed; candidates, not commitments
 **Updated:** 2026-12-10
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
-[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
+[PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
+[PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [TASKS.md](TASKS.md),
 [../docs/DB.md](../docs/DB.md), [../docs/BROWSER_COMPUTE.md](../docs/BROWSER_COMPUTE.md)
 
@@ -133,7 +134,9 @@ contract. The user asks for an outcome, not an index knob.
 - a calibration report covers synthetic and real corpora.
 
 Do not claim a hard recall guarantee. Call it a target and report the estimate
-and the measured result.
+and the measured result. The scale contract in
+[PRD_SCALE.md](PRD_SCALE.md) owns the p99/QPS targets, corpora, and external
+baselines that validate the planner.
 
 ## 3. Snapshot branches and time travel
 
@@ -378,6 +381,8 @@ syntax, semantics decisions, and testing.
   same engine; see [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md).
 - An HNSW clone with no geometric or portability advantage.
 - Silent recall guarantees that the planner cannot measure.
+- A million-scale or competitor-parity claim before the `PRD_SCALE.md` harness
+  and baselines exist.
 - Serverless writes before a consistency model is proven.
 
 ## Prioritization

@@ -1,0 +1,311 @@
+# PRD - scale, benchmarking, and reliability
+
+**Version:** 0.1 draft
+**Status:** proposed; harness first, claims later
+**Owner:** unassigned
+**Updated:** 2026-12-11
+**Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
+[PRD_FEATURES.md](PRD_FEATURES.md), [PRD_ENGINE.md](PRD_ENGINE.md),
+[TASKS.md](TASKS.md), [../docs/FINDINGS.md](../docs/FINDINGS.md),
+[../docs/PACKAGE.md](../docs/PACKAGE.md)
+
+## Agent brief
+
+- **Build:** a reproducible scale and reliability harness that can prove or
+  falsify million-vector and million-query claims, then only the scale features
+  the evidence demands.
+- **Start here:** S0, the benchmark contract and corpus manifest. S1 is the
+  first 1M-vector run; S2 adds external baselines.
+- **Do not:** claim million-scale, competitor parity, or an SLO before the
+  harness exists; add a new index to win a benchmark; benchmark only self-hits
+  or synthetic data; hide hardware, configuration, or failed runs.
+- **Done when:** fixed corpora produce reproducible results at 1M and 10M
+  vectors, with recall, p50/p95/p99, QPS, RSS, bytes read, build time, and
+  baselines, and the reliability gates pass.
+- **Blocked by:** S0/S1 can start now. S3+ depend on engine Phase 4 and the
+  range-readable snapshot plan.
+- **Read next:** `PRD_RUNTIMES.md`, `PRD_FEATURES.md`, `docs/FINDINGS.md`.
+
+## Problem
+
+The current evidence is honest but narrow: 10k-40k synthetic vectors, a 2k
+20 Newsgroups holdout, and a 512-vector package slice. That is enough to show
+the codec and local DB are real. It is not enough to tell a large buyer, a
+platform team, or an automotive supplier what happens at 1M vectors, 10M
+vectors, 100M vectors, or 1M queries per hour.
+
+The missing evidence is not another benchmark number. It is a benchmark
+**contract**:
+
+- which corpus, with a hash and a fixed split;
+- which ground truth, with exact brute force and a disjoint query set;
+- which hardware, OS, runtime, and build;
+- which baselines, versions, and tuning budgets;
+- which metrics, including tail latency and memory;
+- which failures are recorded instead of dropped.
+
+Without that contract, a faster number is just a story.
+
+## What "millions of queries" means
+
+Query volume is not one number. The architecture changes by rate:
+
+| Rate | Average QPS | What it implies |
+| --- | ---: | --- |
+| 1M queries/day | 11.6 | one process and a cache can be enough |
+| 1M queries/hour | 278 | connection pooling, admission control, p99 matters |
+| 1M queries/minute | 16,667 | multiple workers, shard fanout, backpressure |
+| 1M queries/10s | 100,000 | a distributed query tier; not a local file DB |
+
+The first target is **1M queries/day at a stated p99**, then **1M/hour**. A
+burst rate is a separate test. Do not say "millions of queries" without naming
+the window.
+
+## Goals
+
+1. A benchmark harness with fixed corpora, splits, hardware records, and raw
+   JSONL output.
+2. A 1M-vector result with recall, tail latency, QPS, memory, and index size.
+3. External baselines on the same corpora, with fair tuning and published
+   configuration.
+4. A 10M-vector result and a shard/fanout result.
+5. A query-service contract: recall target, latency budget, bytes budget,
+   concurrency, and error behavior.
+6. Reliability gates: fault injection, fuzzing, soak, upgrade, and recovery.
+7. A cost model: bytes per query, RSS per million vectors, build cost, and cost
+   per million queries.
+8. CI regression gates for the metrics that matter.
+
+## Non-goals
+
+- A million-scale promise before the harness produces the evidence.
+- An HNSW clone just to match a competitor. Add a search policy only when the
+  measured gap demands it.
+- Multi-writer consensus, cross-shard transactions, or a distributed database.
+- GPU/SIMD work before the CPU baseline and memory profile are understood.
+- Benchmark gaming: self-hit recall, synthetic-only corpora, per-query cache
+  warming presented as cold performance, or an unfair baseline configuration.
+- Hiding failed runs, outliers, or memory blowups.
+- A second storage engine for scale.
+
+## Scope
+
+| Slice | Scope | Depends on |
+| --- | --- | --- |
+| S0 | benchmark contract, corpus manifest, result schema | none |
+| S1 | 1M-vector harness on one corpus | S0 |
+| S2 | external baselines on the same corpus | S1 |
+| S3 | 10M-vector and shard/fanout run | S1, range-readable plan |
+| S4 | query-service SLO and concurrency test | S2/S3, server mode |
+| S5 | reliability gates and fault-injection matrix | S1 |
+| S6 | cost model and CI regression gates | S2/S4 |
+| S7 | site/operations runtime pilot | S3/S4/S5, PRD_RUNTIMES |
+
+## Design
+
+### Scale tiers
+
+| Tier | Vectors | Query target | Purpose |
+| --- | ---: | --- | --- |
+| S | 100k | 1M/day | developer laptop, single process |
+| M | 1M | 1M/day | first serious single-node target |
+| L | 10M | 1M/hour | sharded or multi-process target |
+| XL | 100M | design only | capacity and cost model, not a release claim |
+
+Each tier records vectors, dimension, bytes per vector, index bytes, payload
+bytes, RSS, build time, ingest rate, compaction time, cold start, and recovery
+time. A tier is not "supported" until the report exists.
+
+### Corpora
+
+Start with one public corpus and one real-embedding corpus. Do not run every
+corpus at once.
+
+| Corpus | Dim | Role |
+| --- | ---: | --- |
+| SIFT1M | 128 | standard ANN baseline; external comparability |
+| GIST1M | 960 | high-dimensional stress; memory and build cost |
+| Deep1B subset | 96 | scale-up path without downloading 1B |
+| MS MARCO or OpenAI embeddings | 768/1536 | real text embeddings, realistic payloads |
+| 20 Newsgroups LSA | 64 | existing holdout continuity |
+| sklearn digits | 64 | second-corpus continuity |
+| synthetic adversarial | 64-960 | duplicates, outliers, clusters, zeros |
+
+Every corpus entry carries a source URL, license note, SHA-256, split seed, query
+count, and ground-truth command. If a corpus cannot be redistributed, commit the
+hash and the download command, not the data.
+
+### Metrics
+
+Report at least:
+
+- recall@10 and recall@100 against exact brute force;
+- QPS at a fixed recall target, not a single best-case point;
+- p50, p95, p99, and max latency;
+- cold-start latency and warm-query latency separately;
+- RSS after load and after a mixed workload;
+- index bytes, payload bytes, and bytes read per query;
+- build/encode time, ingest rate, compaction time, and delete/update cost;
+- recovery time and data-loss boundary after a crash;
+- concurrency level, error rate, and backpressure behavior.
+
+A single scalar score is not acceptable. Publish the Pareto set.
+
+### Baselines
+
+Baselines are optional test extras, not package dependencies. Record the exact
+version and configuration.
+
+- FAISS: flat, IVF-PQ, HNSW.
+- pgvector: HNSW and IVFFlat.
+- Qdrant: HNSW.
+- LanceDB or Milvus: one additional system, chosen by the first result.
+- Exact brute force: the recall oracle and the latency floor.
+
+Tune each baseline within a declared budget. Publish the tuning space and the
+selected parameters. An untuned baseline is a misleading baseline.
+
+### Result contract
+
+Each run emits JSONL plus a Markdown report:
+
+```json
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.1.0+<sha>",
+  "corpus": {"name": "sift1m", "sha256": "...", "dim": 128, "count": 1000000},
+  "lane": "e8.v1.d64.b8.q6.r5",
+  "index": "ivf",
+  "hardware": {"cpu": "...", "cores": 8, "ram_gb": 32, "disk": "nvme"},
+  "runtime": {"python": "3.12", "native": true, "node": null},
+  "metrics": {"recall_at_10": 0.0, "qps": 0.0, "p50_ms": 0.0, "p99_ms": 0.0, "rss_mb": 0.0},
+  "config": {"nprobe": 8, "candidates": 300},
+  "failures": []
+}
+```
+
+Raw results are committed when small. Large artifacts live outside the repo with
+a checksum and a reproduce command.
+
+### Query service contract
+
+The service contract extends the query-budget API in
+[PRD_FEATURES.md](PRD_FEATURES.md):
+
+```text
+search(query, k=10, recall_target=0.95, latency_budget_ms=50, bytes_budget=...)
+```
+
+The planner chooses the lane, index, probe count, candidate budget, rerank mode,
+and shards. The response includes `explain`: lane, index, candidates, shards,
+bytes read, estimated recall, and measured latency.
+
+Initial targets, to be validated rather than promised:
+
+| Mode | p99 target | Recall target | Notes |
+| --- | ---: | ---: | --- |
+| Local 1M | 20 ms | 0.95 | one process, warm cache |
+| Server 1M | 50 ms | 0.95 | one writer, multiple readers |
+| Server 10M | 100 ms | 0.95 | sharded fanout, cache |
+| 1M/hour | 50 ms | 0.95 | 278 QPS average, burst tested |
+
+If a budget cannot be met, the planner must say so and return the best measured
+plan with its actual recall and latency. Do not invent a guarantee.
+
+### Scale architecture
+
+The first scale features should be the ones the benchmark proves necessary:
+
+1. **Range-readable snapshots** (`PRD_FEATURES` #1). Fetch the manifest and
+   probed IVF lists, not the whole file.
+2. **mmap / zero-copy reads** (`PRD_FEATURES` #9). Avoid a full-snapshot copy on
+   open.
+3. **IVF list locality and cache.** A query should read a bounded set of lists.
+4. **Vector-aware sharding** (`PRD_FEATURES` #5). Fan out by centroid, not every
+   shard.
+5. **Read replicas and immutable generations.** One writer per shard; readers
+   use immutable snapshots.
+6. **Backpressure and admission control.** Bound concurrent queries and memory.
+7. **Query planner and explain.** Make the cost model visible.
+
+Do not add a graph index until the IVF/flat result shows the gap. Do not add
+multi-writer consensus to solve a read-scale problem.
+
+### Reliability gates
+
+Scale without stability is a liability. These gates run before a scale claim:
+
+- crash at every WAL, snapshot, export, compaction, and manifest boundary;
+- disk-full, read-only mount, torn write, truncated file, corrupt section,
+  wrong dimension, and wrong code width;
+- concurrent readers with a writer; stale lock; close during operation;
+- fuzz snapshot, manifest, delta, filter, and lane-spec parsers;
+- 24-hour mixed soak: put, update, delete, search, compact, backup, restore;
+- upgrade and rollback across the previous format generation;
+- recovery time and acknowledged-write loss recorded for each failure.
+
+Pass condition: no silent corruption, no loss of acknowledged writes, typed
+errors, and bounded recovery. A failed gate is published, not hidden.
+
+## Work breakdown
+
+| ID | Task | Depends on | Evidence |
+| --- | --- | --- | --- |
+| S0 | Benchmark contract, corpus manifest, result schema | - | `labs/reports/scale-contract.md` |
+| S1 | 1M-vector harness on SIFT1M | S0 | JSONL + report + reproduce command |
+| S2 | External baselines with fair tuning | S1 | FAISS/pgvector/Qdrant table |
+| S3 | 10M-vector and 4-shard fanout | S1, range-readable plan | report + bytes/query |
+| S4 | Query-service SLO and concurrency test | S2/S3, server mode | p99/QPS/error report |
+| S5 | Fault injection, fuzz, and 24h soak | S1 | reliability report |
+| S6 | Cost model and CI regression gates | S2/S4 | cost table + CI job |
+| S7 | Site/operations runtime pilot | S3/S4/S5 | pilot report |
+
+## Acceptance evidence
+
+- `python -m experiments.bench_scale --config ...` emits the schema above.
+- A committed report shows 1M vectors with recall, p50/p95/p99, QPS, RSS, bytes
+  per vector, build time, and a baseline table.
+- A 10M report shows shard count, shards contacted, bytes read, and merge
+  correctness.
+- A reliability report shows the fault matrix and the acknowledged-write
+  boundary.
+- A CI job fails on a regression beyond the declared budget.
+- No claim appears in README, the site, or a release note without the report
+  path.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Benchmark overfits one corpus | fixed holdout, second corpus, adversarial set |
+| Baseline is untuned or unfair | publish tuning space and selected config |
+| Hardware variance hides regressions | record hardware; use a fixed CI runner for gates |
+| Build time is hidden by query benchmarks | report build, ingest, compaction separately |
+| Memory blows up at 10M | RSS budget, mmap, sectioned reads, shard sizing |
+| Shard fanout erases gains | vector-aware routing, bytes/query accounting |
+| Reliability work is postponed | S5 gates block the scale claim |
+| "Millions of queries" is ambiguous | always name the window and QPS |
+| Site runtime scope swallows the roadmap | keep it a runtime profile in PRD_RUNTIMES |
+
+## Open questions
+
+1. Is SIFT1M the first external corpus, or a real text-embedding corpus?
+2. What hardware budget defines the reference runner?
+3. Which baseline set is mandatory for the first public table?
+4. Is the first SLO 1M/day or 1M/hour?
+5. Do we target one core, or publish both one-core and multi-core results?
+6. What is the maximum acceptable RSS per 1M 64D vectors?
+7. Does 10M require vector-aware sharding, or is key-hash enough for reads?
+8. Which failure-injection cases are release-blocking?
+9. When does a site/operations pilot start relative to S3/S4?
+10. What regression budget is tight enough to catch drift but loose enough for
+    CI noise?
+
+## Handoff
+
+- Start with S0 and S1. Do not add a new index or a new runtime before the
+  harness exists.
+- Keep `PRD_RUNTIMES.md` for runtime shapes and `PRD_SCALE.md` for the
+  performance and reliability contract.
+- Publish failed runs and negative results. They are evidence.
+- Update `TASKS.md` with the next unblocked S-task before stopping.

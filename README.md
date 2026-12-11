@@ -168,6 +168,8 @@ viewers are still public.
 | Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, release flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
+| Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
+| Looking for scale and benchmarks | [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, external baselines, p99/QPS, reliability |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |

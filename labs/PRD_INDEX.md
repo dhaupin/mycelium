@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-10
+**Updated:** 2026-12-11
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -26,7 +26,8 @@ goes into `DECISIONS.md`.
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active (R0 done) | - | R1 after Phase 0 |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active (Phase 0) | PRD.md | Phase 0 |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
-| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read, sharding | planned | engine Phase 3/4 | R0 packaging |
+| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | planned | engine Phase 3/4 | R0 packaging |
+| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | proposed | S0 can start now; S3+ engine Phase 4 | S0 contract |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | planned | engine Phase 2/3 | P0 format decisions |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | later | shared SQL core | S0 corpus |
@@ -43,6 +44,10 @@ R0 is complete: Pages root is `web`, output is `dist`, Functions are
 `web/functions`. Do not start the Rust spike until Phase 0 and Phase 1 are
 complete.
 
+The scale contract is drafted in [PRD_SCALE.md](PRD_SCALE.md). S0 (benchmark
+contract and corpus manifest) can start without waiting for the engine. Do not
+claim million-scale or competitor parity before S1/S2.
+
 ## Gates
 
 | Gate | Pass condition | If it fails |
@@ -52,6 +57,7 @@ complete.
 | Serverless writes | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
 | Packaging | install works without a Rust/C compiler | fix packages before release |
+| Scale claim | S1 report + baseline table + reliability gates | do not publish a million-scale or competitor claim |
 
 ## Definition of ready
 
@@ -80,7 +86,9 @@ A PRD slice is done when:
 - **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL first, `pgwire` gate,
   Supabase-style HTTP stage 2.
 - **SQLite:** `PRD_SQLITE.md`. Separate lane. Do not block Postgres on it.
-- **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read.
+- **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read,
+  browser, and site/operations.
+- **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.
 - **Serverless writes:** `PRD_SERVERLESS_WRITES.md`. Decisions before code.
 - **Features:** `PRD_FEATURES.md`. Differentiators after the core is stable.
 
@@ -96,4 +104,6 @@ These are not allowed without a new ADR:
 - arbitrary code execution in the grid;
 - multi-writer consensus or cross-shard transactions;
 - changing snapshot bytes without a succession plan;
-- publishing under a package name the project does not own.
+- publishing under a package name the project does not own;
+- claiming million-scale, competitor parity, or a safety/ISO certification
+  without the harness, baselines, and evidence path.
