@@ -97,10 +97,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   writes a temporary `${NPM_TOKEN}` userconfig, refuses an already-published
   version, publishes with public access, and verifies the version through
   `npm view`. The placeholder token is accepted only with `--dry-run`.
+- **npm first upload.** `mycelium-db@0.1.0` is live on npm from the manual
+  bootstrap. PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
+  `mycelium-db` are still unclaimed and need the first manual upload. The
+  latest release dry run builds correctly named native wheels; older dry-run
+  artifacts predate the `mycelium-db-native` rename and must not be uploaded.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
-  `mycelium-db` is available on all three registries; the Cargo package now uses
-  it too, while the library crate remains `mycelium_core`.
+  `mycelium-db` is live on npm and still available on PyPI and crates.io; the
+  Cargo package uses it too, while the library crate remains `mycelium_core`.
 - **Community store (C1).** `experiments.community_store` writes 25 community
   records to MyceliumDB, exports a public `MYCS3` snapshot with a checksummed
   pointer and receipt, and generates `/community`. The browser reader fails

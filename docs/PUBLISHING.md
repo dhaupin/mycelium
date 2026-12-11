@@ -21,7 +21,7 @@ Checked against the public registries during this pass:
 
 | Registry | Name | Status |
 | --- | --- | --- |
-| npm | `mycelium-db` | available |
+| npm | `mycelium-db` | published `0.1.0` manually |
 | PyPI | `mycelium-db` | available |
 | PyPI | `mycelium-db-native` | available |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
@@ -138,12 +138,16 @@ After the first upload, add a Trusted Publisher for `mycelium-db`:
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
 to this project.
 
-Build the wheels in CI, or use the artifacts from a green release dry run:
+Build the wheels in CI, or use the artifacts from the **latest** green release
+dry run. Do not reuse artifacts from a run before the native-wheel rename: those
+wheels carry the old `mycelium-core` metadata name.
 
 1. Run the `release` workflow with `dry_run: true`.
 2. Download `native-wheels-ubuntu-latest`, `native-wheels-macos-latest`, and
    `native-wheels-windows-latest`.
-3. Check and upload them together:
+3. Confirm the filenames start with `mycelium_db_native-0.1.0-` and the wheel
+   metadata says `Name: mycelium-db-native`.
+4. Check and upload them together:
 
 ```bash
 python -m twine check native-wheels-*/*.whl

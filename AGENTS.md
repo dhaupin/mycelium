@@ -227,12 +227,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - Version: `0.1.0`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; public package `mycelium-db` on PyPI and the repo-root npm package;
-  first publish manual, then PyPI OIDC. `.github/workflows/release.yml` is the
+- OSS: MIT; npm `mycelium-db@0.1.0` is live from the manual upload; PyPI and
+  crates.io first uploads remain. `.github/workflows/release.yml` is the
   version-gated build/publish lane; no long-lived registry token. A dry-run
   dispatch builds and installs all three native wheels and skips every publish
-  job. npm publishes with provenance. First-upload checklist:
-  `labs/reports/first-publish.md`.
+  job. npm OIDC with provenance is wired but the Trusted Publisher still needs
+  to be configured. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is

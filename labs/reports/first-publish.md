@@ -1,9 +1,10 @@
 # First publish bootstrap
 
-Status before the first registry upload. The repository is public, `staging` and
-`main` are green, and the release lane has passed a dry run. The remaining work
-is account setup and the first manual upload for each registry. Account setup,
-token scopes, the phone npm lane, and current names are in
+Status before the remaining registry uploads. npm `mycelium-db@0.1.0` is live
+from the manual upload. The repository is public, `staging` and `main` are
+green, and the release lane has passed a dry run. The remaining work is account
+setup and the first manual upload for PyPI and crates.io. Account setup, token
+scopes, the phone npm lane, and current names are in
 [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 ## What is already verified
@@ -43,9 +44,11 @@ python -m build --sdist --wheel --outdir python-dist
 twine check python-dist/*
 twine upload python-dist/*
 
-# mycelium-db-native: use the three wheels from the green dry-run run.
+# mycelium-db-native: use the three wheels from the latest green dry-run run.
 # Download native-wheels-ubuntu-latest, native-wheels-macos-latest, and
 # native-wheels-windows-latest from the workflow run, then upload them together.
+# The filenames must start with mycelium_db_native-0.1.0-; older runs built
+# wheels named mycelium_core and must not be uploaded.
 twine upload native-wheels-*/*.whl
 
 # crates.io: the Cargo package is mycelium-db, the same product name as npm
