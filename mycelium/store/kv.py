@@ -727,6 +727,15 @@ class MyceliumKV:
                     else:
                         codec.center = center.reshape(codec.n_blocks, 4)
                         codec.scale = scale.reshape(codec.n_blocks)
+                    declared = compact_meta.get("nbytes")
+                    if declared is not None and int(declared) != codec.nbytes:
+                        raise ValueError(
+                            "snapshot compact nbytes does not match the codec width"
+                        )
+                    if codes.ndim != 2 or codes.shape[1] != codec.nbytes:
+                        raise ValueError(
+                            "snapshot codes width does not match the codec width"
+                        )
                     compact_codes = [bytes(row) for row in codes]
                     compact_codec = codec
                     vectors = codec.decode_batch(compact_codes)
