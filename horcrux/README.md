@@ -20,7 +20,7 @@ Refreshed 2026-12-11. The brain describes 0.1.0 as the live, untagged registry
 bootstrap and 0.2.0 as the first tagged, provenance-bearing release. The
 pure-Python wall is 584 passed with 9 skipped; Node is 223 passed.
 
-SHA-256: `391549f712a3f5cff0200c57de5500315fa70389301459b2e9f5ed803aac6c1b`
+SHA-256: `8b9bc900c27b6b2ce64858ff2ff3db32fe2fd171807d1cda247314ca89fed9f6`
 
 ## Refresh
 
