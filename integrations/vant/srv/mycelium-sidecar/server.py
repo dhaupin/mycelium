@@ -263,12 +263,13 @@ def make_server(
                 return self._send_error(400, "invalid_json", str(exc))
 
             path = self.path
+            collection = body.get("collection", "default")
             try:
                 if path == "/index":
                     items = body.get("items")
                     if items is None and "vector" in body:
                         items = [body]
-                    result = backend.index(items)
+                    result = backend.index(items, collection=collection)
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/search":
                     top_k = normalize_top_k(
@@ -282,6 +283,7 @@ def make_server(
                         after=body.get("after"),
                         before=body.get("before"),
                         explain=body.get("explain", False),
+                        collection=collection,
                     )
                     payload = {"ok": True, "top_k": top_k}
                     if isinstance(result, dict):
@@ -291,15 +293,23 @@ def make_server(
                         payload.update(backend.last_search)
                     return self._send_json(200, payload)
                 if path == "/verify":
-                    return self._send_json(200, backend.verify())
+                    return self._send_json(
+                        200, backend.verify(collection=collection)
+                    )
                 if path == "/backup":
-                    result = backend.backup(body.get("path"))
+                    result = backend.backup(
+                        body.get("path"), collection=collection
+                    )
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/get":
-                    item = backend.get(body.get("id"))
+                    item = backend.get(
+                        body.get("id"), collection=collection
+                    )
                     return self._send_json(200, {"ok": True, **item})
                 if path == "/get-many":
-                    items = backend.get_many(body.get("ids"))
+                    items = backend.get_many(
+                        body.get("ids"), collection=collection
+                    )
                     return self._send_json(
                         200, {"ok": True, "items": items}
                     )
@@ -312,6 +322,7 @@ def make_server(
                         reverse=body.get("reverse", False),
                         where=body.get("where"),
                         include_vectors=body.get("include_vectors", False),
+                        collection=collection,
                     )
                     return self._send_json(200, {"ok": True, **page})
                 if path == "/count":
@@ -320,26 +331,37 @@ def make_server(
                         prefix=body.get("prefix"),
                         after=body.get("after"),
                         before=body.get("before"),
+                        collection=collection,
                     )
                     return self._send_json(200, {"ok": True, "count": total})
                 if path == "/put":
-                    result = backend.put(body)
+                    result = backend.put(body, collection=collection)
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/write-batch":
-                    result = backend.write_batch(body.get("ops"))
+                    result = backend.write_batch(
+                        body.get("ops"), collection=collection
+                    )
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/compare-and-set":
-                    result = backend.compare_and_set(body)
+                    result = backend.compare_and_set(
+                        body, collection=collection
+                    )
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/update":
-                    return self._send_json(200, backend.update(body))
+                    return self._send_json(
+                        200, backend.update(body, collection=collection)
+                    )
                 if path == "/delete-prefix":
-                    deleted = backend.delete_prefix(body.get("prefix"))
+                    deleted = backend.delete_prefix(
+                        body.get("prefix"), collection=collection
+                    )
                     return self._send_json(
                         200, {"ok": True, "deleted": deleted}
                     )
                 if path == "/delete-many":
-                    result = backend.delete_many(body.get("ids"))
+                    result = backend.delete_many(
+                        body.get("ids"), collection=collection
+                    )
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/delete-where":
                     deleted = backend.delete_where(
@@ -347,26 +369,43 @@ def make_server(
                         prefix=body.get("prefix"),
                         after=body.get("after"),
                         before=body.get("before"),
+                        collection=collection,
                     )
                     return self._send_json(
                         200, {"ok": True, "deleted": deleted}
                     )
                 if path == "/delete-range":
                     deleted = backend.delete_range(
-                        start=body.get("start"), end=body.get("end")
+                        start=body.get("start"),
+                        end=body.get("end"),
+                        collection=collection,
                     )
                     return self._send_json(
                         200, {"ok": True, "deleted": deleted}
                     )
                 if path == "/delete":
-                    deleted = backend.delete(body.get("id", ""))
+                    deleted = backend.delete(
+                        body.get("id", ""), collection=collection
+                    )
                     return self._send_json(
                         200, {"ok": True, "deleted": deleted}
                     )
                 if path == "/flush":
-                    return self._send_json(200, {"ok": True, **backend.flush()})
+                    return self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            **backend.flush(collection=body.get("collection")),
+                        },
+                    )
                 if path == "/reset":
-                    return self._send_json(200, {"ok": True, **backend.reset()})
+                    return self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            **backend.reset(collection=body.get("collection")),
+                        },
+                    )
                 if path == "/stop":
                     self._send_json(200, {"ok": True})
                     threading.Thread(

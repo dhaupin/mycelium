@@ -116,6 +116,29 @@ the same read. Every answer reports `candidates` (ranked candidates) and
 `searched` (rows read); `explain: true` adds the planner verdict (`mode`,
 `indexed`, `candidate_count`).
 
+## Collections
+
+Every POST accepts an optional `collection` (default `"default"`). Each
+collection has its own dimension, codec, index, and file:
+
+```text
+index.npz                 # default
+index.<collection>.npz    # named collection
+```
+
+The first write fixes a collection's width; a later write with a different
+width answers 400 `vector_invalid`, naming the collection's width. Search,
+scan, count, and delete stay inside the requested collection. `/health` lists
+each collection with `name`, `count`, `dim`, `compact`, `index`, and `store`.
+`/flush` and `/reset` cover every collection unless the body names one.
+`/backup` and `/verify` take an optional `collection` and default to
+`default`. The connector sets `collection` globally from
+`new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`.
+
+A collection is a namespace, not a shard: it is not key-hashed across files,
+and a query never fans out across collections. See
+[../../../docs/SHARDING.md](../../../docs/SHARDING.md).
+
 ## Index choice
 
 `--index flat|ivf|e8-ivf` selects the store index; `--nprobe N` sets IVF probes.

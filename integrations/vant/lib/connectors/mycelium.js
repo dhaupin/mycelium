@@ -29,6 +29,8 @@ class MyceliumConnector {
             config.url || process.env.MYCELIUM_URL || 'http://127.0.0.1:8765'
         ).replace(/\/+$/, '');
         this.token = config.token || process.env.MYCELIUM_SIDECAR_TOKEN || null;
+        this.collection =
+            config.collection || process.env.MYCELIUM_COLLECTION || null;
         this.embed = config.embed || null;
         this.dim = config.dim || null;
         this.timeoutMs =
@@ -45,7 +47,16 @@ class MyceliumConnector {
         const headers = { 'Content-Type': 'application/json' };
         if (this.token) headers['X-Mycelium-Token'] = this.token;
         const options = { method, headers };
-        if (body !== undefined) options.body = JSON.stringify(body);
+        let payload = body;
+        if (
+            payload &&
+            method !== 'GET' &&
+            this.collection &&
+            payload.collection === undefined
+        ) {
+            payload = { ...payload, collection: this.collection };
+        }
+        if (payload !== undefined) options.body = JSON.stringify(payload);
         if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
             options.signal = AbortSignal.timeout(this.timeoutMs);
         }
@@ -125,7 +136,14 @@ class MyceliumConnector {
                     true
                 );
             }
-            if (health.dim) this.dim = health.dim;
+            if (this.collection && Array.isArray(health.collections)) {
+                const current = health.collections.find(
+                    (item) => item.name === this.collection
+                );
+                if (current && current.dim) this.dim = current.dim;
+            } else if (health.dim) {
+                this.dim = health.dim;
+            }
             return { connected: true, ...health };
         } catch (error) {
             return {

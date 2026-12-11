@@ -20,6 +20,14 @@ That is:
 A **search partition** (an IVF cell, graph neighborhood, etc.) is a different
 thing. It partitions vector space for search. Do not call that a shard.
 
+## Collections are not shards
+
+A sidecar collection (T72) is a namespace inside one process: one store file,
+one dimension, one index, and no key fanout. A search never crosses
+collections. A shard is a key-hashed subset of one collection's keys, with a
+manifest and a cross-shard merge. Do not use a collection as a shard, and do
+not use a shard as a collection.
+
 ## Layout
 
 ```text

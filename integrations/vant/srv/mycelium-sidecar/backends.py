@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -89,7 +90,7 @@ def normalize_top_k(top_k) -> int:
     return min(value, MAX_TOP_K)
 
 
-class MyceliumBackend:
+class _SingleStoreBackend:
     def __init__(
         self,
         path,
@@ -183,9 +184,11 @@ class MyceliumBackend:
             )
 
     def store_state(self) -> str:
-        """Return ``open``, ``closed``, or ``damaged`` for ``/health``."""
-        if self._closed or self.store is None:
+        """Return ``open``, ``empty``, ``closed``, or ``damaged``."""
+        if self._closed:
             return "closed"
+        if self.store is None:
+            return "empty" if self.dim is None else "closed"
         if self._had_snapshot:
             if not self.path.exists() or self.path.stat().st_size == 0:
                 return "damaged"
@@ -195,7 +198,7 @@ class MyceliumBackend:
         state = self.store_state()
         if state == "open":
             return
-        if state == "closed":
+        if state in {"closed", "empty"}:
             raise SidecarStoreError(
                 "MYCELIUM_STORE_NOT_OPEN", "the store is not open"
             )
@@ -240,7 +243,6 @@ class MyceliumBackend:
             raise ValueError("items must be a non-empty list")
         with self._lock:
             self._require_lock()
-            self._require_store()
             first = items[0]
             if not isinstance(first, dict):
                 raise ValueError("each item must be an object")
@@ -249,6 +251,7 @@ class MyceliumBackend:
                 raise ValueError("each item needs a vector of the same width")
             dim = len(first_vector)
             self._ensure(dim)
+            self._require_store()
             keys = []
             vectors = []
             payloads = []
@@ -558,9 +561,16 @@ class MyceliumBackend:
     def _item_vector(self, item, *, position=None) -> list:
         label = "item" if position is None else f"operation {position}"
         vector = item.get("vector")
-        if not isinstance(vector, list) or len(vector) != self.store.dim:
+        width = self.store.dim if self.store is not None else self.dim
+        if not isinstance(vector, list) or not vector:
             raise SidecarRequestError(
-                "vector_invalid", f"{label} needs a vector of width {self.store.dim}"
+                "vector_invalid",
+                f"{label} needs a non-empty vector"
+                + (f" of width {width}" if width is not None else ""),
+            )
+        if width is not None and len(vector) != width:
+            raise SidecarRequestError(
+                "vector_invalid", f"{label} needs a vector of width {width}"
             )
         return vector
 
@@ -589,10 +599,11 @@ class MyceliumBackend:
             raise SidecarRequestError("item_required", "put needs an object")
         with self._lock:
             self._require_lock()
-            self._require_store()
             key = self._item_key(item)
             vector = self._item_vector(item)
             payload = self._item_payload(item)
+            self._ensure(len(vector))
+            self._require_store()
             self.store.put_many([key], [vector], [payload])
             return {"count": len(self.store)}
 
@@ -631,6 +642,18 @@ class MyceliumBackend:
                 )
         with self._lock:
             self._require_lock()
+            put_dims = [
+                len(operation["vector"])
+                for operation in operations
+                if operation["op"] == "put"
+            ]
+            if put_dims:
+                self._ensure(put_dims[0])
+                if any(width != put_dims[0] for width in put_dims):
+                    raise SidecarRequestError(
+                        "batch_invalid",
+                        "all put operations must use the same vector width",
+                    )
             self._require_store()
             try:
                 result = self.store.write_batch(operations)
@@ -655,10 +678,11 @@ class MyceliumBackend:
             )
         with self._lock:
             self._require_lock()
-            self._require_store()
             key = self._item_key(item)
             vector = self._item_vector(item)
             payload = self._item_payload(item)
+            self._ensure(len(vector))
+            self._require_store()
             exists = key in self.store
             applied = False
             if expected == "<absent>":
@@ -970,13 +994,13 @@ class MyceliumBackend:
 
     def healthy(self) -> bool:
         return (
-            self.store_state() == "open"
+            self.store_state() in {"open", "empty"}
             and self._file_lock is not None
             and self._file_lock.held
         )
 
     def health_code(self) -> str | None:
-        if self._closed or self.store is None:
+        if self._closed or (self.store is None and self.dim is not None):
             return "MYCELIUM_STORE_NOT_OPEN"
         if self._file_lock is None or not self._file_lock.held:
             return "database_locked"
@@ -987,7 +1011,7 @@ class MyceliumBackend:
     def health_error(self) -> str | None:
         if self._closed:
             return "backend is closed"
-        if self.store is None:
+        if self.store is None and self.dim is not None:
             return "the store is not open"
         if self._file_lock is None or not self._file_lock.held:
             return f"database is locked by another process: {self.lock_path}"
@@ -1004,6 +1028,241 @@ class MyceliumBackend:
             if self._file_lock is not None:
                 self._file_lock.release()
                 self._file_lock = None
+
+    def __enter__(self) -> "_SingleStoreBackend":
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+
+COLLECTION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+
+
+class MyceliumBackend:
+    """A sidecar over named collections, each with its own dimension."""
+
+    DEFAULT_COLLECTION = "default"
+
+    def __init__(
+        self,
+        path,
+        dim: int | None = None,
+        compact: bool = True,
+        index: str = "flat",
+        nprobe: int | None = None,
+    ):
+        self.path = Path(path)
+        self.compact = compact
+        self.index_name = index
+        self.nprobe = nprobe
+        self._lock = threading.RLock()
+        self._closed = False
+        self._stores: dict[str, _SingleStoreBackend] = {}
+        self._stores[self.DEFAULT_COLLECTION] = _SingleStoreBackend(
+            self.path,
+            dim=dim,
+            compact=compact,
+            index=index,
+            nprobe=nprobe,
+        )
+        self._discover()
+
+    @property
+    def lock_path(self) -> Path:
+        return self._stores[self.DEFAULT_COLLECTION].lock_path
+
+    @property
+    def store(self) -> MyceliumKV | None:
+        return self._stores[self.DEFAULT_COLLECTION].store
+
+    @property
+    def _file_lock(self):
+        return self._stores[self.DEFAULT_COLLECTION]._file_lock
+
+    @property
+    def dim(self):
+        return self._stores[self.DEFAULT_COLLECTION].dim
+
+    @property
+    def last_search(self) -> dict:
+        return self._stores[self.DEFAULT_COLLECTION].last_search
+
+    def _collection_name(self, name) -> str:
+        if not isinstance(name, str) or not COLLECTION_NAME.fullmatch(name):
+            raise SidecarRequestError(
+                "collection_invalid",
+                "collection must be 1-64 letters, digits, dot, dash, or underscore",
+            )
+        return name
+
+    def _path_for(self, name: str) -> Path:
+        if name == self.DEFAULT_COLLECTION:
+            return self.path
+        suffix = self.path.suffix or ".npz"
+        return self.path.with_name(f"{self.path.stem}.{name}{suffix}")
+
+    def _discover(self) -> None:
+        suffix = self.path.suffix or ".npz"
+        pattern = f"{self.path.stem}.*{suffix}"
+        for candidate in self.path.parent.glob(pattern):
+            name = candidate.name[len(self.path.stem) + 1 : -len(suffix)]
+            if name == self.DEFAULT_COLLECTION or not COLLECTION_NAME.fullmatch(name):
+                continue
+            if name in self._stores:
+                continue
+            try:
+                self._stores[name] = _SingleStoreBackend(
+                    candidate,
+                    dim=None,
+                    compact=self.compact,
+                    index=self.index_name,
+                    nprobe=self.nprobe,
+                )
+            except DatabaseLockedError:
+                raise
+
+    def _single(self, collection="default", *, create: bool = False):
+        name = self._collection_name(collection)
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("backend is closed")
+            backend = self._stores.get(name)
+            if backend is not None:
+                return backend
+            if not create:
+                raise SidecarRequestError(
+                    "collection_not_found",
+                    f"collection {name!r} does not exist",
+                    status=404,
+                )
+            backend = _SingleStoreBackend(
+                self._path_for(name),
+                dim=None,
+                compact=self.compact,
+                index=self.index_name,
+                nprobe=self.nprobe,
+            )
+            self._stores[name] = backend
+            return backend
+
+    def index(self, items, collection="default") -> dict:
+        return self._single(collection, create=True).index(items)
+
+    def search(self, vector, top_k=5, where=None, prefix=None, after=None,
+               before=None, explain=False, collection="default") -> dict:
+        return self._single(collection).search(
+            vector, top_k, where, prefix, after, before, explain
+        )
+
+    def get(self, key, collection="default") -> dict:
+        return self._single(collection).get(key)
+
+    def get_many(self, ids, collection="default") -> list[dict]:
+        return self._single(collection).get_many(ids)
+
+    def scan(self, prefix=None, after=None, before=None, limit=100,
+             reverse=False, where=None, include_vectors=False,
+             collection="default") -> dict:
+        return self._single(collection).scan(
+            prefix, after, before, limit, reverse, where, include_vectors
+        )
+
+    def count(self, where=None, prefix=None, after=None, before=None,
+              collection="default") -> int:
+        return self._single(collection).count(where, prefix, after, before)
+
+    def put(self, item, collection="default") -> dict:
+        return self._single(collection, create=True).put(item)
+
+    def write_batch(self, ops, collection="default") -> dict:
+        return self._single(collection, create=True).write_batch(ops)
+
+    def compare_and_set(self, item, collection="default") -> dict:
+        return self._single(collection, create=True).compare_and_set(item)
+
+    def update(self, item, collection="default") -> dict:
+        return self._single(collection).update(item)
+
+    def delete_prefix(self, prefix, collection="default") -> int:
+        return self._single(collection).delete_prefix(prefix)
+
+    def delete_many(self, ids, collection="default") -> dict:
+        return self._single(collection).delete_many(ids)
+
+    def delete_where(self, where=None, prefix=None, after=None, before=None,
+                     collection="default") -> int:
+        return self._single(collection).delete_where(
+            where, prefix, after, before
+        )
+
+    def delete_range(self, start=None, end=None, collection="default") -> int:
+        return self._single(collection).delete_range(start, end)
+
+    def delete(self, key, collection="default") -> bool:
+        return self._single(collection).delete(key)
+
+    def flush(self, collection=None) -> dict:
+        with self._lock:
+            targets = (
+                list(self._stores.values())
+                if collection is None
+                else [self._single(collection)]
+            )
+            for backend in targets:
+                backend.flush()
+            return self.stats()
+
+    def reset(self, collection=None) -> dict:
+        with self._lock:
+            if collection is None:
+                for backend in list(self._stores.values()):
+                    backend.reset()
+            else:
+                self._single(collection).reset()
+            return self.stats()
+
+    def verify(self, collection="default") -> dict:
+        return self._single(collection).verify()
+
+    def backup(self, destination, collection="default") -> dict:
+        return self._single(collection).backup(destination)
+
+    def stats(self) -> dict:
+        default = self._stores[self.DEFAULT_COLLECTION].stats()
+        collections = []
+        for name, backend in sorted(self._stores.items()):
+            report = backend.stats()
+            collections.append(
+                {
+                    "name": name,
+                    "count": report["count"],
+                    "dim": report["dim"],
+                    "compact": report["compact"],
+                    "index": report["index"],
+                    "nprobe": report["nprobe"],
+                    "store": report["store"],
+                    "path": report["path"],
+                }
+            )
+        return {**default, "collections": collections}
+
+    def healthy(self) -> bool:
+        return all(backend.healthy() for backend in self._stores.values())
+
+    def health_code(self) -> str | None:
+        return self._stores[self.DEFAULT_COLLECTION].health_code()
+
+    def health_error(self) -> str | None:
+        return self._stores[self.DEFAULT_COLLECTION].health_error()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            for backend in self._stores.values():
+                backend.close()
 
     def __enter__(self) -> "MyceliumBackend":
         return self

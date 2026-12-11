@@ -306,6 +306,102 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
 
+    def test_collections_keep_their_own_width(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "collections.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                status, body = _request(
+                    server.base + "/index",
+                    "POST",
+                    {
+                        "collection": "wide",
+                        "items": [
+                            {
+                                "id": "wide-1",
+                                "vector": [1.0] * 16,
+                                "text": "wide",
+                            }
+                        ],
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["dim"], 16)
+
+                status, body = _request(
+                    server.base + "/put",
+                    "POST",
+                    {
+                        "collection": "tiny",
+                        "id": "tiny-1",
+                        "vector": [1.0] * 4,
+                        "text": "tiny",
+                    },
+                )
+                self.assertEqual(status, 200)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "collection": "wide",
+                        "vector": [1.0] * 16,
+                        "top_k": 5,
+                    },
+                )
+                self.assertEqual(
+                    [hit["id"] for hit in body["results"]], ["wide-1"]
+                )
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "collection": "tiny",
+                        "vector": [1.0] * 4,
+                        "top_k": 5,
+                    },
+                )
+                self.assertEqual(
+                    [hit["id"] for hit in body["results"]], ["tiny-1"]
+                )
+
+                status, body = _request_status(
+                    server.base + "/put",
+                    "POST",
+                    {
+                        "collection": "wide",
+                        "id": "bad",
+                        "vector": [1.0] * 4,
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(body["code"], "vector_invalid")
+
+                status, body = _request(server.base + "/health")
+                collections = {
+                    item["name"]: item for item in body["collections"]
+                }
+                self.assertEqual(collections["wide"]["dim"], 16)
+                self.assertEqual(collections["tiny"]["dim"], 4)
+                self.assertEqual(collections["wide"]["count"], 1)
+
+                status, body = _request(
+                    server.base + "/flush", "POST", {}
+                )
+                self.assertEqual(status, 200)
+            finally:
+                server.stop()
+                backend.close()
+
+            reopened = MyceliumBackend(path, dim=8, compact=True)
+            try:
+                names = {item["name"] for item in reopened.stats()["collections"]}
+                self.assertEqual(names, {"default", "wide", "tiny"})
+            finally:
+                reopened.close()
+
     def test_write_surface_and_compare_and_set(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "writes.npz"

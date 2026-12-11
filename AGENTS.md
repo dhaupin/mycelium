@@ -395,6 +395,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   offline/read-only. `mycelium-db doctor` checks `/health` and fails closed
   with the start command. Measured HTTP search latency is in
   `labs/reports/T71_NODE_PATH.md`.
+- T72: sidecar collections are namespaces with their own width, codec, index,
+  and file (`index.<collection>.npz`); every POST accepts `collection`, and
+  search/scan/count/delete stay inside it. `/health` lists collections. A
+  collection is not a shard (`docs/SHARDING.md`).
 - T70: sidecar writes cover `/put`, `/write-batch` (one WAL frame),
   `/compare-and-set`, `/update`, and `/delete-prefix`; CAS returns
   `applied:false` with the current value, and the backend lock makes racing

@@ -71,6 +71,11 @@ Read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
 `get`, `get_many`, `scan`, and `count` shapes, so the connector can hydrate a
 hit or enumerate keys without a vector search.
 
+Every POST accepts `collection` (default `"default"`); each collection has its
+own width, codec, and file, and search never crosses collections. The connector
+sets it globally with `new MyceliumConnector({ collection })` or
+`MYCELIUM_COLLECTION`.
+
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
 or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
 checked before the body is read. `MYCELIUM_SIDECAR_TOKENS` accepts
