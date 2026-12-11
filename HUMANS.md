@@ -16,11 +16,14 @@ primitive? It is a research preview, not a drop-in vector database.
 3. [docs/FINDINGS.md](docs/FINDINGS.md) — what has actually been measured.
 4. [docs/PROMOTION.md](docs/PROMOTION.md) — lane promotion and the T41 dry run.
 5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) — opt-in browser compute contract.
-6. [labs/PRD.md](labs/PRD.md) — product intent and non-goals.
-7. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
-8. [docs/SUBAGENTS.md](docs/SUBAGENTS.md) — the three parallel agents and their rules.
-9. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
-10. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+6. [labs/PRD.md](labs/PRD.md) — product intent, runtime modes, and non-goals.
+7. [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) and
+   [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — runtime family, scale tiers, and
+   reliability gates.
+8. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
+9. [docs/SUBAGENTS.md](docs/SUBAGENTS.md) — the three parallel agents and their rules.
+10. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
+11. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
 
 ## What is real today
 
@@ -272,5 +275,10 @@ T43 added the local browser lab; T41 remains an advisory promotion dry run.
 T44's local verifier and receipt store are done, and the production edge
 receipt store is live with `MYCELIUM_LANE_EDGE_KV`; the staging preview is
 degraded because the Pages UI exposes no Preview binding. Canonical host and
-direct-origin fallback are documented in [docs/HOSTS.md](docs/HOSTS.md). Next:
-T42 real votes/sign-off and the T44 production kill-switch drill.
+direct-origin fallback are documented in [docs/HOSTS.md](docs/HOSTS.md).
+
+The runtime family now includes a site/operations profile for on-prem,
+business-backend, factory-floor, and automation deployments. The scale contract
+is drafted in [labs/PRD_SCALE.md](labs/PRD_SCALE.md); S0 is the next unblocked
+non-code task. Next: T42 real votes/sign-off and T52 roster, then S0/S1
+benchmark evidence before any million-scale claim.
