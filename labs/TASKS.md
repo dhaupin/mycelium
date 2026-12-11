@@ -89,7 +89,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T74 | Base-E8 snapshots across runtimes | done | `packed-e8` registry + portable export; Node and WASM decode; golden fixture + snapshot test |
-| T75 | Release version gate and PyPI OIDC workflow | done | `scripts/check_release.py` + `.github/workflows/release.yml`; dry-run builds artifacts, tag/dispatch publishes both projects |
+| T75 | Release version gate and PyPI OIDC workflow | done | `scripts/check_release.py` + `.github/workflows/release.yml`; dry-run builds and installs native wheels on Linux/macOS/Windows; tag/dispatch publishes both projects |
 | T76 | Node writes packed-e8 snapshots | done | `writableCodec` routes save/add/append/delete/delta through base-E8 encode; Python re-reads Node output byte for byte; `tests/packed_e8_write.test.mjs` + `tests/test_packed_e8_node_write.py` |
 | T77 | Cross-runtime codec width validation | done | Python portable/compact readers and Node/browser manifest builders reject a code width or block count that disagrees with the codec; malformed `MYCS3` tests |
 | T78 | Marketing site refresh | done | product home; hobbyist/developer/agent lanes; research hub; refreshed nav, CSS, footer, sitemap, and OG metadata; `tests/test_web_marketing.py` |
@@ -98,11 +98,11 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds `mycelium-db` + `mycelium-core` and publishes via PyPI OIDC; first registry upload is still the manual bootstrap |
+| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-core` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
-| R5 | Release automation: PyPI OIDC workflow and npm publish | in_progress | PyPI OIDC workflow + npm OIDC job + version gate landed; first manual bootstrap remains |
+| R5 | Release automation: PyPI OIDC workflow and npm publish | done | PyPI OIDC workflow + npm OIDC provenance job + version gate; dry-run builds/installs all three native wheels; first manual bootstrap remains user action |
 
 ## T5 - Real embeddings benchmark
 
