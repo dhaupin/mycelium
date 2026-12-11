@@ -214,7 +214,7 @@ class MyceliumDB:
         if codec.codec_id == "packed-residual-e8":
             store.compact_bits = codec.base_bits
             store.residual_bits = codec.residual_bits
-        elif codec.codec_id == "packed-d4":
+        elif codec.codec_id in {"packed-e8", "packed-d4"}:
             store.compact_bits = codec.bits
         store.fsync = True
 

@@ -85,6 +85,9 @@ def export_snapshot(
         if hasattr(codec, "base"):
             codec.base.center = np.zeros((codec.base.n_blocks, 8), dtype=float)
             codec.base.scale = np.ones(codec.base.n_blocks, dtype=float)
+        elif codec.codec_id == "packed-e8":
+            codec.center = np.zeros((codec.n_blocks, 8), dtype=float)
+            codec.scale = np.ones(codec.n_blocks, dtype=float)
         else:
             codec.center = np.zeros((codec.n_blocks, 4), dtype=float)
             codec.scale = np.ones(codec.n_blocks, dtype=float)

@@ -15,6 +15,10 @@ from experiments.codec_golden import decode_float32
 from mycelium.store.codecs import codec_from_metadata
 
 FIXTURE = Path(__file__).resolve().parent.parent / "labs/data/codec_golden/packed_e8.json"
+BASE_FIXTURE = (
+    Path(__file__).resolve().parent.parent
+    / "labs/data/codec_golden/packed_e8_base.json"
+)
 
 
 def _cases():
@@ -49,3 +53,25 @@ def test_base_section_is_byte_aligned_before_the_residual(case):
     # A short base section is exactly what makes Node's residual offset matter.
     if packed != manifest["base_nbytes"] * 8:
         assert manifest["dim"] % 64 != 0
+
+
+def _base_cases():
+    data = json.loads(BASE_FIXTURE.read_text(encoding="utf-8"))
+    assert data["schema"] == "mycelium-codec-golden@1"
+    return data["cases"]
+
+
+@pytest.mark.parametrize("case", _base_cases(), ids=lambda case: case["name"])
+def test_python_encodes_the_base_golden_bytes(case):
+    codec = codec_from_metadata(case["manifest"])
+    assert codec.nbytes == case["manifest"]["code_nbytes"]
+    for vector, expected in zip(case["vectors"], case["codes_hex"]):
+        assert codec.encode(vector).hex() == expected
+
+
+@pytest.mark.parametrize("case", _base_cases(), ids=lambda case: case["name"])
+def test_python_decodes_the_base_golden_bytes(case):
+    codec = codec_from_metadata(case["manifest"])
+    for code_hex, decoded_hex in zip(case["codes_hex"], case["decoded_hex"]):
+        decoded = codec.decode(bytes.fromhex(code_hex)).astype("<f4")
+        assert decoded.tobytes().hex() == decoded_hex

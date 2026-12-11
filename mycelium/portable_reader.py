@@ -204,6 +204,11 @@ class PortableSnapshot:
         store._vectors = [vector.copy() for vector in self.vectors]
         store._payloads = list(self.payloads)
         store._codec = self.codec
+        if hasattr(self.codec, "base"):
+            store.compact_bits = self.codec.base_bits
+            store.residual_bits = self.codec.residual_bits
+        else:
+            store.compact_bits = self.codec.bits
         store._codes = [bytes(code) for code in self.codes]
         store._dirty = True
         return store

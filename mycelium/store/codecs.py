@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from .packed import PackedD4Codec, PackedResidualE8Codec
+from .packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 
 CODECS = {
     "packed-residual-e8": PackedResidualE8Codec,
+    "packed-e8": PackedE8Codec,
     "packed-d4": PackedD4Codec,
 }
 
@@ -24,6 +25,8 @@ def make_codec(
 ):
     if name == "packed-residual-e8":
         return PackedResidualE8Codec(dim, base_bits, residual_bits)
+    if name == "packed-e8":
+        return PackedE8Codec(dim, base_bits)
     if name == "packed-d4":
         return PackedD4Codec(dim, base_bits)
     raise ValueError(f"unknown mycelium codec: {name}")
@@ -39,6 +42,13 @@ def codec_from_metadata(meta: dict):
         )
         # D4 fits one scale per block, matching ``MyceliumKV.load``.
 
+        codec.scale = np.asarray(meta["scale"], dtype=float).reshape(codec.n_blocks)
+        return codec
+    if name == "packed-e8":
+        codec = PackedE8Codec(dim, int(meta.get("bits", 6)))
+        codec.center = np.asarray(meta["center"], dtype=float).reshape(
+            codec.n_blocks, 8
+        )
         codec.scale = np.asarray(meta["scale"], dtype=float).reshape(codec.n_blocks)
         return codec
     if name == "packed-residual-e8":

@@ -1,9 +1,10 @@
 # TASKS
 
 Last updated: 2026-12-11
-Current focus: E1 Phase 3 is complete on Linux. The wheel build matrix now
-covers Linux, macOS, and Windows; publishing is still E5. Phase 4 Node/browser
-integration is next. Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
+Current focus: E1 Phase 3 is complete. The wheel build matrix covers Linux,
+macOS, and Windows; publishing is still E5. Phase 4 is underway: Python, Node,
+and WASM read `packed-e8`, and Node can load a base-E8 `MYCS3` snapshot.
+Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
 pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
 decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate
@@ -85,6 +86,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T71 | Key-range payload updates | done | `update_range` preserves vectors; Python + Node CLI; cross-language receipt |
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
+| T74 | Base-E8 snapshots across runtimes | done | `packed-e8` registry + portable export; Node and WASM decode; golden fixture + snapshot test |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
@@ -2149,3 +2151,24 @@ Delivery (2026-12-10): `ShardedDB.count`, Node shard counting, docs,
   the Cloudflare Pages root with `web/dist` output and `web/functions`, `sql/`
   for dialect corpora, and OSS readiness. No files moved yet; the web cutover
   needs a Pages dashboard window.
+
+## T74 - Base-E8 snapshots across runtimes
+
+`PackedE8Codec` already beat D4 at equal bytes, but it could not appear in a
+portable snapshot and Node could not read it. This task closes that gap without
+changing the default lane.
+
+- `mycelium/store/codecs.py` registers `packed-e8`; `make_codec` and
+  `codec_from_metadata` rebuild its 8D center/scale layout.
+- `MyceliumKV.flush`/`load` and `export_snapshot` write and restore the base-E8
+  manifest shape, including the empty-snapshot path.
+- `shared/codec-core.js` adds `e8BaseCodecFromManifest`, `encodeE8Base`,
+  `decodeE8Base`, and `decodeE8BaseInto`.
+- Node `mycelium-snapshot.js` dispatches `packed-e8` for reads. Writes stay
+  `packed-residual-e8`.
+- `crates/mycelium-core/src/wasm.rs` adds `WasmE8Base`, `encode_e8_base`, and
+  `decode_e8_base`.
+- Golden fixtures: `packed_e8_base.json` and `packed_e8_base.mycs`; Node tests
+  compare exact code bytes and decoded float32 bytes against Python.
+- Verification: 493 Python native / 484 fallback, 151 Node, Rust workspace
+  tests, and the WASM check all pass.

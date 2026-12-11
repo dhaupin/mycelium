@@ -30,7 +30,7 @@ EXIT_LOCKED = 4
 EXIT_INTEGRITY = 5
 
 INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
-CODEC_CHOICES = ("packed-residual-e8", "packed-d4")
+CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
 BATCH_SIZE = 512
 
@@ -398,10 +398,8 @@ def cmd_init(args) -> dict:
             if args.dim % 4 == 0 and args.dim % 8
             else "packed-residual-e8"
         )
-    if compact and codec == "packed-residual-e8" and args.dim % 8:
-        raise ValidationError(
-            "--codec packed-residual-e8 needs --dim to be a multiple of 8"
-        )
+    if compact and codec in {"packed-residual-e8", "packed-e8"} and args.dim % 8:
+        raise ValidationError(f"--codec {codec} needs --dim to be a multiple of 8")
     if compact and codec == "packed-d4" and args.dim % 4:
         raise ValidationError("--codec packed-d4 needs --dim to be a multiple of 4")
     options = {"compact_codec": codec} if compact else {}

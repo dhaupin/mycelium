@@ -55,7 +55,7 @@ const EXIT_USAGE = 2;
 const EXIT_MISSING = 3;
 const EXIT_INTEGRITY = 5;
 
-const CODECS = new Set(['packed-residual-e8', 'packed-d4']);
+const CODECS = new Set(['packed-residual-e8', 'packed-e8', 'packed-d4']);
 const USAGE = `usage:
   mycelium-db init FILE --dim N [--file BATCH] [--json]
   mycelium-db compact FILE [--json]

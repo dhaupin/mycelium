@@ -233,11 +233,11 @@ const {
     writeBits,
     encodeE8,
     d4CodecFromManifest,
+    e8BaseCodecFromManifest,
     e8CodecFromManifest
 } = codecCore;
 
-function encodeVector(vector, manifest) {
-    const dim = manifest.dim;
+function validateVector(vector, dim) {
     if (!vector || vector.length !== dim) {
         throw new Error(`vector must be ${dim}D, got ${vector ? vector.length : 0}D`);
     }
@@ -246,7 +246,16 @@ function encodeVector(vector, manifest) {
             throw new Error(`vector contains a non-finite value at ${index}`);
         }
     }
+}
+
+function encodeVector(vector, manifest) {
+    validateVector(vector, manifest.dim);
     return Buffer.from(encodeE8(e8CodecFromManifest(manifest), vector));
+}
+
+function encodeE8BaseVector(vector, manifest) {
+    validateVector(vector, manifest.dim);
+    return Buffer.from(codecCore.encodeE8Base(e8BaseCodecFromManifest(manifest), vector));
 }
 
 function decodeD4Into(code, out, offset, manifest) {
@@ -257,9 +266,16 @@ function decodeE8Into(code, out, offset, manifest) {
     return codecCore.decodeE8Into(e8CodecFromManifest(manifest), code, out, offset);
 }
 
+function decodeE8BaseInto(code, out, offset, manifest) {
+    return codecCore.decodeE8BaseInto(e8BaseCodecFromManifest(manifest), code, out, offset);
+}
+
 function decodeInto(code, out, offset, manifest) {
     if (manifest.codec === 'packed-d4') {
         return decodeD4Into(code, out, offset, manifest);
+    }
+    if (manifest.codec === 'packed-e8') {
+        return decodeE8BaseInto(code, out, offset, manifest);
     }
     if (manifest.codec && manifest.codec !== 'packed-residual-e8') {
         throw new Error(`unsupported mycelium codec: ${manifest.codec}`);
@@ -948,9 +964,11 @@ module.exports = {
     appendDelta,
     crc32,
     decodeD4Into,
+    decodeE8BaseInto,
     decodeE8Into,
     decodeInto,
     encodeVector,
+    encodeE8BaseVector,
     readDelta,
     nearestE8,
     roundEven,

@@ -20,6 +20,14 @@ The native squared-L2 scan backs every store index search, including flat, D4,
 E8, and IVF. Fit, state loading, manifests, WAL, locks, and shard routing
 remain Python-owned.
 
+## Portable snapshots
+
+`packed-e8` is a first-class snapshot codec alongside `packed-d4` and
+`packed-residual-e8`. Python writes and reads it; Node and the WASM binding read
+it. Node still writes only `packed-residual-e8`. The golden fixture
+`labs/data/codec_golden/packed_e8_base.mycs` proves a Node read of a base-E8
+`MYCS3` file.
+
 ## Build for development
 
 ```bash

@@ -1,18 +1,22 @@
 """Generate the cross-language packed-E8 golden vectors.
 
-The fixture pins exact code bytes for dims where the base section is not
-byte-aligned (dim not a multiple of 64). Node previously rejected those dims and
-would have packed the residual at the wrong bit offset.
+The residual fixture pins exact code bytes for dims where the base section is
+not byte-aligned (dim not a multiple of 64). Node previously rejected those
+dims and would have packed the residual at the wrong bit offset. The base
+fixture covers the standalone ``packed-e8`` snapshot codec.
 """
 
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from mycelium.store.packed import PackedResidualE8Codec
+from mycelium import MyceliumKV
+from mycelium.portable import export_snapshot
+from mycelium.store.packed import PackedE8Codec, PackedResidualE8Codec
 
 CASES = (
     (64, 6, 5),
@@ -22,6 +26,14 @@ CASES = (
 )
 VECTORS = 2
 OUTPUT = Path(__file__).resolve().parent.parent / "labs/data/codec_golden/packed_e8.json"
+BASE_OUTPUT = (
+    Path(__file__).resolve().parent.parent
+    / "labs/data/codec_golden/packed_e8_base.json"
+)
+BASE_SNAPSHOT = (
+    Path(__file__).resolve().parent.parent
+    / "labs/data/codec_golden/packed_e8_base.mycs"
+)
 
 
 def decode_float32(codec: PackedResidualE8Codec, code: bytes) -> np.ndarray:
@@ -45,6 +57,61 @@ def decode_float32(codec: PackedResidualE8Codec, code: bytes) -> np.ndarray:
         residual[index] -= codec.residual_offset
         shift += codec.residual_bits
     return np.asarray(np.asarray(base, dtype=np.float32) + residual * scale, dtype=np.float32)
+
+
+def build_base() -> dict:
+    rng = np.random.default_rng(20261211)
+    cases = []
+    for dim, bits in ((24, 6), (64, 6), (72, 7)):
+        data = rng.normal(0, 1, (VECTORS + 8, dim)).astype(np.float32)
+        codec = PackedE8Codec(dim, bits)
+        codec.fit(data.astype(float))
+        manifest = codec.describe()
+        manifest.update(
+            {
+                "dim": dim,
+                "count": VECTORS,
+                "keys": [f"v{i}" for i in range(VECTORS)],
+                "payloads": [{} for _ in range(VECTORS)],
+            }
+        )
+        vectors = data[:VECTORS]
+        codes = [codec.encode(vector.astype(float)) for vector in vectors]
+        cases.append(
+            {
+                "name": f"base_d{dim}_q{bits}",
+                "manifest": manifest,
+                "vectors": [[float(value) for value in vector] for vector in vectors],
+                "codes_hex": [code.hex() for code in codes],
+                "decoded_hex": [
+                    codec.decode(code).astype("<f4").tobytes().hex() for code in codes
+                ],
+            }
+        )
+    return {
+        "schema": "mycelium-codec-golden@1",
+        "generator": "python -m experiments.codec_golden",
+        "cases": cases,
+    }
+
+
+def build_base_snapshot() -> None:
+    rng = np.random.default_rng(20261212)
+    data = rng.normal(0, 1, (6, 24)).astype(np.float32)
+    store = MyceliumKV(
+        24,
+        compact=True,
+        compact_codec="packed-e8",
+        compact_bits=6,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many([f"base-{index}" for index in range(len(data))], data.astype(float))
+    with tempfile.TemporaryDirectory() as temporary:
+        snapshot = Path(temporary) / "base.npz"
+        store.save(snapshot)
+        export_snapshot(snapshot, BASE_SNAPSHOT, fsync=False)
 
 
 def build() -> dict:
@@ -88,7 +155,13 @@ def build() -> dict:
 def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(build(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    BASE_OUTPUT.write_text(
+        json.dumps(build_base(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    build_base_snapshot()
     print(OUTPUT)
+    print(BASE_OUTPUT)
+    print(BASE_SNAPSHOT)
 
 
 if __name__ == "__main__":

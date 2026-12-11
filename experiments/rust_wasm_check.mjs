@@ -63,6 +63,31 @@ async function main() {
         }
         console.log(`${name}: ok`);
     }
+    const baseFixture = JSON.parse(
+        fs.readFileSync(path.join(ROOT, 'labs/data/codec_golden/packed_e8_base.json'), 'utf8')
+    );
+    for (const golden of baseFixture.cases) {
+        const codec = new wasm.WasmE8Base(JSON.stringify(golden.manifest));
+        if (codec.code_nbytes !== golden.manifest.code_nbytes) {
+            throw new Error(`${golden.name}: code length mismatch`);
+        }
+        golden.vectors.forEach((vector, index) => {
+            const code = codec.encode(Float64Array.from(vector));
+            if (Buffer.from(code).toString('hex') !== golden.codes_hex[index]) {
+                throw new Error(`${golden.name}: encoded bytes differ`);
+            }
+            const decoded = Float32Array.from(codec.decode(code));
+            const hex = Buffer.from(
+                decoded.buffer,
+                decoded.byteOffset,
+                decoded.byteLength
+            ).toString('hex');
+            if (hex !== golden.decoded_hex[index]) {
+                throw new Error(`${golden.name}: decoded values differ`);
+            }
+        });
+        console.log(`${golden.name}: ok`);
+    }
     if (typeof wasm.delta_record_count === 'function') {
         const delta = fs.readFileSync(path.join(GOLDEN, corpus.delta.file));
         const count = wasm.delta_record_count(delta);

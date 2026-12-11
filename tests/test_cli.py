@@ -325,6 +325,25 @@ def test_import_reads_packed_d4_portable(tmp_path):
     assert run_json("get", target, "--key", "y", cwd=tmp_path)["payload"] == {"i": 1}
 
 
+def test_import_reads_packed_e8_portable(tmp_path):
+    source = tmp_path / "base.npz"
+    portable = tmp_path / "base.mycs"
+    target = tmp_path / "base-copy.npz"
+    vectors = np.arange(3 * 8, dtype=float).reshape(3, 8) / 10
+    with MyceliumDB.open(
+        source, dim=8, compact=True, compact_codec="packed-e8", auto_flush=False
+    ) as db:
+        db.put_many(["x", "y", "z"], vectors, [{"i": 0}, {"i": 1}, {"i": 2}])
+        db.export_portable(portable)
+
+    result = run_json("import", portable, target, cwd=tmp_path)
+    assert result["count"] == 3
+    assert result["dim"] == 8
+    assert run_json("verify", target, cwd=tmp_path)["ok"] is True
+    assert run_json("get", target, "--key", "y", cwd=tmp_path)["payload"] == {"i": 1}
+    assert run_json("stats", target, cwd=tmp_path)["codec"] == "packed-e8"
+
+
 def test_human_output_and_global_json_flag(tmp_path):
     db = tmp_path / "db.npz"
     created = run("init", db, "--dim", DIM, cwd=tmp_path)

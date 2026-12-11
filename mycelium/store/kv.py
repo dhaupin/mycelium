@@ -636,7 +636,7 @@ class MyceliumKV:
                 self._codes = []
                 arrays["codes"] = np.empty((0, codec.nbytes), dtype=np.uint8)
             meta["compact"] = {
-                "codec": self.compact_codec,
+                "codec": codec.codec_id,
                 "base_bits": self.compact_bits,
                 "residual_bits": self.residual_bits,
                 "nbytes": codec.nbytes,
@@ -721,6 +721,9 @@ class MyceliumKV:
                     if hasattr(codec, "base"):
                         codec.base.center = center
                         codec.base.scale = scale
+                    elif codec.codec_id == "packed-e8":
+                        codec.center = center.reshape(codec.n_blocks, 8)
+                        codec.scale = scale.reshape(codec.n_blocks)
                     else:
                         codec.center = center.reshape(codec.n_blocks, 4)
                         codec.scale = scale.reshape(codec.n_blocks)

@@ -106,7 +106,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `dim` | integer | yes | vector dimension |
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
-| `codec` | string | yes | `"packed-d4"` or `"packed-residual-e8"` |
+| `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, or `"packed-residual-e8"` |
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
 | `code_nbytes` | integer | yes | bytes per packed code |
@@ -135,7 +135,19 @@ Validation rules:
 | `center` | array of numbers | length `dim`, row-major block centers |
 | `scale` | array of numbers | length `n_blocks` |
 
-### 3.4 `packed-residual-e8` manifest fields
+### 3.4 `packed-e8` manifest fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `bits` | integer | base bits per coordinate, 2..8 |
+| `n_blocks` | integer | `dim / 8` |
+| `offset` | integer | `1 << (bits - 1)` |
+| `mask` | integer | `(1 << bits) - 1` |
+| `code_nbytes` | integer | `ceil(n_blocks * (8 * bits + 1) / 8)` |
+| `center` | array of numbers | length `dim`, row-major block centers |
+| `scale` | array of numbers | length `n_blocks` |
+
+### 3.5 `packed-residual-e8` manifest fields
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -153,7 +165,7 @@ Validation rules:
 
 The four trailing bytes are the residual scale as a little-endian float32.
 
-### 3.5 Compatibility
+### 3.6 Compatibility
 
 - A `MYCS3` reader must accept `MYCS1`, `MYCS2`, and `MYCS3`.
 - A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown
@@ -246,6 +258,10 @@ units[i] = read_bits(base_bits) - base_offset
 parity   = read_bits(1)
 decoded  = (units[i] + parity * 0.5) * base_scale[block] + base_center[block * 8 + i]
 ```
+
+The standalone `packed-e8` codec is exactly this base section. Its manifest
+uses `center`/`scale` and `bits`; the code length is
+`ceil(n_blocks * (8 * bits + 1) / 8)`.
 
 `PackedResidualE8Codec` adds a per-vector residual:
 
@@ -531,7 +547,9 @@ The harness should reuse these existing artifacts before adding new fixtures:
 | --- | --- |
 | `experiments/conformance/golden/` | D4/E8 `MYCS3` and `MYCD3` corpus; 123 parity checks across Python, Node, and the browser |
 | `labs/reports/conformance_phase0.json` | committed conformance receipt; the test fails if a live run differs |
-| `labs/data/codec_golden/packed_e8.json` | non-64D E8 code bytes and decoded float32 bytes |
+| `labs/data/codec_golden/packed_e8.json` | non-64D E8 residual code bytes and decoded float32 bytes |
+| `labs/data/codec_golden/packed_e8_base.json` | non-64D base-E8 code bytes and decoded float32 bytes |
+| `labs/data/codec_golden/packed_e8_base.mycs` | a base-E8 `MYCS3` snapshot read by Node |
 | `labs/reports/e1-format-boundary-audit.md` | mutation matrix, observed reader behavior, and open gaps |
 | `labs/data/browser_receipt_example.json` | canonical receipt id `d2ddc4cc0677e55895b74ff4797e3dbb` |
 | `labs/data/lane_node_conformance.json` | E8 7+5, 101 B/code, 256 records, Node top-1 |
@@ -560,8 +578,8 @@ the contract:
 3. `MYCS3` has no per-section checksum; the single trailer covers the whole
    payload.
 4. `MYCD3` has a per-record CRC, but `MYCW1` does not.
-5. Node writes only `packed-residual-e8`; it reads `packed-d4` but does not
-   write it.
+5. Node writes only `packed-residual-e8`; it reads `packed-d4` and
+   `packed-e8` but does not write them.
 6. The Node portable shard reader does not verify key-to-shard routing; Python
    does.
 7. Canonical JSON is not one function across Python and JavaScript. Integral

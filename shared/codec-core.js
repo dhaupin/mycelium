@@ -345,6 +345,92 @@
         return decodeE8Into(codec, code, new Float64Array(codec.dim), 0);
     }
 
+    function e8BaseCodecFromManifest(manifest) {
+        const dim = manifest.dim;
+        const bits = manifest.bits;
+        const blocks = manifest.n_blocks != null ? manifest.n_blocks : dim / 8;
+        if (!bits || !blocks || !manifest.center || !manifest.scale) {
+            throw new Error('packed-e8 manifest is missing decode parameters');
+        }
+        return {
+            codec: 'packed-e8', dim, bits, blocks,
+            center: manifest.center, scale: manifest.scale,
+            limit: (1 << (bits - 1)) - 1,
+            mask: (1 << bits) - 1,
+            offset: manifest.offset != null ? manifest.offset : 1 << (bits - 1),
+            nbytes: manifest.code_nbytes != null
+                ? manifest.code_nbytes
+                : Math.ceil((blocks * (bits * 8 + 1)) / 8),
+        };
+    }
+
+    function encodeE8Base(codec, vector) {
+        if (vector.length !== codec.dim) throw new Error('wrong vector dimension');
+        const code = new Uint8Array(codec.nbytes);
+        const units = new Int32Array(8);
+        const scaled = new Float64Array(8);
+        let bit = 0;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            const start = block * 8;
+            for (let index = 0; index < 8; index += 1) {
+                scaled[index] = (vector[start + index] - codec.center[start + index]) / codec.scale[block];
+            }
+            const point = nearestE8(scaled);
+            let parity = 0;
+            for (let index = 0; index < 8; index += 1) {
+                if (Math.abs(point[index] - roundEven(point[index])) > 1e-9) parity = 1;
+                units[index] = Math.max(-codec.limit, Math.min(codec.limit, Math.floor(point[index])));
+            }
+            let sum = 0;
+            for (let index = 0; index < 8; index += 1) sum += units[index];
+            if (sum % 2 !== 0) {
+                const order = Array.from({ length: 8 }, (_, index) => index).sort(
+                    (a, b) => Math.abs(units[b]) - Math.abs(units[a])
+                );
+                for (const index of order) {
+                    if (units[index] < codec.limit) {
+                        units[index] += 1;
+                        break;
+                    }
+                    if (units[index] > -codec.limit) {
+                        units[index] -= 1;
+                        break;
+                    }
+                }
+            }
+            for (let index = 0; index < 8; index += 1) {
+                writeBits(code, bit, units[index] + codec.offset, codec.bits);
+                bit += codec.bits;
+            }
+            writeBits(code, bit, parity, 1);
+            bit += 1;
+        }
+        return code;
+    }
+
+    function decodeE8BaseInto(codec, code, out, offset = 0) {
+        const units = new Float64Array(8);
+        let bit = 0;
+        for (let block = 0; block < codec.blocks; block += 1) {
+            for (let index = 0; index < 8; index += 1) {
+                units[index] = readBits(code, bit, codec.bits) - codec.offset;
+                bit += codec.bits;
+            }
+            const parity = readBits(code, bit, 1);
+            bit += 1;
+            for (let index = 0; index < 8; index += 1) {
+                out[offset + block * 8 + index] =
+                    (units[index] + parity * 0.5) * codec.scale[block] +
+                    codec.center[block * 8 + index];
+            }
+        }
+        return out;
+    }
+
+    function decodeE8Base(codec, code) {
+        return decodeE8BaseInto(codec, code, new Float64Array(codec.dim), 0);
+    }
+
     function d4CodecFromManifest(manifest) {
         const dim = manifest.dim;
         const bits = manifest.bits;
@@ -408,6 +494,10 @@
         decodeE8,
         decodeE8Into,
         d4CodecFromManifest,
+        e8BaseCodecFromManifest,
         e8CodecFromManifest,
+        encodeE8Base,
+        decodeE8Base,
+        decodeE8BaseInto,
     };
 });

@@ -6,11 +6,20 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { decodeE8Into, encodeVector } = require('../integrations/vant/lib/mycelium-snapshot');
+const {
+  MyceliumSnapshot,
+  decodeE8Into,
+  decodeInto,
+  encodeE8BaseVector,
+  encodeVector
+} = require('../integrations/vant/lib/mycelium-snapshot');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'labs/data/codec_golden/packed_e8.json'), 'utf8')
+);
+const baseFixture = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'labs/data/codec_golden/packed_e8_base.json'), 'utf8')
 );
 
 test('golden fixture declares its schema', () => {
@@ -40,3 +49,37 @@ for (const golden of fixture.cases) {
     });
   });
 }
+
+for (const golden of baseFixture.cases) {
+  test(`${golden.name}: Node encodes the same base bytes as Python`, () => {
+    golden.vectors.forEach((vector, index) => {
+      const code = encodeE8BaseVector(Float32Array.from(vector), golden.manifest);
+      assert.equal(code.toString('hex'), golden.codes_hex[index]);
+    });
+  });
+
+  test(`${golden.name}: Node decodes the base golden bytes exactly like Python`, () => {
+    const { dim } = golden.manifest;
+    golden.codes_hex.forEach((codeHex, index) => {
+      const decoded = new Float32Array(dim);
+      decodeInto(Buffer.from(codeHex, 'hex'), decoded, 0, golden.manifest);
+      const hex = Buffer.from(
+        decoded.buffer,
+        decoded.byteOffset,
+        decoded.byteLength
+      ).toString('hex');
+      assert.equal(hex, golden.decoded_hex[index]);
+    });
+  });
+}
+
+test('Node reads a packed-e8 portable snapshot', async () => {
+  const snapshot = await MyceliumSnapshot.load(
+    path.join(ROOT, 'labs/data/codec_golden/packed_e8_base.mycs')
+  );
+  assert.equal(snapshot.codec, 'packed-e8');
+  assert.equal(snapshot.count, 6);
+  const query = snapshot.matrix.slice(0, snapshot.dim);
+  const hits = snapshot.search(query, 1);
+  assert.equal(hits[0].id, 'base-0');
+});

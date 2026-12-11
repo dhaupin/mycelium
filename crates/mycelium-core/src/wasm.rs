@@ -3,7 +3,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::codec::{D4Codec, E8Codec};
+use crate::codec::{D4Codec, E8BaseCodec, E8Codec};
 #[cfg(feature = "format")]
 use crate::delta::read_delta;
 use crate::error::Error;
@@ -47,6 +47,20 @@ pub fn encode_e8(manifest_json: &str, vector: &[f64]) -> Result<Vec<u8>, JsValue
 #[wasm_bindgen]
 pub fn decode_e8(manifest_json: &str, code: &[u8]) -> Result<Vec<f64>, JsValue> {
     E8Codec::from_manifest(&manifest(manifest_json)?)
+        .and_then(|codec| codec.decode(code))
+        .map_err(js_error)
+}
+
+#[wasm_bindgen]
+pub fn encode_e8_base(manifest_json: &str, vector: &[f64]) -> Result<Vec<u8>, JsValue> {
+    E8BaseCodec::from_manifest(&manifest(manifest_json)?)
+        .and_then(|codec| codec.encode(vector))
+        .map_err(js_error)
+}
+
+#[wasm_bindgen]
+pub fn decode_e8_base(manifest_json: &str, code: &[u8]) -> Result<Vec<f64>, JsValue> {
+    E8BaseCodec::from_manifest(&manifest(manifest_json)?)
         .and_then(|codec| codec.decode(code))
         .map_err(js_error)
 }
@@ -119,6 +133,34 @@ impl WasmE8 {
 
     pub fn decode_f32(&self, code: &[u8]) -> Result<Vec<f32>, JsValue> {
         self.codec.decode_f32(code).map_err(js_error)
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn code_nbytes(&self) -> usize {
+        self.codec.code_nbytes()
+    }
+}
+
+#[wasm_bindgen]
+pub struct WasmE8Base {
+    codec: E8BaseCodec,
+}
+
+#[wasm_bindgen]
+impl WasmE8Base {
+    #[wasm_bindgen(constructor)]
+    pub fn new(manifest_json: &str) -> Result<WasmE8Base, JsValue> {
+        Ok(Self {
+            codec: E8BaseCodec::from_manifest(&manifest(manifest_json)?).map_err(js_error)?,
+        })
+    }
+
+    pub fn encode(&self, vector: &[f64]) -> Result<Vec<u8>, JsValue> {
+        self.codec.encode(vector).map_err(js_error)
+    }
+
+    pub fn decode(&self, code: &[u8]) -> Result<Vec<f64>, JsValue> {
+        self.codec.decode(code).map_err(js_error)
     }
 
     #[wasm_bindgen(getter)]

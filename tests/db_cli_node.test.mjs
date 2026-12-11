@@ -14,6 +14,7 @@ const fixture = JSON.parse(
 );
 const singlePath = path.join(FIXTURE_DIR, fixture.single.file);
 const shardDir = path.dirname(path.join(FIXTURE_DIR, fixture.sharded.manifest));
+const basePath = path.join(ROOT, 'labs/data/codec_golden/packed_e8_base.mycs');
 
 function runCli(...args) {
   const result = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
@@ -65,6 +66,28 @@ test('inspect --json reports count, dim, codec, checksum, and bytes', () => {
   assert.equal(body.bytes, fixture.single.file_bytes);
   assert.equal(body.base_bits, fixture.single.base_bits);
   assert.equal(body.residual_bits, fixture.single.residual_bits);
+});
+
+test('inspect and search read a packed-e8 snapshot', () => {
+  const inspected = runJson('inspect', basePath);
+  assert.equal(inspected.status, 0);
+  assert.equal(inspected.body.codec, 'packed-e8');
+  assert.equal(inspected.body.count, 6);
+  assert.equal(inspected.body.dim, 24);
+  assert.equal(inspected.body.bits, 6);
+
+  const fetched = runJson('get', basePath, '--key', 'base-0');
+  assert.equal(fetched.status, 0);
+  const searched = runJson(
+    'search',
+    basePath,
+    '--vector',
+    JSON.stringify(fetched.body.vector),
+    '--k',
+    '1'
+  );
+  assert.equal(searched.status, 0);
+  assert.equal(searched.body.results[0].key, 'base-0');
 });
 
 test('inspect human output stays concise', () => {

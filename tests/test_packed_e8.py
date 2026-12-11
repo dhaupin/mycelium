@@ -3,6 +3,9 @@
 import numpy as np
 import pytest
 
+from mycelium import MyceliumKV
+from mycelium.portable import export_snapshot
+from mycelium.portable_reader import load_portable
 from mycelium.store.codecs import codec_from_metadata
 from mycelium.store.packed import (
     PackedD4Codec,
@@ -82,3 +85,64 @@ def test_codec_from_metadata_roundtrips_e8_residual():
     code = codec.encode(data[0])
     assert np.allclose(rebuilt.decode(code), codec.decode(code))
     assert float(np.sum((rebuilt.decode(code) - data[0]) ** 2)) < 0.01
+
+
+def test_codec_from_metadata_roundtrips_packed_e8():
+    data = _data(64, 64, seed=9)
+    codec = PackedE8Codec(64, 6).fit(data)
+    rebuilt = codec_from_metadata(
+        {"codec": "packed-e8", "dim": 64, **codec.describe()}
+    )
+    assert rebuilt.center.shape == (codec.n_blocks, 8)
+    assert rebuilt.scale.shape == (codec.n_blocks,)
+    code = codec.encode(data[0])
+    assert np.allclose(rebuilt.decode(code), codec.decode(code))
+
+
+def test_packed_e8_snapshot_and_portable_roundtrip(tmp_path):
+    data = _data(32, 64, seed=10)
+    keys = [f"key-{index}" for index in range(len(data))]
+    snapshot = tmp_path / "base.npz"
+    portable = tmp_path / "base.mycs"
+    store = MyceliumKV(
+        64,
+        compact=True,
+        compact_codec="packed-e8",
+        compact_bits=6,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many(keys, data)
+    store.save(snapshot)
+
+    loaded = MyceliumKV.load(snapshot)
+    assert loaded._codec.codec_id == "packed-e8"
+    assert loaded._codec.center.shape == (8, 8)
+    assert loaded._codec.scale.shape == (8,)
+    assert np.allclose(
+        loaded.get(keys[0])[0], loaded._codec.decode(loaded._codes[0])
+    )
+
+    export_snapshot(snapshot, portable, fsync=False)
+    exported = load_portable(portable)
+    assert exported.manifest["codec"] == "packed-e8"
+    assert np.allclose(exported.vectors[0], loaded.get(keys[0])[0])
+
+
+def test_empty_packed_e8_snapshot_exports(tmp_path):
+    snapshot = tmp_path / "empty.npz"
+    portable = tmp_path / "empty.mycs"
+    store = MyceliumKV(
+        64,
+        compact=True,
+        compact_codec="packed-e8",
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.save(snapshot)
+    export_snapshot(snapshot, portable, fsync=False)
+    exported = load_portable(portable)
+    assert exported.manifest["codec"] == "packed-e8"
+    assert exported.manifest["count"] == 0
