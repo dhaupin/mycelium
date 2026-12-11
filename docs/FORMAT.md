@@ -322,8 +322,10 @@ Examples: `d4.v1.d64.b4.q6`, `e8.v1.d64.b8.q7.r5`,
 `d4.v1.d64.b4.q6.t1-hadamard-s123`.
 
 The transform is a lane preprocessing step, not a codec and not a `MYCS3`
-container change. `hadamard` requires a power-of-two dimension. The matrix is
-generated from the seed; the seed and transform version are the only stored
+container change. `hadamard` works on any even lane dimension; the FWHT runs in
+contiguous blocks of the largest power-of-two divisor (64 for d64, 8 for d72,
+128 for d384), so block-diagonal orthogonality preserves distances. The matrix
+is generated from the seed; the seed and transform version are the only stored
 metadata. Identity lanes keep their existing ids and hashes.
 
 The `LaneSpec` canonical object is:

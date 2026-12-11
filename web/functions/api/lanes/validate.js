@@ -64,7 +64,7 @@ function normalizeSpec(raw) {
     }
   } else {
     if (transform !== "hadamard") throw new Error("unsupported transform");
-    if ((dim & (dim - 1)) !== 0) throw new Error("hadamard transform requires a power-of-two dimension");
+    if ((dim & -dim) < 2) throw new Error("hadamard transform requires an even dimension");
     if (!Number.isInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
       throw new Error("transform_seed must be an unsigned 32-bit integer");
     }

@@ -90,7 +90,10 @@ test("lane ids accept the versioned Hadamard suffix", () => {
   assert.equal(parsed.transform_seed, 123);
   assert.equal(parsed.transform_spec, 1);
   assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.t1-hadamard-s0123"), null);
-  assert.equal(parseLaneId("e8.v1.d60.b8.q6.r5.t1-hadamard-s123"), null);
+  const blocked = parseLaneId("d4.v1.d60.b4.q6.t1-hadamard-s123");
+  assert.equal(blocked.lane_id, "d4.v1.d60.b4.q6.t1-hadamard-s123");
+  assert.equal(blocked.transform, "hadamard");
+  assert.equal(parseLaneId("d4.v1.d63.b4.q6.t1-hadamard-s123"), null);
 });
 
 test("receipt normalization keeps transform and outlier corpus metadata", () => {

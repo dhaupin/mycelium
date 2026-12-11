@@ -29,6 +29,11 @@ test("edge canonical hash matches the Python transform spec hash", async () => {
     await specHash(transformSpec),
     "88f87832145dd6f050986384ecc47cf0f9d92e0bdc6af8ac7f956e89ce816506",
   );
+  const blockedSpec = { ...transformSpec, dim: 60 };
+  assert.equal(
+    await specHash(blockedSpec),
+    "db7448959e72257f558d5a6dc98f12d856470f75d0ecfe8a05fe00d2946322e0",
+  );
 });
 
 test("edge validator accepts a data-only submission", async () => {

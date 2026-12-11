@@ -85,7 +85,7 @@ export function parseLaneId(value) {
   if (kernel === "e8" && (!safeInteger(residual) || residual < 2 || residual > 8)) return null;
   if (transform !== null) {
     if (transform !== "hadamard" || transformSpec !== 1) return null;
-    if ((dim & (dim - 1)) !== 0) return null;
+    if ((dim & -dim) < 2) return null;
     if (!safeInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) return null;
   }
   const baseId =

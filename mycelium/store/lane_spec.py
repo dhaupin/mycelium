@@ -68,8 +68,8 @@ class LaneSpec:
         if transform == IDENTITY and int(self.transform_seed) != 0:
             raise ValueError("identity transform does not take a seed")
         if transform != IDENTITY:
-            if self.dim & (self.dim - 1):
-                raise ValueError("hadamard transform requires a power-of-two dimension")
+            if (self.dim & -self.dim) < 2:
+                raise ValueError("hadamard transform requires an even dimension")
             if not 0 <= int(self.transform_seed) <= 0xFFFFFFFF:
                 raise ValueError("transform_seed must be an unsigned 32-bit integer")
         object.__setattr__(self, "transform_seed", int(self.transform_seed))

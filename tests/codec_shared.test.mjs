@@ -65,6 +65,33 @@ test('shared Hadamard signs and forward transform match the Python golden', () =
   }
 });
 
+test('shared block Hadamard matches Python for non-power-of-two dimensions', () => {
+  assert.equal(shared.hadamardBlockSize(72), 8);
+  assert.equal(shared.hadamardBlockSize(384), 128);
+  assert.deepEqual(
+    Array.from(shared.hadamardSigns(64, 42)),
+    [
+      1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, -1, 1, 1, -1, -1,
+      1, 1, -1, 1, -1, -1, 1, 1, 1, -1, 1, -1, -1, -1, 1, 1,
+      1, 1, -1, 1, -1, 1, -1, 1, 1, 1, 1, -1, 1, -1, -1, -1,
+      -1, -1, 1, -1, 1, 1, -1, -1, -1, -1, 1, 1, 1, -1, 1, -1,
+    ],
+  );
+  const vector = Float64Array.from({ length: 72 }, (_, index) => index / 72);
+  const expected = [
+    0.117851130198, -0.039283710066, -0.019641855033, 0.019641855033,
+    -0.098209275165, -0.019641855033, 0.019641855033, 0.019641855033,
+  ];
+  const forward = shared.hadamardForward(vector, 42);
+  for (let index = 0; index < expected.length; index += 1) {
+    assert.ok(Math.abs(forward[index] - expected[index]) < 1e-12);
+  }
+  const inverse = shared.hadamardInverse(forward, 42);
+  for (let index = 0; index < vector.length; index += 1) {
+    assert.ok(Math.abs(inverse[index] - vector[index]) < 1e-12);
+  }
+});
+
 for (const dim of [8, 16, 24, 32, 64, 72]) {
   for (const [baseBits, residualBits] of [[6, 5], [7, 3], [2, 2]]) {
     test(`Node and browser agree on d${dim} q${baseBits} r${residualBits}`, () => {

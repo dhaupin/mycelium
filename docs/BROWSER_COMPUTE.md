@@ -35,7 +35,9 @@ outlier fixture. The default synthetic Gaussian corpus is rotation-invariant,
 so a transform sweep on that corpus alone proves nothing; the outlier fixture
 exists to make the transform axis visible. The browser and Python sign generator
 share the same xorshift32 contract, and the transform tag is part of the lane id
-and spec hash.
+and spec hash. Non-power-of-two dimensions use the largest power-of-two block
+that divides the dimension, so d72 uses eight-wide FWHT blocks and d384 uses
+128-wide blocks.
 
 ## T43 result
 

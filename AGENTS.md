@@ -332,9 +332,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   no upload path.
 - Hadamard lane transform: seeded pre-rotation in `LaneSpec` and the JS core.
   Lane ids gain `.t1-hadamard-s<seed>`; identity ids and hashes stay unchanged.
-  The synthetic Gaussian corpus is rotation-invariant, so use the outlier
-  fixture or the digits holdout to judge it. Gate report:
-  `labs/data/lane_transform_gate.json`.
+  FWHT blocks are the largest power-of-two divisor of the dimension, so d64,
+  d72, d384, and d768 all work without padding. The synthetic Gaussian corpus
+  is rotation-invariant, so use the outlier fixture or the digits holdout to
+  judge it. Gate report: `labs/data/lane_transform_gate.json`.
 - T44b/c: `node experiments/browser_verify.mjs` reruns all 56 lanes and rejects
   metric/byte/network/run tampering; `python -m experiments.lane_grid` serves a
   data-only task and binds a receipt to `task_id`, corpus, and runs before it

@@ -55,9 +55,16 @@
         };
     }
 
+    function hadamardBlockSize(dim) {
+        if (!Number.isInteger(dim) || dim <= 0) {
+            throw new Error('hadamard transform requires a positive dimension');
+        }
+        return dim & -dim;
+    }
+
     function hadamardSigns(dim, seed) {
-        if (!Number.isInteger(dim) || dim <= 0 || (dim & (dim - 1)) !== 0) {
-            throw new Error('hadamard transform requires a power-of-two dimension');
+        if (!Number.isInteger(dim) || dim <= 0) {
+            throw new Error('hadamard transform requires a positive dimension');
         }
         const next = xorshift32(seed);
         const signs = new Float64Array(dim);
@@ -67,24 +74,44 @@
         return signs;
     }
 
+    function fwhtInPlace(values, offset, size) {
+        if (!Number.isInteger(size) || size <= 0 || (size & (size - 1)) !== 0) {
+            throw new Error('hadamard transform requires a power-of-two block');
+        }
+        for (let step = 1; step < size; step *= 2) {
+            for (let start = 0; start < size; start += step * 2) {
+                for (let index = 0; index < step; index += 1) {
+                    const left = offset + start + index;
+                    const right = offset + start + step + index;
+                    const a = values[left];
+                    const b = values[right];
+                    values[left] = a + b;
+                    values[right] = a - b;
+                }
+            }
+        }
+        const scale = 1 / Math.sqrt(size);
+        for (let index = 0; index < size; index += 1) values[offset + index] *= scale;
+    }
+
     function fwht(values) {
         const n = values.length;
         if (!Number.isInteger(n) || n <= 0 || (n & (n - 1)) !== 0) {
             throw new Error('hadamard transform requires a power-of-two dimension');
         }
         const result = Float64Array.from(values);
-        for (let step = 1; step < n; step *= 2) {
-            for (let start = 0; start < n; start += step * 2) {
-                for (let index = 0; index < step; index += 1) {
-                    const left = result[start + index];
-                    const right = result[start + step + index];
-                    result[start + index] = left + right;
-                    result[start + step + index] = left - right;
-                }
-            }
+        fwhtInPlace(result, 0, n);
+        return result;
+    }
+
+    function blockFwht(values) {
+        const n = values.length;
+        const block = hadamardBlockSize(n);
+        if (block < 2) throw new Error('hadamard transform requires an even dimension');
+        const result = Float64Array.from(values);
+        for (let offset = 0; offset < n; offset += block) {
+            fwhtInPlace(result, offset, block);
         }
-        const scale = 1 / Math.sqrt(n);
-        for (let index = 0; index < n; index += 1) result[index] *= scale;
         return result;
     }
 
@@ -94,12 +121,12 @@
         for (let index = 0; index < values.length; index += 1) {
             signed[index] = values[index] * signs[index];
         }
-        return fwht(signed);
+        return blockFwht(signed);
     }
 
     function hadamardInverse(values, seed) {
         const signs = hadamardSigns(values.length, seed);
-        const transformed = fwht(values);
+        const transformed = blockFwht(values);
         for (let index = 0; index < values.length; index += 1) {
             transformed[index] *= signs[index];
         }
@@ -602,8 +629,10 @@
         crc32,
         roundEven,
         xorshift32,
+        hadamardBlockSize,
         hadamardSigns,
         fwht,
+        blockFwht,
         hadamardForward,
         hadamardInverse,
         nearestD4,
