@@ -95,7 +95,7 @@ jobs:
         with:
           name: python-dist
           path: python-dist
-      - uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: python-dist
           skip-existing: true
@@ -117,7 +117,7 @@ jobs:
           pattern: native-wheels-*
           merge-multiple: true
           path: native-dist
-      - uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: native-dist
           skip-existing: true
