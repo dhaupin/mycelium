@@ -57,9 +57,9 @@ npm run smoke:edge
 
 ## Package names
 
-The public package name is `mycelium-db` on PyPI and npm. The Python import name
-is `mycelium`. Do not publish under the bare `mycelium` name; it is already
-taken on both registries.
+The public package name is `mycelium-db` on PyPI, npm, and crates.io. The Python
+import name is `mycelium`; the Rust library crate is `mycelium_core`. Do not
+publish under the bare `mycelium` name; it is already taken on PyPI and npm.
 
 ## License
 

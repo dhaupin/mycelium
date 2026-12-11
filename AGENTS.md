@@ -8,7 +8,7 @@ Read first:
 - [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
-- [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, first uploads
+- [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, OIDC, tag flow
 - [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
@@ -160,6 +160,9 @@ DEPLOY.md                 deploy/release runbook
 
 ```bash
 python -m pytest -q
+python scripts/check_docs.py
+python scripts/check_release.py
+python scripts/check_published.py
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m examples.quickstart
 python -m experiments.package_vslice
@@ -246,11 +249,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next: run the release dry run, push the `v0.1.0` tag, then open T42/T52
-  collection on the C1 store. C1 now writes roster, proposals, ballots, and
-  receipts to MyceliumDB
-  and exports a read-only `MYCS3` snapshot for `/community`. The roster and
-  votes are still empty, no real ballots exist, and `binding` is false. The
+- Next: push the `v0.1.0` tag when ready, then open T42/T52 collection on the
+  C1 store. The release dry run and non-tag lane are green. C1 now writes
+  roster, proposals, ballots, and receipts to MyceliumDB and exports a
+  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
+  empty, no real ballots exist, and `binding` is false. The
   lane leaderboard is live at `/lanes`; submissions are data-only through
   `experiments/lane_submit.py`. The native PyO3 bridge, Linux/macOS/Windows
   wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC release workflow are

@@ -227,8 +227,8 @@ The obvious names are already taken:
 
 - PyPI `mycelium` is an existing workflow library;
 - npm `mycelium` is an existing package;
-- `mycelium-db` was unclaimed on both registries at the last check; reserve it
-  before the first publish.
+- `mycelium-db` is live on npm, PyPI, and crates.io at 0.1.0. The name is
+  reserved by the first uploads.
 
 Chosen distribution names:
 
@@ -239,12 +239,10 @@ Chosen distribution names:
 | npm | `mycelium-db` | `mycelium-db` |
 | crates.io | `mycelium-db`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
 
-Do not publish under `mycelium` on PyPI or npm. Both are already taken. Reserve
-`mycelium-db` on all three registries and `mycelium-db-native` on PyPI before the
-first public release. The Cargo
-package is `mycelium-db`, which is available on crates.io and matches npm and
-PyPI. Keep the library crate name `mycelium_core`; the optional native PyPI
-extension is `mycelium-db-native`.
+Do not publish under `mycelium` on PyPI or npm. Both are already taken.
+`mycelium-db` is live on npm, PyPI, and crates.io, and `mycelium-db-native` is
+live on PyPI. Keep the library crate name `mycelium_core`; the optional native
+PyPI extension is `mycelium-db-native`.
 
 ### Required files
 
@@ -301,7 +299,7 @@ is a map, not a checklist for one commit.
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | engine Phase 3/4 | npm pack + tests |
 | R3 | `sql/` corpus and `mycelium-sql` crate | SQL C0/C1 | corpus pass |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
-| R5 | PyPI OIDC workflow and npm publish after first manual release | first manual publish | publish dry run + provenance |
+| R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | dry run `48777250618`; non-tag lane `48777615314`; `scripts/check_published.py` |
 
 ## Acceptance evidence
 

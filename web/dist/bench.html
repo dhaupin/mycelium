@@ -115,6 +115,7 @@ padding-top:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
 footer a{color:var(--dim)}
 footer a:hover{color:var(--hi)}
 .links{display:flex;gap:18px;align-items:center}
+.links .pkgs{display:none}
 .nav-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .gh{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
 border:1px solid var(--line);border-radius:8px;color:var(--dim)}
@@ -135,6 +136,8 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
     flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
   .links.open{display:flex}
   .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
+  .links .pkgs{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .links .pkgs a{color:var(--amber);font-size:12px}
   main{padding:28px 16px 64px}
   h1{font-size:34px;letter-spacing:-1px}
   .lead{font-size:16px}
@@ -152,6 +155,7 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
 <nav aria-label="site"><span class="brand">mycelium</span>
 <div class="links" id="links">
 <a href='/'>home</a>
+<a href='/install'>install</a>
 <a href='/hobbyist'>start</a>
 <a href='/developer'>developers</a>
 <a href='/agent'>agents</a>
@@ -161,6 +165,11 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
 <a href='/research'>research</a>
 <a href='/lab'>lab</a>
 <a href='/bench' aria-current="page">bench</a>
+<div class="pkgs" aria-label="package registries">
+<a href='https://www.npmjs.com/package/mycelium-db' rel='noopener'>npm</a>
+<a href='https://pypi.org/project/mycelium-db/' rel='noopener'>PyPI</a>
+<a href='https://crates.io/crates/mycelium-db' rel='noopener'>crates.io</a>
+</div>
 </div>
 <div class="nav-actions">
 <a class="gh" href="https://github.com/dhaupin/mycelium" aria-label="GitHub source" title="GitHub source" rel="noopener"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
@@ -470,7 +479,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); });
 </script>
 </main>
-<footer>mycelium &middot; 0.1.0 research preview &middot; &copy; 2026 <a href="https://creadev.org">Creadev.org</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.1.0 research preview &middot; &copy; 2026 <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){
   var b=document.getElementById('burger'),l=document.getElementById('links');

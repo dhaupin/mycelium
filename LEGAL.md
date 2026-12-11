@@ -4,7 +4,7 @@
 > document records naming facts and operational disclosures. It does not grant
 > or narrow rights on its own, and it is not legal advice.
 
-> **Version 1.0** | **mycelium 0.1.0 research preview** | Last reviewed
+> **Version 1.0** | **mycelium-db 0.1.0 research preview** | Last reviewed
 > 2026-12-11
 
 ## License

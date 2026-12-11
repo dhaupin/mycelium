@@ -87,3 +87,11 @@ These are configured for 0.1.0. Keep the matrix for re-creation:
   [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 The release workflow uses no long-lived PyPI, npm, or crates.io token.
+
+## Registry README snapshots
+
+Registry project pages embed the README from the uploaded version. The 0.1.0
+npm and crates.io pages still show the pre-namespace copy, including the old
+relative `crates/mycelium-core/LEGAL.md` link. The source README now uses the
+absolute canonical URL and `mycelium-db` naming; 0.2.0 publishes the corrected
+copy. Do not treat the 0.1.0 registry page as the current docs source.

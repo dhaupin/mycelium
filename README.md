@@ -2,6 +2,9 @@
 
 [![test](https://github.com/dhaupin/mycelium/actions/workflows/test.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/test.yml)
 [![release](https://github.com/dhaupin/mycelium/actions/workflows/release.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/release.yml)
+[![PyPI](https://img.shields.io/pypi/v/mycelium-db)](https://pypi.org/project/mycelium-db/)
+[![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
+[![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)
 
 **A database engine for geometric vector codes.**
 
@@ -11,8 +14,11 @@ mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
 Node reads and writes, and one checksummed snapshot moves between them without a
 service in the middle.
 
-Public package: **`mycelium-db`** on PyPI and npm. Python import: **`mycelium`**.
-Node CLI: **`mycelium-db`**.
+Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/mycelium-db),
+[PyPI](https://pypi.org/project/mycelium-db/), and
+[crates.io](https://crates.io/crates/mycelium-db). Python import: **`mycelium`**.
+Node CLI: **`mycelium-db`**. Optional native Python wheel:
+**`mycelium-db-native`**.
 
 **[Start in ten minutes](https://mycelium.creadev.org/hobbyist)** ·
 **[Build with the API](https://mycelium.creadev.org/developer)** ·
@@ -81,7 +87,14 @@ baselines in this repo.
 ## Use it
 
 ```bash
-# 0.1.0 is a research preview; from a checkout:
+pip install mycelium-db        # Python
+npm install mycelium-db        # Node
+cargo add mycelium-db          # Rust; library crate is mycelium_core
+```
+
+From source instead:
+
+```bash
 git clone https://github.com/dhaupin/mycelium.git
 cd mycelium
 pip install -e .
@@ -108,13 +121,6 @@ Node reads the same file:
 
 ```bash
 mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
-```
-
-Registry installs wait on the first manual publish. After that:
-
-```bash
-pip install mycelium-db
-npm install mycelium-db
 ```
 
 The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
@@ -167,13 +173,13 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 581 Python (9 skipped), 223 Node, plus native wheels on Linux,
+- **Tests:** 584 Python (9 skipped), 223 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
-- **Next:** run the release dry run, push the `v0.1.0` tag, then open T42/T52
-  collection on the C1 store. Research forks T10/T11 continue in parallel.
-  `mycelium-db@0.1.0` is live on npm, PyPI, and crates.io; PyPI
-  `mycelium-db-native@0.1.0` is live too. The canonical release runbook is
+- **Next:** push the `v0.1.0` tag when ready, then open T42/T52 collection on the
+  C1 store. Research forks T10/T11 continue in parallel. `mycelium-db@0.1.0` is
+  live on npm, PyPI, and crates.io; PyPI `mycelium-db-native@0.1.0` is live too.
+  The dry run and non-tag lane are green. The canonical release runbook is
   [DEPLOY.md](DEPLOY.md#5-release); details are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
@@ -185,7 +191,7 @@ viewers are still public.
 | A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
 | An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
 | Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, Vant runtime, release flow |
-| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, first uploads |
+| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
@@ -248,4 +254,5 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 ---
 
 © 2026 [Creadev.org](https://creadev.org). mycelium is MIT-licensed. See
-[LEGAL.md](LEGAL.md) for naming, non-affiliation, and disclosures.
+[LEGAL.md](https://github.com/dhaupin/mycelium/blob/main/LEGAL.md) for naming,
+non-affiliation, and disclosures.

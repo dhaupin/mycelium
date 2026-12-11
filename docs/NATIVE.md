@@ -2,6 +2,7 @@
 
 `mycelium` can use the Rust core through a PyO3 extension. The extension is
 optional: a normal `pip install mycelium-db` keeps using the pure-Python codec.
+Install the published wheel with `pip install mycelium-db-native`.
 
 ## Modes
 
@@ -98,7 +99,7 @@ pip install dist/*.whl
 The wheel is `mycelium-db-native`, supports CPython 3.11+, and contains only
 the `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
 toolchain. The `native-python` and `native-wheel-matrix` CI jobs build and
-install this wheel on Linux, macOS, and Windows before
-running the full suite. `.github/workflows/release.yml` builds the same matrix
-for PyPI OIDC publishing; the first `mycelium-db-native` upload is still a
-manual bootstrap before trusted publishing is configured.
+install this wheel on Linux, macOS, and Windows before running the full suite.
+`.github/workflows/release.yml` builds the same matrix for PyPI OIDC publishing.
+The 0.1.0 native wheel was uploaded manually; Trusted Publishing is configured
+for later versions.

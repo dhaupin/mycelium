@@ -143,7 +143,7 @@ sets `collection` globally from
 
 A collection is a namespace, not a shard: it is not key-hashed across files,
 and a query never fans out across collections. See
-[../../../docs/SHARDING.md](../../../docs/SHARDING.md).
+[docs/SHARDING.md](../../../../docs/SHARDING.md).
 
 ## Index choice
 
@@ -151,7 +151,7 @@ and a query never fans out across collections. See
 The flags also read `MYCELIUM_SIDECAR_INDEX` and `MYCELIUM_SIDECAR_NPROBE`.
 `/health` reports the active `index` and `nprobe`. Flat is the default because
 IVF loses recall at low probe counts; see
-[labs/reports/T68_SIDECAR_INDEX.md](../../../labs/reports/T68_SIDECAR_INDEX.md).
+[T68_SIDECAR_INDEX.md](../../../../labs/reports/T68_SIDECAR_INDEX.md).
 
 An unexpected fault answers HTTP 500 with
 `{"ok":false,"code":"internal_error","error":"internal server error","request_id":"..."}`.

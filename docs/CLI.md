@@ -8,12 +8,13 @@ access.
 ## Install and run
 
 ```bash
-pip install -e .
+pip install mycelium-db
 mycelium --version
 python -m mycelium --help
 ```
 
-Both entry points call `mycelium.cli:main` and behave identically.
+From a checkout, use `pip install -e .` instead. Both entry points call
+`mycelium.cli:main` and behave identically.
 
 ## Commands
 

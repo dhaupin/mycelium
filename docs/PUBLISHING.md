@@ -254,8 +254,8 @@ python -m venv /tmp/native-clean
 - All four first uploads are live at 0.1.0.
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
-- Next: run the release dry run, then push the `v0.1.0` tag. Do not tag until
-  the dry run and `python scripts/check_published.py` are green.
+- The release dry run and the non-tag lane are green. Next: push the `v0.1.0`
+  tag when ready. Do not tag until `python scripts/check_published.py` is green.
 - A non-tag `workflow_dispatch` with `dry_run: false` is safe at 0.1.0: PyPI
   uses `skip-existing`, and npm/crates.io skip at their version checks. It
   verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
@@ -263,3 +263,6 @@ python -m venv /tmp/native-clean
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.
+- Registry pages embed the README from the uploaded version. The 0.1.0 npm and
+  crates.io pages still show the old `crates/mycelium-core/LEGAL.md` link and
+  pre-namespace copy. 0.2.0 publishes the corrected README.

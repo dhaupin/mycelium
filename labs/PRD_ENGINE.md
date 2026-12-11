@@ -452,20 +452,20 @@ Rust is not justified by speed alone until these are compared.
 
 Rollback is a flag change, not a revert of the product.
 
-## Proposed repository layout
+## Current repository layout
 
 ```text
 crates/
-  mycelium-core/          Rust format and codec core
-  mycelium-core-py/       PyO3 binding
-  mycelium-core-wasm/     wasm-bindgen binding
+  mycelium-core/          Cargo package mycelium-db; Rust format and codec core
+                          (python and wasm features in the same crate)
 shared/
-  lane-codec.mjs          one JS codec for Node and browser
-packages/
-  mycelium-node/          future first-class Node package
+  codec-core.js           one JS codec for Node and browser
+integrations/vant/        Node adapter, CLI, and sidecar client
 ```
 
-The exact paths can change; the boundary cannot.
+The directory keeps the historical `mycelium-core` path; the public Cargo
+package is `mycelium-db` and the library crate is `mycelium_core`. Split binding
+crates are a future option, not a current boundary.
 
 ## Open questions
 

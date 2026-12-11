@@ -53,10 +53,9 @@ separately so a fast export is not mistaken for a fast first write.
 ## Quickstart
 
 ```bash
-pip install -e .            # local checkout
-# pip install mycelium-db  # after the first public release
-python -m examples.quickstart
+pip install mycelium-db
 ```
 
-`examples/quickstart.py` imports only `mycelium` and numpy, writes a local
-database, prints the top hit, and exports `MYCS3`.
+From a checkout, use `pip install -e .` and run
+`python -m examples.quickstart`. The example imports only `mycelium` and numpy,
+writes a local database, prints the top hit, and exports `MYCS3`.

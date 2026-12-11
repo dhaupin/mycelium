@@ -32,6 +32,7 @@ from experiments.web_marketing import (
     developer_body,
     hobbyist_body,
     home_body,
+    install_body,
     research_body,
 )
 
@@ -155,6 +156,7 @@ padding-top:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
 footer a{color:var(--dim)}
 footer a:hover{color:var(--hi)}
 .links{display:flex;gap:18px;align-items:center}
+.links .pkgs{display:none}
 .nav-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .gh{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
 border:1px solid var(--line);border-radius:8px;color:var(--dim)}
@@ -175,6 +177,8 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
     flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
   .links.open{display:flex}
   .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
+  .links .pkgs{display:flex;flex-direction:column;align-items:stretch;gap:0}
+  .links .pkgs a{color:var(--amber);font-size:12px}
   main{padding:28px 16px 64px}
   h1{font-size:34px;letter-spacing:-1px}
   .lead{font-size:16px}
@@ -259,6 +263,7 @@ DEFAULT_DESCRIPTION = (
 # sitemap all agree on one spelling. "" is the home route.
 NAV = [
     ("", "home"),
+    ("install", "install"),
     ("hobbyist", "start"),
     ("developer", "developers"),
     ("agent", "agents"),
@@ -270,8 +275,15 @@ NAV = [
     ("bench", "bench"),
 ]
 
+PACKAGES = [
+    ("npm", "https://www.npmjs.com/package/mycelium-db"),
+    ("PyPI", "https://pypi.org/project/mycelium-db/"),
+    ("crates.io", "https://crates.io/crates/mycelium-db"),
+]
+
 DESCRIPTIONS = {
     "": "mycelium-db is a research-preview vector store built on E8 and D4 codes, with portable snapshots Python and Node read and write.",
+    "install": "Install mycelium-db from npm, PyPI, or crates.io, or clone the repository for the examples, experiments, and site source.",
     "hobbyist": "Start with mycelium-db in ten minutes: install, index your notes, search them locally, and export one portable snapshot.",
     "developer": "Use the Python and Node APIs, choose a codec lane, prove it on your corpus, and ship checksummed MYCS3 snapshots.",
     "agent": "Stable JSON commands, explicit exit codes, and checksummed snapshots make mycelium-db safe to plan, execute, and verify.",
@@ -349,6 +361,9 @@ def _page(
         return f"<a href='{href}'{cur}>{label}</a>"
 
     nav = "\n".join(link(_href(s), label) for s, label in NAV)
+    pkgs = "\n".join(
+        f"<a href='{href}' rel='noopener'>{label}</a>" for label, href in PACKAGES
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -359,6 +374,9 @@ def _page(
 <nav aria-label="site"><span class="brand">mycelium</span>
 <div class="links" id="links">
 {nav}
+<div class="pkgs" aria-label="package registries">
+{pkgs}
+</div>
 </div>
 <div class="nav-actions">
 <a class="gh" href="https://github.com/dhaupin/mycelium" aria-label="GitHub source" title="GitHub source" rel="noopener"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a>
@@ -366,7 +384,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 0.1.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.1.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -394,6 +412,10 @@ def _card(href: str, title: str, subtitle: str, color: str) -> str:
 
 def build_index() -> str:
     return _page("mycelium-db - compact vector codes for Python and Node", home_body(), "index.html")
+
+
+def build_install() -> str:
+    return _page("mycelium-db - install from npm, PyPI, or crates.io", install_body(), "install.html")
 
 
 def build_hobbyist() -> str:
@@ -2204,6 +2226,7 @@ def main() -> None:
     )
 
     (WEB / "index.html").write_text(build_index(), encoding="utf-8")
+    (WEB / "install.html").write_text(build_install(), encoding="utf-8")
     (WEB / "hobbyist.html").write_text(build_hobbyist(), encoding="utf-8")
     (WEB / "developer.html").write_text(build_developer(), encoding="utf-8")
     (WEB / "agent.html").write_text(build_agent(), encoding="utf-8")
