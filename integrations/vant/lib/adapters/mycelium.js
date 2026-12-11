@@ -100,6 +100,7 @@ class MyceliumAdapter {
                 token: config.token,
                 embed: config.embed,
                 dim: config.dim,
+                collection: config.collection,
                 timeoutMs: config.timeoutMs
             });
         this.storage = new config.VectorStorage({ connector: this.connector });

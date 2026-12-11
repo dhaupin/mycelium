@@ -47,8 +47,10 @@ is checked before the body is read; wrong or missing tokens get HTTP 401 with
 `read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, and `/verify`.
 `write` adds `/index`, `/put`, `/write-batch`, `/compare-and-set`, `/update`,
 and the `/delete*` routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
-HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` and is logged once to
-stderr. `/health` reports `auth:"token"` and the caller's `role`; it never
+HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` with `Connection: close`
+and is logged once to stderr. The close matters: the role is checked before the
+body is read, so keeping the socket would leave unread JSON in the next
+request. `/health` reports `auth:"token"` and the caller's `role`; it never
 echoes the token. With no token configured, the sidecar stays loopback-open and
 `/health` reports `auth:"none"`. A single `MYCELIUM_SIDECAR_TOKEN` still means
 one admin token.
@@ -85,7 +87,10 @@ The connector accepts contract 1 or 2, refuses any other value with
 `MYCELIUM_CONTRACT_MISMATCH`, and refuses a health payload whose `store` is not
 `open` with `MYCELIUM_STORE_NOT_OPEN`. It exposes `getAsync`, `getManyAsync`,
 `scanAsync`, and `countAsync` for the read routes, plus `deleteManyAsync`,
-`deleteWhereAsync`, and `deleteRangeAsync`.
+`deleteWhereAsync`, and `deleteRangeAsync`. Maintenance calls are
+`healthAsync`, `verifyAsync`, `backupAsync(destination)`, `flushAsync`, and
+`close` (which flushes). `mycelium-db doctor --collection NAME` reports that
+collection's dim and count, or exits 3 with the available names.
 
 ## Search validation
 

@@ -63,6 +63,18 @@ def test_footer_carries_the_creadev_copyright():
     home = _text("index.html")
     assert f"&copy; {date.today().year}" in home
     assert '<a href="https://creadev.org">Creadev.org</a>' in home
+    assert (
+        '<a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a>'
+        in home
+    )
+
+
+def test_nav_carries_a_github_icon_beside_the_burger():
+    home = _text("index.html")
+    assert 'class="nav-actions"' in home
+    assert 'class="gh" href="https://github.com/dhaupin/mycelium"' in home
+    assert 'aria-label="GitHub source"' in home
+    assert '<svg viewBox="0 0 16 16"' in home
 
 
 def test_marketing_pages_do_not_claim_a_registry_release():

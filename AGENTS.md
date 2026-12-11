@@ -167,6 +167,9 @@ python -m experiments.filter_receipt
 python -m mycelium --help
 node integrations/vant/bin/mycelium-db.js --help
 python -m experiments.build_web
+python3 experiments/scale_contract.py manifest
+python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
+python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
 python -m experiments.sharded_db
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
@@ -477,3 +480,16 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   static landing/docs/CI rig; it explicitly has no server layer. See
   [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147
   (edge scaffold), and #148 (language-agnostic bridge/flow).
+
+- S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
+  carries corpus hashes and licenses; `experiments/scale_contract.py validate`
+  gates every result; `experiments/scale_run.py` measures exact recall and
+  latency. SIFT1M (ann-benchmarks HDF5,
+  `dd6f0a6e...ca5984`) flat measured 0.998 recall@10, p50 336.9 ms, 2.9 QPS,
+  RSS 4.87 GiB on 4 cores. Results live in `labs/data/`; report is
+  `labs/reports/T72_SCALE.md`. Flat is a baseline, not a scale claim.
+- Vant/sidecar: a pre-body 403 must close the connection; otherwise unread JSON
+  corrupts the next keep-alive request. Collection health walks every store and
+  names the damaged one. `mycelium-db doctor --collection NAME` reports dim,
+  count, and available collections. The connector's maintenance surface is
+  `healthAsync`, `verifyAsync`, `backupAsync`, `flushAsync`, and `close`.

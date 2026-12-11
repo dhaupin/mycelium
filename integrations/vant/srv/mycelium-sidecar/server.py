@@ -210,7 +210,13 @@ def make_server(
                     file=sys.stderr,
                     flush=True,
                 )
-            self._send_error(403, "MYCELIUM_FORBIDDEN", "token role cannot use this route")
+            self.close_connection = True
+            self._send_error(
+                403,
+                "MYCELIUM_FORBIDDEN",
+                "token role cannot use this route",
+                headers={"Connection": "close"},
+            )
 
         def do_GET(self) -> None:
             if self.path == "/health":

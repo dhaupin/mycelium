@@ -89,7 +89,7 @@ const USAGE = `usage:
       [--expected-vector JSON] [--json]
   mycelium-db verify FILE [--json]
   mycelium-db inspect-shards DIR [--json]
-  mycelium-db doctor [--url URL] [--token TOKEN] [--json]`;
+  mycelium-db doctor [--url URL] [--token TOKEN] [--collection NAME] [--json]`;
 
 class CliError extends Error {
     constructor(exitCode, message) {
@@ -125,6 +125,7 @@ function parseArgs(argv) {
         mergePayload: undefined,
         url: undefined,
         token: undefined,
+        collection: undefined,
         reverse: false,
         vectors: false,
         create: false,
@@ -157,7 +158,8 @@ function parseArgs(argv) {
             arg === '--expected-vector' ||
             arg === '--merge-payload' ||
             arg === '--url' ||
-            arg === '--token'
+            arg === '--token' ||
+            arg === '--collection'
         ) {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
@@ -1714,7 +1716,7 @@ function printHuman(command, result, io) {
     }
 }
 
-async function doctorSidecar(url, token) {
+async function doctorSidecar(url, token, collection) {
     const base = (url || 'http://127.0.0.1:8765').replace(/\/$/, '');
     const remedy =
         'start the Python sidecar: python3 integrations/vant/srv/mycelium-sidecar/main.py ' +
@@ -1737,6 +1739,25 @@ async function doctorSidecar(url, token) {
         const detail = body.error || `HTTP ${response.status}`;
         throw new CliError(EXIT_MISSING, `sidecar at ${base} is not healthy: ${detail}. ${remedy}`);
     }
+    if (![1, 2].includes(Number(body.contract))) {
+        throw new CliError(
+            EXIT_MISSING,
+            `sidecar contract ${body.contract} is not supported (expected 1 or 2). ${remedy}`
+        );
+    }
+    const collections = Array.isArray(body.collections) ? body.collections : [];
+    let selected = null;
+    if (collection) {
+        selected = collections.find((item) => item.name === collection) || null;
+        if (!selected) {
+            const names = collections.map((item) => item.name).join(', ') || 'none';
+            throw new CliError(
+                EXIT_MISSING,
+                `sidecar has no collection '${collection}' (available: ${names}). ` +
+                    'Write once to create it, or use --collection default.'
+            );
+        }
+    }
     return {
         url: base,
         ok: true,
@@ -1745,7 +1766,17 @@ async function doctorSidecar(url, token) {
         store: body.store,
         index: body.index,
         nprobe: body.nprobe,
-        count: body.count,
+        dim: selected ? selected.dim : body.dim,
+        count: selected ? selected.count : body.count,
+        collection: collection || null,
+        collections: collections.map((item) => ({
+            name: item.name,
+            count: item.count,
+            dim: item.dim,
+            compact: item.compact,
+            index: item.index,
+            store: item.store
+        })),
         auth: body.auth,
         role: body.role
     };
@@ -2027,7 +2058,11 @@ async function run(argv, io = process) {
             if (!target) throw usageError('inspect-shards needs DIR');
             result = await inspectShards(target);
         } else if (command === 'doctor') {
-            result = await doctorSidecar(options.url, options.token);
+            result = await doctorSidecar(
+                options.url,
+                options.token,
+                options.collection
+            );
         } else {
             throw usageError(`unknown command: ${command}\n${USAGE}`);
         }

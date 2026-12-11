@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.creadev.org/scale-run.schema.json",
+  "title": "Mycelium scale run",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema", "code_version", "corpus", "lane", "index", "hardware",
+    "runtime", "metrics", "config", "failures"
+  ],
+  "properties": {
+    "schema": {"const": "mycelium-scale-run@1"},
+    "code_version": {"type": "string", "minLength": 1},
+    "corpus": {
+      "type": "object",
+      "required": ["name", "dim", "count"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "dim": {"type": "integer", "minimum": 1},
+        "count": {"type": "integer", "minimum": 1},
+        "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "synthetic": {"type": "boolean"},
+        "seed": {"type": "integer"}
+      }
+    },
+    "lane": {"type": "string", "minLength": 1},
+    "index": {"type": "string", "minLength": 1},
+    "hardware": {
+      "type": "object",
+      "required": ["cpu", "cores", "ram_gb"],
+      "properties": {
+        "cpu": {"type": "string"},
+        "cores": {"type": "integer", "minimum": 1},
+        "ram_gb": {"type": "number", "exclusiveMinimum": 0},
+        "disk": {"type": "string"}
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["python"],
+      "properties": {
+        "python": {"type": "string"},
+        "native": {"type": ["boolean", "null"]},
+        "node": {"type": ["string", "null"]}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "recall_at_10", "qps", "p50_ms", "p95_ms", "p99_ms", "rss_mb",
+        "build_s", "index_bytes", "bytes_per_query"
+      ],
+      "properties": {
+        "recall_at_10": {"type": "number", "minimum": 0, "maximum": 1},
+        "recall_at_100": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "qps": {"type": "number", "minimum": 0},
+        "p50_ms": {"type": "number", "minimum": 0},
+        "p95_ms": {"type": "number", "minimum": 0},
+        "p99_ms": {"type": "number", "minimum": 0},
+        "max_ms": {"type": ["number", "null"], "minimum": 0},
+        "rss_mb": {"type": "number", "minimum": 0},
+        "build_s": {"type": "number", "minimum": 0},
+        "index_bytes": {"type": "integer", "minimum": 0},
+        "bytes_per_query": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "config": {"type": "object"},
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stage", "code", "error"],
+        "properties": {
+          "stage": {"type": "string"},
+          "code": {"type": "string"},
+          "error": {"type": "string"}
+        }
+      }
+    }
+  }
+}

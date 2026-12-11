@@ -153,9 +153,9 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 512 Python (521 with native), 174 Node, plus native wheels on
-  Linux, macOS, and Windows. CI also installs the packed npm tarball and the
-  built Python wheel in clean environments.
+- **Tests:** 550 Python (9 skipped), 196 Node, plus native wheels on Linux,
+  macOS, and Windows. CI also installs the packed npm tarball and the built
+  Python wheel in clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
   `mycelium-db-native`, then C1 (the community dogfood slice), then T42/T52.
   The npm phone lane is ready; the Cargo package now uses `mycelium-db` too.
@@ -174,7 +174,7 @@ viewers are still public.
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
-| Looking for scale and benchmarks | [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, external baselines, p99/QPS, reliability |
+| Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |

@@ -1302,10 +1302,18 @@ class MyceliumBackend:
         return all(backend.healthy() for backend in self._stores.values())
 
     def health_code(self) -> str | None:
-        return self._stores[self.DEFAULT_COLLECTION].health_code()
+        for backend in self._stores.values():
+            code = backend.health_code()
+            if code is not None:
+                return code
+        return None
 
     def health_error(self) -> str | None:
-        return self._stores[self.DEFAULT_COLLECTION].health_error()
+        for name, backend in self._stores.items():
+            error = backend.health_error()
+            if error is not None:
+                return error if name == self.DEFAULT_COLLECTION else f"collection {name!r}: {error}"
+        return None
 
     def close(self) -> None:
         with self._lock:

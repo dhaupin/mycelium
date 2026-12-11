@@ -122,8 +122,8 @@ the engine gates; S1+ need the current release work to settle.
 
 | ID | Task | Status | Notes |
 | --- | --- | --- | --- |
-| S0 | Benchmark contract, corpus manifest, result schema | todo | `labs/PRD_SCALE.md`; no code claim |
-| S1 | 1M-vector harness on SIFT1M | todo | recall, p50/p95/p99, QPS, RSS, build |
+| S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
+| S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | todo | FAISS, pgvector, Qdrant; publish configs |
 | S3 | 10M-vector and shard fanout | todo | range-readable plan + shard manifest |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |

@@ -1,0 +1,81 @@
+# Benchmark contract (S0)
+
+This page is the contract every scale result must satisfy. It exists so a
+number cannot become a claim without its corpus, split, hardware, ground truth,
+configuration, and failures attached.
+
+The plan and tiers are in [labs/PRD_SCALE.md](../labs/PRD_SCALE.md). The
+machine-readable files are:
+
+- `experiments/corpora.json` — corpus manifest;
+- `experiments/scale-run.schema.json` — result schema;
+- `experiments/scale_contract.py` — validator.
+
+## Run a validation
+
+```bash
+python3 experiments/scale_contract.py manifest
+python3 experiments/scale_contract.py validate labs/data/scale-run-sift1m-flat.json
+```
+
+A result must validate before it appears in a report, a README, or a site page.
+A failed run is a result too: record it with a `failures` entry instead of
+dropping it.
+
+## Corpus rules
+
+Every corpus entry carries:
+
+- a name, dimension, and vector count;
+- a source and license note;
+- a SHA-256 once the data is fetched, or `null` while it is not;
+- the split (train/query/neighbors, seed);
+- the ground-truth command;
+- a status: `not-fetched`, `generated`, or `ready`.
+
+A non-synthetic result needs a real SHA-256. A synthetic result names its
+generator and seed. If a corpus cannot be redistributed, commit the hash and the
+download command, not the data.
+
+## Result rules
+
+Every result has `schema: "mycelium-scale-run@1"` and these top-level fields:
+
+| Field | Meaning |
+| --- | --- |
+| `code_version` | package version plus commit suffix |
+| `corpus` | name, dim, count, hash/seed |
+| `lane` | codec plus search profile |
+| `index` | `flat`, `ivf`, `e8ivf`, `d4`, `d4pq`, `e8pq` |
+| `hardware` | CPU, cores, RAM, disk |
+| `runtime` | Python, native on/off, Node version |
+| `metrics` | recall, QPS, percentiles, RSS, build, bytes |
+| `config` | index parameters, candidate budgets, query count |
+| `failures` | stage, code, and error for anything that failed |
+
+Required metrics are `recall_at_10`, `qps`, `p50_ms`, `p95_ms`, `p99_ms`,
+`rss_mb`, `build_s`, `index_bytes`, and `bytes_per_query`. A run may add more,
+but it cannot omit those. Percentiles must be ordered, recall stays in `[0, 1]`,
+and counts are positive.
+
+## What a result must not do
+
+- use self-hits as ground truth;
+- tune on the query set;
+- warm the cache and call it cold;
+- report a best-case point instead of a fixed recall target;
+- hide failed queries, memory blowups, or outliers;
+- compare against an untuned baseline;
+- call a synthetic run a public-corpus claim.
+
+## Query volume
+
+Name the window. `1M queries/day` is about 11.6 QPS; `1M/hour` is about 278
+QPS. They are different architectures. A burst test is separate from an
+average-rate test.
+
+## Next
+
+S1 builds the first 1M-vector harness on this contract. S2 adds external
+baselines. Until then, the only committed scale evidence is the package slice
+and the lab reports under `labs/reports/`.

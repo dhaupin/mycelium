@@ -54,6 +54,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Scale contract and S1 harness.** `docs/BENCHMARK.md` defines the corpus,
+  split, hardware, ground-truth, metric, and failure contract.
+  `experiments/corpora.json` lists SIFT1M, GIST1M, 20 Newsgroups, digits, and a
+  synthetic corpus; `experiments/scale_contract.py` validates every result; and
+  `experiments/scale_run.py` measures exact recall, QPS, percentiles, RSS, and
+  bytes on 100k synthetic and SIFT1M. The first validated results are in
+  `labs/data/` and `labs/reports/T72_SCALE.md`. Flat SIFT1M measured 0.998
+  recall@10 at 336.9 ms p50 on four cores; this is a baseline, not a product
+  claim.
+- **Vant connector maintenance surface.** The connector now exposes
+  `healthAsync`, `verifyAsync`, `backupAsync`, and `flushAsync`, forwards
+  `collection` through the adapter, and keeps typed refusals for synchronous
+  `add`, `search`, and `delete`. `mycelium-db doctor` accepts `--collection`,
+  checks the sidecar contract, and reports each collection's dim, count, and
+  store state.
 - **Phone npm lane.** `scripts/ship-from-download.cjs` auto-detects a nested or
   flat GitHub zip extraction, stages it inside the Termux home, installs runtime
   dependencies only, checks the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
@@ -248,6 +263,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Forbidden POST bodies corrupted keep-alive.** The sidecar checked a token
+  role before reading the request body, then answered 403 without draining that
+  body. On a reused connection the next request parsed leftover JSON as an HTTP
+  request line and returned an HTML error page. A pre-body 403 now closes the
+  connection and sends `Connection: close`; the live token test covers a
+  read-token refusal followed by a write-token request.
+- **Collection health hid the damaged store.** `/health` checked only the
+  default collection for its error code, so a missing named snapshot produced
+  HTTP 503 without a code or name. Health now walks every collection and names
+  the damaged one while healthy collections keep answering.
 - **Cross-runtime code width checks.** Node and browser manifest builders now
   reject a `code_nbytes`, `n_blocks`, `base_nbytes`, or `residual_nbytes` that
   disagrees with the codec parameters, so a malformed `packed-e8` `MYCS3` file

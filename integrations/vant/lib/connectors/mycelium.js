@@ -376,8 +376,34 @@ class MyceliumConnector {
         );
     }
 
-    async close() {
+    async healthAsync() {
+        return this._request('GET', '/health');
+    }
+
+    async verifyAsync(options = {}) {
+        return this._request('POST', '/verify', options);
+    }
+
+    async backupAsync(destination, options = {}) {
+        if (typeof destination !== 'string' || !destination) {
+            throw new MyceliumError(
+                'backupAsync needs a destination path',
+                'MYCELIUM_BAD_PATH',
+                false
+            );
+        }
+        return this._request('POST', '/backup', {
+            ...options,
+            path: destination
+        });
+    }
+
+    async flushAsync() {
         return this._request('POST', '/flush', {});
+    }
+
+    async close() {
+        return this.flushAsync();
     }
 
     async stop() {
