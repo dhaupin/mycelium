@@ -26,6 +26,7 @@ from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
 from .codecs import make_codec
 from .wal import append_records, read_records
+from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
 SNAPSHOT_VERSION = 1
@@ -294,6 +295,7 @@ class MyceliumKV:
     def put(self, key: str, vector, payload=None) -> "MyceliumKV":
         if not isinstance(key, str):
             raise TypeError("keys must be strings")
+        payload = validate_payload(payload, f"payload for {key!r}")
         array = self._vector(vector)
         code = None
         if self.compact and self._codec is not None:
@@ -318,6 +320,7 @@ class MyceliumKV:
         return self._put_array(key, array, payload, code=code)
 
     def _put_array(self, key, array, payload=None, flush: bool = True, code=None):
+        payload = validate_payload(payload, f"payload for {key!r}")
         self._payload_index = None
         if key in self._key_to_id:
             index = self._key_to_id[key]
@@ -352,6 +355,10 @@ class MyceliumKV:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
+        payloads = [
+            validate_payload(payload, f"payload for {key!r}")
+            for key, payload in zip(key_list, payloads)
+        ]
         prepared = [
             (key, self._vector(vector), payload)
             for key, vector, payload in zip(key_list, array, payloads)
@@ -414,7 +421,9 @@ class MyceliumKV:
                 if not isinstance(key, str):
                     raise TypeError(f"operation {position} key must be a string")
                 array = self._vector(operation.get("vector"))
-                payload = operation.get("payload")
+                payload = validate_payload(
+                    operation.get("payload"), f"payload for {key!r}"
+                )
                 code = None
                 if self.compact and self._codec is not None:
                     code = self._codec.encode(array)
@@ -585,6 +594,8 @@ class MyceliumKV:
         target = Path(path) if path is not None else self.path
         if target is None:
             raise ValueError("no path configured; call save(path) or set path=")
+        for key, payload in zip(self._keys, self._payloads):
+            validate_payload(payload, f"payload for {key!r}")
         target.parent.mkdir(parents=True, exist_ok=True)
         meta = {
             "version": SNAPSHOT_VERSION,
@@ -661,8 +672,8 @@ class MyceliumKV:
         with open(temporary, "wb") as handle:
             np.savez_compressed(
                 handle,
-                meta=np.array(json.dumps(meta)),
-                index_meta=np.array(json.dumps(index_meta)),
+                meta=np.array(json.dumps(meta, allow_nan=False)),
+                index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
                 **arrays,
                 **index_arrays,
             )

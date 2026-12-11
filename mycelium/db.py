@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from .filters import compile_where
+from .jsonutil import validate_payload
 from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
@@ -861,8 +862,8 @@ class MyceliumDB:
             if not np.all(np.isfinite(array)):
                 raise ValueError(f"vector for {key!r} contains non-finite values")
             try:
-                json.dumps(payload)
-            except (TypeError, ValueError) as error:
+                validate_payload(payload, f"payload for {key!r}")
+            except ValueError as error:
                 raise ValueError(
                     f"payload for {key!r} is not JSON-serializable"
                 ) from error

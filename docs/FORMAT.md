@@ -123,7 +123,9 @@ Validation rules:
 - `count == len(keys) == len(payloads)`.
 - `count * code_nbytes == codes_length`.
 - every key is a string; duplicate keys are invalid for a new snapshot.
-- every payload is a JSON value; `null` is allowed.
+- every payload is strict JSON: `null`, booleans, strings, finite numbers,
+  arrays, and objects with string keys; `NaN`/`Infinity` and non-string keys
+  are rejected before a WAL or snapshot is written.
 - `dim` must be a positive multiple of the codec block size.
 - the codec-specific fields below must be present and consistent.
 

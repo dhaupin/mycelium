@@ -72,7 +72,8 @@ works with no backend at all.
 ## Receipt contract
 
 A browser job exports `mycelium-browser-job@1` with `task_id`, `codec_version`,
-`network: false`, `verification: false`, `runs`, and per-lane `pareto_runs`.
+`network: false`, `verification: false`, `runs`, per-lane `pareto_runs`, and an
+optional device `calibration` object.
 Validate structure with:
 
 ```bash

@@ -348,6 +348,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   (`float32-dot-64x1000`, ops, dim, elapsed_ms). Edge and Python validate and
   store it, but the receipt id excludes it so device speed does not split
   otherwise identical quality receipts.
+- T57: payloads are strict JSON. `mycelium/jsonutil.py` rejects non-finite
+  numbers and non-string object keys before WAL/snapshot writes; `verify()`
+  reports the same failure instead of accepting Python's `NaN` extension.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

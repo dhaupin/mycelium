@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .jsonutil import validate_payload
 from .store import MyceliumKV
 from .store.codecs import make_codec
 
@@ -91,6 +92,8 @@ def export_snapshot(
         else:
             codec.center = np.zeros((codec.n_blocks, 4), dtype=float)
             codec.scale = np.ones(codec.n_blocks, dtype=float)
+    for key, payload in zip(store._keys, store._payloads):
+        validate_payload(payload, f"payload for {key!r}")
     manifest = {
         "format": "mycelium-snapshot",
         "version": 2,
@@ -103,7 +106,7 @@ def export_snapshot(
         "payloads": store._payloads,
     }
     manifest.update(codec.describe())
-    raw_manifest = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
+    raw_manifest = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in store._codes)
     output = Path(output_path)

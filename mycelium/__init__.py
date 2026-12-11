@@ -4,6 +4,7 @@ __version__ = "0.1.0"
 
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
+from .jsonutil import PayloadNotJSONError
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
@@ -18,6 +19,7 @@ __all__ = [
     "ScanPage",
     "LaneSpec",
     "DatabaseLockedError",
+    "PayloadNotJSONError",
     "Polytope",
     "duoprism",
     "polygon_vertices",
