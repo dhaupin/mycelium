@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Fit lifecycle and fit receipt.** Compact stores now expose `refit()`,
+  `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
+  `reconstruction`. `fit_policy` (`warn`, `refit`, `error`, `ignore`) is
+  checked before `put`, `put_many`, and `write_batch` encode, so a policy can
+  refit before clipping instead of repairing afterward. `MYCS3` and the native
+  compact metadata carry the receipt; old snapshots read as generation 0.
 - **Codec registry and `scalar-int8` pilot.** `mycelium/store/codec_registry.py`
   dispatches codec ids and validates the manifest contract. The per-dimension
   int8 pilot has Python and Node golden bytes, snapshot round-trip coverage, and

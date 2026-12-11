@@ -25,7 +25,7 @@ from .portable_reader import load_portable
 from .store import Match, MyceliumKV
 from .store.l2 import nearest as _nearest_l2
 from .store.locking import FileLock
-from .store.receipt import lane_block, saturation
+from .store.receipt import lane_block
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
 _UNSET = object()
@@ -830,6 +830,13 @@ class MyceliumDB:
             "compacted": wal_bytes > 0,
         }
 
+    def refit(self, vectors=None) -> dict:
+        """Refit the lane, re-encode every code, and save atomically."""
+        self._check_writable()
+        result = self.store.refit(vectors)
+        self.dim = self.store.dim
+        return result
+
     def export_portable(
         self,
         output,
@@ -997,6 +1004,7 @@ class MyceliumDB:
                 # Codes are only produced once a codec is fitted at flush time.
                 raise ValueError("compact database has codes but no fitted codec")
 
+        fit = self.store.fit_report() if self.store.compact else None
         snapshot = self._verify_backing_snapshot()
         portable = bool(getattr(self, "portable", False))
         wal = self._wal_state()
@@ -1013,13 +1021,11 @@ class MyceliumDB:
             "lane": self.lane,
             "space": self.space,
             "scanned": self.scanned,
-            "saturation": (
-                saturation(self.store._codec, self.store._vectors)
-                if self.store.compact
-                and self.store._codec is not None
-                and self.store._vectors
-                else None
-            ),
+            "saturation": fit["saturation"] if fit else None,
+            "reconstruction": fit["reconstruction"] if fit else None,
+            "fit_generation": fit["generation"] if fit else 0,
+            "fit_sha256": fit["sha256"] if fit else None,
+            "fit_basis": fit["basis"] if fit else None,
             "portable": portable,
             "keys_ok": True,
             "vectors_ok": True,
@@ -1043,6 +1049,15 @@ class MyceliumDB:
             "space": self.space,
             "scanned": self.scanned,
             "lane_visibility": self.store.lane_visibility,
+            "fit_generation": (
+                self.store.fit_generation if self.store.compact else 0
+            ),
+            "fit_sha256": self.store.fit_sha256 if self.store.compact else None,
+            "fit_basis": self.store.fit_basis if self.store.compact else None,
+            "saturation": self.store.fit_saturation if self.store.compact else None,
+            "reconstruction": (
+                self.store.fit_reconstruction if self.store.compact else None
+            ),
             "wal": self._wal_state(),
         }
         if getattr(self, "portable", False):

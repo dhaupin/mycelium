@@ -543,3 +543,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T94: portable shard manifests carry `lane`/`space`, and Python and Node reject
   a shard whose lane hash or space disagrees with the top manifest or another
   shard. Missing fields are unrecorded, so old manifests stay readable.
+- T95: fit lifecycle is explicit. `db.refit()` (or `store.refit()`) refits,
+  re-encodes every code, increments `fit_generation`, and saves atomically.
+  `fit_policy` on the store/db is `warn` (default), `refit`, `error`, or
+  `ignore`; it is checked before `put`/`put_many`/`write_batch` encodes, so
+  `refit` prevents clipping instead of repairing it. A refit after reopen only
+  has decoded vectors and records `fit_basis="decoded"`; pass `vectors=` to
+  refit from originals. `MYCS3` and the native compact meta carry
+  `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
+  `reconstruction`. Tests: `tests/test_fit_lifecycle.py`.

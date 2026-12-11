@@ -30,7 +30,7 @@ import numpy as np
 from .jsonutil import validate_payload
 from .store import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
-from .store.receipt import lane_block, saturation
+from .store.receipt import fit_digest, lane_block, saturation
 from .store.codecs import make_codec
 
 MAGIC = b"MYCS3\n"
@@ -142,7 +142,16 @@ def export_snapshot(
         # Pilot codecs such as scalar-int8 have no LaneSpec identity yet.
         manifest["lane"] = None
     manifest["space"] = getattr(store, "space", None)
-    manifest["saturation"] = saturation(codec, store._vectors)
+    manifest["fit_generation"] = int(getattr(store, "fit_generation", 0))
+    manifest["fit_sha256"] = getattr(store, "fit_sha256", None) or fit_digest(codec)
+    manifest["fit_basis"] = getattr(store, "fit_basis", None) or "decoded"
+    stored_saturation = getattr(store, "fit_saturation", None)
+    manifest["saturation"] = (
+        stored_saturation
+        if stored_saturation is not None
+        else saturation(codec, store._vectors)
+    )
+    manifest["reconstruction"] = getattr(store, "fit_reconstruction", None)
     raw_manifest = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in ordered_codes)
@@ -173,7 +182,11 @@ def export_snapshot(
         "lane_visibility": visibility,
         "lane": manifest["lane"],
         "space": manifest["space"],
+        "fit_generation": manifest["fit_generation"],
+        "fit_sha256": manifest["fit_sha256"],
+        "fit_basis": manifest["fit_basis"],
         "saturation": manifest["saturation"],
+        "reconstruction": manifest["reconstruction"],
         "code_nbytes": manifest["code_nbytes"],
         # Six decimals: a small manifest is a few hundred bytes, and a rounded
         # 0.001 on both the raw and the compressed size hides whether the

@@ -30,9 +30,10 @@ and what was measured on this exact file.
 ## Where it lives
 
 Inside the snapshot manifest where the format allows it (`MYCS3` today, fields
-`lane`, `space`, `saturation`), and as a sidecar `<snapshot>.receipt.json` for
-formats that cannot change. The sidecar and the in-file block hold the same
-`receipt` object; when both exist they must be equal.
+`lane`, `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
+`reconstruction`), and as a sidecar `<snapshot>.receipt.json` for formats that
+cannot change. The sidecar and the in-file block hold the same `receipt` object;
+when both exist they must be equal.
 
 ## Shape
 
@@ -53,9 +54,16 @@ formats that cannot change. The sidecar and the in-file block hold the same
     "spec_hash": "<sha256 of canonical lane spec>"
   },
   "space": "skills@<corpus sha256 prefix>",
-  "fit": {"saturation": {"coordinates": 0, "vectors": 0,
-                          "total_coordinates": 1036, "limit": 31,
-                          "worst_scale_ratio": 0.98}},
+  "fit": {
+    "generation": 0,
+    "sha256": "<sha256 of the float32 center/scale arrays>",
+    "basis": "original",
+    "saturation": {"coordinates": 0, "vectors": 0,
+                   "total_coordinates": 1036, "limit": 31,
+                   "worst_scale_ratio": 0.98},
+    "reconstruction": {"vectors": 259, "rmse": 0.000142,
+                       "mean_relative_l2": 0.000828, "max_abs": 0.000511}
+  },
   "artifact": {"format": "MYCS3", "sha256": "<digest>", "bytes": 4681,
                "count": 259, "dim": 4},
   "corpus": {"git_commit": "<40 hex>", "path": "game/data/skills",
@@ -74,7 +82,11 @@ formats that cannot change. The sidecar and the in-file block hold the same
 | `lane.spec_hash` | `SHA-256` of the canonical JSON lane spec (FORMAT.md 4.4). The identity used for compatibility, never `lane_id` alone. |
 | `lane.lane_id` | Human-readable, derived from the spec. Never parsed to recover the fit. |
 | `space` | Opaque, caller-owned, never parsed by the store. Default `null` on a legacy artifact. |
+| `fit.generation` | Monotonic refit counter. `0` is the first fit; every `refit()` increments it. |
+| `fit.sha256` | `SHA-256` of the float32 center/scale arrays. Two artifacts with the same lane and generation may still have different fits; this hash says whether they do. |
+| `fit.basis` | `"original"`, `"decoded"`, `"mixed"`, or `"empty"`. A refit after reopen measures decoded vectors, not the originals, and must say so. |
 | `fit.saturation` | Count of coordinates the fitted codec would clamp, and how far past the limit the widest coordinate sits. `worst_scale_ratio > 1` means the fit no longer covers the data. |
+| `fit.reconstruction` | `rmse`, `mean_relative_l2`, and `max_abs` between the original vectors and their decoded codes at fit time. Saturation alone misses a fit that clips nothing but still reconstructs poorly. |
 | `artifact.sha256` | Digest of the snapshot file bytes, not the manifest. |
 | `corpus` | The input's identity: a git commit, a path and a digest. Free-form beyond those three keys. |
 | `vetting.measured_on` | `"artifact"` or `"store"`. A number from a live, exact store is not a lane result (#48) and must not be published as one. |
@@ -94,15 +106,18 @@ formats that cannot change. The sidecar and the in-file block hold the same
    will read: `open_portable`, the Node reader, the browser codec. A live store
    that keeps the original vectors answers exactly and cannot fail. Record it
    as `measured_on`.
-4. **A fit is versioned.** A refit changes `fit.saturation` and the codes. That
-   is a new artifact with a new digest; an in-place edit is forbidden.
+4. **A fit is versioned.** A refit increments `fit.generation`, changes
+   `fit.sha256`, `fit.saturation`, `fit.reconstruction`, and the codes. That is
+   a new artifact with a new digest; an in-place edit is forbidden. A lane id
+   names the recipe; the fit generation names the data-dependent fit.
 5. **Bind it to git.** The artifact digest plus the corpus commit is enough for
    anyone to rebuild the pair and check the number. A receipt is not a
    signature: it proves identity and provenance, not authorship.
 6. **Forward compatible, backward strict.** A producer may add fields to the
-   manifest that a reader can ignore (the three above). Any *other* addition,
-   and any missing required field, is drift and must fail the conformance
-   harness. `experiments/conformance/harness.py` holds the allowlist.
+   manifest that a reader can ignore (the receipt fields above). Any *other*
+   addition, and any missing required field, is drift and must fail the
+   conformance harness. `experiments/conformance/harness.py` holds the
+   allowlist.
 
 ## Adoption in another store
 
@@ -112,8 +127,9 @@ Five steps, none of them Mycelium-specific:
    JSON spec and its hash.
 2. Name the space: one opaque string, supplied by the caller, carried in the
    file.
-3. Count saturation at write time: how many coordinates hit the clamp, and the
-   worst ratio against the limit.
+3. Count saturation and reconstruction at fit time: how many coordinates hit
+   the clamp, the worst ratio against the limit, and how far the decoded codes
+   move the original vectors.
 4. Measure recall on the artifact: fixed corpus, fixed queries, k, and the
    reader name.
 5. Write it as `<snapshot>.receipt.json` next to the file, and commit the pair.

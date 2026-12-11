@@ -137,3 +137,18 @@ A pilot becomes a default only when all of these hold:
   an external package registry needs signing and a compatibility policy first.
 - Vector transforms. Hadamard and other pre-rotations are lane properties, not
   codecs. See `docs/LANES.md` and `docs/FORMAT.md`.
+
+## Multi-scale corpora
+
+Every codec fits one center and scale per block for the whole corpus. A corpus
+with two very different scales therefore has a choice: encode both scales with
+one fit and lose the tight cluster, or refit when the distribution moves.
+`packed-residual-e8` adds a per-vector residual scale, so a fresh fit covers
+both scales well; `packed-d4` does not. Use residual E8 for mixed-scale data.
+`packed-d4` remains the D4 lane for uniform-scale data and for dimensions that
+are a multiple of 4 but not 8. A future `packed-d4-residual` would be a new
+codec id with its own lane and Node decoder, not a silent change to `packed-d4`.
+
+The fit receipt (`fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
+`reconstruction`) is described in [LANES.md](LANES.md) and
+[LANE_RECEIPT.md](LANE_RECEIPT.md).

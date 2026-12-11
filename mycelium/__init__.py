@@ -10,6 +10,7 @@ from .store.kv import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC
 from .store.lane_spec import LaneSpec, SearchSpec
 from .store.locking import DatabaseLockedError
+from .store.receipt import FitSaturationError, FitSaturationWarning
 
 __all__ = [
     "MyceliumDB",
@@ -23,6 +24,8 @@ __all__ = [
     "PUBLIC",
     "PRIVATE",
     "DatabaseLockedError",
+    "FitSaturationError",
+    "FitSaturationWarning",
     "PayloadNotJSONError",
     "Polytope",
     "duoprism",

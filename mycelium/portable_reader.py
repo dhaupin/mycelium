@@ -37,6 +37,10 @@ class PortableSnapshot:
         self.lane = manifest.get("lane")
         self.space = manifest.get("space")
         self.saturation = manifest.get("saturation")
+        self.reconstruction = manifest.get("reconstruction")
+        self.fit_generation = int(manifest.get("fit_generation") or 0)
+        self.fit_sha256 = manifest.get("fit_sha256")
+        self.fit_basis = manifest.get("fit_basis", "decoded")
         self.lane_visibility = normalize_visibility(
             manifest.get("lane_visibility", "public")
         )
@@ -225,6 +229,7 @@ class PortableSnapshot:
         store._keys = list(self._keys)
         store._key_to_id = dict(self._key_to_id)
         store._vectors = [vector.copy() for vector in self.vectors]
+        store._vector_basis = ["decoded"] * len(store._vectors)
         store._payloads = list(self.payloads)
         store._codec = self.codec
         if hasattr(self.codec, "base"):
@@ -234,6 +239,11 @@ class PortableSnapshot:
             store.compact_bits = self.codec.bits
         store._codes = [bytes(code) for code in self.codes]
         store.space = getattr(self, "space", None)
+        store.fit_generation = self.fit_generation
+        store.fit_sha256 = self.fit_sha256
+        store.fit_basis = self.fit_basis
+        store.fit_saturation = self.saturation
+        store.fit_reconstruction = self.reconstruction
         store.delta_version = self.delta_version
         store.delta_records = self.delta_records
         store.delta_deletes = self.delta_deletes

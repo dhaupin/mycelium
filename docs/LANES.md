@@ -125,19 +125,60 @@ Check `db.stats()["scanned"]`: `"vectors"` is the live store, `"codes"` is the
 decoded artifact. To measure the honest read without exporting, use
 `db.search(query, k=5, source="codes")` after a flush.
 
+## Fit lifecycle (T95)
+
+A lane is fitted once, when the codec is first used. Appends after that encode
+against the existing center/scale. That is deliberate: refitting on every append
+would make writes quadratic. It also means a corpus that moves to a new scale is
+clipped silently unless the caller asks for a refit.
+
+The store now records a fit receipt and gives the caller explicit control:
+
+- `fit_generation` increments on every `refit()`. `fit_sha256` hashes the
+  float32 center/scale arrays. Both are separate from `lane_id`/`spec_hash`:
+  the lane names the recipe, the generation names the fit of that recipe.
+- `fit_basis` says whether the fit was measured on original vectors
+  (`"original"`), decoded vectors (`"decoded"`), a mix (`"mixed"`), or no
+  vectors (`"empty"`).
+- `saturation` counts coordinates that the fit would clamp. `reconstruction`
+  reports RMSE, mean relative L2 error, and max absolute error against the
+  original vectors. Saturation alone is not enough: a D4 fit that spans two
+  scales can clip nothing and still reconstruct poorly.
+- `fit_policy` controls a write that the current fit does not cover:
+  `"warn"` (default, once per generation), `"refit"` (refit before encoding),
+  `"error"` (fail before writing), or `"ignore"`. The default threshold is 1%
+  of the incoming batch's coordinates; set `fit_saturation_threshold=0` to
+  warn on any clipped coordinate.
+
+Order matters. `fit_policy="refit"` refits before the new batch is encoded, so
+the new vectors are never clipped. A later `db.refit()` can re-encode the
+in-memory corpus, but after a reopen the store has only decoded vectors. In that
+case `refit()` records `fit_basis="decoded"` and cannot recover vectors that the
+old fit already clipped. Pass `vectors=` with the originals when they are still
+available.
+
+On a two-scale corpus (200 vectors at `N(0.05, 0.05)` and 200 at
+`N(1.0, 0.005)`, dimension 8), `packed-residual-e8` reaches about 0.976
+recall@5 after a full fit, while a stale fit reaches about 0.516. `packed-d4`
+stays around 0.43 even after a full fit and reports no saturation; that is the
+case the reconstruction metric exists to expose. Use residual E8 for mixed-scale
+corpora. A per-vector base scale on D4 would not fix the offset from the global
+center; a true fix is a new D4 residual codec, not a change to `packed-d4`.
+
 ## Why E8 is the current default
 
 E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
 the packed E8 residual gave lower error than D4 at a similar byte count
 (`labs/LAWS.md`, T8/T12). It is a good default, not a requirement.
 
-## Current state (T89)
+## Current state (T95)
 
 The codec registry is live. `packed-residual-e8` remains the default for
 dimensions that are a multiple of 8; `packed-d4` is the second lane and the
 default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
 plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
-`space`, `saturation`). A portable shard manifest carries the same `lane` and
+`space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
+`reconstruction`). A portable shard manifest carries the same `lane` and
 `space`, and Python and Node reject a shard whose lane hash or space disagrees
 with the top manifest or its neighbours. Node dispatches both decoders, and
 unknown codecs fail closed. Node still writes only E8; D4 is read-only there.

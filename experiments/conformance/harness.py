@@ -162,7 +162,15 @@ def _float32_list(value) -> list[float]:
 # Manifest fields a producer may add without breaking the frozen golden: they
 # are OPTIONAL, a reader that does not know them ignores them, and none of them
 # changes how a code is decoded. Anything else is drift and must fail.
-OPTIONAL_MANIFEST_KEYS = {"lane", "space", "saturation"}
+OPTIONAL_MANIFEST_KEYS = {
+    "lane",
+    "space",
+    "saturation",
+    "reconstruction",
+    "fit_generation",
+    "fit_sha256",
+    "fit_basis",
+}
 
 
 def _manifests_agree(manifest: dict, golden: dict) -> bool:

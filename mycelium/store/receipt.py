@@ -21,6 +21,15 @@ import numpy as np
 LANE_FIT = "per-block-center-scale"
 LANE_PACKING = "little-endian-contiguous"
 
+
+class FitSaturationWarning(UserWarning):
+    """A write was encoded against a fit that does not cover its vectors."""
+
+
+class FitSaturationError(ValueError):
+    """A fit policy refused a write that the current fit would clip."""
+
+
 _BLOCKS = {"packed-d4": ("d4", 4, False), "packed-e8": ("e8", 8, False),
            "packed-residual-e8": ("e8", 8, True)}
 
@@ -80,11 +89,60 @@ def saturation(codec, vectors) -> dict:
         block = center.shape[-1]
         blocks = array.reshape(len(array), array.shape[1] // block, block)
         scaled = (blocks - center[None]) / scale[None, :, None]
-    outside = np.abs(scaled) > limit
+    outside = np.abs(scaled) > limit + 1e-9
     return {
         "coordinates": int(outside.sum()),
         "vectors": int(outside.any(axis=tuple(range(1, outside.ndim))).sum()),
         "total_coordinates": int(scaled.size),
         "limit": limit,
         "worst_scale_ratio": round(float(np.abs(scaled).max()) / limit, 3),
+    }
+
+
+def fit_digest(codec) -> str:
+    """Hash the float32 fit arrays that a snapshot stores."""
+    center, scale = codec.fit_arrays()
+    payload = (
+        np.asarray(center, dtype="<f4").reshape(-1).tobytes()
+        + np.asarray(scale, dtype="<f4").reshape(-1).tobytes()
+    )
+    return hashlib.sha256(payload).hexdigest()
+
+
+def reconstruction(codec, vectors, codes=None) -> dict | None:
+    """Measure how far decoded codes move the original vectors.
+
+    ``vectors`` must be originals. Decoded vectors would report zero error by
+    construction, so callers should pass ``None`` or skip this measurement for
+    a corpus loaded from codes.
+    """
+    array = np.asarray(vectors, dtype=float)
+    if array.size == 0:
+        return {
+            "vectors": 0,
+            "rmse": 0.0,
+            "mean_relative_l2": 0.0,
+            "max_abs": 0.0,
+        }
+    if codes is None:
+        codes = codec.encode_batch(array)
+    pairs = [
+        (vector, code)
+        for vector, code in zip(array, codes)
+        if code is not None
+    ]
+    if not pairs:
+        return None
+    original = np.asarray([vector for vector, _ in pairs], dtype=float)
+    decoded = np.asarray(
+        codec.decode_batch([code for _, code in pairs]), dtype=float
+    )
+    difference = original - decoded
+    norms = np.linalg.norm(original, axis=1)
+    relative = np.linalg.norm(difference, axis=1) / np.maximum(norms, 1e-12)
+    return {
+        "vectors": len(pairs),
+        "rmse": round(float(np.sqrt(np.mean(difference**2))), 6),
+        "mean_relative_l2": round(float(relative.mean()), 6),
+        "max_abs": round(float(np.abs(difference).max()), 6),
     }

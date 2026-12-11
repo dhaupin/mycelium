@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import warnings
 import zipfile
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -28,6 +29,13 @@ from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
 from .lane_scope import normalize_visibility
 from .codecs import make_codec
+from .receipt import (
+    FitSaturationError,
+    FitSaturationWarning,
+    fit_digest,
+    reconstruction,
+    saturation,
+)
 from .wal import append_records, read_records
 from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
@@ -134,6 +142,8 @@ class MyceliumKV:
         lane_visibility: str = "public",
         wal_limit_bytes: int | None = None,
         space: str | None = None,
+        fit_policy: str = "warn",
+        fit_saturation_threshold: float = 0.01,
         **index_kwargs,
     ):
         if dim <= 0:
@@ -142,6 +152,22 @@ class MyceliumKV:
             raise ValueError("only squared L2 distance is supported")
         if space is not None and (not isinstance(space, str) or not space):
             raise ValueError("space must be a non-empty string or None")
+        policy = str(fit_policy).lower()
+        if policy not in {"ignore", "warn", "refit", "error"}:
+            raise ValueError(
+                "fit_policy must be ignore, warn, refit, or error"
+            )
+        threshold = float(fit_saturation_threshold)
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("fit_saturation_threshold must be between 0 and 1")
+        self.fit_policy = policy
+        self.fit_saturation_threshold = threshold
+        self.fit_generation = 0
+        self.fit_sha256: str | None = None
+        self.fit_basis: str | None = None
+        self.fit_saturation: dict | None = None
+        self.fit_reconstruction: dict | None = None
+        self._fit_warned_generation: int | None = None
         self.dim = dim
         # An opaque name for the vector space (model + corpus), never parsed by
         # the store. It travels in the snapshot so two spaces cannot be merged
@@ -197,6 +223,7 @@ class MyceliumKV:
         self._keys: list[str] = []
         self._key_to_id: dict[str, int] = {}
         self._vectors: list[np.ndarray] = []
+        self._vector_basis: list[str] = []
         self._payloads: list = []
         self._codec: object | None = None
         self._codes: list[bytes | None] | None = [] if compact else None
@@ -253,6 +280,166 @@ class MyceliumKV:
         ):
             self.flush()
 
+    def _fit_basis(self) -> str:
+        if not self._vectors:
+            return "empty"
+        bases = set(self._vector_basis)
+        if bases == {"original"}:
+            return "original"
+        if bases == {"decoded"}:
+            return "decoded"
+        return "mixed"
+
+    def fit_report(self) -> dict:
+        """Return the fit receipt for the current in-memory corpus."""
+        codec = self._codec
+        if not self.compact or codec is None:
+            return {
+                "generation": self.fit_generation,
+                "sha256": None,
+                "basis": self._fit_basis(),
+                "saturation": None,
+                "reconstruction": None,
+            }
+        vector_basis = self._fit_basis()
+        basis = (
+            self.fit_basis
+            if vector_basis == "decoded" and self.fit_basis
+            else vector_basis
+        )
+        if vector_basis == "decoded" and self.fit_saturation is not None:
+            measured = self.fit_saturation
+            reconstructed = self.fit_reconstruction
+        else:
+            measured = saturation(codec, self._vectors) if self._vectors else {
+                "coordinates": 0,
+                "vectors": 0,
+                "total_coordinates": 0,
+                "limit": 0,
+                "worst_scale_ratio": 0.0,
+            }
+            raw = [
+                index
+                for index, source in enumerate(self._vector_basis)
+                if source == "original"
+            ]
+            if raw and self._codes:
+                reconstructed = reconstruction(
+                    codec,
+                    [self._vectors[index] for index in raw],
+                    [self._codes[index] for index in raw],
+                )
+            else:
+                reconstructed = None if basis == "decoded" else self.fit_reconstruction
+        try:
+            digest = fit_digest(codec)
+        except RuntimeError:
+            digest = None
+        return {
+            "generation": self.fit_generation,
+            "sha256": digest,
+            "basis": basis,
+            "saturation": measured,
+            "reconstruction": reconstructed,
+        }
+
+    def _needs_refit(self, vectors) -> bool:
+        if not self.compact or self._codec is None:
+            return False
+        report = saturation(self._codec, vectors)
+        total = report["total_coordinates"]
+        if not total:
+            return False
+        fraction = report["coordinates"] / total
+        if fraction <= self.fit_saturation_threshold:
+            return False
+        message = (
+            f"{self.compact_codec} fit generation {self.fit_generation} clips "
+            f"{report['coordinates']} of {total} coordinates "
+            f"(worst scale ratio {report['worst_scale_ratio']}); "
+            f"fit_policy={self.fit_policy}"
+        )
+        if self.fit_policy == "ignore":
+            return False
+        if self.fit_policy == "error":
+            raise FitSaturationError(message)
+        if self.fit_policy == "warn":
+            if self._fit_warned_generation != self.fit_generation:
+                warnings.warn(message, FitSaturationWarning, stacklevel=3)
+                self._fit_warned_generation = self.fit_generation
+            return False
+        return True
+
+    def refit(self, vectors=None) -> dict:
+        """Refit the codec, re-encode every vector, and save atomically."""
+        if not self.compact:
+            raise ValueError("refit requires a compact store")
+        if vectors is not None:
+            array = np.asarray(vectors, dtype=float)
+            if array.shape != (len(self), self.dim):
+                raise ValueError(
+                    f"refit vectors must have shape ({len(self)}, {self.dim})"
+                )
+            self._vectors = [array[index].copy() for index in range(len(array))]
+            self._vector_basis = ["original"] * len(array)
+        before = self.fit_report()
+        self.fit_saturation = None
+        self.fit_reconstruction = None
+        self.fit_basis = None
+        if not self._vectors:
+            self._codec = None
+            self._codes = []
+            self.fit_generation += 1
+            self.fit_sha256 = None
+            self.fit_basis = "empty"
+            self._fit_warned_generation = None
+            self._dirty = True
+            if self.path is not None:
+                self.save()
+            after = self.fit_report()
+            self.fit_sha256 = after["sha256"]
+            self.fit_basis = after["basis"]
+            self.fit_saturation = after["saturation"]
+            self.fit_reconstruction = after["reconstruction"]
+            return {
+                "count": 0,
+                "fit_generation": self.fit_generation,
+                "fit_sha256": self.fit_sha256,
+                "fit_basis": self.fit_basis,
+                "before": before,
+                "after": after,
+                "saved": self.path is not None,
+            }
+        codec = make_codec(
+            self.compact_codec,
+            self.dim,
+            self.compact_bits,
+            self.residual_bits,
+        )
+        codec.fit(np.asarray(self._vectors))
+        codes = codec.encode_batch(self._vectors)
+        self._codec = codec
+        self._codes = [bytes(code) for code in codes]
+        self._dirty = True
+        self.fit_generation += 1
+        self._fit_warned_generation = None
+        after = self.fit_report()
+        self.fit_sha256 = after["sha256"]
+        self.fit_basis = after["basis"]
+        self.fit_saturation = after["saturation"]
+        self.fit_reconstruction = after["reconstruction"]
+        if self.path is not None:
+            self.save()
+        return {
+            "count": len(self._vectors),
+            "fit_generation": self.fit_generation,
+            "fit_sha256": self.fit_sha256,
+            "fit_basis": self.fit_basis,
+            "before": before,
+            "after": after,
+            "saved": self.path is not None,
+        }
+
     def build_index(self) -> "MyceliumKV":
         self._ensure_index()
         return self
@@ -304,6 +491,7 @@ class MyceliumKV:
                     record.get("payload"),
                     flush=False,
                     code=code,
+                    basis="decoded",
                 )
             elif operation == "put_many_code":
                 if self._codec is None:
@@ -316,6 +504,7 @@ class MyceliumKV:
                         item.get("payload"),
                         flush=False,
                         code=code,
+                        basis="decoded",
                     )
             elif operation == "delete":
                 if record["key"] in self._key_to_id:
@@ -344,6 +533,7 @@ class MyceliumKV:
                             item.get("payload"),
                             flush=False,
                             code=code,
+                            basis="decoded",
                         )
                     elif item_operation == "delete":
                         if item["key"] in self._key_to_id:
@@ -364,6 +554,22 @@ class MyceliumKV:
             raise TypeError("keys must be strings")
         payload = validate_payload(payload, f"payload for {key!r}")
         array = self._vector(vector)
+        if self.compact and self._codec is not None and self._needs_refit(
+            array[None, :]
+        ):
+            self._append_log(
+                {
+                    "op": "put",
+                    "key": key,
+                    "vector": [float(value) for value in array],
+                    "payload": payload,
+                }
+            )
+            self._put_array(
+                key, array, payload, flush=False, code=None, basis="original"
+            )
+            self.refit()
+            return self
         code = None
         if self.compact and self._codec is not None:
             code = self._codec.encode(array)
@@ -386,12 +592,21 @@ class MyceliumKV:
             )
         return self._put_array(key, array, payload, code=code)
 
-    def _put_array(self, key, array, payload=None, flush: bool = True, code=None):
+    def _put_array(
+        self,
+        key,
+        array,
+        payload=None,
+        flush: bool = True,
+        code=None,
+        basis: str = "original",
+    ):
         payload = validate_payload(payload, f"payload for {key!r}")
         self._payload_index = None
         if key in self._key_to_id:
             index = self._key_to_id[key]
             self._vectors[index] = array
+            self._vector_basis[index] = basis
             self._payloads[index] = payload
             if self.compact and self._codes is not None:
                 self._codes[index] = code
@@ -400,6 +615,7 @@ class MyceliumKV:
             self._key_to_id[key] = len(self._keys)
             self._keys.append(key)
             self._vectors.append(array)
+            self._vector_basis.append(basis)
             self._payloads.append(payload)
             if self.compact and self._codes is not None:
                 self._codes.append(code)
@@ -430,6 +646,28 @@ class MyceliumKV:
             (key, self._vector(vector), payload)
             for key, vector, payload in zip(key_list, array, payloads)
         ]
+        if self.compact and self._codec is not None and self._needs_refit(
+            np.asarray([vector for _, vector, _ in prepared])
+        ):
+            self._append_log(
+                {
+                    "op": "put_many",
+                    "items": [
+                        {
+                            "key": key,
+                            "vector": [float(value) for value in vector],
+                            "payload": payload,
+                        }
+                        for key, vector, payload in prepared
+                    ],
+                }
+            )
+            for key, vector, payload in prepared:
+                self._put_array(
+                    key, vector, payload, flush=False, code=None, basis="original"
+                )
+            self.refit()
+            return self
         codes = None
         if self.compact and self._codec is not None:
             codes = self._codec.encode_batch([vector for _, vector, _ in prepared])
@@ -491,16 +729,13 @@ class MyceliumKV:
                 payload = validate_payload(
                     operation.get("payload"), f"payload for {key!r}"
                 )
-                code = None
-                if self.compact and self._codec is not None:
-                    code = self._codec.encode(array)
                 prepared.append(
                     {
                         "op": "put",
                         "key": key,
                         "vector": array,
                         "payload": payload,
-                        "code": code,
+                        "code": None,
                     }
                 )
             elif name == "delete":
@@ -512,6 +747,17 @@ class MyceliumKV:
                 raise ValueError(f"operation {position} has unknown op: {name!r}")
         if not prepared:
             return {"written": 0, "deleted": 0, "count": len(self)}
+
+        puts = [item for item in prepared if item["op"] == "put"]
+        refit = False
+        if puts and self.compact and self._codec is not None:
+            refit = self._needs_refit(
+                np.asarray([item["vector"] for item in puts])
+            )
+        if not refit:
+            for item in puts:
+                if self.compact and self._codec is not None:
+                    item["code"] = self._codec.encode(item["vector"])
 
         items = []
         for item in prepared:
@@ -548,11 +794,14 @@ class MyceliumKV:
                     item["payload"],
                     flush=False,
                     code=item["code"],
+                    basis="original",
                 )
                 written += 1
             elif item["key"] in self._key_to_id:
                 self._delete(item["key"], flush=False)
                 deleted += 1
+        if refit:
+            self.refit()
         self._maybe_flush()
         return {"written": written, "deleted": deleted, "count": len(self)}
 
@@ -590,6 +839,7 @@ class MyceliumKV:
             raise KeyError(key) from None
         del self._keys[index]
         del self._vectors[index]
+        del self._vector_basis[index]
         del self._payloads[index]
         if self.compact and self._codes is not None:
             del self._codes[index]
@@ -717,11 +967,21 @@ class MyceliumKV:
             else:
                 self._codes = []
                 arrays["codes"] = np.empty((0, codec.nbytes), dtype=np.uint8)
+            report = self.fit_report()
+            self.fit_sha256 = report["sha256"]
+            self.fit_basis = report["basis"]
+            self.fit_saturation = report["saturation"]
+            self.fit_reconstruction = report["reconstruction"]
             meta["compact"] = {
                 "codec": codec.codec_id,
                 "base_bits": self.compact_bits,
                 "residual_bits": self.residual_bits,
                 "nbytes": codec.nbytes,
+                "fit_generation": self.fit_generation,
+                "fit_sha256": self.fit_sha256,
+                "fit_basis": self.fit_basis,
+                "saturation": self.fit_saturation,
+                "reconstruction": self.fit_reconstruction,
             }
         else:
             arrays["vectors"] = (
@@ -865,6 +1125,23 @@ class MyceliumKV:
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
         store._codec = compact_codec
+        store._vector_basis = (
+            ["decoded"] * len(store._vectors)
+            if compact_meta
+            else ["original"] * len(store._vectors)
+        )
+        store.fit_generation = int(compact_meta.get("fit_generation") or 0)
+        store.fit_sha256 = compact_meta.get("fit_sha256")
+        store.fit_basis = compact_meta.get("fit_basis") or (
+            "decoded" if compact_meta else "original"
+        )
+        store.fit_saturation = compact_meta.get("saturation")
+        store.fit_reconstruction = compact_meta.get("reconstruction")
+        if store.compact and store._codec is not None and store.fit_sha256 is None:
+            try:
+                store.fit_sha256 = fit_digest(store._codec)
+            except RuntimeError:
+                store.fit_sha256 = None
         if store.compact:
             store._codes = (
                 compact_codes

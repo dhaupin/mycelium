@@ -117,15 +117,21 @@ The manifest is a JSON object. The current writer emits these fields:
 | `code_nbytes` | integer | yes | bytes per packed code |
 | `lane` | object | no | the lane that made these codes: `spec`, `kernel`, `dim`, `block`, `base_bits`, `residual_bits`, `fit`, `packing`, `codec`, `lane_id`, `spec_hash` ([LANE_RECEIPT.md](LANE_RECEIPT.md)) |
 | `space` | string or null | no | opaque caller-supplied vector-space id; absent means unrecorded, never "matches" |
+| `fit_generation` | integer | no | monotonic refit counter; absent means generation 0 |
+| `fit_sha256` | string | no | SHA-256 of the float32 center/scale arrays that encoded these codes |
+| `fit_basis` | string | no | `original`, `decoded`, `mixed`, or `empty`; how the fit was measured |
 | `saturation` | object | no | `coordinates`, `vectors`, `total_coordinates`, `limit`, `worst_scale_ratio` for the fit that encoded these vectors |
+| `reconstruction` | object or null | no | `vectors`, `rmse`, `mean_relative_l2`, `max_abs` measured against the original vectors at fit time |
 
 The `version` field is the manifest schema version, not the magic version. It
 stays `2` for `MYCS3`.
 
-The last three rows are OPTIONAL and additive: a producer may write them, a
-reader that does not know them ignores them, and nothing about decoding changes.
-They carry the lane receipt ([LANE_RECEIPT.md](LANE_RECEIPT.md)). The conformance
-harness compares every golden field and accepts only these names as additions;
+The receipt rows above (`lane`, `space`, `fit_generation`, `fit_sha256`,
+`fit_basis`, `saturation`, `reconstruction`) are OPTIONAL and additive: a
+producer may write them, a reader that does not know them ignores them, and
+nothing about decoding changes. They carry the lane receipt
+([LANE_RECEIPT.md](LANE_RECEIPT.md)). The conformance harness compares every
+golden field and accepts only these names as additions;
 any other extra key is drift.
 
 Validation rules:
@@ -450,7 +456,8 @@ The shared core owns bytes, not files. These formats stay in the host:
 The native Python snapshot is a `numpy.savez_compressed` archive containing:
 
 - `meta`: JSON string with dim, count, metric, index, compact codec, bits, keys,
-  payloads, and index options;
+  payloads, index options, and the compact fit receipt (`fit_generation`,
+  `fit_sha256`, `fit_basis`, `saturation`, `reconstruction`);
 - `index_meta`: JSON string for non-compact index state;
 - `vectors`: `float32` array `(N, dim)` when non-compact;
 - `codes`: `uint8` array `(N, code_nbytes)` when compact;

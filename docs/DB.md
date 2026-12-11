@@ -44,6 +44,13 @@ database use and failure. The shared byte contract is in
   [UPDATES.md](UPDATES.md).
 - **Explicit compaction.** `compact()` flushes pending WAL frames into the
   snapshot and reports the WAL bytes consumed. See [CLI.md](CLI.md).
+- **Explicit refit.** `refit(vectors=None)` refits the compact codec,
+  re-encodes every code, increments `fit_generation`, and saves atomically.
+  `fit_policy="warn"` (default), `"refit"`, `"error"`, or `"ignore"` decides
+  what happens when an incoming write would be clipped; `"refit"` runs before
+  encoding so the new vectors are never lost. `stats()` and `verify()` report
+  `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
+  `reconstruction`. See [LANES.md](LANES.md#fit-lifecycle-t95).
 - **Node-created snapshots.** The Node CLI `init` creates a new `MYCS3` file,
   optionally seeded from a batch, and Python can import it. See
   [../integrations/vant/README.md](../integrations/vant/README.md).
