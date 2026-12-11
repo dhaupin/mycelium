@@ -25,7 +25,7 @@ function freePort() {
   });
 }
 
-async function waitForHealth(url, child) {
+async function waitForHealth(url, child, stderr) {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     if (child.exitCode !== null) break;
     try {
@@ -36,7 +36,7 @@ async function waitForHealth(url, child) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error('sidecar did not become healthy');
+  throw new Error(`sidecar did not become healthy\n${stderr}`);
 }
 
 test('scoped tokens gate writes, reads, and admin routes over the wire', async () => {
@@ -67,7 +67,7 @@ test('scoped tokens gate writes, reads, and admin routes over the wire', async (
     stderr += chunk;
   });
   try {
-    await waitForHealth(url, child);
+    await waitForHealth(url, child, stderr);
     const reader = new MyceliumConnector({
       url,
       token: 'read-token',

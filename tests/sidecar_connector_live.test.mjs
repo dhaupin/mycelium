@@ -25,7 +25,7 @@ function freePort() {
   });
 }
 
-async function waitForHealth(url, child) {
+async function waitForHealth(url, child, stderr) {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     if (child.exitCode !== null) break;
     try {
@@ -36,7 +36,7 @@ async function waitForHealth(url, child) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error('sidecar did not become healthy');
+  throw new Error(`sidecar did not become healthy\n${stderr}`);
 }
 
 test('the connector drives the real sidecar through collections and maintenance', async () => {
@@ -64,7 +64,7 @@ test('the connector drives the real sidecar through collections and maintenance'
   });
 
   try {
-    const health = await waitForHealth(url, child);
+    const health = await waitForHealth(url, child, stderr);
     assert.equal(health.contract, 2);
 
     const notes = new MyceliumConnector({

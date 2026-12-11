@@ -51,6 +51,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.4
         with:
           node-version: "20"
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
       - run: node --test tests/*.test.mjs
 
   npm-pack:
