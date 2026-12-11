@@ -1,8 +1,8 @@
 # Publishing
 
-How to create the registry projects and ship the first `0.1.0` release. The
-automated lane is `.github/workflows/release.yml`; the first upload for each
-project is manual.
+How to create the registry projects and ship the first `0.1.0` release. npm and
+PyPI are complete; crates.io is the remaining first upload. The automated lane
+is `.github/workflows/release.yml`.
 
 ## What we need from you
 
@@ -22,14 +22,14 @@ Checked against the public registries during this pass:
 | Registry | Name | Status |
 | --- | --- | --- |
 | npm | `mycelium-db` | published `0.1.0` manually |
-| PyPI | `mycelium-db` | available |
-| PyPI | `mycelium-db-native` | available |
+| PyPI | `mycelium-db` | published `0.1.0` through OIDC |
+| PyPI | `mycelium-db-native` | published `0.1.0` manually |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
 | crates.io | `mycelium-db` | available |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
 The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
-**`mycelium-db-native`**, which is available on PyPI and matches the product
+**`mycelium-db-native`**, which is published on PyPI and matches the product
 name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
@@ -175,12 +175,12 @@ crate.
 
 ## Release order
 
-1. npm `mycelium-db`
-2. PyPI `mycelium-db`
-3. PyPI `mycelium-db-native` (three native wheels)
-4. crates.io `mycelium-db`
+1. npm `mycelium-db` - done
+2. PyPI `mycelium-db` - done through OIDC
+3. PyPI `mycelium-db-native` - done manually
+4. crates.io `mycelium-db` - pending
 
-Do not push a `v0.1.0` tag until all four uploads succeed. The tag runs the
+Do not push a `v0.1.0` tag until the crates.io upload succeeds. The tag runs the
 automated lane and expects every project to exist and every Trusted Publisher
 to be configured.
 
@@ -218,5 +218,5 @@ python -m venv /tmp/native-clean
 
 ## Current blockers
 
-- First manual upload for each registry.
-- Trusted Publisher setup after the first upload.
+- crates.io `mycelium-db` first publish.
+- Trusted Publisher setup for `mycelium-db-native` after its first upload.

@@ -170,10 +170,10 @@ viewers are still public.
 - **Tests:** 578 Python (9 skipped), 223 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
-- **Next:** the PyPI bootstrap for `mycelium-db` and `mycelium-db-native`, then
-  the crates.io first publish, then opening T42/T52 collection on the C1 store.
-  Research forks T10/T11 continue in parallel. npm `mycelium-db@0.1.0` is live;
-  the Cargo package uses `mycelium-db` too. Steps are in
+- **Next:** the crates.io first publish, then opening T42/T52 collection on the
+  C1 store. Research forks T10/T11 continue in parallel. npm `mycelium-db@0.1.0`,
+  PyPI `mycelium-db@0.1.0`, and PyPI `mycelium-db-native@0.1.0` are live; the
+  Cargo package uses `mycelium-db` too. Steps are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 

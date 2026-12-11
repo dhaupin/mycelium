@@ -1,10 +1,11 @@
 # First publish bootstrap
 
-Status before the remaining registry uploads. npm `mycelium-db@0.1.0` is live
-from the manual upload. The repository is public, `staging` and `main` are
-green, and the release lane has passed a dry run. The remaining work is account
-setup and the first manual upload for PyPI and crates.io. Account setup, token
-scopes, the phone npm lane, and current names are in
+Status before the remaining registry upload. npm `mycelium-db@0.1.0` and PyPI
+`mycelium-db@0.1.0` are live; PyPI `mycelium-db-native@0.1.0` was uploaded
+manually with all three wheels. The repository is public, `staging` and `main`
+are green, and the release lane has passed a dry run. The remaining work is the
+crates.io first publish and the `mycelium-db-native` Trusted Publisher. Account
+setup, token scopes, the phone npm lane, and current names are in
 [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 ## What is already verified
@@ -23,9 +24,9 @@ scopes, the phone npm lane, and current names are in
 
 ## First uploads
 
-Run these once, from a clean checkout of `main`, after logging in to each
-registry. The first manual npm upload cannot carry provenance; later OIDC
-uploads can.
+npm and PyPI are done. These are the bootstrap commands, kept for reference and
+for the remaining crates.io publish. The first manual npm upload cannot carry
+provenance; later OIDC uploads can.
 
 ```bash
 # npm from a laptop: dry-run, then the real first upload.
@@ -57,12 +58,11 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first uploads only need to create each project. The automated release can
-add the remaining platform wheels later. Do not push a `v0.1.0` tag until all
-four uploads succeed; the tag runs the automated lane and expects the registry
-projects to exist. The tag lane now skips versions already on npm and PyPI, so
-it is safe after the manual 0.1.0 uploads. It will not add npm provenance to
-0.1.0; bump the version for the first provenance-bearing release.
+npm and both PyPI projects now exist. Do not push a `v0.1.0` tag until the
+crates.io upload succeeds; the tag runs the automated lane and expects the
+registry projects to exist. The tag lane skips versions already on npm and
+PyPI, so it is safe after the manual 0.1.0 uploads. It will not add npm
+provenance to 0.1.0; bump the version for the first provenance-bearing release.
 
 ## Trusted publishing after the bootstrap
 

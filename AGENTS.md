@@ -227,28 +227,30 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - Version: `0.1.0`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; npm `mycelium-db@0.1.0` is live from the manual upload; PyPI and
-  crates.io first uploads remain. `.github/workflows/release.yml` is the
+- OSS: MIT; npm `mycelium-db@0.1.0` and PyPI `mycelium-db@0.1.0` are live.
+  PyPI `mycelium-db-native@0.1.0` is live with all three native wheels. The
+  crates.io first publish remains. `.github/workflows/release.yml` is the
   version-gated build/publish lane; no long-lived registry token. A dry-run
   dispatch builds and installs all three native wheels and skips every publish
   job. npm OIDC with provenance is wired but the Trusted Publisher still needs
-  to be configured. First-upload checklist: `labs/reports/first-publish.md`.
+  to be configured; PyPI OIDC works for `mycelium-db`, and
+  `mycelium-db-native` still needs its Trusted Publisher. First-upload
+  checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
-- Registry names: `mycelium-db` is available on npm, PyPI, and crates.io, and
-  is now the Cargo package name too. The optional native wheel is
+- Registry names: `mycelium-db` is live on npm and PyPI and is available on
+  crates.io; it is the Cargo package name too. The optional native wheel is
   `mycelium-db-native`; the library crate remains `mycelium_core`. PyPI
   `mycelium-core` belongs to `giskard09` and is not ours; crates.io
   `mycelium-core` is taken by an unrelated 2019 crate.
-- Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
-  setup pending), then opening T42/T52 collection on the C1 store. C1 now
-  writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
-  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
-  empty, no real ballots exist, and `binding` is false. The lane leaderboard is
-  live at `/lanes`; submissions are data-only through
+- Next: crates.io first publish, then opening T42/T52 collection on the C1
+  store. C1 now writes roster, proposals, ballots, and receipts to MyceliumDB
+  and exports a read-only `MYCS3` snapshot for `/community`. The roster and
+  votes are still empty, no real ballots exist, and `binding` is false. The
+  lane leaderboard is live at `/lanes`; submissions are data-only through
   `experiments/lane_submit.py`. The native PyO3 bridge, Linux/macOS/Windows
   wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC release workflow are
   in place.
