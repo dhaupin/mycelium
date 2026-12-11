@@ -21,6 +21,7 @@ def test_home_names_the_three_audience_lanes():
     assert "Proof, not vibes" in home
     assert "What is real" in home
     assert "Not yet" in home
+    assert "<title>mycelium-db - compact vector codes for Python and Node</title>" in home
 
 
 def test_audience_pages_are_actionable_and_honest():

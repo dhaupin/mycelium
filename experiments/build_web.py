@@ -382,23 +382,23 @@ def _card(href: str, title: str, subtitle: str, color: str) -> str:
 
 
 def build_index() -> str:
-    return _page("mycelium - compact vector storage", home_body(), "index.html")
+    return _page("mycelium-db - compact vector codes for Python and Node", home_body(), "index.html")
 
 
 def build_hobbyist() -> str:
-    return _page("mycelium - start here", hobbyist_body(), "hobbyist.html")
+    return _page("mycelium-db - search your own notes", hobbyist_body(), "hobbyist.html")
 
 
 def build_developer() -> str:
-    return _page("mycelium - developers", developer_body(), "developer.html")
+    return _page("mycelium-db - build with the API", developer_body(), "developer.html")
 
 
 def build_agent() -> str:
-    return _page("mycelium - agents", agent_body(), "agent.html")
+    return _page("mycelium-db - machine-readable operations", agent_body(), "agent.html")
 
 
 def build_research() -> str:
-    return _page("mycelium - research notes", research_body(), "research.html")
+    return _page("mycelium-db - the geometry behind the store", research_body(), "research.html")
 
 
 def build_findings() -> str:
@@ -512,7 +512,7 @@ python -m experiments.regular_polytopes
 python -m experiments.build_web
 python -m pytest -q</pre>
 """
-    return _page("mycelium - findings", body, "findings.html")
+    return _page("mycelium-db - findings and roadmap", body, "findings.html")
 
 
 def build_duoprism_hub() -> str:
@@ -1247,7 +1247,7 @@ missing.</p>
 {python_section}
 {writer_section}
 """
-    return _page("mycelium - D4 store", body, "d4-store.html")
+    return _page("mycelium-db - the store proof", body, "d4-store.html")
 
 
 def build_lanes() -> str:
@@ -1384,7 +1384,7 @@ Schema: <a href="data/lane_submission.schema.json"><code>lane_submission.schema.
 <p><code>packed-residual-e8</code>, base 6 + residual 5. See
 <code>labs/LANE_DEFAULT.md</code> for the promotion checklist.</p>
 """
-    return _page("mycelium - lane leaderboard", body, "lanes.html")
+    return _page("mycelium-db - lane leaderboard", body, "lanes.html")
 
 
 
@@ -1454,7 +1454,7 @@ quality. The report is evidence, not a default-lane change. Raw report:
 <a href="data/succession_report.json"><code>succession_report.json</code></a>.
 Method: <code>docs/SUCCESSION.md</code>.</p>
 """
-    return _page("mycelium - storage succession", body, "succession.html")
+    return _page("mycelium-db - storage succession", body, "succession.html")
 
 
 def build_lab() -> str:
@@ -1642,7 +1642,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); });
 </script>
 """
-    return _page("mycelium - browser lab", body, "lab.html")
+    return _page("mycelium-db - browser lab", body, "lab.html")
 
 
 def _copy_shared_codec() -> None:
