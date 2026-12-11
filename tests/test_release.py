@@ -50,3 +50,16 @@ def test_release_workflow_publishes_python_and_npm():
     assert "id-token: write" in workflow
     assert "NPM_TOKEN" not in workflow
     assert "pypa/gh-action-pypi-publish" in workflow
+
+
+def test_release_builds_native_wheels_from_the_crate():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "--manifest-path crates/mycelium-core/Cargo.toml" in workflow
+    assert "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b" in workflow
+
+
+def test_ci_packs_and_installs_the_npm_tarball():
+    workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert "npm-pack:" in workflow
+    assert "npm install \"$GITHUB_WORKSPACE\"/mycelium-db-*.tgz" in workflow
+    assert "require('mycelium-db')" in workflow
