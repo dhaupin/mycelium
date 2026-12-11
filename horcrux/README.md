@@ -20,7 +20,7 @@ Refreshed 2026-12-11. The brain describes 0.1.0 as the live, untagged registry
 bootstrap and 0.2.0 as the first tagged, provenance-bearing release. The
 pure-Python wall is 584 passed with 9 skipped; Node is 223 passed.
 
-SHA-256: `43f0ce6a55eed098898ac0d7c1c0d54c18ab3498051430f4f294effbcd5123d7`
+SHA-256: `391549f712a3f5cff0200c57de5500315fa70389301459b2e9f5ed803aac6c1b`
 
 ## Refresh
 
@@ -29,10 +29,15 @@ the boot stone, then copy it into this repository:
 
 ```bash
 cd /workspace/project/vant
-VANT_BRAIN=hypha node bin/vant.js horcrux refresh
+VANT_BRAIN=hypha node bin/vant.js horcrux create \
+  models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
+  mycelium-lattice-2026 --brains hypha
 cp models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
   /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
 ```
+
+Use `create --brains hypha`, not `refresh`. `refresh` can include every brain
+in the Vant tree; the shared stone should carry only Hypha.
 
 The stone is point-in-time. Refresh it after meaningful brain changes.
 
