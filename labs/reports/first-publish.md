@@ -33,16 +33,19 @@ python -m build --sdist --wheel --outdir python-dist
 twine check python-dist/*
 twine upload python-dist/*
 
-python -m maturin build --release \
-  --manifest-path crates/mycelium-core/Cargo.toml --out native-dist
-twine upload native-dist/*.whl
+# mycelium-core: use the three wheels from the green dry-run run.
+# Download native-wheels-ubuntu-latest, native-wheels-macos-latest, and
+# native-wheels-windows-latest from the workflow run, then upload them together.
+twine upload native-wheels-*/*.whl
 
 # crates.io
 cargo publish -p mycelium-core
 ```
 
-Do not push a `v0.1.0` tag until all three uploads succeed. The tag runs the
-automated release lane and expects the registry projects to exist.
+The first uploads only need to create each project. The automated release can
+add the remaining platform wheels later. Do not push a `v0.1.0` tag until all
+three uploads succeed; the tag runs the automated lane and expects the registry
+projects to exist.
 
 ## Trusted publishing after the bootstrap
 
