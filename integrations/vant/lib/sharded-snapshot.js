@@ -19,12 +19,16 @@ function sha256(file) {
 }
 
 function laneOf(snapshot) {
+    const lane = snapshot.manifest.lane || {};
     return {
         codec: snapshot.codec,
         code_nbytes: snapshot.codeNbytes,
         base_bits: snapshot.manifest.base_bits,
         residual_bits: snapshot.manifest.residual_bits,
-        bits: snapshot.manifest.bits
+        bits: snapshot.manifest.bits,
+        lane_id: lane.lane_id,
+        spec_hash: lane.spec_hash,
+        space: snapshot.manifest.space
     };
 }
 
@@ -82,7 +86,16 @@ function checkManifestLane(entry, file, snapshot, storage) {
 }
 
 function checkShardAgreement(lane, file, seen) {
-    for (const field of ['codec', 'code_nbytes', 'base_bits', 'bits', 'residual_bits']) {
+    for (const field of [
+        'codec',
+        'code_nbytes',
+        'base_bits',
+        'bits',
+        'residual_bits',
+        'lane_id',
+        'spec_hash',
+        'space'
+    ]) {
         const value = lane[field];
         if (value === undefined) continue;
         if (!(field in seen)) {
@@ -148,6 +161,25 @@ class ShardedSnapshot {
             }
             const lane = checkManifestLane(entry, file, snapshot, storage);
             checkShardAgreement(lane, file, seenLane);
+            if (manifest.lane) {
+                assertLaneField(
+                    file,
+                    'lane_id',
+                    lane.lane_id,
+                    manifest.lane.lane_id,
+                    'manifest lane.lane_id'
+                );
+                assertLaneField(
+                    file,
+                    'spec_hash',
+                    lane.spec_hash,
+                    manifest.lane.spec_hash,
+                    'manifest lane.spec_hash'
+                );
+            }
+            if ('space' in manifest) {
+                assertLaneField(file, 'space', lane.space, manifest.space, 'manifest.space');
+            }
             snapshots.push(snapshot);
         }
         const sharded = new ShardedSnapshot(manifest, snapshots, directory);

@@ -69,3 +69,63 @@ def test_node_fanout_reads_the_portable_shard_manifest(tmp_path):
     assert payload["shard_count"] == 2
     assert payload["count"] == 12
     assert payload["results"][0][0] == db.search(vectors[0], k=1)[0].key
+
+
+def test_portable_manifest_records_lane_and_space(tmp_path):
+    db = ShardedDB(
+        tmp_path / "lane-db",
+        dim=16,
+        shards=2,
+        compact=True,
+        compact_codec="packed-residual-e8",
+        compact_bits=6,
+        residual_bits=5,
+        space="skills@abc123",
+    )
+    db.put_many(
+        [f"lane-{i}" for i in range(8)],
+        np.random.default_rng(47).normal(size=(8, 16)),
+    )
+    manifest = db.export_portable(tmp_path / "lane-portable")
+    assert manifest["lane"]["lane_id"] == "e8.v1.d16.b8.q6.r5"
+    assert manifest["space"] == "skills@abc123"
+    assert all(entry["lane_id"] == manifest["lane"]["lane_id"] for entry in manifest["shards"])
+    assert all(entry["spec_hash"] == manifest["lane"]["spec_hash"] for entry in manifest["shards"])
+
+
+def test_portable_manifest_rejects_a_different_space(tmp_path):
+    db = ShardedDB(
+        tmp_path / "space-db",
+        dim=16,
+        shards=2,
+        compact=True,
+        space="model-a",
+    )
+    db.put_many(
+        [f"space-{i}" for i in range(8)],
+        np.random.default_rng(48).normal(size=(8, 16)),
+    )
+    output = tmp_path / "space-portable"
+    db.export_portable(output)
+    manifest = json.loads((output / "manifest.json").read_text())
+    manifest["space"] = "model-b"
+    (output / "manifest.json").write_text(json.dumps(manifest))
+
+    with pytest.raises(ValueError, match="space mismatch"):
+        ShardedDB.load_portable(output)
+
+
+def test_portable_manifest_rejects_a_different_lane_hash(tmp_path):
+    db = ShardedDB(tmp_path / "hash-db", dim=16, shards=2, compact=True)
+    db.put_many(
+        [f"hash-{i}" for i in range(8)],
+        np.random.default_rng(49).normal(size=(8, 16)),
+    )
+    output = tmp_path / "hash-portable"
+    db.export_portable(output)
+    manifest = json.loads((output / "manifest.json").read_text())
+    manifest["lane"]["spec_hash"] = "0" * 64
+    (output / "manifest.json").write_text(json.dumps(manifest))
+
+    with pytest.raises(ValueError, match="lane mismatch"):
+        ShardedDB.load_portable(output)

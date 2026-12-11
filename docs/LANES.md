@@ -137,8 +137,10 @@ The codec registry is live. `packed-residual-e8` remains the default for
 dimensions that are a multiple of 8; `packed-d4` is the second lane and the
 default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
 plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
-`space`, `saturation`). Node dispatches both decoders, and unknown codecs fail
-closed. Node still writes only E8; D4 is read-only there.
+`space`, `saturation`). A portable shard manifest carries the same `lane` and
+`space`, and Python and Node reject a shard whose lane hash or space disagrees
+with the top manifest or its neighbours. Node dispatches both decoders, and
+unknown codecs fail closed. Node still writes only E8; D4 is read-only there.
 Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
 identity now includes `SearchSpec` and visibility; the store still selects its
 index separately, so `SearchSpec` is not a runtime query plan yet.

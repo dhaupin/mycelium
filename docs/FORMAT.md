@@ -530,10 +530,13 @@ route to that shard.
 
 ### 7.3 Portable manifest
 
-Schema `mycelium-shard-portable@1` adds `version: 1`, `dim`, `shard_count`, and
-per-shard `codec`/`code_nbytes`. Each shard file is a normal `MYCS3` snapshot.
-The top manifest's `spec_hash` and each shard's SHA-256 are verified before the
-shard is decoded.
+Schema `mycelium-shard-portable@1` adds `version: 1`, `dim`, `shard_count`,
+`lane`, `space`, and per-shard `codec`/`code_nbytes`/`lane_id`/`spec_hash`. Each
+shard file is a normal `MYCS3` snapshot. The top manifest's routing `spec_hash`
+and each shard's SHA-256 are verified before the shard is decoded. Readers
+compare every shard's lane block and space with the top manifest and with each
+other; a mismatch is rejected. Missing `lane`/`space` means unrecorded, not a
+wildcard, so older manifests stay readable.
 
 ## 8. Canonical JSON
 

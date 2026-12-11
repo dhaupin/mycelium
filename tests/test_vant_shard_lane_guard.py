@@ -194,3 +194,29 @@ def test_checksum_flip_is_still_rejected(shard_sets):
     result = _run(flipped / "manifest.json", queries)
     assert result.returncode != 0
     assert "checksum mismatch" in _error(result)
+
+
+def test_manifest_space_disagreement_is_rejected(shard_sets):
+    root, queries, manifest, _ = shard_sets
+    tampered_dir = _copy_set(root, "space")
+    tampered = _read_manifest(tampered_dir)
+    tampered["space"] = "model-b"
+    _write_manifest(tampered_dir, tampered)
+    result = _run(tampered_dir / "manifest.json", queries)
+    assert result.returncode != 0
+    message = _error(result)
+    assert "shard lane mismatch" in message
+    assert "manifest.space=model-b" in message
+
+
+def test_manifest_lane_hash_disagreement_is_rejected(shard_sets):
+    root, queries, manifest, _ = shard_sets
+    tampered_dir = _copy_set(root, "lane-hash")
+    tampered = _read_manifest(tampered_dir)
+    tampered["lane"]["spec_hash"] = "0" * 64
+    _write_manifest(tampered_dir, tampered)
+    result = _run(tampered_dir / "manifest.json", queries)
+    assert result.returncode != 0
+    message = _error(result)
+    assert "shard lane mismatch" in message
+    assert "manifest lane.spec_hash=" in message

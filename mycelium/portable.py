@@ -171,6 +171,9 @@ def export_snapshot(
         "count": manifest["count"],
         "dim": manifest["dim"],
         "lane_visibility": visibility,
+        "lane": manifest["lane"],
+        "space": manifest["space"],
+        "saturation": manifest["saturation"],
         "code_nbytes": manifest["code_nbytes"],
         # Six decimals: a small manifest is a few hundred bytes, and a rounded
         # 0.001 on both the raw and the compressed size hides whether the

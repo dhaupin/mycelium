@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 from .kv import MyceliumKV
 from .lane_scope import normalize_visibility
+from .receipt import lane_block
 
 MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
 PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
@@ -227,6 +228,8 @@ class ShardedDB:
         self.lane_visibility = normalize_visibility(
             manifest.get("lane_visibility", "public")
         )
+        declared_lane = manifest.get("lane") if "lane" in manifest else ...
+        declared_space = manifest.get("space") if "space" in manifest else ...
         self.shards: list[MyceliumKV] = []
         seen_files: set[str] = set()
         for number, entry in enumerate(manifest["shards"]):
@@ -260,6 +263,27 @@ class ShardedDB:
                 if int(entry["code_nbytes"]) != int(codec_nbytes):
                     raise ValueError(f"portable shard code width mismatch: {path}")
             self._check_storage(store, path)
+            if declared_lane is not ...:
+                actual_lane = None
+                if store.compact:
+                    residual = (
+                        int(store.residual_bits)
+                        if store.compact_codec == "packed-residual-e8"
+                        else 0
+                    )
+                    try:
+                        actual_lane = lane_block(
+                            store.compact_codec,
+                            store.dim,
+                            store.compact_bits,
+                            residual,
+                        )
+                    except ValueError:
+                        actual_lane = None
+                if actual_lane != declared_lane:
+                    raise ValueError(f"portable shard lane mismatch: {path}")
+            if declared_space is not ... and store.space != declared_space:
+                raise ValueError(f"portable shard space mismatch: {path}")
             misplaced = [
                 key for key in store.keys() if self.spec.shard_for(key) != number
             ]
@@ -444,6 +468,10 @@ class ShardedDB:
             self.flush()
         entries = []
         lane_visibility = None
+        lane = None
+        space = None
+        lane_seen = False
+        space_seen = False
         for number, shard in enumerate(self.shards):
             target = output / f"shard-{number:03d}.mycs"
             detail = export_snapshot(
@@ -457,6 +485,16 @@ class ShardedDB:
                 lane_visibility = detail["lane_visibility"]
             elif lane_visibility != detail["lane_visibility"]:
                 raise ValueError("portable shard lane visibility mismatch")
+            if not lane_seen:
+                lane = detail["lane"]
+                lane_seen = True
+            elif lane != detail["lane"]:
+                raise ValueError("portable shard lane mismatch")
+            if not space_seen:
+                space = detail["space"]
+                space_seen = True
+            elif space != detail["space"]:
+                raise ValueError("portable shard space mismatch")
             entries.append(
                 {
                     "id": number,
@@ -465,6 +503,8 @@ class ShardedDB:
                     "sha256": _sha256_file(target),
                     "codec": self._storage.get("compact_codec", "packed-residual-e8"),
                     "code_nbytes": detail["code_nbytes"],
+                    "lane_id": (detail["lane"] or {}).get("lane_id"),
+                    "spec_hash": (detail["lane"] or {}).get("spec_hash"),
                 }
             )
         manifest = {
@@ -475,6 +515,8 @@ class ShardedDB:
             "dim": self.dim,
             "shard_count": self.spec.shards,
             "lane_visibility": lane_visibility or "public",
+            "lane": lane,
+            "space": space,
             "storage": self._storage,
             "shards": entries,
         }
