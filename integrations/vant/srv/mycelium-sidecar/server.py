@@ -158,7 +158,7 @@ def make_server(
                 }
                 error = backend.health_error()
                 if error is not None:
-                    payload["code"] = "database_locked"
+                    payload["code"] = backend.health_code()
                     payload["error"] = error
                 return self._send_json(200 if healthy else 503, payload)
             self._send_error(404, "not_found", f"not found: {self.path}")
@@ -206,6 +206,11 @@ def make_server(
                     return self._send_json(
                         200, {"ok": True, "top_k": top_k, "results": results}
                     )
+                if path == "/verify":
+                    return self._send_json(200, backend.verify())
+                if path == "/backup":
+                    result = backend.backup(body.get("path"))
+                    return self._send_json(200, {"ok": True, **result})
                 if path == "/delete":
                     deleted = backend.delete(body.get("id", ""))
                     return self._send_json(
@@ -223,7 +228,7 @@ def make_server(
                     return
                 self._send_error(404, "not_found", f"not found: {path}")
             except SidecarRequestError as exc:
-                self._send_error(400, exc.code, str(exc))
+                self._send_error(exc.status, exc.code, str(exc))
             except (ValueError, KeyError, TypeError) as exc:
                 self._send_error(400, "bad_request", str(exc))
             except DatabaseLockedError as exc:

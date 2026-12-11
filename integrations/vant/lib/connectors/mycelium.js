@@ -75,9 +75,19 @@ class MyceliumConnector {
         }
         if (!response.ok) {
             const detail = parsed && parsed.error ? parsed.error : `HTTP ${response.status}`;
+            let code = parsed && parsed.code;
+            if (!code) {
+                if (response.status === 401 || response.status === 403) {
+                    code = 'MYCELIUM_BAD_TOKEN';
+                } else if (response.status === 413) {
+                    code = 'MYCELIUM_BODY_TOO_LARGE';
+                } else {
+                    code = 'MYCELIUM_HTTP_ERROR';
+                }
+            }
             throw new MyceliumError(
                 `mycelium sidecar refused ${method} ${path}: ${detail}`,
-                response.status === 405 ? 'MYCELIUM_BAD_TOKEN' : 'MYCELIUM_HTTP_ERROR',
+                code,
                 response.status >= 500
             );
         }
@@ -100,12 +110,27 @@ class MyceliumConnector {
                     error: 'the endpoint did not identify as a mycelium sidecar'
                 };
             }
+            if (Number(health.contract) !== 1) {
+                throw new MyceliumError(
+                    `mycelium sidecar contract ${health.contract} is not supported (expected 1)`,
+                    'MYCELIUM_CONTRACT_MISMATCH',
+                    false
+                );
+            }
+            if (health.store && health.store !== 'open') {
+                throw new MyceliumError(
+                    `mycelium store is ${health.store}`,
+                    'MYCELIUM_STORE_NOT_OPEN',
+                    true
+                );
+            }
             if (health.dim) this.dim = health.dim;
             return { connected: true, ...health };
         } catch (error) {
             return {
                 connected: false,
                 error: error.message,
+                code: error.code || 'MYCELIUM_CONNECT_ERROR',
                 hint: 'Start integrations/vant/srv/mycelium-sidecar/main.py'
             };
         }

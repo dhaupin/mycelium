@@ -366,6 +366,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   bodies at 1 MiB (`MYCELIUM_SIDECAR_MAX_BODY_BYTES`) with 413.
 - T62: `restore()` refuses a source with a non-empty `<backup>.wal` instead of
   copying a stale snapshot prefix and reporting healthy.
+- T63: the sidecar reports `store` as `open|closed|damaged`, refuses damaged
+  reads with `MYCELIUM_STORE_DAMAGED` (503), adds `/verify` and `/backup`, and
+  the Vant connector rejects an unknown contract with
+  `MYCELIUM_CONTRACT_MISMATCH`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

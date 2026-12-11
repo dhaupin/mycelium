@@ -10,6 +10,8 @@ multiple of 8.
 
 from __future__ import annotations
 
+import hashlib
+import os
 import sys
 import threading
 from pathlib import Path
@@ -27,11 +29,40 @@ MAX_TOP_K = 1000
 
 
 class SidecarRequestError(ValueError):
-    """A malformed client request; the server maps it to HTTP 400."""
+    """A malformed client request; the server maps it to ``status``."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, status: int = 400):
         super().__init__(message)
         self.code = code
+        self.status = status
+
+
+class SidecarStoreError(SidecarRequestError):
+    """The store cannot serve the request; the server answers 503."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(code, message, status=503)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    try:
+        with temporary.open("wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def normalize_top_k(top_k) -> int:
@@ -64,6 +95,7 @@ class MyceliumBackend:
         self._lock = threading.RLock()
         self._file_lock: FileLock | None = None
         self._closed = False
+        self._had_snapshot = False
         self.open()
 
     @property
@@ -85,6 +117,7 @@ class MyceliumBackend:
 
     def _open_store(self) -> None:
         if self.path.exists():
+            self._had_snapshot = True
             self.store = MyceliumKV.load(
                 self.path, fsync=False, auto_flush=False
             )
@@ -110,6 +143,7 @@ class MyceliumBackend:
         )
         self.dim = dim
         self.compact = compact
+        self._had_snapshot = False
 
     def _ensure(self, dim: int) -> None:
         if self.store is None:
@@ -126,6 +160,28 @@ class MyceliumBackend:
             raise DatabaseLockedError(
                 f"database is locked by another process: {self.lock_path}"
             )
+
+    def store_state(self) -> str:
+        """Return ``open``, ``closed``, or ``damaged`` for ``/health``."""
+        if self._closed or self.store is None:
+            return "closed"
+        if self._had_snapshot:
+            if not self.path.exists() or self.path.stat().st_size == 0:
+                return "damaged"
+        return "open"
+
+    def _require_store(self) -> None:
+        state = self.store_state()
+        if state == "open":
+            return
+        if state == "closed":
+            raise SidecarStoreError(
+                "MYCELIUM_STORE_NOT_OPEN", "the store is not open"
+            )
+        raise SidecarStoreError(
+            "MYCELIUM_STORE_DAMAGED",
+            f"snapshot is missing or empty: {self.path}",
+        )
 
     def _search_vector(self, vector) -> np.ndarray:
         if vector is None:
@@ -163,6 +219,7 @@ class MyceliumBackend:
             raise ValueError("items must be a non-empty list")
         with self._lock:
             self._require_lock()
+            self._require_store()
             first = items[0]
             if not isinstance(first, dict):
                 raise ValueError("each item must be an object")
@@ -203,6 +260,7 @@ class MyceliumBackend:
         top_k = normalize_top_k(top_k)
         with self._lock:
             self._require_lock()
+            self._require_store()
             query = self._search_vector(vector)
             if self.store is None:
                 return []
@@ -231,6 +289,7 @@ class MyceliumBackend:
     def delete(self, key: str) -> bool:
         with self._lock:
             self._require_lock()
+            self._require_store()
             if self.store is None:
                 return False
             try:
@@ -244,6 +303,7 @@ class MyceliumBackend:
             self._require_lock()
             if self.store is not None:
                 self.store.save(self.path)
+                self._had_snapshot = True
             return self.stats()
 
     def reset(self) -> dict:
@@ -257,19 +317,121 @@ class MyceliumBackend:
                 self._create(dim)
             return self.stats()
 
+    def verify(self) -> dict:
+        """Compare the live store with its snapshot and report a verdict."""
+        with self._lock:
+            self._require_lock()
+            state = self.store_state()
+            if state == "closed":
+                raise SidecarStoreError(
+                    "MYCELIUM_STORE_NOT_OPEN", "the store is not open"
+                )
+            report = {
+                "path": str(self.path),
+                "dim": self.dim,
+                "count": len(self.store),
+                "compact": bool(self.store.compact),
+            }
+            if state == "damaged":
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_STORE_DAMAGED",
+                    "error": f"snapshot is missing or empty: {self.path}",
+                    **report,
+                }
+            if not self.path.exists():
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_SNAPSHOT_MISSING",
+                    "error": f"snapshot has not been flushed: {self.path}",
+                    **report,
+                }
+            try:
+                loaded = MyceliumKV.load(
+                    self.path,
+                    repair_wal=False,
+                    log=False,
+                    auto_flush=False,
+                )
+            except Exception as error:  # noqa: BLE001 — report, do not raise
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_SNAPSHOT_CORRUPT",
+                    "error": str(error),
+                    **report,
+                }
+            problems = []
+            if loaded.dim != self.dim:
+                problems.append(
+                    f"snapshot dimension is {loaded.dim}, not {self.dim}"
+                )
+            elif loaded.keys() != self.store.keys():
+                problems.append("snapshot keys do not match the open store")
+            else:
+                for key, expected in zip(self.store.keys(), self.store._vectors):
+                    actual, _ = loaded.get(key)
+                    if not np.allclose(actual, expected, atol=1e-5):
+                        problems.append(f"snapshot vector for {key!r} differs")
+                        break
+                if loaded._payloads != self.store._payloads:
+                    problems.append("snapshot payloads do not match the open store")
+            if problems:
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_SNAPSHOT_MISMATCH",
+                    "error": "; ".join(problems),
+                    **report,
+                }
+            data = self.path.read_bytes()
+            return {
+                "ok": True,
+                **report,
+                "codes_ok": True if self.store.compact else None,
+                "snapshot": {
+                    "path": str(self.path),
+                    "bytes": len(data),
+                    "sha256": _sha256_file(self.path),
+                },
+            }
+
+    def backup(self, destination) -> dict:
+        if not isinstance(destination, str) or not destination:
+            raise SidecarRequestError(
+                "path_required", "backup requires a destination path"
+            )
+        target = Path(destination)
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            self.store.save(self.path)
+            self._had_snapshot = True
+            data = self.path.read_bytes()
+            _atomic_write_bytes(target, data)
+            return {
+                "path": str(target),
+                "bytes": len(data),
+                "count": len(self.store),
+                "dim": self.dim,
+                "sha256": _sha256_file(target),
+            }
+
     def stats(self) -> dict:
         with self._lock:
             size = self.path.stat().st_size if self.path.exists() else 0
             wal = Path(str(self.path) + ".wal")
             wal_size = wal.stat().st_size if wal.exists() else 0
             return {
+                "store": self.store_state(),
                 "count": len(self.store) if self.store is not None else 0,
                 "dim": self.store.dim if self.store is not None else self.dim,
                 "compact": (
                     self.store.compact if self.store is not None else self.compact
                 ),
                 "snapshot_mb": round(size / 1e6, 3),
+                "snapshot_bytes": size,
+                "snapshot_sha256": _sha256_file(self.path) if size else None,
                 "wal_mb": round(wal_size / 1e6, 3),
+                "wal_bytes": wal_size,
                 "path": str(self.path),
                 "locked": self._file_lock is not None and self._file_lock.held,
                 "readonly": False,
@@ -277,16 +439,29 @@ class MyceliumBackend:
 
     def healthy(self) -> bool:
         return (
-            not self._closed
+            self.store_state() == "open"
             and self._file_lock is not None
             and self._file_lock.held
         )
 
+    def health_code(self) -> str | None:
+        if self._closed or self.store is None:
+            return "MYCELIUM_STORE_NOT_OPEN"
+        if self._file_lock is None or not self._file_lock.held:
+            return "database_locked"
+        if self.store_state() == "damaged":
+            return "MYCELIUM_STORE_DAMAGED"
+        return None
+
     def health_error(self) -> str | None:
         if self._closed:
             return "backend is closed"
+        if self.store is None:
+            return "the store is not open"
         if self._file_lock is None or not self._file_lock.held:
             return f"database is locked by another process: {self.lock_path}"
+        if self.store_state() == "damaged":
+            return f"snapshot is missing or empty: {self.path}"
         return None
 
     def close(self) -> None:

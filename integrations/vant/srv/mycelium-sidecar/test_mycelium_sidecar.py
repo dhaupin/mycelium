@@ -100,8 +100,134 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(body["service"], "mycelium")
         self.assertEqual(body["contract"], 1)
         self.assertEqual(body["dim"], 8)
+        self.assertEqual(body["store"], "open")
         self.assertTrue(body["locked"])
         self.assertFalse(body["readonly"])
+        self.assertIn("snapshot_sha256", body)
+        self.assertIn("wal_bytes", body)
+
+    def test_health_and_search_refuse_a_deleted_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "damaged.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                self.assertEqual(
+                    _request(
+                        server.base + "/index",
+                        "POST",
+                        {
+                            "items": [
+                                {
+                                    "id": "a",
+                                    "vector": [1] + [0] * 7,
+                                    "text": "alpha",
+                                }
+                            ]
+                        },
+                    )[0],
+                    200,
+                )
+                _request(server.base + "/flush", "POST", {})
+                path.unlink()
+
+                status, body = _request_status(server.base + "/health")
+                self.assertEqual(status, 503)
+                self.assertEqual(body["store"], "damaged")
+                self.assertEqual(body["code"], "MYCELIUM_STORE_DAMAGED")
+
+                status, body = _request_status(
+                    server.base + "/search",
+                    "POST",
+                    {"vector": [1] + [0] * 7},
+                )
+                self.assertEqual(status, 503)
+                self.assertEqual(body["code"], "MYCELIUM_STORE_DAMAGED")
+
+                status, body = _request_status(
+                    server.base + "/verify", "POST", {}
+                )
+                self.assertEqual(status, 200)
+                self.assertFalse(body["ok"])
+                self.assertEqual(body["code"], "MYCELIUM_STORE_DAMAGED")
+            finally:
+                server.stop()
+                backend.close()
+
+    def test_verify_reports_a_bit_flipped_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "bitflip.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                _request(
+                    server.base + "/index",
+                    "POST",
+                    {
+                        "items": [
+                            {
+                                "id": "a",
+                                "vector": [1] + [0] * 7,
+                                "text": "alpha",
+                            }
+                        ]
+                    },
+                )
+                _request(server.base + "/flush", "POST", {})
+                data = bytearray(path.read_bytes())
+                data[len(data) // 2] ^= 0xFF
+                path.write_bytes(data)
+
+                status, body = _request_status(
+                    server.base + "/verify", "POST", {}
+                )
+                self.assertEqual(status, 200)
+                self.assertFalse(body["ok"])
+                self.assertIn(
+                    body["code"],
+                    {
+                        "MYCELIUM_SNAPSHOT_CORRUPT",
+                        "MYCELIUM_SNAPSHOT_MISMATCH",
+                    },
+                )
+            finally:
+                server.stop()
+                backend.close()
+
+    def test_backup_copies_a_consistent_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "backup-source.npz"
+            target = Path(temporary) / "copy.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                _request(
+                    server.base + "/index",
+                    "POST",
+                    {
+                        "items": [
+                            {
+                                "id": "a",
+                                "vector": [1] + [0] * 7,
+                                "text": "alpha",
+                            }
+                        ]
+                    },
+                )
+                status, body = _request(
+                    server.base + "/backup",
+                    "POST",
+                    {"path": str(target)},
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(body["ok"])
+                self.assertEqual(body["count"], 1)
+                self.assertTrue(target.is_file())
+                with MyceliumDB.open(target, readonly=True) as copied:
+                    self.assertEqual(copied.keys(), ["a"])
+            finally:
+                server.stop()
+                backend.close()
 
     def test_index_search_flush_delete(self):
         self._reset()
@@ -124,6 +250,11 @@ class SidecarTest(unittest.TestCase):
         status, body = _request(self.base + "/flush", "POST", {})
         self.assertEqual(status, 200)
         self.assertGreater(body["snapshot_mb"], 0)
+
+        status, body = _request(self.base + "/verify", "POST", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertIn("sha256", body["snapshot"])
 
         status, body = _request(self.base + "/delete", "POST", {"id": "b"})
         self.assertEqual(status, 200)

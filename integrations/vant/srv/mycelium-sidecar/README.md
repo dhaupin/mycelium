@@ -9,11 +9,13 @@ wire.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"version":"mycelium-sidecar/0.1.0","count":0,"dim":384,"compact":true,"snapshot_mb":0,"wal_mb":0,"path":"...","locked":true,"readonly":false}` |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"version":"mycelium-sidecar/0.1.0","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
 | `POST /search` | `{"vector":[0.1,...],"top_k":5}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}]}` |
 | `POST /delete` | `{"id":"doc-1"}` | `{"ok":true,"deleted":true}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":1,"snapshot_mb":0.001,...}` |
+| `POST /verify` | `{}` | `{"ok":true,"count":1,"dim":384,"compact":true,"codes_ok":true,"snapshot":{"sha256":"..."}}` |
+| `POST /backup` | `{"path":"/tmp/copy.npz"}` | `{"ok":true,"path":"/tmp/copy.npz","bytes":...,"count":1,"dim":384,"sha256":"..."}` |
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then the server exits |
 
@@ -30,6 +32,20 @@ POST bodies are capped at 1 MiB by default. Set
 gets HTTP 413 `body_too_large` and the connection closes without indexing. A
 missing `Content-Length` gets 411 `length_required`; a negative or non-integer
 value gets 400 `length_invalid`; a short read gets 400 `body_incomplete`.
+
+## Store verdicts
+
+`/health` reports `store` as `open`, `closed`, or `damaged`. A snapshot that
+disappears or shrinks to zero bytes under a live sidecar turns `store` to
+`damaged` and `/health` to HTTP 503. `/search`, `/index`, and `/delete` then
+answer HTTP 503 with `MYCELIUM_STORE_DAMAGED` instead of an empty result.
+`/verify` returns the same report shape as `MyceliumDB.verify()`; a corrupt or
+mismatched snapshot answers HTTP 200 with `ok:false` and a
+`MYCELIUM_SNAPSHOT_*` code. `/backup` flushes first and copies atomically.
+
+The connector refuses a `contract` other than 1 with
+`MYCELIUM_CONTRACT_MISMATCH`, and a health payload whose `store` is not `open`
+with `MYCELIUM_STORE_NOT_OPEN`.
 
 ## Search validation
 
