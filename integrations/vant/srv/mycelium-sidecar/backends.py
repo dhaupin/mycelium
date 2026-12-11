@@ -439,6 +439,81 @@ class MyceliumBackend:
                 keys = [key for key in keys if key in candidate_keys]
             return sum(1 for key in keys if predicate(self.store.get(key)[1]))
 
+    def delete_many(self, ids) -> dict:
+        if not isinstance(ids, list) or any(not isinstance(key, str) for key in ids):
+            raise SidecarRequestError(
+                "ids_required", "delete-many requires an array of string ids"
+            )
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            missing = [key for key in ids if key not in self.store]
+            deleted = self.store.delete_many(ids)
+            return {"deleted": deleted, "missing": missing}
+
+    def _delete_keys(self, keys) -> int:
+        if not keys:
+            return 0
+        return self.store.delete_many(sorted(set(keys)))
+
+    def delete_where(
+        self, where=None, prefix=None, after=None, before=None
+    ) -> int:
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise SidecarRequestError(
+                    "scan_invalid", f"{name} must be a string or null"
+                )
+        if where is None and prefix is None and after is None and before is None:
+            raise SidecarRequestError(
+                "filter_required",
+                "delete-where needs a filter; use /reset to delete everything",
+            )
+        try:
+            predicate = compile_where(where)
+        except (TypeError, ValueError) as error:
+            raise SidecarRequestError("where_invalid", str(error)) from None
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            keys = self.store.keys()
+            if prefix is not None:
+                keys = [key for key in keys if key.startswith(prefix)]
+            if after is not None:
+                keys = [key for key in keys if key > after]
+            if before is not None:
+                keys = [key for key in keys if key < before]
+            if predicate is not None:
+                candidate_keys = self.store.payload_candidates(where)
+                if candidate_keys is not None:
+                    keys = [key for key in keys if key in candidate_keys]
+                keys = [key for key in keys if predicate(self.store.get(key)[1])]
+            return self._delete_keys(keys)
+
+    def delete_range(self, start=None, end=None) -> int:
+        if start is None and end is None:
+            raise SidecarRequestError(
+                "range_required",
+                "delete-range needs start or end; use /reset to delete everything",
+            )
+        if start is not None and not isinstance(start, str):
+            raise SidecarRequestError("scan_invalid", "start must be a string or null")
+        if end is not None and not isinstance(end, str):
+            raise SidecarRequestError("scan_invalid", "end must be a string or null")
+        with self._lock:
+            self._require_lock()
+            self._require_store()
+            keys = [
+                key
+                for key in self.store.keys()
+                if (start is None or key >= start) and (end is None or key < end)
+            ]
+            return self._delete_keys(keys)
+
     def delete(self, key: str) -> bool:
         with self._lock:
             self._require_lock()

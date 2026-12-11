@@ -17,6 +17,9 @@ wire.
 | `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
 | `POST /count` | `{"where?":{},"prefix?":"doc-","after?":null,"before?":null}` | `{"ok":true,"count":2}` |
 | `POST /delete` | `{"id":"doc-1"}` | `{"ok":true,"deleted":true}` |
+| `POST /delete-many` | `{"ids":["doc-1","doc-2"]}` | `{"ok":true,"deleted":2,"missing":["doc-3"]}` |
+| `POST /delete-where` | `{"where?":{},"prefix?":"doc-","after?":null,"before?":null}` | `{"ok":true,"deleted":2}` |
+| `POST /delete-range` | `{"start":"doc-1","end":"doc-3"}` | `{"ok":true,"deleted":2}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":1,"snapshot_mb":0.001,...}` |
 | `POST /verify` | `{}` | `{"ok":true,"count":1,"dim":384,"compact":true,"codes_ok":true,"snapshot":{"sha256":"..."}}` |
 | `POST /backup` | `{"path":"/tmp/copy.npz"}` | `{"ok":true,"path":"/tmp/copy.npz","bytes":...,"count":1,"dim":384,"sha256":"..."}` |
@@ -47,10 +50,16 @@ answer HTTP 503 with `MYCELIUM_STORE_DAMAGED` instead of an empty result.
 mismatched snapshot answers HTTP 200 with `ok:false` and a
 `MYCELIUM_SNAPSHOT_*` code. `/backup` flushes first and copies atomically.
 
+Batch deletes write one WAL frame per request. `/delete-many` reports absent
+ids in `missing` without failing, and `/delete-where` refuses an empty filter
+with `filter_required`; use `/reset` to remove everything. `/delete-range`
+uses `[start, end)` and needs at least one bound.
+
 The connector accepts contract 1 or 2, refuses any other value with
 `MYCELIUM_CONTRACT_MISMATCH`, and refuses a health payload whose `store` is not
 `open` with `MYCELIUM_STORE_NOT_OPEN`. It exposes `getAsync`, `getManyAsync`,
-`scanAsync`, and `countAsync` for the read routes.
+`scanAsync`, and `countAsync` for the read routes, plus `deleteManyAsync`,
+`deleteWhereAsync`, and `deleteRangeAsync`.
 
 ## Search validation
 

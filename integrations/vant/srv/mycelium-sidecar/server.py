@@ -238,6 +238,26 @@ def make_server(
                         before=body.get("before"),
                     )
                     return self._send_json(200, {"ok": True, "count": total})
+                if path == "/delete-many":
+                    result = backend.delete_many(body.get("ids"))
+                    return self._send_json(200, {"ok": True, **result})
+                if path == "/delete-where":
+                    deleted = backend.delete_where(
+                        where=body.get("where"),
+                        prefix=body.get("prefix"),
+                        after=body.get("after"),
+                        before=body.get("before"),
+                    )
+                    return self._send_json(
+                        200, {"ok": True, "deleted": deleted}
+                    )
+                if path == "/delete-range":
+                    deleted = backend.delete_range(
+                        start=body.get("start"), end=body.get("end")
+                    )
+                    return self._send_json(
+                        200, {"ok": True, "deleted": deleted}
+                    )
                 if path == "/delete":
                     deleted = backend.delete(body.get("id", ""))
                     return self._send_json(

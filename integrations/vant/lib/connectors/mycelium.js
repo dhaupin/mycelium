@@ -254,6 +254,27 @@ class MyceliumConnector {
         return Boolean(result.deleted);
     }
 
+    async deleteManyAsync(ids) {
+        if (!Array.isArray(ids)) {
+            throw new MyceliumError(
+                'deleteManyAsync needs an array of ids',
+                'MYCELIUM_BAD_IDS',
+                false
+            );
+        }
+        return this._request('POST', '/delete-many', {
+            ids: ids.map((id) => String(id))
+        });
+    }
+
+    async deleteWhereAsync(options = {}) {
+        return this._request('POST', '/delete-where', options);
+    }
+
+    async deleteRangeAsync(start, end) {
+        return this._request('POST', '/delete-range', { start, end });
+    }
+
     delete() {
         throw new MyceliumError(
             'vector.delete: the Mycelium connector deletes asynchronously - use deleteAsync()',

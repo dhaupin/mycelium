@@ -376,6 +376,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T65: the npm package exports `mycelium-db/vant`, `mycelium-db/vant/adapter`,
   and `mycelium-db/vant/snapshot`; `npm pack` must contain the connector and
   adapter, and the connector refuses an unsupported contract.
+- T66: sidecar `/delete-many`, `/delete-where`, and `/delete-range` delete in
+  one WAL frame; `/delete-many` reports `missing`, and an empty where filter is
+  refused. Connector adds `deleteManyAsync`, `deleteWhereAsync`, and
+  `deleteRangeAsync`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

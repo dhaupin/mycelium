@@ -304,6 +304,94 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
 
+    def test_delete_many_and_reload(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "delete-many.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                items = [
+                    {
+                        "id": f"doc-{index:03d}",
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "text": f"doc {index}",
+                    }
+                    for index in range(100)
+                ]
+                status, _ = _request(
+                    server.base + "/index", "POST", {"items": items}
+                )
+                self.assertEqual(status, 200)
+
+                status, body = _request(
+                    server.base + "/delete-many",
+                    "POST",
+                    {"ids": [item["id"] for item in items] + ["absent"]},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["deleted"], 100)
+                self.assertEqual(body["missing"], ["absent"])
+
+                status, body = _request(
+                    server.base + "/count", "POST", {}
+                )
+                self.assertEqual(body["count"], 0)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {"vector": [1, 0, 0, 0, 0, 0, 0, 0], "top_k": 5},
+                )
+                self.assertEqual(body["results"], [])
+
+                status, body = _request(
+                    server.base + "/scan", "POST", {"limit": 10}
+                )
+                self.assertEqual(body["items"], [])
+
+                _request(server.base + "/flush", "POST", {})
+            finally:
+                server.stop()
+                backend.close()
+
+            reopened = MyceliumBackend(path, dim=8, compact=True)
+            try:
+                self.assertEqual(len(reopened.store), 0)
+                self.assertTrue(reopened.verify()["ok"])
+            finally:
+                reopened.close()
+
+    def test_delete_where_and_range(self):
+        self._reset()
+        self._index_three()
+
+        status, body = _request(
+            self.base + "/delete-where", "POST", {"prefix": "a"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["deleted"], 1)
+
+        status, body = _request_status(
+            self.base + "/delete-where", "POST", {}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "filter_required")
+
+        status, body = _request(
+            self.base + "/delete-range", "POST", {"start": "b", "end": "c"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["deleted"], 1)
+
+        status, body = _request_status(
+            self.base + "/delete-range", "POST", {}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "range_required")
+
+        status, body = _request(self.base + "/count", "POST", {})
+        self.assertEqual(body["count"], 1)
+
     def test_index_search_flush_delete(self):
         self._reset()
         status, body = self._index_three()

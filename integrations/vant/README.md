@@ -55,6 +55,9 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /index` | `{"items":[{"id","vector","text","metadata"}]}` | `{"ok":true,"indexed":N,"count":N,...}` |
 | `POST /search` | `{"vector":[...],"top_k":5}` | `{"ok":true,"top_k":5,"results":[{"id","text","metadata","score","distance"}]}` |
 | `POST /delete` | `{"id":"..."}` | `{"ok":true,"deleted":true}` |
+| `POST /delete-many` | `{"ids":[...]}` | `{"ok":true,"deleted":N,"missing":[...]}` |
+| `POST /delete-where` | `{"where?":{},"prefix?":"..."}` | `{"ok":true,"deleted":N}` |
+| `POST /delete-range` | `{"start":"...","end":"..."}` | `{"ok":true,"deleted":N}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":N,"snapshot_mb":...}` |
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then exits |
