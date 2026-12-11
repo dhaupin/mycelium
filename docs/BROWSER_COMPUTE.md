@@ -149,8 +149,12 @@ never recomputes a lane or executes a submitted command.
 - `network` must be `false`; `verification: true` is rejected. `runs` is
   `1..10`, lane ids must be canonical, and rows/`pareto_ids`/`best_bytes` are
   checked structurally. No metric is recomputed.
-- The id is `sha256(canonical-json(normalized receipt))[:32]`; the normalized
-  receipt is stored at `lane:receipt:v1:<id>` with a 30-day TTL.
+- An optional `calibration` object records a device-relative microbenchmark
+  (`kind`, `ops`, `dim`, `elapsed_ms`). It is validated and stored, but excluded
+  from the receipt id so hardware timing does not split otherwise identical
+  receipts.
+- The id is `sha256(canonical-json(normalized receipt without calibration))[:32]`;
+  the normalized receipt is stored at `lane:receipt:v1:<id>` with a 30-day TTL.
 - Re-posting the same canonical receipt is idempotent.
 - If `MYCELIUM_LANE_EDGE_KV` is missing or throws, the store returns `503` and never
   reports a receipt as stored.

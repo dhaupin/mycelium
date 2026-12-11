@@ -15,6 +15,10 @@ const MAX_TASK_ID = 64;
 const MAX_CODEC_VERSION = 32;
 const MAX_CORPUS_SOURCE = 128;
 const MAX_LANE_ID = 64;
+const MAX_CALIBRATION_KIND = 64;
+const MAX_CALIBRATION_OPS = 100000;
+const MAX_CALIBRATION_DIM = 4096;
+const MAX_CALIBRATION_MS = 60000;
 const KERNEL_BLOCKS = { d4: 4, e8: 8 };
 const RECEIPT_ID_PATTERN = new RegExp(`^[0-9a-f]{${RECEIPT_ID_LENGTH}}$`);
 
@@ -238,6 +242,32 @@ function normalizeParetoIds(raw, rowsById, errors) {
   return ids;
 }
 
+function normalizeCalibration(raw, errors) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    errors.push("calibration must be an object");
+    return null;
+  }
+  if (!boundedString(raw.kind, MAX_CALIBRATION_KIND)) {
+    errors.push(`calibration.kind must be a string of 1..${MAX_CALIBRATION_KIND} characters`);
+  }
+  if (!safeInteger(raw.ops) || raw.ops < 1 || raw.ops > MAX_CALIBRATION_OPS) {
+    errors.push(`calibration.ops must be an integer in 1..${MAX_CALIBRATION_OPS}`);
+  }
+  if (!safeInteger(raw.dim) || raw.dim < 1 || raw.dim > MAX_CALIBRATION_DIM) {
+    errors.push(`calibration.dim must be an integer in 1..${MAX_CALIBRATION_DIM}`);
+  }
+  if (!finiteNumber(raw.elapsed_ms) || raw.elapsed_ms <= 0 || raw.elapsed_ms > MAX_CALIBRATION_MS) {
+    errors.push(`calibration.elapsed_ms must be a finite number in (0, ${MAX_CALIBRATION_MS}]`);
+  }
+  return {
+    kind: raw.kind,
+    ops: raw.ops,
+    dim: raw.dim,
+    elapsed_ms: raw.elapsed_ms,
+  };
+}
+
 function normalizeBestBytes(raw, errors) {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== "object" || Array.isArray(raw)) {
@@ -299,25 +329,33 @@ export function normalizeReceipt(payload) {
 
   const paretoIds = normalizeParetoIds(payload.pareto_ids, rowsById, errors);
   const bestBytes = normalizeBestBytes(payload.best_bytes, errors);
+  const calibration = normalizeCalibration(payload.calibration, errors);
   const elapsed = payload.elapsed_ms;
 
   if (errors.length) return { receipt: null, errors };
-  return {
-    receipt: {
-      schema: JOB_SCHEMA,
-      task_id: payload.task_id,
-      codec_version: payload.codec_version,
-      network: false,
-      verification: false,
-      runs,
-      elapsed_ms: finiteNumber(elapsed) && elapsed >= 0 ? elapsed : null,
-      corpus,
-      best_bytes: bestBytes,
-      pareto_ids: paretoIds,
-      rows,
-    },
-    errors,
+  const receipt = {
+    schema: JOB_SCHEMA,
+    task_id: payload.task_id,
+    codec_version: payload.codec_version,
+    network: false,
+    verification: false,
+    runs,
+    elapsed_ms: finiteNumber(elapsed) && elapsed >= 0 ? elapsed : null,
+    corpus,
+    best_bytes: bestBytes,
+    pareto_ids: paretoIds,
+    rows,
   };
+  if (calibration) receipt.calibration = calibration;
+  return { receipt, errors };
+}
+
+// Device speed is hardware-relative and must not split otherwise identical
+// receipts, so calibration is stored but excluded from the canonical id.
+export function receiptIdPayload(receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return receipt;
+  const { calibration, ...rest } = receipt;
+  return rest;
 }
 
 export function canonicalJson(value) {
@@ -451,7 +489,7 @@ export async function onRequestPost({ request, env } = {}) {
   if (errors.length) return json({ schema: STORE_SCHEMA, status: "invalid", errors }, 400);
 
   const canonical = canonicalJson(receipt);
-  const id = await receiptId(canonical);
+  const id = await receiptId(canonicalJson(receiptIdPayload(receipt)));
   const key = receiptKey(id);
   const kv = env?.MYCELIUM_LANE_EDGE_KV || env?.LANE_EDGE_KV || null;
   if (!kv) return json({ error: "receipt store unavailable" }, 503);

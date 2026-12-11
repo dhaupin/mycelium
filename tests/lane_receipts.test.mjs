@@ -21,6 +21,7 @@ import {
   onRequestPost,
   parseLaneId,
   receiptId,
+  receiptIdPayload,
 } from "../web/functions/api/lanes/receipts.js";
 
 const example = JSON.parse(
@@ -143,6 +144,40 @@ test("receipt id matches the committed edge canonical hash", async () => {
   assert.deepEqual(errors, []);
   const canonical = canonicalJson(receipt);
   assert.equal(await receiptId(canonical), EXAMPLE_ID);
+});
+
+test("device calibration is stored but excluded from the receipt id", async () => {
+  const calibrated = structuredClone(example);
+  calibrated.calibration = {
+    kind: "float32-dot-64x1000",
+    ops: 1000,
+    dim: 64,
+    elapsed_ms: 2.5,
+  };
+  const { receipt, errors } = normalizeReceipt(calibrated);
+  assert.deepEqual(errors, []);
+  assert.equal(receipt.calibration.elapsed_ms, 2.5);
+  assert.equal(
+    await receiptId(canonicalJson(receiptIdPayload(receipt))),
+    EXAMPLE_ID,
+    "hardware timing must not split otherwise identical receipts",
+  );
+
+  const kv = fakeKV();
+  const response = await onRequestPost({
+    request: post(body(calibrated)),
+    env: { MYCELIUM_LANE_EDGE_KV: kv },
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.receipt_id, EXAMPLE_ID);
+  const put = kv.puts.find((entry) => entry.key === `${KEY_PREFIX}${EXAMPLE_ID}`);
+  const stored = JSON.parse(put.value);
+  assert.deepEqual(stored.calibration, calibrated.calibration);
+
+  const bad = structuredClone(calibrated);
+  bad.calibration.elapsed_ms = 0;
+  assert.match(normalizeReceipt(bad).errors.join("; "), /calibration\.elapsed_ms/);
 });
 
 test("stores one normalized receipt under a namespaced key with a TTL", async () => {

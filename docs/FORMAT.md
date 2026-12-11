@@ -571,7 +571,7 @@ The harness should reuse these existing artifacts before adding new fixtures:
 | `labs/data/codec_golden/packed_e8_base.json` | non-64D base-E8 code bytes and decoded float32 bytes |
 | `labs/data/codec_golden/packed_e8_base.mycs` | a base-E8 `MYCS3` snapshot read by Node |
 | `labs/reports/e1-format-boundary-audit.md` | mutation matrix, observed reader behavior, and open gaps |
-| `labs/data/browser_receipt_example.json` | canonical receipt id `d2ddc4cc0677e55895b74ff4797e3dbb` |
+| `labs/data/browser_receipt_example.json` | canonical receipt id `05ed38b125fee61a5fd7bd87a672714e` |
 | `labs/data/lane_node_conformance.json` | E8 7+5, 101 B/code, 256 records, Node top-1 |
 | `labs/data/lane_scores.jsonl` | lane ids and measured lane rows |
 | `labs/data/lane_promotion_vote.json` | lane ids used by the promotion packet |

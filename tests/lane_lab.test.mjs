@@ -64,6 +64,23 @@ test('Hadamard lane ids and outlier recall are exposed to the worker', () => {
   assert.ok(row.recall_at_10 >= 0.9);
 });
 
+test('browser worker emits a device calibration object', async () => {
+  const messages = [];
+  globalThis.self = { postMessage: (message) => messages.push(message) };
+  try {
+    await import(`../web/dist/js/lane-lab-worker.mjs?calibration=${Date.now()}`);
+    globalThis.self.onmessage({ data: { type: 'run', dim: 8, train: 8, queries: 2, runs: 1 } });
+    const done = messages.find((message) => message.type === 'done');
+    assert.ok(done, 'worker posted a done message');
+    assert.equal(done.calibration.kind, 'float32-dot-64x1000');
+    assert.equal(done.calibration.ops, 1000);
+    assert.equal(done.calibration.dim, 64);
+    assert.ok(done.calibration.elapsed_ms > 0);
+  } finally {
+    delete globalThis.self;
+  }
+});
+
 test('local sweep covers 56 lanes and yields a Pareto frontier', () => {
   const corpus = buildCorpus({ dim: 64, train: 64, queries: 16, seed: 39 });
   const truth = exactTopK(corpus.train, corpus.queries, 10);

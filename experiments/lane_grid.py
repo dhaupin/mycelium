@@ -99,7 +99,8 @@ class GridStore:
         errors = self._binding_errors(payload, receipt)
         if errors:
             return 400, {"status": "invalid", "errors": errors}
-        canonical = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
+        canonical_receipt = {key: value for key, value in receipt.items() if key != "calibration"}
+        canonical = json.dumps(canonical_receipt, sort_keys=True, separators=(",", ":")).encode()
         receipt_id = hashlib.sha256(canonical).hexdigest()[:16]
         receipt_path = self.receipts / f"{receipt_id}.json"
         report_path = self.reports / f"{receipt_id}.json"

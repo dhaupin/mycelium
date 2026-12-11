@@ -44,3 +44,21 @@ def test_receipt_rejects_non_object_payload():
     receipt, errors = validate([])
     assert receipt == {}
     assert errors == ["receipt must be a JSON object"]
+
+
+def test_receipt_accepts_device_calibration_and_rejects_bad_values():
+    data = json.loads((DATA / "browser_receipt_example.json").read_text())
+    data["calibration"] = {
+        "kind": "float32-dot-64x1000",
+        "ops": 1000,
+        "dim": 64,
+        "elapsed_ms": 2.5,
+    }
+    receipt, errors = validate(data)
+    assert not errors
+    assert receipt["calibration"]["elapsed_ms"] == 2.5
+
+    data["calibration"]["elapsed_ms"] = 0
+    receipt, errors = validate(data)
+    assert receipt == {}
+    assert any("calibration.elapsed_ms" in error for error in errors)

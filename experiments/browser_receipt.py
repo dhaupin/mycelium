@@ -19,6 +19,39 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = "mycelium-browser-job@1"
 LEGACY_SCHEMA = "legacy-browser-job@0"
 DEFAULT_TASK = "local-synthetic-56"
+MAX_CALIBRATION_KIND = 64
+MAX_CALIBRATION_OPS = 100000
+MAX_CALIBRATION_DIM = 4096
+MAX_CALIBRATION_MS = 60000
+
+
+def _normalize_calibration(raw: Any) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("calibration must be an object")
+    kind = raw.get("kind")
+    ops = raw.get("ops")
+    dim = raw.get("dim")
+    elapsed = raw.get("elapsed_ms")
+    if not isinstance(kind, str) or not 1 <= len(kind) <= MAX_CALIBRATION_KIND:
+        raise ValueError(
+            f"calibration.kind must be a string of 1..{MAX_CALIBRATION_KIND} characters"
+        )
+    if isinstance(ops, bool) or not isinstance(ops, int) or not 1 <= ops <= MAX_CALIBRATION_OPS:
+        raise ValueError(f"calibration.ops must be an integer in 1..{MAX_CALIBRATION_OPS}")
+    if isinstance(dim, bool) or not isinstance(dim, int) or not 1 <= dim <= MAX_CALIBRATION_DIM:
+        raise ValueError(f"calibration.dim must be an integer in 1..{MAX_CALIBRATION_DIM}")
+    if (
+        isinstance(elapsed, bool)
+        or not isinstance(elapsed, (int, float))
+        or not math.isfinite(elapsed)
+        or not 0 < elapsed <= MAX_CALIBRATION_MS
+    ):
+        raise ValueError(
+            f"calibration.elapsed_ms must be a finite number in (0, {MAX_CALIBRATION_MS}]"
+        )
+    return {"kind": kind, "ops": ops, "dim": dim, "elapsed_ms": float(elapsed)}
 
 
 def _normalize(data: dict[str, Any]) -> dict[str, Any]:
@@ -29,6 +62,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
     else:
         raise ValueError("not a browser job receipt")
     runs = int(data.get("runs", 1))
+    calibration = _normalize_calibration(data.get("calibration"))
     pareto_ids = list(data.get("pareto_ids", []))
     pareto_set = set(pareto_ids)
     rows = []
@@ -37,7 +71,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
         row.setdefault("runs", runs)
         row.setdefault("pareto_runs", 1 if row.get("lane_id") in pareto_set else 0)
         rows.append(row)
-    return {
+    receipt = {
         "schema": schema,
         "task_id": data.get("task_id", DEFAULT_TASK),
         "codec_version": data.get("codec_version", "0.1.0"),
@@ -50,6 +84,9 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
         "pareto_ids": pareto_ids,
         "rows": rows,
     }
+    if calibration is not None:
+        receipt["calibration"] = calibration
+    return receipt
 
 
 def validate(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:

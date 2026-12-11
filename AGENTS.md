@@ -344,6 +344,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `MYCELIUM_LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding is live; staging preview is
   degraded and optional.
+- T44f: browser jobs emit an optional `calibration` object
+  (`float32-dot-64x1000`, ops, dim, elapsed_ms). Edge and Python validate and
+  store it, but the receipt id excludes it so device speed does not split
+  otherwise identical quality receipts.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

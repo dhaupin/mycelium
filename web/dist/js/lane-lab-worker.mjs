@@ -8,6 +8,35 @@ import {
   transformVectors,
 } from './lane-codec.mjs';
 
+const CALIBRATION_OPS = 1000;
+const CALIBRATION_DIM = 64;
+
+function measureCalibration() {
+  const left = new Float32Array(CALIBRATION_DIM);
+  const right = new Float32Array(CALIBRATION_DIM);
+  for (let index = 0; index < CALIBRATION_DIM; index += 1) {
+    left[index] = Math.sin(index + 1);
+    right[index] = Math.cos(index + 1);
+  }
+  const started = performance.now();
+  let sink = 0;
+  for (let op = 0; op < CALIBRATION_OPS; op += 1) {
+    let dot = 0;
+    for (let index = 0; index < CALIBRATION_DIM; index += 1) {
+      dot += left[index] * right[index];
+    }
+    sink += dot;
+  }
+  const elapsed = performance.now() - started;
+  if (!Number.isFinite(sink)) throw new Error('calibration produced a non-finite result');
+  return {
+    kind: 'float32-dot-64x1000',
+    ops: CALIBRATION_OPS,
+    dim: CALIBRATION_DIM,
+    elapsed_ms: Number(elapsed.toFixed(3)),
+  };
+}
+
 self.onmessage = (event) => {
   if (!event.data || event.data.type !== 'run') return;
   const {
@@ -24,6 +53,7 @@ self.onmessage = (event) => {
   const totalRuns = Math.max(1, Math.min(1000, Math.floor(Number(runs) || 1)));
   const specs = laneSpecs(dim, transform, transformSeed);
   const aggregate = new Map();
+  const calibration = measureCalibration();
   const started = performance.now();
 
   for (let run = 0; run < totalRuns; run += 1) {
@@ -105,6 +135,7 @@ self.onmessage = (event) => {
     network: false,
     verification: false,
     runs: totalRuns,
+    calibration,
     rows,
     pareto_ids: paretoIds,
     elapsed_ms: performance.now() - started,

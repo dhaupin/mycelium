@@ -115,6 +115,31 @@ def test_submit_helper_uses_the_local_grid(grid):
     assert body["status"] == "verified"
 
 
+def test_calibration_is_stored_without_changing_the_receipt_id(tmp_path):
+    payload = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    plain = GridStore(tmp_path / "plain")
+    status, body = plain.submit(payload)
+    assert status == 200
+    assert body["status"] == "verified"
+
+    calibrated = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    calibrated["calibration"] = {
+        "kind": "float32-dot-64x1000",
+        "ops": 1000,
+        "dim": 64,
+        "elapsed_ms": 2.5,
+    }
+    store = GridStore(tmp_path / "calibrated")
+    status, calibrated_body = store.submit(calibrated)
+    assert status == 200
+    assert calibrated_body["status"] == "verified"
+    assert calibrated_body["receipt_id"] == body["receipt_id"]
+    stored = json.loads(
+        (store.receipts / f"{calibrated_body['receipt_id']}.json").read_text(encoding="utf-8")
+    )
+    assert stored["calibration"]["elapsed_ms"] == 2.5
+
+
 def test_receipt_is_stored_and_verified(grid):
     base, store = grid
     payload = EXAMPLE.read_bytes()
