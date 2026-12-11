@@ -20,6 +20,19 @@ const DELTA_MAGIC = Buffer.from('MYCD3\n');
 const DELTA_MAGIC_V2 = Buffer.from('MYCD2\n');
 const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 
+const LANE_VISIBILITIES = new Set(['public', 'private']);
+
+function normalizeLaneVisibility(value) {
+    if (value === undefined || value === null) return 'public';
+    const scope = String(value).trim().toLowerCase();
+    if (!LANE_VISIBILITIES.has(scope)) {
+        throw new Error(
+            `lane visibility must be one of ['private', 'public'], not ${JSON.stringify(value)}`
+        );
+    }
+    return scope;
+}
+
 function readUInt32(buffer, offset) {
     if (offset + 4 > buffer.length) {
         throw new Error('truncated mycelium portable snapshot');
@@ -309,6 +322,8 @@ class MyceliumSnapshot {
         this.keys = [...manifest.keys];
         this.payloads = [...(manifest.payloads || [])];
         this.dim = manifest.dim;
+        this.lane_visibility = normalizeLaneVisibility(manifest.lane_visibility);
+        manifest.lane_visibility = this.lane_visibility;
         this.codec = manifest.codec || 'packed-residual-e8';
         this.delta_compact_records = 256;
         this.delta_compact_bytes = 1000000;
@@ -408,6 +423,7 @@ class MyceliumSnapshot {
             count: records.length,
             metric: 'l2',
             codec: 'packed-residual-e8',
+            lane_visibility: 'public',
             keys: records.map((record) => record.key),
             payloads: records.map((record) => record.payload === undefined ? {} : record.payload),
             base_bits: baseBits,
@@ -978,6 +994,8 @@ module.exports = {
     decodeInto,
     encodeVector,
     encodeE8BaseVector,
+    LANE_VISIBILITIES,
+    normalizeLaneVisibility,
     readDelta,
     nearestE8,
     roundEven,

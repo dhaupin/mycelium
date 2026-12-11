@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const { MyceliumSnapshot } = require('./mycelium-snapshot');
+const { MyceliumSnapshot, normalizeLaneVisibility } = require('./mycelium-snapshot');
 
 function now() {
     return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -107,10 +107,11 @@ class ShardedSnapshot {
         this.directory = directory;
         this.dim = manifest.dim;
         this.shard_count = manifest.shard_count;
-        this.lane_visibility =
+        this.lane_visibility = normalizeLaneVisibility(
             manifest.lane_visibility ??
-            snapshots[0]?.manifest?.lane_visibility ??
-            'public';
+                snapshots[0]?.lane_visibility ??
+                'public'
+        );
         this.count = snapshots.reduce((total, snapshot) => total + snapshot.count, 0);
     }
 
@@ -126,7 +127,7 @@ class ShardedSnapshot {
         }
         const snapshots = [];
         const storage = manifest.storage || {};
-        const declaredVisibility = manifest.lane_visibility ?? 'public';
+        const declaredVisibility = normalizeLaneVisibility(manifest.lane_visibility);
         const seenLane = {};
         for (const entry of manifest.shards) {
             const file = path.join(directory, entry.file);
@@ -138,7 +139,7 @@ class ShardedSnapshot {
             if (snapshot.dim !== manifest.dim) {
                 throw new Error(`shard dimension mismatch: ${file}`);
             }
-            const shardVisibility = snapshot.manifest.lane_visibility ?? 'public';
+            const shardVisibility = snapshot.lane_visibility;
             if (shardVisibility !== declaredVisibility) {
                 throw new Error(
                     `shard lane visibility mismatch: ${path.basename(file)} has ` +
