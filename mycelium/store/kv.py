@@ -677,7 +677,9 @@ class MyceliumKV:
                 arrays["codes"] = np.frombuffer(
                     b"".join(encoded), dtype=np.uint8
                 ).reshape(len(encoded), codec.nbytes)
-                if hasattr(codec, "base"):
+                if hasattr(codec, "fit_arrays"):
+                    center, scale = codec.fit_arrays()
+                elif hasattr(codec, "base"):
                     center = codec.base.center
                     scale = codec.base.scale
                 else:
@@ -771,15 +773,7 @@ class MyceliumKV:
                     )
                     center = np.asarray(data["compact_center"], dtype=float)
                     scale = np.asarray(data["compact_scale"], dtype=float)
-                    if hasattr(codec, "base"):
-                        codec.base.center = center
-                        codec.base.scale = scale
-                    elif codec.codec_id == "packed-e8":
-                        codec.center = center.reshape(codec.n_blocks, 8)
-                        codec.scale = scale.reshape(codec.n_blocks)
-                    else:
-                        codec.center = center.reshape(codec.n_blocks, 4)
-                        codec.scale = scale.reshape(codec.n_blocks)
+                    codec.load_fit({"center": center, "scale": scale})
                     declared = compact_meta.get("nbytes")
                     if declared is not None and int(declared) != codec.nbytes:
                         raise ValueError(

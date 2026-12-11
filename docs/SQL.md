@@ -1,0 +1,129 @@
+# SQL surface (PostgreSQL wire, stage 1)
+
+Status: read-only stage 1. The server speaks PostgreSQL protocol v3 and
+executes a deliberately small SELECT subset over one Mycelium collection. It is
+not a general PostgreSQL server and does not claim PostgreSQL compatibility
+beyond the messages and queries listed here.
+
+The decision record is [labs/PRD_COMPATIBILITY.md](../labs/PRD_COMPATIBILITY.md):
+PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
+SQLite/D1 is a separate lane with no file-format compatibility claim.
+
+## Run it
+
+```bash
+python -m mycelium.sql \
+  --db ./vectors.npz \
+  --table documents \
+  --key id \
+  --vector embedding \
+  --host 127.0.0.1 \
+  --port 5432
+```
+
+The database must already exist. The server opens it read-only and maps:
+
+- `id` to the Mycelium key;
+- `embedding` to the stored vector;
+- every other payload field to a SQL column.
+
+Then connect with any PostgreSQL client:
+
+```bash
+psql "host=127.0.0.1 port=5432 user=test dbname=test"
+```
+
+```sql
+SELECT id, title
+FROM documents
+WHERE tenant = 'acme'
+ORDER BY embedding <-> '[0.1, 0.2, 0.3, 0.4]'
+LIMIT 10;
+```
+
+The `'[...]'` form is a JSON array. A client that binds a vector parameter can
+send the same JSON text through `$1`.
+
+## Supported grammar
+
+- `SELECT` from one table, with `*` or a column/expression list.
+- `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
+  parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
+- `ORDER BY` one or more expressions, `ASC`/`DESC`.
+- Vector order: `ORDER BY embedding <-> $1` or
+  `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
+- `LIMIT` and `OFFSET`.
+- `SELECT` without `FROM` for constants and `version()`.
+- `SHOW` for a small set of settings (`server_version`, `client_encoding`,
+  `transaction_isolation`, `search_path`, and similar).
+- `SET`, `BEGIN`, `COMMIT`, `ROLLBACK`, and `DISCARD` as no-ops so client
+  startup probes do not fail.
+- `information_schema.tables` and `information_schema.columns`.
+
+Every other statement fails with a SQLSTATE error. There are no joins,
+aggregates, subqueries, `GROUP BY`, writes, DDL, or transactions with effects.
+
+## Wire behavior
+
+`mycelium/sql/pgwire.py` implements:
+
+- startup, `SSLRequest` refusal (`N`), trust authentication, parameter status,
+  backend key data, and `ReadyForQuery`;
+- simple query (`Q`);
+- extended query: `Parse`, `Bind`, `Describe`, `Execute`, `Close`, `Sync`,
+  `Flush`, `Terminate`;
+- text-format parameters and results; binary formats fail closed;
+- `RowDescription`, `DataRow`, `CommandComplete`, `EmptyQueryResponse`,
+  `PortalSuspended`, `ParseComplete`, `BindComplete`, `CloseComplete`,
+  `ParameterDescription`, `NoData`, and `ErrorResponse`.
+
+`Execute` with a positive row limit returns `PortalSuspended` and resumes on the
+next `Execute`, so a client can page a portal.
+
+## Catalog and types
+
+`Catalog.from_store()` samples up to 200 rows and infers payload column types.
+The key is `text`; the vector column is reported as `vector` in
+`information_schema` and sent as JSON text on the wire. Payload scalars map to
+`boolean`, `bigint`, `double precision`, `json`, and `text`.
+
+The catalog is a snapshot of the schema at server start. Add a column by writing
+a payload field and restarting the server; there is no online schema migration
+yet.
+
+## Safety
+
+- The SQL path is read-only. `INSERT`, `UPDATE`, `DELETE`, and DDL are rejected
+  by the parser.
+- Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
+  not expose this port to the public internet.
+- The server does not implement TLS. Put it behind a local proxy if transport
+  encryption is required.
+- The parser rejects unknown syntax instead of guessing. Unknown tables,
+  columns, functions, and codecs fail closed.
+
+## Performance
+
+The first slice materializes the collection through `MyceliumDB.scan()` and
+sorts in Python. That is correct and simple, but it is not the final query
+engine. The next slice should push the vector ordering into
+`MyceliumDB.search()` so the index and lane codec are used, then add a planner
+that chooses index scan vs. payload scan. The PRD calls this the
+index/lane/codec/exact-rerank/filter-pushdown plan.
+
+## Tests
+
+```bash
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py
+```
+
+The wire test drives startup, SSL refusal, a simple query, an extended query
+with portal suspension, and an error response using raw protocol bytes. A local
+smoke with `psycopg` 3.3 (not a project dependency) also returned typed rows for
+simple and parameterized queries.
+
+## Stage 2
+
+The Supabase-style HTTP API is not implemented. It should reuse the same
+`Engine`, `Catalog`, and result types so the wire and HTTP surfaces cannot
+diverge. Do not add a second SQL parser for HTTP.

@@ -298,7 +298,17 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 584 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
+- Codec registry: `mycelium/store/codec_registry.py` is the dispatch table;
+  `scalar-int8` is a pilot with Python/Node golden parity, not a default lane.
+  Contract and promotion bar: `docs/CODECS.md`.
+- Text transform gate: the Hadamard lane transform is measured on digits, an
+  outlier corpus, and a 1,071-chunk LSA text holdout. Text sits at the E8 recall
+  ceiling and shows no gain, so Hadamard stays opt-in. Report:
+  `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
+- SQL stage 1: `python -m mycelium.sql` serves a read-only PostgreSQL-wire
+  subset (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog).
+  Trust auth only; no TLS, writes, joins, or aggregates. `docs/SQL.md`.
+- Tests: 615 Python (9 skipped), 227 Node; conformance 123/123; T62-T84 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and

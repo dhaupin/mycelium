@@ -110,7 +110,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `dim` | integer | yes | vector dimension |
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
-| `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, or `"packed-residual-e8"` |
+| `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, `"packed-residual-e8"`, or the pilot `"scalar-int8"` |
 | `lane_visibility` | string | no | `"public"` (default) or `"private"` |
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
@@ -127,7 +127,8 @@ Validation rules:
 - every payload is strict JSON: `null`, booleans, strings, finite numbers,
   arrays, and objects with string keys; `NaN`/`Infinity` and non-string keys
   are rejected before a WAL or snapshot is written.
-- `dim` must be a positive multiple of the codec block size.
+- `dim` must be a positive multiple of the codec block size. The `scalar-int8`
+  pilot has a block size of one, so any positive `dim` is valid.
 - the codec-specific fields below must be present and consistent.
 - `lane_visibility`, when present, must be `"public"` or `"private"`. A private
   lane is not exported by default; `--release-lane` (or `release_lane=True` in
@@ -178,7 +179,23 @@ Validation rules:
 
 The four trailing bytes are the residual scale as a little-endian float32.
 
-### 3.6 Compatibility
+### 3.6 `scalar-int8` manifest fields (pilot)
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `bits` | integer | `8` |
+| `n_blocks` | integer | `dim` |
+| `code_nbytes` | integer | `dim` |
+| `fit` | string | `"per-dim-center-scale"` |
+| `packing` | string | `"byte-per-dimension"` |
+| `center` | array of numbers | length `dim` |
+| `scale` | array of numbers | length `dim` |
+
+The codec is a registry pilot, not a default lane. See
+[CODECS.md](CODECS.md). It uses the same `MYCS3` compact code slot; a reader
+dispatches on `codec` and validates `code_nbytes == dim`.
+
+### 3.7 Compatibility
 
 - A `MYCS3` reader must accept `MYCS1`, `MYCS2`, and `MYCS3`.
 - A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown

@@ -166,14 +166,14 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T80, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T84, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, release lane, and marketing site are
   wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 584 Python (9 skipped), 223 Node, plus native wheels on Linux,
+- **Tests:** 615 Python (9 skipped), 227 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
 - **Next:** build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
@@ -200,8 +200,9 @@ viewers are still public.
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
-| Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
+| Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire stage 1, read-only SELECT subset |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |

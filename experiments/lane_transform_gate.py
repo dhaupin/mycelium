@@ -18,6 +18,7 @@ import numpy as np
 import mycelium
 from experiments.lane_real import evaluate_spec
 from experiments.lane_second_corpus import load_digits_corpus, split
+from experiments.lane_text_corpus import embed_text, load_text_corpus, split_text
 from experiments.lane_sweep import build_corpus
 from mycelium.store.lane_spec import LaneSpec
 
@@ -130,6 +131,15 @@ def main() -> None:
         queries = synthetic[order[450:]]
         evaluate(rows, "synthetic-outlier", train, queries, seed)
 
+    text_chunks, text_dataset = load_text_corpus()
+    for seed in SEEDS:
+        train_text, query_text = split_text(text_chunks, 900, 300, seed)
+        # Short excerpts make the holdout harder than matching a whole chunk
+        # against itself; the full-chunk corpus sits at the recall ceiling.
+        query_text = [" ".join(text.split()[:40]) for text in query_text]
+        train, queries = embed_text(train_text, query_text)
+        evaluate(rows, "text-lsa", train, queries, seed)
+
     summary = summarize(rows)
     finite = all(
         np.isfinite(row[key])
@@ -143,8 +153,9 @@ def main() -> None:
         "code_version": mycelium.__version__,
         "transform": "hadamard",
         "transform_seed": TRANSFORM_SEED,
-        "corpora": ["digits", "synthetic-outlier"],
+        "corpora": ["digits", "synthetic-outlier", "text-lsa"],
         "dataset": dataset,
+        "text_dataset": text_dataset,
         "seeds": list(SEEDS),
         "lanes": list(LANES),
         "rows": rows,

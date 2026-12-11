@@ -30,7 +30,7 @@ EXIT_LOCKED = 4
 EXIT_INTEGRITY = 5
 
 INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
-CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4")
+CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4", "scalar-int8")
 LANE_VISIBILITY_CHOICES = ("public", "private")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
 BATCH_SIZE = 512

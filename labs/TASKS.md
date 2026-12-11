@@ -1,7 +1,9 @@
 # TASKS
 
-Last updated: 2026-12-12
-Current focus: E1 Phase 3 is complete. The wheel build matrix covers Linux,
+Last updated: 2026-12-13
+Current focus: T82-T84 landed. The codec registry has a scalar-int8 pilot,
+the Hadamard transform gate now includes a text holdout, and the read-only
+PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
 place, and all four first uploads are live. 0.1.0 is an untagged bootstrap;
 0.2.0 is the first tagged, provenance-bearing release and the current work.
@@ -106,6 +108,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | T80 | Lane-level public/private scope | done | `SearchSpec` + visibility on `LaneSpec`; `lane_visibility` in store/snapshot/CLI; export gate; Python/edge canonical parity; 559 Python + 198 Node tests |
 | T81 | Docs/root truth sweep | done | Lane visibility across PRDs/docs/glossary/flows; `SearchSpec` marked identity-only; public default corrected; stale test/task counts fixed |
+| T82 | Codec registry + `scalar-int8` pilot | done | `codec_registry.py` dispatch + `validate_codec`; per-dim int8 with Python/Node golden bytes; snapshot round-trip; `docs/CODECS.md`; not a default lane |
+| T83 | Text holdout for Hadamard | done | 1,071-chunk LSA holdout from repo prose; gate covers digits + outlier + text; text at E8 ceiling, D4 +0.18pt, Hadamard stays opt-in; `labs/reports/T83_TEXT_TRANSFORM_GATE.md` |
+| T84 | PostgreSQL-wire read-only SQL slice | done | `mycelium/sql/`: catalog, parser, executor, pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |

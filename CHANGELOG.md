@@ -7,6 +7,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Codec registry and `scalar-int8` pilot.** `mycelium/store/codec_registry.py`
+  dispatches codec ids and validates the manifest contract. The per-dimension
+  int8 pilot has Python and Node golden bytes, snapshot round-trip coverage, and
+  a documented promotion bar in `docs/CODECS.md`. It is not a default lane.
+- **Text holdout for the Hadamard transform.** The gate now includes a
+  1,071-chunk LSA holdout from the repository's own prose. Text sits at the E8
+  recall ceiling and shows no promotion-level gain, so Hadamard stays opt-in.
+  Report: `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
+- **Read-only PostgreSQL-wire SQL slice.** `mycelium/sql/` provides a catalog,
+  parser, executor, and pgwire v3 server for `SELECT`, payload predicates,
+  vector `<->` ordering, `LIMIT/OFFSET`, and `information_schema`. Trust auth
+  only; no TLS, writes, joins, aggregates, or transactions. `docs/SQL.md`.
+
 ### Changed
 
 - **Release runbook.** `DEPLOY.md` section 5 is now the canonical release

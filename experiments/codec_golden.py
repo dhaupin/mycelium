@@ -17,6 +17,7 @@ import numpy as np
 from mycelium import MyceliumKV
 from mycelium.portable import export_snapshot
 from mycelium.store.packed import PackedE8Codec, PackedResidualE8Codec
+from mycelium.store.scalar import ScalarInt8Codec
 
 CASES = (
     (64, 6, 5),
@@ -33,6 +34,10 @@ BASE_OUTPUT = (
 BASE_SNAPSHOT = (
     Path(__file__).resolve().parent.parent
     / "labs/data/codec_golden/packed_e8_base.mycs"
+)
+SCALAR_OUTPUT = (
+    Path(__file__).resolve().parent.parent
+    / "labs/data/codec_golden/scalar_int8.json"
 )
 
 
@@ -152,6 +157,43 @@ def build() -> dict:
     }
 
 
+
+def build_scalar_int8() -> dict:
+    rng = np.random.default_rng(20261213)
+    cases = []
+    for dim in (8, 64):
+        data = rng.normal(0, 1, (VECTORS + 8, dim)).astype(np.float32)
+        codec = ScalarInt8Codec(dim)
+        codec.fit(data.astype(float))
+        manifest = codec.describe()
+        manifest.update(
+            {
+                "dim": dim,
+                "count": VECTORS,
+                "keys": [f"v{i}" for i in range(VECTORS)],
+                "payloads": [{} for _ in range(VECTORS)],
+            }
+        )
+        vectors = data[:VECTORS]
+        codes = [codec.encode(vector.astype(float)) for vector in vectors]
+        cases.append(
+            {
+                "name": f"int8_d{dim}",
+                "manifest": manifest,
+                "vectors": [[float(value) for value in vector] for vector in vectors],
+                "codes_hex": [code.hex() for code in codes],
+                "decoded_hex": [
+                    codec.decode(code).astype("<f4").tobytes().hex() for code in codes
+                ],
+            }
+        )
+    return {
+        "schema": "mycelium-codec-golden@1",
+        "generator": "python -m experiments.codec_golden",
+        "cases": cases,
+    }
+
+
 def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(build(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -159,8 +201,13 @@ def main() -> None:
         json.dumps(build_base(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     build_base_snapshot()
+    SCALAR_OUTPUT.write_text(
+        json.dumps(build_scalar_int8(), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     print(OUTPUT)
     print(BASE_OUTPUT)
+    print(SCALAR_OUTPUT)
     print(BASE_SNAPSHOT)
 
 
