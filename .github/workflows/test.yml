@@ -115,7 +115,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: pip install -e ".[dev]" "maturin>=1.7,<2"
       - run: python -m maturin build --release --manifest-path crates/mycelium-core/Cargo.toml --out dist
-      - run: python -m pip install --no-index --find-links dist mycelium-core
+      - run: python -m pip install --no-index --find-links dist mycelium-db-native
       - shell: bash
         run: MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
 

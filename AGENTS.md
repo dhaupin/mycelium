@@ -234,8 +234,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   lane is `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
 - Registry names: `mycelium-db` is available on npm, PyPI, and crates.io, and
-  is now the Cargo package name too. The library crate remains `mycelium_core`.
-  PyPI `mycelium-core` has a placeholder by `giskard09`; crates.io
+  is now the Cargo package name too. The optional native wheel is
+  `mycelium-db-native`; the library crate remains `mycelium_core`. PyPI
+  `mycelium-core` belongs to `giskard09` and is not ours; crates.io
   `mycelium-core` is taken by an unrelated 2019 crate.
 - Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
   setup pending), then C1 (the community dogfood slice),
@@ -266,7 +267,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
   `native-python` and `native-wheel-matrix` CI jobs build and install the abi3
-  `mycelium-core` wheel with maturin, then run the full suite. The PyO3 methods
+  `mycelium-db-native` wheel with maturin, then run the full suite. The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
@@ -275,9 +276,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 511 Python, 174 Node; conformance 123/123; T62-T79 merged on
-  `staging` and `main`; CI green on both (main run 48701086963, staging run
-  48701090276) with the npm-pack and python-wheel smoke jobs; 0 open PRs.
+- Tests: 512 Python (521 with native), 174 Node; conformance 123/123; T62-T79
+  merged on `staging` and `main`; CI green on both (main run 48701086963,
+  staging run 48701090276) with the npm-pack and python-wheel smoke jobs; 0 open
+  PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.

@@ -57,6 +57,13 @@ def test_release_builds_native_wheels_from_the_crate():
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert "--manifest-path crates/mycelium-core/Cargo.toml" in workflow
     assert "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b" in workflow
+    assert "pip install --find-links dist mycelium-db-native" in workflow
+    assert "https://pypi.org/project/mycelium-db-native/" in workflow
+
+    test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "pip install --no-index --find-links dist mycelium-db-native" in test_workflow
 
 
 def test_ci_packs_and_installs_the_npm_tarball():
@@ -77,15 +84,25 @@ def test_publish_metadata_points_at_the_public_project():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
-    assert project["authors"] == [{"name": "dhaupin"}]
+    assert project["authors"] == [{"name": "Creadev"}]
+    assert project["maintainers"] == [{"name": "dhaupin"}]
     assert project["urls"]["Homepage"] == "https://mycelium.creadev.org"
     assert project["urls"]["Repository"] == "https://github.com/dhaupin/mycelium"
 
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    assert package["author"] == "dhaupin"
+    assert package["author"] == "Creadev"
+    assert package["contributors"] == [{"name": "dhaupin"}]
     assert package["bugs"]["url"] == "https://github.com/dhaupin/mycelium/issues"
     assert "vector-database" in package["keywords"]
     assert package["scripts"]["prepublishOnly"] == "npm run check:package"
+
+
+def test_native_wheel_uses_an_available_pypi_name():
+    native = tomllib.loads(
+        (ROOT / "crates/mycelium-core/pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert native["project"]["name"] == "mycelium-db-native"
+    assert native["tool"]["maturin"]["module-name"] == "mycelium_core"
 
 
 def test_cargo_package_uses_the_public_product_name():

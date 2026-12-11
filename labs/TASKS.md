@@ -104,14 +104,15 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
-| E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
+| E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-core` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
+| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
 | E5a | Crate publish name | done | crates.io `mycelium-db` is available; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
 | E5b | Phone npm publish lane | done | `scripts/ship-from-download.cjs` + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
+| E5c | Native PyPI name | done | PyPI `mycelium-core` is not ours; native wheel renamed to `mycelium-db-native`; module stays `mycelium_core` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
-| R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
+| R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm/crates, `mycelium-db-native` optional wheel, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
 | R5 | Release automation: PyPI OIDC workflow and npm publish | done | PyPI OIDC workflow + npm OIDC provenance job + version gate; dry-run builds/installs all three native wheels; first manual bootstrap remains user action |
 
 ## Backlog - scale and site/operations (not started)
@@ -2270,8 +2271,8 @@ publish lane without a long-lived registry token.
   `v*` tag that does not equal the packaged version.
 - `test.yml` runs the gate on every Python job.
 - `.github/workflows/release.yml` builds the `mycelium-db` sdist/wheel with
-  `build` + `twine check`, builds `mycelium-core` abi3 wheels on Linux, macOS,
-  and Windows with `maturin-action`, and publishes both through
+  `build` + `twine check`, builds `mycelium-db-native` abi3 wheels on Linux,
+  macOS, and Windows with `maturin-action`, and publishes both through
   `pypa/gh-action-pypi-publish` with `id-token: write` and the `pypi`
   environment.
 - A `workflow_dispatch` defaults to `dry_run: true`, which builds and uploads
@@ -2294,9 +2295,10 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   Trusted Publishers, and first uploads. `labs/reports/first-publish.md` links
   it.
 - Name check: `mycelium-db` is available on npm, PyPI, and crates.io, so the
-  Cargo package now uses that name too. PyPI `mycelium-core` has a placeholder
-  by `giskard09`; crates.io `mycelium-core` is taken by an unrelated 2019
-  crate. The library crate remains `mycelium_core`.
+  Cargo package now uses that name too. PyPI `mycelium-core` belongs to
+  `giskard09` and is not ours; the native wheel is `mycelium-db-native`.
+  crates.io `mycelium-core` is taken by an unrelated 2019 crate. The library
+  crate remains `mycelium_core`.
 - Browser benchmark arena: B1 is design-only. Fixed local workloads, Web
   Worker, opt-in aggregate field reports, no raw vectors or identifiers, and no
   automatic upload. Controlled scale evidence remains S1/S2.

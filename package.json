@@ -8,7 +8,12 @@
     "url": "git+https://github.com/dhaupin/mycelium.git"
   },
   "homepage": "https://mycelium.creadev.org",
-  "author": "dhaupin",
+  "author": "Creadev",
+  "contributors": [
+    {
+      "name": "dhaupin"
+    }
+  ],
   "keywords": [
     "vector-database",
     "similarity-search",

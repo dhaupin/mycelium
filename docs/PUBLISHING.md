@@ -9,8 +9,7 @@ project is manual.
 - A verified PyPI account with 2FA enabled.
 - A verified crates.io account with 2FA enabled.
 - An npm account that can publish `mycelium-db`.
-- Confirmation that the PyPI `mycelium-core` placeholder belongs to you.
-- A decision on the crates.io package name. See “Name status” below.
+- Project owner: Creadev.org; maintainer: dhaupin.
 
 Do not paste a registry token into chat, a commit, an issue, or a shell history
 file. Put it in an environment variable or a one-line token file and delete the
@@ -24,18 +23,19 @@ Checked against the public registries during this pass:
 | --- | --- | --- |
 | npm | `mycelium-db` | available |
 | PyPI | `mycelium-db` | available |
-| PyPI | `mycelium-core` | a placeholder exists, reserved by `giskard09` |
+| PyPI | `mycelium-db-native` | available |
+| PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
 | crates.io | `mycelium-db` | available |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
-The PyPI `mycelium-core` placeholder looks like the project reservation. If it
-is yours, keep the Python package name. If it is not, stop: the native wheel
-needs a different PyPI name, and the release workflow must change with it.
+The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
+**`mycelium-db-native`**, which is available on PyPI and matches the product
+name. Keep the library crate name `mycelium_core`; the extension module inside
+the wheel is still `mycelium_core`.
 
 The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
 packages. It is available on crates.io, so the product name stays consistent
-across all three registries. Keep the library crate name `mycelium_core`; the
-optional native PyPI extension remains `mycelium-core`.
+across all three registries.
 
 ## npm: phone publish lane
 
@@ -107,11 +107,11 @@ After the first upload, add a Trusted Publisher for `mycelium-db`:
 - workflow: `release.yml`
 - environment: `pypi`
 
-## PyPI: `mycelium-core` native wheels
+## PyPI: `mycelium-db-native` wheels
 
-`mycelium-core` is the optional PyO3 extension. It is a separate PyPI project
-with its own wheels. Do not upload the pure-Python `mycelium-db` wheel to this
-project.
+`mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
+project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
+to this project.
 
 Build the wheels in CI, or use the artifacts from a green release dry run:
 
@@ -126,8 +126,7 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload native-wheels-*/*.whl
 ```
 
-Then add the same Trusted Publisher for `mycelium-core`. If the placeholder is
-not yours, do not upload; choose a new PyPI name first.
+Then add the same Trusted Publisher for `mycelium-db-native`.
 
 ## crates.io: `mycelium-db`
 
@@ -149,7 +148,7 @@ crate.
 
 1. npm `mycelium-db`
 2. PyPI `mycelium-db`
-3. PyPI `mycelium-core` (three native wheels)
+3. PyPI `mycelium-db-native` (three native wheels)
 4. crates.io `mycelium-db`
 
 Do not push a `v0.1.0` tag until all four uploads succeed. The tag runs the
@@ -161,7 +160,7 @@ to be configured.
 ```bash
 npm view mycelium-db version
 python -m pip index versions mycelium-db
-python -m pip index versions mycelium-core
+python -m pip index versions mycelium-db-native
 cargo search mycelium-db --limit 1
 ```
 
@@ -176,10 +175,13 @@ node -e "const m=require('mycelium-db'); console.log(typeof m.MyceliumSnapshot)"
 python -m venv /tmp/pypi-clean
 /tmp/pypi-clean/bin/pip install mycelium-db
 /tmp/pypi-clean/bin/python -c "from mycelium import MyceliumDB; print(MyceliumDB)"
+
+python -m venv /tmp/native-clean
+/tmp/native-clean/bin/pip install mycelium-db-native
+/tmp/native-clean/bin/python -c "import mycelium_core; print(mycelium_core.__name__)"
 ```
 
 ## Current blockers
 
-- Confirm the PyPI `mycelium-core` placeholder is yours.
 - First manual upload for each registry.
 - Trusted Publisher setup after the first upload.

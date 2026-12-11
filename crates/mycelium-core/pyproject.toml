@@ -3,7 +3,7 @@ requires = ["maturin>=1.7,<2"]
 build-backend = "maturin"
 
 [project]
-name = "mycelium-core"
+name = "mycelium-db-native"
 version = "0.1.0"
 description = "Optional native D4/E8 codec for mycelium-db"
 requires-python = ">=3.11"
@@ -13,6 +13,10 @@ classifiers = [
   "Programming Language :: Rust",
   "Programming Language :: Python :: Implementation :: CPython",
 ]
+
+[project.urls]
+Homepage = "https://mycelium.creadev.org"
+Repository = "https://github.com/dhaupin/mycelium"
 
 [tool.maturin]
 features = ["python"]

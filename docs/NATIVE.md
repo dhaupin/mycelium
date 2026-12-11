@@ -95,10 +95,10 @@ python -m maturin build --release \
 pip install dist/*.whl
 ```
 
-The wheel is `mycelium-core`, supports CPython 3.11+, and contains only the
-`mycelium_core` extension. `pip install mycelium-db` still needs no Rust
+The wheel is `mycelium-db-native`, supports CPython 3.11+, and contains only
+the `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
 toolchain. The `native-python` and `native-wheel-matrix` CI jobs build and
 install this wheel on Linux, macOS, and Windows before
 running the full suite. `.github/workflows/release.yml` builds the same matrix
-for PyPI OIDC publishing; the first `mycelium-core` upload is still a manual
-bootstrap before trusted publishing is configured.
+for PyPI OIDC publishing; the first `mycelium-db-native` upload is still a
+manual bootstrap before trusted publishing is configured.

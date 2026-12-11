@@ -437,8 +437,8 @@ twine upload dist/*
 
 After the first publish, use OIDC Trusted Publishing rather than a long-lived
 `NPM_TOKEN` or PyPI token. `.github/workflows/release.yml` builds and checks the
-`mycelium-db` sdist/wheel plus the `mycelium-core` abi3 wheels on Linux, macOS,
-and Windows. A tag push (`v*`) or a `workflow_dispatch` with `dry_run: false`
+`mycelium-db` sdist/wheel plus the `mycelium-db-native` abi3 wheels on Linux,
+macOS, and Windows. A tag push (`v*`) or a `workflow_dispatch` with `dry_run: false`
 publishes the Python projects through PyPI OIDC and `mycelium-db` through npm
 OIDC. npm publishes with a provenance attestation now that the source
 repository is public. A dispatch with the default `dry_run: true` only builds
@@ -455,8 +455,10 @@ repository/workflow and the `npm` environment as a Trusted Publisher for
 `mycelium-db`. Until those manual bootstraps exist, the first uploads are the
 manual commands above. The workflow does not use a long-lived registry token.
 The Cargo package is `mycelium-db`, the same product name as npm and PyPI; the
-library crate remains `mycelium_core`. The crates.io name `mycelium-core` is
-taken by an unrelated crate, so do not publish under that name.
+library crate remains `mycelium_core`. The optional native wheel is
+`mycelium-db-native`; PyPI `mycelium-core` is not ours. The crates.io name
+`mycelium-core` is taken by an unrelated crate, so do not publish under that
+name.
 
 ## 6. Deploy checklist
 

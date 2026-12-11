@@ -1,8 +1,8 @@
 # E1 Rust spike parity report
 
 Date: 2026-12-10
-Scope: `mycelium-core` codec, packed formats, CRC, `MYCS3` envelope, `MYCD3` frames,
-PyO3 binding, WASM binding, and benchmark harness.
+Scope: the codec crate (now `mycelium-db`), packed formats, CRC, `MYCS3`
+envelope, `MYCD3` frames, PyO3 binding, WASM binding, and benchmark harness.
 
 ## Verdict
 
@@ -100,7 +100,8 @@ manifests and target a codec-only artifact under 20 KiB gzip.
 
 ## Follow-up
 
-1. Use `mycelium-core` as the Python engine in E1 Phase 3, keeping
+1. Use the PyO3 engine (now published as `mycelium-db-native`) in E1 Phase 3,
+   keeping
    `mycelium.portable` as the reference for one release.
 2. Keep `shared/codec-core.js` as the browser and Node implementation for now.
 3. If WASM is revisited, add a typed-array API and a codec-only package, then

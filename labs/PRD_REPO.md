@@ -118,13 +118,14 @@ results, not the engine.
 
 ### Why these boundaries
 
-- `mycelium-core` owns bytes and pure operations. It must not open files, take
-  locks, call HTTP, or know about Cloudflare.
+- The codec crate (`mycelium-db` package, `mycelium_core` library) owns bytes
+  and pure operations. It must not open files, take locks, call HTTP, or know
+  about Cloudflare.
 - `mycelium-py`, `mycelium-wasm`, and `mycelium-node` are bindings only.
 - `mycelium-sql` owns SQL parsing, catalog, planning, and dialect semantics.
-  It depends on `mycelium-core`; it does not own `pgwire`.
+  It depends on the codec crate; it does not own `pgwire`.
 - `mycelium-pgwire` owns the wire protocol. It depends on `mycelium-sql` and
-  `mycelium-core`.
+  the codec crate.
 - Python and Node hosts own filesystem, locking, WAL replay, CLI, and platform
   policy.
 - `integrations/vant` is an adapter. It must not become a second core.
@@ -234,14 +235,16 @@ Chosen distribution names:
 | Ecosystem | Name | Import/require |
 | --- | --- | --- |
 | PyPI | `mycelium-db` | `mycelium` |
+| PyPI | `mycelium-db-native` | `mycelium_core` (optional) |
 | npm | `mycelium-db` | `mycelium-db` |
 | crates.io | `mycelium-db`, `mycelium-sql`, `mycelium-pgwire` | crate names; `mycelium-core` is taken |
 
 Do not publish under `mycelium` on PyPI or npm. Both are already taken. Reserve
-`mycelium-db` on all three registries before the first public release. The Cargo
+`mycelium-db` on all three registries and `mycelium-db-native` on PyPI before the
+first public release. The Cargo
 package is `mycelium-db`, which is available on crates.io and matches npm and
 PyPI. Keep the library crate name `mycelium_core`; the optional native PyPI
-extension remains `mycelium-core`.
+extension is `mycelium-db-native`.
 
 ### Required files
 

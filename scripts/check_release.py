@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail when the release version surfaces disagree.
 
-The Python package, npm package, and Rust workspace each carry the same
-version. A release tag must match all of them before a wheel can be minted.
+The Python package, npm package, native wheel, and Rust workspace each carry
+the same version. A release tag must match all of them before a wheel can be
+minted.
 """
 
 from __future__ import annotations
@@ -42,6 +43,9 @@ def versions() -> dict[str, str]:
         "pyproject.toml": _toml_version(ROOT / "pyproject.toml", "project", "version"),
         "mycelium/__init__.py": _module_version(),
         "Cargo.toml": _toml_version(ROOT / "Cargo.toml", "workspace", "package", "version"),
+        "crates/mycelium-core/pyproject.toml": _toml_version(
+            ROOT / "crates/mycelium-core/pyproject.toml", "project", "version"
+        ),
         "package.json": _package_version(),
     }
 

@@ -12,7 +12,7 @@
   available and keep the Python path as the fallback.
 - `tests/test_native_bridge.py` covers fallback, native parity, shadow parity,
   missing-extension behavior, and drift detection.
-- A `native-python` CI job builds an abi3 `mycelium-core` wheel with maturin,
+- A `native-python` CI job builds an abi3 `mycelium-db-native` wheel with maturin,
   installs it, runs the native tests with `MYCELIUM_NATIVE=on`, and runs the
   full suite with `auto`.
 
@@ -103,7 +103,7 @@ MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
 
 ## Remaining
 
-- Publish the `mycelium-core` wheel for supported platforms. The build and
+- Publish the `mycelium-db-native` wheel for supported platforms. The build and
   install path is now covered in CI; index publishing is not enabled.
 - Run shadow mode over real receipts before changing the default.
 - Decide whether `auto` or `off` is the package default once wheels exist.

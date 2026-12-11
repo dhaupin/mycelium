@@ -133,7 +133,7 @@ Differentiated features live in [PRD_FEATURES.md](PRD_FEATURES.md).
 ## Architecture
 
 ```text
-                    mycelium-core (Rust)
+                    mycelium-db (Rust)
         codec | packed formats | CRC | manifest | WAL frames | filters
                  |                    |                    |
              PyO3 bindings       WASM bindings       optional N-API
@@ -278,7 +278,7 @@ Scope:
 
 Deliverables:
 
-- `mycelium-core` crate;
+- `mycelium-db` crate;
 - PyO3 binding;
 - WASM binding;
 - a benchmark harness against the current Python and Node implementations;
@@ -314,7 +314,8 @@ codec in the browser. Details and measurements:
 **Progress (2026-12-11):** the optional PyO3 bridge is in place. `MYCELIUM_NATIVE`
 selects `auto`, `off`, `on`, or `shadow`; the Python codec remains the fallback.
 Shadow mode compares bytes and float bits. The `native-python` CI job builds an
-abi3 `mycelium-core` wheel with maturin, installs it, and runs the full suite.
+abi3 `mycelium-db-native` wheel with maturin, installs it, and runs the full
+suite.
 The PyO3 methods use NumPy buffers, and a native squared-L2 scan accelerates
 every index search. Phase 3 acceptance is met on Linux: pure
 Python install, all tests, receipts, shadow mode, and latency budgets. Wheel

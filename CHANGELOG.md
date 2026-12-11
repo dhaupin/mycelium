@@ -9,9 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Cargo package name.** `mycelium-db` is available on crates.io, so the Cargo
-  package now matches npm and PyPI. The library crate remains `mycelium_core`;
-  PyPI `mycelium-core` remains the optional native extension.
+- **Package names.** `mycelium-db` is available on npm, PyPI, and crates.io, so
+  the Cargo package now matches the product name. The optional native wheel is
+  `mycelium-db-native`; the library crate remains `mycelium_core`. Package
+  metadata lists Creadev as author and dhaupin as maintainer/contributor.
 - **Local lab dogfood.** The browser lab now states that it runs the same shared
   codec core that ships in `mycelium-db`. It is the codec path, not the full
   database yet; the browser benchmark arena (B1) is the next local surface.
@@ -69,13 +70,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **E5/R5 release lane.** `scripts/check_release.py` keeps `pyproject.toml`,
   `mycelium/__init__.py`, `Cargo.toml`, and `package.json` on one version and
   rejects a tag that disagrees. `.github/workflows/release.yml` builds the
-  `mycelium-db` sdist/wheel and the `mycelium-core` abi3 wheels on Linux, macOS,
-  and Windows, then publishes both through PyPI OIDC on a `v*` tag or a
+  `mycelium-db` sdist/wheel and the `mycelium-db-native` abi3 wheels on Linux,
+  macOS, and Windows, then publishes both through PyPI OIDC on a `v*` tag or a
   non-dry-run dispatch. The same release publishes `mycelium-db` to npm through
   OIDC with provenance. A dry-run dispatch now builds and installs the native
   wheels on Linux, macOS, and Windows and skips every publish job. The crate
   packages with `cargo publish --dry-run` under its current name, but crates.io
-  `mycelium-core` is already taken; the Cargo package is now `mycelium-db`.
+  `mycelium-core` is already taken; the Cargo package is now `mycelium-db`, and
+  the native wheel is `mycelium-db-native`.
   The first registry uploads remain the documented manual bootstrap in
   `labs/reports/first-publish.md` and `docs/PUBLISHING.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,

@@ -3,7 +3,7 @@
 Status before the first registry upload. The repository is public, `staging` and
 `main` are green, and the release lane has passed a dry run. The remaining work
 is account setup and the first manual upload for each registry. Account setup,
-token scopes, the phone npm lane, and current name blockers are in
+token scopes, the phone npm lane, and current names are in
 [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 ## What is already verified
@@ -11,13 +11,14 @@ token scopes, the phone npm lane, and current name blockers are in
 - `npm pack` contains only the Node library, CLI, shared codec, README, and
   license; a clean install requires `mycelium-db`, exposes
   `MyceliumSnapshot`, and runs `mycelium-db --help`.
-- `cargo publish --dry-run -p mycelium-core` packages 18 files and compiles the
+- `cargo publish --dry-run -p mycelium-db` packages 18 files and compiles the
   crate from the packaged source.
 - A release `workflow_dispatch` with `dry_run: true` builds the Python sdist and
-  wheel, builds and installs `mycelium-core` abi3 wheels on Linux, macOS, and
-  Windows, and skips every publish job.
+  wheel, builds and installs `mycelium-db-native` abi3 wheels on Linux, macOS,
+  and Windows, and skips every publish job.
 - `scripts/check_release.py` keeps `pyproject.toml`, `mycelium/__init__.py`,
-  `Cargo.toml`, and `package.json` on `0.1.0`.
+  `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, and `package.json` on
+  `0.1.0`.
 
 ## First uploads
 
@@ -41,7 +42,7 @@ python -m build --sdist --wheel --outdir python-dist
 twine check python-dist/*
 twine upload python-dist/*
 
-# mycelium-core: use the three wheels from the green dry-run run.
+# mycelium-db-native: use the three wheels from the green dry-run run.
 # Download native-wheels-ubuntu-latest, native-wheels-macos-latest, and
 # native-wheels-windows-latest from the workflow run, then upload them together.
 twine upload native-wheels-*/*.whl
@@ -59,7 +60,7 @@ projects to exist.
 
 ## Trusted publishing after the bootstrap
 
-- PyPI: add a Trusted Publisher for `mycelium-db` and `mycelium-core` with
+- PyPI: add a Trusted Publisher for `mycelium-db` and `mycelium-db-native` with
   repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
 - npm: add a Trusted Publisher for `mycelium-db` with repository
   `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
