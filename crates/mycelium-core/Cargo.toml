@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "Byte-level D4/E8 codec and portable format core for Mycelium"
+readme = "../../README.md"
 
 [lib]
 name = "mycelium_core"
