@@ -63,3 +63,14 @@ def test_4d_with_the_e8_default_names_the_d4_lane(tmp_path):
             compact=True,
             compact_codec="packed-residual-e8",
         )
+
+
+def test_e8_keeps_unrelated_codec_errors(tmp_path):
+    with pytest.raises(ValueError, match="base_bits must be between 2 and 8"):
+        MyceliumDB.open(
+            tmp_path / "bad-bits.npz",
+            dim=8,
+            compact=True,
+            compact_codec="packed-residual-e8",
+            compact_bits=1,
+        )

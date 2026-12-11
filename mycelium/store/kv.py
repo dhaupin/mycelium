@@ -150,7 +150,11 @@ class MyceliumKV:
             try:
                 make_codec(compact_codec, dim, compact_bits, residual_bits)
             except ValueError as error:
-                if compact_codec != "packed-residual-e8" or dim % 8 == 0:
+                if (
+                    compact_codec != "packed-residual-e8"
+                    or dim % 8 == 0
+                    or "multiple of 8" not in str(error)
+                ):
                     raise
                 hint = "packed-d4" if dim % 4 == 0 else "scalar-int8"
                 raise ValueError(
