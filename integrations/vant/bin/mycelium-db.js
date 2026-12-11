@@ -46,7 +46,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { MyceliumSnapshot } = require('../lib/mycelium-snapshot');
+const { MyceliumSnapshot, writableCodec } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
 const { compileWhere, deepEqual } = require('../lib/payload-filter');
 
@@ -737,8 +737,10 @@ async function writeSnapshot(file, mutate) {
     }
     const snapshot = await loadSnapshot(file);
     validateSnapshotMetadata(snapshot, file);
-    if (snapshot.codec !== 'packed-residual-e8') {
-        throw usageError(`Node writes only packed-residual-e8, not ${snapshot.codec}`);
+    if (!writableCodec(snapshot.codec)) {
+        throw usageError(
+            `Node writes only packed-residual-e8 or packed-e8, not ${snapshot.codec}`
+        );
     }
     const result = mutate(snapshot);
     if (result.changed === false) {
