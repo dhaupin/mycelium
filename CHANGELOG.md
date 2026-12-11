@@ -102,6 +102,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `mycelium-db` are still unclaimed and need the first manual upload. The
   latest release dry run builds correctly named native wheels; older dry-run
   artifacts predate the `mycelium-db-native` rename and must not be uploaded.
+- **Idempotent tag lane.** The release workflow now passes `skip-existing` to
+  PyPI and checks `npm view` before publishing npm, so a version already uploaded
+  manually does not fail the tag run.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
   `mycelium-db` is live on npm and still available on PyPI and crates.io; the

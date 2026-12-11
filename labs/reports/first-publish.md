@@ -60,7 +60,9 @@ cargo publish -p mycelium-db
 The first uploads only need to create each project. The automated release can
 add the remaining platform wheels later. Do not push a `v0.1.0` tag until all
 four uploads succeed; the tag runs the automated lane and expects the registry
-projects to exist.
+projects to exist. The tag lane now skips versions already on npm and PyPI, so
+it is safe after the manual 0.1.0 uploads. It will not add npm provenance to
+0.1.0; bump the version for the first provenance-bearing release.
 
 ## Trusted publishing after the bootstrap
 

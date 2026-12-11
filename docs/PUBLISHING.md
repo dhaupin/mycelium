@@ -184,6 +184,12 @@ Do not push a `v0.1.0` tag until all four uploads succeed. The tag runs the
 automated lane and expects every project to exist and every Trusted Publisher
 to be configured.
 
+The tag lane is idempotent for an already-uploaded version: PyPI uses
+`skip-existing`, and the npm job checks `npm view` before publishing. A `v0.1.0`
+tag after the manual uploads will verify the lane without republishing 0.1.0.
+It cannot add provenance to the already-published npm 0.1.0; bump the version
+and tag the new one for the first provenance-bearing release.
+
 ## Verification after each upload
 
 ```bash
