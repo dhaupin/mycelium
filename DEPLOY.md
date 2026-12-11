@@ -441,7 +441,9 @@ repository is public. A dispatch with the default `dry_run: true` only builds
 and uploads workflow artifacts; the dry-run path builds and installs all three
 native wheels and skips every publish job.
 
-Before the first OIDC run, create the two PyPI projects and register this
+The step-by-step first upload checklist is
+[labs/reports/first-publish.md](./labs/reports/first-publish.md). Before the
+first OIDC run, create the two PyPI projects and register this
 repository/workflow/environment (`pypi`) as a Trusted Publisher for each. On
 npm, register the repository/workflow and the `npm` environment as a Trusted
 Publisher for `mycelium-db`. Until those manual bootstraps exist, the first

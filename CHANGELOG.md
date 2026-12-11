@@ -40,8 +40,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and Windows, then publishes both through PyPI OIDC on a `v*` tag or a
   non-dry-run dispatch. The same release publishes `mycelium-db` to npm through
   OIDC with provenance. A dry-run dispatch now builds and installs the native
-  wheels on Linux, macOS, and Windows and skips every publish job. The first
-  registry uploads remain the documented manual bootstrap.
+  wheels on Linux, macOS, and Windows and skips every publish job. The crate
+  packages with `cargo publish --dry-run -p mycelium-core`. The first registry
+  uploads remain the documented manual bootstrap in
+  `labs/reports/first-publish.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
   `mycelium-db` on PyPI and npm; Python import stays `mycelium`.
