@@ -20,6 +20,7 @@ sys.path.insert(0, str(_HERE.parents[3]))
 
 from backends import MyceliumBackend
 from server import make_server
+from mycelium import DatabaseLockedError, MyceliumDB
 
 
 def _request(url, method="GET", body=None, token=None, timeout=5):
@@ -30,6 +31,30 @@ def _request(url, method="GET", body=None, token=None, timeout=5):
         request.add_header("X-Mycelium-Token", token)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.status, json.loads(response.read())
+
+
+def _request_status(url, method="GET", body=None, token=None, timeout=5):
+    """Like ``_request`` but returns 4xx/5xx bodies instead of raising."""
+    try:
+        return _request(url, method=method, body=body, token=token, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read())
+
+
+class _Server:
+    def __init__(self, backend, token=None):
+        self.backend = backend
+        self.server = make_server(backend, "127.0.0.1", 0, token=token)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, daemon=True
+        )
+        self.thread.start()
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
 
 
 class SidecarTest(unittest.TestCase):
@@ -51,10 +76,19 @@ class SidecarTest(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=5)
+        cls.backend.close()
         cls.temporary.cleanup()
 
     def _reset(self):
         _request(self.base + "/reset", "POST", {})
+
+    def _index_three(self):
+        items = [
+            {"id": "a", "vector": [1, 0, 0, 0, 0, 0, 0, 0], "text": "alpha"},
+            {"id": "b", "vector": [0, 1, 0, 0, 0, 0, 0, 0], "text": "beta"},
+            {"id": "c", "vector": [0, 0, 1, 0, 0, 0, 0, 0], "text": "gamma"},
+        ]
+        return _request(self.base + "/index", "POST", {"items": items})
 
     def test_health(self):
         status, body = _request(self.base + "/health")
@@ -63,15 +97,12 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(body["service"], "mycelium")
         self.assertEqual(body["contract"], 1)
         self.assertEqual(body["dim"], 8)
+        self.assertTrue(body["locked"])
+        self.assertFalse(body["readonly"])
 
     def test_index_search_flush_delete(self):
         self._reset()
-        items = [
-            {"id": "a", "vector": [1, 0, 0, 0, 0, 0, 0, 0], "text": "alpha"},
-            {"id": "b", "vector": [0, 1, 0, 0, 0, 0, 0, 0], "text": "beta"},
-            {"id": "c", "vector": [0, 0, 1, 0, 0, 0, 0, 0], "text": "gamma"},
-        ]
-        status, body = _request(self.base + "/index", "POST", {"items": items})
+        status, body = self._index_three()
         self.assertEqual(status, 200)
         self.assertEqual(body["indexed"], 3)
         self.assertEqual(body["count"], 3)
@@ -83,6 +114,7 @@ class SidecarTest(unittest.TestCase):
             {"vector": [1, 0, 0, 0, 0, 0, 0, 0], "top_k": 2},
         )
         self.assertEqual(status, 200)
+        self.assertEqual(body["top_k"], 2)
         self.assertEqual(body["results"][0]["id"], "a")
         self.assertGreater(body["results"][0]["score"], 0.99)
 
@@ -108,16 +140,22 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(body["count"], 0)
 
     def test_restart_loads_snapshot(self):
-        self._reset()
-        _request(
-            self.base + "/index",
-            "POST",
-            {"items": [{"id": "keep", "vector": [1] + [0] * 7, "text": "keep"}]},
-        )
-        _request(self.base + "/flush", "POST", {})
-        reopened = MyceliumBackend(self.path)
-        self.assertEqual(len(reopened.store), 1)
-        self.assertEqual(reopened.search([1] + [0] * 7, 1)[0]["id"], "keep")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "snapshot.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            backend.index(
+                [{"id": "keep", "vector": [1] + [0] * 7, "text": "keep"}]
+            )
+            backend.flush()
+            backend.close()
+            reopened = MyceliumBackend(path)
+            try:
+                self.assertEqual(len(reopened.store), 1)
+                self.assertEqual(
+                    reopened.search([1] + [0] * 7, 1)[0]["id"], "keep"
+                )
+            finally:
+                reopened.close()
 
     def test_restart_replays_wal_without_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -127,9 +165,15 @@ class SidecarTest(unittest.TestCase):
                 [{"id": "w", "vector": [1] + [0] * 7, "text": "wal-only"}]
             )
             self.assertFalse(path.exists())
+            backend.close()
             reopened = MyceliumBackend(path, dim=8, compact=True)
-            self.assertEqual(len(reopened.store), 1)
-            self.assertEqual(reopened.search([1] + [0] * 7, 1)[0]["id"], "w")
+            try:
+                self.assertEqual(len(reopened.store), 1)
+                self.assertEqual(
+                    reopened.search([1] + [0] * 7, 1)[0]["id"], "w"
+                )
+            finally:
+                reopened.close()
 
     def test_bad_token_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -164,6 +208,150 @@ class SidecarTest(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=5)
+                backend.close()
+
+    # -- #37: one writer per path -------------------------------------
+
+    def test_second_backend_on_same_path_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "lock.npz"
+            first = MyceliumBackend(path, dim=8, compact=True)
+            try:
+                first.index(
+                    [{"id": "a", "vector": [1] + [0] * 7, "text": "alpha"}]
+                )
+                with self.assertRaises(DatabaseLockedError):
+                    MyceliumBackend(path, dim=8, compact=True)
+                first.flush()
+            finally:
+                first.close()
+
+            second = MyceliumBackend(path)
+            try:
+                self.assertEqual(len(second.store), 1)
+                self.assertEqual(
+                    second.search([1] + [0] * 7, 1)[0]["id"], "a"
+                )
+            finally:
+                second.close()
+
+    def test_mycelium_db_is_refused_while_sidecar_holds_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "shared.npz"
+            backend = MyceliumBackend(path, dim=8)
+            try:
+                with self.assertRaises(DatabaseLockedError):
+                    MyceliumDB.open(path, dim=8)
+            finally:
+                backend.close()
+
+            database = MyceliumDB.open(path, dim=8)
+            database.close()
+
+    def test_flush_refuses_after_lock_loss(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "lost.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            try:
+                backend.index(
+                    [{"id": "a", "vector": [1] + [0] * 7, "text": "alpha"}]
+                )
+                backend._file_lock.release()
+                with self.assertRaises(DatabaseLockedError):
+                    backend.flush()
+                self.assertFalse(path.exists())
+            finally:
+                backend.close()
+
+    def test_health_reports_lost_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = MyceliumBackend(
+                Path(temporary) / "health.npz", dim=8, compact=True
+            )
+            server = _Server(backend)
+            try:
+                status, body = _request(server.base + "/health")
+                self.assertEqual(status, 200)
+                self.assertTrue(body["locked"])
+
+                backend._file_lock.release()
+                status, body = _request_status(server.base + "/health")
+                self.assertEqual(status, 503)
+                self.assertFalse(body["ok"])
+                self.assertFalse(body["locked"])
+                self.assertEqual(body["code"], "database_locked")
+                self.assertIn("locked", body["error"])
+
+                status, body = _request_status(
+                    server.base + "/flush", "POST", {}
+                )
+                self.assertEqual(status, 503)
+                self.assertEqual(body["code"], "database_locked")
+            finally:
+                server.stop()
+                backend.close()
+
+    # -- #38: /search request validation ------------------------------
+
+    def test_search_requires_a_vector(self):
+        self._reset()
+        for payload in ({}, {"vector": None}):
+            status, body = _request_status(
+                self.base + "/search", "POST", payload
+            )
+            self.assertEqual(status, 400)
+            self.assertFalse(body["ok"])
+            self.assertEqual(body["code"], "vector_required")
+            self.assertIsInstance(body["error"], str)
+        status, body = _request_status(
+            self.base + "/search", "POST", {"vector": "abc"}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "vector_required")
+
+    def test_search_rejects_bad_vector_shapes(self):
+        self._reset()
+        status, body = _request_status(
+            self.base + "/search", "POST", {"vector": []}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "vector_invalid")
+        status, body = _request_status(
+            self.base + "/search", "POST", {"vector": ["a", "b"]}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "vector_invalid")
+        status, body = _request_status(
+            self.base + "/search", "POST", {"vector": [1, 2]}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["code"], "vector_dim_mismatch")
+
+    def test_search_top_k_validation_and_echo(self):
+        self._reset()
+        self._index_three()
+        query = [1, 0, 0, 0, 0, 0, 0, 0]
+        for top_k in (0, -5):
+            status, body = _request_status(
+                self.base + "/search",
+                "POST",
+                {"vector": query, "top_k": top_k},
+            )
+            self.assertEqual(status, 400)
+            self.assertEqual(body["code"], "top_k_invalid")
+
+        status, body = _request(
+            self.base + "/search", "POST", {"vector": query, "top_k": 2}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["top_k"], 2)
+        self.assertLessEqual(len(body["results"]), 2)
+
+        status, body = _request(
+            self.base + "/search", "POST", {"vector": query, "top_k": 10**9}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["top_k"], 1000)
 
 
 if __name__ == "__main__":

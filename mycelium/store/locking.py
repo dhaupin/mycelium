@@ -22,6 +22,10 @@ class FileLock:
         self._handle = None
         self.shared = False
 
+    @property
+    def held(self) -> bool:
+        return self._handle is not None
+
     def _open_handle(self, shared: bool):
         # Shared readers only need to read the sidecar to take an flock. Opening
         # it "a+" requires write access, so a read-only database or read-only
