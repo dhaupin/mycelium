@@ -67,6 +67,10 @@ database use and failure. The shared byte contract is in
   payload index, while non-indexable operands fall back to a scan.
   `plan_filter(where)` and
   `payload_index_stats()` expose the plan. See [FILTERS.md](FILTERS.md).
+- **Lane scope.** `stats()["lane_visibility"]` reports `public` or `private`.
+  A private lane reads, writes, backs up, and restores locally, but
+  `export_portable()` requires `release_lane=True`. Visibility is publication
+  control, not encryption.
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data

@@ -15,7 +15,9 @@ REPORT = ROOT / "labs/data/package_vslice_report.json"
 
 def test_public_api_is_importable_without_research_modules():
     assert mycelium.__version__ == "0.1.0"
-    assert {"MyceliumDB", "MyceliumKV", "LaneSpec"}.issubset(set(mycelium.__all__))
+    assert {"MyceliumDB", "MyceliumKV", "LaneSpec", "SearchSpec"}.issubset(
+        set(mycelium.__all__)
+    )
     proc = subprocess.run(
         [
             sys.executable,

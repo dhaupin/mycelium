@@ -34,17 +34,18 @@ primitive? It is a research preview, not a drop-in vector database.
   and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes.
 - **Portability:** `MYCS3` checksummed snapshots, `MYCD3` delta journals, Python
   read/write, Node read/write.
-- **Lanes:** versioned data-only `LaneSpec`, fixed-corpus sweep, real-corpus
-  holdout sweep, Pareto leaderboard, validator, community worker.
+- **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
+  public/private publication scope, fixed-corpus sweep, real-corpus holdout
+  sweep, Pareto leaderboard, validator, community worker.
 - **Edge:** a bounded Pages Function validator with cooldown and denylist.
 - **Shards:** deterministic SHA-256 key routing, per-shard snapshots,
   checksummed manifest, exact global top-k fanout, portable `MYCS3` export, and
   a Node fanout reader.
 - **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
   runs, no upload path. Synthetic 100% is not a real-corpus result.
-- **Package:** `MyceliumDB`, `MyceliumKV`, and `LaneSpec` import without research
-  code; the 512x64D slice is 11.8 ms put, 0.086 ms search, 40.1 ms export after
-  the first 261.5 ms compact flush.
+- **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
+  without research code; the 512x64D slice is 11.8 ms put, 0.086 ms search,
+  40.1 ms export after the first 261.5 ms compact flush.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 

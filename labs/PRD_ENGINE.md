@@ -3,7 +3,7 @@
 **Version:** 0.1 draft
 **Status:** active; Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 Phase 3 is next.
-**Updated:** 2026-12-10
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_REPO.md](PRD_REPO.md), [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md),
@@ -151,7 +151,8 @@ The first core scope is deliberately narrow:
 - Packed D4/E8 codecs.
 - `MYCS3` header, manifest, checksums, and section layout.
 - `MYCD3` record framing and CRC.
-- Canonical JSON for receipt ids where it affects bytes.
+- Canonical JSON for lane specs and receipt ids where it affects bytes,
+  including `SearchSpec` and lane visibility.
 - Filter and predicate evaluation once the format layer is stable.
 
 The core owns bytes and pure operations. It does not own:
@@ -211,7 +212,7 @@ and the boundary audit is
 Deliverables:
 
 - A format spec covering `MYCS3`, `MYCD3`, packed codes, CRC, manifests, lane
-  ids, and canonical JSON.
+  ids, search identity, lane visibility, and canonical JSON.
 - A format plan for a section directory with offsets and lengths, so serverless
   and browser reads can fetch only what they need. This may be `MYCS4`; the
   `MYCS3` compatibility path must be explicit. See

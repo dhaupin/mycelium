@@ -2,7 +2,7 @@
 
 **Version:** 0.1.0 research preview  
 **Status:** active research, working end to end  
-**Updated:** 2026-12-08
+**Updated:** 2026-12-12
 
 ## Agent brief
 
@@ -72,6 +72,9 @@ A benchmark winner that degrades the installed path does not become the default.
 - Node CLI: create, compact, read, write, filter, and verify `MYCS3` snapshots
   without Python.
 - `MYCS3`: checksummed, fsynced, code-only portable snapshot.
+- Lane identity: `LaneSpec` plus `SearchSpec` and public/private visibility;
+  local snapshots, `MYCS3`, and shard exports carry `lane_visibility`, and
+  portable export is gated by `release_lane`.
 - Node/Vant connector: reads and writes E8 `MYCS3`, batch operations, durable
   save, deletes.
 - Delta journal: `MYCD3` puts/tombstones, CRC32, auto-compaction, batched replay.
@@ -180,14 +183,16 @@ Non-functional:
 A lane is a codec plus a search profile:
 
 ```text
-LaneProfile = CodecSpec + SearchSpec
+LaneProfile = CodecSpec + SearchSpec + visibility
 CodecSpec   = kernel + fit + quantizer + residual + packing
 SearchSpec  = flat/ADC/IVF/graph/... + candidate budget
 ```
 
 Keep them separately versioned, then compose them into a default profile. A
 codec can be good under ADC and bad under exact search; a search policy can hide
-codec weaknesses. The leaderboard must state both.
+codec weaknesses. The leaderboard must state both. The shipped data class is
+`LaneSpec`; `CodecSpec` and `LaneProfile` are design vocabulary for the lane
+program, not separate runtime classes.
 
 Lifecycle:
 
@@ -223,14 +228,21 @@ Visibility is a property of the whole lane, not just its codec:
 
 `LaneSpec` carries the search half (`SearchSpec`: policy, candidate budget,
 nprobe, rerank) alongside the codec half. Both are data-only. A private lane can
-hide its IVF or graph policy just as it hides fitted centers.
+keep its search identity out of published artifacts, just as it keeps fitted
+centers local. The current `MYCS3` carries codec parameters and
+`lane_visibility`, not a runtime search plan; `SearchSpec` is lane identity and
+validation metadata today, and a query planner that executes it is future work.
 
-The default for a user-authored lane is private. Release is an explicit,
-per-artifact action: `--release-lane` writes the recipe into that exported
-`MYCS3`; it does not mutate the local database or publish anything else. A
-released lane gets a public `LaneSpec` hash; the private collection keeps its
-own hash and remains readable. Lane ids carry `.private` only for private lanes,
-and `.search-...` only when the search half is non-default, so existing public
+Visibility defaults to public so built-in lanes and existing public codec-only
+hashes do not move. A user-authored lane that should stay local must be marked
+private (`visibility="private"` or `--lane-visibility private`); there is no
+provenance-based automatic private default. Release is an explicit,
+per-artifact action: `--release-lane` writes `lane_visibility: "public"` and the
+codec recipe into that exported `MYCS3`; it does not mutate the local database
+or publish anything else. If you model the released copy as a `LaneSpec`,
+`release()` returns the public hash; the private collection keeps its own hash
+and remains readable. Lane ids carry `.private` only for private lanes, and
+`.search-...` only when the search half is non-default, so existing public
 codec-only ids and hashes do not move.
 
 Private is not a paid tier and not encryption. It is publication control:
@@ -317,8 +329,6 @@ ADR-53 in [DECISIONS.md](DECISIONS.md).
 
 ## Open forks
 
-- Does search belong inside the lane ID or alongside it? Current default: compose
-  `LaneProfile`, not one monolithic id.
 - How much fit cost is acceptable for static snapshots versus live writes?
 - Can 12-5 duoprism blocks mix with E8/D4 at a fixed code width?
 - What fixed corpus predicts full-corpus ranking without overfitting?

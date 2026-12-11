@@ -21,8 +21,8 @@ Rules:
 
 - `import mycelium` pulls no `experiments`, `web`, `functions`, or optional
   `plot`/`experiments` dependencies.
-- `MyceliumDB`, `MyceliumKV`, and `LaneSpec` are the public surface; research
-  helpers stay in `experiments/`.
+- `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` are the public
+  surface; research helpers stay in `experiments/`.
 - The default lane must be competitive, not merely the current Pareto winner.
   Users can choose another lane without changing the package API.
 - First compact save is measured separately from the subsequent portable export.

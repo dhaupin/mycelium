@@ -2,7 +2,7 @@
 
 **Version:** 0.2 draft
 **Status:** proposed; runtime family extended, build order unchanged
-**Updated:** 2026-12-11
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
@@ -290,6 +290,8 @@ A shard manifest should carry:
 - strategy and shard count;
 - key ranges or centroid assignments;
 - per-shard snapshot id and checksum;
+- lane spec and visibility (the current shard manifest carries the `ShardSpec`
+  hash and `lane_visibility`);
 - generation and lineage;
 - reader compatibility;
 - tombstones and retired shards.

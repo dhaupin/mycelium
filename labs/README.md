@@ -39,7 +39,7 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
-## Current state (2026-12-11)
+## Current state (2026-12-12)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
 - D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
@@ -86,12 +86,17 @@ Start here:
 - Shard contract: 4 local shards, exact global top-k, checksummed manifest.
 - Portable shards: per-shard MYCS3 + Node top-1 exact at recall@10 0.9958.
 - Real holdout: 22 Pareto lanes; E8 6+5 96.8% at 93 B, E8 7+5 97.4% at 101 B.
+- Lane visibility: public/private scope on `LaneSpec`, `SearchSpec` identity,
+  `lane_visibility` in local/MYCS3/shard manifests, export gate; Python/edge
+  canonical parity. `SearchSpec` is not a runtime query planner yet.
 - Promotion dry run: 13 keep / 11 promote, advisory; binding gates are next.
 - Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
-- T1-T46 and T44 are done; T42/T52 are paused behind ADR-53/C1, the community
-  dogfood slice on MyceliumDB.
+- Main-thread tasks through T80 are done; T10/T11 research forks, C1, and B1
+  remain. T42/T52 are paused behind ADR-53/C1, the community dogfood slice on
+  MyceliumDB.
 - DB contract: one writer lock, context close, iteration, closed errors.
-- Package slice: `MyceliumDB` public API, 512x64D put 11.8 ms, search 0.086 ms.
+- Package slice: `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` public
+  API; 512x64D put 11.8 ms, search 0.086 ms.
 - Web cutover: Pages root `web`, output `dist`, Functions `web/functions`.
 - Deploy/agent runbooks: `../DEPLOY.md`, `../AGENTS.md`.
 - Codec-search framing: `labs/CODEC_SEARCH.md`.

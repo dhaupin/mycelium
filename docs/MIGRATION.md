@@ -6,8 +6,10 @@ This is a plan, not an executed default change. The default remains
 ## Rule
 
 Existing collections are **not rewritten**. A snapshot keeps its existing lane
-metadata and remains readable by the old reader. A collection changes lane only
-when its owner explicitly creates a new collection with the new lane, or runs the
+metadata, including `lane_visibility`, and remains readable by the old reader. A
+private lane stays private across backup, restore, and local import; a portable
+export still requires an explicit release. A collection changes lane only when
+its owner explicitly creates a new collection with the new lane, or runs the
 documented re-encode procedure below.
 
 ## New collection

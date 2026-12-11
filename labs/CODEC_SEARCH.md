@@ -47,8 +47,9 @@ A lane should be data, not arbitrary code:
 `search` and `visibility` are optional. Omitting `search` means the flat
 default; omitting `visibility` means public. Both are part of the lane identity:
 `LaneSpec.spec_hash()` and `LaneSpec.lane_id()` cover them, and the Python and
-edge canonicalizers must agree. A private lane keeps the whole recipe local
-until the owner releases it for one portable export.
+edge canonicalizers must agree. A private lane keeps its codec recipe local
+until the owner releases one portable export. `SearchSpec` is identity metadata
+today, not a runtime plan, and `MYCS3` does not carry it yet.
 
 Required behavior:
 
@@ -66,7 +67,9 @@ Codecs and search are intertwined but separable.
 - A **codec** maps a vector to fixed-width bytes and back.
 - A **search policy** maps a query to candidate rows: flat ADC, IVF, graph, LSH,
   or exact rerank.
-- A **lane profile** composes one codec with one search policy.
+- A **lane profile** composes one codec with one search policy and a publication
+  scope. The current data class is `LaneSpec`; `CodecSpec` and `LaneProfile` are
+  design vocabulary, not separate runtime classes.
 
 They must be benchmarked together, because a codec can look good under ADC and
 bad under exact search. But they should not be fused in the spec: a user may want

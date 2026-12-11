@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 Current focus: E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
 place, with the first registry upload still manual. Phase 4 is underway: Python,
@@ -103,6 +103,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T79 | First publish readiness | done | npm tarball install smoke in CI; `cargo publish --dry-run` packages the crate; release dry-run green on Linux/macOS/Windows; checklist `labs/reports/first-publish.md` |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | T80 | Lane-level public/private scope | done | `SearchSpec` + visibility on `LaneSpec`; `lane_visibility` in store/snapshot/CLI; export gate; Python/edge canonical parity; 559 Python + 198 Node tests |
+| T81 | Docs/root truth sweep | done | Lane visibility across PRDs/docs/glossary/flows; `SearchSpec` marked identity-only; public default corrected; stale test/task counts fixed |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
@@ -2302,6 +2303,20 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `tests/lane_edge.test.mjs`.
 - Full suite: 559 Python passed, 9 skipped; 198 Node passed; conformance
   `parity` 123/123. Golden corpus regenerated for the `lane_visibility` field.
+
+## 2026-12-12 - Docs/root truth sweep (T81)
+
+- Lane visibility is now documented as lane-level across `PRD.md`,
+  `PRD_FEATURES.md`, `PRD_INDEX.md`, `PRD_ENGINE.md`, `PRD_RUNTIMES.md`,
+  `PRD_SCALE.md`, `USER_FLOWS.md`, `GLOSSARY.md`, `DECISIONS.md` (ADR-54),
+  `docs/LANES.md`, `docs/PROMOTION.md`, `docs/MIGRATION.md`,
+  `docs/SUCCESSION.md`, `docs/CLI.md`, and `docs/PACKAGE.md`.
+- Removed unsupported claims: user-authored lanes default to private, a released
+  export carries a released `LaneSpec` hash, and `SearchSpec` drives runtime
+  search. The truth is public-by-default, release is per export, and
+  `SearchSpec` is identity/validation metadata until a query planner lands.
+- Root docs now list `SearchSpec` as part of the public package surface and use
+  the current 559 Python / 198 Node test counts and T80 task range.
 
 ## 2026-12-11 - Publishing and browser benchmark design
 

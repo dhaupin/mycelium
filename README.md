@@ -97,6 +97,13 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
     db.export_portable("notes.mycs")
 ```
 
+A lane can stay local until its owner releases one export:
+
+```bash
+mycelium init private.npz --dim 64 --lane-visibility private
+mycelium export private.npz private.mycs --release-lane
+```
+
 Node reads the same file:
 
 ```bash
@@ -110,8 +117,9 @@ pip install mycelium-db
 npm install mycelium-db
 ```
 
-The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
-`LaneSpec`. The frontier and browser lab stay outside it. The DB contract is in
+The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
+`LaneSpec`, and `SearchSpec`. The frontier and browser lab stay outside it. The
+DB contract is in
 [docs/DB.md](docs/DB.md); the package bar is in [docs/PACKAGE.md](docs/PACKAGE.md).
 
 ## What is real
@@ -123,6 +131,8 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
 - One-writer local DB with WAL, close-on-context, and checksums.
 - Payload filters, prefix/range reads, conditional writes, and bounded counts.
 - Local 4-shard fanout and a bounded browser lab.
+- Lane-level public/private scope with `--lane-visibility` and a per-export
+  `--release-lane` gate.
 - A version-gated release lane for PyPI and npm OIDC.
 
 **Not yet**
@@ -130,6 +140,8 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
 - Network shards, replication, or consensus.
 - Cross-shard transactions or online rebalancing.
 - A managed service or hosted control plane.
+- A `SearchSpec`-driven query planner. Search identity is in the lane spec and
+  hash today; the store still selects its index separately.
 - Universal ranking claims: the frontier is corpus-specific.
 - Community voting and the roster. The lane leaderboard and data-only
   submission path are ready, but the community layer is paused behind ADR-53:
@@ -147,13 +159,14 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** T1–T79. The package, portable formats, lane leaderboard, community
-  worker, local shards, browser lab, release lane, and marketing site are wired
-  end to end.
+- **Done:** main-thread work through T80. The package, portable formats, lane
+  leaderboard, community worker, local shards, browser lab, release lane, and
+  marketing site are wired end to end. Research forks T10/T11, C1, and B1 remain
+  open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 550 Python (9 skipped), 196 Node, plus native wheels on Linux,
+- **Tests:** 559 Python (9 skipped), 198 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and

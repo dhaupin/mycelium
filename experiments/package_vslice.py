@@ -75,7 +75,7 @@ def main() -> None:
             "export_ms": export_ms,
             "portable_mb": export["file_mb"],
             "top3_self_hit": top_ok,
-            "public_api": ["MyceliumDB", "MyceliumKV", "LaneSpec"],
+            "public_api": ["MyceliumDB", "MyceliumKV", "LaneSpec", "SearchSpec"],
         }
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

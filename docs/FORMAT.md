@@ -130,9 +130,11 @@ Validation rules:
 - `dim` must be a positive multiple of the codec block size.
 - the codec-specific fields below must be present and consistent.
 - `lane_visibility`, when present, must be `"public"` or `"private"`. A private
-  lane is not exported by default; `--release-lane` writes `"public"` after the
-  owner explicitly chooses to publish the recipe. Readers may decode either
-  value; visibility is a publication marker, not an access-control mechanism.
+  lane is not exported by default; `--release-lane` (or `release_lane=True` in
+  Python) writes `"public"` after the owner explicitly chooses to publish the
+  codec recipe. `MYCS3` does not carry a `SearchSpec` yet. Readers may decode
+  either value; visibility is a publication marker, not an access-control
+  mechanism.
 
 ### 3.3 `packed-d4` manifest fields
 

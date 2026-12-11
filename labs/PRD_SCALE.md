@@ -3,7 +3,7 @@
 **Version:** 0.1 draft
 **Status:** proposed; harness first, claims later
 **Owner:** unassigned
-**Updated:** 2026-12-11
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [TASKS.md](TASKS.md), [../docs/FINDINGS.md](../docs/FINDINGS.md),
@@ -239,7 +239,8 @@ Scale without stability is a liability. These gates run before a scale claim:
 - disk-full, read-only mount, torn write, truncated file, corrupt section,
   wrong dimension, and wrong code width;
 - concurrent readers with a writer; stale lock; close during operation;
-- fuzz snapshot, manifest, delta, filter, and lane-spec parsers;
+- fuzz snapshot, manifest, delta, filter, and lane-spec parsers, including
+  search identity and visibility fields;
 - 24-hour mixed soak: put, update, delete, search, compact, backup, restore;
 - upgrade and rollback across the previous format generation;
 - recovery time and acknowledged-write loss recorded for each failure.

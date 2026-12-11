@@ -684,3 +684,33 @@ Consequences: T42/T52 vote collection is blocked on C1. No second database, no
 arbitrary code, and no writable edge. The first slice is local/embedded; server
 and site modes come later. If MyceliumDB cannot serve the slice, record the gap
 and fix the engine rather than adding a side store.
+
+## ADR-54 - Lane visibility is lane-level and release is per export
+
+Context: a lane is more than a codec. The search policy and the fitted codec
+parameters can both reveal how a private corpus was indexed. A codec-only
+visibility flag would leave the search half public by omission, and a global
+release switch would publish every lane at once.
+
+Decision: `LaneSpec` carries the codec fields, `SearchSpec` (policy, candidate
+budget, nprobe, rerank), and `visibility` for the whole lane. Canonical JSON
+omits public visibility and the flat search default, so existing public
+codec-only hashes and lane ids stay stable. Non-default search adds
+`.search-v1-<policy>-c<budget>-n<nprobe>-r<rerank>`; private lanes add
+`.private`. Local snapshots, `MYCS3`, and shard manifests carry
+`lane_visibility`. Portable export fails closed for a private lane unless the
+caller passes `release_lane=True` (CLI `--release-lane`), and release changes
+only that exported artifact. Visibility defaults to public; a user-authored lane
+that should stay local must be marked private explicitly.
+
+Why: publication control belongs to the user, not to a hosted account or a
+registry lookup. Hashing codec and search identity together prevents a reader
+from mistaking two different recipes for the same lane. A per-export gate avoids
+a global switch that could publish more than the owner intended.
+
+Consequences: Python and the Pages edge canonicalizers must agree on nested
+`search` objects, canonical spelling, and the `.private` suffix. `MYCS3` carries
+codec parameters and `lane_visibility`, not a runtime search plan; `SearchSpec`
+is identity and validation metadata until a query planner lands. Visibility is
+not encryption or access control, so secrets still require encryption or file
+permissions.

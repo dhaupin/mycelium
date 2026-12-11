@@ -47,7 +47,7 @@ The report also proves:
   flipped checksum byte both fail to load;
 - **sharded portable output:** four `MYCS3` shard files plus a manifest are
   written, and `ShardedDB.load_portable` re-reads and verifies the manifest,
-  checksums, lane, counts, and key routing;
+  checksums, lane spec, lane visibility, counts, and key routing;
 - **read-only reads:** verifying or exporting a generation does not rewrite it,
   so rollback is a pointer change and read-only media can serve a generation;
 - **edge corpora:** empty and one-record corpora survive every generation,
@@ -112,7 +112,8 @@ For every generation:
 7. The portable generation carries a checksum and is rejected if it changes;
    truncated files and trailing bytes are rejected.
 8. A shard manifest must have contiguous, unique shard entries whose count,
-   checksum, storage codec, and key routing match each shard file.
+   checksum, storage codec, lane visibility, and key routing match each shard
+   file.
 
 The exact generation is the only one that claims zero vector error. A compact
 generation is allowed to be lossy; it is not allowed to lose a key, change a

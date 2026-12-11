@@ -82,8 +82,14 @@
   snapshot save.
 - **Vertical slice**: one end-to-end DB path from open and put through WAL
   replay, compact flush, portable export, and a Node read.
-- **Codec lane**: a manifest-selected encode/decode implementation such as
-  `packed-residual-e8` or `packed-d4`.
+- **Lane**: a codec plus its search identity and publication scope; the current
+  data class is `LaneSpec`.
+- **SearchSpec**: the search half of a lane (policy, candidate budget, nprobe,
+  rerank); identity and validation metadata today, not a runtime planner.
+- **Lane visibility**: `public` or `private`; private lanes stay local until an
+  export is explicitly released. Publication control, not encryption.
+- **Codec lane**: a lane whose identity is just the encode/decode implementation,
+  such as `packed-residual-e8` or `packed-d4`; a shorthand, not the full lane.
 - **Delta journal**: the `MYCD1` sidecar beside a snapshot that holds appended
   records until a full save compacts it.
 - **MYCD3**: the current delta journal; each record carries an op byte (put or

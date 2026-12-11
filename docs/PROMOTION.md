@@ -1,8 +1,8 @@
 # Lane promotion
 
-A lane is a versioned codec, and "default" is a compatibility promise. Promotion
-is a reviewed decision, not a popularity contest and not an automatic metric
-winner.
+A lane is a versioned codec plus its search identity and publication scope, and
+"default" is a compatibility promise. Promotion is a reviewed decision, not a
+popularity contest and not an automatic metric winner.
 
 ## Current dry run (T41)
 

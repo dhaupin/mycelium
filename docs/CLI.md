@@ -75,8 +75,8 @@ verify   PATH
 | `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
-| `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
-| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the recipe in the exported manifest without changing the local database. |
+| `stats` | Show path, dimension, count, index, compact codec, lane visibility, WAL path, and snapshot size. |
+| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |
@@ -214,8 +214,8 @@ Command fields:
 | `update-range` | `path`, `start`, `end`, `updated`, `count` |
 | `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
 | `delete-where` | `path`, `where`, `deleted`, `count` |
-| `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `wal`, `snapshot_bytes` |
-| `export` | `path`, `output`, `format`, `count`, `dim`, `checksum`, `compressed`, `file_mb` |
+| `stats` | `path`, `dim`, `count`, `index`, `compact`, `codec`, `lane_visibility`, `wal`, `snapshot_bytes` |
+| `export` | `path`, `output`, `format`, `count`, `dim`, `lane_visibility`, `checksum`, `compressed`, `file_mb` |
 | `import` | `source`, `path`, `count`, `dim` |
 | `backup` | `path`, `output`, `count`, `bytes` |
 | `restore` | `backup`, `path`, `count`, `dim` |

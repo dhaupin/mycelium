@@ -1,8 +1,8 @@
 # PRD - differentiated features
 
 **Version:** 0.1 draft
-**Status:** proposed; candidates, not commitments
-**Updated:** 2026-12-10
+**Status:** active; feature 0 shipped, remaining candidates proposed
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -69,15 +69,15 @@ publish the same lane for anyone to reproduce. A paid private tier would
 contradict the project's OSS model.
 
 **Proposal.** Give every lane a publication scope, where a lane is codec plus
-search policy. Public lanes may be exported. Private lanes stay local by
-default; an explicit `--release-lane` writes the recipe into that one portable
-snapshot. Release does not change the local database, create an account, or call
-a server. Private lanes and private PRDs are free.
+search policy. Public lanes may be exported. A lane marked private stays local
+until an explicit `--release-lane` writes the codec recipe and visibility marker
+into that one portable snapshot. Release does not change the local database,
+create an account, or call a server. Private lanes and private PRDs are free.
 
 **Why it is different.** Privacy is a local release decision, not a hosted
-feature gate. The manifest carries `lane_visibility`, and `LaneSpec` hashes the
-codec half and search half together, so a reader can tell whether it is holding
-a published recipe without a registry lookup.
+feature gate. The manifest carries `lane_visibility`, and `LaneSpec` hashes
+codec and search identity together. The current `MYCS3` does not carry a
+runtime search plan; `SearchSpec` is identity and validation metadata for now.
 
 **Acceptance.**
 
@@ -92,9 +92,9 @@ a published recipe without a registry lookup.
 - no billing, license, or network dependency is added.
 
 **First slice shipped:** `SearchSpec` and lane-level `LaneSpec.visibility`,
-`lane_visibility` in the local snapshot and `MYCS3`, the export gate, CLI flags,
-Python/Node parity, and tests. The lane catalog (`private/` then `public/`
-roots) is the next slice.
+`lane_visibility` in local snapshots, `MYCS3`, and shard manifests, the export
+gate, CLI flags, Python/edge canonical parity, and Python/Node tests. The lane
+catalog (`private/` then `public/` roots) is the next slice.
 
 ## 1. Range-readable snapshots
 

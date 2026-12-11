@@ -238,8 +238,8 @@ def developer_body() -> str:
     return """
 <h1>Choose a lane. Prove it. Ship it.</h1>
 <p class="lead">The installed package is small on purpose: <code>MyceliumDB</code>,
-<code>MyceliumKV</code>, and <code>LaneSpec</code>. The benchmark harness and
-the browser lab stay outside it.</p>
+<code>MyceliumKV</code>, <code>LaneSpec</code>, and <code>SearchSpec</code>. The
+benchmark harness and the browser lab stay outside it.</p>
 <div class="cta">
   <a class="btn primary" href="#install">Install</a>
   <a class="btn ghost" href="/d4-store">See the benchmarks</a>
@@ -252,7 +252,7 @@ npm install mycelium-db        # Node</code></pre>
 <code>pip install -e .</code> is the supported path today.</p>
 
 <h2>Python API</h2>
-<pre><code>from mycelium import MyceliumDB, MyceliumKV, LaneSpec
+<pre><code>from mycelium import LaneSpec, MyceliumDB, MyceliumKV, SearchSpec
 
 with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
     db.put_many(keys, vectors, payloads)
@@ -260,8 +260,8 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
     db.export_portable("demo.mycs")</code></pre>
 <p><code>MyceliumKV</code> is the lower-level store; <code>MyceliumDB</code>
 adds the one-writer lifecycle, WAL replay, and portable export. A
-<code>LaneSpec</code> names the codec, transform, and search policy without
-changing the on-disk bytes.</p>
+<code>LaneSpec</code> names the codec, transform, search policy, and public/private
+scope without changing the on-disk bytes.</p>
 
 <h2>Node API</h2>
 <pre><code>const { MyceliumSnapshot } = require("mycelium-db");
@@ -294,9 +294,11 @@ are errors, not silent fallbacks.</p>
 <pre><code>python -m experiments.lane_sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json</code></pre>
-<p>Each lane is a data-only spec: codec, bits, transform, and search policy.
-The output is bytes per code, MSE, recall, and latency. The public leaderboard
-keeps the Pareto frontier and the negative results.</p>
+<p>Each lane is a data-only spec: codec, bits, transform, search policy, and
+visibility. A private lane stays local until <code>mycelium export ...
+--release-lane</code> publishes the codec recipe for one portable file. The
+output is bytes per code, MSE, recall, and latency. The public leaderboard keeps
+the Pareto frontier and the negative results.</p>
 <p><a class="btn" href="/lanes">Open the lane leaderboard</a></p>
 
 <h2>What can change without rewriting bytes</h2>
@@ -353,7 +355,9 @@ command can offer one. A missing key is not a crash.</p>
 <h2>Stable identifiers</h2>
 <ul>
   <li>String keys are preserved exactly; duplicate keys in one batch are rejected.</li>
-  <li><code>LaneSpec</code> has a canonical hash used by reports and receipts.</li>
+  <li><code>LaneSpec</code> has a canonical hash used by reports and receipts.
+  Private lanes end in <code>.private</code>; non-default search adds
+  <code>.search-v1-...</code>.</li>
   <li><code>MYCS3</code> carries a SHA-256 checksum over the compressed body.</li>
   <li>Portable shard manifests carry per-shard SHA-256 and relative filenames.</li>
   <li>JSON output is stable enough to diff across runs.</li>

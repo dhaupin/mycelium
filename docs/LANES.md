@@ -39,14 +39,16 @@ format lock-in.
 A lane is the whole recipe: codec plus search policy. Its publication scope is
 therefore lane-level too:
 
-- **public** — the recipe may travel in a portable manifest. Built-in lanes are
-  public.
+- **public** — the codec recipe may travel in a portable manifest. Built-in
+  lanes are public. `SearchSpec` is not in `MYCS3` yet.
 - **private** — the owner has not released the lane. Local reads, writes, and
   compaction work normally, but `export` refuses to write a portable snapshot
   until the owner explicitly releases the lane.
 
-Search is part of the lane, so a private lane can hide its search policy as well
-as its codec. `LaneSpec` carries both halves:
+Search identity is part of the lane, so a private lane can carry a non-default
+search policy without publishing it. `SearchSpec` is identity and validation
+metadata today, not a runtime query plan, and `MYCS3` does not carry it yet.
+`LaneSpec` carries both halves:
 
 ```python
 from mycelium import LaneSpec, SearchSpec
@@ -81,9 +83,11 @@ mycelium init private.npz --dim 64 --lane-visibility private
 mycelium export private.npz private.mycs --release-lane
 ```
 
-`--release-lane` publishes the recipe in that exported file. It does not change
-the local database, and it does not charge, register, or upload anything. Old
-private databases stay private until their owner exports them with the flag.
+`--release-lane` publishes the codec recipe and `lane_visibility` in that
+exported file. The search half stays local until the portable format grows a
+search section. It does not change the local database, and it does not charge,
+register, or upload anything. Old private databases stay private until their
+owner exports them with the flag.
 
 A private lane can also be released in Python:
 
@@ -117,24 +121,28 @@ E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
 the packed E8 residual gave lower error than D4 at a similar byte count
 (`labs/LAWS.md`, T8/T12). It is a good default, not a requirement.
 
-## Current state (T32)
+## Current state (T80)
 
-The registry is live. `packed-residual-e8` remains the default; `packed-d4` is
-the second lane. `MYCS3` carries `codec` plus parameters, Node dispatches both
-decoders, and unknown codecs fail closed. Node still writes only E8; D4 is
-read-only there. Python can now write `MYCD3` puts/tombstones; Node reads and
-compacts them.
+The codec registry is live. `packed-residual-e8` remains the default;
+`packed-d4` is the second lane. `MYCS3` carries `codec` plus parameters and
+`lane_visibility`; Node dispatches both decoders, and unknown codecs fail
+closed. Node still writes only E8; D4 is read-only there. Python writes
+`MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec` identity now
+includes `SearchSpec` and visibility; the store still selects its index
+separately, so `SearchSpec` is not a runtime query plan yet.
 
 At 256 x 64D, E8 is 93 bytes per code and 0.026 MB; D4 is 48 bytes and 0.015 MB.
 Both return the same top-1 in Python and Node.
 
 ## Lane search and leaderboard
 
-The lane program is now explicit: `CodecSpec` (kernel, fit, quantizer, residual,
-packing) composes with `SearchSpec` (flat/ADC/IVF/graph, candidate budget) into a
-`LaneProfile`. The leaderboard ranks profiles on a Pareto frontier; promotion to
-the default requires conformance, fixed-corpus benchmarks, review, and a release.
-See `labs/CODEC_SEARCH.md` and `labs/PRD.md`.
+The lane program uses `LaneSpec` as the canonical data-only identity. It carries
+the codec fields, `SearchSpec` (policy, candidate budget, nprobe, rerank), and
+visibility. `CodecSpec` and `LaneProfile` are design vocabulary in
+`labs/CODEC_SEARCH.md`, not separate runtime classes. The leaderboard ranks
+specs on a Pareto frontier; promotion to the default requires conformance,
+fixed-corpus benchmarks, review, and a release. See `labs/CODEC_SEARCH.md` and
+`labs/PRD.md`.
 
 ## Lane specs and the first sweep (T33)
 

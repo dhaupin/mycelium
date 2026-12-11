@@ -28,7 +28,7 @@ goes into `DECISIONS.md`.
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | planned | engine contract | C0 corpus |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | planned | engine Phase 3/4 | R0 packaging |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | proposed | S0 can start now; S3+ engine Phase 4 | S0 contract |
-| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | planned | engine Phase 2/3 | P0 format decisions |
+| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | P0 format decisions |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | later | shared SQL core | S0 corpus |
 

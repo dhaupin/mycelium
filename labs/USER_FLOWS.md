@@ -32,14 +32,18 @@ What they see:
 
 - Python and Node APIs
 - `MyceliumKV` / `MyceliumDB` and the portable `MYCS3` format
-- a lane CLI: list, bench, inspect, submit
+- a lane workflow: sweep, inspect, and submit through
+  `python -m experiments.lane_sweep`, `lane_worker`, and `lane_submit`; a
+  unified `mycelium lane` CLI is planned
+- `--lane-visibility private` plus a per-export `--release-lane`
 - reproducible JSON reports and Pareto output
 - explicit failure modes: unknown codec, corrupt delta, dimension mismatch
 - a path to swap search policy without changing stored bytes
 
 What they can extend:
 
-- `TransformSpec`, `CodecSpec`, `SearchSpec`, `RerankSpec`
+- `LaneSpec` and `SearchSpec` today; `TransformSpec`, `CodecSpec`, and
+  `RerankSpec` as reviewed extensions
 - custom lane parameters through the registry
 - new kernels as reviewed code with conformance tests
 
@@ -63,11 +67,11 @@ What they see:
 Agent-friendly surface:
 
 ```text
-mycelium lane list --json
-mycelium lane bench --spec spec.json --json
-mycelium lane submit --result result.json --json
-mycelium store inspect --json
-mycelium store verify --json
+mycelium-db inspect demo.mycs --json
+mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
+mycelium-db verify demo.mycs --json
+python -m experiments.lane_sweep
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
 ```
 
 Success test: an agent can plan, execute, verify, and report without scraping
@@ -99,6 +103,7 @@ human prose.
 | good enough | recall@k / MSE | metrics schema |
 | portable file | `MYCS3` snapshot | magic + manifest + checksum |
 | fast search | ADC / IVF / rerank | `SearchSpec` |
+| keep a lane local | private lane | `LaneSpec.visibility` + `.private` id |
 | save changes | delta journal | `MYCD3` records + CRC32 |
 
 ## Non-goals

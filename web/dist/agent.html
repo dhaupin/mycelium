@@ -198,7 +198,9 @@ command can offer one. A missing key is not a crash.</p>
 <h2>Stable identifiers</h2>
 <ul>
   <li>String keys are preserved exactly; duplicate keys in one batch are rejected.</li>
-  <li><code>LaneSpec</code> has a canonical hash used by reports and receipts.</li>
+  <li><code>LaneSpec</code> has a canonical hash used by reports and receipts.
+  Private lanes end in <code>.private</code>; non-default search adds
+  <code>.search-v1-...</code>.</li>
   <li><code>MYCS3</code> carries a SHA-256 checksum over the compressed body.</li>
   <li>Portable shard manifests carry per-shard SHA-256 and relative filenames.</li>
   <li>JSON output is stable enough to diff across runs.</li>

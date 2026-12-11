@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Docs truth sweep.** Lane visibility is now described consistently as a
+  lane-level publication scope across the PRDs, glossary, user flows, migration,
+  succession, CLI, package, and root docs. `SearchSpec` is documented as lane
+  identity and validation metadata, not a shipped query planner; user-authored
+  lanes default to public unless explicitly marked private. Stale test counts
+  and task ranges were corrected.
 - **Package names.** `mycelium-db` is available on npm, PyPI, and crates.io, so
   the Cargo package now matches the product name. The optional native wheel is
   `mycelium-db-native`; the library crate remains `mycelium_core`. Package
