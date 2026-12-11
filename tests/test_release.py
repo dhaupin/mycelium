@@ -45,7 +45,7 @@ def test_release_workflow_publishes_python_and_npm():
     )
     assert "npm-publish:" in workflow
     assert "registry-url: https://registry.npmjs.org" in workflow
-    assert "npm publish --access public" in workflow
+    assert "npm publish --provenance --access public" in workflow
     assert "unset NODE_AUTH_TOKEN" in workflow
     assert "id-token: write" in workflow
     assert "NPM_TOKEN" not in workflow

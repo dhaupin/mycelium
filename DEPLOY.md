@@ -436,9 +436,9 @@ After the first publish, use OIDC Trusted Publishing rather than a long-lived
 `mycelium-db` sdist/wheel plus the `mycelium-core` abi3 wheels on Linux, macOS,
 and Windows. A tag push (`v*`) or a `workflow_dispatch` with `dry_run: false`
 publishes the Python projects through PyPI OIDC and `mycelium-db` through npm
-OIDC. npm adds a provenance attestation automatically when the source
-repository is public; a private repository publishes without one. A dispatch
-with the default `dry_run: true` only builds and uploads workflow artifacts.
+OIDC. npm publishes with a provenance attestation now that the source
+repository is public. A dispatch with the default `dry_run: true` only builds
+and uploads workflow artifacts.
 
 Before the first OIDC run, create the two PyPI projects and register this
 repository/workflow/environment (`pypi`) as a Trusted Publisher for each. On

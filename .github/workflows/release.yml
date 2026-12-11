@@ -145,7 +145,5 @@ jobs:
         run: npm pack --dry-run
       - name: Publish to npm
         run: |
-          # npm cannot sign provenance from a private source repository; it
-          # adds the attestation automatically once this repository is public.
           unset NODE_AUTH_TOKEN
-          npm publish --access public
+          npm publish --provenance --access public
