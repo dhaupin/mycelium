@@ -202,6 +202,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Cross-runtime code width checks.** Node and browser manifest builders now
+  reject a `code_nbytes`, `n_blocks`, `base_nbytes`, or `residual_nbytes` that
+  disagrees with the codec parameters, so a malformed `packed-e8` `MYCS3` file
+  fails closed instead of decoding wrong vectors. Python already rejects the
+  same width mismatch after the hunter pass.
 - The T44 local grid marked a receipt `verified` without binding it to the
   served task. A receipt computed on a different corpus, or carrying another
   `task_id`, was stored as a `local-synthetic-56` result; `best_bytes.bytes`

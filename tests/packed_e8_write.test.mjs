@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -174,6 +175,38 @@ test('packed-e8 CLI put and delete keep the codec', async (t) => {
     assertDecoded(reloaded, entry.after.decoded_hex, 'cli saved');
 });
 
+
+function rewriteMycs3(target, transform) {
+    const raw = fs.readFileSync(target);
+    const manifestLength = raw.readUInt32LE(6);
+    const manifestEnd = 10 + manifestLength;
+    const manifest = JSON.parse(
+        zlib.inflateSync(raw.subarray(10, manifestEnd)).toString('utf8')
+    );
+    const codesLength = raw.readUInt32LE(manifestEnd);
+    const codes = raw.subarray(manifestEnd + 4, manifestEnd + 4 + codesLength);
+    const next = transform(manifest, codes);
+    const manifestBytes = zlib.deflateSync(
+        Buffer.from(JSON.stringify(next.manifest), 'utf8'),
+        { level: 9 }
+    );
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(next.codes.length, 0);
+    const body = Buffer.concat([
+        raw.subarray(0, 6),
+        (() => {
+            const prefix = Buffer.alloc(4);
+            prefix.writeUInt32LE(manifestBytes.length, 0);
+            return prefix;
+        })(),
+        manifestBytes,
+        length,
+        next.codes
+    ]);
+    const digest = crypto.createHash('sha256').update(body.subarray(6)).digest();
+    fs.writeFileSync(target, Buffer.concat([body, digest]));
+}
+
 test('packed-e8 save rejects a flipped checksum', async (t) => {
     const entry = fixture.cases[0];
     const target = copyFixture(t, entry);
@@ -190,4 +223,36 @@ test('new snapshots still default to packed-residual-e8', () => {
     const snapshot = MyceliumSnapshot.create(64);
     assert.equal(snapshot.codec, 'packed-residual-e8');
     assert.equal(snapshot.manifest.codec, 'packed-residual-e8');
+});
+
+test('packed-e8 load rejects a code_nbytes mismatch', async (t) => {
+    const entry = fixture.cases.find((item) => item.dim === 64 && item.bits === 6);
+    assert.ok(entry, 'fixture is missing the d64 q6 case');
+    const target = copyFixture(t, entry);
+    rewriteMycs3(target, (manifest, codes) => {
+        const width = manifest.code_nbytes;
+        const short = Buffer.alloc(manifest.count);
+        for (let index = 0; index < manifest.count; index += 1) {
+            short[index] = codes[index * width];
+        }
+        return { manifest: { ...manifest, code_nbytes: 1 }, codes: short };
+    });
+    await assert.rejects(
+        MyceliumSnapshot.load(target),
+        /code_nbytes=1 but encodes 49/
+    );
+});
+
+test('packed-e8 load rejects a wrong n_blocks', async (t) => {
+    const entry = fixture.cases.find((item) => item.dim === 64 && item.bits === 6);
+    assert.ok(entry, 'fixture is missing the d64 q6 case');
+    const target = copyFixture(t, entry);
+    rewriteMycs3(target, (manifest, codes) => ({
+        manifest: { ...manifest, n_blocks: 4 },
+        codes
+    }));
+    await assert.rejects(
+        MyceliumSnapshot.load(target),
+        /n_blocks does not match dim/
+    );
 });

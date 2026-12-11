@@ -350,8 +350,26 @@
         const dim = manifest.dim;
         const bits = manifest.bits;
         const blocks = manifest.n_blocks != null ? manifest.n_blocks : dim / 8;
-        if (!bits || !blocks || !manifest.center || !manifest.scale) {
+        if (!Number.isInteger(dim) || dim <= 0 || dim % 8 !== 0) {
+            throw new Error('packed-e8 manifest has an invalid dim');
+        }
+        if (!Number.isInteger(bits) || bits < 2 || bits > 8) {
+            throw new Error('packed-e8 manifest has invalid bits');
+        }
+        if (!Number.isInteger(blocks) || blocks !== dim / 8) {
+            throw new Error('packed-e8 manifest n_blocks does not match dim');
+        }
+        if (
+            !manifest.center || manifest.center.length !== dim ||
+            !manifest.scale || manifest.scale.length !== blocks
+        ) {
             throw new Error('packed-e8 manifest is missing decode parameters');
+        }
+        const nbytes = Math.ceil((blocks * (bits * 8 + 1)) / 8);
+        if (manifest.code_nbytes != null && manifest.code_nbytes !== nbytes) {
+            throw new Error(
+                `packed-e8 manifest declares code_nbytes=${manifest.code_nbytes} but encodes ${nbytes}`
+            );
         }
         return {
             codec: 'packed-e8', dim, bits, blocks,
@@ -359,9 +377,7 @@
             limit: (1 << (bits - 1)) - 1,
             mask: (1 << bits) - 1,
             offset: manifest.offset != null ? manifest.offset : 1 << (bits - 1),
-            nbytes: manifest.code_nbytes != null
-                ? manifest.code_nbytes
-                : Math.ceil((blocks * (bits * 8 + 1)) / 8),
+            nbytes,
         };
     }
 
@@ -436,8 +452,26 @@
         const dim = manifest.dim;
         const bits = manifest.bits;
         const blocks = manifest.n_blocks != null ? manifest.n_blocks : dim / 4;
-        if (!bits || !blocks || !manifest.center || !manifest.scale) {
+        if (!Number.isInteger(dim) || dim <= 0 || dim % 4 !== 0) {
+            throw new Error('packed-d4 manifest has an invalid dim');
+        }
+        if (!Number.isInteger(bits) || bits < 2 || bits > 8) {
+            throw new Error('packed-d4 manifest has invalid bits');
+        }
+        if (!Number.isInteger(blocks) || blocks !== dim / 4) {
+            throw new Error('packed-d4 manifest n_blocks does not match dim');
+        }
+        if (
+            !manifest.center || manifest.center.length !== dim ||
+            !manifest.scale || manifest.scale.length !== blocks
+        ) {
             throw new Error('packed-d4 manifest is missing decode parameters');
+        }
+        const nbytes = Math.ceil((dim * bits) / 8);
+        if (manifest.code_nbytes != null && manifest.code_nbytes !== nbytes) {
+            throw new Error(
+                `packed-d4 manifest declares code_nbytes=${manifest.code_nbytes} but encodes ${nbytes}`
+            );
         }
         return {
             codec: 'packed-d4', dim, bits, blocks,
@@ -445,7 +479,7 @@
             limit: (1 << (bits - 1)) - 1,
             mask: (1 << bits) - 1,
             offset: manifest.offset != null ? manifest.offset : 1 << (bits - 1),
-            nbytes: manifest.code_nbytes != null ? manifest.code_nbytes : Math.ceil((dim * bits) / 8),
+            nbytes,
         };
     }
 
@@ -463,11 +497,38 @@
         ) {
             throw new Error('packed-residual-e8 manifest is missing decode parameters');
         }
+        if (!Number.isInteger(dim) || dim <= 0 || dim % 8 !== 0) {
+            throw new Error('packed-residual-e8 manifest has an invalid dim');
+        }
+        if (!Number.isInteger(baseBits) || baseBits < 2 || baseBits > 8 ||
+            !Number.isInteger(residualBits) || residualBits < 2 || residualBits > 8) {
+            throw new Error('packed-residual-e8 manifest has invalid bits');
+        }
         const blocks = dim / 8;
+        if (manifest.n_blocks != null && manifest.n_blocks !== blocks) {
+            throw new Error('packed-residual-e8 manifest n_blocks does not match dim');
+        }
+        const expectedBaseNbytes = Math.ceil((blocks * (baseBits * 8 + 1)) / 8);
+        const expectedResidualNbytes = Math.ceil((dim * residualBits) / 8);
+        if (baseNbytes !== expectedBaseNbytes || residualNbytes !== expectedResidualNbytes) {
+            throw new Error('packed-residual-e8 manifest has an invalid code width');
+        }
+        if (
+            manifest.base_center.length !== dim ||
+            manifest.base_scale.length !== blocks
+        ) {
+            throw new Error('packed-residual-e8 manifest has invalid decode parameters');
+        }
+        const nbytes = baseNbytes + residualNbytes + 4;
+        if (manifest.code_nbytes != null && manifest.code_nbytes !== nbytes) {
+            throw new Error(
+                `packed-residual-e8 manifest declares code_nbytes=${manifest.code_nbytes} but encodes ${nbytes}`
+            );
+        }
         return {
             codec: 'packed-residual-e8', dim, blocks, baseBits, residualBits,
             baseNbytes, residualNbytes,
-            nbytes: manifest.code_nbytes != null ? manifest.code_nbytes : baseNbytes + residualNbytes + 4,
+            nbytes,
             baseOffset: manifest.base_offset, residualOffset: manifest.residual_offset,
             limit: (1 << (baseBits - 1)) - 1,
             residualLimit: (1 << (residualBits - 1)) - 1,

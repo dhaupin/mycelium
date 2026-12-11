@@ -63,3 +63,60 @@ for (const dim of [8, 16, 24, 32, 64, 72]) {
     });
   }
 }
+
+test('manifest code width must match the codec', () => {
+  const base = {
+    codec: 'packed-e8',
+    dim: 64,
+    bits: 6,
+    n_blocks: 8,
+    center: new Array(64).fill(0),
+    scale: new Array(8).fill(1),
+  };
+  assert.equal(shared.e8BaseCodecFromManifest(base).nbytes, 49);
+  assert.throws(
+    () => shared.e8BaseCodecFromManifest({ ...base, code_nbytes: 1 }),
+    /code_nbytes=1 but encodes 49/
+  );
+  assert.throws(
+    () => shared.e8BaseCodecFromManifest({ ...base, n_blocks: 4, code_nbytes: 49 }),
+    /n_blocks does not match dim/
+  );
+
+  const d4 = {
+    codec: 'packed-d4',
+    dim: 64,
+    bits: 6,
+    n_blocks: 16,
+    center: new Array(64).fill(0),
+    scale: new Array(16).fill(1),
+  };
+  assert.equal(shared.d4CodecFromManifest(d4).nbytes, 48);
+  assert.throws(
+    () => shared.d4CodecFromManifest({ ...d4, code_nbytes: 1 }),
+    /code_nbytes=1 but encodes 48/
+  );
+
+  const residual = {
+    codec: 'packed-residual-e8',
+    dim: 64,
+    base_bits: 6,
+    residual_bits: 5,
+    base_nbytes: 49,
+    residual_nbytes: 40,
+    code_nbytes: 93,
+    base_offset: 32,
+    residual_offset: 16,
+    base_center: new Array(64).fill(0),
+    base_scale: new Array(8).fill(1),
+  };
+  assert.equal(shared.e8CodecFromManifest(residual).nbytes, 93);
+  assert.throws(
+    () => shared.e8CodecFromManifest({ ...residual, code_nbytes: 1 }),
+    /code_nbytes=1 but encodes 93/
+  );
+  assert.throws(
+    () => shared.e8CodecFromManifest({ ...residual, residual_nbytes: 1 }),
+    /invalid code width/
+  );
+});
