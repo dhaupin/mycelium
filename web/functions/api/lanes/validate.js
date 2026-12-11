@@ -26,7 +26,7 @@ function normalizeSearch(raw) {
   if (typeof raw !== "object") throw new Error("search must be an object");
   const spec = Number(raw.spec ?? 1);
   if (spec !== 1) throw new Error("unsupported search spec version");
-  const policy = String(raw.policy ?? "flat").toLowerCase();
+  const policy = String(raw.policy ?? "flat").trim().toLowerCase();
   if (!SEARCH_POLICIES.has(policy)) throw new Error("unsupported search policy");
   const candidateBudget = Number(raw.candidate_budget ?? 0);
   const nprobe = Number(raw.nprobe ?? 0);
@@ -36,7 +36,7 @@ function normalizeSearch(raw) {
   if (!Number.isInteger(nprobe) || nprobe < 0) {
     throw new Error("nprobe must be a non-negative integer");
   }
-  const rerank = String(raw.rerank ?? "none").toLowerCase();
+  const rerank = String(raw.rerank ?? "none").trim().toLowerCase();
   if (!RERANK_MODES.has(rerank)) throw new Error("unsupported rerank mode");
   if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
     return null;
@@ -106,7 +106,7 @@ function normalizeSpec(raw) {
   }
   const search = normalizeSearch(raw.search);
   if (search) normalized.search = search;
-  const visibility = String(raw.visibility ?? "public").toLowerCase();
+  const visibility = String(raw.visibility ?? "public").trim().toLowerCase();
   if (visibility !== "public" && visibility !== "private") {
     throw new Error("visibility must be public or private");
   }
