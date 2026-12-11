@@ -1,0 +1,34 @@
+{
+  "binding": false,
+  "generated": "2026-12-09",
+  "packet_id": "t52-lane-default-e8-6-5-to-7-5",
+  "record_count": 25,
+  "record_schema": "mycelium-community-record@1",
+  "schema": "mycelium-community-pointer@1",
+  "snapshot": "community.mycs",
+  "snapshot_bytes": 5063,
+  "snapshot_sha256": "0273b15de22124326b45f63c7e7af2b566de2705c908d96e4dee8e221a565cc0",
+  "source_hashes": {
+    "labs/data/lane_gate.json": "214f3012c6bd5a698b0a87dba1e31153ff6905a5496d69ee8e7dd120c6037062",
+    "labs/data/lane_node_conformance.json": "525ec197f87347baff056f9ae1a63b0c0fc4cd152ed755ea3a4724ee80ef73b6",
+    "labs/data/lane_vote_packet.json": "f567cf28419bde3763f5f98e829be0b55ae4964cd92da44253a97272388f8c22",
+    "labs/data/lane_worker_submission.json": "18da16f17d6284eb8f4cae4ffa3685374f96b1b4df875ede0f9f430ecaea3b6b"
+  },
+  "status": "awaiting-votes",
+  "store_schema": "mycelium-community-store@1",
+  "types": [
+    "authority",
+    "ballot",
+    "conflict_of_interest",
+    "evidence",
+    "observer",
+    "proposal",
+    "quorum",
+    "receipt",
+    "role",
+    "signoff",
+    "store",
+    "submission",
+    "tally"
+  ]
+}

@@ -2,6 +2,9 @@
 
 [![test](https://github.com/dhaupin/mycelium/actions/workflows/test.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/test.yml)
 [![release](https://github.com/dhaupin/mycelium/actions/workflows/release.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/release.yml)
+[![PyPI](https://img.shields.io/pypi/v/mycelium-db)](https://pypi.org/project/mycelium-db/)
+[![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
+[![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)
 
 **A database engine for geometric vector codes.**
 
@@ -11,8 +14,11 @@ mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
 Node reads and writes, and one checksummed snapshot moves between them without a
 service in the middle.
 
-Public package: **`mycelium-db`** on PyPI and npm. Python import: **`mycelium`**.
-Node CLI: **`mycelium-db`**.
+Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/mycelium-db),
+[PyPI](https://pypi.org/project/mycelium-db/), and
+[crates.io](https://crates.io/crates/mycelium-db). Python import: **`mycelium`**.
+Node CLI: **`mycelium-db`**. Optional native Python wheel:
+**`mycelium-db-native`**.
 
 **[Start in ten minutes](https://mycelium.creadev.org/hobbyist)** ·
 **[Build with the API](https://mycelium.creadev.org/developer)** ·
@@ -81,7 +87,14 @@ baselines in this repo.
 ## Use it
 
 ```bash
-# 0.1.0 is a research preview; from a checkout:
+pip install mycelium-db        # Python
+npm install mycelium-db        # Node
+cargo add mycelium-db          # Rust; library crate is mycelium_core
+```
+
+From source instead:
+
+```bash
 git clone https://github.com/dhaupin/mycelium.git
 cd mycelium
 pip install -e .
@@ -110,13 +123,6 @@ Node reads the same file:
 mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json
 ```
 
-Registry installs wait on the first manual publish. After that:
-
-```bash
-pip install mycelium-db
-npm install mycelium-db
-```
-
 The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
 `LaneSpec`, and `SearchSpec`. The frontier and browser lab stay outside it. The
 DB contract is in
@@ -133,7 +139,7 @@ DB contract is in
 - Local 4-shard fanout and a bounded browser lab.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
-- A version-gated release lane for PyPI and npm OIDC.
+- A version-gated release lane for PyPI, npm, and crates.io OIDC.
 
 **Not yet**
 
@@ -143,9 +149,10 @@ DB contract is in
 - A `SearchSpec`-driven query planner. Search identity is in the lane spec and
   hash today; the store still selects its index separately.
 - Universal ranking claims: the frontier is corpus-specific.
-- Community voting and the roster. The lane leaderboard and data-only
-  submission path are ready, but the community layer is paused behind ADR-53:
-  roster, proposals, ballots, and receipts must run on MyceliumDB first (C1).
+- Real community voting and the roster. C1 now stores the roster, proposals,
+  ballots, and receipts in MyceliumDB and exports a read-only `MYCS3` snapshot
+  for `/community`, but the roster is empty and no ballots exist. Opening real
+  collection is still a separate decision.
 
 ## From the geometry lab
 
@@ -159,20 +166,23 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T80. The package, portable formats, lane
-  leaderboard, community worker, local shards, browser lab, release lane, and
-  marketing site are wired end to end. Research forks T10/T11, C1, and B1 remain
-  open.
+- **Done:** main-thread work through T84, plus C1 and B1. The package, portable
+  formats, lane leaderboard, community worker, community store, local shards,
+  browser lab, browser benchmark arena, release lane, and marketing site are
+  wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 559 Python (9 skipped), 198 Node, plus native wheels on Linux,
+- **Tests:** 615 Python (9 skipped), 227 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
-- **Next:** the first registry bootstrap for `mycelium-db` and
-  `mycelium-db-native`, then C1 (the community dogfood slice), then T42/T52.
-  The npm phone lane is ready; the Cargo package now uses `mycelium-db` too.
-  Steps are in
+- **Next:** build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
+  stays an untagged bootstrap; its registry READMEs are frozen snapshots. Then
+  open T42/T52 collection on the C1 store. Research forks T10/T11 continue in
+  parallel. `mycelium-db@0.1.0` is live on npm, PyPI, and crates.io; PyPI
+  `mycelium-db-native@0.1.0` is live too. The dry run and non-tag lane are
+  green. The canonical release runbook is
+  [DEPLOY.md](DEPLOY.md#5-release); details are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 
@@ -183,21 +193,24 @@ viewers are still public.
 | A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
 | An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
 | Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, Vant runtime, release flow |
-| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, first uploads |
+| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
-| Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
+| Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire stage 1, read-only SELECT subset |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
 | Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md) — roles, COI, ballot, quorum |
 | Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |
+| Looking for the community store | [docs/COMMUNITY.md](docs/COMMUNITY.md) — records, pointer, checksum, `/community` |
+| Looking for the browser benchmark arena | [docs/BENCHMARK.md](docs/BENCHMARK.md#browser-field-arena-b1) — fixed workloads, field reports, `/bench` |
 | Looking for browser compute | [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) |
 | Looking for changes | [CHANGELOG.md](CHANGELOG.md) |
 | Contributing or reporting a vulnerability | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md) |
@@ -244,4 +257,5 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 ---
 
 © 2026 [Creadev.org](https://creadev.org). mycelium is MIT-licensed. See
-[LEGAL.md](LEGAL.md) for naming, non-affiliation, and disclosures.
+[LEGAL.md](https://github.com/dhaupin/mycelium/blob/main/LEGAL.md) for naming,
+non-affiliation, and disclosures.

@@ -604,22 +604,22 @@ file-format compatibility. Each lane has its own acceptance corpus.
 Context: the project is moving from a private research tree to a public package.
 The bare `mycelium` name is already taken on PyPI and npm, there is no license
 file, and there is no repeatable publish path.
-Decision: license the repository under MIT. Publish as `mycelium-db` on both
-PyPI and npm; keep the Python import name `mycelium`. The first publish is
-manual. After that, use coreforge's proven OIDC Trusted Publishing workflow, not
-a long-lived `NPM_TOKEN` or PyPI token. The PyPI workflow is still to be built.
-Use DCO sign-off, not a CLA. Add the standard OSS files now and leave packstruct
-gates (`crashtest`, `eyestruct`, `govstruct`, `poststruct`) as later release
-work.
-Why: `mycelium-db` is available on both registries, MIT is the simplest
+Decision: license the repository under MIT. Publish as `mycelium-db` on PyPI,
+npm, and crates.io; keep the Python import name `mycelium`. The first uploads
+were a manual bootstrap. Later releases use coreforge's proven OIDC Trusted
+Publishing workflow, not a long-lived `NPM_TOKEN` or PyPI token. Use DCO
+sign-off, not a CLA. Add the standard OSS files now and leave packstruct gates
+(`crashtest`, `eyestruct`, `govstruct`, `poststruct`) as later release work.
+Why: `mycelium-db` was available on all three registries, MIT is the simplest
 permissive default, and OIDC avoids storing registry credentials in GitHub.
-Consequences: do not publish under `mycelium`; reserve `mycelium-db` before the
-first release; do not add a second license without an ADR. Package publishing
-must wait for the first manual publish and the OIDC workflow.
+Consequences: do not publish under `mycelium`; `mycelium-db` is reserved on all
+three registries; do not add a second license without an ADR. Package publishing
+uses the manual bootstrap only for 0.1.0 and OIDC after that.
 
-Status update (T75): `.github/workflows/release.yml` now implements the PyPI
-OIDC lane with a version/tag gate. The first upload is still manual until both
-projects have a Trusted Publisher.
+Status update (T75/E5): `.github/workflows/release.yml` implements the PyPI,
+npm, and crates.io OIDC lanes with a version/tag gate. All first uploads are
+live at 0.1.0, and the Trusted Publishers are configured. 0.1.0 stays an
+untagged bootstrap; the first tagged, full npm/crates.io OIDC run is 0.2.0.
 
 ## ADR-51 - Freeze the byte contract before adding a section directory
 

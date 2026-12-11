@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { pythonCommand } from './python-command.mjs';
 
 const require = createRequire(import.meta.url);
 const { MyceliumConnector } = require(
@@ -25,7 +26,7 @@ function freePort() {
   });
 }
 
-async function waitForHealth(url, child) {
+async function waitForHealth(url, child, stderr) {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     if (child.exitCode !== null) break;
     try {
@@ -36,7 +37,7 @@ async function waitForHealth(url, child) {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error('sidecar did not become healthy');
+  throw new Error(`sidecar did not become healthy\n${stderr}`);
 }
 
 test('the connector drives the real sidecar through collections and maintenance', async () => {
@@ -44,7 +45,7 @@ test('the connector drives the real sidecar through collections and maintenance'
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const child = spawn(
-    process.env.PYTHON || 'python3',
+    pythonCommand(),
     [
       'integrations/vant/srv/mycelium-sidecar/main.py',
       '--path',
@@ -64,7 +65,7 @@ test('the connector drives the real sidecar through collections and maintenance'
   });
 
   try {
-    const health = await waitForHealth(url, child);
+    const health = await waitForHealth(url, child, stderr);
     assert.equal(health.contract, 2);
 
     const notes = new MyceliumConnector({

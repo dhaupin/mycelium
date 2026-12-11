@@ -15,11 +15,19 @@ Cloudflare Pages project root for the mycelium site.
   has one job, one on-ramp, and links back to the shared proof.
 - `/research` is the hub for the geometry pages, findings, succession proof,
   store proof, lane frontier, and browser lab.
-- `/d4-store`, `/lanes`, `/succession`, and `/lab` stay technical: they are the
-  receipts, not the lander.
+- `/d4-store`, `/lanes`, `/succession`, `/community`, `/lab`, and `/bench` stay
+  technical: they are the receipts, not the lander.
+
+`community.html` reads a public `MYCS3` snapshot through
+`js/community-reader.mjs` and fails closed on a stale pointer, a tampered byte,
+or a non-public lane.
 
 `lab.html` is the local browser lane lab. It starts only after explicit consent,
 uses one Web Worker, and has no upload path.
+
+`bench.html` is the local browser benchmark arena. It runs fixed workloads in
+`js/bench-worker.mjs`, labels results `field`, and keeps aggregate reports
+local until the user explicitly copies one.
 
 ## Rebuild
 

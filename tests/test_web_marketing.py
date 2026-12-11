@@ -36,7 +36,9 @@ def test_audience_pages_are_actionable_and_honest():
         assert len(re.findall(r"<h1[ >]", page)) == 1, name
         assert 'class="btn' in page, name
         assert "<pre><code>" in page, name
-    assert "registry bootstrap is in progress" in _text("developer.html")
+    assert "pip install mycelium-db" in _text("developer.html")
+    assert "cargo add mycelium-db" in _text("developer.html")
+    assert "From a checkout" in _text("hobbyist.html")
     assert "research preview" in _text("hobbyist.html")
 
 
@@ -59,7 +61,7 @@ def test_research_hub_links_the_geometry_and_store_proofs():
     assert "What is still a first pass" in research
 
 
-def test_footer_carries_the_creadev_copyright():
+def test_footer_carries_the_creadev_copyright_and_registries():
     home = _text("index.html")
     assert f"&copy; {date.today().year}" in home
     assert '<a href="https://creadev.org">Creadev.org</a>' in home
@@ -67,6 +69,12 @@ def test_footer_carries_the_creadev_copyright():
         '<a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a>'
         in home
     )
+    for registry in (
+        "https://www.npmjs.com/package/mycelium-db",
+        "https://pypi.org/project/mycelium-db/",
+        "https://crates.io/crates/mycelium-db",
+    ):
+        assert f'<a href="{registry}">' in home, registry
 
 
 def test_nav_carries_a_github_icon_beside_the_burger():
@@ -75,10 +83,37 @@ def test_nav_carries_a_github_icon_beside_the_burger():
     assert 'class="gh" href="https://github.com/dhaupin/mycelium"' in home
     assert 'aria-label="GitHub source"' in home
     assert '<svg viewBox="0 0 16 16"' in home
+    assert 'class="pkgs" aria-label="package registries"' in home
+    for registry in (
+        "https://www.npmjs.com/package/mycelium-db",
+        "https://pypi.org/project/mycelium-db/",
+        "https://crates.io/crates/mycelium-db",
+    ):
+        assert registry in home, registry
 
 
-def test_marketing_pages_do_not_claim_a_registry_release():
+def test_install_page_names_every_registry_and_the_source_path():
+    install = _text("install.html")
+    assert "<h1>Install mycelium-db.</h1>" in install
+    for registry in (
+        "https://www.npmjs.com/package/mycelium-db",
+        "https://pypi.org/project/mycelium-db/",
+        "https://crates.io/crates/mycelium-db",
+    ):
+        assert registry in install, registry
+    for command in (
+        "pip install mycelium-db",
+        "npm install mycelium-db",
+        "cargo add mycelium-db",
+        "pip install mycelium-db-native",
+        "git clone https://github.com/dhaupin/mycelium.git",
+    ):
+        assert command in install, command
+
+
+def test_marketing_pages_name_the_live_registries():
     home = _text("index.html")
-    assert "Registry installs wait on the first manual publish" in home
+    assert "Registry installs on npm, PyPI, and crates.io." in home
     assert "pip install mycelium-db" in home
     assert "npm install mycelium-db" in _text("developer.html")
+    assert "cargo add mycelium-db" in _text("developer.html")

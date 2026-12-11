@@ -1,8 +1,12 @@
 # Publishing
 
-How to create the registry projects and ship the first `0.1.0` release. The
-automated lane is `.github/workflows/release.yml`; the first upload for each
-project is manual.
+How to create the registry projects and ship `mycelium-db`. All first uploads
+are live: npm, PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
+`mycelium-db`. Later releases use the OIDC lane in
+`.github/workflows/release.yml`.
+
+The canonical release runbook, including the full first-publish and automated
+flow tables, is [DEPLOY.md section 5](../DEPLOY.md#5-release).
 
 ## What we need from you
 
@@ -21,21 +25,46 @@ Checked against the public registries during this pass:
 
 | Registry | Name | Status |
 | --- | --- | --- |
-| npm | `mycelium-db` | available |
-| PyPI | `mycelium-db` | available |
-| PyPI | `mycelium-db-native` | available |
+| npm | `mycelium-db` | published `0.1.0` manually |
+| PyPI | `mycelium-db` | published `0.1.0` through OIDC |
+| PyPI | `mycelium-db-native` | published `0.1.0` manually |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
-| crates.io | `mycelium-db` | available |
+| crates.io | `mycelium-db` | published `0.1.0` manually |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
 The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
-**`mycelium-db-native`**, which is available on PyPI and matches the product
+**`mycelium-db-native`**, which is published on PyPI and matches the product
 name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
-The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
-packages. It is available on crates.io, so the product name stays consistent
-across all three registries.
+The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
+crates.io packages. It is live on crates.io at 0.1.0, so the product name stays
+consistent across all three registries.
+
+## npm: checkout bootstrap
+
+Use this for the first upload from a laptop or any shell that already has the
+repository. The script keeps the tree in place, writes a temporary userconfig,
+runs the same prepublish gate, publishes `mycelium-db`, and verifies the
+published version.
+
+```bash
+# Prove the lane without a real token.
+NPM_TOKEN=npm_PLACEHOLDER_0000000000000000 \
+  node scripts/npm-bootstrap.cjs --dry-run
+
+# First real upload. Replace the placeholder with a granular publish token.
+NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
+
+# If the token is in a one-line file:
+NPM_TOKEN=x node scripts/npm-bootstrap.cjs --token-file ~/npm-token
+```
+
+The placeholder is accepted only with `--dry-run`. The token is read from the
+environment or `--token-file`, never from argv. The temporary userconfig uses
+`${NPM_TOKEN}` expansion and is removed in a `finally`. The script refuses a
+non-`mycelium-db` package, an invalid dist-tag, an already-published version,
+and a token that is not `npm_`-prefixed. It does not run `npm login`.
 
 ## npm: phone publish lane
 
@@ -79,8 +108,8 @@ lockfile), so the phone does not download `wrangler`. The repository’s
 
 For the first upload, an **Automation** token is the simplest choice; a
 **Granular Access Token** scoped to `mycelium-db` can be used after the package
-exists. The first manual upload cannot carry provenance. After it exists, add a
-Trusted Publisher for repository `dhaupin/mycelium`, workflow `release.yml`,
+exists. The first manual upload could not carry provenance. The configured
+Trusted Publisher is repository `dhaupin/mycelium`, workflow `release.yml`,
 environment `npm`.
 
 ## PyPI: `mycelium-db`
@@ -96,11 +125,12 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload python-dist/*
 ```
 
-The first upload needs an account-scoped API token because the project does not
-exist yet. After the project exists, replace it with a project-scoped token (or
-Trusted Publishing). Do not use your PyPI password.
+PyPI supports a pending Trusted Publisher before the project exists; this
+project used OIDC for the `mycelium-db` first upload. An account-scoped API token
+is the fallback if the pending publisher is not set up. Do not use your PyPI
+password.
 
-After the first upload, add a Trusted Publisher for `mycelium-db`:
+The configured Trusted Publisher for `mycelium-db` is:
 
 - owner: `dhaupin`
 - repository: `mycelium`
@@ -113,12 +143,16 @@ After the first upload, add a Trusted Publisher for `mycelium-db`:
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
 to this project.
 
-Build the wheels in CI, or use the artifacts from a green release dry run:
+Build the wheels in CI, or use the artifacts from the **latest** green release
+dry run. Do not reuse artifacts from a run before the native-wheel rename: those
+wheels carry the old `mycelium-core` metadata name.
 
 1. Run the `release` workflow with `dry_run: true`.
 2. Download `native-wheels-ubuntu-latest`, `native-wheels-macos-latest`, and
    `native-wheels-windows-latest`.
-3. Check and upload them together:
+3. Confirm the filenames start with `mycelium_db_native-0.1.0-` and the wheel
+   metadata says `Name: mycelium-db-native`.
+4. Check and upload them together:
 
 ```bash
 python -m twine check native-wheels-*/*.whl
@@ -126,42 +160,76 @@ TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload native-wheels-*/*.whl
 ```
 
-Then add the same Trusted Publisher for `mycelium-db-native`.
+The configured Trusted Publisher for `mycelium-db-native` is the same:
+repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is available and matches the npm and PyPI
-product names. The library crate name remains `mycelium_core`.
+The Cargo package is `mycelium-db`; it is live at 0.1.0 and matches the npm and
+PyPI product names. The library crate name remains `mycelium_core`.
 
 ```bash
-cargo login <crates-token>
 cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first publish creates the crate. Crates.io does not currently support
-Trusted Publishing here, so automated publishing would need a scoped
-`CARGO_REGISTRY_TOKEN` secret. The current release workflow does not publish the
-crate.
+The first publish created the crate. The bootstrap token only needs the
+`publish-new` scope and a short expiry; revoke it after the upload.
+`publish-update` is not needed once Trusted Publishing is configured.
+
+Later releases use Trusted Publishing: configure the crate with repository
+`dhaupin/mycelium`, workflow `release.yml`, and environment `crates-io`. The
+release workflow exchanges a short-lived token with
+`rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN` secret
+is needed.
 
 ## Release order
 
-1. npm `mycelium-db`
-2. PyPI `mycelium-db`
-3. PyPI `mycelium-db-native` (three native wheels)
-4. crates.io `mycelium-db`
+1. npm `mycelium-db` - done
+2. PyPI `mycelium-db` - done through OIDC
+3. PyPI `mycelium-db-native` - done manually
+4. crates.io `mycelium-db` - done manually
 
-Do not push a `v0.1.0` tag until all four uploads succeed. The tag runs the
-automated lane and expects every project to exist and every Trusted Publisher
-to be configured.
+0.1.0 is intentionally untagged. It is the manual bootstrap, and its npm upload
+cannot carry provenance. Do not tag it. Tag `v0.2.0` only after every version
+surface is bumped and the release dry run plus
+`python scripts/check_published.py` are green.
+
+The tag lane is idempotent for an already-uploaded version: PyPI uses
+`skip-existing`, the npm job checks `npm view`, and the crate job checks the
+crates.io API before publishing. A `v0.1.0` tag would therefore be only a lane
+check: it cannot add provenance to the already-published npm 0.1.0, and it does
+not exercise the npm or crates.io OIDC exchange because those jobs stop at their
+version checks. Tag `v0.2.0` after the version bump for the first full OIDC and
+provenance-bearing release.
 
 ## Verification after each upload
+
+The one-command check reads every public project and compares it with
+`mycelium/__init__.py`:
+
+```bash
+python scripts/check_published.py
+```
+
+Expected:
+
+```text
+registry   project              published    status
+npm        mycelium-db          0.1.0        ok
+PyPI       mycelium-db          0.1.0        ok
+PyPI       mycelium-db-native   0.1.0        ok
+crates.io  mycelium-db          0.1.0        ok
+```
+
+The individual commands are:
 
 ```bash
 npm view mycelium-db version
 python -m pip index versions mycelium-db
 python -m pip index versions mycelium-db-native
 cargo search mycelium-db --limit 1
+cargo info mycelium-db
 ```
 
 Then install in clean environments, not the checkout:
@@ -181,7 +249,21 @@ python -m venv /tmp/native-clean
 /tmp/native-clean/bin/python -c "import mycelium_core; print(mycelium_core.__name__)"
 ```
 
-## Current blockers
+## Current status
 
-- First manual upload for each registry.
-- Trusted Publisher setup after the first upload.
+- All four first uploads are live at 0.1.0.
+- Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
+- The GitHub environments `npm`, `pypi`, and `crates-io` exist.
+- The release dry run and the non-tag lane are green. Next: bump every version
+  surface to 0.2.0 and tag `v0.2.0`. 0.1.0 stays untagged; do not tag until
+  `python scripts/check_published.py` is green.
+- A non-tag `workflow_dispatch` with `dry_run: false` is safe at 0.1.0: PyPI
+  uses `skip-existing`, and npm/crates.io skip at their version checks. It
+  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
+  next version.
+- If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
+  failed jobs. That is an upstream transparency-log error, not a publisher
+  misconfiguration.
+- Registry pages embed the README from the uploaded version. The 0.1.0 npm and
+  crates.io pages still show the old `crates/mycelium-core/LEGAL.md` link and
+  pre-namespace copy. 0.2.0 publishes the corrected README.

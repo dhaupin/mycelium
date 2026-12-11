@@ -8,12 +8,13 @@ access.
 ## Install and run
 
 ```bash
-pip install -e .
+pip install mycelium-db
 mycelium --version
 python -m mycelium --help
 ```
 
-Both entry points call `mycelium.cli:main` and behave identically.
+From a checkout, use `pip install -e .` instead. Both entry points call
+`mycelium.cli:main` and behave identically.
 
 ## Commands
 
@@ -57,7 +58,7 @@ verify   PATH
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
+| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](BATCHES.md). |

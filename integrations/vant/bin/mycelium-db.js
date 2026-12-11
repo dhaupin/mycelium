@@ -372,6 +372,7 @@ function snapshotSummary(snapshot, file) {
         dim: snapshot.dim,
         codec: snapshot.codec,
         checksum: snapshot.checksum,
+        lane_visibility: snapshot.lane_visibility,
         bytes: fs.statSync(file).size,
         code_nbytes: snapshot.codeNbytes
     };
@@ -1515,6 +1516,7 @@ async function inspectShards(directory) {
             bytes: fs.statSync(file).size,
             codec: snapshot.codec,
             code_nbytes: snapshot.codeNbytes,
+            lane_visibility: snapshot.lane_visibility,
             checksum: snapshot.checksum
         };
     });
@@ -1534,6 +1536,7 @@ async function inspectShards(directory) {
         shard_count: sharded.shard_count,
         count: sharded.count,
         dim: sharded.dim,
+        lane_visibility: sharded.lane_visibility,
         bytes: shards.reduce((sum, shard) => sum + shard.bytes, 0),
         storage: manifest.storage,
         shards
@@ -1591,6 +1594,7 @@ function printHuman(command, result, io) {
         write(`count: ${result.count}`);
         write(`dim: ${result.dim}`);
         write(`codec: ${result.codec}`);
+        write(`lane_visibility: ${result.lane_visibility}`);
         write(`checksum: ${result.checksum}`);
         write(`bytes: ${result.bytes}`);
         if (result.base_bits !== undefined) {
@@ -1709,9 +1713,13 @@ function printHuman(command, result, io) {
         write(`shards: ${result.shard_count}`);
         write(`count: ${result.count}`);
         write(`dim: ${result.dim}`);
+        write(`lane_visibility: ${result.lane_visibility}`);
         write(`bytes: ${result.bytes}`);
         for (const shard of result.shards) {
-            write(`${shard.id}  ${shard.file}  count=${shard.count}  bytes=${shard.bytes}`);
+            write(
+                `${shard.id}  ${shard.file}  count=${shard.count}  bytes=${shard.bytes}  ` +
+                    `visibility=${shard.lane_visibility}`
+            );
         }
     }
 }

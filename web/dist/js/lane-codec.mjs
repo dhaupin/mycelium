@@ -9,6 +9,7 @@ const {
   decodeD4,
   encodeE8,
   decodeE8,
+  decodeE8Into,
   hadamardForward,
   hadamardInverse,
 } = globalThis.MyceliumCodec;
@@ -20,6 +21,7 @@ export {
   decodeD4,
   encodeE8,
   decodeE8,
+  decodeE8Into,
   hadamardForward,
   hadamardInverse,
 };

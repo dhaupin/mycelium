@@ -1,0 +1,154 @@
+"""Raw protocol tests for the PostgreSQL wire slice."""
+
+from __future__ import annotations
+
+import asyncio
+import struct
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium.sql.catalog import Catalog
+from mycelium.sql.executor import Engine
+from mycelium.sql.pgwire import PgServer
+
+
+async def read_message(reader):
+    kind = await reader.readexactly(1)
+    length = struct.unpack("!i", await reader.readexactly(4))[0]
+    return kind, await reader.readexactly(length - 4)
+
+
+async def startup(reader, writer, ssl=False):
+    if ssl:
+        writer.write(struct.pack("!ii", 8, 80877103))
+        await writer.drain()
+        assert await reader.readexactly(1) == b"N"
+    payload = (
+        struct.pack("!i", 196608)
+        + b"user\x00test\x00database\x00test\x00client_encoding\x00UTF8\x00\x00"
+    )
+    writer.write(struct.pack("!i", len(payload) + 4) + payload)
+    await writer.drain()
+    messages = []
+    while True:
+        kind, body = await read_message(reader)
+        messages.append((kind, body))
+        if kind == b"Z":
+            return messages
+
+
+def data_row(body: bytes) -> tuple:
+    count = struct.unpack("!h", body[:2])[0]
+    offset = 2
+    values = []
+    for _ in range(count):
+        length = struct.unpack("!i", body[offset : offset + 4])[0]
+        offset += 4
+        if length < 0:
+            values.append(None)
+        else:
+            values.append(body[offset : offset + length].decode("utf-8"))
+            offset += length
+    return tuple(values)
+
+
+async def scenario(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "wire.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"tenant": "t1", "title": "alpha", "price": 10})
+    db.put("b", [0, 1, 0, 0], {"tenant": "t1", "title": "beta", "price": 20})
+    db.put("c", [0, 0, 1, 0], {"tenant": "t2", "title": "gamma", "price": 30})
+    engine = Engine(db, Catalog.from_store(db))
+    server = await PgServer(engine, "127.0.0.1", 0).start()
+    reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+    try:
+        messages = await startup(reader, writer, ssl=True)
+        assert messages[0][0] == b"R"
+        assert messages[-1] == (b"Z", b"I")
+
+        query = b"SELECT id, title FROM documents WHERE tenant = 't1' ORDER BY price DESC\x00"
+        writer.write(b"Q" + struct.pack("!i", len(query) + 4) + query)
+        await writer.drain()
+        rows = []
+        while True:
+            kind, body = await read_message(reader)
+            if kind == b"D":
+                rows.append(data_row(body))
+            if kind == b"Z":
+                break
+        assert rows == [("b", "beta"), ("a", "alpha")]
+
+        statement = "SELECT id, title FROM documents WHERE tenant = $1 ORDER BY price DESC\x00".encode()
+        parse = b"\x00" + statement + struct.pack("!h", 1) + struct.pack("!i", 0)
+        writer.write(b"P" + struct.pack("!i", len(parse) + 4) + parse)
+        bind = (
+            b"\x00\x00"
+            + struct.pack("!h", 0)
+            + struct.pack("!h", 1)
+            + struct.pack("!i", 2)
+            + b"t1"
+            + struct.pack("!h", 0)
+        )
+        writer.write(b"B" + struct.pack("!i", len(bind) + 4) + bind)
+        describe = b"P\x00"
+        writer.write(b"D" + struct.pack("!i", len(describe) + 4) + describe)
+        execute = b"\x00" + struct.pack("!i", 1)
+        writer.write(b"E" + struct.pack("!i", len(execute) + 4) + execute)
+        writer.write(b"S" + struct.pack("!i", 4))
+        await writer.drain()
+
+        kinds = []
+        rows = []
+        while True:
+            kind, body = await read_message(reader)
+            kinds.append(kind)
+            if kind == b"D":
+                rows.append(data_row(body))
+            if kind == b"Z":
+                break
+        assert kinds[:3] == [b"1", b"2", b"T"]
+        assert b"s" in kinds
+        assert rows == [("b", "beta")]
+
+        execute = b"\x00" + struct.pack("!i", 0)
+        writer.write(b"E" + struct.pack("!i", len(execute) + 4) + execute)
+        writer.write(b"S" + struct.pack("!i", 4))
+        await writer.drain()
+        kinds = []
+        rows = []
+        while True:
+            kind, body = await read_message(reader)
+            kinds.append(kind)
+            if kind == b"D":
+                rows.append(data_row(body))
+            if kind == b"Z":
+                break
+        assert b"C" in kinds
+        assert rows == [("a", "alpha")]
+
+        error_query = b"SELECT count(*) FROM documents\x00"
+        writer.write(b"Q" + struct.pack("!i", len(error_query) + 4) + error_query)
+        await writer.drain()
+        kinds = []
+        while True:
+            kind, body = await read_message(reader)
+            kinds.append(kind)
+            if kind == b"Z":
+                break
+        assert kinds[0] == b"E"
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        await server.close()
+        db.close()
+
+
+def test_pgwire_startup_simple_extended_and_error(tmp_path):
+    asyncio.run(scenario(tmp_path))

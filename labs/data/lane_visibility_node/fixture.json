@@ -1,0 +1,75 @@
+{
+  "dataset": {
+    "count": 4,
+    "dim": 16,
+    "shards": 2
+  },
+  "generator": "python -m experiments.lane_visibility_node_fixture",
+  "private": {
+    "code_nbytes": 27,
+    "codec": "packed-residual-e8",
+    "count": 4,
+    "dim": 16,
+    "file": "private.mycs",
+    "file_sha256": "783f525c1f791943514238c1c858abf8b62bbe9eba9dec31edb91fdadc891e37",
+    "lane_visibility": "private"
+  },
+  "public": {
+    "code_nbytes": 27,
+    "codec": "packed-residual-e8",
+    "count": 4,
+    "dim": 16,
+    "file": "public.mycs",
+    "file_sha256": "22fb15c7eca13b0370c1eefe1d9d196deafe94b00c49cf6cafee7942b5128d43",
+    "lane_visibility": "public"
+  },
+  "schema": "mycelium-lane-visibility-node-fixture@1",
+  "sharded": {
+    "count": 4,
+    "dim": 16,
+    "lane_visibility": "public",
+    "manifest": "shards/manifest.json",
+    "shard_count": 2,
+    "shards": [
+      {
+        "count": 3,
+        "file": "shard-000.mycs",
+        "id": 0,
+        "lane_visibility": "public",
+        "sha256": "633ef6c89c6bdbaffb59afde4065c2d80a62e009a40c65640989e3b49d31351c"
+      },
+      {
+        "count": 1,
+        "file": "shard-001.mycs",
+        "id": 1,
+        "lane_visibility": "public",
+        "sha256": "c25b4b79d017e1369ba4e863c3e346d3db7a6bce623dca212523fc3579dff7d7"
+      }
+    ],
+    "storage_lane_visibility": "private"
+  },
+  "sharded_private": {
+    "count": 4,
+    "dim": 16,
+    "lane_visibility": "private",
+    "manifest": "shards-private/manifest.json",
+    "shard_count": 2,
+    "shards": [
+      {
+        "count": 3,
+        "file": "shard-000.mycs",
+        "id": 0,
+        "lane_visibility": "private",
+        "sha256": "9417a0ce594d43433795fac06186b010859a005903e2ccd71b81695a82d7e1de"
+      },
+      {
+        "count": 1,
+        "file": "shard-001.mycs",
+        "id": 1,
+        "lane_visibility": "private",
+        "sha256": "13d8b1d64efb157665b2b968bfc68ba25e80fdb662dd727c16d7caac86f8ddd8"
+      }
+    ],
+    "storage_lane_visibility": "private"
+  }
+}

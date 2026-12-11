@@ -677,7 +677,9 @@ class MyceliumKV:
                 arrays["codes"] = np.frombuffer(
                     b"".join(encoded), dtype=np.uint8
                 ).reshape(len(encoded), codec.nbytes)
-                if hasattr(codec, "base"):
+                if hasattr(codec, "fit_arrays"):
+                    center, scale = codec.fit_arrays()
+                elif hasattr(codec, "base"):
                     center = codec.base.center
                     scale = codec.base.scale
                 else:
@@ -771,15 +773,7 @@ class MyceliumKV:
                     )
                     center = np.asarray(data["compact_center"], dtype=float)
                     scale = np.asarray(data["compact_scale"], dtype=float)
-                    if hasattr(codec, "base"):
-                        codec.base.center = center
-                        codec.base.scale = scale
-                    elif codec.codec_id == "packed-e8":
-                        codec.center = center.reshape(codec.n_blocks, 8)
-                        codec.scale = scale.reshape(codec.n_blocks)
-                    else:
-                        codec.center = center.reshape(codec.n_blocks, 4)
-                        codec.scale = scale.reshape(codec.n_blocks)
+                    codec.load_fit({"center": center, "scale": scale})
                     declared = compact_meta.get("nbytes")
                     if declared is not None and int(declared) != codec.nbytes:
                         raise ValueError(
@@ -811,6 +805,18 @@ class MyceliumKV:
             raise ValueError("unsupported snapshot version")
         if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
             raise ValueError("snapshot count mismatch")
+        stored_visibility = normalize_visibility(meta.get("lane_visibility", "public"))
+        requested_visibility = overrides.pop("lane_visibility", None)
+        if requested_visibility is not None:
+            requested_visibility = normalize_visibility(requested_visibility)
+            if requested_visibility != stored_visibility:
+                raise ValueError(
+                    f"snapshot lane visibility is {stored_visibility!r}, not "
+                    f"{requested_visibility!r}; visibility is fixed for an "
+                    "existing database - pass release_lane=True to "
+                    "export_portable to publish a private lane without "
+                    "rewriting the source"
+                )
         options = {
             "dim": meta["dim"],
             "index": meta["index"],
@@ -821,7 +827,7 @@ class MyceliumKV:
             "compact_codec": compact_name,
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
-            "lane_visibility": meta.get("lane_visibility", "public"),
+            "lane_visibility": stored_visibility,
             **meta.get("index_kwargs", {}),
         }
         options.update(overrides)

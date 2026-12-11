@@ -22,8 +22,11 @@ def home_body() -> str:
       <a class="btn" href="/developer">Build with the API</a>
       <a class="btn ghost" href="/d4-store">See the proof</a>
     </div>
-    <p class="small">Package <code>mycelium-db</code> &middot; Python import
-    <code>mycelium</code> &middot; Node CLI <code>mycelium-db</code></p>
+    <p class="small">Package <code>mycelium-db</code> on
+    <a href="https://www.npmjs.com/package/mycelium-db">npm</a>,
+    <a href="https://pypi.org/project/mycelium-db/">PyPI</a>, and
+    <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot;
+    Python import <code>mycelium</code> &middot; Node CLI <code>mycelium-db</code></p>
   </div>
   <div class="terminal" aria-label="Example session">
     <div class="terminal-bar"><span></span><span></span><span></span><em>quickstart</em></div>
@@ -137,7 +140,8 @@ brute force, not a synthetic self-hit.</p>
       <li><code>MYCD3</code> deltas replay puts and tombstones with CRC32.</li>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
       <li>Local 4-shard fanout and a bounded browser lab.</li>
-      <li>Version-gated release lane for PyPI and npm OIDC.</li>
+      <li>Registry installs on npm, PyPI, and crates.io.</li>
+      <li>Version-gated release lane for PyPI, npm, and crates.io OIDC.</li>
     </ul>
   </div>
   <div class="panel">
@@ -147,7 +151,6 @@ brute force, not a synthetic self-hit.</p>
       <li>Cross-shard transactions or online rebalancing.</li>
       <li>A managed service or hosted control plane.</li>
       <li>Universal ranking claims: the frontier is corpus-specific.</li>
-      <li>Registry installs wait on the first manual publish.</li>
     </ul>
   </div>
 </div>
@@ -164,6 +167,67 @@ results, and viewers are still public.</p>
 """
 
 
+def install_body() -> str:
+    return """
+<h1>Install mycelium-db.</h1>
+<p class="lead">The same package name on npm, PyPI, and crates.io. Start from a
+registry, or clone the repository when you want the examples, experiments,
+browser lab, and site build.</p>
+<div class="grid">
+  <a class="card" href="https://pypi.org/project/mycelium-db/">
+    <div class="bar" style="background:#6ab7ff"></div>
+    <h3>Python</h3>
+    <p><code>pip install mycelium-db</code><br>Import <code>mycelium</code>.
+    Optional native wheel: <code>mycelium-db-native</code>.</p>
+  </a>
+  <a class="card" href="https://www.npmjs.com/package/mycelium-db">
+    <div class="bar" style="background:#7ef0b2"></div>
+    <h3>Node</h3>
+    <p><code>npm install mycelium-db</code><br>CLI <code>mycelium-db</code>.
+    Reads and writes the same <code>MYCS3</code> snapshots.</p>
+  </a>
+  <a class="card" href="https://crates.io/crates/mycelium-db">
+    <div class="bar" style="background:#ffbf69"></div>
+    <h3>Rust</h3>
+    <p><code>cargo add mycelium-db</code><br>Library crate
+    <code>mycelium_core</code>.</p>
+  </a>
+</div>
+
+<h2>From a checkout</h2>
+<p>Clone when you want the research tree, runnable examples, and the generated
+site source:</p>
+<pre><code>git clone https://github.com/dhaupin/mycelium.git
+cd mycelium
+pip install -e ".[dev,plot,experiments]"
+python -m examples.quickstart</code></pre>
+
+<h2>Pick a lane</h2>
+<div class="grid">
+  <a class="card" href="/hobbyist"><div class="bar" style="background:#7ef0b2"></div>
+    <h3>Start in ten minutes</h3><p>Install, index your notes, search locally,
+    and export one portable snapshot.</p></a>
+  <a class="card" href="/developer"><div class="bar" style="background:#6ab7ff"></div>
+    <h3>Build with the API</h3><p>Choose a codec lane, prove it on your corpus,
+    and ship Python or Node without rewriting stored bytes.</p></a>
+  <a class="card" href="/agent"><div class="bar" style="background:#ffbf69"></div>
+    <h3>Automate it</h3><p>Stable JSON commands, explicit exit codes, and no
+    interactive prompts.</p></a>
+</div>
+
+<h2>What is published</h2>
+<table>
+<tr><th>surface</th><th>version</th><th>install</th></tr>
+<tr><td>Python</td><td>0.1.0</td><td><code>pip install mycelium-db</code></td></tr>
+<tr><td>Node</td><td>0.1.0</td><td><code>npm install mycelium-db</code></td></tr>
+<tr><td>Rust</td><td>0.1.0</td><td><code>cargo add mycelium-db</code></td></tr>
+<tr><td>Native Python</td><td>0.1.0</td><td><code>pip install mycelium-db-native</code></td></tr>
+</table>
+<p class="small">0.1.0 is the bootstrap release. Registry installs are live; 0.2.0 is
+the first tagged, provenance-bearing release.</p>
+"""
+
+
 def hobbyist_body() -> str:
     return """
 <h1>Search your own notes in ten minutes.</h1>
@@ -175,15 +239,10 @@ need to know what E8 means to use it.</p>
 </div>
 
 <h2 id="install">1. Install</h2>
-<pre><code># 0.1.0 is a research preview; from a checkout:
-git clone https://github.com/dhaupin/mycelium.git
-cd mycelium
-pip install -e .
-
-# After the first registry publish:
-# pip install mycelium-db</code></pre>
+<pre><code>pip install mycelium-db</code></pre>
 <p class="small">Python 3.11+ and numpy. No server, no account, no network
-calls at query time.</p>
+calls at query time. From a checkout, use <code>git clone
+https://github.com/dhaupin/mycelium.git</code> and <code>pip install -e .</code>.</p>
 
 <h2>2. Index and search</h2>
 <pre><code>from mycelium import MyceliumDB
@@ -247,9 +306,11 @@ benchmark harness and the browser lab stay outside it.</p>
 
 <h2 id="install">Install</h2>
 <pre><code>pip install mycelium-db        # Python
-npm install mycelium-db        # Node</code></pre>
-<p class="small">0.1.0 registry bootstrap is in progress. From a checkout,
-<code>pip install -e .</code> is the supported path today.</p>
+npm install mycelium-db        # Node
+cargo add mycelium-db          # Rust; library crate is mycelium_core</code></pre>
+<p class="small">0.1.0 is live on all three registries; 0.2.0 is the first tagged
+release. From a checkout, use <code>pip install -e .</code> and the research tree
+stays available.</p>
 
 <h2>Python API</h2>
 <pre><code>from mycelium import LaneSpec, MyceliumDB, MyceliumKV, SearchSpec
@@ -326,6 +387,9 @@ def agent_body() -> str:
 <h1>Machine-readable by default.</h1>
 <p class="lead">Every local operation has a stable JSON form and an explicit
 exit code. No prompts, no scraping, and no hidden network calls.</p>
+<p class="small">Install with <code>pip install mycelium-db</code> or
+<code>npm install mycelium-db</code>. Registry links are on the
+<a href="/install">install page</a>.</p>
 <div class="cta">
   <a class="btn primary" href="#loop">See the loop</a>
   <a class="btn ghost" href="https://github.com/dhaupin/mycelium/blob/main/AGENTS.md">Read AGENTS.md</a>

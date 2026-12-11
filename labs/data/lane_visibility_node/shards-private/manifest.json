@@ -1,0 +1,38 @@
+{
+  "schema": "mycelium-shard-portable@1",
+  "version": 1,
+  "spec": {
+    "schema": "mycelium-shard@1",
+    "spec": 1,
+    "dim": 16,
+    "shards": 2,
+    "key_hash": "sha256"
+  },
+  "spec_hash": "f6d5f82b6f2fc01522d885c96f36fba4ed57648323c1cc18b7138b674ab6a7c0",
+  "dim": 16,
+  "shard_count": 2,
+  "lane_visibility": "private",
+  "storage": {
+    "index": "flat",
+    "compact": true,
+    "lane_visibility": "private"
+  },
+  "shards": [
+    {
+      "id": 0,
+      "file": "shard-000.mycs",
+      "count": 3,
+      "sha256": "9417a0ce594d43433795fac06186b010859a005903e2ccd71b81695a82d7e1de",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 27
+    },
+    {
+      "id": 1,
+      "file": "shard-001.mycs",
+      "count": 1,
+      "sha256": "13d8b1d64efb157665b2b968bfc68ba25e80fdb662dd727c16d7caac86f8ddd8",
+      "codec": "packed-residual-e8",
+      "code_nbytes": 27
+    }
+  ]
+}

@@ -624,6 +624,74 @@
         };
     }
 
+    function scalarInt8CodecFromManifest(manifest) {
+        const dim = Number(manifest.dim);
+        if (!Number.isInteger(dim) || dim <= 0) throw new Error('scalar-int8 dim must be positive');
+        if (manifest.code_nbytes != null && Number(manifest.code_nbytes) !== dim) {
+            throw new Error('scalar-int8 manifest declares the wrong code width');
+        }
+        const center = Float64Array.from(manifest.center || []);
+        const scale = Float64Array.from(manifest.scale || []);
+        if (center.length !== dim || scale.length !== dim) {
+            throw new Error('scalar-int8 manifest has invalid fit arrays');
+        }
+        return {
+            codec: 'scalar-int8', dim, bits: 8, nbytes: dim,
+            limit: 127, offset: 128, center, scale,
+        };
+    }
+
+    function fitScalarInt8(train, dim) {
+        if (!Number.isInteger(dim) || dim <= 0) throw new Error('dim must be positive');
+        if (!train.length) throw new Error('cannot fit a codec on an empty corpus');
+        const center = new Float64Array(dim);
+        const scale = new Float64Array(dim);
+        for (const vector of train) {
+            if (vector.length !== dim) throw new Error('wrong vector dimension');
+            for (let index = 0; index < dim; index += 1) {
+                const value = Number(vector[index]);
+                if (!Number.isFinite(value)) throw new Error('codec input must be finite');
+                center[index] += value / train.length;
+            }
+        }
+        for (let index = 0; index < dim; index += 1) {
+            let maxAbs = 0;
+            for (const vector of train) {
+                maxAbs = Math.max(maxAbs, Math.abs(Number(vector[index]) - center[index]));
+            }
+            scale[index] = Math.max(maxAbs / 127, 1e-12);
+        }
+        return {
+            codec: 'scalar-int8', dim, bits: 8, nbytes: dim,
+            limit: 127, offset: 128, center, scale,
+        };
+    }
+
+    function encodeScalarInt8(codec, vector) {
+        if (vector.length !== codec.dim) throw new Error('wrong vector dimension');
+        const code = new Uint8Array(codec.nbytes);
+        for (let index = 0; index < codec.dim; index += 1) {
+            const value = Number(vector[index]);
+            if (!Number.isFinite(value)) throw new Error('codec input must be finite');
+            const unit = roundEven((value - codec.center[index]) / codec.scale[index]);
+            code[index] = Math.max(-codec.limit, Math.min(codec.limit, unit)) + codec.offset;
+        }
+        return code;
+    }
+
+    function decodeScalarInt8Into(codec, code, out, offset = 0) {
+        if (code.length !== codec.nbytes) throw new Error('wrong scalar-int8 code width');
+        for (let index = 0; index < codec.dim; index += 1) {
+            out[offset + index] =
+                (code[index] - codec.offset) * codec.scale[index] + codec.center[index];
+        }
+        return out;
+    }
+
+    function decodeScalarInt8(codec, code) {
+        return decodeScalarInt8Into(codec, code, new Float64Array(codec.dim), 0);
+    }
+
     return {
         CRC_TABLE,
         crc32,
@@ -643,15 +711,20 @@
         fitCommon,
         fitD4,
         fitE8,
+        fitScalarInt8,
         encodeD4,
         decodeD4,
         decodeD4Into,
         encodeE8,
         decodeE8,
         decodeE8Into,
+        encodeScalarInt8,
+        decodeScalarInt8,
+        decodeScalarInt8Into,
         d4CodecFromManifest,
         e8BaseCodecFromManifest,
         e8CodecFromManifest,
+        scalarInt8CodecFromManifest,
         encodeE8Base,
         decodeE8Base,
         decodeE8BaseInto,

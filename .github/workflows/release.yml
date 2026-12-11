@@ -95,9 +95,10 @@ jobs:
         with:
           name: python-dist
           path: python-dist
-      - uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: python-dist
+          skip-existing: true
 
   publish-native:
     needs: native-wheels
@@ -116,9 +117,10 @@ jobs:
           pattern: native-wheels-*
           merge-multiple: true
           path: native-dist
-      - uses: pypa/gh-action-pypi-publish@ec4db0b4ddc65acdf4bff5fa45ac92d78b56bdf0 # v1.9.0
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: native-dist
+          skip-existing: true
 
   npm-publish:
     needs: validate
@@ -144,7 +146,49 @@ jobs:
         run: |
           node scripts/check-npm-package.cjs
           npm pack --dry-run
+      - name: Check whether this version is already published
+        id: npm-version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "mycelium-db@$version" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish to npm
+        if: steps.npm-version.outputs.published != 'true'
         run: |
           unset NODE_AUTH_TOKEN
           npm publish --provenance --access public
+
+  publish-crate:
+    needs: validate
+    if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+    runs-on: ubuntu-latest
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/mycelium-db
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - run: rustup toolchain install stable --profile minimal
+      - name: Check whether this version is already published
+        id: crate-version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; d = json.load(sys.stdin); print(next(p["version"] for p in d["packages"] if p["name"] == "mycelium-db"))')
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'User-Agent: mycelium-release' "https://crates.io/api/v1/crates/mycelium-db/$version")
+          if [ "$status" = "200" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+        if: steps.crate-version.outputs.published != 'true'
+      - name: Publish to crates.io
+        if: steps.crate-version.outputs.published != 'true'
+        run: cargo publish -p mycelium-db
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

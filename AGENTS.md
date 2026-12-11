@@ -8,7 +8,7 @@ Read first:
 - [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
-- [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, first uploads
+- [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, OIDC, tag flow
 - [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
@@ -160,6 +160,9 @@ DEPLOY.md                 deploy/release runbook
 
 ```bash
 python -m pytest -q
+python scripts/check_docs.py
+python scripts/check_release.py
+python scripts/check_published.py
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m examples.quickstart
 python -m experiments.package_vslice
@@ -227,30 +230,35 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - Version: `0.1.0`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; public package `mycelium-db` on PyPI and the repo-root npm package;
-  first publish manual, then PyPI OIDC. `.github/workflows/release.yml` is the
-  version-gated build/publish lane; no long-lived registry token. A dry-run
-  dispatch builds and installs all three native wheels and skips every publish
-  job. npm publishes with provenance. First-upload checklist:
-  `labs/reports/first-publish.md`.
+- OSS: MIT; all first uploads are live: npm `mycelium-db@0.1.0`, PyPI
+  `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
+  wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
+  is the version-gated build/publish lane; no long-lived registry token. A
+  dry-run dispatch builds and installs all three native wheels and skips every
+  publish job. Trusted Publishers are configured for npm, both PyPI projects,
+  and crates.io; the GitHub environments `npm`, `pypi`, and `crates-io` exist.
+  `python scripts/check_published.py` compares all four public projects with
+  the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
-  CI installs the tarball in a clean directory and runs the CLI help. The phone
-  lane is `scripts/ship-from-download.cjs`; `prepublishOnly` runs
+  CI installs the tarball in a clean directory and runs the CLI help. Checkout
+  bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
+  `scripts/ship-from-download.cjs`; `prepublishOnly` runs
   `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
-- Registry names: `mycelium-db` is available on npm, PyPI, and crates.io, and
-  is now the Cargo package name too. The optional native wheel is
-  `mycelium-db-native`; the library crate remains `mycelium_core`. PyPI
-  `mycelium-core` belongs to `giskard09` and is not ours; crates.io
-  `mycelium-core` is taken by an unrelated 2019 crate.
-- Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
-  setup pending), then C1 (the community dogfood slice),
-  then T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
-  receipts run on MyceliumDB and export a read-only `MYCS3` snapshot. The T52
-  packet is done (`docs/VOTES.md`), but the roster is empty, no real ballots
-  exist, and `binding` is false. The lane leaderboard is live at `/lanes`;
-  submissions are data-only through `experiments/lane_submit.py`.
-  The native PyO3 bridge, Linux/macOS/Windows wheel builds, base-E8 JS/WASM
-  decoding, and the PyPI OIDC release workflow are in place.
+- Registry names: `mycelium-db` is live on npm, PyPI, and crates.io; it is the
+  Cargo package name too. The optional native wheel is `mycelium-db-native`;
+  the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
+  `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
+  unrelated 2019 crate.
+- Next: build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
+  stays an untagged bootstrap; its registry READMEs are frozen snapshots. Then
+  open T42/T52 collection on the C1 store. The release dry run and non-tag lane
+  are green. C1 now writes roster, proposals, ballots, and receipts to
+  MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`. The
+  roster and votes are still empty, no real ballots exist, and `binding` is
+  false. The lane leaderboard is live at `/lanes`; submissions are data-only
+  through `experiments/lane_submit.py`. The native PyO3 bridge,
+  Linux/macOS/Windows wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC
+  release workflow are in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -290,9 +298,28 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 559 Python (9 skipped), 198 Node; conformance 123/123; T62-T80
-  merged on `staging` and `main`; CI green on both with the npm-pack and
-  python-wheel smoke jobs; 0 open PRs.
+- Codec registry: `mycelium/store/codec_registry.py` is the dispatch table;
+  `scalar-int8` is a pilot with Python/Node golden parity, not a default lane.
+  Contract and promotion bar: `docs/CODECS.md`.
+- Text transform gate: the Hadamard lane transform is measured on digits, an
+  outlier corpus, and a 1,071-chunk LSA text holdout. Text sits at the E8 recall
+  ceiling and shows no gain, so Hadamard stays opt-in. Report:
+  `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
+- SQL stage 1: `python -m mycelium.sql` serves a read-only PostgreSQL-wire
+  subset (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog).
+  Trust auth only; no TLS, writes, joins, or aggregates. `docs/SQL.md`.
+- Tests: 615 Python (9 skipped), 227 Node; conformance 123/123; T62-T84 plus
+  C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
+  jobs.
+- C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
+  exports `labs/data/community/community.mycs` with a pointer and receipt.
+  `web/dist/community.html` reads it through `community-reader.mjs`; stale
+  pointers, tampered bytes, and non-public lanes fail closed. Roster and vote
+  records are empty on purpose.
+- B1: `web/dist/bench.html` runs six fixed workloads at 1k/10k/100k/1M rows in
+  `bench-worker.mjs`. Results are `field`, include p50/p95/p99 and QPS, and the
+  1M tier fails closed above a 512 MiB estimate with
+  `memory_budget_exceeded`. Example: `labs/data/browser_bench_example.json`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -480,9 +507,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the real production
   kill-switch drill remains.
-- T42/T52: evidence gates are clear, but real votes and a real roster are
-  blocked by ADR-53/C1 until the community layer runs on MyceliumDB. The default
-  remains 6+5.
+- T42/T52: evidence gates are clear and C1 now supplies the MyceliumDB store,
+  but real votes and a real roster are still not collected. Opening collection
+  is an explicit decision. The default remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.

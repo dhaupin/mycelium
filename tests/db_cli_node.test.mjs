@@ -164,6 +164,7 @@ test('inspect-shards --json validates the manifest and every shard checksum', ()
   assert.equal(body.shard_count, fixture.sharded.shard_count);
   assert.equal(body.count, fixture.sharded.count);
   assert.equal(body.dim, fixture.sharded.dim);
+  assert.equal(body.lane_visibility, 'public');
   assert.equal(body.shards.length, fixture.sharded.shards.length);
   body.shards.forEach((shard, index) => {
     const expected = fixture.sharded.shards[index];
@@ -173,6 +174,7 @@ test('inspect-shards --json validates the manifest and every shard checksum', ()
     assert.equal(shard.bytes, expected.file_bytes);
     assert.equal(shard.codec, expected.codec);
     assert.equal(shard.code_nbytes, expected.code_nbytes);
+    assert.equal(shard.lane_visibility, 'public');
     assert.equal(shard.checksum, 'sha256');
   });
 });
@@ -182,7 +184,11 @@ test('inspect-shards human output lists each shard', () => {
   assert.equal(status, 0);
   assert.match(stdout, /^schema: mycelium-shard-portable@1$/m);
   assert.match(stdout, /^shards: 4$/m);
-  assert.match(stdout, /^0 {2}shard-000\.mycs {2}count=45 {2}bytes=5672$/m);
+  assert.match(stdout, /^lane_visibility: public$/m);
+  assert.match(
+    stdout,
+    /^0 {2}shard-000\.mycs {2}count=45 {2}bytes=5672 {2}visibility=public$/m
+  );
 });
 
 test('missing arguments exit 2', () => {

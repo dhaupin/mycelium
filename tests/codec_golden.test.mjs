@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const shared = require('../shared/codec-core');
 const {
   MyceliumSnapshot,
   decodeE8Into,
@@ -20,6 +21,9 @@ const fixture = JSON.parse(
 );
 const baseFixture = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'labs/data/codec_golden/packed_e8_base.json'), 'utf8')
+);
+const scalarFixture = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'labs/data/codec_golden/scalar_int8.json'), 'utf8')
 );
 
 test('golden fixture declares its schema', () => {
@@ -63,6 +67,32 @@ for (const golden of baseFixture.cases) {
     golden.codes_hex.forEach((codeHex, index) => {
       const decoded = new Float32Array(dim);
       decodeInto(Buffer.from(codeHex, 'hex'), decoded, 0, golden.manifest);
+      const hex = Buffer.from(
+        decoded.buffer,
+        decoded.byteOffset,
+        decoded.byteLength
+      ).toString('hex');
+      assert.equal(hex, golden.decoded_hex[index]);
+    });
+  });
+}
+
+for (const golden of scalarFixture.cases) {
+  test(`${golden.name}: Node encodes the same scalar-int8 bytes as Python`, () => {
+    const codec = shared.scalarInt8CodecFromManifest(golden.manifest);
+    golden.vectors.forEach((vector, index) => {
+      const code = Buffer.from(
+        shared.encodeScalarInt8(codec, Float32Array.from(vector))
+      ).toString('hex');
+      assert.equal(code, golden.codes_hex[index]);
+    });
+  });
+
+  test(`${golden.name}: Node decodes the scalar-int8 golden bytes exactly like Python`, () => {
+    const codec = shared.scalarInt8CodecFromManifest(golden.manifest);
+    golden.codes_hex.forEach((codeHex, index) => {
+      const decoded = new Float32Array(codec.dim);
+      shared.decodeScalarInt8Into(codec, Buffer.from(codeHex, 'hex'), decoded, 0);
       const hex = Buffer.from(
         decoded.buffer,
         decoded.byteOffset,

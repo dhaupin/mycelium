@@ -432,8 +432,10 @@ edge remains validation only.
 conditional writes, batch writes, snapshots, portable export, and succession.
 It also proves the product on the product.
 
-**Status.** Gated by ADR-53. T42 real votes and T52 roster collection wait for
-C1.
+**Status.** C1 shipped. `experiments.community_store` writes 25 community
+records to MyceliumDB and exports a public `MYCS3` snapshot for `/community`.
+The roster and vote records are empty. T42 real votes and T52 roster collection
+still wait for an explicit decision to open collection, not for the store.
 
 **Acceptance.**
 
@@ -469,8 +471,10 @@ optimization surface without turning the project into a telemetry harvester. It
 is also a live demo: users can see the same codec that ships in `mycelium-db`
 running on their own machine.
 
-**Status.** B1 design. The controlled scale evidence remains S1/S2 in
-`PRD_SCALE.md`; field reports are labeled separately.
+**Status.** B1 shipped the local arena. `/bench` runs six fixed workloads at
+1k/10k/100k/1M rows in a Web Worker, labels every result `field`, and fails the
+1M tier closed above a 512 MiB estimate. The controlled scale evidence remains
+S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
 
 **Acceptance.**
 

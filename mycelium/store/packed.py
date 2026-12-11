@@ -50,6 +50,27 @@ class PackedD4Codec:
             "scale": np.asarray(self.scale, dtype=float).reshape(-1).tolist(),
         }
 
+    def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
+        if self.center is None or self.scale is None:
+            raise RuntimeError("fit the codec before reading its fit data")
+        return np.asarray(self.center, dtype=float).reshape(-1), np.asarray(
+            self.scale, dtype=float
+        ).reshape(-1)
+
+    def load_fit(self, meta: dict) -> "PackedD4Codec":
+        center = np.asarray(meta["center"], dtype=float)
+        scale = np.asarray(meta["scale"], dtype=float)
+        if center.size != self.n_blocks * 4 or scale.size != self.n_blocks:
+            raise ValueError(
+                f"packed-d4 fit arrays must hold {self.n_blocks * 4} centers "
+                f"and {self.n_blocks} scales"
+            )
+        self.center = center.reshape(self.n_blocks, 4)
+        self.scale = scale.reshape(self.n_blocks)
+        self._native_codec = None
+        self._native_checked = False
+        return self
+
     def fit(self, vectors) -> "PackedD4Codec":
         array = np.asarray(vectors, dtype=float)
         if array.ndim != 2 or array.shape[1] != self.dim:
@@ -263,6 +284,27 @@ class PackedE8Codec:
             "center": np.asarray(self.center, dtype=float).reshape(-1).tolist(),
             "scale": np.asarray(self.scale, dtype=float).reshape(-1).tolist(),
         }
+
+    def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
+        if self.center is None or self.scale is None:
+            raise RuntimeError("fit the codec before reading its fit data")
+        return np.asarray(self.center, dtype=float).reshape(-1), np.asarray(
+            self.scale, dtype=float
+        ).reshape(-1)
+
+    def load_fit(self, meta: dict) -> "PackedE8Codec":
+        center = np.asarray(meta["center"], dtype=float)
+        scale = np.asarray(meta["scale"], dtype=float)
+        if center.size != self.n_blocks * 8 or scale.size != self.n_blocks:
+            raise ValueError(
+                f"packed-e8 fit arrays must hold {self.n_blocks * 8} centers "
+                f"and {self.n_blocks} scales"
+            )
+        self.center = center.reshape(self.n_blocks, 8)
+        self.scale = scale.reshape(self.n_blocks)
+        self._native_codec = None
+        self._native_checked = False
+        return self
 
     def fit(self, vectors) -> "PackedE8Codec":
         array = np.asarray(vectors, dtype=float)
@@ -493,6 +535,24 @@ class PackedResidualE8Codec:
             "base_center": np.asarray(self.base.center, dtype=float).reshape(-1).tolist(),
             "base_scale": np.asarray(self.base.scale, dtype=float).reshape(-1).tolist(),
         }
+
+    def fit_arrays(self) -> tuple[np.ndarray, np.ndarray]:
+        return self.base.fit_arrays()
+
+    def load_fit(self, meta: dict) -> "PackedResidualE8Codec":
+        center = np.asarray(
+            meta["base_center"] if "base_center" in meta else meta["center"],
+            dtype=float,
+        )
+        scale = np.asarray(
+            meta["base_scale"] if "base_scale" in meta else meta["scale"],
+            dtype=float,
+        )
+        self.base.load_fit({"center": center, "scale": scale})
+        self.scale = None
+        self._native_codec = None
+        self._native_checked = False
+        return self
 
     def fit(self, vectors) -> "PackedResidualE8Codec":
         array = np.asarray(vectors, dtype=float)

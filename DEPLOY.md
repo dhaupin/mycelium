@@ -423,80 +423,143 @@ have not taken: the rig has no profile for a site whose markup it does not own.
 
 ## 5. Release
 
-Current version: **0.1.0**. The release surfaces are:
+Current version: **0.1.0**. All first uploads are live. 0.1.0 is an untagged
+bootstrap; 0.2.0 is the first tagged, provenance-bearing release. Normal releases
+use the tag lane in `.github/workflows/release.yml`; the manual commands below
+are the bootstrap path for a new registry project.
+
+### Release surfaces
 
 - `pyproject.toml`
 - `mycelium/__init__.py` (`__version__`)
 - `Cargo.toml`
+- `crates/mycelium-core/pyproject.toml`
 - `package.json`
 - `CHANGELOG.md`
 - `labs/PRD.md` if the default lane or product direction changes
 
-Procedure:
+`python scripts/check_release.py` is the gate. It checks every surface above
+and, on a tag run, the tag name.
+
+### First-publish status
+
+| Registry | Project | 0.1.0 | First auth | Later auth |
+| --- | --- | --- | --- | --- |
+| npm | `mycelium-db` | live | manual npm token | OIDC + provenance, environment `npm` |
+| PyPI | `mycelium-db` | live | OIDC | OIDC, environment `pypi` |
+| PyPI | `mycelium-db-native` | live, 3 wheels | manual PyPI token | OIDC, environment `pypi` |
+| crates.io | `mycelium-db` | live | manual `publish-new` token | OIDC via `rust-lang/crates-io-auth-action`, environment `crates-io` |
+
+The first npm upload could not carry provenance. The first crates.io upload could
+not use Trusted Publishing because the crate did not exist yet. After the first
+upload, both use OIDC and no long-lived registry token is stored in GitHub.
+
+### Bootstrap commands
+
+These are already done for 0.1.0. Keep them for a new registry project or a
+replacement account. Token scopes, the npm phone lane, and the native-wheel
+download steps are in [docs/PUBLISHING.md](./docs/PUBLISHING.md).
 
 ```bash
-python -m pytest -q
-python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
-python -m experiments.build_web
-python -m experiments.lane_sweep
-python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
-node --test tests/lane_edge.test.mjs
-git diff --check
+# npm, from the repository checkout
+NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
+
+# npm, from a Termux download
+NPM_TOKEN=<npm-token> node scripts/ship-from-download.cjs
+
+# PyPI, pure-Python project
+python -m build --sdist --wheel --outdir python-dist
+python -m twine check python-dist/*
+TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
+  python -m twine upload python-dist/*
+
+# PyPI, native project (all three wheels from the latest green dry run)
+python -m twine check native-wheels-*/*.whl
+TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
+  python -m twine upload native-wheels-*/*.whl
+
+# crates.io
+cargo publish --dry-run -p mycelium-db
+cargo publish -p mycelium-db
 ```
 
-Then:
+### Automated flow after the first publish
 
-1. Move the release notes out of `[Unreleased]`.
-2. Bump every version surface in the same commit (`pyproject.toml`,
-   `mycelium/__init__.py`, `Cargo.toml`, and `package.json`);
-   `python scripts/check_release.py` is the gate.
-3. Commit `staging`.
-4. Fast-forward `main` and push both.
-5. Confirm Pages serves the commit.
+Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
+`dry_run: false`. The default dispatch is `dry_run: true`.
 
-The public package name is `mycelium-db` for both PyPI and npm. The npm package
-is the repo-root `package.json`; it publishes the Node library and CLI under
-`integrations/vant/`, not the site or tests. The first publish is manual:
+| Job | What it does | Auth |
+| --- | --- | --- |
+| `validate` | checks every version surface, and the tag name on a tag run | none |
+| `python-dist` | builds and checks the `mycelium-db` sdist/wheel | none |
+| `native-wheels` | builds and installs `mycelium-db-native` on Linux, macOS, and Windows | none |
+| `publish-python` | uploads `mycelium-db` to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
+| `publish-native` | uploads `mycelium-db-native` wheels to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
+| `npm-publish` | publishes `mycelium-db` with provenance unless `npm view` already has the version | npm OIDC, environment `npm` |
+| `publish-crate` | publishes `mycelium-db` unless the crates.io API already has the version | crates.io OIDC, environment `crates-io` |
 
-```bash
-# npm, from the repo root
-npm pack --dry-run
-npm publish
+The lane is idempotent: a tag for a version that is already live skips the npm
+and crates.io uploads and uses `skip-existing` on PyPI. A `v0.1.0` tag would
+therefore be only a lane check, not a release. 0.1.0 stays untagged. The first
+full npm/crates.io OIDC run is `v0.2.0`, after every version surface is bumped.
 
-# npm, from a Termux phone download (see docs/PUBLISHING.md)
-NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run
-NPM_TOKEN=<token> node scripts/ship-from-download.cjs
+A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
+version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
+crates.io stop at their version checks. If PyPI attestation fails with a
+transient `sigstore ... RekorClientError: 500`, rerun the failed jobs; that is an
+upstream transparency-log error, not a publisher configuration error.
 
-# PyPI
-python -m build
-twine upload dist/*
-```
+Register these Trusted Publishers once:
 
-After the first publish, use OIDC Trusted Publishing rather than a long-lived
-`NPM_TOKEN` or PyPI token. `.github/workflows/release.yml` builds and checks the
-`mycelium-db` sdist/wheel plus the `mycelium-db-native` abi3 wheels on Linux,
-macOS, and Windows. A tag push (`v*`) or a `workflow_dispatch` with `dry_run: false`
-publishes the Python projects through PyPI OIDC and `mycelium-db` through npm
-OIDC. npm publishes with a provenance attestation now that the source
-repository is public. A dispatch with the default `dry_run: true` only builds
-and uploads workflow artifacts; the dry-run path builds and installs all three
-native wheels and skips every publish job.
+| Registry | Project | Repository | Workflow | Environment |
+| --- | --- | --- | --- | --- |
+| npm | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `npm` |
+| PyPI | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `pypi` |
+| PyPI | `mycelium-db-native` | `dhaupin/mycelium` | `release.yml` | `pypi` |
+| crates.io | `mycelium-db` | `dhaupin/mycelium` | `release.yml` | `crates-io` |
 
-The step-by-step first upload checklist is
-[labs/reports/first-publish.md](./labs/reports/first-publish.md); account setup,
-token scopes, the phone lane, and name blockers are in
-[docs/PUBLISHING.md](./docs/PUBLISHING.md). Before the first OIDC run, create
-the two PyPI projects and register this repository/workflow/environment
-(`pypi`) as a Trusted Publisher for each. On npm, register the
-repository/workflow and the `npm` environment as a Trusted Publisher for
-`mycelium-db`. Until those manual bootstraps exist, the first uploads are the
-manual commands above. The workflow does not use a long-lived registry token.
-The Cargo package is `mycelium-db`, the same product name as npm and PyPI; the
-library crate remains `mycelium_core`. The optional native wheel is
-`mycelium-db-native`; PyPI `mycelium-core` is not ours. The crates.io name
-`mycelium-core` is taken by an unrelated crate, so do not publish under that
-name.
+The GitHub environments `npm`, `pypi`, and `crates-io` must exist. They hold no
+registry secret; they are the OIDC claim boundary. Do not add a long-lived
+`NPM_TOKEN`, `TWINE_PASSWORD`, or `CARGO_REGISTRY_TOKEN` to repository secrets.
+
+### Release procedure
+
+1. Run the local gates:
+
+   ```bash
+   python -m pytest -q
+   python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
+   python -m experiments.build_web
+   git diff --exit-code -- web/dist
+   python scripts/check_release.py
+   python scripts/check_published.py
+   ```
+
+   `check_published.py` reads npm, both PyPI projects, and crates.io and exits
+   non-zero on a missing, mismatched, or unreachable registry.
+
+2. Move the release notes out of `[Unreleased]` and bump every version surface
+   in one commit.
+3. Commit `staging`; fast-forward `main`; push both.
+4. Confirm Pages serves the commit.
+5. Push the version tag only after the checks are green. 0.1.0 stays untagged;
+   `v0.2.0` is the first tagged release:
+
+   ```bash
+   git tag -a v0.2.0 -m "mycelium-db 0.2.0"
+   git push origin v0.2.0
+   ```
+
+6. Watch the release run and verify the registries:
+
+   ```bash
+   gh run list --workflow release.yml --limit 1
+   python scripts/check_published.py
+   ```
+
+The tag lane uses no long-lived registry token. A `workflow_dispatch` with the
+default `dry_run: true` builds and uploads workflow artifacts but skips every
+publish job.
 
 ## 6. Deploy checklist
 
@@ -510,10 +573,15 @@ name.
 - [x] production disabled/enabled kill-switch drill (T44h)
 - [ ] dashboard rate limit configured or explicitly deferred
 - [ ] `labs/data` reports are committed
+- [ ] `python scripts/check_release.py` is clean
+- [ ] `python scripts/check_published.py` is clean
 - [ ] version surfaces and changelog agree
 - [ ] `main` and `staging` point at the same commit
 - [ ] Cloudflare Pages production deploy is for `main`
 - [ ] Pages Functions, if any, are preview-tested and bounded
+- [ ] `npm`, `pypi`, and `crates-io` environments exist
+- [ ] npm, PyPI, and crates.io Trusted Publishers point at `dhaupin/mycelium`, `release.yml`, and the matching environment
+- [ ] release dry run is green before the tag
 
 ## 7. Links
 

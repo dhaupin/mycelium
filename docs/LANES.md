@@ -10,7 +10,7 @@ embedding, index, codec, and snapshot layers.
 | --- | --- | --- |
 | embedding model | any model producing a fixed-dimension vector | outside the DB; caller supplies vectors |
 | vector index | `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf` | `index` in the `.npz` manifest |
-| compact codec | packed E8 residual (`base_bits`, `residual_bits`); packed D4 also exists in Python | `compact` metadata in `.npz`; `codec`/params in `MYCS3` |
+| compact codec | packed E8 residual (`base_bits`, `residual_bits`); packed D4 also exists; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](CODECS.md) |
 | snapshot container | `MYCS3` (SHA-256), `MYCS2`, `MYCS1` | magic + manifest |
 
 `MyceliumKV` chooses the index and codec at creation time. `MyceliumDB` passes
@@ -28,7 +28,8 @@ A lane needs a codec object with a small, stable contract:
 The manifest should carry the codec id and every parameter needed to decode.
 The reader dispatches on that id through a registry. Unknown ids fail closed;
 they never guess a decoder. New lanes get a new codec id and a new DB/collection
-rather than silently changing an existing one.
+rather than silently changing an existing one. The registry and its promotion
+bar are in [CODECS.md](CODECS.md); `scalar-int8` is the first pilot.
 
 The Node reader currently implements E8 only. A new lane can either be ported to
 Node or read through the Python sidecar. That is a deployment choice, not a

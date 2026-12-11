@@ -7,25 +7,52 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Codec registry and `scalar-int8` pilot.** `mycelium/store/codec_registry.py`
+  dispatches codec ids and validates the manifest contract. The per-dimension
+  int8 pilot has Python and Node golden bytes, snapshot round-trip coverage, and
+  a documented promotion bar in `docs/CODECS.md`. It is not a default lane.
+- **Text holdout for the Hadamard transform.** The gate now includes a
+  1,071-chunk LSA holdout from the repository's own prose. Text sits at the E8
+  recall ceiling and shows no promotion-level gain, so Hadamard stays opt-in.
+  Report: `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
+- **Read-only PostgreSQL-wire SQL slice.** `mycelium/sql/` provides a catalog,
+  parser, executor, and pgwire v3 server for `SELECT`, payload predicates,
+  vector `<->` ordering, `LIMIT/OFFSET`, and `information_schema`. Trust auth
+  only; no TLS, writes, joins, aggregates, or transactions. `docs/SQL.md`.
+
 ### Changed
 
+- **Release runbook.** `DEPLOY.md` section 5 is now the canonical release
+  runbook: first-publish status for npm, PyPI, and crates.io; bootstrap
+  commands; the automated job matrix; Trusted Publisher environments; and the
+  tag procedure. `scripts/check_published.py` checks all four public projects
+  against the local version before a tag.
+- **Release status refresh.** 0.1.0 is documented as an untagged bootstrap;
+  0.2.0 is the first tagged, provenance-bearing release. The 0.1.0 registry
+  READMEs are frozen snapshots, and the install page says so.
 - **Docs truth sweep.** Lane visibility is now described consistently as a
   lane-level publication scope across the PRDs, glossary, user flows, migration,
   succession, CLI, package, and root docs. `SearchSpec` is documented as lane
   identity and validation metadata, not a shipped query planner; user-authored
   lanes default to public unless explicitly marked private. Stale test counts
   and task ranges were corrected.
-- **Package names.** `mycelium-db` is available on npm, PyPI, and crates.io, so
-  the Cargo package now matches the product name. The optional native wheel is
+- **Package names.** `mycelium-db` is live on npm, PyPI, and crates.io, so the
+  Cargo package now matches the product name. The optional native wheel is
   `mycelium-db-native`; the library crate remains `mycelium_core`. Package
   metadata lists Creadev.org as author and dhaupin as maintainer/contributor.
 - **Local lab dogfood.** The browser lab now states that it runs the same shared
   codec core that ships in `mycelium-db`. It is the codec path, not the full
-  database yet; the browser benchmark arena (B1) is the next local surface.
-- **Community dogfood gate.** ADR-53 pauses T42 real votes and T52 roster
-  collection until C1 stores the roster, proposals, ballots, and receipts in
-  MyceliumDB and exports a read-only `MYCS3` snapshot for the site. The project
-  should not power its own community layer with a second store.
+  database; the browser benchmark arena (B1) is now the second local surface.
+- **Community dogfood gate.** ADR-53 paused T42 real votes and T52 roster
+  collection until C1 stored the roster, proposals, ballots, and receipts in
+  MyceliumDB and exported a read-only `MYCS3` snapshot. C1 shipped that store;
+  the roster and votes remain empty until collection is explicitly opened.
+- **Lane visibility hardening.** Reopening a database with a different
+  `lane_visibility` now raises instead of silently re-scoping and rewriting the
+  source, and `ShardedDB` normalizes visibility on create, reload, and portable
+  load so a non-canonical value cannot make the directory unopenable.
 - **Runtime and scale PRDs.** The runtime family now includes a site/operations
   profile for on-prem, business-backend, factory-floor, and automation
   deployments, and a new `PRD_SCALE.md` defines scale tiers, external
@@ -88,14 +115,43 @@ and the project uses [Semantic Versioning](https://semver.org/).
   dependencies only, checks the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
   the `prepublishOnly` gate. Tests cover refusals, token handling, staging, and
   cleanup.
+- **Checkout npm bootstrap.** `scripts/npm-bootstrap.cjs` is the first-publish
+  lane for a normal checkout. It runs the package gate and `npm pack --dry-run`,
+  writes a temporary `${NPM_TOKEN}` userconfig, refuses an already-published
+  version, publishes with public access, and verifies the version through
+  `npm view`. The placeholder token is accepted only with `--dry-run`.
+- **First registry uploads.** `mycelium-db@0.1.0` is live on npm, PyPI, and
+  crates.io. PyPI `mycelium-db` published through OIDC; PyPI
+  `mycelium-db-native` published manually with the Linux, macOS, and Windows
+  abi3 wheels; crates.io `mycelium-db` published manually. The release lane now
+  has an idempotent crate job that uses crates.io Trusted Publishing. The latest
+  release dry run builds correctly named native wheels; older dry-run artifacts
+  predate the `mycelium-db-native` rename and must not be uploaded.
+- **Idempotent tag lane.** The release workflow now passes `skip-existing` to
+  PyPI, checks `npm view` before publishing npm, and checks the crates.io API
+  before publishing the crate, so a version already uploaded manually does not
+  fail the tag run.
 - **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
-  `mycelium-db` is available on all three registries; the Cargo package now uses
-  it too, while the library crate remains `mycelium_core`.
-- **Browser benchmark arena design.** `PRD_FEATURES.md` section 14 and
-  `PRD_SCALE.md` define a local `/bench` page: fixed workloads, Web Worker,
-  opt-in aggregate field reports, no raw data, and no automatic upload. B1 is
-  design-only; the controlled scale evidence remains S1/S2.
+  `mycelium-db` is live on npm, PyPI, and crates.io; the Cargo package uses it
+  too, while the library crate remains `mycelium_core`.
+- **Community store (C1).** `experiments.community_store` writes 25 community
+  records to MyceliumDB, exports a public `MYCS3` snapshot with a checksummed
+  pointer and receipt, and generates `/community`. The browser reader fails
+  closed on a stale pointer, a tampered byte, or a non-public lane. Roster and
+  vote records are empty; no second database or writable edge is introduced.
+- **Browser benchmark arena (B1).** `/bench` runs six fixed workloads at
+  1k/10k/100k/1M rows in a Web Worker, reports p50/p95/p99, QPS, bytes per code,
+  heap, and a coarse device class, and fails the 1M tier closed above a 512 MiB
+  estimate. Results are labeled `field`; JSON export is local, and submit is an
+  explicit copy plus normal GitHub issue form with no automatic upload. The
+  committed example is `labs/data/browser_bench_example.json`.
+- **Deterministic portable exports.** `export_snapshot` and `export_portable`
+  accept a `created` timestamp so regenerated fixtures and community snapshots
+  are byte-stable.
+- **Node lane visibility parity.** The Node snapshot reader and CLI now report
+  and preserve `lane_visibility`, including shard manifests, with Python parity
+  fixtures.
 - **E5/R5 release lane.** `scripts/check_release.py` keeps `pyproject.toml`,
   `mycelium/__init__.py`, `Cargo.toml`, and `package.json` on one version and
   rejects a tag that disagrees. `.github/workflows/release.yml` builds the
@@ -107,11 +163,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   packages with `cargo publish --dry-run` under its current name, but crates.io
   `mycelium-core` is already taken; the Cargo package is now `mycelium-db`, and
   the native wheel is `mycelium-db-native`.
-  The first registry uploads remain the documented manual bootstrap in
+  The first registry uploads were the documented manual bootstrap in
   `labs/reports/first-publish.md` and `docs/PUBLISHING.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
-  `mycelium-db` on PyPI and npm; Python import stays `mycelium`.
+  `mycelium-db` on PyPI, npm, and crates.io; Python import stays `mycelium`.
 - **T44g/T44h: production receipt smoke and kill switch.**
   `npm run smoke:edge:prod` checks the live Pages receipt store (readiness,
   write, idempotency, readback, 404). `npm run drill:edge:kill` verifies the

@@ -1,35 +1,46 @@
 # First publish bootstrap
 
-Status before the first registry upload. The repository is public, `staging` and
-`main` are green, and the release lane has passed a dry run. The remaining work
-is account setup and the first manual upload for each registry. Account setup,
-token scopes, the phone npm lane, and current names are in
-[docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+Status after the first uploads. npm `mycelium-db@0.1.0`, PyPI
+`mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three wheels, and
+crates.io `mycelium-db@0.1.0` are live. The repository is public and `staging`
+and `main` are green. Trusted Publishers are configured for npm, both PyPI
+projects, and crates.io. 0.1.0 stays an untagged bootstrap; the first tagged,
+provenance-bearing release is 0.2.0. Account setup, token scopes, the phone npm
+lane, and current names are in [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
+The canonical runbook is [DEPLOY.md section 5](../../DEPLOY.md#5-release).
 
 ## What is already verified
 
 - `npm pack` contains only the Node library, CLI, shared codec, README, and
   license; a clean install requires `mycelium-db`, exposes
   `MyceliumSnapshot`, and runs `mycelium-db --help`.
-- `cargo publish --dry-run -p mycelium-db` packages 18 files and compiles the
+- `cargo publish --dry-run -p mycelium-db` packages 19 files and compiles the
   crate from the packaged source.
 - A release `workflow_dispatch` with `dry_run: true` builds the Python sdist and
   wheel, builds and installs `mycelium-db-native` abi3 wheels on Linux, macOS,
-  and Windows, and skips every publish job.
+  and Windows, and skips every publish job (run `48777250618`).
+- A non-tag `workflow_dispatch` with `dry_run: false` at 0.1.0 succeeded (run
+  `48777615314`): PyPI OIDC authenticated and `skip-existing` left the live
+  files alone; npm and crates.io stopped at their version checks. The first
+  attempt hit a transient `sigstore ... RekorClientError: 500`; rerunning the
+  failed jobs passed.
 - `scripts/check_release.py` keeps `pyproject.toml`, `mycelium/__init__.py`,
   `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, and `package.json` on
   `0.1.0`.
+- `scripts/check_published.py` reads npm, both PyPI projects, and crates.io and
+  reports 0.1.0 on all four.
 
 ## First uploads
 
-Run these once, from a clean checkout of `main`, after logging in to each
-registry. The first manual npm upload cannot carry provenance; later OIDC
+npm, PyPI, and crates.io are done. These are the bootstrap commands, kept for
+reference. The first manual npm upload could not carry provenance; later OIDC
 uploads can.
 
 ```bash
-# npm from a laptop
-npm pack --dry-run
-npm publish --access public
+# npm from a laptop: dry-run, then the real first upload.
+NPM_TOKEN=npm_PLACEHOLDER_0000000000000000 \
+  node scripts/npm-bootstrap.cjs --dry-run
+NPM_TOKEN=<npm-token> node scripts/npm-bootstrap.cjs
 
 # npm from a phone (Termux), after unzipping the GitHub download:
 #   NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run
@@ -42,9 +53,11 @@ python -m build --sdist --wheel --outdir python-dist
 twine check python-dist/*
 twine upload python-dist/*
 
-# mycelium-db-native: use the three wheels from the green dry-run run.
+# mycelium-db-native: use the three wheels from the latest green dry-run run.
 # Download native-wheels-ubuntu-latest, native-wheels-macos-latest, and
 # native-wheels-windows-latest from the workflow run, then upload them together.
+# The filenames must start with mycelium_db_native-0.1.0-; older runs built
+# wheels named mycelium_core and must not be uploaded.
 twine upload native-wheels-*/*.whl
 
 # crates.io: the Cargo package is mycelium-db, the same product name as npm
@@ -53,19 +66,31 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first uploads only need to create each project. The automated release can
-add the remaining platform wheels later. Do not push a `v0.1.0` tag until all
-four uploads succeed; the tag runs the automated lane and expects the registry
-projects to exist.
+All four registry projects now exist and their Trusted Publishers are
+configured. 0.1.0 stays untagged: the tag lane would skip the versions already
+on npm, PyPI, and crates.io, and it cannot add npm provenance to 0.1.0. Bump
+every version surface to 0.2.0 and tag `v0.2.0` for the first full OIDC and
+provenance-bearing release.
 
 ## Trusted publishing after the bootstrap
 
-- PyPI: add a Trusted Publisher for `mycelium-db` and `mycelium-db-native` with
-  repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
-- npm: add a Trusted Publisher for `mycelium-db` with repository
-  `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
-- crates.io: the current workflow does not publish the crate. Use a scoped
-  `CARGO_REGISTRY_TOKEN` secret if that lane is added later. See
+These are configured for 0.1.0. Keep the matrix for re-creation:
+
+- PyPI: `mycelium-db` and `mycelium-db-native` use repository
+  `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
+- npm: `mycelium-db` uses repository `dhaupin/mycelium`, workflow `release.yml`,
+  environment `npm`.
+- crates.io: `mycelium-db` uses repository `dhaupin/mycelium`, workflow
+  `release.yml`, environment `crates-io`. The release workflow uses
+  `rust-lang/crates-io-auth-action` and needs no long-lived token. See
   [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
-The release workflow uses no long-lived PyPI or npm token.
+The release workflow uses no long-lived PyPI, npm, or crates.io token.
+
+## Registry README snapshots
+
+Registry project pages embed the README from the uploaded version. The 0.1.0
+npm and crates.io pages still show the pre-namespace copy, including the old
+relative `crates/mycelium-core/LEGAL.md` link. The source README now uses the
+absolute canonical URL and `mycelium-db` naming; 0.2.0 publishes the corrected
+copy. Do not treat the 0.1.0 registry page as the current docs source.

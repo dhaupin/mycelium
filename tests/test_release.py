@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import subprocess
 import sys
@@ -6,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/check_release.py"
+PUBLISHED_SCRIPT = ROOT / "scripts/check_published.py"
 
 
 def _run(*args):
@@ -51,6 +53,45 @@ def test_release_workflow_publishes_python_and_npm():
     assert "id-token: write" in workflow
     assert "NPM_TOKEN" not in workflow
     assert "pypa/gh-action-pypi-publish" in workflow
+
+
+def test_release_workflow_publishes_the_crate_with_oidc():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "publish-crate:" in workflow
+    assert "name: crates-io" in workflow
+    assert "rust-lang/crates-io-auth-action@" in workflow
+    assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
+    assert "https://crates.io/api/v1/crates/mycelium-db/$version" in workflow
+    assert "cargo publish -p mycelium-db" in workflow
+
+
+def test_published_version_parsers():
+    spec = importlib.util.spec_from_file_location(
+        "check_published", PUBLISHED_SCRIPT
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert module.published_version("npm", {"version": "1.2.3"}) == "1.2.3"
+    assert (
+        module.published_version("PyPI", {"info": {"version": "1.2.3"}}) == "1.2.3"
+    )
+    assert (
+        module.published_version("crates.io", {"crate": {"max_version": "1.2.3"}})
+        == "1.2.3"
+    )
+
+
+def test_deploy_is_the_canonical_release_runbook():
+    deploy = (ROOT / "DEPLOY.md").read_text(encoding="utf-8")
+    assert "### First-publish status" in deploy
+    assert "### Bootstrap commands" in deploy
+    assert "### Automated flow after the first publish" in deploy
+    assert "| npm | `mycelium-db` |" in deploy
+    assert "| crates.io | `mycelium-db` |" in deploy
+    assert "python scripts/check_published.py" in deploy
 
 
 def test_release_builds_native_wheels_from_the_crate():

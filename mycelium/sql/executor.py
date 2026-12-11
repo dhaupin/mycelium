@@ -1,0 +1,553 @@
+"""Read-only SQL execution over a Mycelium collection.
+
+This is the stage 1 slice: one table, SELECT with payload predicates, one vector
+ordering expression, LIMIT/OFFSET, and a small catalog. It intentionally does
+not parse joins, aggregates, writes, or transactions. Those fail with a clear
+error rather than being approximated.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..db import MyceliumDB
+from .catalog import Catalog, Table
+from .parser import (
+    Binary,
+    ColumnRef,
+    Function,
+    ListExpr,
+    Literal,
+    Param,
+    SelectStatement,
+    ShowStatement,
+    SQLSyntaxError,
+    Star,
+    TupleExpr,
+    Unary,
+    parse,
+)
+
+OID_BOOL = 16
+OID_INT8 = 20
+OID_INT4 = 23
+OID_TEXT = 25
+OID_JSON = 114
+OID_FLOAT8 = 701
+
+TYPE_SIZES = {
+    OID_BOOL: 1,
+    OID_INT8: 8,
+    OID_INT4: 4,
+    OID_TEXT: -1,
+    OID_JSON: -1,
+    OID_FLOAT8: 8,
+}
+
+
+class SQLError(ValueError):
+    def __init__(self, message: str, code: str = "42000"):
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class ResultColumn:
+    name: str
+    oid: int = OID_TEXT
+    size: int = -1
+
+
+@dataclass(frozen=True)
+class Result:
+    columns: tuple[ResultColumn, ...]
+    rows: tuple[tuple, ...]
+    tag: str
+
+
+def _oid_for_type(data_type: str) -> int:
+    lowered = data_type.lower()
+    if lowered in ("boolean", "bool"):
+        return OID_BOOL
+    if lowered in ("bigint", "integer", "smallint"):
+        return OID_INT8
+    if lowered in ("double precision", "real", "numeric", "float"):
+        return OID_FLOAT8
+    if lowered == "json":
+        return OID_JSON
+    return OID_TEXT
+
+
+def _oid_for_value(value) -> int:
+    if isinstance(value, bool):
+        return OID_BOOL
+    if isinstance(value, int):
+        return OID_INT8
+    if isinstance(value, float):
+        return OID_FLOAT8
+    if isinstance(value, (dict, list)):
+        return OID_JSON
+    return OID_TEXT
+
+
+def _name_of(expression) -> str:
+    if isinstance(expression, ColumnRef):
+        return expression.name.split(".")[-1]
+    if isinstance(expression, Function):
+        return expression.name.split(".")[-1]
+    return "?column?"
+
+
+def _as_vector(value, dim: int) -> np.ndarray:
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError:
+            value = [piece for piece in re.split(r"[,\s]+", text.strip("{}[]")) if piece]
+    if not isinstance(value, (list, tuple, np.ndarray)):
+        raise SQLError("vector parameter must be a list or JSON array", "22P02")
+    vector = np.asarray(value, dtype=float)
+    if vector.shape != (dim,):
+        raise SQLError(f"vector parameter must have {dim} dimensions", "22000")
+    if not np.isfinite(vector).all():
+        raise SQLError("vector parameter must be finite", "22000")
+    return vector
+
+
+def _distance(left, right, metric: str) -> float:
+    a = np.asarray(left, dtype=float)
+    b = np.asarray(right, dtype=float)
+    if a.shape != b.shape:
+        raise SQLError("vector distance operands have different dimensions", "22000")
+    if metric == "cosine":
+        denominator = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if denominator == 0:
+            return 0.0
+        return 1.0 - float(np.dot(a, b) / denominator)
+    return float(np.linalg.norm(a - b))
+
+
+def _like(value, pattern) -> bool:
+    if value is None or pattern is None:
+        return False
+    escaped = re.escape(str(pattern)).replace("%", ".*").replace("_", ".")
+    return re.fullmatch(escaped, str(value), flags=re.S) is not None
+
+
+def _compare(left, right):
+    if isinstance(left, (int, float)) and isinstance(right, str):
+        try:
+            return left, float(right)
+        except ValueError:
+            return str(left), right
+    if isinstance(right, (int, float)) and isinstance(left, str):
+        try:
+            return float(left), right
+        except ValueError:
+            return left, str(right)
+    return left, right
+
+
+class Engine:
+    def __init__(self, db: MyceliumDB, catalog: Catalog):
+        self.db = db
+        self.catalog = catalog
+
+    def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
+        statement = parse(sql)
+        if isinstance(statement, SelectStatement):
+            return self._select(statement, params, max_rows)
+        if isinstance(statement, ShowStatement):
+            return self._show(statement)
+        if statement.__class__.__name__ == "SetStatement":
+            return Result((), (), "SET")
+        if statement.__class__.__name__ == "TransactionStatement":
+            return Result((), (), statement.kind)
+        if statement.__class__.__name__ == "DiscardStatement":
+            return Result((), (), f"DISCARD {statement.what.upper()}")
+        raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
+
+    def describe(self, sql: str) -> tuple[ResultColumn, ...]:
+        statement = parse(sql)
+        if isinstance(statement, SelectStatement):
+            return self._select_columns(statement)
+        if isinstance(statement, ShowStatement):
+            return (ResultColumn(statement.name, OID_TEXT, -1),)
+        return ()
+
+    def _param(self, params, name) -> object:
+        if isinstance(name, int):
+            if isinstance(params, dict):
+                raise SQLError(f"positional parameter ${name} needs a list", "42P02")
+            if params is None or name - 1 >= len(params):
+                raise SQLError(f"missing parameter ${name}", "42P02")
+            return params[name - 1]
+        if not isinstance(params, dict) or name not in params:
+            raise SQLError(f"missing parameter :{name}", "42P02")
+        return params[name]
+
+    def _table(self, name: str) -> Table:
+        try:
+            return self.catalog.table(name)
+        except KeyError as error:
+            raise SQLError(f"relation does not exist: {name}", "42P01") from error
+
+    def _virtual(self, name: str):
+        lowered = name.lower()
+        if lowered in ("information_schema.tables", "tables"):
+            columns, rows = self.catalog.information_schema_tables()
+            return columns, rows
+        if lowered in ("information_schema.columns", "columns"):
+            columns, rows = self.catalog.information_schema_columns()
+            return columns, rows
+        raise SQLError(f"relation does not exist: {name}", "42P01")
+
+    def _select_columns(self, statement: SelectStatement) -> tuple[ResultColumn, ...]:
+        names = []
+        column_types: dict[str, str] = {}
+        if statement.table:
+            if statement.table.lower().startswith("information_schema."):
+                names, _ = self._virtual(statement.table)
+                column_types = {
+                    "ordinal_position": "bigint",
+                }
+            else:
+                table = self._table(statement.table)
+                names = [column.name for column in table.columns]
+                column_types = {
+                    column.name.lower(): column.data_type for column in table.columns
+                }
+        columns = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for name in names:
+                    oid = _oid_for_type(column_types.get(name.lower(), "text"))
+                    columns.append(ResultColumn(name, oid, TYPE_SIZES[oid]))
+            else:
+                oid = self._expression_oid(item.expression, column_types)
+                columns.append(
+                    ResultColumn(
+                        item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
+                    )
+                )
+        return tuple(columns)
+
+    def _expression_oid(self, expression, column_types: dict[str, str]) -> int:
+        if isinstance(expression, ColumnRef):
+            name = expression.name.split(".")[-1].lower()
+            return _oid_for_type(column_types.get(name, "text"))
+        if isinstance(expression, Literal):
+            return _oid_for_value(expression.value)
+        if isinstance(expression, Binary):
+            if expression.op == "<->":
+                return OID_FLOAT8
+            if expression.op in (
+                "=",
+                "!=",
+                "<>",
+                "<",
+                "<=",
+                ">",
+                ">=",
+                "LIKE",
+                "IN",
+                "BETWEEN",
+                "AND",
+                "OR",
+            ):
+                return OID_BOOL
+            if expression.op in ("+", "-", "*", "/"):
+                return OID_FLOAT8
+        if isinstance(expression, Unary):
+            if expression.op in ("IS NULL", "IS NOT NULL", "NOT"):
+                return OID_BOOL
+            if expression.op == "-":
+                return OID_FLOAT8
+        if isinstance(expression, Function):
+            name = expression.name.lower().split(".")[-1]
+            if name in ("vector_distance",):
+                return OID_FLOAT8
+            if name in ("length", "pg_backend_pid"):
+                return OID_INT8
+            if name in ("pg_is_in_recovery",):
+                return OID_BOOL
+            return OID_TEXT
+        return OID_TEXT
+
+    def _select(self, statement: SelectStatement, params, max_rows: int | None) -> Result:
+        table = None
+        virtual = None
+        if statement.table:
+            if statement.table.lower().startswith("information_schema."):
+                virtual = self._virtual(statement.table)
+            else:
+                table = self._table(statement.table)
+
+        column_types: dict[str, str] = {}
+        if table is not None:
+            rows = self._collection_rows(table)
+            source_names = [column.name for column in table.columns]
+            column_types = {
+                column.name.lower(): column.data_type for column in table.columns
+            }
+        elif virtual is not None:
+            names, raw_rows = virtual
+            source_names = list(names)
+            rows = [dict(zip(names, row)) for row in raw_rows]
+            column_types = {"ordinal_position": "bigint"}
+        else:
+            source_names = []
+            rows = [{}]
+
+        if statement.where is not None:
+            rows = [row for row in rows if self._truth(self._eval(statement.where, row, params))]
+
+        if statement.order:
+            rows = self._ordered(rows, statement.order, params, statement)
+
+        offset = self._limit_value(statement.offset, params, "OFFSET") if statement.offset is not None else 0
+        limit = self._limit_value(statement.limit, params, "LIMIT") if statement.limit is not None else None
+        if offset:
+            rows = rows[offset:]
+        if limit is not None:
+            rows = rows[:limit]
+        if max_rows is not None:
+            rows = rows[:max_rows]
+
+        columns = self._projection_columns(statement, source_names, column_types)
+        projected = []
+        for row in rows:
+            values = []
+            for item in statement.items:
+                if isinstance(item.expression, Star):
+                    values.extend(row.get(name) for name in source_names)
+                else:
+                    values.append(self._eval(item.expression, row, params))
+            projected.append(tuple(values))
+        if projected:
+            for index, column in enumerate(columns):
+                for row in projected:
+                    if row[index] is not None:
+                        oid = _oid_for_value(row[index])
+                        columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
+                        break
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    def _collection_rows(self, table: Table) -> list[dict]:
+        page = self.db.scan(limit=max(1, len(self.db)), include_vectors=True)
+        rows = []
+        for item in page.items:
+            payload = item.payload if isinstance(item.payload, dict) else {}
+            row = {**payload, table.key: item.key, table.vector: item.vector}
+            rows.append(row)
+        return rows
+
+    def _projection_columns(
+        self,
+        statement: SelectStatement,
+        source_names: list[str],
+        column_types: dict[str, str] | None = None,
+    ) -> list[ResultColumn]:
+        column_types = column_types or {}
+        columns = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for name in source_names:
+                    oid = _oid_for_type(column_types.get(name.lower(), "text"))
+                    columns.append(ResultColumn(name, oid, TYPE_SIZES[oid]))
+            else:
+                oid = self._expression_oid(item.expression, column_types)
+                columns.append(
+                    ResultColumn(
+                        item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
+                    )
+                )
+        return columns
+
+    def _ordered(self, rows, order, params, statement) -> list[dict]:
+        for item in reversed(order):
+            def key(row):
+                aliases = {
+                    item.alias: self._eval(item.expression, row, params)
+                    for item in statement.items
+                    if item.alias is not None
+                }
+                value = self._eval(item.expression, row, params, aliases)
+                if value is None:
+                    return (1, 0)
+                if isinstance(value, (int, float, bool)):
+                    return (0, value)
+                return (0, str(value))
+            rows = sorted(rows, key=key, reverse=item.descending)
+        return rows
+
+    def _limit_value(self, expression, params, label: str) -> int:
+        value = self._eval(expression, {}, params)
+        try:
+            number = int(value)
+        except (TypeError, ValueError) as error:
+            raise SQLError(f"{label} must be an integer", "42601") from error
+        if number < 0:
+            raise SQLError(f"{label} must not be negative", "42601")
+        return number
+
+    def _truth(self, value) -> bool:
+        return bool(value) if value is not None else False
+
+    def _eval(self, expression, row: dict, params, aliases: dict | None = None):
+        aliases = aliases or {}
+        if isinstance(expression, Literal):
+            return expression.value
+        if isinstance(expression, Param):
+            return self._param(params, expression.name)
+        if isinstance(expression, ColumnRef):
+            name = expression.name.split(".")[-1]
+            if name in aliases:
+                return aliases[name]
+            if name in row:
+                return row[name]
+            if name in ("current_user", "session_user"):
+                return "test"
+            if name == "current_database":
+                return "mycelium"
+            raise SQLError(f"column does not exist: {expression.name}", "42703")
+        if isinstance(expression, Star):
+            raise SQLError("* is only valid in a select list", "42601")
+        if isinstance(expression, Unary):
+            value = self._eval(expression.operand, row, params, aliases)
+            if expression.op == "NOT":
+                return not self._truth(value)
+            if expression.op == "-":
+                return -value
+            if expression.op == "IS NULL":
+                return value is None
+            if expression.op == "IS NOT NULL":
+                return value is not None
+            raise SQLError(f"unsupported unary operator: {expression.op}", "42883")
+        if isinstance(expression, Binary):
+            if expression.op in ("AND", "OR"):
+                left = self._truth(self._eval(expression.left, row, params, aliases))
+                if expression.op == "AND" and not left:
+                    return False
+                if expression.op == "OR" and left:
+                    return True
+                return self._truth(self._eval(expression.right, row, params, aliases))
+            if expression.op == "<->":
+                left = self._eval(expression.left, row, params, aliases)
+                right = self._eval(expression.right, row, params, aliases)
+                left_array = np.asarray(left, dtype=float)
+                if isinstance(right, (str, list, tuple, np.ndarray)):
+                    right = _as_vector(right, len(left_array))
+                return _distance(left_array, right, "l2")
+            left = self._eval(expression.left, row, params, aliases)
+            right = self._eval(expression.right, row, params, aliases)
+            if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
+                if left is None or right is None:
+                    return False
+                left, right = _compare(left, right)
+                if expression.op == "=":
+                    return left == right
+                if expression.op in ("!=", "<>"):
+                    return left != right
+                if expression.op == "<":
+                    return left < right
+                if expression.op == "<=":
+                    return left <= right
+                if expression.op == ">":
+                    return left > right
+                return left >= right
+            if expression.op == "LIKE":
+                return _like(left, right)
+            if expression.op == "IN":
+                return left in [self._eval(value, row, params, aliases) for value in expression.right.values]
+            if expression.op == "BETWEEN":
+                low = self._eval(expression.right.values[0], row, params, aliases)
+                high = self._eval(expression.right.values[1], row, params, aliases)
+                return low <= left <= high
+            if expression.op == "+":
+                return left + right
+            if expression.op == "-":
+                return left - right
+            if expression.op == "*":
+                return left * right
+            if expression.op == "/":
+                return left / right
+            raise SQLError(f"unsupported operator: {expression.op}", "42883")
+        if isinstance(expression, ListExpr):
+            return [self._eval(value, row, params, aliases) for value in expression.values]
+        if isinstance(expression, TupleExpr):
+            return tuple(self._eval(value, row, params, aliases) for value in expression.values)
+        if isinstance(expression, Function):
+            return self._function(expression, row, params, aliases)
+        raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
+
+    def _function(self, expression: Function, row: dict, params, aliases):
+        name = expression.name.lower().split(".")[-1]
+        if name in ("count", "sum", "avg", "min", "max"):
+            raise SQLError(f"aggregate functions are not supported yet: {name}", "42883")
+        args = [self._eval(value, row, params, aliases) for value in expression.args]
+        if name in ("version", "pg_version"):
+            return "MyceliumDB 0.1.0 on PostgreSQL-compatible wire 3.0"
+        if name == "current_schema":
+            return "public"
+        if name == "current_database":
+            return "mycelium"
+        if name == "current_setting" and len(args) >= 1:
+            key = str(args[0]).lower()
+            settings = {
+                "server_version": "16.0",
+                "server_encoding": "UTF8",
+                "client_encoding": "UTF8",
+                "search_path": "public",
+                "transaction_isolation": "read committed",
+            }
+            if key not in settings:
+                raise SQLError(f"unrecognized configuration parameter: {key}", "42704")
+            return settings[key]
+        if name == "set_config" and len(args) >= 2:
+            return args[1]
+        if name in ("pg_backend_pid", "pg_postmaster_start_time"):
+            return 1 if name == "pg_backend_pid" else "2026-01-01 00:00:00+00"
+        if name == "pg_is_in_recovery":
+            return False
+        if name == "vector_distance":
+            if len(args) not in (2, 3):
+                raise SQLError("vector_distance takes 2 or 3 arguments", "42883")
+            metric = str(args[2]).lower() if len(args) == 3 else "l2"
+            if metric not in ("l2", "cosine"):
+                raise SQLError(f"unsupported vector metric: {metric}", "42883")
+            left = np.asarray(args[0], dtype=float)
+            right = _as_vector(args[1], len(left)) if isinstance(args[1], str) else args[1]
+            return _distance(left, right, metric)
+        if name == "lower" and len(args) == 1:
+            return str(args[0]).lower()
+        if name == "upper" and len(args) == 1:
+            return str(args[0]).upper()
+        if name == "length" and len(args) == 1:
+            return len(str(args[0]))
+        if name == "coalesce":
+            for value in args:
+                if value is not None:
+                    return value
+            return None
+        raise SQLError(f"function does not exist: {expression.name}", "42883")
+
+    def _show(self, statement: ShowStatement) -> Result:
+        name = statement.name.lower()
+        values = {
+            "server_version": "16.0",
+            "server_version_num": "160000",
+            "transaction_isolation": "read committed",
+            "client_encoding": "UTF8",
+            "standard_conforming_strings": "on",
+            "timezone": "UTC",
+            "search_path": "public",
+        }
+        if name not in values:
+            raise SQLError(f"unrecognized configuration parameter: {name}", "42704")
+        return Result((ResultColumn(name, OID_TEXT, -1),), ((values[name],),), "SHOW")
