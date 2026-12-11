@@ -30,7 +30,12 @@ class MyceliumSnapshotConnector {
         this.embed = config.embed || null;
         this.dim = config.dim || null;
         this.write = Boolean(config.write);
+        this.compactMode = config.compact === 'auto' ? 'auto' : 'never';
         this.snapshot = null;
+    }
+
+    _deltaOptions() {
+        return { auto_compact: this.compactMode === 'auto' };
     }
 
     getType() {
@@ -116,9 +121,12 @@ class MyceliumSnapshotConnector {
             }
             vector = await this.embed(text);
         }
-        const added = snapshot.add(vector, { id, text, metadata: payloadMetadata });
-        const saved = snapshot.save(this.path);
-        return { success: true, id, index: added.index, ...saved };
+        const result = snapshot.append(
+            this.path,
+            [{ id, vector, payload: { text, metadata: payloadMetadata } }],
+            this._deltaOptions()
+        );
+        return { success: true, id, index: snapshot.count - 1, ...result };
     }
 
     add() {
@@ -162,13 +170,13 @@ class MyceliumSnapshotConnector {
                 return { id: document.id, vector, text: document.text, metadata };
             })
         );
-        const added = snapshot.addMany(items);
-        const saved = snapshot.save(this.path);
-        return added.map((result) => ({
+        const start = snapshot.count;
+        const result = snapshot.append(this.path, items, this._deltaOptions());
+        return items.map((item, offset) => ({
             success: true,
-            id: result.id,
-            index: result.index,
-            ...saved
+            id: item.id,
+            index: start + offset,
+            ...result
         }));
     }
 
@@ -180,19 +188,23 @@ class MyceliumSnapshotConnector {
                 'MYCELIUM_NOT_CONNECTED'
             );
         }
-        const removed = this.snapshot.delete(id);
-        if (!removed) return { success: false, id, error: 'not found' };
-        const saved = this.snapshot.save(this.path);
-        return { success: true, id, index: removed.index, ...saved };
+        const index = this.snapshot.keys.indexOf(id);
+        if (index < 0) return { success: false, id, error: 'not found' };
+        const result = this.snapshot.deleteBulk(
+            this.path,
+            [id],
+            this._deltaOptions()
+        );
+        return { success: true, id, index, ...result };
     }
 
     async deleteAsync(id) {
         if (!this.write) return _readOnly();
         const snapshot = await this._ensure();
-        const removed = snapshot.delete(id);
-        if (!removed) return { success: false, id, error: 'not found' };
-        const saved = snapshot.save(this.path);
-        return { success: true, id, index: removed.index, ...saved };
+        const index = snapshot.keys.indexOf(id);
+        if (index < 0) return { success: false, id, error: 'not found' };
+        const result = snapshot.deleteBulk(this.path, [id], this._deltaOptions());
+        return { success: true, id, index, ...result };
     }
 
     async deleteBulk(ids) {
@@ -205,21 +217,34 @@ class MyceliumSnapshotConnector {
         }
         if (ids.length === 0) return [];
         const snapshot = await this._ensure();
-        const removed = snapshot.deleteMany(ids);
-        if (removed.length === 0) return [];
-        const saved = snapshot.save(this.path);
-        return removed.map((item) => ({
+        const indexes = new Map();
+        for (const id of ids) {
+            if (!indexes.has(id)) {
+                const index = snapshot.keys.indexOf(id);
+                if (index >= 0) indexes.set(id, index);
+            }
+        }
+        if (indexes.size === 0) return [];
+        const result = snapshot.deleteBulk(
+            this.path,
+            Array.from(indexes.keys()),
+            this._deltaOptions()
+        );
+        return Array.from(indexes, ([id, index]) => ({
             success: true,
-            id: item.id,
-            index: item.index,
-            ...saved
+            id,
+            index,
+            ...result
         }));
     }
 
+    async compact() {
+        if (!this.write) return _readOnly();
+        const snapshot = await this._ensure();
+        return { success: true, ...snapshot.save(this.path) };
+    }
+
     async close() {
-        if (this.write && this.snapshot && this.snapshot.dirty) {
-            return this.snapshot.save(this.path);
-        }
         return { ok: true };
     }
 }

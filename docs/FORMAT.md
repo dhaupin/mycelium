@@ -430,7 +430,8 @@ Replay is last-operation-wins per key:
 3. A put after the last tombstone for that key is present; a put before it is
    absent.
 4. Base records keep their original order; new puts append in journal order.
-5. A delete never stores a vector or payload.
+5. A repeated put replaces the row in place; a put after a delete appends.
+6. A delete never stores a vector or payload.
 
 Readers must reject a put whose vector dimension does not match the base
 snapshot, a truncated record, an unknown operation, or a CRC mismatch.

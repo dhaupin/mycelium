@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T91 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T92 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -118,6 +118,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T89 | Lane receipt v1 | done | issues #56-60; optional `lane`, `space`, `saturation` manifest keys; `search(source="codes")`; conformance allowlist; `docs/LANE_RECEIPT.md`; 11 receipt tests |
 | T90 | Canonical compact export | done | issue #52; `sort_keys=True` orders keys, payloads and codes together; `timestamps=False` omits `created`; CLI `--sort-keys --no-timestamps`; byte-identical export test |
 | T91 | Git-mergeable delta journals | done | issue #49; `docs/GIT_DELTA.md` and `scripts/merge-myc-delta.sh`; A+B equals one writer; duplicate keys reported in stats/verify; repeated puts replace instead of duplicating |
+| T92 | Vant connector writes deltas | done | issue #51; `addAsync`/`addBulk`/`delete*` use `snapshot.append`/`deleteBulk`; base stays byte-identical; `compact` defaults to `never` with `compact()`; Node replay is last-write-wins and reports duplicate counts |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |

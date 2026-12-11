@@ -44,6 +44,7 @@ async function main() {
     fs.copyFileSync(SOURCE, TARGET);
 
     const before = (await MyceliumSnapshot.load(TARGET)).count;
+    const baseBefore = fs.readFileSync(TARGET);
     const connector = new MyceliumSnapshotConnector({
         path: TARGET,
         embed,
@@ -61,6 +62,8 @@ async function main() {
         path: 't20/write-snapshot'
     });
     const addMs = Date.now() - addStart;
+    const baseUnchanged = fs.readFileSync(TARGET).equals(baseBefore);
+    const compacted = await connector.compact();
 
     const searchStart = Date.now();
     const liveHits = await store.searchAsync(PROBE_TEXT, { topK: 3 });
@@ -83,7 +86,10 @@ async function main() {
         count_before: before,
         count_after: reloaded.count,
         add_ms: addMs,
-        save_ms: added.save_ms,
+        write_mode: added.mode,
+        base_unchanged: baseUnchanged,
+        delta_mb: added.delta_mb,
+        save_ms: compacted.save_ms,
         live_self_hit: liveSelfHit,
         reload_load_ms: reloaded.load_ms,
         reload_self_hit: reloadedSelfHit,

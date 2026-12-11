@@ -90,6 +90,7 @@ async function main() {
         : await connector.addBulk(docs);
     const batchMs = Date.now() - batchStart;
     const saved = added[0] || {};
+    const compacted = await connector.compact();
 
     const reloaded = await MyceliumSnapshot.load(TARGET);
     let selfHits = 0;
@@ -111,7 +112,9 @@ async function main() {
         count_before: before,
         count_after: reloaded.count,
         batch_ms: batchMs,
-        save_ms: saved.save_ms,
+        write_mode: saved.mode,
+        delta_mb: saved.delta_mb,
+        save_ms: compacted.save_ms,
         per_vector_ms: Number((batchMs / BATCH_SIZE).toFixed(2)),
         reload_load_ms: reloaded.load_ms,
         self_hits: selfHits,

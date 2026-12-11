@@ -75,6 +75,7 @@ async function main() {
     const removed = await connector.deleteBulk(deletedIds);
     const batchMs = Date.now() - batchStart;
     const saved = removed[0] || {};
+    const compacted = await connector.compact();
 
     const reloaded = await MyceliumSnapshot.load(TARGET);
     const remainingKeys = new Set(reloaded.keys);
@@ -107,7 +108,9 @@ async function main() {
         count_before: before,
         count_after: reloaded.count,
         batch_ms: batchMs,
-        save_ms: saved.save_ms,
+        write_mode: saved.mode,
+        delta_mb: saved.delta_mb,
+        save_ms: compacted.save_ms,
         per_id_ms: Number((batchMs / BATCH_SIZE).toFixed(2)),
         reload_load_ms: reloaded.load_ms,
         removed: removed.length,

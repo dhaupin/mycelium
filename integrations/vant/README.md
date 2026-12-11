@@ -167,51 +167,50 @@ It is read-only by default and throws `MYCELIUM_READ_ONLY` on writes; set
 
 ### Writable snapshot (T20)
 
-Node encodes the same E8 base/residual and rewrites `MYCS3` itself:
-
-```bash
-node integrations/vant/demo/write-snapshot.js
-```
-
-This copies the read snapshot, adds one vector through `VectorStorage.addAsync`
-with a writable connector, saves, reloads, and searches. Measured 918 -> 919
-vectors: 58 ms add including embedding, 30.5 ms save, 14 ms reload, live and
-reloaded self-hits true, 0.748 MB file. Python still reads the Node-written
-manifest. T21 batches `addBulk`; see below.
+A writable connector appends to the `MYCD3` sidecar and leaves the `MYCS3` base
+byte-identical. The base is rewritten only when you ask for it:
 
 ```js
 const connector = new MyceliumSnapshotConnector({
   path: 'data/index.mycs',
   embed: (text) => embedder.generate(text),
-  write: true
+  write: true,
+  compact: 'never' // default; 'auto' applies the 256-record / 1 MB thresholds
 });
 const store = new VectorStorage({ connector });
-await store.addAsync('doc-1', 'written by Node');
+await store.addAsync('doc-1', 'written by Node'); // mode: 'delta'
+await connector.compact();                        // mode: 'full', delta removed
 ```
+
+```bash
+node integrations/vant/demo/write-snapshot.js
+```
+
+One added vector changes only the delta; a reload sees 919 vectors. An explicit
+`compact()` writes the same `MYCS3` a full save used to produce. Python still
+reads the Node-written base.
 
 ### Batch write (T21)
 
 Upstream Vant `axolotl` (`20e9a6b`) delegates `addBulk` to
 `connector.addBulk` and closes issue #708. The patch is no longer needed; keep
-it only for old pinned copies. The connector embeds in parallel, appends all
-vectors with one code/matrix allocation, and saves once. Measured 918 -> 1018
-vectors: 75 ms batch, 32.4 ms save, 0.75 ms per vector, 16.6 ms reload,
-100/100 exact self-hits, 0.803 MB file. Upstream issue:
+it only for old pinned copies. The connector embeds in parallel and writes all
+vectors in one delta append. Measured 918 -> 1018 vectors: 75 ms batch,
+0.75 ms per vector, 16.6 ms reload, 100/100 exact self-hits. Upstream issue:
 https://github.com/dhaupin/vant/issues/708.
 
 ### Delete (T22)
 
-`VectorStorage.delete` forwards to the connector's synchronous `delete`; the
-connector removes the row and saves.
+`VectorStorage.delete` forwards to the connector's synchronous `delete`, which
+writes one tombstone instead of rebuilding the base.
 
 ```bash
 node integrations/vant/demo/delete-snapshot.js
 ```
 
-Deleting one of 918 vectors: 55 ms including save, 29.9 ms save, 20.8 ms
-reload, 917 vectors left. The deleted ID is absent from keys and search; 50/50
-sampled remaining vectors still self-hit. The nearest sibling answers the
-deleted vector's query. This is a physical rewrite; T23 batches deletes.
+Deleting one of 918 vectors writes one delta record; the reload returns 917
+vectors. The deleted ID is absent from keys and search; 50/50 sampled remaining
+vectors still self-hit. `compact()` removes the row physically.
 
 ### Batch delete (T23)
 
@@ -221,10 +220,10 @@ Vant has no batch-delete surface, so call `connector.deleteBulk` directly:
 node integrations/vant/demo/batch-delete.js
 ```
 
-Removing 100 of 918 vectors: 30 ms batch, 27.5 ms save, 0.3 ms per ID, 15.1 ms
-reload, 818 vectors left. Zero deleted IDs remain in keys or in the deleted
-vectors' top-5; 50/50 sampled survivors still self-hit. The file falls to
-0.664 MB because the rows are physically removed.
+Removing 100 of 918 vectors writes one tombstone batch, reloads in 15.1 ms, and
+leaves 818 vectors. Zero deleted IDs remain in keys or in the deleted vectors'
+top-5; 50/50 sampled survivors still self-hit. Missing IDs are not tombstoned.
+`compact()` drops the rows from the base.
 
 ### Durable save (T24)
 

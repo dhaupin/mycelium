@@ -46,7 +46,9 @@ The reader now counts repeated keys instead of hiding them:
 - `stats()["delta"]["duplicate_records"]` is the number of extra records for
   those keys;
 - `verify()["snapshot"]["delta_duplicates"]` reports the same count from the
-  backing snapshot.
+  backing snapshot;
+- the Node reader exposes `delta_duplicates` and `delta_duplicate_records` on a
+  loaded `MyceliumSnapshot`.
 
 A duplicate count is a conflict surface, not a resolution. To keep one branch's
 value deliberately, check that branch out and append its record last. To keep

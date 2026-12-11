@@ -166,6 +166,8 @@ function readDelta(file) {
         empty.version = 3;
         empty.bytes = 0;
         empty.deletes = 0;
+        empty.duplicates = 0;
+        empty.duplicate_records = 0;
         return empty;
     }
     let version;
@@ -241,6 +243,16 @@ function readDelta(file) {
     records.version = version;
     records.bytes = raw.length;
     records.deletes = records.filter((record) => record.op === 2).length;
+    const counts = new Map();
+    for (const record of records) {
+        counts.set(record.id, (counts.get(record.id) || 0) + 1);
+    }
+    const repeated = Array.from(counts.values()).filter((count) => count > 1);
+    records.duplicates = repeated.length;
+    records.duplicate_records = repeated.reduce(
+        (total, count) => total + count - 1,
+        0
+    );
     return records;
 }
 
@@ -335,6 +347,8 @@ class MyceliumSnapshot {
         this.delta_compact_records = 256;
         this.delta_compact_bytes = 1000000;
         this.delta_deletes = 0;
+        this.delta_duplicates = 0;
+        this.delta_duplicate_records = 0;
         this.delta_version = null;
         this.count = manifest.count;
         this.codeNbytes = manifest.code_nbytes;
@@ -511,12 +525,17 @@ class MyceliumSnapshot {
         snapshot.delta_path = `${file}.delta`;
         snapshot.delta_records = 0;
         snapshot.delta_deletes = 0;
+        snapshot.delta_duplicates = 0;
+        snapshot.delta_duplicate_records = 0;
         snapshot.delta_version = null;
+        snapshot._captureBase();
         if (fs.existsSync(snapshot.delta_path)) {
             const records = readDelta(snapshot.delta_path);
             snapshot._applyDelta(records);
             snapshot.delta_records = records.length;
             snapshot.delta_deletes = records.deletes;
+            snapshot.delta_duplicates = records.duplicates;
+            snapshot.delta_duplicate_records = records.duplicate_records;
             snapshot.delta_version = records.version;
         }
         snapshot.load_ms = Number(
@@ -525,75 +544,38 @@ class MyceliumSnapshot {
         return snapshot;
     }
 
-    _applyDelta(records) {
-        requireWritableCodec(this.codec);
-        const lastDelete = new Map();
-        records.forEach((record, index) => {
-            if (record.op === 2) lastDelete.set(record.id, index);
-        });
+    _captureBase() {
+        this._baseKeys = this.keys.slice();
+        this._baseCodes = Buffer.from(this.codes);
+        this._baseMatrix = new Float32Array(this.matrix);
+        this._baseNorms = new Float32Array(this.norms);
+        this._basePayloads = this.payloads.slice();
+    }
 
-        const baseIndexes = [];
-        for (let index = 0; index < this.count; index += 1) {
-            if (!lastDelete.has(this.keys[index])) baseIndexes.push(index);
-        }
-        const putIndexes = [];
-        records.forEach((record, index) => {
-            if (record.op !== 1) return;
-            const deletedAt = lastDelete.get(record.id);
-            if (deletedAt === undefined || deletedAt < index) putIndexes.push(index);
-        });
-
-        const nextCount = baseIndexes.length + putIndexes.length;
+    _installState(state, order) {
+        const nextCount = order.length;
         const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
         const nextMatrix = new Float32Array(nextCount * this.dim);
         const nextNorms = new Float32Array(nextCount);
-        const nextKeys = [];
         const nextPayloads = [];
-        let out = 0;
-
-        for (const index of baseIndexes) {
-            this.codes.copy(
-                nextCodes,
-                out * this.codeNbytes,
-                index * this.codeNbytes,
-                (index + 1) * this.codeNbytes
-            );
-            nextMatrix.set(
-                this.matrix.subarray(index * this.dim, (index + 1) * this.dim),
-                out * this.dim
-            );
-            nextNorms[out] = this.norms[index];
-            nextKeys.push(this.keys[index]);
-            nextPayloads.push(this.payloads[index] || {});
-            out += 1;
-        }
-
-        for (const index of putIndexes) {
-            const record = records[index];
-            const code = encodeForManifest(record.vector, this.manifest);
-            code.copy(nextCodes, out * this.codeNbytes);
-            decodeInto(code, nextMatrix, out * this.dim, this.manifest);
-            let norm = 0;
-            for (let coord = 0; coord < this.dim; coord += 1) {
-                const value = nextMatrix[out * this.dim + coord];
-                norm += value * value;
-            }
-            nextNorms[out] = Math.sqrt(norm);
-            nextKeys.push(record.id);
-            nextPayloads.push(record.payload || {});
-            out += 1;
+        for (let index = 0; index < nextCount; index += 1) {
+            const entry = state.get(order[index]);
+            entry.code.copy(nextCodes, index * this.codeNbytes);
+            nextMatrix.set(entry.vector, index * this.dim);
+            nextNorms[index] = entry.norm;
+            nextPayloads.push(entry.payload);
         }
 
         this.codes = nextCodes;
         this.matrix = nextMatrix;
         this.norms = nextNorms;
-        this.keys = nextKeys;
+        this.keys = order;
         this.payloads = nextPayloads;
         this.count = nextCount;
         this.manifest.count = nextCount;
-        this.manifest.keys = nextKeys;
+        this.manifest.keys = order;
         this.manifest.payloads = nextPayloads;
-        this.records = nextKeys.map((id, index) => {
+        this.records = order.map((id, index) => {
             const payload = nextPayloads[index] || {};
             return {
                 id,
@@ -601,7 +583,77 @@ class MyceliumSnapshot {
                 metadata: payload.metadata || {}
             };
         });
+    }
+
+    _replay(state, order, records) {
+        for (const record of records) {
+            if (record.op === 2) {
+                if (state.has(record.id)) {
+                    state.delete(record.id);
+                    const at = order.indexOf(record.id);
+                    if (at >= 0) order.splice(at, 1);
+                }
+                continue;
+            }
+            const code = encodeForManifest(record.vector, this.manifest);
+            const vector = new Float32Array(this.dim);
+            decodeInto(code, vector, 0, this.manifest);
+            let norm = 0;
+            for (let coord = 0; coord < this.dim; coord += 1) {
+                norm += vector[coord] * vector[coord];
+            }
+            if (!state.has(record.id)) order.push(record.id);
+            state.set(record.id, {
+                code,
+                vector,
+                norm: Math.sqrt(norm),
+                payload: record.payload || {}
+            });
+        }
+    }
+
+    _applyDelta(records) {
+        requireWritableCodec(this.codec);
+        const baseKeys = this._baseKeys || this.keys;
+        const baseCodes = this._baseCodes || this.codes;
+        const baseMatrix = this._baseMatrix || this.matrix;
+        const baseNorms = this._baseNorms || this.norms;
+        const basePayloads = this._basePayloads || this.payloads;
+        const state = new Map();
+        const order = [];
+        for (let index = 0; index < baseKeys.length; index += 1) {
+            const codeStart = index * this.codeNbytes;
+            const vectorStart = index * this.dim;
+            state.set(baseKeys[index], {
+                code: baseCodes.subarray(codeStart, codeStart + this.codeNbytes),
+                vector: baseMatrix.subarray(vectorStart, vectorStart + this.dim),
+                norm: baseNorms[index],
+                payload: basePayloads[index] || {}
+            });
+            order.push(baseKeys[index]);
+        }
+        this._replay(state, order, records);
+        this._installState(state, order);
         this.dirty = false;
+    }
+
+    _applyRecords(records) {
+        requireWritableCodec(this.codec);
+        const state = new Map();
+        const order = [];
+        for (let index = 0; index < this.count; index += 1) {
+            const codeStart = index * this.codeNbytes;
+            const vectorStart = index * this.dim;
+            state.set(this.keys[index], {
+                code: this.codes.subarray(codeStart, codeStart + this.codeNbytes),
+                vector: this.matrix.subarray(vectorStart, vectorStart + this.dim),
+                norm: this.norms[index],
+                payload: this.payloads[index] || {}
+            });
+            order.push(this.keys[index]);
+        }
+        this._replay(state, order, records);
+        this._installState(state, order);
     }
 
     record(index) {
@@ -784,11 +836,15 @@ class MyceliumSnapshot {
         });
         const deltaPath = `${file}.delta`;
         appendDelta(deltaPath, normalized, options.fsync !== false);
-        this.addMany(normalized);
+        this._applyRecords(normalized);
+        const records = readDelta(deltaPath);
         this.delta_path = deltaPath;
-        this.delta_records = (this.delta_records || 0) + normalized.length;
-        this.delta_version = 3;
-        const deltaBytes = fs.statSync(deltaPath).size;
+        this.delta_records = records.length;
+        this.delta_deletes = records.deletes;
+        this.delta_duplicates = records.duplicates;
+        this.delta_duplicate_records = records.duplicate_records;
+        this.delta_version = records.version;
+        const deltaBytes = records.bytes;
         const result = {
             path: file,
             delta_path: deltaPath,
@@ -796,6 +852,8 @@ class MyceliumSnapshot {
             appended: normalized.length,
             delta_records: this.delta_records,
             delta_deletes: this.delta_deletes,
+            delta_duplicates: this.delta_duplicates,
+            delta_duplicate_records: this.delta_duplicate_records,
             delta_version: this.delta_version,
             delta_mb: Number((deltaBytes / 1e6).toFixed(3)),
             count: this.count,
@@ -822,22 +880,28 @@ class MyceliumSnapshot {
             return { op: 2, id };
         });
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const beforeCount = this.count;
         const deltaPath = `${file}.delta`;
         appendDelta(deltaPath, normalized, options.fsync !== false);
-        const removed = this.deleteMany(normalized.map((item) => item.id));
+        this._applyRecords(normalized);
+        const records = readDelta(deltaPath);
         this.delta_path = deltaPath;
-        this.delta_records = (this.delta_records || 0) + normalized.length;
-        this.delta_deletes = (this.delta_deletes || 0) + normalized.length;
-        this.delta_version = 3;
-        const deltaBytes = fs.statSync(deltaPath).size;
+        this.delta_records = records.length;
+        this.delta_deletes = records.deletes;
+        this.delta_duplicates = records.duplicates;
+        this.delta_duplicate_records = records.duplicate_records;
+        this.delta_version = records.version;
+        const deltaBytes = records.bytes;
         const result = {
             path: file,
             delta_path: deltaPath,
             mode: 'delta',
             tombstoned: normalized.length,
-            removed: removed.length,
+            removed: beforeCount - this.count,
             delta_records: this.delta_records,
             delta_deletes: this.delta_deletes,
+            delta_duplicates: this.delta_duplicates,
+            delta_duplicate_records: this.delta_duplicate_records,
             delta_version: this.delta_version,
             delta_mb: Number((deltaBytes / 1e6).toFixed(3)),
             count: this.count,
@@ -909,10 +973,13 @@ class MyceliumSnapshot {
         this.delta_path = deltaPath;
         this.delta_records = 0;
         this.delta_deletes = 0;
+        this.delta_duplicates = 0;
+        this.delta_duplicate_records = 0;
         this.delta_version = null;
         this.manifest = manifest;
         this.compressed = true;
         this.dirty = false;
+        this._captureBase();
         return {
             path: file,
             format: 'MYCS3',

@@ -68,6 +68,7 @@ async function main() {
     const deleteStart = Date.now();
     const deleted = store.delete(deletedId);
     const deleteMs = Date.now() - deleteStart;
+    const compacted = await connector.compact();
 
     const reloaded = await MyceliumSnapshot.load(TARGET);
     const deletedPresent = reloaded.keys.includes(deletedId);
@@ -98,7 +99,9 @@ async function main() {
         deleted_removed: !deletedPresent && deletedGone,
         deleted_query_top: deletedHits[0] ? deletedHits[0].id : null,
         delete_ms: deleteMs,
-        save_ms: deleted.save_ms,
+        write_mode: deleted.mode,
+        delta_mb: deleted.delta_mb,
+        save_ms: compacted.save_ms,
         reload_load_ms: reloaded.load_ms,
         remaining_checked: remainingChecked,
         remaining_self_hits: remainingSelfHits,
