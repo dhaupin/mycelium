@@ -124,6 +124,20 @@ format change needs a reader compatibility plan and succession evidence.
 | Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | design next |
 | Edge Functions | KV | bounded receipts | validation | current, separate |
 
+### Lane mapping
+
+The three product lanes are packaging and defaults over the same engine, not
+separate databases.
+
+| Lane | Primary runtime | Scope |
+| --- | --- | --- |
+| Hobbyist | local / embedded | one path, one writer, CLI, no service |
+| Developer | embedded + server / serverless / browser | same bytes across Python, Node, browser, and a service |
+| Enterprise | server + site/operations | on-prem or factory site, offline writes, fleet release, audit, scale |
+
+A lane may expose a different default lane profile and different operational
+features. It must not fork the snapshot format or the core.
+
 ### Embedded / local
 
 This is the SQLite-like mode and the first product:
