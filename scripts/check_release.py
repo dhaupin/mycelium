@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Fail when the release version surfaces disagree.
+
+The Python package, npm package, and Rust workspace each carry the same
+version. A release tag must match all of them before a wheel can be minted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _toml_version(path: Path, *keys: str) -> str:
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    for key in keys:
+        data = data[key]
+    return str(data)
+
+
+def _module_version() -> str:
+    text = (ROOT / "mycelium/__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if match is None:
+        raise ValueError("mycelium/__init__.py has no __version__")
+    return match.group(1)
+
+
+def _package_version() -> str:
+    data = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    return str(data["version"])
+
+
+def versions() -> dict[str, str]:
+    return {
+        "pyproject.toml": _toml_version(ROOT / "pyproject.toml", "project", "version"),
+        "mycelium/__init__.py": _module_version(),
+        "Cargo.toml": _toml_version(ROOT / "Cargo.toml", "workspace", "package", "version"),
+        "package.json": _package_version(),
+    }
+
+
+def check(tag: str | None = None) -> list[str]:
+    found = versions()
+    errors = [
+        f"{path} has {version}, expected {found['pyproject.toml']}"
+        for path, version in found.items()
+        if version != found["pyproject.toml"]
+    ]
+    if tag is not None and tag != f"v{found['pyproject.toml']}":
+        errors.append(
+            f"tag {tag} does not match the packaged version v{found['pyproject.toml']}"
+        )
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", help="release tag to compare, for example v0.1.0")
+    args = parser.parse_args(argv)
+
+    errors = check(args.tag)
+    if errors:
+        for error in errors:
+            print(error, file=sys.stderr)
+        return 1
+
+    version = versions()["pyproject.toml"]
+    suffix = f" (tag {args.tag})" if args.tag else ""
+    print(f"release versions agree: {version}{suffix}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

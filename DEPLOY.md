@@ -406,7 +406,9 @@ git diff --check
 Then:
 
 1. Move the release notes out of `[Unreleased]`.
-2. Bump both version surfaces in the same commit.
+2. Bump every version surface in the same commit (`pyproject.toml`,
+   `mycelium/__init__.py`, `Cargo.toml`, and `package.json`);
+   `python scripts/check_release.py` is the gate.
 3. Commit `staging`.
 4. Fast-forward `main` and push both.
 5. Confirm Pages serves the commit.
@@ -425,9 +427,17 @@ python -m build
 twine upload dist/*
 ```
 
-After the first publish, use coreforge’s proven OIDC Trusted Publishing workflow
-rather than a long-lived `NPM_TOKEN` or PyPI token. The PyPI workflow is not
-built yet and is part of R5.
+After the first publish, use the OIDC Trusted Publishing workflow rather than a
+long-lived `NPM_TOKEN` or PyPI token. `.github/workflows/release.yml` builds and
+checks the `mycelium-db` sdist/wheel plus the `mycelium-core` abi3 wheels on
+Linux, macOS, and Windows. A tag push (`v*`) or a `workflow_dispatch` with
+`dry_run: false` publishes both projects through PyPI OIDC. A dispatch with the
+default `dry_run: true` only builds and uploads workflow artifacts.
+
+Before the first OIDC run, create the two PyPI projects and register this
+repository/workflow/environment (`pypi`) as a Trusted Publisher for each. Until
+that manual bootstrap exists, the first upload is the manual `twine upload`
+above. The workflow does not use a long-lived registry token.
 
 ## 6. Deploy checklist
 

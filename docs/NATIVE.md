@@ -99,4 +99,6 @@ The wheel is `mycelium-core`, supports CPython 3.11+, and contains only the
 `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
 toolchain. The `native-python` and `native-wheel-matrix` CI jobs build and
 install this wheel on Linux, macOS, and Windows before
-running the full suite. Publishing to an index is not enabled yet.
+running the full suite. `.github/workflows/release.yml` builds the same matrix
+for PyPI OIDC publishing; the first `mycelium-core` upload is still a manual
+bootstrap before trusted publishing is configured.

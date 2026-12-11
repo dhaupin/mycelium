@@ -27,6 +27,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **E5/R5 release lane.** `scripts/check_release.py` keeps `pyproject.toml`,
+  `mycelium/__init__.py`, `Cargo.toml`, and `package.json` on one version and
+  rejects a tag that disagrees. `.github/workflows/release.yml` builds the
+  `mycelium-db` sdist/wheel and the `mycelium-core` abi3 wheels on Linux, macOS,
+  and Windows, then publishes both through PyPI OIDC on a `v*` tag or a
+  non-dry-run dispatch. The first registry upload remains the documented manual
+  bootstrap.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
   `mycelium-db` on PyPI and npm; Python import stays `mycelium`.

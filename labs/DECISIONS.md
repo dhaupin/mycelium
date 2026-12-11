@@ -617,6 +617,10 @@ Consequences: do not publish under `mycelium`; reserve `mycelium-db` before the
 first release; do not add a second license without an ADR. Package publishing
 must wait for the first manual publish and the OIDC workflow.
 
+Status update (T75): `.github/workflows/release.yml` now implements the PyPI
+OIDC lane with a version/tag gate. The first upload is still manual until both
+projects have a Trusted Publisher.
+
 ## ADR-51 - Freeze the byte contract before adding a section directory
 
 Context: E1 needs a shared engine contract, but serverless and browser reads want

@@ -259,10 +259,10 @@ Do not publish under `mycelium` on PyPI or npm. Both are already taken. Reserve
 - Rust: `fmt`, `clippy`, `test`, `wasm32-unknown-unknown`.
 - Web: build drift, link check, edge tests, preview smoke.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
-- Release: first PyPI and npm publish is manual. After that, use coreforge's
-  proven OIDC Trusted Publishing workflow; no long-lived `NPM_TOKEN` or PyPI
-  token. The PyPI workflow still has to be built. Use signed tags and a
-  changelog.
+- Release: first PyPI and npm publish is manual. After that, use the
+  version-gated OIDC Trusted Publishing workflow in
+  `.github/workflows/release.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
+  signed tags and a changelog.
 - Security: fuzz snapshot parsing, SQL parser, and delta replay; run
   `cargo audit`, `npm audit`, and `pip-audit` on a schedule.
 - Path filters: docs-only changes should not run the full matrix.

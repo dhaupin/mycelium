@@ -2,8 +2,9 @@
 
 Last updated: 2026-12-11
 Current focus: E1 Phase 3 is complete. The wheel build matrix covers Linux,
-macOS, and Windows; publishing is still E5. Phase 4 is underway: Python, Node,
-and WASM read `packed-e8`, and Node can load a base-E8 `MYCS3` snapshot.
+macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
+place, with the first registry upload still manual. Phase 4 is underway: Python,
+Node, and WASM read `packed-e8`, and Node can load a base-E8 `MYCS3` snapshot.
 Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
 pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. SQL
@@ -87,16 +88,17 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T72 | Bounded counts | done | `count(prefix=, after=, before=)` composes with filters; Python + Node CLI; cross-language receipt |
 | T73 | Sharded bounded counts | done | `ShardedDB.count`; Node counts portable shard dirs; cross-language receipt |
 | T74 | Base-E8 snapshots across runtimes | done | `packed-e8` registry + portable export; Node and WASM decode; golden fixture + snapshot test |
+| T75 | Release version gate and PyPI OIDC workflow | done | `scripts/check_release.py` + `.github/workflows/release.yml`; dry-run builds artifacts, tag/dispatch publishes both projects |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | todo | Linux/macOS/Windows abi3 wheel build jobs in CI; index publishing waits for the release lane |
+| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds `mycelium-db` + `mycelium-core` and publishes via PyPI OIDC; first registry upload is still the manual bootstrap |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
-| R5 | Release automation: PyPI OIDC workflow and npm publish | todo | First publish manual; then coreforge OIDC pattern; no long-lived tokens |
+| R5 | Release automation: PyPI OIDC workflow and npm publish | in_progress | PyPI OIDC workflow + version gate landed; npm publish and first manual bootstrap remain |
 
 ## T5 - Real embeddings benchmark
 
@@ -2172,3 +2174,29 @@ changing the default lane.
   compare exact code bytes and decoded float32 bytes against Python.
 - Verification: 493 Python native / 484 fallback, 151 Node, Rust workspace
   tests, and the WASM check all pass.
+
+
+## T75 - Release version gate and PyPI OIDC workflow
+
+The release surfaces could drift independently: `pyproject.toml`,
+`mycelium/__init__.py`, the Cargo workspace, and `package.json` all carry
+`0.1.0`, and a tag had no machine check. This task adds the missing gate and the
+publish lane without a long-lived registry token.
+
+- `scripts/check_release.py` compares all four version surfaces and rejects a
+  `v*` tag that does not equal the packaged version.
+- `test.yml` runs the gate on every Python job.
+- `.github/workflows/release.yml` builds the `mycelium-db` sdist/wheel with
+  `build` + `twine check`, builds `mycelium-core` abi3 wheels on Linux, macOS,
+  and Windows with `maturin-action`, and publishes both through
+  `pypa/gh-action-pypi-publish` with `id-token: write` and the `pypi`
+  environment.
+- A `workflow_dispatch` defaults to `dry_run: true`, which builds and uploads
+  workflow artifacts but does not publish. A `v*` tag or `dry_run: false`
+  publishes.
+- The first PyPI upload stays manual: create both projects and register the
+  Trusted Publisher before the OIDC lane can run.
+
+Verification: `python scripts/check_release.py`, `python -m build` +
+`twine check`, and a local `maturin build` all pass. The workflow YAML parses;
+the registry publish itself is not exercised without the PyPI bootstrap.

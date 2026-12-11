@@ -18,6 +18,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev,experiments]"
       - run: python -m pytest -q
+      - run: python scripts/check_release.py
 
   node:
     runs-on: ubuntu-latest
