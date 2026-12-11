@@ -137,6 +137,20 @@ test('packed-e8 delta append and tombstone replay', async (t) => {
     assertDecoded(reloaded, entry.delta.decoded_hex, 'delta replay');
 });
 
+test('an empty delta sidecar is an empty journal', async (t) => {
+    const entry = fixture.cases.find((item) => item.dim === 64 && item.bits === 6);
+    assert.ok(entry, 'fixture is missing the d64 q6 case');
+    const target = copyFixture(t, entry);
+    fs.writeFileSync(`${target}.delta`, '');
+
+    const snapshot = await MyceliumSnapshot.load(target);
+    assert.equal(snapshot.count, entry.count);
+    assert.equal(snapshot.delta_version, 3);
+    assert.equal(snapshot.delta_records, 0);
+    assert.equal(snapshot.delta_deletes, 0);
+    assert.deepEqual(snapshot.keys, entry.keys);
+});
+
 test('packed-e8 CLI put and delete keep the codec', async (t) => {
     const entry = fixture.cases.find((item) => item.dim === 24 && item.bits === 6);
     assert.ok(entry, 'fixture is missing the d24 q6 case');

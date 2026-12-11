@@ -24,8 +24,9 @@ database use and failure. The shared byte contract is in
 - **Closed means closed.** Reads and writes after `close()` raise `RuntimeError`.
 - **Keys and iteration.** `keys()`, `__iter__`, `__contains__`, `__len__`,
   `items()`, and `__getitem__` are available on the package facade.
-- **Batch reads.** `get_many` preserves input order and returns misses as
-  `found=False`. See [READS.md](READS.md).
+- **Point and batch reads.** `get` returns a `(vector, payload)` tuple and
+  raises `KeyError` on a miss; `get_many` returns `GetItem` objects in input
+  order and reports misses as `found=False`. See [READS.md](READS.md).
 - **Partial updates.** `update` replaces the vector or payload, or shallow-merges
   a payload object. See [UPDATES.md](UPDATES.md).
 - **Prefix deletion.** `delete_prefix` and `clear` remove a key range through

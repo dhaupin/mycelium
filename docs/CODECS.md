@@ -17,10 +17,15 @@ historical import names.
 | --- | --- | --- |
 | `packed-d4` | stable | D4 blocks, packed at 2-8 bits per coordinate |
 | `packed-e8` | stable | E8 base units plus parity, packed |
-| `packed-residual-e8` | stable | E8 base plus packed residual; default compact lane |
+| `packed-residual-e8` | stable | E8 base plus packed residual; default for dimensions that are a multiple of 8 |
 | `scalar-int8` | pilot | one signed int8 per dimension, per-dimension center/scale |
 
 `e8_residual` is an alias for `packed-residual-e8` for old snapshots.
+
+When `compact=True` and no codec is named, a dimension that is a multiple of 8
+uses `packed-residual-e8`; other dimensions that are a multiple of 4 use
+`packed-d4`. A dimension that is not a multiple of 4 needs an explicit codec
+such as the `scalar-int8` pilot.
 
 ```python
 from mycelium.store.codecs import make_codec, registry_manifest

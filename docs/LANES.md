@@ -124,13 +124,14 @@ the packed E8 residual gave lower error than D4 at a similar byte count
 
 ## Current state (T80)
 
-The codec registry is live. `packed-residual-e8` remains the default;
-`packed-d4` is the second lane. `MYCS3` carries `codec` plus parameters and
-`lane_visibility`; Node dispatches both decoders, and unknown codecs fail
-closed. Node still writes only E8; D4 is read-only there. Python writes
-`MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec` identity now
-includes `SearchSpec` and visibility; the store still selects its index
-separately, so `SearchSpec` is not a runtime query plan yet.
+The codec registry is live. `packed-residual-e8` remains the default for
+dimensions that are a multiple of 8; `packed-d4` is the second lane and the
+default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
+plus parameters and `lane_visibility`; Node dispatches both decoders, and
+unknown codecs fail closed. Node still writes only E8; D4 is read-only there.
+Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
+identity now includes `SearchSpec` and visibility; the store still selects its
+index separately, so `SearchSpec` is not a runtime query plan yet.
 
 At 256 x 64D, E8 is 93 bytes per code and 0.026 MB; D4 is 48 bytes and 0.015 MB.
 Both return the same top-1 in Python and Node.

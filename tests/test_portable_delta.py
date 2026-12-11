@@ -85,6 +85,18 @@ def test_portable_replays_puts_and_tombstones(tmp_path):
     assert MyceliumKV.load(rebuilt).keys() == snapshot.keys()
 
 
+def test_empty_delta_sidecar_is_an_empty_journal(tmp_path):
+    output, _ = _base(tmp_path)
+    (tmp_path / "base.mycs.delta").write_bytes(b"")
+
+    snapshot = load_portable(output)
+    assert snapshot.count == 3
+    assert snapshot.delta_version == 3
+    assert snapshot.delta_records == 0
+    assert snapshot.delta_deletes == 0
+    assert snapshot.keys() == ["k0", "k1", "k2"]
+
+
 def test_portable_delta_checksum_and_truncation(tmp_path):
     output, _ = _base(tmp_path)
     delta = tmp_path / "base.mycs.delta"

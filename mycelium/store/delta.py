@@ -38,6 +38,8 @@ class DeltaJournal:
 
 def _read_delta(path) -> DeltaJournal:
     raw = Path(path).read_bytes()
+    if not raw:
+        return DeltaJournal(version=3, records=(), nbytes=0, deletes=0)
     if raw.startswith(MAGIC):
         version = 3
     elif raw.startswith(MAGIC_V2):

@@ -161,6 +161,13 @@ function appendDelta(file, items, durable) {
 
 function readDelta(file) {
     const raw = fs.readFileSync(file);
+    if (raw.length === 0) {
+        const empty = [];
+        empty.version = 3;
+        empty.bytes = 0;
+        empty.deletes = 0;
+        return empty;
+    }
     let version;
     if (raw.length >= DELTA_MAGIC.length && raw.subarray(0, DELTA_MAGIC.length).equals(DELTA_MAGIC)) {
         version = 3;

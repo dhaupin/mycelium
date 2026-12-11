@@ -128,7 +128,7 @@ class MyceliumKV:
         fsync: bool = True,
         log_path=None,
         compact: bool = False,
-        compact_codec: str = "packed-residual-e8",
+        compact_codec: str | None = None,
         compact_bits: int = 6,
         residual_bits: int = 5,
         lane_visibility: str = "public",
@@ -140,12 +140,27 @@ class MyceliumKV:
         if metric != "l2":
             raise ValueError("only squared L2 distance is supported")
         self.dim = dim
+        if compact and compact_codec is None:
+            compact_codec = (
+                "packed-d4"
+                if dim % 4 == 0 and dim % 8 != 0
+                else "packed-residual-e8"
+            )
         if compact:
-            make_codec(compact_codec, dim, compact_bits, residual_bits)
+            try:
+                make_codec(compact_codec, dim, compact_bits, residual_bits)
+            except ValueError as error:
+                if compact_codec != "packed-residual-e8" or dim % 8 == 0:
+                    raise
+                hint = "packed-d4" if dim % 4 == 0 else "scalar-int8"
+                raise ValueError(
+                    f"dim {dim} is not a multiple of 8 for packed-residual-e8; "
+                    f"pass compact_codec={hint!r}"
+                ) from error
         self.index_name = index
         self.metric = metric
         self.compact = compact
-        self.compact_codec = compact_codec
+        self.compact_codec = compact_codec or "packed-residual-e8"
         self.compact_bits = compact_bits
         self.residual_bits = residual_bits
         self.lane_visibility = normalize_visibility(lane_visibility)

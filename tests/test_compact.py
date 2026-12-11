@@ -63,9 +63,11 @@ def test_compact_snapshot_is_smaller_and_recall_holds(tmp_path):
     assert hits / (len(queries) * 10) >= 0.98
 
 
-def test_compact_requires_multiple_of_8():
-    with pytest.raises(ValueError):
-        MyceliumKV(12, compact=True)
+def test_compact_defaults_by_lane_width():
+    assert MyceliumKV(8, compact=True).compact_codec == "packed-residual-e8"
+    assert MyceliumKV(12, compact=True).compact_codec == "packed-d4"
+    with pytest.raises(ValueError, match="pass compact_codec='scalar-int8'"):
+        MyceliumKV(6, compact=True)
 
 
 def test_compact_disables_auto_flush_with_path(tmp_path):

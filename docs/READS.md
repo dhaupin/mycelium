@@ -1,7 +1,22 @@
-# Batch reads
+# Point and batch reads
+
+## Single-key get
+
+`get(key)` returns a plain `(vector, payload)` tuple and raises `KeyError` when
+the key is missing. It does not return a `GetItem`.
+
+```python
+vector, payload = db.get("doc-1")
+```
+
+Use `get_many([key])` when a miss should be returned as data instead of an
+exception.
+
+## Batch get_many
 
 `get_many` reads several keys with one call while preserving the caller's
-order.
+order. Its return shape is deliberately different from `get`: it returns
+`GetItem` objects so a missing key can be represented without raising.
 
 ```python
 items = db.get_many(["doc-2", "missing", "doc-1", "doc-2"])

@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T84 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T88 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -35,7 +35,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T8 | E8 (8D) vs D4 (4D) for product quantization | done | G 6.4% lower; MSE -34%; 99.1% vs 96.8% (synth) |
 | T9 | KV API + persistence | done | 0.27 ms IVF at 99.7%; 2.27 MB snapshot |
 | T10 | Validate the 3D/4D cut-and-project | todo | fork #2 |
-| T11 | Duoprism sweeps / exceptional polytopes | todo | fork #3 |
+| T11 | Duoprism sweeps / exceptional polytopes | done | bounded sweep closed negative; no lane promoted; PR #55 |
 | T12 | Persist ANN index + packed E8 codes | done | warm query 4-6 ms; packed E8 -30% MSE at +1 byte |
 | T13 | WAL + incremental persistence | done | 77 us/put (1.26 ms fsync); 88 ms replay |
 | T14 | Code-only snapshot | done | 0.953 MB, recall 99.0% vs 100% flat |
@@ -111,6 +111,10 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T82 | Codec registry + `scalar-int8` pilot | done | `codec_registry.py` dispatch + `validate_codec`; per-dim int8 with Python/Node golden bytes; snapshot round-trip; `docs/CODECS.md`; not a default lane |
 | T83 | Text holdout for Hadamard | done | 1,071-chunk LSA holdout from repo prose; gate covers digits + outlier + text; text at E8 ceiling, D4 +0.18pt, Hadamard stays opt-in; `labs/reports/T83_TEXT_TRANSFORM_GATE.md` |
 | T84 | PostgreSQL-wire read-only SQL slice | done | `mycelium/sql/`: catalog, parser, executor, pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
+| T85 | Live sidecar CI interpreter | done | Node tests probe for an interpreter that can import `numpy` and `mycelium`; PR #55's node job passes |
+| T86 | Default compact lane for 4D | done | issue #45; `MyceliumKV` picks `packed-d4` for compact dimensions that are multiples of 4 but not 8; explicit E8 refusal names the D4 override |
+| T87 | Empty delta sidecar | done | issue #50; zero-byte `.delta` is an empty `MYCD3` journal in Python and Node; tests on both readers |
+| T88 | Point/batch read shape docs | done | issue #44; `get` tuple plus `KeyError` and `get_many` `GetItem` shapes documented in `docs/READS.md` and `docs/DB.md` |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
