@@ -426,6 +426,10 @@ is the repo-root `package.json`; it publishes the Node library and CLI under
 npm pack --dry-run
 npm publish
 
+# npm, from a Termux phone download (see docs/PUBLISHING.md)
+NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run
+NPM_TOKEN=<token> node scripts/ship-from-download.cjs
+
 # PyPI
 python -m build
 twine upload dist/*
@@ -442,13 +446,16 @@ and uploads workflow artifacts; the dry-run path builds and installs all three
 native wheels and skips every publish job.
 
 The step-by-step first upload checklist is
-[labs/reports/first-publish.md](./labs/reports/first-publish.md). Before the
-first OIDC run, create the two PyPI projects and register this
-repository/workflow/environment (`pypi`) as a Trusted Publisher for each. On
-npm, register the repository/workflow and the `npm` environment as a Trusted
-Publisher for `mycelium-db`. Until those manual bootstraps exist, the first
-uploads are the manual commands above. The workflow does not use a long-lived
-registry token.
+[labs/reports/first-publish.md](./labs/reports/first-publish.md); account setup,
+token scopes, the phone lane, and name blockers are in
+[docs/PUBLISHING.md](./docs/PUBLISHING.md). Before the first OIDC run, create
+the two PyPI projects and register this repository/workflow/environment
+(`pypi`) as a Trusted Publisher for each. On npm, register the
+repository/workflow and the `npm` environment as a Trusted Publisher for
+`mycelium-db`. Until those manual bootstraps exist, the first uploads are the
+manual commands above. The workflow does not use a long-lived registry token.
+The crates.io `mycelium-core` name is taken by an unrelated crate; do not publish
+the Rust package until the rename decision is recorded.
 
 ## 6. Deploy checklist
 

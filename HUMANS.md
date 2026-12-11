@@ -24,6 +24,7 @@ primitive? It is a research preview, not a drop-in vector database.
 9. [docs/SUBAGENTS.md](docs/SUBAGENTS.md) — the three parallel agents and their rules.
 10. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
 11. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
+12. [docs/PUBLISHING.md](docs/PUBLISHING.md) — if you are publishing npm, PyPI, or crates.
 
 ## What is real today
 

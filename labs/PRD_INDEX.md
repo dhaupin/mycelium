@@ -50,7 +50,9 @@ claim million-scale or competitor parity before S1/S2.
 
 The community layer is paused behind ADR-53 and C1: roster, proposals, ballots,
 and receipts must run on MyceliumDB and export a read-only `MYCS3` snapshot
-before T42 real votes or T52 roster collection.
+before T42 real votes or T52 roster collection. B1, the browser benchmark arena,
+is design-only: fixed local workloads and opt-in aggregate field reports, never
+an automatic upload or a substitute for S1/S2.
 
 ## Gates
 
@@ -63,6 +65,7 @@ before T42 real votes or T52 roster collection.
 | Packaging | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | S1 report + baseline table + reliability gates | do not publish a million-scale or competitor claim |
 | Community layer | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
+| Browser field reports | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
 ## Definition of ready
 
@@ -113,4 +116,6 @@ These are not allowed without a new ADR:
 - claiming million-scale, competitor parity, or a safety/ISO certification
   without the harness, baselines, and evidence path;
 - a community layer backed by a second database or ad hoc KV when MyceliumDB can
-  serve it (ADR-53).
+  serve it (ADR-53);
+- automatic browser telemetry or a benchmark claim built from uncontrolled field
+  reports.

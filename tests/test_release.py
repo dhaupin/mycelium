@@ -85,3 +85,11 @@ def test_publish_metadata_points_at_the_public_project():
     assert package["author"] == "dhaupin"
     assert package["bugs"]["url"] == "https://github.com/dhaupin/mycelium/issues"
     assert "vector-database" in package["keywords"]
+    assert package["scripts"]["prepublishOnly"] == "npm run check:package"
+
+
+def test_phone_publish_script_is_repo_specific():
+    script = (ROOT / "scripts/ship-from-download.cjs").read_text(encoding="utf-8")
+    assert "const PACKAGE_NAME = 'mycelium-db'" in script
+    assert "npm ci" in script
+    assert "--omit=dev" in script

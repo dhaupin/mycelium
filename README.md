@@ -153,12 +153,13 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 509 Python, 164 Node, plus native wheels on Linux, macOS, and
+- **Tests:** 510 Python, 173 Node, plus native wheels on Linux, macOS, and
   Windows. CI also installs the packed npm tarball and the built Python wheel in
   clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
-  `mycelium-core`, then C1 (the community dogfood slice), then T42/T52. The
-  exact first-upload steps are in
+  `mycelium-core`, then C1 (the community dogfood slice), then T42/T52. The npm
+  phone lane is ready; the crates.io name needs a decision. Steps are in
+  [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 
 ## Docs
@@ -168,6 +169,7 @@ viewers are still public.
 | A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
 | An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
 | Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, release flow |
+| Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, first uploads |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |

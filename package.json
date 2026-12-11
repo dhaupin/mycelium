@@ -44,7 +44,9 @@
     "smoke:edge:full": "SMOKE_DENYLIST=1 bash scripts/edge_preview_smoke.sh",
     "smoke:edge:kv": "SMOKE_KV=1 bash scripts/edge_preview_smoke.sh",
     "smoke:edge:prod": "bash scripts/edge_production_smoke.sh",
-    "drill:edge:kill": "bash scripts/edge_kill_switch_drill.sh"
+    "drill:edge:kill": "bash scripts/edge_kill_switch_drill.sh",
+    "check:package": "node scripts/check-npm-package.cjs",
+    "prepublishOnly": "npm run check:package"
   },
   "devDependencies": {
     "wrangler": "4.172.1"

@@ -259,6 +259,22 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 | S5 | Fault injection, fuzz, and 24h soak | S1 | reliability report |
 | S6 | Cost model and CI regression gates | S2/S4 | cost table + CI job |
 | S7 | Site/operations runtime pilot | S3/S4/S5 | pilot report |
+| B1 | Browser benchmark arena (field data) | S1 schema | example report; never a scale claim |
+
+## Field evidence is not the benchmark
+
+A browser benchmark page (B1) can collect opt-in reports from real devices. That
+is useful for optimization leads and stability bugs, but it is not a controlled
+benchmark.
+
+- Label every browser report `field`, with browser, OS, device class, workload,
+  row count, and engine version.
+- Do not collect raw vectors, keys, payloads, user identifiers, IP addresses, or
+  a full user agent.
+- Never use field reports to claim million-scale, competitor parity, or an SLO.
+- S1/S2 controlled runs remain the canonical evidence.
+- A field report that shows a crash or memory cliff is a bug report, not a
+  benchmark result.
 
 ## Acceptance evidence
 

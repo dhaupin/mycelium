@@ -12,8 +12,10 @@ are paused behind ADR-53/C1: the community layer must run on MyceliumDB before
 it opens. Engine/runtime/feature/compatibility/serverless PRDs are drafted. The
 runtime family now includes a site/operations profile, and the scale/benchmark
 contract is drafted in `labs/PRD_SCALE.md`; S0 is the next unblocked non-code
-task. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite
-separate lane.
+task. The phone npm lane is done (`scripts/ship-from-download.cjs`), and
+`docs/PUBLISHING.md` covers PyPI/crates setup; the crates.io name is blocked on
+a decision. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2,
+SQLite separate lane.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
@@ -81,6 +83,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
 | T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; vote collection paused behind ADR-53/C1; binding false |
 | C1 | Community vertical slice on MyceliumDB | todo | roster/proposals/ballots/receipts in MyceliumDB; read-only `MYCS3` export; ADR-53 |
+| B1 | Browser benchmark arena | todo | fixed local workloads, opt-in field reports, no auto-upload; `PRD_FEATURES.md` section 14 |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
@@ -104,6 +107,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-core` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
 | E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-core` on all three OSes; PyPI OIDC publish path is ready; first registry upload is still the manual bootstrap |
+| E5a | Crate publish name | blocked | crates.io `mycelium-core` is taken by an unrelated 2019 crate; `mycelium-codec` is available; needs name decision |
+| E5b | Phone npm publish lane | done | `scripts/ship-from-download.cjs` + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
 | R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
@@ -1090,6 +1095,35 @@ Acceptance:
 - a tampered or stale snapshot fails closed;
 - a reproduce command and receipt are committed;
 - T42/T52 can then use the same store without a second source of truth.
+
+## B1 - Browser benchmark arena
+
+A `/bench` page for users to run fixed workloads on their own hardware and see
+how the browser-local path behaves. It is a field-data surface, not a
+controlled benchmark.
+
+First slice:
+
+- Web Worker; no network after load; tab close stops the work;
+- fixed workloads and seeds: build, batch put, search, mixed read/write,
+  delete/compact, reload;
+- row tiers 1k / 10k / 100k / 1M, gated by a memory budget;
+- p50/p95/p99, QPS, heap/RSS where available, bytes per code, build time, errors;
+- local results and JSON export by default;
+- explicit opt-in submit, aggregate-only, no vectors, keys, payloads,
+  identifiers, IPs, or full UA.
+
+The first slice uses the browser codec/index path. Full MyceliumDB browser mode
+waits for a browser write path; the page must name the path it exercised.
+
+Acceptance:
+
+- a fixed seed produces the same work every run;
+- 1M rows either completes within the memory budget or fails closed with a typed
+  message;
+- no upload happens without consent;
+- a committed example report and a reproduce command exist;
+- results are labeled `field`, never used as a scale claim.
 
 ## T53 - Canonical host and origin fallback
 
@@ -2249,3 +2283,20 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-11 - Publishing and browser benchmark design
+
+- Phone npm lane: `scripts/ship-from-download.cjs` stages a GitHub zip download
+  in Termux, installs runtime deps only, and publishes `mycelium-db`. The
+  `prepublishOnly` gate is `scripts/check-npm-package.cjs`. Tests cover token
+  handling, refusals, staging, and cleanup.
+- Publishing guide: `docs/PUBLISHING.md` covers npm, PyPI, crates, token scopes,
+  Trusted Publishers, and first uploads. `labs/reports/first-publish.md` links
+  it.
+- Name blockers: npm and PyPI `mycelium-db` are available; PyPI
+  `mycelium-core` has a placeholder by `giskard09`; crates.io `mycelium-core`
+  is taken by an unrelated 2019 crate. `mycelium-codec` is available. E5a is
+  blocked until the crate name is decided.
+- Browser benchmark arena: B1 is design-only. Fixed local workloads, Web
+  Worker, opt-in aggregate field reports, no raw vectors or identifiers, and no
+  automatic upload. Controlled scale evidence remains S1/S2.

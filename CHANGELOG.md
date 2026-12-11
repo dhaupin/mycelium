@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Local lab dogfood.** The browser lab now states that it runs the same shared
+  codec core that ships in `mycelium-db`. It is the codec path, not the full
+  database yet; the browser benchmark arena (B1) is the next local surface.
 - **Community dogfood gate.** ADR-53 pauses T42 real votes and T52 roster
   collection until C1 stores the roster, proposals, ballots, and receipts in
   MyceliumDB and exports a read-only `MYCS3` snapshot for the site. The project
@@ -47,6 +50,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Phone npm lane.** `scripts/ship-from-download.cjs` stages a GitHub zip
+  download inside the Termux home, installs runtime dependencies only, checks
+  the package, and publishes `mycelium-db`. `scripts/check-npm-package.cjs` is
+  the `prepublishOnly` gate. Tests cover refusals, token handling, staging, and
+  cleanup.
+- **Publishing guide.** `docs/PUBLISHING.md` covers npm phone publishing, PyPI
+  and crates account setup, token scopes, first uploads, Trusted Publishers,
+  and the current name blockers.
+- **Browser benchmark arena design.** `PRD_FEATURES.md` section 14 and
+  `PRD_SCALE.md` define a local `/bench` page: fixed workloads, Web Worker,
+  opt-in aggregate field reports, no raw data, and no automatic upload. B1 is
+  design-only; the controlled scale evidence remains S1/S2.
 - **E5/R5 release lane.** `scripts/check_release.py` keeps `pyproject.toml`,
   `mycelium/__init__.py`, `Cargo.toml`, and `package.json` on one version and
   rejects a tag that disagrees. `.github/workflows/release.yml` builds the
@@ -55,9 +70,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   non-dry-run dispatch. The same release publishes `mycelium-db` to npm through
   OIDC with provenance. A dry-run dispatch now builds and installs the native
   wheels on Linux, macOS, and Windows and skips every publish job. The crate
-  packages with `cargo publish --dry-run -p mycelium-core`. The first registry
-  uploads remain the documented manual bootstrap in
-  `labs/reports/first-publish.md`.
+  packages with `cargo publish --dry-run` under its current name, but crates.io
+  `mycelium-core` is already taken; the package rename is a separate decision.
+  The first registry uploads remain the documented manual bootstrap in
+  `labs/reports/first-publish.md` and `docs/PUBLISHING.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
   `mycelium-db` on PyPI and npm; Python import stays `mycelium`.

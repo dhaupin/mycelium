@@ -141,7 +141,9 @@ jobs:
           npm install --global npm@^11.5.1
           npm --version
       - name: Verify package contents
-        run: npm pack --dry-run
+        run: |
+          node scripts/check-npm-package.cjs
+          npm pack --dry-run
       - name: Publish to npm
         run: |
           unset NODE_AUTH_TOKEN

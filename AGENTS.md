@@ -8,6 +8,7 @@ Read first:
 - [HUMANS.md](./HUMANS.md) - human on-ramp, architecture, T36 operations
 - [README.md](./README.md) - lander and docs router
 - [DEPLOY.md](./DEPLOY.md) - deploy, Cloudflare Pages, release, coreforge
+- [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, first uploads
 - [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
@@ -229,9 +230,16 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   job. npm publishes with provenance. First-upload checklist:
   `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
-  CI installs the tarball in a clean directory and runs the CLI help.
-- Next: E5 first-publish bootstrap, then C1 (the community dogfood slice), then
-  T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
+  CI installs the tarball in a clean directory and runs the CLI help. The phone
+  lane is `scripts/ship-from-download.cjs`; `prepublishOnly` runs
+  `scripts/check-npm-package.cjs`. See `docs/PUBLISHING.md`.
+- Registry names: npm/PyPI `mycelium-db` are available; PyPI `mycelium-core`
+  has a placeholder by `giskard09`; crates.io `mycelium-core` is taken by an
+  unrelated 2019 crate. `mycelium-codec` is available for the Cargo package. Do
+  not publish the crate until the name decision is recorded.
+- Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
+  setup and crate name decision pending), then C1 (the community dogfood slice),
+  then T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
   receipts run on MyceliumDB and export a read-only `MYCS3` snapshot. The T52
   packet is done (`docs/VOTES.md`), but the roster is empty, no real ballots
   exist, and `binding` is false. The lane leaderboard is live at `/lanes`;
@@ -267,7 +275,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 509 Python, 164 Node; conformance 123/123; T62-T79 merged on
+- Tests: 510 Python, 173 Node; conformance 123/123; T62-T79 merged on
   `staging` and `main`; CI green on `main` (run 48691874015) with the npm-pack
   and python-wheel smoke jobs; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.

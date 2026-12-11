@@ -2,7 +2,9 @@
 
 Status before the first registry upload. The repository is public, `staging` and
 `main` are green, and the release lane has passed a dry run. The remaining work
-is account setup and the first manual upload for each registry.
+is account setup and the first manual upload for each registry. Account setup,
+token scopes, the phone npm lane, and current name blockers are in
+[docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 ## What is already verified
 
@@ -24,9 +26,15 @@ registry. The first manual npm upload cannot carry provenance; later OIDC
 uploads can.
 
 ```bash
-# npm
+# npm from a laptop
 npm pack --dry-run
 npm publish --access public
+
+# npm from a phone (Termux), after unzipping the GitHub download:
+#   NPM_TOKEN=<token> node scripts/ship-from-download.cjs --dry-run
+#   NPM_TOKEN=<token> node scripts/ship-from-download.cjs
+# Defaults: target /storage/emulated/0/Download/mycelium-main/mycelium-main,
+# root ~/web/mycelium-main. See docs/PUBLISHING.md.
 
 # PyPI: two projects
 python -m build --sdist --wheel --outdir python-dist
@@ -38,13 +46,16 @@ twine upload python-dist/*
 # native-wheels-windows-latest from the workflow run, then upload them together.
 twine upload native-wheels-*/*.whl
 
-# crates.io
-cargo publish -p mycelium-core
+# crates.io: blocked on the package name.
+# mycelium-core is taken by an unrelated 2019 crate. The recommended available
+# name is mycelium-codec; rename the Cargo package first, then:
+cargo publish --dry-run -p mycelium-codec
+cargo publish -p mycelium-codec
 ```
 
 The first uploads only need to create each project. The automated release can
 add the remaining platform wheels later. Do not push a `v0.1.0` tag until all
-three uploads succeed; the tag runs the automated lane and expects the registry
+four uploads succeed; the tag runs the automated lane and expects the registry
 projects to exist.
 
 ## Trusted publishing after the bootstrap
@@ -54,6 +65,7 @@ projects to exist.
 - npm: add a Trusted Publisher for `mycelium-db` with repository
   `dhaupin/mycelium`, workflow `release.yml`, environment `npm`.
 - crates.io: the current workflow does not publish the crate. Use a scoped
-  `CARGO_REGISTRY_TOKEN` secret if that lane is added later.
+  `CARGO_REGISTRY_TOKEN` secret if that lane is added later. The crate name is
+  still a decision; see [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 
 The release workflow uses no long-lived PyPI or npm token.

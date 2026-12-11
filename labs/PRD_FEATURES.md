@@ -55,6 +55,7 @@ verifiability, it is probably not a differentiator.
 | Later | Local-first sync | append-only deltas + snapshots | L | conflict semantics |
 | Later | Encryption at rest | envelope encryption over snapshots | L | key management |
 | Next | Community dogfood | roster, proposals, ballots, receipts in MyceliumDB | M | scope and privacy |
+| Next | Browser benchmark arena | local `/bench` page and opt-in field reports | L | privacy and scope |
 | No | Multi-writer consensus | conflicts with single-writer model | XL | product risk |
 | No | Blockchain / token | no product need | XL | distraction |
 | No | Arbitrary code in the grid | violates T44 constraints | XL | security |
@@ -406,6 +407,45 @@ C1.
 - tampered or stale snapshots fail closed;
 - a reproduce command and receipt are committed.
 
+## 14. Browser benchmark arena
+
+**Problem.** Users have hardware we do not. A local page can run fixed workloads
+on their machine, show them how the engine behaves, and produce opt-in field
+reports that point at real memory, stability, and optimization problems. It also
+dogfoods the browser-local path on real devices.
+
+**Proposal.** A `/bench` page similar to the lane lab:
+
+- a Web Worker runs fixed workloads, so the UI stays responsive and the tab
+  stops when closed;
+- workloads: build, batch put, search, mixed read/write, delete/compact, reload;
+- row tiers: 1k, 10k, 100k, 1M, gated by a memory budget and a clear warning;
+- metrics: p50/p95/p99, QPS, heap/RSS where available, bytes per code, build
+  time, errors, and coarse device class;
+- results stay local by default; “Export JSON” always works;
+- “Submit report” is explicit opt-in, aggregate-only, rate-limited, and never
+  includes vectors, keys, payloads, identifiers, IP addresses, or a full UA;
+- the page states which engine path it used. The first slice uses the browser
+  codec/index path; full MyceliumDB browser mode waits for a browser write path.
+
+**Why it is different.** It turns real devices into a bug-finding and
+optimization surface without turning the project into a telemetry harvester. It
+is also a live demo: users can see the same codec that ships in `mycelium-db`
+running on their own machine.
+
+**Status.** B1 design. The controlled scale evidence remains S1/S2 in
+`PRD_SCALE.md`; field reports are labeled separately.
+
+**Acceptance.**
+
+- a fixed seed and fixed workload produce the same work on every run;
+- the page runs without a network call after load;
+- 1M rows either completes within the memory budget or fails closed with a typed
+  message;
+- no upload happens without an explicit consent action;
+- a submitted report has no raw data, identifiers, or full UA;
+- a reproduce command and a committed example report exist.
+
 ## Explicit non-goals
 
 - Multi-writer consensus or distributed transactions.
@@ -420,6 +460,8 @@ C1.
 - Serverless writes before a consistency model is proven.
 - A community layer on a second database or ad hoc KV when MyceliumDB can serve
   it (ADR-53).
+- Automatic browser telemetry or a benchmark claim built from uncontrolled field
+  reports.
 
 ## Prioritization
 

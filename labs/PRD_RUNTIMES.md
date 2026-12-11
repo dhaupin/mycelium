@@ -197,6 +197,12 @@ The browser is a read-only, privacy-preserving query target:
 The lane lab already proves the codec path. A product browser mode needs a
 snapshot loader, a memory budget, and a clear "data stays local" contract.
 
+A local benchmark page (`/bench`) is the field-data surface, not a separate
+runtime. It runs fixed workloads in a Web Worker against the browser codec/index
+path, keeps results in the tab, and exports JSON. Upload is explicit opt-in and
+aggregate-only. Full MyceliumDB browser mode waits for a browser write path; the
+page must say which engine path it exercised.
+
 ### Site / operations runtime
 
 This is the enterprise/industrial shape for business backends, site services,
