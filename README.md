@@ -1,5 +1,8 @@
 # mycelium
 
+[![test](https://github.com/dhaupin/mycelium/actions/workflows/test.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/test.yml)
+[![release](https://github.com/dhaupin/mycelium/actions/workflows/release.yml/badge.svg)](https://github.com/dhaupin/mycelium/actions/workflows/release.yml)
+
 **Explorations in 4D geometry, toward a new kind of store.**
 
 **0.1.0 research preview** · [Creadev.org](https://creadev.org)
@@ -17,6 +20,7 @@ This README is the lander. The deeper docs are routed below.
 
 | If you are… | Read this |
 | --- | --- |
+| Seeing the product | **[mycelium.creadev.org](https://mycelium.creadev.org)** — home, hobbyist/developer/agent lanes, and the proof pages |
 | A human trying it or contributing | **[HUMANS.md](HUMANS.md)** — architecture, quick start, T36 operations, repo map |
 | An AI coding agent | **[AGENTS.md](AGENTS.md)** — conventions, commands, persistent memory |
 | Deploying or releasing | **[DEPLOY.md](DEPLOY.md)** — Pages, Functions, KV, release flow |
@@ -51,7 +55,7 @@ The store is real and wired end to end: Python writes, Node reads and writes,
 
 ## Current state
 
-- **Done:** T1–T73, including D4/E8 codecs, WAL/deltas, portable
+- **Done:** T1–T78, including D4/E8 codecs, WAL/deltas, portable
   snapshots, lane leaderboard, community worker, edge guards, local shards,
   portable shard fanout, a real-corpus holdout frontier, a local browser lab,
   a clean package vertical slice, a one-writer DB contract, payload-filtered
@@ -59,9 +63,10 @@ The store is real and wired end to end: Python writes, Node reads and writes,
   filters, ordered and negative payload-index candidates, key-ordered
   scan/pagination, conditional writes/batch delete, partial updates, prefix
   deletion/clear, batch reads, atomic mixed write batches, filtered counts,
-  deletion and payload updates, key-range reads, deletes, payload updates, and
+  deletion and payload updates, key-range reads, deletes, payload updates,
   bounded counts, sharded counts, Node snapshot creation, explicit compaction,
-  and Node read/write parity.
+  Node read/write parity, cross-runtime codec width validation, a release lane
+  for PyPI and npm with provenance, and the product/marketing site refresh.
 - **Hosts:** canonical `mycelium.creadev.org`; direct Pages origin
   `mycelium-pub.pages.dev` remains reachable as a fallback. See
   **[docs/HOSTS.md](docs/HOSTS.md)**.
@@ -69,8 +74,11 @@ The store is real and wired end to end: Python writes, Node reads and writes,
   binding. `mycelium.creadev.org/api/lanes/receipts` reports `status: ready`,
   `kv_bound: true`. The staging preview reports `degraded` because the current
   Pages UI exposes no Preview binding; preview is optional.
-- **Next:** T42 real votes/sign-off and the T52 roster. T44 is done: production
-  receipt store, smoke, and disabled/enabled kill-switch drill all pass.
+- **Next:** the first registry bootstrap for `mycelium-db` and
+  `mycelium-core`, then T42 real votes/sign-off and the T52 roster. T44 is done:
+  production receipt store, smoke, and disabled/enabled kill-switch drill all
+  pass. CI is green on `staging` and `main`, including native wheels on Linux,
+  macOS, and Windows and a packed-npm-tarball smoke test.
 
 ## Use it
 
