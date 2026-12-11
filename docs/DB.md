@@ -70,8 +70,48 @@ database use and failure. The shared byte contract is in
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data
-  raise `ValueError`; a closed handle raises `RuntimeError`.
+  raise `ValueError`; a closed handle raises `RuntimeError`. A torn WAL tail
+  repaired during this open makes `ok` false and `degraded` true until
+  `acknowledge_repair()`; see [WAL repair reporting](#wal-repair-reporting).
 - **Recovery.** The WAL is replayed on open; a deleted key is not resurrected.
+  A truncated or corrupt tail is truncated at the last good frame so later
+  appends stay on a frame boundary. The repair is reported, not silent.
+
+## WAL repair reporting
+
+A crash can leave a partial frame at the end of the WAL. On a writable open the
+reader stops at the last complete frame, truncates the unreadable tail, and
+records what it dropped:
+
+```python
+with MyceliumDB.open("demo.npz") as db:
+    db.stats()["wal"]["repaired"]
+    # {"truncated_bytes": 120, "dropped_frames": 3,
+    #  "keys": ["k3", "k4", "k5"]}
+    db.verify()["ok"]  # False: this open lost acknowledged frames
+    db.acknowledge_repair()  # returns the report; verify() is ok again
+```
+
+`stats()` and `verify()` expose the same `wal` block:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | WAL sidecar path, or `null` when logging is off |
+| `pending` | the WAL still holds unflushed frames |
+| `repaired` | `null` for a clean log, otherwise the report below |
+| `acknowledged` | this handle called `acknowledge_repair()` |
+
+`repaired` holds `truncated_bytes` (bytes removed, `0` if the media refused the
+truncate), `dropped_frames` (complete frames after the damaged one that were
+removed), and `keys` (keys named by those frames). A damaged frame that was
+never complete is not counted as a dropped frame but its bytes are included in
+`truncated_bytes`.
+
+The report belongs to the process that repaired the log. A read-only open does
+not truncate and reports `repaired: null`; reopening a writable handle later
+also starts clean because the tail is already gone. Acknowledge the repair only
+after deciding the lost frames are acceptable; the truncation itself is never
+undone, so a bad tail cannot block later appends.
 
 ## Not guaranteed yet
 
@@ -137,10 +177,12 @@ Semantics:
   the snapshot's codec, code width, keys, payloads, and codes, then opens as a
   normal writable database with a WAL.
 - `verify` is read-only and works on writable, readonly, and portable handles.
-  It reports `ok`, `count`, `dim`, `index`, `compact`, `codec`, `portable`,
-  per-area flags, `wal_pending`, and a `snapshot` block with `bytes`, `sha256`,
-  `count`, and `dim`. Unflushed compact stores report `codes_ok: null` until
-  the first flush fits a codec.
+  It reports `ok`, `degraded`, `count`, `dim`, `index`, `compact`, `codec`,
+  `portable`, per-area flags, `wal_pending`, a `wal` block with `repaired` and
+  `acknowledged`, and a `snapshot` block with `bytes`, `sha256`, `count`, and
+  `dim`. Unflushed compact stores report `codes_ok: null` until the first flush
+  fits a codec. A WAL repaired during this open sets `degraded: true` and
+  `ok: false` until `acknowledge_repair()`.
 
 The restored and imported files are ordinary Mycelium snapshots: reopen them
 with `MyceliumDB.open`, back them up again, or export them as portable.

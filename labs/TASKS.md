@@ -2302,3 +2302,15 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Browser benchmark arena: B1 is design-only. Fixed local workloads, Web
   Worker, opt-in aggregate field reports, no raw vectors or identifiers, and no
   automatic upload. Controlled scale evidence remains S1/S2.
+
+## 2026-12-11 - WAL repair is reported (issue #41)
+
+- `read_records(repair=True, report=...)` reports `truncated_bytes`,
+  `dropped_frames`, and the affected `keys`; `MyceliumKV.load` exposes it as
+  `store.wal_repair`.
+- `MyceliumDB.stats()` and `verify()` carry `wal.repaired`; `verify()` returns
+  `ok: false` and `degraded: true` until `acknowledge_repair()`. A clean log
+  reports `repaired: null`.
+- Pin: `tests/test_wal.py::test_corrupt_middle_frame_reports_repair` corrupts
+  frame 3 of six, asserts `truncated_bytes: 120` / `dropped_frames: 3`, and
+  fails on `staging`. Report: `labs/reports/WAL_REPAIR_VISIBLE_2026-12-11.md`.
