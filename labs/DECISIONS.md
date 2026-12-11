@@ -618,8 +618,8 @@ uses the manual bootstrap only for 0.1.0 and OIDC after that.
 
 Status update (T75/E5): `.github/workflows/release.yml` implements the PyPI,
 npm, and crates.io OIDC lanes with a version/tag gate. All first uploads are
-live at 0.1.0, and the Trusted Publishers are configured. The 0.1.0 tag is a
-lane check; the first full npm/crates.io OIDC run is the next version.
+live at 0.1.0, and the Trusted Publishers are configured. 0.1.0 stays an
+untagged bootstrap; the first tagged, full npm/crates.io OIDC run is 0.2.0.
 
 ## ADR-51 - Freeze the byte contract before adding a section directory
 

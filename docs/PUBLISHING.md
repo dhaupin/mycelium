@@ -108,9 +108,9 @@ lockfile), so the phone does not download `wrangler`. The repository’s
 
 For the first upload, an **Automation** token is the simplest choice; a
 **Granular Access Token** scoped to `mycelium-db` can be used after the package
-exists. The first manual upload cannot carry provenance. The configured Trusted
-Publisher is repository `dhaupin/mycelium`, workflow `release.yml`, environment
-`npm`.
+exists. The first manual upload could not carry provenance. The configured
+Trusted Publisher is repository `dhaupin/mycelium`, workflow `release.yml`,
+environment `npm`.
 
 ## PyPI: `mycelium-db`
 
@@ -190,17 +190,17 @@ is needed.
 3. PyPI `mycelium-db-native` - done manually
 4. crates.io `mycelium-db` - done manually
 
-Do not push a `v0.1.0` tag until the release dry run and
-`python scripts/check_published.py` are green. The tag runs the automated lane
-and expects every project to exist.
+0.1.0 is intentionally untagged. It is the manual bootstrap, and its npm upload
+cannot carry provenance. Do not tag it. Tag `v0.2.0` only after every version
+surface is bumped and the release dry run plus
+`python scripts/check_published.py` are green.
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
-crates.io API before publishing. A `v0.1.0` tag after the manual uploads will
-verify the build and the PyPI OIDC path without republishing 0.1.0. It cannot
-add provenance to the already-published npm 0.1.0, and it does not exercise the
-npm or crates.io OIDC exchange because those jobs stop at their version checks.
-Bump the version and tag the new one for the first full OIDC and
+crates.io API before publishing. A `v0.1.0` tag would therefore be only a lane
+check: it cannot add provenance to the already-published npm 0.1.0, and it does
+not exercise the npm or crates.io OIDC exchange because those jobs stop at their
+version checks. Tag `v0.2.0` after the version bump for the first full OIDC and
 provenance-bearing release.
 
 ## Verification after each upload
@@ -254,8 +254,9 @@ python -m venv /tmp/native-clean
 - All four first uploads are live at 0.1.0.
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
-- The release dry run and the non-tag lane are green. Next: push the `v0.1.0`
-  tag when ready. Do not tag until `python scripts/check_published.py` is green.
+- The release dry run and the non-tag lane are green. Next: bump every version
+  surface to 0.2.0 and tag `v0.2.0`. 0.1.0 stays untagged; do not tag until
+  `python scripts/check_published.py` is green.
 - A non-tag `workflow_dispatch` with `dry_run: false` is safe at 0.1.0: PyPI
   uses `skip-existing`, and npm/crates.io skip at their version checks. It
   verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the

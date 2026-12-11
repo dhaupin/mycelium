@@ -249,15 +249,16 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next: push the `v0.1.0` tag when ready, then open T42/T52 collection on the
-  C1 store. The release dry run and non-tag lane are green. C1 now writes
-  roster, proposals, ballots, and receipts to MyceliumDB and exports a
-  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
-  empty, no real ballots exist, and `binding` is false. The
-  lane leaderboard is live at `/lanes`; submissions are data-only through
-  `experiments/lane_submit.py`. The native PyO3 bridge, Linux/macOS/Windows
-  wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC release workflow are
-  in place.
+- Next: build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
+  stays an untagged bootstrap; its registry READMEs are frozen snapshots. Then
+  open T42/T52 collection on the C1 store. The release dry run and non-tag lane
+  are green. C1 now writes roster, proposals, ballots, and receipts to
+  MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`. The
+  roster and votes are still empty, no real ballots exist, and `binding` is
+  false. The lane leaderboard is live at `/lanes`; submissions are data-only
+  through `experiments/lane_submit.py`. The native PyO3 bridge,
+  Linux/macOS/Windows wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC
+  release workflow are in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -297,7 +298,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 581 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
+- Tests: 584 Python (9 skipped), 223 Node; conformance 123/123; T62-T80 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and

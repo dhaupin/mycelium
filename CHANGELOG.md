@@ -14,14 +14,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   commands; the automated job matrix; Trusted Publisher environments; and the
   tag procedure. `scripts/check_published.py` checks all four public projects
   against the local version before a tag.
+- **Release status refresh.** 0.1.0 is documented as an untagged bootstrap;
+  0.2.0 is the first tagged, provenance-bearing release. The 0.1.0 registry
+  READMEs are frozen snapshots, and the install page says so.
 - **Docs truth sweep.** Lane visibility is now described consistently as a
   lane-level publication scope across the PRDs, glossary, user flows, migration,
   succession, CLI, package, and root docs. `SearchSpec` is documented as lane
   identity and validation metadata, not a shipped query planner; user-authored
   lanes default to public unless explicitly marked private. Stale test counts
   and task ranges were corrected.
-- **Package names.** `mycelium-db` is available on npm, PyPI, and crates.io, so
-  the Cargo package now matches the product name. The optional native wheel is
+- **Package names.** `mycelium-db` is live on npm, PyPI, and crates.io, so the
+  Cargo package now matches the product name. The optional native wheel is
   `mycelium-db-native`; the library crate remains `mycelium_core`. Package
   metadata lists Creadev.org as author and dhaupin as maintainer/contributor.
 - **Local lab dogfood.** The browser lab now states that it runs the same shared
@@ -145,7 +148,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   packages with `cargo publish --dry-run` under its current name, but crates.io
   `mycelium-core` is already taken; the Cargo package is now `mycelium-db`, and
   the native wheel is `mycelium-db-native`.
-  The first registry uploads remain the documented manual bootstrap in
+  The first registry uploads were the documented manual bootstrap in
   `labs/reports/first-publish.md` and `docs/PUBLISHING.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is

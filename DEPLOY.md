@@ -423,9 +423,10 @@ have not taken: the rig has no profile for a site whose markup it does not own.
 
 ## 5. Release
 
-Current version: **0.1.0**. All first uploads are live. Normal releases use the
-tag lane in `.github/workflows/release.yml`; the manual commands below are the
-bootstrap path for a new registry project.
+Current version: **0.1.0**. All first uploads are live. 0.1.0 is an untagged
+bootstrap; 0.2.0 is the first tagged, provenance-bearing release. Normal releases
+use the tag lane in `.github/workflows/release.yml`; the manual commands below
+are the bootstrap path for a new registry project.
 
 ### Release surfaces
 
@@ -449,8 +450,8 @@ and, on a tag run, the tag name.
 | PyPI | `mycelium-db-native` | live, 3 wheels | manual PyPI token | OIDC, environment `pypi` |
 | crates.io | `mycelium-db` | live | manual `publish-new` token | OIDC via `rust-lang/crates-io-auth-action`, environment `crates-io` |
 
-The first npm upload cannot carry provenance. The first crates.io upload cannot
-use Trusted Publishing because the crate does not exist yet. After the first
+The first npm upload could not carry provenance. The first crates.io upload could
+not use Trusted Publishing because the crate did not exist yet. After the first
 upload, both use OIDC and no long-lived registry token is stored in GitHub.
 
 ### Bootstrap commands
@@ -498,10 +499,9 @@ Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
 | `publish-crate` | publishes `mycelium-db` unless the crates.io API already has the version | crates.io OIDC, environment `crates-io` |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
-and crates.io uploads and uses `skip-existing` on PyPI. The first `v0.1.0` tag is
-therefore a lane check, not a second upload. It also does not exercise the npm or
-crates.io OIDC exchange, because those jobs skip before authentication. The first
-full npm/crates.io OIDC run is the next version.
+and crates.io uploads and uses `skip-existing` on PyPI. A `v0.1.0` tag would
+therefore be only a lane check, not a release. 0.1.0 stays untagged. The first
+full npm/crates.io OIDC run is `v0.2.0`, after every version surface is bumped.
 
 A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
 version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
@@ -542,11 +542,12 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    in one commit.
 3. Commit `staging`; fast-forward `main`; push both.
 4. Confirm Pages serves the commit.
-5. Push the version tag only after the checks are green:
+5. Push the version tag only after the checks are green. 0.1.0 stays untagged;
+   `v0.2.0` is the first tagged release:
 
    ```bash
-   git tag -a v0.1.0 -m "mycelium-db 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "mycelium-db 0.2.0"
+   git push origin v0.2.0
    ```
 
 6. Watch the release run and verify the registries:

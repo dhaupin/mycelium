@@ -4,8 +4,8 @@ Status after the first uploads. npm `mycelium-db@0.1.0`, PyPI
 `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three wheels, and
 crates.io `mycelium-db@0.1.0` are live. The repository is public and `staging`
 and `main` are green. Trusted Publishers are configured for npm, both PyPI
-projects, and crates.io. The remaining work is a fresh release dry run with the
-new crate job, then the `v0.1.0` tag. Account setup, token scopes, the phone npm
+projects, and crates.io. 0.1.0 stays an untagged bootstrap; the first tagged,
+provenance-bearing release is 0.2.0. Account setup, token scopes, the phone npm
 lane, and current names are in [docs/PUBLISHING.md](../../docs/PUBLISHING.md).
 The canonical runbook is [DEPLOY.md section 5](../../DEPLOY.md#5-release).
 
@@ -33,7 +33,7 @@ The canonical runbook is [DEPLOY.md section 5](../../DEPLOY.md#5-release).
 ## First uploads
 
 npm, PyPI, and crates.io are done. These are the bootstrap commands, kept for
-reference. The first manual npm upload cannot carry provenance; later OIDC
+reference. The first manual npm upload could not carry provenance; later OIDC
 uploads can.
 
 ```bash
@@ -67,10 +67,9 @@ cargo publish -p mycelium-db
 ```
 
 All four registry projects now exist and their Trusted Publishers are
-configured. Do not push a `v0.1.0` tag until the release dry run and
-`python scripts/check_published.py` are green. The tag lane skips versions
-already on npm, PyPI, and crates.io, so it is safe after the manual 0.1.0
-uploads. It will not add npm provenance to 0.1.0; bump the version for the first
+configured. 0.1.0 stays untagged: the tag lane would skip the versions already
+on npm, PyPI, and crates.io, and it cannot add npm provenance to 0.1.0. Bump
+every version surface to 0.2.0 and tag `v0.2.0` for the first full OIDC and
 provenance-bearing release.
 
 ## Trusted publishing after the bootstrap

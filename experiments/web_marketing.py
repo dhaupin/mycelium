@@ -223,8 +223,8 @@ python -m examples.quickstart</code></pre>
 <tr><td>Rust</td><td>0.1.0</td><td><code>cargo add mycelium-db</code></td></tr>
 <tr><td>Native Python</td><td>0.1.0</td><td><code>pip install mycelium-db-native</code></td></tr>
 </table>
-<p class="small">0.1.0 is the bootstrap release. Registry installs are live;
-the next version starts the normal OIDC release flow.</p>
+<p class="small">0.1.0 is the bootstrap release. Registry installs are live; 0.2.0 is
+the first tagged, provenance-bearing release.</p>
 """
 
 
@@ -308,8 +308,9 @@ benchmark harness and the browser lab stay outside it.</p>
 <pre><code>pip install mycelium-db        # Python
 npm install mycelium-db        # Node
 cargo add mycelium-db          # Rust; library crate is mycelium_core</code></pre>
-<p class="small">0.1.0 is live on all three registries. From a checkout, use
-<code>pip install -e .</code> and the research tree stays available.</p>
+<p class="small">0.1.0 is live on all three registries; 0.2.0 is the first tagged
+release. From a checkout, use <code>pip install -e .</code> and the research tree
+stays available.</p>
 
 <h2>Python API</h2>
 <pre><code>from mycelium import LaneSpec, MyceliumDB, MyceliumKV, SearchSpec

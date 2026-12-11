@@ -176,10 +176,12 @@ viewers are still public.
 - **Tests:** 584 Python (9 skipped), 223 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
-- **Next:** push the `v0.1.0` tag when ready, then open T42/T52 collection on the
-  C1 store. Research forks T10/T11 continue in parallel. `mycelium-db@0.1.0` is
-  live on npm, PyPI, and crates.io; PyPI `mycelium-db-native@0.1.0` is live too.
-  The dry run and non-tag lane are green. The canonical release runbook is
+- **Next:** build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
+  stays an untagged bootstrap; its registry READMEs are frozen snapshots. Then
+  open T42/T52 collection on the C1 store. Research forks T10/T11 continue in
+  parallel. `mycelium-db@0.1.0` is live on npm, PyPI, and crates.io; PyPI
+  `mycelium-db-native@0.1.0` is live too. The dry run and non-tag lane are
+  green. The canonical release runbook is
   [DEPLOY.md](DEPLOY.md#5-release); details are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).

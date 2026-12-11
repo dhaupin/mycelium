@@ -3,9 +3,11 @@
 Last updated: 2026-12-12
 Current focus: E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
-place, with the first registry upload still manual. Phase 4 is underway: Python,
-Node, and WASM read `packed-e8`, Node writes and mutates base-E8 `MYCS3`
-snapshots, and all readers reject a mismatched code width.
+place, and all four first uploads are live. 0.1.0 is an untagged bootstrap;
+0.2.0 is the first tagged, provenance-bearing release and the current work.
+Phase 4 is underway: Python, Node, and WASM read `packed-e8`, Node writes and
+mutates base-E8 `MYCS3` snapshots, and all readers reject a mismatched code
+width.
 Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
 R0 web cutover is complete. T42 real votes/sign-off and T52 roster collection
 are paused behind ADR-53/C1: the community layer must run on MyceliumDB before
@@ -108,7 +110,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; all first uploads are live: PyPI `mycelium-db` 0.1.0 through OIDC, PyPI `mycelium-db-native` 0.1.0 manually with all three wheels, crates.io `mycelium-db` 0.1.0 manually; Trusted Publishers are configured; release dry run `48777250618` and non-tag lane `48777615314` pass; `scripts/check_published.py` reports 0.1.0 on all four; the `v0.1.0` tag remains |
+| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; all first uploads are live: PyPI `mycelium-db` 0.1.0 through OIDC, PyPI `mycelium-db-native` 0.1.0 manually with all three wheels, crates.io `mycelium-db` 0.1.0 manually; Trusted Publishers are configured; release dry run `48777250618` and non-tag lane `48777615314` pass; `scripts/check_published.py` reports 0.1.0 on all four; 0.1.0 stays untagged, and 0.2.0 is the first tagged OIDC release |
 | E5a | Crate publish name | done | crates.io `mycelium-db` is live at 0.1.0; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
 | E5b | npm publish lanes | done | `scripts/npm-bootstrap.cjs` (checkout) + `scripts/ship-from-download.cjs` (phone) + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | E5c | Native PyPI name | done | PyPI `mycelium-core` is not ours; native wheel renamed to `mycelium-db-native`; module stays `mycelium_core` |
