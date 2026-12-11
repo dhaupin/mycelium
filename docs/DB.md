@@ -78,6 +78,10 @@ database use and failure. The shared byte contract is in
 - **Reproducible export.** `export_portable(sort_keys=True, timestamps=False)`
   orders records by key and omits `created`, so two stores with the same keys,
   payloads and codes export byte-identically. See [FORMAT.md](FORMAT.md).
+- **Delta conflicts.** A portable handle reports `stats()["delta"]` with
+  `records`, `deletes`, `duplicates` and `duplicate_records`; replay is
+  last-write-wins. `verify()["snapshot"]` repeats the counts. See
+  [GIT_DELTA.md](GIT_DELTA.md).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data

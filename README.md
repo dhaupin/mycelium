@@ -202,6 +202,7 @@ viewers are still public.
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
+| Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
 | Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire stage 1, read-only SELECT subset |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |

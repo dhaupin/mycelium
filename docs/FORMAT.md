@@ -435,6 +435,11 @@ Replay is last-operation-wins per key:
 Readers must reject a put whose vector dimension does not match the base
 snapshot, a truncated record, an unknown operation, or a CRC mismatch.
 
+A journal may repeat a key. Replay keeps the last operation, and readers report
+`duplicates` (distinct repeated keys) and `duplicate_records` (extra records).
+The append-only layout is mergeable across git branches with the driver in
+[GIT_DELTA.md](GIT_DELTA.md).
+
 ## 6. Native snapshots and WAL (host-owned)
 
 The shared core owns bytes, not files. These formats stay in the host:

@@ -916,6 +916,10 @@ class MyceliumDB:
                 "count": snapshot.count,
                 "dim": snapshot.dim,
                 "delta_records": snapshot.delta_records,
+                "delta_deletes": snapshot.delta_deletes,
+                "delta_bytes": snapshot.delta_bytes,
+                "delta_duplicates": snapshot.delta_duplicates,
+                "delta_duplicate_records": snapshot.delta_duplicate_records,
             }
         if not self.path.is_file():
             return None
@@ -1028,7 +1032,7 @@ class MyceliumDB:
 
     def stats(self) -> dict:
         self._check_open()
-        return {
+        stats = {
             "path": str(self.path),
             "dim": self.dim,
             "count": len(self),
@@ -1041,6 +1045,15 @@ class MyceliumDB:
             "lane_visibility": self.store.lane_visibility,
             "wal": self._wal_state(),
         }
+        if getattr(self, "portable", False):
+            stats["delta"] = {
+                "records": self.store.delta_records,
+                "deletes": self.store.delta_deletes,
+                "bytes": self.store.delta_bytes,
+                "duplicates": self.store.delta_duplicates,
+                "duplicate_records": self.store.delta_duplicate_records,
+            }
+        return stats
 
     @property
     def lane(self) -> dict | None:

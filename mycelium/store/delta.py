@@ -34,6 +34,16 @@ class DeltaJournal:
     records: tuple[DeltaRecord, ...]
     nbytes: int
     deletes: int
+    duplicates: int = 0
+    duplicate_records: int = 0
+
+
+def _duplicate_counts(records) -> tuple[int, int]:
+    counts: dict[str, int] = {}
+    for record in records:
+        counts[record.key] = counts.get(record.key, 0) + 1
+    repeated = [count for count in counts.values() if count > 1]
+    return len(repeated), sum(count - 1 for count in repeated)
 
 
 def _read_delta(path) -> DeltaJournal:
@@ -99,11 +109,14 @@ def _read_delta(path) -> DeltaJournal:
         offset = record_end + (4 if version >= 2 else 0)
         records.append(DeltaRecord(op=op, key=key, vector=vector, payload=payload))
 
+    duplicates, duplicate_records = _duplicate_counts(records)
     return DeltaJournal(
         version=version,
         records=tuple(records),
         nbytes=len(raw),
         deletes=sum(1 for record in records if record.op == 2),
+        duplicates=duplicates,
+        duplicate_records=duplicate_records,
     )
 
 
@@ -154,11 +167,14 @@ def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
                 os.close(directory)
         except OSError:
             pass
+    duplicates, duplicate_records = _duplicate_counts(records)
     return DeltaJournal(
         version=3,
         records=records,
         nbytes=path.stat().st_size,
         deletes=sum(1 for record in records if record.op == 2),
+        duplicates=duplicates,
+        duplicate_records=duplicate_records,
     )
 
 
