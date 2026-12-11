@@ -20,6 +20,30 @@ jobs:
       - run: python -m pytest -q
       - run: python scripts/check_release.py
 
+  python-wheel:
+    # Install the built wheel in a clean venv and use it from outside the
+    # checkout, so missing package data or source-tree imports cannot hide.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build --sdist --wheel --outdir dist
+      - run: python -m venv /tmp/wheel-venv
+      - run: /tmp/wheel-venv/bin/pip install dist/*.whl
+      - run: |
+          cd /tmp
+          /tmp/wheel-venv/bin/python - <<'PY'
+          import numpy as np
+          from mycelium import MyceliumDB
+
+          with MyceliumDB.open("/tmp/wheel-smoke.npz", dim=8, compact=True, auto_flush=False) as db:
+              db.put_many(["a", "b"], np.eye(8, dtype=float)[:2])
+              hits = db.search(np.eye(8, dtype=float)[0], k=2)
+          assert [hit.key for hit in hits] == ["a", "b"]
+          PY
   node:
     runs-on: ubuntu-latest
     steps:

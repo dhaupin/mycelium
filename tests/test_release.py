@@ -63,3 +63,10 @@ def test_ci_packs_and_installs_the_npm_tarball():
     assert "npm-pack:" in workflow
     assert "npm install \"$GITHUB_WORKSPACE\"/mycelium-db-*.tgz" in workflow
     assert "require('mycelium-db')" in workflow
+
+
+def test_ci_installs_the_built_python_wheel():
+    workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert "python-wheel:" in workflow
+    assert "/tmp/wheel-venv/bin/pip install dist/*.whl" in workflow
+    assert "from mycelium import MyceliumDB" in workflow
