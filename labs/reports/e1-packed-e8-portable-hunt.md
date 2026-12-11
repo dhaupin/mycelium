@@ -3,7 +3,7 @@
 ```text
 AGENT: mycelium-break-hunter
 BRANCH: hunter/e1-base-snapshot-20261211
-PR: <pending>
+PR: https://github.com/dhaupin/mycelium/pull/24
 SURFACE: portable snapshot manifest and compact codec width
 HYPOTHESIS: a manifest that declares a code width different from the codec's
             real width is trusted, so codes are sliced and decoded at the wrong
