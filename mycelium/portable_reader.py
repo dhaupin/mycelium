@@ -34,6 +34,9 @@ class PortableSnapshot:
         self.format = magic.strip().decode("ascii")
         self.manifest = manifest
         self.dim = int(manifest["dim"])
+        self.lane = manifest.get("lane")
+        self.space = manifest.get("space")
+        self.saturation = manifest.get("saturation")
         self.lane_visibility = normalize_visibility(
             manifest.get("lane_visibility", "public")
         )
@@ -215,6 +218,7 @@ class PortableSnapshot:
         else:
             store.compact_bits = self.codec.bits
         store._codes = [bytes(code) for code in self.codes]
+        store.space = getattr(self, "space", None)
         store._dirty = True
         return store
 

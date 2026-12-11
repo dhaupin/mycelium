@@ -23,7 +23,9 @@ from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .store import Match, MyceliumKV
+from .store.l2 import nearest as _nearest_l2
 from .store.locking import FileLock
+from .store.receipt import lane_block, saturation
 
 _PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
 _UNSET = object()
@@ -92,7 +94,9 @@ def _sha256_bytes(data: bytes) -> str:
 class MyceliumDB:
     """Open or create a persistent Mycelium database."""
 
-    def __init__(self, path, dim: int | None = None, readonly: bool = False, **options):
+    def __init__(
+        self, path, dim: int | None = None, readonly: bool = False, space=None, **options
+    ):
         self.path = Path(path)
         self.readonly = readonly
         self._closed = False
@@ -106,6 +110,13 @@ class MyceliumDB:
                 )
                 if dim is not None and dim != loaded.dim:
                     raise ValueError(f"database dimension is {loaded.dim}, not {dim}")
+                if space is not None and loaded.space not in (None, space):
+                    raise ValueError(
+                        f"database space is {loaded.space!r}, not {space!r}; "
+                        "vectors from two spaces cannot share one store"
+                    )
+                if space is not None and loaded.space is None:
+                    loaded.space = space
                 self.store = loaded
             else:
                 if dim is None:
@@ -115,12 +126,15 @@ class MyceliumDB:
                     "auto_flush": False,
                     "fsync": True,
                 }
+                if space is not None:
+                    defaults["space"] = space
                 defaults.update(options)
                 self.store = MyceliumKV(dim, path=self.path, **defaults)
                 # A crash before the first snapshot leaves only the WAL; replay
                 # it so fsync-acknowledged writes survive the reopen.
                 self.store._replay_log()
             self.dim = self.store.dim
+            self.space = self.store.space
             self._wal_repair = getattr(self.store, "wal_repair", None)
             self._repair_acknowledged = False
         except Exception:
@@ -139,6 +153,7 @@ class MyceliumDB:
         database.path = Path(path)
         database.store = store
         database.dim = store.dim
+        database.space = getattr(store, "space", None)
         database.readonly = True
         database.portable = True
         database._closed = False
@@ -679,11 +694,15 @@ class MyceliumDB:
         self._check_open()
         return self.store.payload_index_stats()
 
-    def search(self, vector, k: int = 10, where=None, **kwargs) -> list[Match]:
+    def search(self, vector, k: int = 10, where=None, source=None, **kwargs) -> list[Match]:
         self._check_open()
         if k <= 0:
             raise ValueError("k must be positive")
+        if source not in (None, "vectors", "codes"):
+            raise ValueError("source must be 'vectors', 'codes', or None")
         predicate = compile_where(where)
+        if source == "codes":
+            return self._search_codes(vector, k, predicate)
         if predicate is None:
             return self.store.nearest(vector, k=k, **kwargs)
         if not len(self):
@@ -702,6 +721,38 @@ class MyceliumDB:
             # Unsupported predicates still need a full candidate scan.
             candidates = self.store.nearest(vector, k=len(self), **kwargs)
         return [match for match in candidates if predicate(match.payload)][:k]
+
+    def _search_codes(self, vector, k: int, predicate) -> list[Match]:
+        """Rank the decoded codes themselves, as a reader of the file would.
+
+        A writable compact store keeps the original vectors and the ``flat``
+        index scans those, so its recall is exact and says nothing about the
+        lane. This path answers what a ``MYCS3`` reader answers.
+        """
+        if not self.store.compact:
+            raise ValueError("source='codes' needs a compact database")
+        codes = self.store._codes or []
+        if len(codes) != len(self) or any(code is None for code in codes):
+            raise ValueError("source='codes' needs one code per record; flush first")
+        codec = self.store._codec
+        if codec is None:
+            raise ValueError("source='codes' needs a fitted codec; flush first")
+        query = np.asarray(vector, dtype=float).reshape(-1)
+        if query.shape != (self.dim,):
+            raise ValueError(f"expected a {self.dim}-vector")
+        decoded = np.asarray(
+            codec.decode_batch([bytes(code) for code in codes]), dtype=float
+        )
+        order, distances = _nearest_l2(decoded, query, len(self))
+        hits: list[Match] = []
+        for index, distance in zip(order, distances):
+            payload = self.store._payloads[int(index)]
+            if predicate is not None and not predicate(payload):
+                continue
+            hits.append(Match(self.store._keys[int(index)], float(distance), payload))
+            if len(hits) >= k:
+                break
+        return hits
 
     def scan(
         self,
@@ -951,6 +1002,16 @@ class MyceliumDB:
             "index": self.store.index_name,
             "compact": bool(self.store.compact),
             "codec": self.store.compact_codec if self.store.compact else None,
+            "lane": self.lane,
+            "space": self.space,
+            "scanned": self.scanned,
+            "saturation": (
+                saturation(self.store._codec, self.store._vectors)
+                if self.store.compact
+                and self.store._codec is not None
+                and self.store._vectors
+                else None
+            ),
             "portable": portable,
             "keys_ok": True,
             "vectors_ok": True,
@@ -970,9 +1031,35 @@ class MyceliumDB:
             "index": self.store.index_name,
             "compact": self.store.compact,
             "codec": self.store.compact_codec if self.store.compact else None,
+            "lane": self.lane,
+            "space": self.space,
+            "scanned": self.scanned,
             "lane_visibility": self.store.lane_visibility,
             "wal": self._wal_state(),
         }
+
+    @property
+    def lane(self) -> dict | None:
+        """The declared lane, or ``None`` for an uncompressed database."""
+        if not self.store.compact:
+            return None
+        name = self.store.compact_codec
+        residual = (
+            int(self.store.residual_bits) if name == "packed-residual-e8" else 0
+        )
+        try:
+            return lane_block(name, self.dim, self.store.compact_bits, residual)
+        except ValueError:
+            return None
+
+    @property
+    def scanned(self) -> str:
+        """What a plain ``search`` scores against: the vectors or the codes."""
+        if getattr(self, "portable", False):
+            return "codes"
+        if self.store.compact and not self.store._vectors:
+            return "codes"
+        return "vectors"
 
     def close(self):
         if self._closed:

@@ -115,9 +115,18 @@ The manifest is a JSON object. The current writer emits these fields:
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
 | `code_nbytes` | integer | yes | bytes per packed code |
+| `lane` | object | no | the lane that made these codes: `spec`, `kernel`, `dim`, `block`, `base_bits`, `residual_bits`, `fit`, `packing`, `codec`, `lane_id`, `spec_hash` ([LANE_RECEIPT.md](LANE_RECEIPT.md)) |
+| `space` | string or null | no | opaque caller-supplied vector-space id; absent means unrecorded, never "matches" |
+| `saturation` | object | no | `coordinates`, `vectors`, `total_coordinates`, `limit`, `worst_scale_ratio` for the fit that encoded these vectors |
 
 The `version` field is the manifest schema version, not the magic version. It
 stays `2` for `MYCS3`.
+
+The last three rows are OPTIONAL and additive: a producer may write them, a
+reader that does not know them ignores them, and nothing about decoding changes.
+They carry the lane receipt ([LANE_RECEIPT.md](LANE_RECEIPT.md)). The conformance
+harness compares every golden field and accepts only these names as additions;
+any other extra key is drift.
 
 Validation rules:
 

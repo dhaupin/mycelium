@@ -159,15 +159,28 @@ def _float32_list(value) -> list[float]:
     ).tolist()
 
 
+# Manifest fields a producer may add without breaking the frozen golden: they
+# are OPTIONAL, a reader that does not know them ignores them, and none of them
+# changes how a code is decoded. Anything else is drift and must fail.
+OPTIONAL_MANIFEST_KEYS = {"lane", "space", "saturation"}
+
+
 def _manifests_agree(manifest: dict, golden: dict) -> bool:
-    """Compare manifests, allowing the product writer's float32 precision."""
-    if set(manifest) != set(golden):
+    """Compare manifests, allowing float32 precision and optional receipts.
+
+    Every golden field must be present and equal. A producer may add a field
+    that is on ``OPTIONAL_MANIFEST_KEYS``; any other addition, and any missing
+    golden field, is drift.
+    """
+    extra = set(manifest) - set(golden)
+    if extra - OPTIONAL_MANIFEST_KEYS or set(golden) - set(manifest):
         return False
-    for key, value in manifest.items():
+    for key, expected in golden.items():
+        value = manifest[key]
         if key in {"base_center", "base_scale", "center", "scale"}:
-            if _float32_list(value) != _float32_list(golden[key]):
+            if _float32_list(value) != _float32_list(expected):
                 return False
-        elif value != golden[key]:
+        elif value != expected:
             return False
     return True
 

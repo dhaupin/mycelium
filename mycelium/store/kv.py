@@ -133,13 +133,20 @@ class MyceliumKV:
         residual_bits: int = 5,
         lane_visibility: str = "public",
         wal_limit_bytes: int | None = None,
+        space: str | None = None,
         **index_kwargs,
     ):
         if dim <= 0:
             raise ValueError("dim must be positive")
         if metric != "l2":
             raise ValueError("only squared L2 distance is supported")
+        if space is not None and (not isinstance(space, str) or not space):
+            raise ValueError("space must be a non-empty string or None")
         self.dim = dim
+        # An opaque name for the vector space (model + corpus), never parsed by
+        # the store. It travels in the snapshot so two spaces cannot be merged
+        # by accident.
+        self.space = space
         if compact and compact_codec is None:
             compact_codec = (
                 "packed-d4"
@@ -660,6 +667,7 @@ class MyceliumKV:
         meta = {
             "version": SNAPSHOT_VERSION,
             "dim": self.dim,
+            "space": self.space,
             "metric": self.metric,
             "index": self.index_name,
             "index_kwargs": self.index_kwargs,
@@ -840,6 +848,7 @@ class MyceliumKV:
             "dim": meta["dim"],
             "index": meta["index"],
             "metric": meta["metric"],
+            "space": meta.get("space"),
             "path": source,
             "auto_flush": True,
             "compact": bool(compact_meta),

@@ -30,6 +30,7 @@ import numpy as np
 from .jsonutil import validate_payload
 from .store import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
+from .store.receipt import lane_block, saturation
 from .store.codecs import make_codec
 
 MAGIC = b"MYCS3\n"
@@ -118,6 +119,19 @@ def export_snapshot(
         "payloads": store._payloads,
     }
     manifest.update(codec.describe())
+    # The lane and the space are the two things a codec name cannot answer:
+    # which exact lane made these codes, and which vector space they live in.
+    # ``saturation`` says whether this fit still covers the data it encoded.
+    codec_name = getattr(codec, "codec_id", "packed-residual-e8")
+    bits = codec.base_bits if hasattr(codec, "base") else getattr(codec, "bits", 6)
+    residual = getattr(codec, "residual_bits", 0) if hasattr(codec, "base") else 0
+    try:
+        manifest["lane"] = lane_block(codec_name, store.dim, bits, residual)
+    except ValueError:
+        # Pilot codecs such as scalar-int8 have no LaneSpec identity yet.
+        manifest["lane"] = None
+    manifest["space"] = getattr(store, "space", None)
+    manifest["saturation"] = saturation(codec, store._vectors)
     raw_manifest = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in store._codes)
@@ -147,10 +161,13 @@ def export_snapshot(
         "dim": manifest["dim"],
         "lane_visibility": visibility,
         "code_nbytes": manifest["code_nbytes"],
-        "manifest_mb": round(len(manifest_bytes) / 1e6, 3),
-        "manifest_raw_mb": round(len(raw_manifest) / 1e6, 3),
-        "codes_mb": round(len(codes) / 1e6, 3),
-        "file_mb": round(output.stat().st_size / 1e6, 3),
+        # Six decimals: a small manifest is a few hundred bytes, and a rounded
+        # 0.001 on both the raw and the compressed size hides whether the
+        # compression did anything at all.
+        "manifest_mb": round(len(manifest_bytes) / 1e6, 6),
+        "manifest_raw_mb": round(len(raw_manifest) / 1e6, 6),
+        "codes_mb": round(len(codes) / 1e6, 6),
+        "file_mb": round(output.stat().st_size / 1e6, 6),
     }
 
 

@@ -122,13 +122,14 @@ E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
 the packed E8 residual gave lower error than D4 at a similar byte count
 (`labs/LAWS.md`, T8/T12). It is a good default, not a requirement.
 
-## Current state (T80)
+## Current state (T89)
 
 The codec registry is live. `packed-residual-e8` remains the default for
 dimensions that are a multiple of 8; `packed-d4` is the second lane and the
 default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
-plus parameters and `lane_visibility`; Node dispatches both decoders, and
-unknown codecs fail closed. Node still writes only E8; D4 is read-only there.
+plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
+`space`, `saturation`). Node dispatches both decoders, and unknown codecs fail
+closed. Node still writes only E8; D4 is read-only there.
 Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
 identity now includes `SearchSpec` and visibility; the store still selects its
 index separately, so `SearchSpec` is not a runtime query plan yet.

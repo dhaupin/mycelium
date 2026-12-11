@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T88 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T89 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -115,6 +115,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T86 | Default compact lane for 4D | done | issue #45; `MyceliumKV` picks `packed-d4` for compact dimensions that are multiples of 4 but not 8; explicit E8 refusal names the D4 override |
 | T87 | Empty delta sidecar | done | issue #50; zero-byte `.delta` is an empty `MYCD3` journal in Python and Node; tests on both readers |
 | T88 | Point/batch read shape docs | done | issue #44; `get` tuple plus `KeyError` and `get_many` `GetItem` shapes documented in `docs/READS.md` and `docs/DB.md` |
+| T89 | Lane receipt v1 | done | issues #56-60; optional `lane`, `space`, `saturation` manifest keys; `search(source="codes")`; conformance allowlist; `docs/LANE_RECEIPT.md`; 11 receipt tests |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
