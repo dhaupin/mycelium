@@ -779,11 +779,24 @@ class MyceliumDB:
             "compacted": wal_bytes > 0,
         }
 
-    def export_portable(self, output, *, checksum: bool = True, fsync: bool = True):
+    def export_portable(
+        self,
+        output,
+        *,
+        checksum: bool = True,
+        fsync: bool = True,
+        release_lane: bool = False,
+    ):
         self._check_open()
         if not self.readonly:
             self.flush()
-        return export_snapshot(self.path, output, checksum=checksum, fsync=fsync)
+        return export_snapshot(
+            self.path,
+            output,
+            checksum=checksum,
+            fsync=fsync,
+            release_lane=release_lane,
+        )
 
     def backup(self, destination) -> dict:
         """Write a consistent snapshot copy of the database to ``destination``.
@@ -955,6 +968,7 @@ class MyceliumDB:
             "index": self.store.index_name,
             "compact": self.store.compact,
             "codec": self.store.compact_codec if self.store.compact else None,
+            "lane_visibility": self.store.lane_visibility,
             "wal": self._wal_state(),
         }
 

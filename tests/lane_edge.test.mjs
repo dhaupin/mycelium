@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MAX_BODY_BYTES, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../web/functions/api/lanes/validate.js";
+import { MAX_BODY_BYTES, laneId, onRequestGet, onRequestOptions, onRequestPost, specHash, validatePayload } from "../web/functions/api/lanes/validate.js";
 
 const submission = JSON.parse(
   readFileSync(new URL("../labs/data/lane_submission_example.json", import.meta.url)),
@@ -34,6 +34,51 @@ test("edge canonical hash matches the Python transform spec hash", async () => {
     await specHash(blockedSpec),
     "db7448959e72257f558d5a6dc98f12d856470f75d0ecfe8a05fe00d2946322e0",
   );
+});
+
+test("edge canonical hash matches Python search and private lane specs", async () => {
+  const searchSpec = {
+    spec: 1,
+    kernel: "e8",
+    dim: 64,
+    block: 8,
+    base_bits: 6,
+    residual_bits: 5,
+    fit: "per-block-center-scale",
+    packing: "little-endian-contiguous",
+    search: {
+      spec: 1,
+      policy: "ivf",
+      candidate_budget: 128,
+      nprobe: 8,
+      rerank: "exact",
+    },
+  };
+  assert.equal(
+    await specHash(searchSpec),
+    "25e8823cbebace976cbd053548f4f80311dc92ef31156809153d73932d6a0c5d",
+  );
+  assert.equal(
+    laneId(searchSpec),
+    "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact",
+  );
+
+  const privateSpec = { ...searchSpec, visibility: "private" };
+  assert.equal(
+    await specHash(privateSpec),
+    "9d22e8fac10eaa8d7c401884b20e0f65aec01effb3eba5d154b3eefcf25797dc",
+  );
+  assert.equal(
+    laneId(privateSpec),
+    "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private",
+  );
+
+  const submissionWithLane = structuredClone(submission);
+  submissionWithLane.spec = privateSpec;
+  submissionWithLane.spec_hash = await specHash(privateSpec);
+  const receipt = await validatePayload(submissionWithLane);
+  assert.equal(receipt.valid, true);
+  assert.equal(receipt.lane_id, laneId(privateSpec));
 });
 
 test("edge validator accepts a data-only submission", async () => {

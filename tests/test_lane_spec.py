@@ -3,7 +3,7 @@
 import pytest
 
 from experiments.lane_sweep import generate_specs, pareto_frontier
-from mycelium.store.lane_spec import LaneSpec
+from mycelium.store.lane_spec import LaneSpec, SearchSpec
 
 
 def test_lane_spec_canonical_and_codec_size():
@@ -17,6 +17,42 @@ def test_lane_spec_canonical_and_codec_size():
     assert d4.make_codec().nbytes == 48
     assert e8.make_codec().nbytes == 93
     assert e8.to_manifest()["lane_id"] == e8.lane_id()
+
+
+def test_lane_spec_carries_search_and_visibility_at_lane_level():
+    search = SearchSpec(policy="ivf", candidate_budget=128, nprobe=8, rerank="exact")
+    lane = LaneSpec("e8", 64, 6, 5, search=search)
+    assert lane.lane_id() == (
+        "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact"
+    )
+    assert lane.spec_hash() == (
+        "25e8823cbebace976cbd053548f4f80311dc92ef31156809153d73932d6a0c5d"
+    )
+    assert LaneSpec.from_dict(lane.to_dict()) == lane
+    assert LaneSpec.from_lane_id(lane.lane_id()) == lane
+
+    private = lane.privatize()
+    assert private.lane_id().endswith(".private")
+    assert private.spec_hash() == (
+        "9d22e8fac10eaa8d7c401884b20e0f65aec01effb3eba5d154b3eefcf25797dc"
+    )
+    assert LaneSpec.from_dict(private.to_dict()) == private
+    assert LaneSpec.from_lane_id(private.lane_id()) == private
+    assert private.release() == lane
+
+    assert LaneSpec("d4", 64, 6).lane_id() == "d4.v1.d64.b4.q6"
+    assert LaneSpec("d4", 64, 6).spec_hash() == LaneSpec(
+        "d4", 64, 6, search=SearchSpec()
+    ).spec_hash()
+
+
+def test_search_spec_rejects_unknown_policy_and_budget():
+    with pytest.raises(ValueError, match="search policy"):
+        SearchSpec(policy="hnsw")
+    with pytest.raises(ValueError, match="candidate_budget"):
+        SearchSpec(candidate_budget=-1)
+    with pytest.raises(ValueError, match="rerank"):
+        SearchSpec(rerank="magic")
 
 
 def test_lane_spec_rejects_invalid_parameters():

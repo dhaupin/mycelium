@@ -34,6 +34,68 @@ The Node reader currently implements E8 only. A new lane can either be ported to
 Node or read through the Python sidecar. That is a deployment choice, not a
 format lock-in.
 
+## Public and private lanes
+
+A lane is the whole recipe: codec plus search policy. Its publication scope is
+therefore lane-level too:
+
+- **public** — the recipe may travel in a portable manifest. Built-in lanes are
+  public.
+- **private** — the owner has not released the lane. Local reads, writes, and
+  compaction work normally, but `export` refuses to write a portable snapshot
+  until the owner explicitly releases the lane.
+
+Search is part of the lane, so a private lane can hide its search policy as well
+as its codec. `LaneSpec` carries both halves:
+
+```python
+from mycelium import LaneSpec, SearchSpec
+
+lane = LaneSpec(
+    "e8", 64, 6, 5,
+    search=SearchSpec(policy="ivf", candidate_budget=128, nprobe=8, rerank="exact"),
+    visibility="private",
+)
+lane.lane_id()   # e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private
+```
+
+The default search is `flat`, and public is the default scope. Both are omitted
+from canonical JSON so every existing public codec-only hash stays stable.
+
+Private is publication control, not encryption. A local private snapshot still
+contains the fitted centers, scales, and any lane parameters needed to decode
+it. Do not treat that file as a secret. If the data itself must stay secret,
+encrypt the file or keep it off shared storage.
+
+The scope is recorded in three places:
+
+- `LaneSpec.visibility` (canonical JSON includes it only for private lanes);
+- `lane_visibility` in the local snapshot, covering the index and codec;
+- `lane_visibility` in the `MYCS3` manifest.
+
+Releasing is an explicit action:
+
+```bash
+mycelium init private.npz --dim 64 --lane-visibility private
+# ... use it locally ...
+mycelium export private.npz private.mycs --release-lane
+```
+
+`--release-lane` publishes the recipe in that exported file. It does not change
+the local database, and it does not charge, register, or upload anything. Old
+private databases stay private until their owner exports them with the flag.
+
+A private lane can also be released in Python:
+
+```python
+private = LaneSpec("e8", 64, 6, 5, visibility="private")
+public = private.release()          # new spec hash, public visibility
+assert private.spec_hash() != public.spec_hash()
+```
+
+The rule is deliberately local-first: no account, no license check, no paid
+private tier, and no server call. Publishing is the user's choice.
+
 ## Changing models
 
 An embedding model defines the vector space. Swapping models means:
@@ -77,7 +139,8 @@ See `labs/CODEC_SEARCH.md` and `labs/PRD.md`.
 ## Lane specs and the first sweep (T33)
 
 `mycelium/store/lane_spec.py` now gives lanes a canonical, data-only identity:
-kernel, dimension, block, bits, fit, and packing. `experiments/lane_sweep.py`
+kernel, dimension, block, bits, fit, packing, transform, search policy, and
+visibility. `experiments/lane_sweep.py`
 runs conformance before metrics, caches by spec/corpus hash, and emits a Pareto
 frontier. The first 56-candidate E8/D4 sweep has 15 frontier lanes; transform,
 layout, and permutation axes are intentionally excluded from this first pass.

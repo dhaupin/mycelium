@@ -212,6 +212,48 @@ Community submissions are data-only: a `LaneSpec` plus result JSON, not an
 executable decoder. The server re-runs or verifies winners. New kernels arrive
 as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 
+### Public and private lanes
+
+Visibility is a property of the whole lane, not just its codec:
+
+- **public** — the codec and search recipe may travel in a portable manifest.
+  Built-in lanes are public.
+- **private** — the owner has not released the lane. It works locally, but a
+  portable export fails closed until the owner explicitly releases it.
+
+`LaneSpec` carries the search half (`SearchSpec`: policy, candidate budget,
+nprobe, rerank) alongside the codec half. Both are data-only. A private lane can
+hide its IVF or graph policy just as it hides fitted centers.
+
+The default for a user-authored lane is private. Release is an explicit,
+per-artifact action: `--release-lane` writes the recipe into that exported
+`MYCS3`; it does not mutate the local database or publish anything else. A
+released lane gets a public `LaneSpec` hash; the private collection keeps its
+own hash and remains readable. Lane ids carry `.private` only for private lanes,
+and `.search-...` only when the search half is non-default, so existing public
+codec-only ids and hashes do not move.
+
+Private is not a paid tier and not encryption. It is publication control:
+no account, no license check, no server call, and no charge for keeping a lane
+or its PRD private. This follows the OSS/Creadev rule that the user decides what
+to release. A private snapshot still contains its fitted parameters, so secrets
+belong in encryption or access control, not in the visibility flag.
+
+Acceptance for the first slice:
+
+- `LaneSpec` round-trips public/private visibility and default/non-default
+  search without changing existing public codec-only hashes;
+- `MyceliumKV`, `MyceliumDB`, and `MYCS3` preserve `lane_visibility` for the
+  combined index + codec lane;
+- `export` refuses a private lane unless `release_lane=True` is explicit;
+- a released export is readable by Python and Node without an account;
+- Python and the edge validator compute the same canonical hash and lane id;
+- tests cover the gate in Python, the CLI, and Node.
+
+Next slice: a local lane catalog with `private/` and `public/` roots, release
+by move, and a read order of private then public (the Vant brain pattern). It
+must stay data-only and must not add a paid private path.
+
 ## Community dogfood
 
 The community layer is paused until it runs on MyceliumDB itself. A database

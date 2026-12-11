@@ -20,7 +20,8 @@ Both entry points call `mycelium.cli:main` and behave identically.
 ```text
 mycelium [--json] COMMAND ...
 
-init     PATH --dim N [--index INDEX] [--codec CODEC] [--compact | --no-compact]
+init     PATH --dim N [--index INDEX] [--codec CODEC]
+         [--lane-visibility public|private] [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
 batch    PATH (--file OPS | --ops JSON)
@@ -45,7 +46,7 @@ update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JS
 delete-where PATH --where JSON
 delete-range PATH [--start KEY] [--end KEY]
 stats    PATH
-export   PATH OUTPUT
+export   PATH OUTPUT [--release-lane]
 import   SOURCE PATH
 backup   PATH OUTPUT
 restore  BACKUP PATH [--force]
@@ -56,7 +57,7 @@ verify   PATH
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). |
+| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8) or `packed-d4` (dimension multiple of 4). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](BATCHES.md). |
@@ -75,7 +76,7 @@ verify   PATH
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, WAL path, and snapshot size. |
-| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. |
+| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the recipe in the exported manifest without changing the local database. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |

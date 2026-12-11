@@ -26,6 +26,7 @@ from . import l2
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
 from .ivf import D4IVFPQIndex
+from .lane_scope import normalize_visibility
 from .codecs import make_codec
 from .wal import append_records, read_records
 from ..jsonutil import validate_payload
@@ -130,6 +131,7 @@ class MyceliumKV:
         compact_codec: str = "packed-residual-e8",
         compact_bits: int = 6,
         residual_bits: int = 5,
+        lane_visibility: str = "public",
         wal_limit_bytes: int | None = None,
         **index_kwargs,
     ):
@@ -146,6 +148,7 @@ class MyceliumKV:
         self.compact_codec = compact_codec
         self.compact_bits = compact_bits
         self.residual_bits = residual_bits
+        self.lane_visibility = normalize_visibility(lane_visibility)
         self.wal_limit_bytes = wal_limit_bytes
         self.index_kwargs = dict(index_kwargs)
         self.path = Path(path) if path is not None else None
@@ -644,6 +647,7 @@ class MyceliumKV:
             "count": len(self._keys),
             "keys": self._keys,
             "payloads": self._payloads,
+            "lane_visibility": self.lane_visibility,
             "updated": datetime.now(timezone.utc).isoformat(),
         }
         arrays: dict = {}
@@ -817,6 +821,7 @@ class MyceliumKV:
             "compact_codec": compact_name,
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
+            "lane_visibility": meta.get("lane_visibility", "public"),
             **meta.get("index_kwargs", {}),
         }
         options.update(overrides)

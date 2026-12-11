@@ -97,6 +97,24 @@ test("lane ids accept the versioned Hadamard suffix", () => {
   assert.equal(parseLaneId("d4.v1.d63.b4.q6.t1-hadamard-s123"), null);
 });
 
+test("lane ids accept search and private suffixes", () => {
+  const search = parseLaneId("e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact");
+  assert.equal(search.lane_id, "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact");
+  assert.equal(search.search.policy, "ivf");
+  assert.equal(search.search.candidate_budget, 128);
+  assert.equal(search.visibility, "public");
+
+  const privateLane = parseLaneId(
+    "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private",
+  );
+  assert.equal(privateLane.lane_id, "e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private");
+  assert.equal(privateLane.visibility, "private");
+  assert.equal(parseLaneId("d4.v1.d64.b4.q6.private")?.visibility, "private");
+  assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.search-v1-flat-c0-n0-rnone"), null);
+  assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.search-v1-hnsw-c128-n8-rexact"), null);
+  assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.search-v1-ivf-c128-n8-rexact.private.extra"), null);
+});
+
 test("receipt normalization keeps transform and outlier corpus metadata", () => {
   const transformed = structuredClone(example);
   const suffix = ".t1-hadamard-s123";

@@ -124,6 +124,7 @@ class ShardedDB:
                 raise ValueError(f"shard count is {self.spec.shards}, not {shards}")
             self.dim = self.spec.dim
             self._storage = dict(manifest["storage"])
+            self.lane_visibility = self._storage.get("lane_visibility", "public")
             self.shards: list[MyceliumKV] = []
             seen_files: set[str] = set()
             for number, entry in enumerate(manifest["shards"]):
@@ -161,6 +162,7 @@ class ShardedDB:
             self.dim = dim
             self._storage = {"index": index, **options}
             self._storage.pop("auto_flush", None)
+            self.lane_visibility = self._storage.get("lane_visibility", "public")
             self.shards = [
                 MyceliumKV(
                     dim,
@@ -215,6 +217,7 @@ class ShardedDB:
         self.spec = spec
         self.dim = dim
         self._storage = dict(manifest.get("storage") or {})
+        self.lane_visibility = manifest.get("lane_visibility", "public")
         self.shards: list[MyceliumKV] = []
         seen_files: set[str] = set()
         for number, entry in enumerate(manifest["shards"]):
@@ -268,6 +271,8 @@ class ShardedDB:
             raise ValueError(f"shard storage does not match manifest: {path}")
         if store.index_name != self._storage.get("index", store.index_name):
             raise ValueError(f"shard index does not match manifest: {path}")
+        if store.lane_visibility != self.lane_visibility:
+            raise ValueError(f"shard lane visibility does not match manifest: {path}")
         if store.compact:
             if store.compact_codec != self._storage.get(
                 "compact_codec", store.compact_codec
@@ -406,10 +411,17 @@ class ShardedDB:
             "count": len(self),
             "spec_hash": self.spec.spec_hash(),
             "distribution": [len(shard) for shard in self.shards],
+            "lane_visibility": self.lane_visibility,
             "manifest": str(self.manifest_path),
         }
 
-    def export_portable(self, output_dir, checksum: bool = True, fsync: bool = True) -> dict:
+    def export_portable(
+        self,
+        output_dir,
+        checksum: bool = True,
+        fsync: bool = True,
+        release_lane: bool = False,
+    ) -> dict:
         """Write a top-level shard manifest plus one ``MYCS3`` per shard."""
         from ..portable import export_snapshot
 
@@ -422,11 +434,20 @@ class ShardedDB:
         if not self.readonly:
             self.flush()
         entries = []
+        lane_visibility = None
         for number, shard in enumerate(self.shards):
             target = output / f"shard-{number:03d}.mycs"
             detail = export_snapshot(
-                shard.path, target, checksum=checksum, fsync=fsync
+                shard.path,
+                target,
+                checksum=checksum,
+                fsync=fsync,
+                release_lane=release_lane,
             )
+            if lane_visibility is None:
+                lane_visibility = detail["lane_visibility"]
+            elif lane_visibility != detail["lane_visibility"]:
+                raise ValueError("portable shard lane visibility mismatch")
             entries.append(
                 {
                     "id": number,
@@ -444,6 +465,7 @@ class ShardedDB:
             "spec_hash": self.spec.spec_hash(),
             "dim": self.dim,
             "shard_count": self.spec.shards,
+            "lane_visibility": lane_visibility or "public",
             "storage": self._storage,
             "shards": entries,
         }

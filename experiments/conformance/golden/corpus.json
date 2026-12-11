@@ -70,11 +70,11 @@
    "codes_sha256": "0b6a5cacf71f8d2f0ce3d0626c50321b81b5a06b792bfb971413d6fb6ccc2a5a",
    "decoded_sha256": "7b27cc6ea692217e1ef4b2a85ceab228fd381a0ffee9bb1e04e3654905e45fd4",
    "lane_id": "d4.v1.d64.b4.q6",
-   "manifest_sha256": "9adae4e3082cc2bf9d71ec3cdab5104aeb25d606e1834e7eeb33dbb6e1650eb2",
+   "manifest_sha256": "35af23ef13a91a857f7b9443d05fab0912e4240cfe954273075f2aac28c191be",
    "residual_bits": null,
    "snapshot": "d4_6.mycs",
-   "snapshot_bytes": 1427,
-   "snapshot_sha256": "7f59ad5ec627d71a95da1801a7b32fe9ec51fb68dbd58dffa39f7ca3aafc9a17"
+   "snapshot_bytes": 1450,
+   "snapshot_sha256": "bb89968428f2976898b94a8f29624ff06c8ae03c031e1b10cb5c989f1299eaa2"
   },
   "e8_6_5": {
    "base_bits": 6,
@@ -91,11 +91,11 @@
    "codes_sha256": "60c473c2637da80631c3b89dd23326a3155f9ea5ee5c4cea6e2237ffe4be0b92",
    "decoded_sha256": "9f570d1836b1889c3b8ecfc25fe07f33f3c5e8191aaf122d16ce12bf256c2ec9",
    "lane_id": "e8.v1.d64.b8.q6.r5",
-   "manifest_sha256": "0f8ad5d33e67ba2b1df88d2afec92ab7c0082bdc1a2814c0903a3075d59d3ce6",
+   "manifest_sha256": "06c975eceeb669823eb7caa63d16c6f6791b799fb9883032f074dd3be4fc3f16",
    "residual_bits": 5,
    "snapshot": "e8_6_5.mycs",
-   "snapshot_bytes": 1643,
-   "snapshot_sha256": "9e0f5da35f093106c100be73ed4d569ec8837e62bc73a18dce0dfd03aeb8398a"
+   "snapshot_bytes": 1665,
+   "snapshot_sha256": "3d8bded12dec0b8af4458e2ad8fa72ff4d97e0531a10d837d65e3153f6ec6947"
   },
   "e8_7_5": {
    "base_bits": 7,
@@ -112,11 +112,11 @@
    "codes_sha256": "97061fdf6ed0738c8a1ef54bb479321b18c8c80162d2f4f54df1d83f19c29031",
    "decoded_sha256": "145a932af8e4a287237c60a51491afb1e9136e0881731fb35ff1649967a94639",
    "lane_id": "e8.v1.d64.b8.q7.r5",
-   "manifest_sha256": "4cd80cd04c06543aba2131d63e09f21c03f63e82dbbd9883e8251038c993e1d1",
+   "manifest_sha256": "fdc235efb7631318338b829e429179db75ffcc211ba8b12a51353397f5e0a17d",
    "residual_bits": 5,
    "snapshot": "e8_7_5.mycs",
-   "snapshot_bytes": 1687,
-   "snapshot_sha256": "f1da3b5a5d5ff177c10c15d64f0eb158d2838c1258375bc4634869fd031106c9"
+   "snapshot_bytes": 1709,
+   "snapshot_sha256": "d464afc1863b12bac67c90678d60376378ab625cdc7fcb49f6386a7685892451"
   }
  },
  "payloads": [

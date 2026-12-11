@@ -102,6 +102,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T78 | Marketing site refresh | done | product home; hobbyist/developer/agent lanes; research hub; refreshed nav, CSS, footer, sitemap, and OG metadata; `tests/test_web_marketing.py` |
 | T79 | First publish readiness | done | npm tarball install smoke in CI; `cargo publish --dry-run` packages the crate; release dry-run green on Linux/macOS/Windows; checklist `labs/reports/first-publish.md` |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
+| T80 | Lane-level public/private scope | done | `SearchSpec` + visibility on `LaneSpec`; `lane_visibility` in store/snapshot/CLI; export gate; Python/edge canonical parity; 559 Python + 198 Node tests |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
@@ -2284,6 +2285,23 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - Lane-level public/private scope (T80)
+
+- Visibility is lane-level: `LaneSpec` now carries `SearchSpec` (policy,
+  candidate budget, nprobe, rerank) and `visibility`. Default flat search and
+  public scope are omitted from canonical JSON, so existing public codec-only
+  hashes do not move. Private lane ids end in `.private`; non-default search
+  adds `.search-v1-<policy>-c<budget>-n<nprobe>-r<rerank>`.
+- Store, `MYCS3`, reader, DB stats, CLI, and sharding use `lane_visibility` and
+  `--lane-visibility` / `--release-lane`. A private lane is readable and
+  writable locally but portable export fails closed until release.
+- Python and `web/functions/api/lanes/validate.js` now canonicalize nested
+  `search` objects recursively and agree on hashes and lane ids. Tests:
+  `tests/test_lane_visibility.py`, `tests/test_lane_spec.py`,
+  `tests/lane_edge.test.mjs`.
+- Full suite: 559 Python passed, 9 skipped; 198 Node passed; conformance
+  `parity` 123/123. Golden corpus regenerated for the `lane_visibility` field.
 
 ## 2026-12-11 - Publishing and browser benchmark design
 

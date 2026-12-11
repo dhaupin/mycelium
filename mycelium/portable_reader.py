@@ -14,6 +14,7 @@ import numpy as np
 
 from .portable import read_snapshot
 from .store import Match
+from .store.lane_scope import normalize_visibility
 from .store.codecs import codec_from_metadata
 from .store.delta import DeltaJournal, DeltaRecord, append_delta, read_delta
 
@@ -33,6 +34,9 @@ class PortableSnapshot:
         self.format = magic.strip().decode("ascii")
         self.manifest = manifest
         self.dim = int(manifest["dim"])
+        self.lane_visibility = normalize_visibility(
+            manifest.get("lane_visibility", "public")
+        )
         self.codec = codec_from_metadata(manifest)
         self.code_nbytes = int(manifest.get("code_nbytes", self.codec.nbytes))
         self._keys = list(manifest["keys"])
@@ -194,6 +198,7 @@ class PortableSnapshot:
             self.dim,
             compact=True,
             compact_codec=self.codec.codec_id,
+            lane_visibility=self.lane_visibility,
             path=path,
             log=False,
             auto_flush=False,

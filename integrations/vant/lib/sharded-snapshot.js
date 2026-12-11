@@ -107,6 +107,10 @@ class ShardedSnapshot {
         this.directory = directory;
         this.dim = manifest.dim;
         this.shard_count = manifest.shard_count;
+        this.lane_visibility =
+            manifest.lane_visibility ??
+            snapshots[0]?.manifest?.lane_visibility ??
+            'public';
         this.count = snapshots.reduce((total, snapshot) => total + snapshot.count, 0);
     }
 
@@ -122,6 +126,7 @@ class ShardedSnapshot {
         }
         const snapshots = [];
         const storage = manifest.storage || {};
+        const declaredVisibility = manifest.lane_visibility ?? 'public';
         const seenLane = {};
         for (const entry of manifest.shards) {
             const file = path.join(directory, entry.file);
@@ -132,6 +137,13 @@ class ShardedSnapshot {
             const snapshot = await MyceliumSnapshot.load(file);
             if (snapshot.dim !== manifest.dim) {
                 throw new Error(`shard dimension mismatch: ${file}`);
+            }
+            const shardVisibility = snapshot.manifest.lane_visibility ?? 'public';
+            if (shardVisibility !== declaredVisibility) {
+                throw new Error(
+                    `shard lane visibility mismatch: ${path.basename(file)} has ` +
+                        `${shardVisibility} but manifest has ${declaredVisibility}`
+                );
             }
             const lane = checkManifestLane(entry, file, snapshot, storage);
             checkShardAgreement(lane, file, seenLane);

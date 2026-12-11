@@ -31,6 +31,7 @@ EXIT_INTEGRITY = 5
 
 INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
 CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4")
+LANE_VISIBILITY_CHOICES = ("public", "private")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
 BATCH_SIZE = 512
 
@@ -402,7 +403,9 @@ def cmd_init(args) -> dict:
         raise ValidationError(f"--codec {codec} needs --dim to be a multiple of 8")
     if compact and codec == "packed-d4" and args.dim % 4:
         raise ValidationError("--codec packed-d4 needs --dim to be a multiple of 4")
-    options = {"compact_codec": codec} if compact else {}
+    options = {"lane_visibility": args.lane_visibility}
+    if compact:
+        options["compact_codec"] = codec
     with MyceliumDB.open(
         path,
         dim=args.dim,
@@ -419,6 +422,7 @@ def cmd_init(args) -> dict:
         index=args.index,
         compact=compact,
         codec=codec if compact else None,
+        lane_visibility=args.lane_visibility,
         count=count,
     )
 
@@ -857,7 +861,9 @@ def cmd_export(args) -> dict:
         raise ValidationError("export output must differ from the database path")
     with _open_db(path, readonly=False) as db:
         try:
-            info = db.export_portable(output)
+            info = db.export_portable(
+                output, release_lane=args.release_lane
+            )
         except ValueError as exc:
             raise ValidationError(f"portable export failed: {exc}") from None
         except OSError as exc:
@@ -869,6 +875,7 @@ def cmd_export(args) -> dict:
         format=info["format"],
         count=info["count"],
         dim=info["dim"],
+        lane_visibility=info["lane_visibility"],
         checksum=info["checksum"],
         compressed=info["compressed"],
         file_mb=info["file_mb"],
@@ -1035,6 +1042,12 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--dim", type=int, required=True)
     init.add_argument("--index", choices=INDEX_CHOICES, default="flat")
     init.add_argument("--codec", choices=CODEC_CHOICES, default=None)
+    init.add_argument(
+        "--lane-visibility",
+        choices=LANE_VISIBILITY_CHOICES,
+        default="public",
+        help="private lanes stay local until an export explicitly releases them",
+    )
     init.add_argument("--compact", action=argparse.BooleanOptionalAction, default=None)
     init.set_defaults(handler=cmd_init)
 
@@ -1191,6 +1204,11 @@ def build_parser() -> argparse.ArgumentParser:
     export = _command(subparsers, "export", "write a portable MYCS3 snapshot")
     export.add_argument("path")
     export.add_argument("output")
+    export.add_argument(
+        "--release-lane",
+        action="store_true",
+        help="publish a private lane recipe in the exported manifest",
+    )
     export.set_defaults(handler=cmd_export)
 
     import_ = _command(subparsers, "import", "create a local database from MYCS3")
@@ -1224,6 +1242,11 @@ def _human(data: dict) -> str:
             f"created {data['path']} dim={data['dim']} index={data['index']} "
             f"compact={str(data['compact']).lower()}"
             + (f" codec={codec}" if codec else "")
+            + (
+                f" visibility={data['lane_visibility']}"
+                if data.get("lane_visibility")
+                else ""
+            )
         )
     if command == "put":
         return f"put {data['key']} ({data['count']} records)"
@@ -1332,7 +1355,8 @@ def _human(data: dict) -> str:
     if command == "export":
         return (
             f"exported {data['count']} records to {data['output']} "
-            f"({data['format']}, {data['file_mb']} MB)"
+            f"({data['format']}, {data['file_mb']} MB, "
+            f"visibility={data['lane_visibility']})"
         )
     if command == "import":
         return (

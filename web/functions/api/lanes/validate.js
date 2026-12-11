@@ -8,6 +8,8 @@ export const FAILURE_LIMIT = 3;
 export const DENY_SECONDS = 600;
 
 const KERNEL_BLOCKS = { d4: 4, e8: 8 };
+const SEARCH_POLICIES = new Set(["flat", "adc", "ivf", "graph", "exact"]);
+const RERANK_MODES = new Set(["none", "decoded", "exact"]);
 const REQUIRED_METRICS = [
   "bytes_per_code",
   "compression_ratio",
@@ -18,6 +20,35 @@ const REQUIRED_METRICS = [
   "decode_ms",
   "search_ms",
 ];
+
+function normalizeSearch(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object") throw new Error("search must be an object");
+  const spec = Number(raw.spec ?? 1);
+  if (spec !== 1) throw new Error("unsupported search spec version");
+  const policy = String(raw.policy ?? "flat").toLowerCase();
+  if (!SEARCH_POLICIES.has(policy)) throw new Error("unsupported search policy");
+  const candidateBudget = Number(raw.candidate_budget ?? 0);
+  const nprobe = Number(raw.nprobe ?? 0);
+  if (!Number.isInteger(candidateBudget) || candidateBudget < 0) {
+    throw new Error("candidate_budget must be a non-negative integer");
+  }
+  if (!Number.isInteger(nprobe) || nprobe < 0) {
+    throw new Error("nprobe must be a non-negative integer");
+  }
+  const rerank = String(raw.rerank ?? "none").toLowerCase();
+  if (!RERANK_MODES.has(rerank)) throw new Error("unsupported rerank mode");
+  if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
+    return null;
+  }
+  return {
+    spec,
+    policy,
+    candidate_budget: candidateBudget,
+    nprobe,
+    rerank,
+  };
+}
 
 function normalizeSpec(raw) {
   if (!raw || typeof raw !== "object") throw new Error("spec must be an object");
@@ -73,19 +104,40 @@ function normalizeSpec(raw) {
     normalized.transform_seed = transformSeed;
     normalized.transform_spec = transformSpec;
   }
+  const search = normalizeSearch(raw.search);
+  if (search) normalized.search = search;
+  const visibility = String(raw.visibility ?? "public").toLowerCase();
+  if (visibility !== "public" && visibility !== "private") {
+    throw new Error("visibility must be public or private");
+  }
+  if (visibility === "private") normalized.visibility = visibility;
   return normalized;
 }
 
 export function laneId(spec) {
   const suffix = spec.kernel === "e8" ? `.r${spec.residual_bits}` : "";
-  const base = `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
-  if (!spec.transform || spec.transform === "identity") return base;
-  return `${base}.t${spec.transform_spec || 1}-${spec.transform}-s${spec.transform_seed || 0}`;
+  let lane = `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
+  if (spec.transform && spec.transform !== "identity") {
+    lane += `.t${spec.transform_spec || 1}-${spec.transform}-s${spec.transform_seed || 0}`;
+  }
+  if (spec.search) {
+    lane += `.search-v${spec.search.spec}-${spec.search.policy}`;
+    lane += `-c${spec.search.candidate_budget}-n${spec.search.nprobe}`;
+    lane += `-r${spec.search.rerank}`;
+  }
+  if (spec.visibility === "private") lane += ".private";
+  return lane;
 }
 
-function canonicalJson(spec) {
-  const keys = Object.keys(spec).sort();
-  return JSON.stringify(spec, keys);
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const fields = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+    return `{${fields.join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 export async function specHash(spec) {

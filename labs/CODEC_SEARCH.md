@@ -32,9 +32,23 @@ A lane should be data, not arbitrary code:
   "residual_group": 8,
   "fit": "per-block-center-scale",
   "packing": "little-endian-contiguous",
-  "parity": "explicit"
+  "parity": "explicit",
+  "search": {
+    "spec": 1,
+    "policy": "ivf",
+    "candidate_budget": 128,
+    "nprobe": 8,
+    "rerank": "exact"
+  },
+  "visibility": "private"
 }
 ```
+
+`search` and `visibility` are optional. Omitting `search` means the flat
+default; omitting `visibility` means public. Both are part of the lane identity:
+`LaneSpec.spec_hash()` and `LaneSpec.lane_id()` cover them, and the Python and
+edge canonicalizers must agree. A private lane keeps the whole recipe local
+until the owner releases it for one portable export.
 
 Required behavior:
 

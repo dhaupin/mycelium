@@ -111,6 +111,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
 | `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, or `"packed-residual-e8"` |
+| `lane_visibility` | string | no | `"public"` (default) or `"private"` |
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
 | `code_nbytes` | integer | yes | bytes per packed code |
@@ -128,6 +129,10 @@ Validation rules:
   are rejected before a WAL or snapshot is written.
 - `dim` must be a positive multiple of the codec block size.
 - the codec-specific fields below must be present and consistent.
+- `lane_visibility`, when present, must be `"public"` or `"private"`. A private
+  lane is not exported by default; `--release-lane` writes `"public"` after the
+  owner explicitly chooses to publish the recipe. Readers may decode either
+  value; visibility is a publication marker, not an access-control mechanism.
 
 ### 3.3 `packed-d4` manifest fields
 

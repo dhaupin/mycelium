@@ -60,6 +60,7 @@ def _manifest(codec, keys: list[str], payloads: list[dict]) -> dict:
             "dim": DIM,
             "count": COUNT,
             "metric": "l2",
+            "lane_visibility": "public",
             "keys": keys,
             "payloads": payloads,
         }

@@ -54,6 +54,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Lane-level visibility and search identity.** `LaneSpec` now composes a
+  `SearchSpec` (policy, candidate budget, nprobe, rerank) with the codec and
+  carries `visibility` for the whole lane. `lane_visibility` replaces
+  `codec_visibility` in local snapshots, `MYCS3`, readers, DB stats, sharding,
+  and the CLI (`--lane-visibility`, `export --release-lane`). Public codec-only
+  hashes and lane ids stay stable; non-default search adds
+  `.search-v1-<policy>-c<budget>-n<nprobe>-r<rerank>`, and private lanes add
+  `.private`. Python and the Pages edge canonicalizers agree on both.
 - **Scale contract and S1 harness.** `docs/BENCHMARK.md` defines the corpus,
   split, hardware, ground-truth, metric, and failure contract.
   `experiments/corpora.json` lists SIFT1M, GIST1M, 20 Newsgroups, digits, and a

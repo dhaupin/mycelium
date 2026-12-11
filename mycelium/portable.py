@@ -29,6 +29,7 @@ import numpy as np
 
 from .jsonutil import validate_payload
 from .store import MyceliumKV
+from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
 from .store.codecs import make_codec
 
 MAGIC = b"MYCS3\n"
@@ -65,10 +66,19 @@ def export_snapshot(
     compress: bool = True,
     checksum: bool = True,
     fsync: bool = True,
+    release_lane: bool = False,
 ) -> dict:
     store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact:
         raise ValueError("portable export needs a compact snapshot")
+    visibility = normalize_visibility(store.lane_visibility)
+    if visibility == PRIVATE and not release_lane:
+        raise ValueError(
+            f"lane {store.compact_codec} is private; pass release_lane=True "
+            "to publish its recipe in a portable snapshot"
+        )
+    if release_lane:
+        visibility = PUBLIC
     if len(store._codes or ()) != len(store) or any(
         code is None for code in (store._codes or ())
     ):
@@ -102,6 +112,7 @@ def export_snapshot(
         "count": len(store),
         "metric": store.metric,
         "codec": getattr(codec, "codec_id", "packed-residual-e8"),
+        "lane_visibility": visibility,
         "keys": store._keys,
         "payloads": store._payloads,
     }
@@ -133,6 +144,7 @@ def export_snapshot(
         "durable": fsync,
         "count": manifest["count"],
         "dim": manifest["dim"],
+        "lane_visibility": visibility,
         "code_nbytes": manifest["code_nbytes"],
         "manifest_mb": round(len(manifest_bytes) / 1e6, 3),
         "manifest_raw_mb": round(len(raw_manifest) / 1e6, 3),

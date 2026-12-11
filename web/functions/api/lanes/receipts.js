@@ -14,7 +14,9 @@ export const RECEIPT_ID_LENGTH = 32;
 const MAX_TASK_ID = 64;
 const MAX_CODEC_VERSION = 32;
 const MAX_CORPUS_SOURCE = 128;
-const MAX_LANE_ID = 64;
+const MAX_LANE_ID = 128;
+const SEARCH_POLICIES = new Set(["flat", "adc", "ivf", "graph", "exact"]);
+const RERANK_MODES = new Set(["none", "decoded", "exact"]);
 const MAX_CALIBRATION_KIND = 64;
 const MAX_CALIBRATION_OPS = 100000;
 const MAX_CALIBRATION_DIM = 4096;
@@ -60,6 +62,35 @@ function boundedString(value, max) {
 export function parseLaneId(value) {
   if (typeof value !== "string" || value.length > MAX_LANE_ID) return null;
   const parts = value.split(".");
+  let visibility = "public";
+  if (parts.length > 5 && parts[parts.length - 1] === "private") {
+    visibility = "private";
+    parts.pop();
+  }
+  let search = null;
+  const searchTag = parts[parts.length - 1];
+  if (parts.length > 5 && /^search-v\d+-[a-z]+-c\d+-n\d+-r[a-z]+$/.test(searchTag)) {
+    const match = /^search-v(\d+)-([a-z]+)-c(\d+)-n(\d+)-r([a-z]+)$/.exec(parts.pop());
+    const searchSpec = Number(match[1]);
+    const policy = match[2];
+    const candidateBudget = Number(match[3]);
+    const nprobe = Number(match[4]);
+    const rerank = match[5];
+    if (searchSpec !== 1) return null;
+    if (!SEARCH_POLICIES.has(policy) || !RERANK_MODES.has(rerank)) return null;
+    if (!safeInteger(candidateBudget) || candidateBudget < 0) return null;
+    if (!safeInteger(nprobe) || nprobe < 0) return null;
+    if (policy === "flat" && candidateBudget === 0 && nprobe === 0 && rerank === "none") {
+      return null;
+    }
+    search = {
+      spec: searchSpec,
+      policy,
+      candidate_budget: candidateBudget,
+      nprobe,
+      rerank,
+    };
+  }
   let transform = null;
   let transformSeed = 0;
   let transformSpec = 1;
@@ -96,16 +127,30 @@ export function parseLaneId(value) {
     kernel === "d4"
       ? `${kernel}.v1.d${dim}.b${block}.q${base}`
       : `${kernel}.v1.d${dim}.b${block}.q${base}.r${residual}`;
-  const canonical = transform === null
+  let canonical = transform === null
     ? baseId
     : `${baseId}.t${transformSpec}-${transform}-s${transformSeed}`;
+  if (search !== null) {
+    canonical += `.search-v${search.spec}-${search.policy}`;
+    canonical += `-c${search.candidate_budget}-n${search.nprobe}`;
+    canonical += `-r${search.rerank}`;
+  }
+  if (visibility === "private") canonical += ".private";
   if (canonical !== value) return null;
-  const result = { lane_id: canonical, kernel, dim, base_bits: base, residual_bits: residual };
+  const result = {
+    lane_id: canonical,
+    kernel,
+    dim,
+    base_bits: base,
+    residual_bits: residual,
+    visibility,
+  };
   if (transform !== null) {
     result.transform = transform;
     result.transform_seed = transformSeed;
     result.transform_spec = transformSpec;
   }
+  if (search !== null) result.search = search;
   return result;
 }
 

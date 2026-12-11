@@ -45,6 +45,7 @@ verifiability, it is probably not a differentiator.
 | Now | Range-readable snapshot layout | serverless and browser need partial reads | M | format change |
 | Now | Query budget API + planner | makes recall/latency/bytes explicit | M | calibration |
 | Next | Snapshot branches and time travel | immutable snapshots + deltas already exist | M | GC and conflicts |
+| Now | Public/private lane release | user-owned lanes, local-first OSS | S | accidental release |
 | Next | Adaptive lane selection | lane sweep already measures Pareto lanes | S/M | selection stability |
 | Next | Vector-aware sharding | IVF already exists | M | rebalancing |
 | Later | SQL/dialect compatibility | familiar front-end over the same engine | L | semantics and scope |
@@ -59,6 +60,41 @@ verifiability, it is probably not a differentiator.
 | No | Multi-writer consensus | conflicts with single-writer model | XL | product risk |
 | No | Blockchain / token | no product need | XL | distraction |
 | No | Arbitrary code in the grid | violates T44 constraints | XL | security |
+
+## 0. Public and private lanes
+
+**Problem.** A user may tune a lane for a private corpus and not want the recipe
+or its fitted parameters to travel with every snapshot. Others may want to
+publish the same lane for anyone to reproduce. A paid private tier would
+contradict the project's OSS model.
+
+**Proposal.** Give every lane a publication scope, where a lane is codec plus
+search policy. Public lanes may be exported. Private lanes stay local by
+default; an explicit `--release-lane` writes the recipe into that one portable
+snapshot. Release does not change the local database, create an account, or call
+a server. Private lanes and private PRDs are free.
+
+**Why it is different.** Privacy is a local release decision, not a hosted
+feature gate. The manifest carries `lane_visibility`, and `LaneSpec` hashes the
+codec half and search half together, so a reader can tell whether it is holding
+a published recipe without a registry lookup.
+
+**Acceptance.**
+
+- public codec-only spec hashes are unchanged;
+- private `LaneSpec` hashes differ from their released copies;
+- non-default search policies change the lane id and spec hash;
+- local reads, writes, compaction, and snapshots preserve visibility;
+- portable export fails closed for a private lane without the release flag;
+- the release flag is per-export and does not mutate the source;
+- Python and Node both read a released snapshot with no account;
+- Python and the edge validator agree on canonical hashes and lane ids;
+- no billing, license, or network dependency is added.
+
+**First slice shipped:** `SearchSpec` and lane-level `LaneSpec.visibility`,
+`lane_visibility` in the local snapshot and `MYCS3`, the export gate, CLI flags,
+Python/Node parity, and tests. The lane catalog (`private/` then `public/`
+roots) is the next slice.
 
 ## 1. Range-readable snapshots
 

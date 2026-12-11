@@ -2,7 +2,7 @@
 
 Verdict: **parity**
 
-Corpus: `experiments/conformance/golden/corpus.json` (6 x 64D, 24014 bytes of golden files).
+Corpus: `experiments/conformance/golden/corpus.json` (6 x 64D, 24081 bytes of golden files).
 
 | lane | codec | bytes | codes sha256 | decoded sha256 | top-1 |
 | --- | --- | ---: | --- | --- | --- |

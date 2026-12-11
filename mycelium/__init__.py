@@ -7,7 +7,8 @@ from .geometry.duoprism import duoprism, polygon_vertices
 from .jsonutil import PayloadNotJSONError
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
-from .store.lane_spec import LaneSpec
+from .store.lane_scope import PRIVATE, PUBLIC
+from .store.lane_spec import LaneSpec, SearchSpec
 from .store.locking import DatabaseLockedError
 
 __all__ = [
@@ -18,6 +19,9 @@ __all__ = [
     "ScanItem",
     "ScanPage",
     "LaneSpec",
+    "SearchSpec",
+    "PUBLIC",
+    "PRIVATE",
     "DatabaseLockedError",
     "PayloadNotJSONError",
     "Polytope",

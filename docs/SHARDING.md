@@ -43,7 +43,7 @@ db/
 - manifest schema + `ShardSpec` schema
 - `dim`, `shard_count`, `key_hash`
 - `ShardSpec` hash
-- storage options
+- storage options, including `lane_visibility`
 - per-shard file name, count, SHA-256
 
 Each shard is a normal `MyceliumKV` snapshot with its own WAL.
@@ -93,10 +93,12 @@ portable/
   ...
 ```
 
-The top manifest carries the `ShardSpec` hash and per-shard SHA-256. Each
-`MYCS3` carries its own checksum. The Node reader
-`integrations/vant/lib/sharded-snapshot.js` verifies both, loads every shard,
-and merges top-k with the shard id attached.
+The top manifest carries the `ShardSpec` hash, `lane_visibility`, and per-shard
+SHA-256. Each `MYCS3` carries its own checksum and lane visibility. A private
+sharded lane fails the portable export closed unless `release_lane=True`; the
+release is recorded as `"public"` in the top manifest and every shard. The Node
+reader `integrations/vant/lib/sharded-snapshot.js` verifies both, loads every
+shard, and merges top-k with the shard id attached.
 
 On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
 Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is
