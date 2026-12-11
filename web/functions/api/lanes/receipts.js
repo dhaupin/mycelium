@@ -56,6 +56,16 @@ function boundedString(value, max) {
 export function parseLaneId(value) {
   if (typeof value !== "string" || value.length > MAX_LANE_ID) return null;
   const parts = value.split(".");
+  let transform = null;
+  let transformSeed = 0;
+  let transformSpec = 1;
+  const tag = parts[parts.length - 1];
+  if (parts.length > 5 && /^t\d+-[a-z0-9_]+-s\d+$/.test(tag)) {
+    const match = /^t(\d+)-([a-z0-9_]+)-s(\d+)$/.exec(parts.pop());
+    transformSpec = Number(match[1]);
+    transform = match[2];
+    transformSeed = Number(match[3]);
+  }
   if (parts.length !== 5 && parts.length !== 6) return null;
   const [kernel, version, dimPart, blockPart, basePart, residualPart] = parts;
   if (!/^v\d+$/.test(version) || !/^d\d+$/.test(dimPart)) return null;
@@ -73,12 +83,26 @@ export function parseLaneId(value) {
   if (!safeInteger(base) || base < 2 || base > 8) return null;
   if (kernel === "d4" && residualPart !== undefined) return null;
   if (kernel === "e8" && (!safeInteger(residual) || residual < 2 || residual > 8)) return null;
-  const canonical =
+  if (transform !== null) {
+    if (transform !== "hadamard" || transformSpec !== 1) return null;
+    if ((dim & (dim - 1)) !== 0) return null;
+    if (!safeInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) return null;
+  }
+  const baseId =
     kernel === "d4"
       ? `${kernel}.v1.d${dim}.b${block}.q${base}`
       : `${kernel}.v1.d${dim}.b${block}.q${base}.r${residual}`;
+  const canonical = transform === null
+    ? baseId
+    : `${baseId}.t${transformSpec}-${transform}-s${transformSeed}`;
   if (canonical !== value) return null;
-  return { lane_id: canonical, kernel, dim, base_bits: base, residual_bits: residual };
+  const result = { lane_id: canonical, kernel, dim, base_bits: base, residual_bits: residual };
+  if (transform !== null) {
+    result.transform = transform;
+    result.transform_seed = transformSeed;
+    result.transform_spec = transformSpec;
+  }
+  return result;
 }
 
 function normalizeCorpus(raw, runs, errors) {
@@ -109,7 +133,26 @@ function normalizeCorpus(raw, runs, errors) {
   if (raw.runs !== undefined) {
     if (!safeInteger(raw.runs) || raw.runs !== runs) errors.push("corpus.runs must match receipt runs");
   }
-  return {
+  const transform = raw.transform ?? "identity";
+  const transformSeed = raw.transform_seed ?? 0;
+  const outlierDims = raw.outlier_dims ?? 0;
+  const outlierScale = raw.outlier_scale ?? 1;
+  if (transform !== "identity" && transform !== "hadamard") {
+    errors.push("corpus.transform must be identity or hadamard");
+  }
+  if (!safeInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
+    errors.push("corpus.transform_seed must be an unsigned 32-bit integer");
+  }
+  if (transform === "identity" && transformSeed !== 0) {
+    errors.push("corpus.transform_seed must be 0 for identity");
+  }
+  if (!safeInteger(outlierDims) || outlierDims < 0 || (safeInteger(dim) && outlierDims > dim)) {
+    errors.push("corpus.outlier_dims must be an integer within dim");
+  }
+  if (!finiteNumber(outlierScale) || outlierScale <= 0) {
+    errors.push("corpus.outlier_scale must be a positive finite number");
+  }
+  const normalized = {
     source: source ?? null,
     dim,
     train,
@@ -118,6 +161,16 @@ function normalizeCorpus(raw, runs, errors) {
     lanes,
     runs,
   };
+  if (transform !== "identity") {
+    normalized.transform = transform;
+    normalized.transform_seed = transformSeed;
+    normalized.outlier_dims = outlierDims;
+    normalized.outlier_scale = outlierScale;
+  } else if (outlierDims !== 0 || outlierScale !== 1) {
+    normalized.outlier_dims = outlierDims;
+    normalized.outlier_scale = outlierScale;
+  }
+  return normalized;
 }
 
 function normalizeRow(raw, runs, errors, index) {

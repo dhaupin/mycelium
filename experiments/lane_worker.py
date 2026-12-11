@@ -28,6 +28,8 @@ def build_submission(
             report["corpus"]["samples"],
             report["corpus"]["clusters"],
             report["corpus"]["seed"],
+            outlier_dims=report["corpus"].get("outlier_dims", 0),
+            outlier_scale=report["corpus"].get("outlier_scale", 1.0),
         )
     if lane.dim != report["corpus"]["dim"]:
         raise ValueError(f"lane dim {lane.dim} does not match corpus dim {report['corpus']['dim']}")

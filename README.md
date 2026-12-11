@@ -229,4 +229,5 @@ labs/                PRD, tasks, laws, decisions, reports, lane program
 
 ---
 
-© 2026 [Creadev.org](https://creadev.org). mycelium is MIT-licensed.
+© 2026 [Creadev.org](https://creadev.org). mycelium is MIT-licensed. See
+[LEGAL.md](LEGAL.md) for naming, non-affiliation, and disclosures.

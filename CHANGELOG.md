@@ -12,7 +12,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Package names.** `mycelium-db` is available on npm, PyPI, and crates.io, so
   the Cargo package now matches the product name. The optional native wheel is
   `mycelium-db-native`; the library crate remains `mycelium_core`. Package
-  metadata lists Creadev as author and dhaupin as maintainer/contributor.
+  metadata lists Creadev.org as author and dhaupin as maintainer/contributor.
 - **Local lab dogfood.** The browser lab now states that it runs the same shared
   codec core that ships in `mycelium-db`. It is the codec path, not the full
   database yet; the browser benchmark arena (B1) is the next local surface.

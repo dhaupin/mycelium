@@ -111,11 +111,15 @@ def main() -> None:
     parser.add_argument("--train", type=int, default=TRAIN)
     parser.add_argument("--queries", type=int, default=QUERIES)
     parser.add_argument("--seeds", default=",".join(map(str, SEEDS)))
+    parser.add_argument("--transform", default="identity")
+    parser.add_argument("--transform-seed", type=int, default=0)
     args = parser.parse_args()
     seeds = tuple(int(value) for value in args.seeds.split(",") if value)
 
     embeddings, dataset = load_digits_corpus()
-    specs = generate_specs(embeddings.shape[1])
+    specs = generate_specs(
+        embeddings.shape[1], args.transform, args.transform_seed
+    )
     rows: list[dict] = []
     splits: list[dict] = []
     for seed in seeds:
@@ -167,6 +171,8 @@ def main() -> None:
         "fit": args.train,
         "queries": args.queries,
         "seeds": list(seeds),
+        "transform": args.transform,
+        "transform_seed": args.transform_seed,
         "candidates": len(specs),
         "evaluations": len(rows),
         "passed": len(rows) - len(failed),

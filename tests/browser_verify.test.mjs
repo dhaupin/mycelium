@@ -6,6 +6,7 @@ import {
   buildCorpus,
   exactTopK,
   evaluateLane,
+  laneId,
   laneSpecs,
   pareto,
 } from '../web/dist/js/lane-codec.mjs';
@@ -102,4 +103,50 @@ test('verifier accepts a full 56-lane one-run receipt', () => {
   assert.equal(report.verified, true);
   assert.equal(report.lanes_checked, 56);
   assert.equal(report.coverage, 1);
+});
+
+test('verifier recomputes a Hadamard outlier receipt', () => {
+  const dim = 64;
+  const transform = 'hadamard';
+  const transformSeed = 123;
+  const corpus = buildCorpus({
+    dim,
+    train: 64,
+    queries: 16,
+    seed: 39,
+    outlierDims: 8,
+    outlierScale: 8,
+  });
+  const truth = exactTopK(corpus.train, corpus.queries, 10);
+  const specs = laneSpecs(dim, transform, transformSeed).slice(0, 4);
+  const rows = specs.map((spec) => {
+    const row = evaluateLane(spec, corpus.train, corpus.queries, truth);
+    return { ...row, lane_id: laneId(spec), runs: 1, pareto_runs: 1 };
+  });
+  const receipt = {
+    schema: 'mycelium-browser-job@1',
+    task_id: 'local-synthetic-56',
+    network: false,
+    verification: false,
+    runs: 1,
+    corpus: {
+      source: 'synthetic-outlier-local-seed-39',
+      dim,
+      train: 64,
+      queries: 16,
+      runs: 1,
+      lanes: rows.length,
+      seed: 39,
+      transform,
+      transform_seed: transformSeed,
+      outlier_dims: 8,
+      outlier_scale: 8,
+    },
+    rows,
+    pareto_ids: rows.map((row) => row.lane_id),
+    best_bytes: { lane_id: rows[0].lane_id, bytes: rows[0].bytes },
+  };
+  const report = verifyReceipt(receipt, { maxRuns: 1 });
+  assert.equal(report.verified, true);
+  assert.equal(report.lanes_checked, 4);
 });

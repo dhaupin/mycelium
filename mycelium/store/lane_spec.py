@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from .codecs import make_codec
+from .transforms import IDENTITY, SUPPORTED_TRANSFORMS, make_transform
 
 KERNEL_BLOCKS = {"d4": 4, "e8": 8}
 SUPPORTED_FITS = {"per-block-center-scale"}
@@ -28,6 +30,9 @@ class LaneSpec:
     fit: str = "per-block-center-scale"
     packing: str = "little-endian-contiguous"
     spec: int = 1
+    transform: str = IDENTITY
+    transform_seed: int = 0
+    transform_spec: int = 1
 
     def __post_init__(self) -> None:
         kernel = self.kernel.lower()
@@ -54,6 +59,21 @@ class LaneSpec:
             raise ValueError(f"unsupported fit: {self.fit}")
         if self.packing not in SUPPORTED_PACKING:
             raise ValueError(f"unsupported packing: {self.packing}")
+        transform = str(self.transform or IDENTITY).lower()
+        object.__setattr__(self, "transform", transform)
+        if transform not in SUPPORTED_TRANSFORMS:
+            raise ValueError(f"unsupported transform: {self.transform}")
+        if int(self.transform_spec) != 1:
+            raise ValueError(f"unsupported transform spec version: {self.transform_spec}")
+        if transform == IDENTITY and int(self.transform_seed) != 0:
+            raise ValueError("identity transform does not take a seed")
+        if transform != IDENTITY:
+            if self.dim & (self.dim - 1):
+                raise ValueError("hadamard transform requires a power-of-two dimension")
+            if not 0 <= int(self.transform_seed) <= 0xFFFFFFFF:
+                raise ValueError("transform_seed must be an unsigned 32-bit integer")
+        object.__setattr__(self, "transform_seed", int(self.transform_seed))
+        object.__setattr__(self, "transform_spec", int(self.transform_spec))
 
     @property
     def codec_name(self) -> str:
@@ -64,7 +84,7 @@ class LaneSpec:
         return self.codec_name
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "spec": self.spec,
             "kernel": self.kernel,
             "dim": self.dim,
@@ -74,6 +94,15 @@ class LaneSpec:
             "fit": self.fit,
             "packing": self.packing,
         }
+        if self.transform != IDENTITY:
+            data.update(
+                {
+                    "transform": self.transform,
+                    "transform_seed": self.transform_seed,
+                    "transform_spec": self.transform_spec,
+                }
+            )
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> "LaneSpec":
@@ -86,11 +115,24 @@ class LaneSpec:
             fit=data.get("fit", "per-block-center-scale"),
             packing=data.get("packing", "little-endian-contiguous"),
             spec=int(data.get("spec", 1)),
+            transform=data.get("transform", IDENTITY),
+            transform_seed=int(data.get("transform_seed", 0)),
+            transform_spec=int(data.get("transform_spec", 1)),
         )
 
     @classmethod
     def from_lane_id(cls, lane_id: str) -> "LaneSpec":
         parts = lane_id.split(".")
+        transform = IDENTITY
+        transform_seed = 0
+        transform_spec = 1
+        if parts and re.fullmatch(r"t\d+-[a-z0-9_]+-s\d+", parts[-1]):
+            tag = parts.pop()
+            match = re.fullmatch(r"t(\d+)-([a-z0-9_]+)-s(\d+)", tag)
+            assert match is not None
+            transform_spec = int(match.group(1))
+            transform = match.group(2)
+            transform_seed = int(match.group(3))
         if len(parts) not in (5, 6):
             raise ValueError(f"invalid lane id: {lane_id}")
         kernel, version, dim, block, base = parts[:5]
@@ -101,14 +143,20 @@ class LaneSpec:
         residual = parts[5] if len(parts) == 6 else "r0"
         if not residual.startswith("r"):
             raise ValueError(f"invalid lane residual: {residual}")
-        return cls(
+        spec = cls(
             kernel=kernel,
             dim=int(dim[1:]),
             block=int(block[1:]),
             base_bits=int(base[1:]),
             residual_bits=int(residual[1:]),
             spec=int(version[1:]),
+            transform=transform,
+            transform_seed=transform_seed,
+            transform_spec=transform_spec,
         )
+        if spec.lane_id() != lane_id:
+            raise ValueError(f"non-canonical lane id: {lane_id}")
+        return spec
 
     def canonical_json(self) -> str:
         return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
@@ -118,14 +166,22 @@ class LaneSpec:
 
     def lane_id(self) -> str:
         suffix = f".r{self.residual_bits}" if self.kernel == "e8" else ""
-        return (
+        lane = (
             f"{self.kernel}.v{self.spec}.d{self.dim}.b{self.block}"
             f".q{self.base_bits}{suffix}"
         )
+        if self.transform != IDENTITY:
+            lane += f".t{self.transform_spec}-{self.transform}-s{self.transform_seed}"
+        return lane
 
     def make_codec(self):
         return make_codec(
             self.codec_name, self.dim, self.base_bits, self.residual_bits
+        )
+
+    def make_transform(self):
+        return make_transform(
+            self.transform, self.dim, self.transform_seed, self.transform_spec
         )
 
     def to_manifest(self) -> dict:

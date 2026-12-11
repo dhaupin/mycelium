@@ -1,0 +1,495 @@
+{
+  "schema": "mycelium-lane-transform-gate@1",
+  "generated_at": "2026-12-11T04:34:29.139121+00:00",
+  "code_version": "0.1.0",
+  "transform": "hadamard",
+  "transform_seed": 123,
+  "corpora": [
+    "digits",
+    "synthetic-outlier"
+  ],
+  "dataset": {
+    "source": "sklearn-digits",
+    "documents": 1797,
+    "dim": 64,
+    "modality": "image-pixels",
+    "note": "20 Newsgroups and Olivetti downloads returned HTTP 403"
+  },
+  "seeds": [
+    7,
+    11,
+    23
+  ],
+  "lanes": [
+    "e8.v1.d64.b8.q6.r5",
+    "e8.v1.d64.b8.q7.r5",
+    "d4.v1.d64.b4.q6"
+  ],
+  "rows": [
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.01118079,
+      "recall_at_10": 0.991167
+    },
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00079057,
+      "recall_at_10": 0.996833
+    },
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00258194,
+      "recall_at_10": 0.996333
+    },
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00019202,
+      "recall_at_10": 0.998833
+    },
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 2.46780376,
+      "recall_at_10": 0.867333
+    },
+    {
+      "corpus": "digits",
+      "seed": 7,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.46747112,
+      "recall_at_10": 0.934167
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.01158206,
+      "recall_at_10": 0.990333
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00111576,
+      "recall_at_10": 0.997
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00270278,
+      "recall_at_10": 0.995667
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00027278,
+      "recall_at_10": 0.998
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 3.34578293,
+      "recall_at_10": 0.839833
+    },
+    {
+      "corpus": "digits",
+      "seed": 11,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.64468609,
+      "recall_at_10": 0.931333
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.01099609,
+      "recall_at_10": 0.989
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00079789,
+      "recall_at_10": 0.996833
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00264698,
+      "recall_at_10": 0.994833
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00018704,
+      "recall_at_10": 0.998667
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 2.37198892,
+      "recall_at_10": 0.862
+    },
+    {
+      "corpus": "digits",
+      "seed": 23,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.46496406,
+      "recall_at_10": 0.9435
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.00394827,
+      "recall_at_10": 0.995333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00079832,
+      "recall_at_10": 0.998
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00094408,
+      "recall_at_10": 0.998667
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00019387,
+      "recall_at_10": 0.997333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 0.48838835,
+      "recall_at_10": 0.927333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 7,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.52908392,
+      "recall_at_10": 0.966667
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.00393243,
+      "recall_at_10": 0.998
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00075571,
+      "recall_at_10": 0.998667
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00097838,
+      "recall_at_10": 0.999333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00018238,
+      "recall_at_10": 0.999333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 0.50832102,
+      "recall_at_10": 0.929333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 11,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.51049985,
+      "recall_at_10": 0.969333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 93,
+      "mse": 0.0038022,
+      "recall_at_10": 0.998667
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 93,
+      "mse": 0.00079683,
+      "recall_at_10": 0.999333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 101,
+      "mse": 0.00089728,
+      "recall_at_10": 0.998
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 101,
+      "mse": 0.00019125,
+      "recall_at_10": 0.999333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "identity",
+      "transform_seed": 0,
+      "bytes_per_code": 48,
+      "mse": 0.49011639,
+      "recall_at_10": 0.929333
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "seed": 23,
+      "lane": "d4.v1.d64.b4.q6",
+      "transform": "hadamard",
+      "transform_seed": 123,
+      "bytes_per_code": 48,
+      "mse": 0.52396728,
+      "recall_at_10": 0.978
+    }
+  ],
+  "summary": [
+    {
+      "corpus": "digits",
+      "lane": "d4.v1.d64.b4.q6",
+      "identity_recall": 0.8563886666666667,
+      "hadamard_recall": 0.9363333333333334,
+      "recall_delta": 0.07994466666666666,
+      "identity_mse": 2.7285252033333336,
+      "hadamard_mse": 0.52570709,
+      "mse_delta": -2.2028181133333335,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    },
+    {
+      "corpus": "digits",
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "identity_recall": 0.9901666666666666,
+      "hadamard_recall": 0.9968886666666666,
+      "recall_delta": 0.006722000000000006,
+      "identity_mse": 0.011252980000000001,
+      "hadamard_mse": 0.0009014066666666666,
+      "mse_delta": -0.010351573333333334,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    },
+    {
+      "corpus": "digits",
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "identity_recall": 0.9956109999999999,
+      "hadamard_recall": 0.9984999999999999,
+      "recall_delta": 0.0028890000000000304,
+      "identity_mse": 0.0026439,
+      "hadamard_mse": 0.00021728,
+      "mse_delta": -0.00242662,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "lane": "d4.v1.d64.b4.q6",
+      "identity_recall": 0.9286663333333333,
+      "hadamard_recall": 0.9713333333333334,
+      "recall_delta": 0.04266700000000012,
+      "identity_mse": 0.4956085866666667,
+      "hadamard_mse": 0.5211836833333333,
+      "mse_delta": 0.02557509666666663,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "lane": "e8.v1.d64.b8.q6.r5",
+      "identity_recall": 0.9973333333333333,
+      "hadamard_recall": 0.9986666666666667,
+      "recall_delta": 0.0013333333333334085,
+      "identity_mse": 0.0038943,
+      "hadamard_mse": 0.0007836200000000001,
+      "mse_delta": -0.0031106799999999998,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    },
+    {
+      "corpus": "synthetic-outlier",
+      "lane": "e8.v1.d64.b8.q7.r5",
+      "identity_recall": 0.9986666666666667,
+      "hadamard_recall": 0.9986663333333334,
+      "recall_delta": -3.333333332689037e-07,
+      "identity_mse": 0.0009399133333333334,
+      "hadamard_mse": 0.00018916666666666667,
+      "mse_delta": -0.0007507466666666667,
+      "bytes_equal": true,
+      "seeds": [
+        7,
+        11,
+        23
+      ]
+    }
+  ],
+  "gates": {
+    "finite": true,
+    "bytes_equal": true,
+    "recall_not_worse": true,
+    "has_recall_gain": true
+  },
+  "passed": true
+}

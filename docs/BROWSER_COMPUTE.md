@@ -30,6 +30,13 @@ Node and the browser encode and decode the same vectors, and
 in place. If browser and Python disagree by one bit, the lab result is not
 reusable.
 
+The worker also accepts `transform: "hadamard"` plus a seed, and an optional
+outlier fixture. The default synthetic Gaussian corpus is rotation-invariant,
+so a transform sweep on that corpus alone proves nothing; the outlier fixture
+exists to make the transform axis visible. The browser and Python sign generator
+share the same xorshift32 contract, and the transform tag is part of the lane id
+and spec hash.
+
 ## T43 result
 
 - one run: 56 lanes in **394 ms**, **20 Pareto**

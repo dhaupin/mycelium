@@ -84,13 +84,13 @@ def test_publish_metadata_points_at_the_public_project():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
-    assert project["authors"] == [{"name": "Creadev"}]
+    assert project["authors"] == [{"name": "Creadev.org"}]
     assert project["maintainers"] == [{"name": "dhaupin"}]
     assert project["urls"]["Homepage"] == "https://mycelium.creadev.org"
     assert project["urls"]["Repository"] == "https://github.com/dhaupin/mycelium"
 
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    assert package["author"] == "Creadev"
+    assert package["author"] == "Creadev.org"
     assert package["contributors"] == [{"name": "dhaupin"}]
     assert package["bugs"]["url"] == "https://github.com/dhaupin/mycelium/issues"
     assert "vector-database" in package["keywords"]

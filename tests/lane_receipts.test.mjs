@@ -27,9 +27,8 @@ const example = JSON.parse(
   readFileSync(new URL("../labs/data/browser_receipt_example.json", import.meta.url)),
 );
 
-// Python: hashlib.sha256(json.dumps(receipt, sort_keys=True,
-// separators=(",", ":")).encode()).hexdigest()[:32] over the normalized example.
-const EXAMPLE_ID = "d2ddc4cc0677e55895b74ff4797e3dbb";
+// sha256 of the edge-normalized example, canonical JSON, first 32 hex chars.
+const EXAMPLE_ID = "05ed38b125fee61a5fd7bd87a672714e";
 
 function fakeKV(store = new Map()) {
   return {
@@ -84,6 +83,34 @@ function body(payload) {
   return JSON.stringify(payload);
 }
 
+test("lane ids accept the versioned Hadamard suffix", () => {
+  const parsed = parseLaneId("e8.v1.d64.b8.q6.r5.t1-hadamard-s123");
+  assert.equal(parsed.lane_id, "e8.v1.d64.b8.q6.r5.t1-hadamard-s123");
+  assert.equal(parsed.transform, "hadamard");
+  assert.equal(parsed.transform_seed, 123);
+  assert.equal(parsed.transform_spec, 1);
+  assert.equal(parseLaneId("e8.v1.d64.b8.q6.r5.t1-hadamard-s0123"), null);
+  assert.equal(parseLaneId("e8.v1.d60.b8.q6.r5.t1-hadamard-s123"), null);
+});
+
+test("receipt normalization keeps transform and outlier corpus metadata", () => {
+  const transformed = structuredClone(example);
+  const suffix = ".t1-hadamard-s123";
+  transformed.corpus.transform = "hadamard";
+  transformed.corpus.transform_seed = 123;
+  transformed.corpus.outlier_dims = 8;
+  transformed.corpus.outlier_scale = 8;
+  for (const row of transformed.rows) row.lane_id += suffix;
+  transformed.pareto_ids = transformed.pareto_ids.map((id) => id + suffix);
+  transformed.best_bytes.lane_id += suffix;
+  const { receipt, errors } = normalizeReceipt(transformed);
+  assert.deepEqual(errors, []);
+  assert.equal(receipt.corpus.transform, "hadamard");
+  assert.equal(receipt.corpus.transform_seed, 123);
+  assert.equal(receipt.corpus.outlier_dims, 8);
+  assert.equal(receipt.corpus.outlier_scale, 8);
+});
+
 test("readiness reports a degraded store without the KV binding", async () => {
   const response = await onRequestGet({ request: get() });
   assert.equal(response.status, 200);
@@ -108,7 +135,7 @@ test("the LANE_GRID_ENABLED kill switch disables readiness and writes", async ()
   assert.equal(kv.puts.length, 0);
 });
 
-test("receipt id matches the Python canonical hash", async () => {
+test("receipt id matches the committed edge canonical hash", async () => {
   const { receipt, errors } = normalizeReceipt(example);
   assert.deepEqual(errors, []);
   const canonical = canonicalJson(receipt);

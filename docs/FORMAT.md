@@ -9,6 +9,10 @@
 [../experiments/conformance/README.md](../experiments/conformance/README.md),
 [../labs/reports/e1-format-boundary-audit.md](../labs/reports/e1-format-boundary-audit.md)
 
+> **Naming note:** `MYCS3` here is **Mycelium Snapshot v3**, the portable
+> snapshot format. It is not NOAA's **Multi-Year CORS Solution 3** (also
+> abbreviated MYCS3), a geodetic product. See [LEGAL.md](../LEGAL.md).
+
 This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
 revised. Run `python -m experiments.conformance` to see the current verdict.
@@ -308,7 +312,19 @@ d4.v1.d<dim>.b4.q<base_bits>
 e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
 ```
 
-Examples: `d4.v1.d64.b4.q6`, `e8.v1.d64.b8.q7.r5`.
+An experimental transform appends one versioned tag:
+
+```text
+...t<transform_spec>-<transform>-s<seed>
+```
+
+Examples: `d4.v1.d64.b4.q6`, `e8.v1.d64.b8.q7.r5`,
+`d4.v1.d64.b4.q6.t1-hadamard-s123`.
+
+The transform is a lane preprocessing step, not a codec and not a `MYCS3`
+container change. `hadamard` requires a power-of-two dimension. The matrix is
+generated from the seed; the seed and transform version are the only stored
+metadata. Identity lanes keep their existing ids and hashes.
 
 The `LaneSpec` canonical object is:
 
@@ -325,9 +341,11 @@ The `LaneSpec` canonical object is:
 }
 ```
 
+Non-identity lanes add `transform`, `transform_seed`, and `transform_spec`.
 `spec_hash` is `SHA-256(canonical_json(spec))`, lowercase hex. `lane_id` is
-derived from `kernel`, `spec`, `dim`, `block`, `base_bits`, and `residual_bits`;
-`fit` and `packing` are part of the hash but not the id.
+derived from `kernel`, `spec`, `dim`, `block`, `base_bits`, and `residual_bits`,
+plus the transform tag when present; `fit`, `packing`, and transform metadata
+are part of the hash.
 
 ## 5. `MYCD3` delta journal
 
@@ -599,8 +617,9 @@ the contract:
 13. `MYCS3` carries manifest `"version": 2`; the container and manifest
     versions advance independently and this is not yet documented at the
     writer.
-14. Python `LaneSpec.from_lane_id` normalizes some non-canonical ids that the
-    JavaScript edge parser rejects.
+14. Python `LaneSpec.from_lane_id` and the JavaScript edge parser both reject
+    non-canonical ids, including non-canonical transform suffixes. Keep the two
+    parsers in sync when a new transform tag is added.
 
 Each gap needs either a test that closes it or an explicit decision that it is
 out of scope.

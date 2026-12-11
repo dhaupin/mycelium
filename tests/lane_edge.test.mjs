@@ -11,6 +11,26 @@ test("edge canonical hash matches the Python LaneSpec hash", async () => {
   assert.equal(await specHash(submission.spec), submission.spec_hash);
 });
 
+test("edge canonical hash matches the Python transform spec hash", async () => {
+  const transformSpec = {
+    spec: 1,
+    kernel: "d4",
+    dim: 64,
+    block: 4,
+    base_bits: 6,
+    residual_bits: 0,
+    fit: "per-block-center-scale",
+    packing: "little-endian-contiguous",
+    transform: "hadamard",
+    transform_seed: 123,
+    transform_spec: 1,
+  };
+  assert.equal(
+    await specHash(transformSpec),
+    "88f87832145dd6f050986384ecc47cf0f9d92e0bdc6af8ac7f956e89ce816506",
+  );
+});
+
 test("edge validator accepts a data-only submission", async () => {
   const receipt = await validatePayload(submission);
   assert.equal(receipt.valid, true);

@@ -1493,6 +1493,16 @@ worker after the tab closes.</p>
       <input id="runs" type="number" min="1" max="1000" value="1" style="width:72px;background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit"
         title="Each run uses a new deterministic corpus seed; 100 runs is 5,600 lane evaluations.">
     </label>
+    <label>Transform
+      <select id="transform" style="background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit">
+        <option value="identity">identity</option>
+        <option value="hadamard">hadamard</option>
+      </select>
+    </label>
+    <label>Seed
+      <input id="transformSeed" type="number" min="0" max="4294967295" value="123" style="width:112px;background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit">
+    </label>
+    <label style="max-width:none"><input type="checkbox" id="outliers"> Outlier fixture</label>
     <button id="run" disabled>Run job</button>
     <button id="stop" disabled>Stop</button>
     <button id="export" disabled>Export JSON</button>
@@ -1523,6 +1533,9 @@ promotion vote.</div>
 const consent = document.getElementById('consent');
 const runButton = document.getElementById('run');
 const runsInput = document.getElementById('runs');
+const transformInput = document.getElementById('transform');
+const transformSeedInput = document.getElementById('transformSeed');
+const outliersInput = document.getElementById('outliers');
 const stopButton = document.getElementById('stop');
 const exportButton = document.getElementById('export');
 const status = document.getElementById('status');
@@ -1600,7 +1613,10 @@ function start() {
         const best = message.best_bytes && Number.isFinite(message.best_bytes.bytes) ? `${message.best_bytes.bytes} B` : 'n/a';
         stats.textContent = `${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'} · ${rows.length} lanes · frontier ${paretoIds.size} · best ${best}`;
         status.textContent = `Done in ${Number(message.elapsed_ms || 0).toFixed(0)} ms. ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'} local only; nothing was uploaded.`;
-        corpusLabel.textContent = `${message.corpus.source} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`;
+        const transformLabel = message.corpus.transform && message.corpus.transform !== 'identity'
+          ? ` · ${message.corpus.transform} seed ${message.corpus.transform_seed}`
+          : '';
+        corpusLabel.textContent = `${message.corpus.source}${transformLabel} · ${message.corpus.train} fit · ${message.corpus.queries} queries · ${message.corpus.dim}D · ${message.runs || 1} run${(message.runs || 1) === 1 ? '' : 's'}`;
         setBadge('pareto', paretoIds.size > 0);
         setBadge('small', rows.some((row) => row.bytes <= 32));
         setBadge('full', rows.length === 56);
@@ -1620,7 +1636,18 @@ function start() {
   };
   runButton.disabled = true;
   stopButton.disabled = false;
-  worker.postMessage({ type: 'run', dim: 64, train: 192, queries: 64, seed: 39, runs });
+  worker.postMessage({
+    type: 'run',
+    dim: 64,
+    train: 192,
+    queries: 64,
+    seed: 39,
+    runs,
+    transform: transformInput.value,
+    transformSeed: Math.max(0, Math.min(4294967295, Math.floor(Number(transformSeedInput.value) || 0))),
+    outlierDims: outliersInput.checked ? 8 : 0,
+    outlierScale: 8,
+  });
 }
 consent.addEventListener('change', () => {
   runButton.disabled = !consent.checked || Boolean(worker);

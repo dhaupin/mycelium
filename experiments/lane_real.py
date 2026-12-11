@@ -49,28 +49,33 @@ def _topk(distances: np.ndarray, k: int = 10) -> np.ndarray:
 
 
 def evaluate_spec(spec: LaneSpec, train: np.ndarray, queries: np.ndarray) -> dict:
+    transform = spec.make_transform()
+    fitted = transform.forward(train)
+    query_vectors = transform.forward(queries)
     codec = spec.make_codec()
     start = time.perf_counter()
-    codec.fit(train)
+    codec.fit(fitted)
     fit_ms = (time.perf_counter() - start) * 1000
 
     start = time.perf_counter()
-    codes = [codec.encode(vector) for vector in train]
-    query_codes = [codec.encode(vector) for vector in queries]
+    codes = [codec.encode(vector) for vector in fitted]
     encode_ms = (time.perf_counter() - start) * 1000
 
     start = time.perf_counter()
     decoded = np.asarray([codec.decode(code) for code in codes], dtype=float)
-    decoded_queries = np.asarray([codec.decode(code) for code in query_codes], dtype=float)
     decode_ms = (time.perf_counter() - start) * 1000
 
-    mse = float(np.mean(np.sum((train - decoded) ** 2, axis=1)))
+    mse = float(np.mean(np.sum((fitted - decoded) ** 2, axis=1)))
     start = time.perf_counter()
-    truth = _topk(np.sum((train[None, :, :] - queries[:, None, :]) ** 2, axis=2))
+    truth = _topk(
+        np.sum((fitted[None, :, :] - query_vectors[:, None, :]) ** 2, axis=2)
+    )
+    # Keep the query unquantized. The store search path does this; the old
+    # lane evaluator encoded and decoded the query, which hid ADC gains.
     distances = (
-        np.sum(decoded_queries**2, axis=1)[:, None]
+        np.sum(query_vectors**2, axis=1)[:, None]
         + np.sum(decoded**2, axis=1)[None, :]
-        - 2.0 * decoded_queries @ decoded.T
+        - 2.0 * query_vectors @ decoded.T
     )
     predicted = _topk(distances)
     search_ms = (time.perf_counter() - start) * 1000

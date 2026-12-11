@@ -11,6 +11,7 @@ import {
   exactTopK,
   fitD4,
   fitE8,
+  laneId,
   laneSpecs,
   pareto,
 } from '../web/dist/js/lane-codec.mjs';
@@ -42,6 +43,25 @@ test('browser E8 bytes match the Python golden code', () => {
   const decoded = decodeE8(codec, encodeE8(codec, train[0]));
   assert.equal(decoded.length, 16);
   assert.ok(Number.isFinite(decoded[0]));
+});
+
+test('Hadamard lane ids and outlier recall are exposed to the worker', () => {
+  const corpus = buildCorpus({
+    dim: 64,
+    train: 128,
+    queries: 64,
+    seed: 39,
+    outlierDims: 8,
+    outlierScale: 8,
+  });
+  const truth = exactTopK(corpus.train, corpus.queries, 10);
+  const specs = laneSpecs(64, 'hadamard', 123);
+  assert.equal(specs.length, 56);
+  const spec = specs.find((row) => row.kernel === 'd4' && row.baseBits === 5);
+  assert.equal(laneId(spec), 'd4.v1.d64.b4.q5.t1-hadamard-s123');
+  const row = evaluateLane(spec, corpus.train, corpus.queries, truth);
+  assert.equal(row.bytes, 40);
+  assert.ok(row.recall_at_10 >= 0.9);
 });
 
 test('local sweep covers 56 lanes and yields a Pareto frontier', () => {

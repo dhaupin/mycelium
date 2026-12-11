@@ -9,9 +9,20 @@ const {
   decodeD4,
   encodeE8,
   decodeE8,
+  hadamardForward,
+  hadamardInverse,
 } = globalThis.MyceliumCodec;
 
-export { fitD4, fitE8, encodeD4, decodeD4, encodeE8, decodeE8 };
+export {
+  fitD4,
+  fitE8,
+  encodeD4,
+  decodeD4,
+  encodeE8,
+  decodeE8,
+  hadamardForward,
+  hadamardInverse,
+};
 
 const DIM_DEFAULT = 64;
 const D4_BLOCK = 4;
@@ -36,46 +47,73 @@ function normal(rng) {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(TWO_PI * v);
 }
 
-export function buildCorpus({ dim = DIM_DEFAULT, train = 192, queries = 64, clusters = 6, seed = 39 } = {}) {
+export function buildCorpus({
+  dim = DIM_DEFAULT,
+  train = 192,
+  queries = 64,
+  clusters = 6,
+  seed = 39,
+  outlierDims = 0,
+  outlierScale = 1,
+} = {}) {
   const rng = makeRng(seed);
   const centers = Array.from({ length: clusters }, () => {
     const center = new Float64Array(dim);
     for (let i = 0; i < dim; i += 1) center[i] = normal(rng);
     return center;
   });
+  const outlierCount = Math.max(0, Math.min(dim, Math.floor(Number(outlierDims) || 0)));
   const sample = (label) => {
     const vector = new Float64Array(dim);
     const center = centers[label % clusters];
     for (let i = 0; i < dim; i += 1) vector[i] = center[i] + 0.35 * normal(rng);
+    for (let i = 0; i < outlierCount; i += 1) vector[i] *= outlierScale;
     return vector;
   };
   const trainVectors = Array.from({ length: train }, (_, i) => sample(i));
   const queryVectors = Array.from({ length: queries }, (_, i) => sample(i + 1));
   return {
-    schema: 'mycelium-local-corpus@1',
-    source: `synthetic-local-seed-${seed}`,
+    schema: outlierCount ? 'mycelium-local-outlier-corpus@1' : 'mycelium-local-corpus@1',
+    source: outlierCount
+      ? `synthetic-outlier-local-seed-${seed}`
+      : `synthetic-local-seed-${seed}`,
     dim,
     train: trainVectors,
     queries: queryVectors,
     clusters,
+    outlier_dims: outlierCount,
+    outlier_scale: outlierCount ? outlierScale : 1,
   };
 }
 
-export function laneSpecs(dim = DIM_DEFAULT) {
+export function laneSpecs(dim = DIM_DEFAULT, transform = 'identity', transformSeed = 0) {
   const specs = [];
-  for (let bits = 2; bits <= 8; bits += 1) specs.push({ kernel: 'd4', dim, baseBits: bits, residualBits: 0 });
+  const extra = transform === 'identity'
+    ? {}
+    : { transform, transformSeed, transformSpec: 1 };
+  for (let bits = 2; bits <= 8; bits += 1) {
+    specs.push({ kernel: 'd4', dim, baseBits: bits, residualBits: 0, ...extra });
+  }
   for (let base = 2; base <= 8; base += 1) {
     for (let residual = 2; residual <= 8; residual += 1) {
-      specs.push({ kernel: 'e8', dim, baseBits: base, residualBits: residual });
+      specs.push({ kernel: 'e8', dim, baseBits: base, residualBits: residual, ...extra });
     }
   }
   return specs;
 }
 
 export function laneId(spec) {
-  return spec.kernel === 'd4'
+  const base = spec.kernel === 'd4'
     ? `d4.v1.d${spec.dim}.b4.q${spec.baseBits}`
     : `e8.v1.d${spec.dim}.b8.q${spec.baseBits}.r${spec.residualBits}`;
+  if (!spec.transform || spec.transform === 'identity') return base;
+  return `${base}.t${spec.transformSpec || 1}-${spec.transform}-s${spec.transformSeed || 0}`;
+}
+
+export function transformVectors(spec, vectors) {
+  if (!spec.transform || spec.transform === 'identity') return vectors;
+  if (spec.transform !== 'hadamard') throw new Error(`unsupported transform: ${spec.transform}`);
+  return vectors.map((vector) => hadamardForward(vector, spec.transformSeed || 0));
 }
 
 function topK(distances, k) {
@@ -100,35 +138,32 @@ export function exactTopK(data, queries, k = 10) {
 
 export function evaluateLane(spec, train, queries, truth) {
   const start = performance.now();
+  const fittedTrain = transformVectors(spec, train);
+  const queryVectors = transformVectors(spec, queries);
   let codec;
   let codes;
   let decoded;
-  let queryCodes;
-  let decodedQueries;
   if (spec.kernel === 'd4') {
-    codec = fitD4(train, spec.dim, spec.baseBits);
-    codes = train.map((vector) => encodeD4(codec, vector));
+    codec = fitD4(fittedTrain, spec.dim, spec.baseBits);
+    codes = fittedTrain.map((vector) => encodeD4(codec, vector));
     decoded = codes.map((code) => decodeD4(codec, code));
-    queryCodes = queries.map((vector) => encodeD4(codec, vector));
-    decodedQueries = queryCodes.map((code) => decodeD4(codec, code));
   } else {
-    codec = fitE8(train, spec.dim, spec.baseBits, spec.residualBits);
-    codes = train.map((vector) => encodeE8(codec, vector));
+    codec = fitE8(fittedTrain, spec.dim, spec.baseBits, spec.residualBits);
+    codes = fittedTrain.map((vector) => encodeE8(codec, vector));
     decoded = codes.map((code) => decodeE8(codec, code));
-    queryCodes = queries.map((vector) => encodeE8(codec, vector));
-    decodedQueries = queryCodes.map((code) => decodeE8(codec, code));
   }
   const fitMs = performance.now() - start;
   let mse = 0;
-  for (let i = 0; i < train.length; i += 1) {
+  for (let i = 0; i < fittedTrain.length; i += 1) {
     for (let j = 0; j < spec.dim; j += 1) {
-      const delta = train[i][j] - decoded[i][j];
+      const delta = fittedTrain[i][j] - decoded[i][j];
       mse += delta * delta;
     }
   }
-  mse /= train.length;
+  mse /= fittedTrain.length;
   const searchStart = performance.now();
-  const predicted = exactTopK(decoded, decodedQueries, 10);
+  // Query vectors stay unquantized, matching the store search path.
+  const predicted = exactTopK(decoded, queryVectors, 10);
   const searchMs = performance.now() - searchStart;
   let hits = 0;
   for (let i = 0; i < queries.length; i += 1) {

@@ -45,7 +45,7 @@ function normalizeSpec(raw) {
   const packing = raw.packing ?? "little-endian-contiguous";
   if (fit !== "per-block-center-scale") throw new Error("unsupported fit");
   if (packing !== "little-endian-contiguous") throw new Error("unsupported packing");
-  return {
+  const normalized = {
     spec,
     kernel,
     dim,
@@ -55,11 +55,32 @@ function normalizeSpec(raw) {
     fit,
     packing,
   };
+  const transform = String(raw.transform ?? "identity").toLowerCase();
+  const transformSeed = Number(raw.transform_seed ?? 0);
+  const transformSpec = Number(raw.transform_spec ?? 1);
+  if (transform === "identity") {
+    if (transformSeed !== 0 || transformSpec !== 1) {
+      throw new Error("identity transform does not take a seed or a transform spec");
+    }
+  } else {
+    if (transform !== "hadamard") throw new Error("unsupported transform");
+    if ((dim & (dim - 1)) !== 0) throw new Error("hadamard transform requires a power-of-two dimension");
+    if (!Number.isInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
+      throw new Error("transform_seed must be an unsigned 32-bit integer");
+    }
+    if (transformSpec !== 1) throw new Error("unsupported transform spec version");
+    normalized.transform = transform;
+    normalized.transform_seed = transformSeed;
+    normalized.transform_spec = transformSpec;
+  }
+  return normalized;
 }
 
 export function laneId(spec) {
   const suffix = spec.kernel === "e8" ? `.r${spec.residual_bits}` : "";
-  return `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
+  const base = `${spec.kernel}.v${spec.spec}.d${spec.dim}.b${spec.block}.q${spec.base_bits}${suffix}`;
+  if (!spec.transform || spec.transform === "identity") return base;
+  return `${base}.t${spec.transform_spec || 1}-${spec.transform}-s${spec.transform_seed || 0}`;
 }
 
 function canonicalJson(spec) {

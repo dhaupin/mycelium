@@ -45,6 +45,67 @@
         return floor % 2 === 0 ? floor : floor + 1;
     }
 
+    function xorshift32(seed) {
+        let state = (Number(seed) >>> 0) || 0x9e3779b9;
+        return () => {
+            state = (state ^ ((state << 13) >>> 0)) >>> 0;
+            state = (state ^ (state >>> 17)) >>> 0;
+            state = (state ^ ((state << 5) >>> 0)) >>> 0;
+            return state >>> 0;
+        };
+    }
+
+    function hadamardSigns(dim, seed) {
+        if (!Number.isInteger(dim) || dim <= 0 || (dim & (dim - 1)) !== 0) {
+            throw new Error('hadamard transform requires a power-of-two dimension');
+        }
+        const next = xorshift32(seed);
+        const signs = new Float64Array(dim);
+        for (let index = 0; index < dim; index += 1) {
+            signs[index] = (next() & 1) ? -1 : 1;
+        }
+        return signs;
+    }
+
+    function fwht(values) {
+        const n = values.length;
+        if (!Number.isInteger(n) || n <= 0 || (n & (n - 1)) !== 0) {
+            throw new Error('hadamard transform requires a power-of-two dimension');
+        }
+        const result = Float64Array.from(values);
+        for (let step = 1; step < n; step *= 2) {
+            for (let start = 0; start < n; start += step * 2) {
+                for (let index = 0; index < step; index += 1) {
+                    const left = result[start + index];
+                    const right = result[start + step + index];
+                    result[start + index] = left + right;
+                    result[start + step + index] = left - right;
+                }
+            }
+        }
+        const scale = 1 / Math.sqrt(n);
+        for (let index = 0; index < n; index += 1) result[index] *= scale;
+        return result;
+    }
+
+    function hadamardForward(values, seed) {
+        const signs = hadamardSigns(values.length, seed);
+        const signed = new Float64Array(values.length);
+        for (let index = 0; index < values.length; index += 1) {
+            signed[index] = values[index] * signs[index];
+        }
+        return fwht(signed);
+    }
+
+    function hadamardInverse(values, seed) {
+        const signs = hadamardSigns(values.length, seed);
+        const transformed = fwht(values);
+        for (let index = 0; index < values.length; index += 1) {
+            transformed[index] *= signs[index];
+        }
+        return transformed;
+    }
+
     function nearestD4(point) {
         const rounded = new Int32Array(4);
         let sum = 0;
@@ -540,6 +601,11 @@
         CRC_TABLE,
         crc32,
         roundEven,
+        xorshift32,
+        hadamardSigns,
+        fwht,
+        hadamardForward,
+        hadamardInverse,
         nearestD4,
         nearestD8,
         nearestE8,

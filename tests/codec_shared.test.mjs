@@ -42,6 +42,27 @@ test('both consumers expose the same shared codec functions', () => {
   assert.equal(typeof lane.fitE8, 'function');
   assert.equal(typeof lane.encodeE8, 'function');
   assert.equal(typeof lane.decodeE8, 'function');
+  assert.equal(typeof lane.hadamardForward, 'function');
+});
+
+test('shared Hadamard signs and forward transform match the Python golden', () => {
+  assert.deepEqual(
+    Array.from(shared.hadamardSigns(16, 123)),
+    [1, 1, 1, 1, 1, 1, -1, 1, -1, -1, 1, -1, 1, -1, 1, 1],
+  );
+  const vector = Float64Array.from({ length: 16 }, (_, index) => index / 10);
+  const expected = [
+    0.65, 0.75, -1.05, 0.45, -1.25, 0.25, 0.05, -1.45,
+    0.15, -1.55, 1.25, 0.15, 1.05, 0.35, -0.65, 0.85,
+  ];
+  const forward = shared.hadamardForward(vector, 123);
+  for (let index = 0; index < expected.length; index += 1) {
+    assert.ok(Math.abs(forward[index] - expected[index]) < 1e-12);
+  }
+  const inverse = shared.hadamardInverse(forward, 123);
+  for (let index = 0; index < vector.length; index += 1) {
+    assert.ok(Math.abs(inverse[index] - vector[index]) < 1e-12);
+  }
 });
 
 for (const dim of [8, 16, 24, 32, 64, 72]) {

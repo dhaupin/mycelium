@@ -26,7 +26,10 @@
     "fit_ms": 4.0,
     "search_ms": 3.6
   },
-  "pareto_ids": ["d4.v1.d64.b4.q6", "e8.v1.d64.b8.q5.r5"],
+  "pareto_ids": [
+    "d4.v1.d64.b4.q6",
+    "e8.v1.d64.b8.q5.r5"
+  ],
   "rows": [
     {
       "lane_id": "d4.v1.d64.b4.q6",
@@ -35,7 +38,7 @@
       "runs": 5,
       "pareto_runs": 5,
       "mse": 0.0567,
-      "recall_at_10": 0.935,
+      "recall_at_10": 0.945938,
       "fit_ms": 4.0,
       "search_ms": 3.1
     },
@@ -46,7 +49,7 @@
       "runs": 5,
       "pareto_runs": 5,
       "mse": 0.000431,
-      "recall_at_10": 0.994,
+      "recall_at_10": 0.996562,
       "fit_ms": 4.0,
       "search_ms": 3.1
     }

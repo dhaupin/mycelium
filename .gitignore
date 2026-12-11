@@ -27,3 +27,35 @@ labs/data/succession_real/
 
 # Rust build output
 target/
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local tooling and coverage
+.venv/
+venv/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local package and database artifacts
+*.tgz
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -26,21 +26,45 @@ SCORES = ROOT / "labs/data/lane_scores.jsonl"
 HARNESS_VERSION = "1"
 
 
-def build_corpus(dim: int = 64, samples: int = 128, clusters: int = 8, seed: int = 33):
+def build_corpus(
+    dim: int = 64,
+    samples: int = 128,
+    clusters: int = 8,
+    seed: int = 33,
+    outlier_dims: int = 0,
+    outlier_scale: float = 1.0,
+):
     rng = np.random.default_rng(seed)
     centers = rng.normal(size=(clusters, dim))
     labels = rng.integers(0, clusters, size=samples)
-    return centers[labels] + 0.35 * rng.normal(size=(samples, dim))
+    corpus = centers[labels] + 0.35 * rng.normal(size=(samples, dim))
+    if outlier_dims:
+        corpus[:, : min(int(outlier_dims), dim)] *= float(outlier_scale)
+    return corpus
 
 
 def corpus_hash(corpus: np.ndarray) -> str:
     return hashlib.sha256(np.asarray(corpus, dtype=np.float32).tobytes()).hexdigest()
 
 
-def generate_specs(dim: int = 64) -> list[LaneSpec]:
-    specs = [LaneSpec("d4", dim, bits) for bits in range(2, 9)]
+def generate_specs(
+    dim: int = 64,
+    transform: str = "identity",
+    transform_seed: int = 0,
+) -> list[LaneSpec]:
+    specs = [
+        LaneSpec("d4", dim, bits, transform=transform, transform_seed=transform_seed)
+        for bits in range(2, 9)
+    ]
     specs.extend(
-        LaneSpec("e8", dim, base, residual)
+        LaneSpec(
+            "e8",
+            dim,
+            base,
+            residual,
+            transform=transform,
+            transform_seed=transform_seed,
+        )
         for base in range(2, 9)
         for residual in range(2, 9)
     )
@@ -49,12 +73,14 @@ def generate_specs(dim: int = 64) -> list[LaneSpec]:
 
 
 def conformance(spec: LaneSpec, corpus: np.ndarray) -> None:
+    transform = spec.make_transform()
+    fitted = transform.forward(corpus)
     codec = spec.make_codec()
-    codec.fit(corpus[: min(8, len(corpus))])
-    code = codec.encode(corpus[0])
+    codec.fit(fitted[: min(8, len(fitted))])
+    code = codec.encode(fitted[0])
     if len(code) != codec.nbytes:
         raise ValueError("code length does not match nbytes")
-    if codec.encode(corpus[0]) != code:
+    if codec.encode(fitted[0]) != code:
         raise ValueError("codec is not deterministic")
     decoded = codec.decode(code)
     if decoded.shape != (spec.dim,) or not np.all(np.isfinite(decoded)):
@@ -63,23 +89,27 @@ def conformance(spec: LaneSpec, corpus: np.ndarray) -> None:
 
 def run_spec(spec: LaneSpec, corpus: np.ndarray) -> dict:
     conformance(spec, corpus)
+    transform = spec.make_transform()
+    fitted = transform.forward(corpus)
     codec = spec.make_codec()
     start = time.perf_counter()
-    codec.fit(corpus)
+    codec.fit(fitted)
     fit_ms = (time.perf_counter() - start) * 1000
 
     start = time.perf_counter()
-    codes = [codec.encode(vector) for vector in corpus]
+    codes = [codec.encode(vector) for vector in fitted]
     encode_ms = (time.perf_counter() - start) * 1000
 
     start = time.perf_counter()
     decoded = np.asarray([codec.decode(code) for code in codes], dtype=float)
     decode_ms = (time.perf_counter() - start) * 1000
 
-    distances_to_truth = np.sum((corpus - decoded) ** 2, axis=1)
+    distances_to_truth = np.sum((fitted - decoded) ** 2, axis=1)
     mse = float(np.mean(distances_to_truth))
-    queries = corpus[: min(32, len(corpus))]
+    queries = fitted[: min(32, len(fitted))]
     start = time.perf_counter()
+    # Query vectors stay unquantized. This matches the store search path; the
+    # old harness decoded the query too and under-reported asymmetric recall.
     pairwise = np.sum((decoded[None, :, :] - queries[:, None, :]) ** 2, axis=2)
     top = np.argmin(pairwise, axis=1)
     search_ms = (time.perf_counter() - start) * 1000
@@ -151,13 +181,22 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--samples", type=int, default=128)
+    parser.add_argument("--transform", default="identity")
+    parser.add_argument("--transform-seed", type=int, default=0)
+    parser.add_argument("--outlier-dims", type=int, default=0)
+    parser.add_argument("--outlier-scale", type=float, default=1.0)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
-    corpus = build_corpus(args.dim, args.samples)
+    corpus = build_corpus(
+        args.dim,
+        args.samples,
+        outlier_dims=args.outlier_dims,
+        outlier_scale=args.outlier_scale,
+    )
     digest = corpus_hash(corpus)
     cached = {} if args.force else load_cache()
-    specs = generate_specs(args.dim)
+    specs = generate_specs(args.dim, args.transform, args.transform_seed)
     rows = []
     for spec in specs:
         key = cache_key(spec, digest)
@@ -196,6 +235,10 @@ def main() -> None:
             "samples": args.samples,
             "clusters": 8,
             "seed": 33,
+            "transform": args.transform,
+            "transform_seed": args.transform_seed,
+            "outlier_dims": args.outlier_dims,
+            "outlier_scale": args.outlier_scale,
         },
         "candidates": len(rows),
         "passed": sum(1 for row in rows if row["status"] == "ok"),

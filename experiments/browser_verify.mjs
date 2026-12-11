@@ -18,6 +18,7 @@ import {
   laneId,
   laneSpecs,
   pareto,
+  transformVectors,
 } from '../web/dist/js/lane-codec.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -84,6 +85,10 @@ export function verifyReceipt(receipt, options = {}) {
   const queries = Number(corpus.queries);
   const seed = Number(corpus.seed);
   const runs = Number(receipt.runs ?? corpus.runs);
+  const transform = corpus.transform ?? 'identity';
+  const transformSeed = Number(corpus.transform_seed ?? 0);
+  const outlierDims = Number(corpus.outlier_dims ?? 0);
+  const outlierScale = Number(corpus.outlier_scale ?? 1);
   if (!Number.isInteger(dim) || dim <= 0 || dim % 8 !== 0) {
     errors.push('corpus.dim must be a positive multiple of 8');
   }
@@ -98,9 +103,21 @@ export function verifyReceipt(receipt, options = {}) {
   if (corpus.runs !== undefined && Number(corpus.runs) !== runs) {
     errors.push('corpus.runs must match runs');
   }
+  if (transform !== 'identity' && transform !== 'hadamard') {
+    errors.push(`unsupported transform: ${transform}`);
+  }
+  if (!Number.isInteger(transformSeed) || transformSeed < 0 || transformSeed > 0xffffffff) {
+    errors.push('corpus.transform_seed must be an unsigned 32-bit integer');
+  }
+  if (!Number.isInteger(outlierDims) || outlierDims < 0 || outlierDims > dim) {
+    errors.push('corpus.outlier_dims must be an integer in [0, dim]');
+  }
+  if (!finite(outlierScale) || outlierScale <= 0) {
+    errors.push('corpus.outlier_scale must be a positive finite number');
+  }
   if (errors.length) return { schema: SCHEMA, verified: false, errors, warnings };
 
-  const specs = laneSpecs(dim);
+  const specs = laneSpecs(dim, transform, transformSeed);
   const byLane = new Map(specs.map((spec) => [laneId(spec), spec]));
   const submitted = new Map();
   for (const row of receipt.rows) {
@@ -123,8 +140,19 @@ export function verifyReceipt(receipt, options = {}) {
 
   const aggregate = new Map();
   for (let run = 0; run < runs; run += 1) {
-    const data = buildCorpus({ dim, train, queries, seed: seed + run });
-    const truth = exactTopK(data.train, data.queries, 10);
+    const data = buildCorpus({
+      dim,
+      train,
+      queries,
+      seed: seed + run,
+      outlierDims,
+      outlierScale,
+    });
+    const truth = exactTopK(
+      transformVectors(specs[0], data.train),
+      transformVectors(specs[0], data.queries),
+      10,
+    );
     const rows = specs.map((spec) => evaluateLane(spec, data.train, data.queries, truth));
     const frontier = new Set(pareto(rows).map((row) => row.lane_id));
     for (const row of rows) {

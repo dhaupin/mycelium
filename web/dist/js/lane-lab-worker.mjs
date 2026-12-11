@@ -5,6 +5,7 @@ import {
   evaluateLane,
   laneSpecs,
   pareto,
+  transformVectors,
 } from './lane-codec.mjs';
 
 self.onmessage = (event) => {
@@ -15,15 +16,35 @@ self.onmessage = (event) => {
     queries = 64,
     seed = 39,
     runs = 1,
+    transform = 'identity',
+    transformSeed = 0,
+    outlierDims = 0,
+    outlierScale = 1,
   } = event.data;
   const totalRuns = Math.max(1, Math.min(1000, Math.floor(Number(runs) || 1)));
-  const specs = laneSpecs(dim);
+  const specs = laneSpecs(dim, transform, transformSeed);
   const aggregate = new Map();
   const started = performance.now();
 
   for (let run = 0; run < totalRuns; run += 1) {
-    const corpus = buildCorpus({ dim, train, queries, seed: seed + run });
-    const truth = exactTopK(corpus.train, corpus.queries, 10);
+    const corpus = buildCorpus({
+      dim,
+      train,
+      queries,
+      seed: seed + run,
+      outlierDims,
+      outlierScale,
+    });
+    const transformed = {
+      transform,
+      transformSeed,
+      transformSpec: 1,
+    };
+    const truth = exactTopK(
+      transformVectors(transformed, corpus.train),
+      transformVectors(transformed, corpus.queries),
+      10,
+    );
     const rows = specs.map((spec) => evaluateLane(spec, corpus.train, corpus.queries, truth));
     const frontier = new Set(pareto(rows).map((row) => row.lane_id));
 
@@ -88,13 +109,19 @@ self.onmessage = (event) => {
     pareto_ids: paretoIds,
     elapsed_ms: performance.now() - started,
     corpus: {
-      source: `synthetic-local-seed-${seed}`,
+      source: outlierDims
+        ? `synthetic-outlier-local-seed-${seed}`
+        : `synthetic-local-seed-${seed}`,
       dim,
       train,
       queries,
       runs: totalRuns,
       lanes: specs.length,
       seed,
+      transform,
+      transform_seed: transformSeed,
+      outlier_dims: outlierDims,
+      outlier_scale: outlierScale,
     },
     best_bytes: bestBytes,
   });
