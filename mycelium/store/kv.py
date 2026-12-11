@@ -811,6 +811,18 @@ class MyceliumKV:
             raise ValueError("unsupported snapshot version")
         if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
             raise ValueError("snapshot count mismatch")
+        stored_visibility = normalize_visibility(meta.get("lane_visibility", "public"))
+        requested_visibility = overrides.pop("lane_visibility", None)
+        if requested_visibility is not None:
+            requested_visibility = normalize_visibility(requested_visibility)
+            if requested_visibility != stored_visibility:
+                raise ValueError(
+                    f"snapshot lane visibility is {stored_visibility!r}, not "
+                    f"{requested_visibility!r}; visibility is fixed for an "
+                    "existing database - pass release_lane=True to "
+                    "export_portable to publish a private lane without "
+                    "rewriting the source"
+                )
         options = {
             "dim": meta["dim"],
             "index": meta["index"],
@@ -821,7 +833,7 @@ class MyceliumKV:
             "compact_codec": compact_name,
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
-            "lane_visibility": meta.get("lane_visibility", "public"),
+            "lane_visibility": stored_visibility,
             **meta.get("index_kwargs", {}),
         }
         options.update(overrides)
