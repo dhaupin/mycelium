@@ -13,7 +13,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import zipfile
 from collections.abc import Mapping
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -30,6 +32,31 @@ from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
 SNAPSHOT_VERSION = 1
+
+
+@contextmanager
+def _open_snapshot(source: Path):
+    """Open a snapshot, turning archive failures into a ValueError.
+
+    NumPy reports a truncated archive as EOFError, BadZipFile, or a bare
+    ValueError from its pickle probe; callers should see one error type with
+    the path attached. Validation errors raised by the body pass through.
+    """
+    try:
+        archive = np.load(source, allow_pickle=False)
+    except (OSError, EOFError, ValueError, zipfile.BadZipFile) as error:
+        raise ValueError(f"cannot read snapshot {source}: {error}") from error
+    try:
+        with archive as data:
+            yield data
+    except (
+        OSError,
+        EOFError,
+        KeyError,
+        json.JSONDecodeError,
+        zipfile.BadZipFile,
+    ) as error:
+        raise ValueError(f"cannot read snapshot {source}: {error}") from error
 
 
 class Match(NamedTuple):
@@ -721,7 +748,7 @@ class MyceliumKV:
     @classmethod
     def load(cls, path, repair_wal: bool = True, **overrides) -> "MyceliumKV":
         source = Path(path)
-        with np.load(source, allow_pickle=False) as data:
+        with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))
             compact_meta = meta.get("compact") or {}
             compact_name = compact_meta.get("codec", "packed-residual-e8")

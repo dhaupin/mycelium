@@ -358,6 +358,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   reported as `wal.repaired` in `stats()`/`verify()`; `verify()["ok"]` stays
   false until `acknowledge_repair()` (#41). `stats()["wal"]` is now a block,
   with the path at `stats()["wal"]["path"]`.
+- T60: unreadable or truncated snapshots raise `ValueError("cannot read
+  snapshot ...")` from `MyceliumKV.load` instead of leaking NumPy `EOFError`,
+  `BadZipFile`, or a pickle probe error.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,
