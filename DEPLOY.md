@@ -9,6 +9,44 @@ Related: [HUMANS.md](./HUMANS.md) (human on-ramp and T36 bind-up),
 conventions), [labs/PRD.md](./labs/PRD.md) (intent), and
 [CHANGELOG.md](./CHANGELOG.md) (release history).
 
+## Vant runtime decision
+
+A Vant install that needs writes, WAL replay, locking, payload filters, or an
+ANN index uses the Python sidecar. Node alone is not a full engine: the Node
+snapshot reader/writer is for offline inspection, portable exports, and
+read-only shards.
+
+Requirements: Python 3.10+, `numpy`, the `mycelium` package, and a writable
+path for the snapshot, `.wal`, and `.lock`.
+
+```bash
+python3 integrations/vant/srv/mycelium-sidecar/main.py \
+  --path data/index.npz --dim 384 --index flat --port 8765
+node integrations/vant/bin/mycelium-db.js doctor --url http://127.0.0.1:8765
+```
+
+`mycelium-db doctor` checks `/health` and exits non-zero with the start command
+when the sidecar is missing, unreachable, or unhealthy. A Vant health check
+should call it (or the connector's `connect()`) before serving a query, so a
+missing sidecar fails closed instead of returning an empty result.
+
+For guest access, `MYCELIUM_SIDECAR_TOKENS` accepts `{token, role}` records for
+`read`, `write`, and `admin`. Mutating routes enforce the role; `/health`
+reports `auth` and `role` but never the token.
+
+Measured HTTP `POST /search`, 32 dimensions, `top_k=10`, 30 self-queries, flat
+index, one local sidecar:
+
+| rows | p50 ms | p95 ms |
+| ---: | ---: | ---: |
+| 1,000 | 0.803 | 0.919 |
+| 10,000 | 1.814 | 1.948 |
+
+The timing includes the HTTP round trip but not query embedding. Raw data:
+`labs/reports/T71_NODE_PATH.json`; the decision record is
+`labs/reports/T71_NODE_PATH.md`. The npm package does not start Python for you;
+the installer or service manager runs the sidecar command.
+
 ## 1. Current site
 
 Build it locally:

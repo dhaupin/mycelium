@@ -132,7 +132,9 @@ class MyceliumConnector {
                 connected: false,
                 error: error.message,
                 code: error.code || 'MYCELIUM_CONNECT_ERROR',
-                hint: 'Start integrations/vant/srv/mycelium-sidecar/main.py'
+                hint:
+                    'Start the Python sidecar: python3 ' +
+                    'integrations/vant/srv/mycelium-sidecar/main.py --path data/index.npz --dim <dim>'
             };
         }
     }

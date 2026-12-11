@@ -37,6 +37,7 @@
  *       [--expected-vector JSON] [--json]
  *   mycelium-db verify FILE [--json]
  *   mycelium-db inspect-shards DIR [--json]
+ *   mycelium-db doctor [--url URL] [--token TOKEN] [--json]
  *
  * Exit codes: 0 ok, 2 usage/validation, 3 missing/not found,
  * 5 integrity/verification failure.
@@ -87,7 +88,8 @@ const USAGE = `usage:
   mycelium-db delete-if FILE --key KEY [--expected-payload JSON]
       [--expected-vector JSON] [--json]
   mycelium-db verify FILE [--json]
-  mycelium-db inspect-shards DIR [--json]`;
+  mycelium-db inspect-shards DIR [--json]
+  mycelium-db doctor [--url URL] [--token TOKEN] [--json]`;
 
 class CliError extends Error {
     constructor(exitCode, message) {
@@ -121,6 +123,8 @@ function parseArgs(argv) {
         expectedPayload: undefined,
         expectedVector: undefined,
         mergePayload: undefined,
+        url: undefined,
+        token: undefined,
         reverse: false,
         vectors: false,
         create: false,
@@ -151,7 +155,9 @@ function parseArgs(argv) {
             arg === '--dim' ||
             arg === '--expected-payload' ||
             arg === '--expected-vector' ||
-            arg === '--merge-payload'
+            arg === '--merge-payload' ||
+            arg === '--url' ||
+            arg === '--token'
         ) {
             const value = argv[index + 1];
             if (value === undefined || value.startsWith('--')) {
@@ -1539,6 +1545,13 @@ function payloadPreview(payload) {
 
 function printHuman(command, result, io) {
     const write = (line) => io.stdout.write(`${line}\n`);
+    if (command === 'doctor') {
+        write(`sidecar: ${result.url}`);
+        write(`ok: ${result.ok} service=${result.service} contract=${result.contract}`);
+        write(`store: ${result.store} index=${result.index} nprobe=${result.nprobe}`);
+        write(`count: ${result.count} auth=${result.auth} role=${result.role}`);
+        return;
+    }
     if (command === 'get') {
         write(`${result.key} dim=${result.dim}`);
         write(`vector: ${JSON.stringify(result.vector)}`);
@@ -1699,6 +1712,43 @@ function printHuman(command, result, io) {
             write(`${shard.id}  ${shard.file}  count=${shard.count}  bytes=${shard.bytes}`);
         }
     }
+}
+
+async function doctorSidecar(url, token) {
+    const base = (url || 'http://127.0.0.1:8765').replace(/\/$/, '');
+    const remedy =
+        'start the Python sidecar: python3 integrations/vant/srv/mycelium-sidecar/main.py ' +
+        '--path data/index.npz --dim <dim> (Python 3.10+ and numpy required)';
+    let response;
+    try {
+        response = await fetch(`${base}/health`, {
+            headers: token ? { 'X-Mycelium-Token': token } : {}
+        });
+    } catch (error) {
+        throw new CliError(EXIT_MISSING, `sidecar is not reachable at ${base}: ${error.message}. ${remedy}`);
+    }
+    let body;
+    try {
+        body = await response.json();
+    } catch (error) {
+        throw new CliError(EXIT_MISSING, `sidecar at ${base} did not return JSON. ${remedy}`);
+    }
+    if (!response.ok || body.service !== 'mycelium' || body.ok !== true) {
+        const detail = body.error || `HTTP ${response.status}`;
+        throw new CliError(EXIT_MISSING, `sidecar at ${base} is not healthy: ${detail}. ${remedy}`);
+    }
+    return {
+        url: base,
+        ok: true,
+        service: body.service,
+        contract: body.contract,
+        store: body.store,
+        index: body.index,
+        nprobe: body.nprobe,
+        count: body.count,
+        auth: body.auth,
+        role: body.role
+    };
 }
 
 async function run(argv, io = process) {
@@ -1976,6 +2026,8 @@ async function run(argv, io = process) {
         } else if (command === 'inspect-shards') {
             if (!target) throw usageError('inspect-shards needs DIR');
             result = await inspectShards(target);
+        } else if (command === 'doctor') {
+            result = await doctorSidecar(options.url, options.token);
         } else {
             throw usageError(`unknown command: ${command}\n${USAGE}`);
         }

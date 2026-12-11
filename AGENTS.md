@@ -391,6 +391,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `read`, `write`, and `admin`; forbidden routes answer 403
   `MYCELIUM_FORBIDDEN`, and `/health` reports `auth` and `role` without the
   token. A single token remains an admin token.
+- T71: the live Vant path requires the Python sidecar; Node snapshots remain
+  offline/read-only. `mycelium-db doctor` checks `/health` and fails closed
+  with the start command. Measured HTTP search latency is in
+  `labs/reports/T71_NODE_PATH.md`.
 - T70: sidecar writes cover `/put`, `/write-batch` (one WAL frame),
   `/compare-and-set`, `/update`, and `/delete-prefix`; CAS returns
   `applied:false` with the current value, and the backend lock makes racing

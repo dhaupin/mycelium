@@ -169,7 +169,7 @@ viewers are still public.
 | --- | --- |
 | A human trying it or contributing | [HUMANS.md](HUMANS.md) — architecture, quick start, operations, repo map |
 | An AI coding agent | [AGENTS.md](AGENTS.md) — conventions, commands, persistent memory |
-| Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, release flow |
+| Deploying or releasing | [DEPLOY.md](DEPLOY.md) — Pages, Functions, KV, Vant runtime, release flow |
 | Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, first uploads |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
@@ -180,6 +180,7 @@ viewers are still public.
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
+| Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
 | Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md) — roles, COI, ballot, quorum |

@@ -45,6 +45,18 @@ test('the package exposes the Vant connector on a subpath', () => {
   assert.equal(typeof MyceliumAdapter, 'function')
 })
 
+test('doctor fails closed when the sidecar is unreachable', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['integrations/vant/bin/mycelium-db.js', 'doctor', '--url', 'http://127.0.0.1:1', '--json'],
+    { cwd: ROOT, encoding: 'utf8' }
+  )
+  assert.equal(result.status, 3)
+  const body = JSON.parse(result.stderr)
+  assert.equal(body.ok, false)
+  assert.match(body.error, /Python sidecar/)
+})
+
 test('the prepublish check refuses a different package name', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mycelium-package-check-'))
   writeFileSync(join(dir, 'package.json'), JSON.stringify({
