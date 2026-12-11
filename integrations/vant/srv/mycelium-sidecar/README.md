@@ -9,9 +9,9 @@ wire.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"version":"mycelium-sidecar/0.1.0","count":0,"dim":384,"compact":true,"snapshot_mb":0,"wal_mb":0,"path":"..."}` |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":1,"version":"mycelium-sidecar/0.1.0","count":0,"dim":384,"compact":true,"snapshot_mb":0,"wal_mb":0,"path":"...","locked":true,"readonly":false}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
-| `POST /search` | `{"vector":[0.1,...],"top_k":5}` | `{"ok":true,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}]}` |
+| `POST /search` | `{"vector":[0.1,...],"top_k":5}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}]}` |
 | `POST /delete` | `{"id":"doc-1"}` | `{"ok":true,"deleted":true}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":1,"snapshot_mb":0.001,...}` |
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
@@ -19,8 +19,47 @@ wire.
 
 Every POST requires the token when one is configured. Send it as
 `X-Mycelium-Token: <token>` or `Authorization: Bearer <token>`. Wrong or missing
-tokens get HTTP 405 `{"ok":false,"error":"bad token"}`. `/health` stays open so
-a caller can identify the process by `service:"mycelium"`.
+tokens get HTTP 405 `{"ok":false,"code":"bad_token","error":"bad token"}`.
+`/health` stays open so a caller can identify the process by
+`service:"mycelium"`.
+
+## Search validation
+
+`/search` answers a client error, never a 500, for a malformed request. Client
+errors share one shape:
+
+```json
+{"ok": false, "code": "vector_required", "error": "search requires a vector array"}
+```
+
+| Condition | HTTP | `code` |
+| --- | --- | --- |
+| missing `vector`, `null`, or a non-array | 400 | `vector_required` |
+| empty array, non-numeric entry, or more than one dimension | 400 | `vector_invalid` |
+| width does not match the index | 400 | `vector_dim_mismatch` |
+| `top_k` is not an integer >= 1 | 400 | `top_k_invalid` |
+
+`top_k` defaults to 5 and must be an integer >= 1; `top_k: 0` and negative
+values are rejected instead of silently returning one result. Values above
+1000 are clamped to 1000. The response always echoes the effective value in
+`top_k`.
+
+An unexpected fault answers HTTP 500 with
+`{"ok":false,"code":"internal_error","error":"internal server error","request_id":"..."}`.
+The exception text and traceback go to stderr with that request id, not into
+the response body.
+
+## One writer per path
+
+The sidecar takes the same exclusive `<path>.lock` as `MyceliumDB`. Starting a
+second sidecar (or any `MyceliumDB.open`) on the same path raises
+`DatabaseLockedError`; `main.py` prints the refusal and exits with code 3.
+`/health` reports `"locked": true` while this process owns the writer lock.
+
+If the lock is lost at runtime, the backend refuses writes and `/flush` does not
+write a snapshot. `/health` then answers HTTP 503 with
+`{"ok":false,"code":"database_locked","locked":false,"error":"..."}` instead of
+serving stale or empty results. Closing the backend releases the lock.
 
 ## Run
 
@@ -53,6 +92,10 @@ float32 vectors.
 writes a compact `.npz`. A restart loads the snapshot and replays any code or
 vector WAL records. `data/` is gitignored.
 
+The writer lock is a separate `<path>.lock` sidecar; the OS lock is
+authoritative, so a stale lock file is harmless and remains on disk. The
+sidecar never writes a snapshot unless it still holds that lock.
+
 ## Test
 
 ```bash
@@ -60,10 +103,12 @@ python3 test_mycelium_sidecar.py
 ```
 
 The suite boots the real server on an ephemeral port and covers health, index,
-search, flush, delete, reset, restart, and token rejection.
+search, flush, delete, reset, restart, token rejection, writer-lock refusal,
+lock-loss health/flush, and `/search` request validation.
 
 ## Threat model
 
-Loopback only. One token, one process, one data directory. This is a local
-index, not a multi-tenant service; put an authenticated proxy in front before
-exposing it beyond the host.
+Loopback only. One token, one process, one data directory. The exclusive writer
+lock is a safety rail against a second sidecar or `MyceliumDB` on the same path,
+not a multi-tenant isolation boundary. This is a local index; put an
+authenticated proxy in front before exposing it beyond the host.

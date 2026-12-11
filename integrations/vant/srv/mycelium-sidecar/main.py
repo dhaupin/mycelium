@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
-from backends import MyceliumBackend
+from backends import DatabaseLockedError, MyceliumBackend
 from server import make_server
 
 
-def main() -> None:
+def main() -> int:
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description="Mycelium vector sidecar")
     parser.add_argument(
@@ -46,9 +47,13 @@ def main() -> None:
     parser.add_argument("--token", default=os.environ.get("MYCELIUM_SIDECAR_TOKEN"))
     args = parser.parse_args()
 
-    backend = MyceliumBackend(
-        args.path, dim=args.dim or None, compact=args.compact
-    )
+    try:
+        backend = MyceliumBackend(
+            args.path, dim=args.dim or None, compact=args.compact
+        )
+    except DatabaseLockedError as exc:
+        print(f"mycelium sidecar: {exc}", file=sys.stderr, flush=True)
+        return 3
     server = make_server(backend, args.host, args.port, args.token)
     print(
         f"mycelium sidecar listening on http://{args.host}:{args.port} "
@@ -61,7 +66,9 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+        backend.close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
