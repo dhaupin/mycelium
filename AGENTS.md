@@ -530,3 +530,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   names the damaged one. `mycelium-db doctor --collection NAME` reports dim,
   count, and available collections. The connector's maintenance surface is
   `healthAsync`, `verifyAsync`, `backupAsync`, `flushAsync`, and `close`.
+- T91: `MYCD3` journals merge across git branches with `scripts/merge-myc-delta.sh`
+  and the `.gitattributes` rule in `docs/GIT_DELTA.md`. Replay is last-write-wins;
+  Python `stats()["delta"]` and `verify()["snapshot"]`, and Node
+  `delta_duplicates`/`delta_duplicate_records`, report repeated keys.
+- T92: the writable Vant snapshot connector appends `MYCD3` deltas instead of
+  rewriting `MYCS3`. `compact` defaults to `never`; `connector.compact()` is the
+  explicit rewrite. Node replay matches Python for repeated keys.
