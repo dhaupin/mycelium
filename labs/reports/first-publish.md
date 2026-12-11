@@ -14,14 +14,21 @@ The canonical runbook is [DEPLOY.md section 5](../../DEPLOY.md#5-release).
 - `npm pack` contains only the Node library, CLI, shared codec, README, and
   license; a clean install requires `mycelium-db`, exposes
   `MyceliumSnapshot`, and runs `mycelium-db --help`.
-- `cargo publish --dry-run -p mycelium-db` packages 18 files and compiles the
+- `cargo publish --dry-run -p mycelium-db` packages 19 files and compiles the
   crate from the packaged source.
 - A release `workflow_dispatch` with `dry_run: true` builds the Python sdist and
   wheel, builds and installs `mycelium-db-native` abi3 wheels on Linux, macOS,
-  and Windows, and skips every publish job.
+  and Windows, and skips every publish job (run `48777250618`).
+- A non-tag `workflow_dispatch` with `dry_run: false` at 0.1.0 succeeded (run
+  `48777615314`): PyPI OIDC authenticated and `skip-existing` left the live
+  files alone; npm and crates.io stopped at their version checks. The first
+  attempt hit a transient `sigstore ... RekorClientError: 500`; rerunning the
+  failed jobs passed.
 - `scripts/check_release.py` keeps `pyproject.toml`, `mycelium/__init__.py`,
   `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, and `package.json` on
   `0.1.0`.
+- `scripts/check_published.py` reads npm, both PyPI projects, and crates.io and
+  reports 0.1.0 on all four.
 
 ## First uploads
 

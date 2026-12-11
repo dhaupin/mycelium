@@ -499,7 +499,15 @@ Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. The first `v0.1.0` tag is
-therefore a lane check, not a second upload.
+therefore a lane check, not a second upload. It also does not exercise the npm or
+crates.io OIDC exchange, because those jobs skip before authentication. The first
+full npm/crates.io OIDC run is the next version.
+
+A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
+version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
+crates.io stop at their version checks. If PyPI attestation fails with a
+transient `sigstore ... RekorClientError: 500`, rerun the failed jobs; that is an
+upstream transparency-log error, not a publisher configuration error.
 
 Register these Trusted Publishers once:
 

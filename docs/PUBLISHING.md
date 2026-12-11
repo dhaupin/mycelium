@@ -197,8 +197,10 @@ and expects every project to exist.
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
 crates.io API before publishing. A `v0.1.0` tag after the manual uploads will
-verify the lane without republishing 0.1.0. It cannot add provenance to the
-already-published npm 0.1.0; bump the version and tag the new one for the first
+verify the build and the PyPI OIDC path without republishing 0.1.0. It cannot
+add provenance to the already-published npm 0.1.0, and it does not exercise the
+npm or crates.io OIDC exchange because those jobs stop at their version checks.
+Bump the version and tag the new one for the first full OIDC and
 provenance-bearing release.
 
 ## Verification after each upload
@@ -254,3 +256,10 @@ python -m venv /tmp/native-clean
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
 - Next: run the release dry run, then push the `v0.1.0` tag. Do not tag until
   the dry run and `python scripts/check_published.py` are green.
+- A non-tag `workflow_dispatch` with `dry_run: false` is safe at 0.1.0: PyPI
+  uses `skip-existing`, and npm/crates.io skip at their version checks. It
+  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
+  next version.
+- If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
+  failed jobs. That is an upstream transparency-log error, not a publisher
+  misconfiguration.
