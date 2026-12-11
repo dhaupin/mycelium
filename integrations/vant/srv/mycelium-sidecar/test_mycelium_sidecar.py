@@ -304,6 +304,92 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
 
+    def test_search_filters_and_plan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "filtered.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(backend)
+            try:
+                items = [
+                    {
+                        "id": f"other-{index:02d}",
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "text": "other",
+                    }
+                    for index in range(40)
+                ]
+                items.extend(
+                    {
+                        "id": f"match-{index:02d}",
+                        "vector": [0.1, 0, 0, 0, 0, 0, 0, 0],
+                        "text": "match",
+                    }
+                    for index in range(3)
+                )
+                status, _ = _request(
+                    server.base + "/index", "POST", {"items": items}
+                )
+                self.assertEqual(status, 200)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "top_k": 3,
+                        "where": {"text": "match"},
+                        "explain": True,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(
+                    [result["id"] for result in body["results"]],
+                    ["match-00", "match-01", "match-02"],
+                )
+                self.assertEqual(body["plan"]["candidate_count"], 3)
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "top_k": 2,
+                        "prefix": "match-",
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(
+                    [result["id"] for result in body["results"]],
+                    ["match-00", "match-01"],
+                )
+
+                status, body = _request_status(
+                    server.base + "/search",
+                    "POST",
+                    {
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "where": {"$bad": 1},
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(body["code"], "where_invalid")
+
+                _request(server.base + "/flush", "POST", {})
+            finally:
+                server.stop()
+                backend.close()
+
+            with MyceliumDB.open(path, readonly=True) as db:
+                matches = db.search(
+                    [1, 0, 0, 0, 0, 0, 0, 0],
+                    k=3,
+                    where={"text": "match"},
+                )
+                self.assertEqual(
+                    [match.key for match in matches],
+                    ["match-00", "match-01", "match-02"],
+                )
+
     def test_delete_many_and_reload(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "delete-many.npz"

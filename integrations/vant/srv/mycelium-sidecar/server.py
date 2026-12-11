@@ -202,10 +202,21 @@ def make_server(
                     top_k = normalize_top_k(
                         body.get("top_k", body.get("topK", 5))
                     )
-                    results = backend.search(body.get("vector"), top_k)
-                    return self._send_json(
-                        200, {"ok": True, "top_k": top_k, "results": results}
+                    result = backend.search(
+                        body.get("vector"),
+                        top_k,
+                        where=body.get("where"),
+                        prefix=body.get("prefix"),
+                        after=body.get("after"),
+                        before=body.get("before"),
+                        explain=body.get("explain", False),
                     )
+                    payload = {"ok": True, "top_k": top_k}
+                    if isinstance(result, dict):
+                        payload.update(result)
+                    else:
+                        payload["results"] = result
+                    return self._send_json(200, payload)
                 if path == "/verify":
                     return self._send_json(200, backend.verify())
                 if path == "/backup":

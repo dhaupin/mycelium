@@ -11,7 +11,7 @@ wire.
 | --- | --- | --- |
 | `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"version":"mycelium-sidecar/0.1.0","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
-| `POST /search` | `{"vector":[0.1,...],"top_k":5}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}]}` |
+| `POST /search` | `{"vector":[0.1,...],"top_k":5,"where?":{},"prefix?":"doc-","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.001}],"plan?":{"mode":"index","indexed":true,"candidate_count":1}}` |
 | `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
 | `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
 | `POST /scan` | `{"prefix?":"doc-","after?":"doc-1","before?":null,"limit?":100,"reverse?":false,"where?":{},"include_vectors?":false}` | `{"ok":true,"items":[{"key":"doc-2","payload":{},"vector":null}],"next_after":"doc-2","has_more":false}` |
@@ -81,6 +81,12 @@ errors share one shape:
 values are rejected instead of silently returning one result. Values above
 1000 are clamped to 1000. The response always echoes the effective value in
 `top_k`.
+
+`/search` applies `where`, `prefix`, `after`, and `before` before ranking, so a
+filtered answer still has `top_k` matching rows even when matches rank below
+the unfiltered top hits. The filter uses the same predicates as the Python
+API. `explain: true` adds the planner verdict (`mode`, `indexed`,
+`candidate_count`).
 
 An unexpected fault answers HTTP 500 with
 `{"ok":false,"code":"internal_error","error":"internal server error","request_id":"..."}`.

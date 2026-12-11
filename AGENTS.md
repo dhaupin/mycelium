@@ -380,6 +380,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   one WAL frame; `/delete-many` reports `missing`, and an empty where filter is
   refused. Connector adds `deleteManyAsync`, `deleteWhereAsync`, and
   `deleteRangeAsync`.
+- T67: `/search` accepts `where`, `prefix`, `after`, `before`, and `explain`;
+  predicates run before ranking, the planner verdict returns when asked, and
+  hit vectors are read from the store without an N+1 `get`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

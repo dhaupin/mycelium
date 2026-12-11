@@ -208,10 +208,18 @@ class MyceliumConnector {
         }
         if (topK === 0) return [];
         const vector = await this._vectorFor(query, {}, options);
-        const result = await this._request('POST', '/search', {
-            vector,
-            top_k: Math.floor(topK)
-        });
+        const body = { vector, top_k: Math.floor(topK) };
+        for (const field of [
+            'where',
+            'prefix',
+            'after',
+            'before',
+            'explain'
+        ]) {
+            if (options[field] !== undefined) body[field] = options[field];
+        }
+        const result = await this._request('POST', '/search', body);
+        if (options.explain) return result;
         return Array.isArray(result.results) ? result.results : [];
     }
 

@@ -258,19 +258,71 @@ class MyceliumBackend:
                 "compact": self.store.compact,
             }
 
-    def search(self, vector, top_k: int = 5) -> list[dict]:
+    def search(
+        self,
+        vector,
+        top_k: int = 5,
+        where=None,
+        prefix=None,
+        after=None,
+        before=None,
+        explain: bool = False,
+    ) -> dict:
         top_k = normalize_top_k(top_k)
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise SidecarRequestError(
+                    "search_invalid", f"{name} must be a string or null"
+                )
+        if not isinstance(explain, bool):
+            raise SidecarRequestError(
+                "search_invalid", "explain must be a boolean"
+            )
+        try:
+            predicate = compile_where(where)
+        except (TypeError, ValueError) as error:
+            raise SidecarRequestError("where_invalid", str(error)) from None
         with self._lock:
             self._require_lock()
             self._require_store()
             query = self._search_vector(vector)
-            if self.store is None:
-                return []
+            keys = self.store.keys()
+            if prefix is not None:
+                keys = [key for key in keys if key.startswith(prefix)]
+            if after is not None:
+                keys = [key for key in keys if key > after]
+            if before is not None:
+                keys = [key for key in keys if key < before]
+            candidate_keys = None
+            if predicate is not None:
+                candidate_keys = self.store.payload_candidates(where)
+                if candidate_keys is not None:
+                    keys = [key for key in keys if key in candidate_keys]
+                if not keys:
+                    matches = []
+                else:
+                    matches = self.store.nearest(
+                        query, k=len(keys), keys=keys
+                    )
+                    matches = [
+                        match for match in matches if predicate(match.payload)
+                    ][:top_k]
+            elif prefix is not None or after is not None or before is not None:
+                matches = self.store.nearest(query, k=top_k, keys=keys)
+            else:
+                matches = self.store.nearest(query, k=top_k)
+
             query_norm = float(np.linalg.norm(query))
             results = []
-            for match in self.store.nearest(query, k=top_k):
+            for match in matches:
                 payload = match.payload or {}
-                stored, _ = self.store.get(match.key)
+                stored = self.store._vectors[
+                    self.store._key_to_id[match.key]
+                ]
                 denominator = query_norm * float(np.linalg.norm(stored))
                 score = (
                     float(np.dot(query, stored) / denominator)
@@ -286,6 +338,16 @@ class MyceliumBackend:
                         "distance": round(float(match.distance), 6),
                     }
                 )
+            if explain:
+                indexed = predicate is not None and candidate_keys is not None
+                return {
+                    "results": results,
+                    "plan": {
+                        "mode": "index" if indexed else "scan",
+                        "indexed": indexed,
+                        "candidate_count": len(keys),
+                    },
+                }
             return results
 
     def get(self, key) -> dict:
