@@ -660,3 +660,27 @@ Consequences: `tests/codec_shared.test.mjs` checks Node and browser bytes and
 decoded vectors; `tests/test_codec_shared.py` checks the generated copy and the
 single-definition rule. Editing the web copy by hand is an error. A future
 bundler or WASM core can replace the copy step without changing the consumers.
+
+## ADR-53 - Dogfood the community layer on MyceliumDB
+
+Context: the community layer currently lives in GitHub pull requests, static
+JSON, and the bounded edge KV store. The project is a database; launching a
+community layer on a second ad hoc store would be a weak proof and a missed
+dogfood. T42 real votes and T52 roster work are paused before they create that
+split.
+
+Decision: do not open the community layer until a vertical slice stores its core
+objects in MyceliumDB: roster and roles, proposals, ballots, conflict-of-interest
+declarations, and receipt/submission metadata. Export a read-only `MYCS3`
+snapshot for the static site. The edge remains validation only. GitHub pull
+requests may remain the write and review path for the first slice; MyceliumDB is
+the source of truth and the public snapshot is generated, not hand-edited.
+
+Why: it exercises payload filters, key ranges, conditional writes, batch writes,
+snapshots, portable export, and succession on a real workload. It also keeps one
+storage engine and one format.
+
+Consequences: T42/T52 vote collection is blocked on C1. No second database, no
+arbitrary code, and no writable edge. The first slice is local/embedded; server
+and site modes come later. If MyceliumDB cannot serve the slice, record the gap
+and fix the engine rather than adding a side store.

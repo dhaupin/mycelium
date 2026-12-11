@@ -54,6 +54,7 @@ verifiability, it is probably not a differentiator.
 | Later | Zero-copy mmap / borrowed buffers | Rust core can expose slices | M | binding complexity |
 | Later | Local-first sync | append-only deltas + snapshots | L | conflict semantics |
 | Later | Encryption at rest | envelope encryption over snapshots | L | key management |
+| Next | Community dogfood | roster, proposals, ballots, receipts in MyceliumDB | M | scope and privacy |
 | No | Multi-writer consensus | conflicts with single-writer model | XL | product risk |
 | No | Blockchain / token | no product need | XL | distraction |
 | No | Arbitrary code in the grid | violates T44 constraints | XL | security |
@@ -372,6 +373,39 @@ portable snapshot underneath. It is not a second storage engine.
 See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
 syntax, semantics decisions, and testing.
 
+## 13. Community dogfood
+
+**Problem.** The community layer currently uses GitHub pull requests, static
+JSON, and a bounded edge KV store. A database project should not power its own
+roster, proposals, ballots, and receipts with a second ad hoc store.
+
+**Proposal.** Store the community objects in MyceliumDB and export a read-only
+`MYCS3` snapshot for the static site:
+
+- roster, roles, and conflict-of-interest declarations;
+- proposals and evidence links;
+- ballots, tally, and sign-off records;
+- lane submissions and receipt metadata.
+
+The first slice is local/embedded. GitHub pull requests can remain the write and
+review path; the generator writes the DB and exports the public snapshot. The
+edge remains validation only.
+
+**Why it is different.** It is a real workload for payload filters, key ranges,
+conditional writes, batch writes, snapshots, portable export, and succession.
+It also proves the product on the product.
+
+**Status.** Gated by ADR-53. T42 real votes and T52 roster collection wait for
+C1.
+
+**Acceptance.**
+
+- roster, proposal, ballot, and receipt records round-trip through MyceliumDB;
+- a generated `MYCS3` snapshot powers the static community page;
+- no second database or writable edge is introduced;
+- tampered or stale snapshots fail closed;
+- a reproduce command and receipt are committed.
+
 ## Explicit non-goals
 
 - Multi-writer consensus or distributed transactions.
@@ -384,6 +418,8 @@ syntax, semantics decisions, and testing.
 - A million-scale or competitor-parity claim before the `PRD_SCALE.md` harness
   and baselines exist.
 - Serverless writes before a consistency model is proven.
+- A community layer on a second database or ad hoc KV when MyceliumDB can serve
+  it (ADR-53).
 
 ## Prioritization
 

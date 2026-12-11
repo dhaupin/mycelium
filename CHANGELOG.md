@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Community dogfood gate.** ADR-53 pauses T42 real votes and T52 roster
+  collection until C1 stores the roster, proposals, ballots, and receipts in
+  MyceliumDB and exports a read-only `MYCS3` snapshot for the site. The project
+  should not power its own community layer with a second store.
 - **Runtime and scale PRDs.** The runtime family now includes a site/operations
   profile for on-prem, business-backend, factory-floor, and automation
   deployments, and a new `PRD_SCALE.md` defines scale tiers, external

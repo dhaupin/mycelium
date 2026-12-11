@@ -230,10 +230,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help.
-- Next: E5 first-publish bootstrap, then the T42 vote/sign-off and T52 roster
-  work. The T52 packet is done (`docs/VOTES.md`), but the roster is empty, no
-  real ballots exist, and `binding` is false. The lane leaderboard is live at
-  `/lanes`; submissions are data-only through `experiments/lane_submit.py`.
+- Next: E5 first-publish bootstrap, then C1 (the community dogfood slice), then
+  T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
+  receipts run on MyceliumDB and export a read-only `MYCS3` snapshot. The T52
+  packet is done (`docs/VOTES.md`), but the roster is empty, no real ballots
+  exist, and `binding` is false. The lane leaderboard is live at `/lanes`;
+  submissions are data-only through `experiments/lane_submit.py`.
   The native PyO3 bridge, Linux/macOS/Windows wheel builds, base-E8 JS/WASM
   decoding, and the PyPI OIDC release workflow are in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
@@ -389,8 +391,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the real production
   kill-switch drill remains.
-- T42/T52: binding gates are clear; real votes and a real roster are still
-  outstanding, so the default remains 6+5.
+- T42/T52: evidence gates are clear, but real votes and a real roster are
+  blocked by ADR-53/C1 until the community layer runs on MyceliumDB. The default
+  remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.

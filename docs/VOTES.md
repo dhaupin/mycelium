@@ -8,6 +8,11 @@ declared, and when a result could bind.
 remains `e8.v1.d64.b8.q6.r5` (6+5). Machine-readable packet:
 `labs/data/lane_vote_packet.json`.
 
+**Paused by ADR-53.** Do not solicit real votes yet. The community layer must
+first run on MyceliumDB in the C1 vertical slice: roster, proposals, ballots,
+and receipts in the DB, with a read-only `MYCS3` snapshot for the site. The
+packet remains valid; only the collection window is blocked.
+
 The T41 role panel was a **simulation**. It is calibration for this packet, not
 community input, and it carries no authority. See
 [PROMOTION.md](PROMOTION.md).

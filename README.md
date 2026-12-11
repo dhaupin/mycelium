@@ -132,7 +132,8 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`, and
 - A managed service or hosted control plane.
 - Universal ranking claims: the frontier is corpus-specific.
 - Community voting and the roster. The lane leaderboard and data-only
-  submission path are ready; T42 real votes/sign-off and T52 roster are next.
+  submission path are ready, but the community layer is paused behind ADR-53:
+  roster, proposals, ballots, and receipts must run on MyceliumDB first (C1).
 
 ## From the geometry lab
 
@@ -156,8 +157,9 @@ viewers are still public.
   Windows. CI also installs the packed npm tarball and the built Python wheel in
   clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
-  `mycelium-core`, then T42 real votes/sign-off and the T52 roster. The exact
-  first-upload steps are in [labs/reports/first-publish.md](labs/reports/first-publish.md).
+  `mycelium-core`, then C1 (the community dogfood slice), then T42/T52. The
+  exact first-upload steps are in
+  [labs/reports/first-publish.md](labs/reports/first-publish.md).
 
 ## Docs
 

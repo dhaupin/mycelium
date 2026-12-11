@@ -7,8 +7,9 @@ place, with the first registry upload still manual. Phase 4 is underway: Python,
 Node, and WASM read `packed-e8`, Node writes and mutates base-E8 `MYCS3`
 snapshots, and all readers reject a mismatched code width.
 Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
-R0 web cutover is complete. T42 real votes/sign-off and T52 roster are still
-pending; engine/runtime/feature/compatibility/serverless PRDs are drafted. The
+R0 web cutover is complete. T42 real votes/sign-off and T52 roster collection
+are paused behind ADR-53/C1: the community layer must run on MyceliumDB before
+it opens. Engine/runtime/feature/compatibility/serverless PRDs are drafted. The
 runtime family now includes a site/operations profile, and the scale/benchmark
 contract is drafted in `labs/PRD_SCALE.md`; S0 is the next unblocked non-code
 task. SQL decision: PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2, SQLite
@@ -59,7 +60,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | in_progress | Node + second-corpus gates cleared; real votes open; packet ready; migration draft ready |
+| T42 | Binding promotion gates | blocked | Node + second-corpus gates cleared; real votes paused behind ADR-53/C1; packet ready; migration draft ready |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
 | T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
@@ -78,7 +79,8 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
-| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; awaiting votes; binding false |
+| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; vote collection paused behind ADR-53/C1; binding false |
+| C1 | Community vertical slice on MyceliumDB | todo | roster/proposals/ballots/receipts in MyceliumDB; read-only `MYCS3` export; ADR-53 |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
@@ -1064,6 +1066,30 @@ blocking objection stops promotion), and the authority boundary. The
 packet; the T41 panel stays a labeled simulation.
 `python -m experiments.lane_vote_packet --validate` checks structure only. No
 names, no aliases, no generated voters.
+
+## C1 - Community vertical slice on MyceliumDB
+
+Do not open T42 real votes or T52 roster collection until this slice exists.
+
+Store the community objects in MyceliumDB:
+
+- roster, roles, and conflict-of-interest declarations;
+- proposals, evidence links, and status;
+- ballots, tally, and sign-off records;
+- lane submissions and receipt metadata.
+
+The first slice is local/embedded. A generator writes the DB and exports a
+read-only `MYCS3` snapshot into `web/dist/data/community/`; the static page reads
+that snapshot. GitHub pull requests can remain the write/review path. The edge
+stays validation only. No second database, no writable edge, no arbitrary code.
+
+Acceptance:
+
+- records round-trip through `MyceliumDB` with keys and payload filters;
+- the generated `MYCS3` snapshot powers a static community page;
+- a tampered or stale snapshot fails closed;
+- a reproduce command and receipt are committed;
+- T42/T52 can then use the same store without a second source of truth.
 
 ## T53 - Canonical host and origin fallback
 

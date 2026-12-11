@@ -212,6 +212,18 @@ Community submissions are data-only: a `LaneSpec` plus result JSON, not an
 executable decoder. The server re-runs or verifies winners. New kernels arrive
 as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 
+## Community dogfood
+
+The community layer is paused until it runs on MyceliumDB itself. A database
+project should not power its own roster, proposals, ballots, and receipts with a
+second ad hoc store.
+
+C1 is a local vertical slice: MyceliumDB holds the community objects, a generator
+exports a read-only `MYCS3` snapshot for the static site, and the edge remains
+validation only. GitHub pull requests can stay the review/write path for the
+first slice. T42 real votes and T52 roster collection are blocked on C1. See
+ADR-53 in [DECISIONS.md](DECISIONS.md).
+
 ## Non-goals (for now)
 
 - Running arbitrary community code.
@@ -219,6 +231,8 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   transactions. The site/operations runtime and read replicas are runtime
   profiles over one engine, not a second database.
 - A safety-certified automotive controller or an ISO 26262 claim.
+- A community layer backed by a second database or ad hoc KV when MyceliumDB can
+  serve it.
 - GPU/SIMD kernels.
 - Replacing every vector index; the target is a credible, narrow lane.
 - Letting a leaderboard winner silently change an existing collection's codes.
@@ -245,7 +259,7 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done; T42/T52 next.
+- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done. T42/T52 are paused behind the C1 community dogfood gate.
 - M8 (design): runtime family extended to site/operations; scale, benchmark,
   reliability, and query-service contracts drafted in
   [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No build

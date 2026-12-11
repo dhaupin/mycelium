@@ -48,6 +48,10 @@ The scale contract is drafted in [PRD_SCALE.md](PRD_SCALE.md). S0 (benchmark
 contract and corpus manifest) can start without waiting for the engine. Do not
 claim million-scale or competitor parity before S1/S2.
 
+The community layer is paused behind ADR-53 and C1: roster, proposals, ballots,
+and receipts must run on MyceliumDB and export a read-only `MYCS3` snapshot
+before T42 real votes or T52 roster collection.
+
 ## Gates
 
 | Gate | Pass condition | If it fails |
@@ -58,6 +62,7 @@ claim million-scale or competitor parity before S1/S2.
 | SQLite lane | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
 | Packaging | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | S1 report + baseline table + reliability gates | do not publish a million-scale or competitor claim |
+| Community layer | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
 
 ## Definition of ready
 
@@ -106,4 +111,6 @@ These are not allowed without a new ADR:
 - changing snapshot bytes without a succession plan;
 - publishing under a package name the project does not own;
 - claiming million-scale, competitor parity, or a safety/ISO certification
-  without the harness, baselines, and evidence path.
+  without the harness, baselines, and evidence path;
+- a community layer backed by a second database or ad hoc KV when MyceliumDB can
+  serve it (ADR-53).

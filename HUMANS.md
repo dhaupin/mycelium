@@ -280,5 +280,6 @@ direct-origin fallback are documented in [docs/HOSTS.md](docs/HOSTS.md).
 The runtime family now includes a site/operations profile for on-prem,
 business-backend, factory-floor, and automation deployments. The scale contract
 is drafted in [labs/PRD_SCALE.md](labs/PRD_SCALE.md); S0 is the next unblocked
-non-code task. Next: T42 real votes/sign-off and T52 roster, then S0/S1
-benchmark evidence before any million-scale claim.
+non-code task. The community layer is paused behind ADR-53/C1: it must run on
+MyceliumDB before T42/T52 open. Next: S0/S1 benchmark evidence and C1, then the
+community votes.

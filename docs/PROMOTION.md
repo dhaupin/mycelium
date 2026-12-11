@@ -61,6 +61,11 @@ No votes have been cast, no voters are named, and nothing here changes the
 default. `python -m experiments.lane_vote_packet --validate` checks the packet
 without casting or inventing votes.
 
+**Collection is paused by ADR-53.** Before real votes open, C1 must store the
+roster, proposals, ballots, and receipts in MyceliumDB and export a read-only
+`MYCS3` snapshot for the site. This is a dogfood gate, not a change to the
+ballot rules.
+
 ## Mechanism
 
 ### 1. Proposal
