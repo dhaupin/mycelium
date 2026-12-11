@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Marketing site refresh.** The generated site now opens on the product:
+  compact E8/D4 codes, portable `MYCS3` snapshots, the proof table, and an
+  explicit "what is real / what is not" boundary. New routes give the three
+  audience lanes their own on-ramps (`hobbyist`, `developer`, `agent`), and a
+  research hub keeps the geometry pages reachable. The nav, visual system,
+  footer, sitemap, and OG metadata were regenerated from the same builder.
 - **R0 web cutover.** Cloudflare Pages now uses `web` as the project root and
   `dist` as the output. The committed site moved to `web/dist/`; Pages Functions
   moved to `web/functions/`; `wrangler.jsonc` moved to `web/wrangler.jsonc`.

@@ -18,8 +18,10 @@ python -m experiments.build_web
 python -m http.server -d web/dist 8000
 ```
 
-The builder writes the whole static site, including `web/dist/index.html`,
-`web/dist/lanes.html`, and `web/dist/data/`. Those files are committed so
+The builder writes the whole static site, including `web/dist/index.html`, the
+three audience lanes (`hobbyist.html`, `developer.html`, `agent.html`), the
+research hub (`research.html`), the proof pages (`d4-store.html`, `lanes.html`,
+`succession.html`), and `web/dist/data/`. Those files are committed so
 Cloudflare Pages does not need a Python build step.
 
 ### Cloudflare Pages settings

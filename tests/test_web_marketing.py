@@ -1,0 +1,64 @@
+"""Marketing lanes are part of the committed site contract."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
+
+
+def _text(name: str) -> str:
+    return (WEB / name).read_text(encoding="utf-8")
+
+
+def test_home_names_the_three_audience_lanes():
+    home = _text("index.html")
+    for lane in ("hobbyist", "developer", "agent"):
+        assert f'href="/{lane}"' in home, lane
+        assert f'class="tag">{lane}' in home, lane
+    assert "Three promises" in home
+    assert "Proof, not vibes" in home
+    assert "What is real" in home
+    assert "Not yet" in home
+
+
+def test_audience_pages_are_actionable_and_honest():
+    for name, heading in (
+        ("hobbyist.html", "Search your own notes"),
+        ("developer.html", "Choose a lane"),
+        ("agent.html", "Machine-readable"),
+    ):
+        page = _text(name)
+        assert heading in page, name
+        assert len(re.findall(r"<h1[ >]", page)) == 1, name
+        assert 'class="btn' in page, name
+        assert "<pre><code>" in page, name
+    assert "registry bootstrap is in progress" in _text("developer.html")
+    assert "research preview" in _text("hobbyist.html")
+
+
+def test_research_hub_links_the_geometry_and_store_proofs():
+    research = _text("research.html")
+    for slug in (
+        "penrose",
+        "duoprism",
+        "600cell",
+        "24cell",
+        "d4",
+        "findings",
+        "succession",
+        "d4-store",
+        "lanes",
+        "lab",
+    ):
+        assert f'href="/{slug}.html"' in research, slug
+    assert "What is verified" in research
+    assert "What is still a first pass" in research
+
+
+def test_marketing_pages_do_not_claim_a_registry_release():
+    home = _text("index.html")
+    assert "Registry installs wait on the first manual publish" in home
+    assert "pip install mycelium-db" in home
+    assert "npm install mycelium-db" in _text("developer.html")

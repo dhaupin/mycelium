@@ -177,7 +177,11 @@ Parallel subagents are defined in `.agents/agents/`; see `docs/SUBAGENTS.md`.
 Each works on its own branch and opens a PR to `staging`, never `main`.
 
 `web/dist/` is generated. Do not hand-edit generated HTML; edit
-`experiments/build_web.py`, run the builder, and commit the result.
+`experiments/build_web.py`, run the builder, and commit the result. Marketing
+and onboarding copy lives in `experiments/web_marketing.py`: `/` is the product
+home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
+`/research` is the geometry hub. The technical proof pages stay under
+`/d4-store`, `/lanes`, `/succession`, and `/lab`.
 
 ## Working rules
 

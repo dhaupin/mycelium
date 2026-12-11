@@ -7,6 +7,17 @@ Cloudflare Pages project root for the mycelium site.
 - `functions/` contains the bounded Pages Functions. It stays beside `dist/`,
   not inside it, because Pages discovers Functions at the project root.
 
+## Routes
+
+- `/` is the product home: promises, how it works, audience lanes, proof, and
+  the honest boundary between what ships and what does not.
+- `/hobbyist`, `/developer`, and `/agent` are the three marketing lanes. Each
+  has one job, one on-ramp, and links back to the shared proof.
+- `/research` is the hub for the geometry pages, findings, succession proof,
+  store proof, lane frontier, and browser lab.
+- `/d4-store`, `/lanes`, `/succession`, and `/lab` stay technical: they are the
+  receipts, not the lander.
+
 `lab.html` is the local browser lane lab. It starts only after explicit consent,
 uses one Web Worker, and has no upload path.
 

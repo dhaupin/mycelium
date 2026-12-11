@@ -92,6 +92,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T75 | Release version gate and PyPI OIDC workflow | done | `scripts/check_release.py` + `.github/workflows/release.yml`; dry-run builds artifacts, tag/dispatch publishes both projects |
 | T76 | Node writes packed-e8 snapshots | done | `writableCodec` routes save/add/append/delete/delta through base-E8 encode; Python re-reads Node output byte for byte; `tests/packed_e8_write.test.mjs` + `tests/test_packed_e8_node_write.py` |
 | T77 | Cross-runtime codec width validation | done | Python portable/compact readers and Node/browser manifest builders reject a code width or block count that disagrees with the codec; malformed `MYCS3` tests |
+| T78 | Marketing site refresh | done | product home; hobbyist/developer/agent lanes; research hub; refreshed nav, CSS, footer, sitemap, and OG metadata; `tests/test_web_marketing.py` |
 | T44 | Opt-in verified grid | done | local recompute/store + edge store + manifest/kill switch (T44b-f); production receipt smoke (T44g); disabled/enabled kill-switch drill (T44h) |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |

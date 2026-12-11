@@ -27,6 +27,13 @@ from experiments.d4_store import run_benchmark as d4_store_benchmark
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
 from experiments.og_image import render_og_png
 from experiments.task_manifest import build_task_manifest
+from experiments.web_marketing import (
+    agent_body,
+    developer_body,
+    hobbyist_body,
+    home_body,
+    research_body,
+)
 
 WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
 SHARED_CODEC = Path(__file__).resolve().parent.parent / "shared" / "codec-core.js"
@@ -35,61 +42,145 @@ CODEC_COPY_HEADER = (
 )
 
 CSS = """
-:root{--bg:#0b0d12;--panel:#11151f;--line:#232a3a;--ink:#cfd6e4;--dim:#7f8ba3;--hi:#e8edf7;
---blue:#4aa3ff;--amber:#ffb347;--green:#8affc1;--pink:#ff5d8f;--violet:#c792ff}
+:root{--bg:#080b10;--bg2:#0b1018;--panel:#0f141d;--panel2:#121a26;--line:#222c3c;
+--line2:#2f3d52;--ink:#d7dfec;--dim:#8a98ad;--hi:#f2f6fc;--blue:#6ab7ff;
+--amber:#ffbf69;--green:#7ef0b2;--pink:#ff7aa2;--violet:#c6a2ff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
-  font:15px/1.65 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,monospace}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);font:16px/1.65 ui-sans-serif,system-ui,-apple-system,
+BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;
+background:radial-gradient(900px 520px at 88% -12%,rgba(106,183,255,.15),transparent 62%),
+radial-gradient(720px 460px at 4% 8%,rgba(255,191,105,.09),transparent 60%),
+radial-gradient(800px 500px at 70% 100%,rgba(126,240,178,.05),transparent 65%),var(--bg)}
 a{color:var(--blue);text-decoration:none}
 a:hover{text-decoration:underline}
-nav{position:sticky;top:0;background:rgba(11,13,18,.9);border-bottom:1px solid var(--line);
-  padding:12px 24px;display:flex;gap:18px;align-items:center;z-index:10}
-nav .brand{font-weight:700;color:var(--hi);letter-spacing:.5px}
-nav a{color:var(--dim);font-size:14px}
+::selection{background:rgba(255,191,105,.28);color:var(--hi)}
+nav{position:sticky;top:0;z-index:20;display:flex;gap:18px;align-items:center;
+padding:13px 28px;background:rgba(8,11,16,.78);border-bottom:1px solid var(--line);
+backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+nav .brand{display:flex;align-items:center;gap:9px;font-weight:750;color:var(--hi);
+letter-spacing:.2px;font-size:15px;margin-right:6px}
+nav .brand::before{content:"";width:11px;height:11px;border-radius:50%;
+background:conic-gradient(from 210deg,var(--amber),var(--green),var(--blue),var(--violet),var(--amber));
+box-shadow:0 0 18px rgba(126,240,178,.55)}
+nav .brand:hover{text-decoration:none}
+nav a{color:var(--dim);font-size:13px;letter-spacing:.2px}
+nav a:hover{color:var(--hi);text-decoration:none}
 nav a.active,nav a[aria-current='page']{color:var(--hi)}
+nav a[aria-current='page']{box-shadow:inset 0 -2px 0 var(--amber)}
 .skip{position:absolute;left:-9999px;top:0;background:var(--panel);color:var(--hi);
-  border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
+border:1px solid var(--line);border-radius:8px;padding:8px 12px;z-index:100}
 .skip:focus{left:12px;top:12px}
-main{max-width:1000px;margin:0 auto;padding:40px 24px 80px}
-h1{font-size:34px;line-height:1.15;color:var(--hi);margin:0 0 10px;letter-spacing:-.5px}
-h2{font-size:20px;color:var(--hi);margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
-h3{font-size:15px;color:var(--hi);margin:22px 0 6px}
-p{max-width:78ch}
-.lead{font-size:17px;color:#b9c2d4;max-width:78ch}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin:24px 0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
-  transition:border-color .15s,transform .15s;display:block}
-.card:hover{border-color:#3a4a6a;transform:translateY(-2px);text-decoration:none}
-.card .bar{height:3px;border-radius:2px;margin-bottom:10px}
-.card h3{margin:0 0 4px;color:var(--hi);font-size:16px}
-.card p{margin:0;color:var(--dim);font-size:13px}
-code{background:#0f131c;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px}
-pre{background:#0f131c;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:13px}
-table{border-collapse:collapse;margin:14px 0;font-size:14px}
-th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--dim);font-weight:500}
-ul{max-width:78ch}
-.note{background:#141a26;border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;color:#c6cfe0}
+main{max-width:1120px;margin:0 auto;padding:48px 28px 96px}
+h1{font-size:clamp(36px,5.4vw,60px);line-height:1.02;color:var(--hi);margin:0 0 16px;
+letter-spacing:-1.8px;font-weight:760;max-width:22ch}
+h2{font-size:23px;line-height:1.2;color:var(--hi);margin:54px 0 14px;padding-bottom:9px;
+border-bottom:1px solid var(--line);letter-spacing:-.3px}
+h3{font-size:15px;color:var(--hi);margin:22px 0 6px;letter-spacing:.1px}
+p{max-width:76ch}
+.lead{font-size:18px;line-height:1.6;color:#b8c4d7;max-width:68ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin:24px 0}
+.card{display:block;background:linear-gradient(180deg,var(--panel2),var(--panel));
+border:1px solid var(--line);border-radius:14px;padding:18px 19px;
+transition:border-color .18s,transform .18s,box-shadow .18s}
+.card:hover{border-color:var(--line2);transform:translateY(-2px);text-decoration:none;
+box-shadow:0 18px 40px rgba(0,0,0,.28)}
+.card .bar{height:3px;border-radius:2px;margin:-2px 0 13px;width:42px}
+.card h3{margin:0 0 5px;color:var(--hi);font-size:16px}
+.card p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.55}
+code{background:#0b1018;border:1px solid var(--line);border-radius:5px;padding:1px 5px;
+font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e5ecf7}
+pre{background:#0a0f17;border:1px solid var(--line);border-radius:12px;padding:16px;
+overflow:auto;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre code{background:none;border:0;padding:0;color:inherit}
+table{border-collapse:collapse;margin:16px 0;font-size:14px;width:100%}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:12px;letter-spacing:.5px;text-transform:uppercase}
+tr:hover td{background:rgba(106,183,255,.035)}
+ul{max-width:76ch;padding-left:20px}
+li{margin:5px 0}
+.note{background:linear-gradient(90deg,rgba(255,191,105,.09),transparent);
+border-left:3px solid var(--amber);padding:12px 16px;border-radius:0 10px 10px 0;color:#cbd5e4}
+.small{color:var(--dim);font-size:13px}
 .k{color:var(--dim)}
-footer{color:var(--dim);font-size:12px;margin-top:50px;border-top:1px solid var(--line);padding-top:16px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);
+border-radius:999px;padding:4px 11px;color:var(--green);font-size:12px;letter-spacing:.8px;
+text-transform:uppercase;background:rgba(126,240,178,.045)}
+.hero{display:grid;grid-template-columns:1.12fr .88fr;gap:42px;align-items:center;padding:14px 0 8px}
+.hero h1{margin-top:16px}
+.hero .lead{margin-bottom:0}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0 12px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+border:1px solid var(--line2);border-radius:10px;padding:10px 15px;color:var(--hi);
+background:rgba(18,26,38,.9);font-size:14px;font-weight:600;transition:all .16s}
+.btn:hover{text-decoration:none;border-color:#476080;transform:translateY(-1px)}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1206}
+.btn.primary:hover{background:#ffd08a;border-color:#ffd08a}
+.btn.ghost{background:transparent;color:var(--dim)}
+.btn.ghost:hover{color:var(--hi)}
+.terminal{background:linear-gradient(160deg,#101823,#0a0f17 70%);border:1px solid var(--line2);
+border-radius:16px;padding:0;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.45)}
+.terminal-bar{display:flex;align-items:center;gap:6px;padding:11px 14px;border-bottom:1px solid var(--line);
+background:rgba(255,255,255,.02)}
+.terminal-bar span{width:8px;height:8px;border-radius:50%;background:#344154}
+.terminal-bar span:nth-child(1){background:#ff7a8a}.terminal-bar span:nth-child(2){background:#ffd166}
+.terminal-bar span:nth-child(3){background:#7ef0b2}
+.terminal-bar em{margin-left:auto;color:var(--dim);font:11px ui-monospace,monospace;font-style:normal;
+letter-spacing:.8px;text-transform:uppercase}
+.terminal pre{margin:0;border:0;border-radius:0;background:transparent;padding:18px;font-size:12.5px}
+.terminal .prompt{color:var(--green)}
+.terminal-foot{padding:11px 16px;border-top:1px solid var(--line);color:var(--dim);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:34px 0 0}
+.stat{background:rgba(15,20,29,.7);border:1px solid var(--line);border-radius:12px;padding:15px 16px}
+.stat b{display:block;color:var(--hi);font-size:26px;line-height:1.1;letter-spacing:-.6px}
+.stat span{display:block;color:var(--dim);font-size:12px;margin-top:5px}
+.stats-note{margin:10px 0 0}
+.lane-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:22px 0}
+.lane-card{display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,var(--panel2),var(--panel));
+border:1px solid var(--line);border-radius:14px;padding:19px;transition:all .18s}
+.lane-card:hover{border-color:var(--line2);transform:translateY(-2px);text-decoration:none;
+box-shadow:0 18px 40px rgba(0,0,0,.28)}
+.lane-card .tag{align-self:flex-start;border:1px solid var(--line2);border-radius:999px;
+padding:2px 9px;color:var(--amber);font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.lane-card h3{margin:4px 0 0;font-size:19px}
+.lane-card p{margin:0;color:var(--dim);font-size:13.5px}
+.lane-card .arrow{margin-top:auto;color:var(--green);font-size:13px;font-weight:600}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
+.panel{background:rgba(15,20,29,.72);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.panel h3{margin-top:0;color:var(--hi)}
+.panel ul{margin:0;padding-left:18px}
+.proof-table td:first-child{white-space:nowrap}
+footer{color:var(--dim);font-size:12px;margin-top:70px;border-top:1px solid var(--line);
+padding-top:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--dim)}
+footer a:hover{color:var(--hi)}
 .links{display:flex;gap:18px;align-items:center}
 .burger{display:none;margin-left:auto;background:none;border:1px solid var(--line);
-  color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;cursor:pointer}
+color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;cursor:pointer}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;gap:26px}
+  .lane-grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .split{grid-template-columns:1fr}
+}
 @media (max-width:720px){
-  nav{padding:10px 14px}
+  nav{padding:10px 14px;gap:10px}
   .burger{display:block}
-  .links{display:none;position:absolute;left:0;right:0;top:100%;
-    background:#0b0d12;border-bottom:1px solid var(--line);
-    box-shadow:0 14px 28px rgba(0,0,0,.55);
+  .links{display:none;position:absolute;left:0;right:0;top:100%;background:#080b10;
+    border-bottom:1px solid var(--line);box-shadow:0 18px 36px rgba(0,0,0,.55);
     flex-direction:column;align-items:stretch;gap:0;padding:6px 18px}
   .links.open{display:flex}
   .links a{padding:11px 0;width:100%;border-bottom:1px solid #1a2030}
-  main{padding:26px 16px 60px}
-  h1{font-size:26px}
-  .lead{font-size:15px}
+  main{padding:28px 16px 64px}
+  h1{font-size:34px;letter-spacing:-1px}
+  .lead{font-size:16px}
   .grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
   table{display:block;overflow-x:auto;white-space:nowrap}
   pre{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important;transition:none!important}
 }
 """
 
@@ -153,37 +244,42 @@ HOST_POLICY = {
 
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
-SITE_UPDATED = "2026-12-09"
+SITE_UPDATED = "2026-12-11"
 
 DEFAULT_DESCRIPTION = (
-    "mycelium - compact vector storage on D4 and E8 lattices, with public "
-    "benchmark lanes, 4D geometry viewers, and a browser lab."
+    "mycelium-db is a research-preview vector store built on E8 and D4 codes, "
+    "with portable snapshots that Python and Node read and write."
 )
 
 # (slug, label) - the URL segment is the slug, so links, canonical, and the
 # sitemap all agree on one spelling. "" is the home route.
 NAV = [
     ("", "home"),
-    ("penrose", "penrose"),
-    ("duoprism", "duoprisms"),
-    ("600cell", "600-cell"),
-    ("24cell", "24-cell"),
-    ("d4", "D4"),
-    ("d4-store", "store"),
+    ("hobbyist", "start"),
+    ("developer", "developers"),
+    ("agent", "agents"),
+    ("d4-store", "proof"),
     ("lanes", "lanes"),
-    ("succession", "succession"),
+    ("research", "research"),
     ("lab", "lab"),
-    ("findings", "findings"),
 ]
 
 DESCRIPTIONS = {
-    "": "mycelium: compact vector storage on D4 and E8 lattices, with public benchmark lanes, 4D geometry viewers, and a browser lab.",
-    "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
+    "": "mycelium-db is a research-preview vector store built on E8 and D4 codes, with portable snapshots Python and Node read and write.",
+    "hobbyist": "Start with mycelium-db in ten minutes: install, index your notes, search them locally, and export one portable snapshot.",
+    "developer": "Use the Python and Node APIs, choose a codec lane, prove it on your corpus, and ship checksummed MYCS3 snapshots.",
+    "agent": "Stable JSON commands, explicit exit codes, and checksummed snapshots make mycelium-db safe to plan, execute, and verify.",
+    "research": "The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.",
+    "penrose": "An exact Penrose tiling generated from de Bruijn's pentagrid: five-fold symmetry, golden-ratio edges, and no repeats.",
     "duoprism": "Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.",
-    "d4-store": "D4 and E8 store benchmarks: index recall, candidate fractions, block encoding, and speed against exact brute-force search.",
+    "600cell": "The 600-cell: 120 vertices that are exactly the unit quaternions, closed under multiplication and linked to the E8 lattice.",
+    "24cell": "The 24-cell: the Voronoi cell of the D4 lattice, the densest 4D packing, with 24 vertices and 24 facets.",
+    "d4": "D4 vector quantization: exact nearest-point decoding, integer keys, and 24-cell search over the densest 4D lattice.",
+    "d4-store": "The proof behind mycelium-db: codec lanes, recall, snapshot size, and Python/Node parity on real and synthetic corpora.",
     "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
     "succession": "Storage succession proof: one corpus survives exact, D4, E8, sharded, and portable generations, rollback, mutation, and tamper checks.",
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
+    "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
 }
 
 
@@ -259,7 +355,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 4D geometry experiments &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.1.0 research preview &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -286,52 +382,23 @@ def _card(href: str, title: str, subtitle: str, color: str) -> str:
 
 
 def build_index() -> str:
-    cards = "".join(
-        [
-            _card("penrose.html", "Penrose tiling", "2D aperiodic, 5-fold, golden ratio", "#ffb347"),
-            _card("duoprism.html", "Duoprism intersections", "{5}x{12} in 4D, rotated copies", "#4aa3ff"),
-            _card("600cell.html", "600-cell", "120 vertices = the unit quaternions", "#c792ff"),
-            _card("24cell.html", "24-cell", "the D4 lattice cell (densest 4D packing)", "#8affc1"),
-            _card("d4.html", "D4 quantizer", "exact 4D nearest-point keys, 24-cell cells", "#4aa3ff"),
-            _card("d4-store.html", "D4 store benchmark", "recall, candidates, speed vs brute force", "#ffd166"),
-            _card("lanes.html", "Lane leaderboard", "Pareto frontier of E8/D4 codecs", "#8affc1"),
-            _card("lab.html", "Browser lab", "opt-in local E8/D4 sweep in a worker", "#ff5d8f"),
-            _card("findings.html", "Findings & roadmap", "what worked, what didn't, what's next", "#ff5d8f"),
-        ]
-    )
-    body = f"""
-<h1>mycelium</h1>
-<p class="lead">Experiments in 4D geometry, looking for a computational primitive
-richer than the ordinary vector. Everything here is a real, interactive view
-built from exact coordinates &mdash; drag to orbit, scroll to zoom.</p>
+    return _page("mycelium - compact vector storage", home_body(), "index.html")
 
-<h2>Explore</h2>
-<div class="grid">{cards}</div>
 
-<h2>The idea</h2>
-<p>A Penrose tiling &ldquo;makes everything fit&rdquo; because it is a slice of a
-5D cubic lattice. The same recipe runs in other dimensions: 3D icosahedral
-quasicrystals are slices of 6D, and the 4D analogue is tied to the 600-cell and
-the unit quaternions. The 600-cell is the cleanest &ldquo;successor to
-vectors&rdquo; candidate here: its 120 vertices are numbers you can multiply,
-and they close under multiplication.</p>
-<p class="note">Honest status: the 2D Penrose tiling, the duoprism doubling
-theorem, and the 600-cell/24-cell constructions are verified exactly. The 3D and
-4D cut-and-project quasicrystals are a first pass and still need validation
-against known diffraction data. See <a href="findings.html">findings</a>.</p>
+def build_hobbyist() -> str:
+    return _page("mycelium - start here", hobbyist_body(), "hobbyist.html")
 
-<h2>Headline results</h2>
-<ul>
-<li>Intersecting a duoprism <code>{{p}}x{{q}}</code> with a half-step rotation
-gives the duoprism <code>{{2p}}x{{q}}</code>; half steps in both planes give
-<code>{{2p}}x{{2q}}</code>. Verified on 120 cases.</li>
-<li>Generic rotations give new 240-vertex polytopes; the combinatorics are
-quantized to 60/120/240 vertices and 17/22/29/34 facets.</li>
-<li>The duoprism intersection with 120 vertices is <em>not</em> the 600-cell and
-<em>not</em> a quaternion group. The real 600-cell is, and you can see both.</li>
-</ul>
-"""
-    return _page("mycelium - 4D geometry experiments", body, "index.html")
+
+def build_developer() -> str:
+    return _page("mycelium - developers", developer_body(), "developer.html")
+
+
+def build_agent() -> str:
+    return _page("mycelium - agents", agent_body(), "agent.html")
+
+
+def build_research() -> str:
+    return _page("mycelium - research notes", research_body(), "research.html")
 
 
 def build_findings() -> str:
@@ -1102,11 +1169,13 @@ records / {writer['delta_mb']} MB; Node count {writer['node_count']}, keys match
 """
 
     body = f"""
-<h1>D4 store benchmark</h1>
-<p>Two indexes built on D4 cells: a direct 4D index with exact reranking, and a
-product-quantized index for higher dimensions (each 4D block becomes one D4
-integer). Synthetic clustered data first, then real text embeddings; recall is
-against exact brute force. Timings are pure Python/numpy on one core.</p>
+<h1>The store proof.</h1>
+<p class="lead">mycelium-db is only useful if the codes survive contact with real
+data. These are the receipts: recall against exact brute force, candidate
+fractions, snapshot size, and Python/Node parity. Two indexes are built on D4
+cells: a direct 4D index with exact reranking, and a product-quantized index for
+higher dimensions. Synthetic clustered data comes first, then real text
+embeddings. Timings are pure Python/numpy on one core.</p>
 
 <h2>4D index (20,000 vectors)</h2>
 <table>
@@ -1639,6 +1708,10 @@ def main() -> None:
     )
 
     (WEB / "index.html").write_text(build_index(), encoding="utf-8")
+    (WEB / "hobbyist.html").write_text(build_hobbyist(), encoding="utf-8")
+    (WEB / "developer.html").write_text(build_developer(), encoding="utf-8")
+    (WEB / "agent.html").write_text(build_agent(), encoding="utf-8")
+    (WEB / "research.html").write_text(build_research(), encoding="utf-8")
     (WEB / "findings.html").write_text(build_findings(), encoding="utf-8")
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
     (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
