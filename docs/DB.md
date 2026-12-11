@@ -52,9 +52,9 @@ database use and failure. The shared byte contract is in
 - **Backup and restore.** `backup(destination)` flushes first, copies the
   snapshot atomically, and returns `path`, `bytes`, `count`, `dim`, and
   `sha256`. `MyceliumDB.restore(backup, target, overwrite=False)` validates the
-  backup before touching `target`, refuses an existing target unless
-  `overwrite=True`, removes the target's stale WAL, and returns a writable
-  handle.
+  backup before touching `target`, refuses a source with a non-empty WAL,
+  refuses an existing target unless `overwrite=True`, removes the target's
+  stale WAL, and returns a writable handle.
 - **Portable import.** `MyceliumDB.import_portable(source, target,
   overwrite=False)` creates a writable database from a `MYCS1`/`MYCS2`/`MYCS3`
   snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
@@ -167,10 +167,11 @@ Semantics:
   on-disk snapshot is stale. The copy is written to a temporary file, fsynced,
   and atomically replaced.
 - `restore` loads and validates the backup before replacing `target`. It
-  raises `FileNotFoundError` for a missing backup, `ValueError` for a corrupt,
-  truncated, wrong-dimension, or portable backup, `FileExistsError` for an
-  existing target without `overwrite=True`, and `DatabaseLockedError` when
-  another writer holds the target.
+  raises `FileNotFoundError` for a missing backup, `RuntimeError` when the
+  source has a non-empty `<backup>.wal` (a live database, not a backup),
+  `ValueError` for a corrupt, truncated, wrong-dimension, or portable backup,
+  `FileExistsError` for an existing target without `overwrite=True`, and
+  `DatabaseLockedError` when another writer holds the target.
 - `import_portable` reads the base snapshot and applies its `MYCD3` delta
   through the existing portable reader. A checksum, truncation, or delta error
   raises `ValueError` before the target is created. The imported store keeps

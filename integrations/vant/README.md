@@ -48,8 +48,11 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /stop` | `{}` | `{"ok":true}` then exits |
 
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
-or missing token is HTTP 405. `/health` is intentionally unauthenticated so a
-stray process can be identified by `service:"mycelium"`.
+or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
+checked before the body is read. POST bodies default to a 1 MiB cap
+(`MYCELIUM_SIDECAR_MAX_BODY_BYTES`) and overrun answers 413. `/health` is
+intentionally unauthenticated so a stray process can be identified by
+`service:"mycelium"`.
 
 The sidecar owns the same exclusive `<path>.lock` as `MyceliumDB`: a second
 sidecar or database writer on one path is refused with `DatabaseLockedError`

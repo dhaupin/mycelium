@@ -151,13 +151,21 @@ class MyceliumDB:
     def restore(cls, backup, target, overwrite: bool = False, **options) -> "MyceliumDB":
         """Replace ``target`` with a snapshot backup and return a writable handle.
 
-        The backup is validated before anything at ``target`` changes. A
-        pre-existing target is refused unless ``overwrite`` is set, and the
-        target's WAL is removed so old records cannot replay over the backup.
+        The backup is validated before anything at ``target`` changes. A source
+        with a non-empty WAL is refused rather than copied stale; flush it
+        through a writable handle first. A pre-existing target is refused
+        unless ``overwrite`` is set, and the target's WAL is removed so old
+        records cannot replay over the backup.
         """
         source = Path(backup)
         if not source.is_file():
             raise FileNotFoundError(f"backup does not exist: {source}")
+        source_wal = Path(f"{source}.wal")
+        if source_wal.exists() and source_wal.stat().st_size > 0:
+            raise RuntimeError(
+                f"backup has unflushed WAL records: {source_wal}; "
+                "open it writable to flush first"
+            )
         with source.open("rb") as handle:
             if handle.read(6) in _PORTABLE_MAGICS:
                 raise ValueError(

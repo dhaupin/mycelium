@@ -15,7 +15,9 @@ exception text. A lost writer lock answers ``503`` with ``code``
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
 import sys
 import threading
 import traceback
@@ -30,18 +32,55 @@ from backends import (
 
 VERSION = "mycelium-sidecar/0.1.0"
 CONTRACT = 1
+DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 
-def make_server(backend, host: str = "127.0.0.1", port: int = 8765, token=None):
+def _configured_body_limit() -> int:
+    raw = os.environ.get("MYCELIUM_SIDECAR_MAX_BODY_BYTES")
+    if raw is None:
+        return DEFAULT_MAX_BODY_BYTES
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(
+            "MYCELIUM_SIDECAR_MAX_BODY_BYTES must be a positive integer"
+        ) from None
+    if value < 1:
+        raise ValueError(
+            "MYCELIUM_SIDECAR_MAX_BODY_BYTES must be a positive integer"
+        )
+    return value
+
+
+def make_server(
+    backend,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    token=None,
+    max_body_bytes: int | None = None,
+):
+    body_limit = (
+        _configured_body_limit() if max_body_bytes is None else int(max_body_bytes)
+    )
+    if body_limit < 1:
+        raise ValueError("max_body_bytes must be positive")
+
     class MyceliumHandler(BaseHTTPRequestHandler):
         server_version = "MyceliumSidecar/0.1.0"
         protocol_version = "HTTP/1.1"
 
-        def _send_json(self, status: int, payload: dict) -> None:
+        def _send_json(
+            self,
+            status: int,
+            payload: dict,
+            headers: dict[str, str] | None = None,
+        ) -> None:
             body = json.dumps(payload).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -51,17 +90,44 @@ def make_server(backend, host: str = "127.0.0.1", port: int = 8765, token=None):
             code: str,
             message: str,
             request_id: str | None = None,
+            headers: dict[str, str] | None = None,
         ) -> None:
             payload = {"ok": False, "code": code, "error": message}
             if request_id is not None:
                 payload["request_id"] = request_id
-            self._send_json(status, payload)
+            self._send_json(status, payload, headers=headers)
 
-        def _read_body(self) -> dict:
-            length = int(self.headers.get("Content-Length", 0))
+        def _content_length(self) -> int:
+            raw = self.headers.get("Content-Length")
+            if raw is None:
+                raise SidecarRequestError(
+                    "length_required", "Content-Length is required"
+                )
+            try:
+                length = int(raw)
+            except ValueError:
+                raise SidecarRequestError(
+                    "length_invalid", "Content-Length must be an integer"
+                ) from None
+            if length < 0:
+                raise SidecarRequestError(
+                    "length_invalid", "Content-Length must not be negative"
+                )
+            if length > body_limit:
+                raise SidecarRequestError(
+                    "body_too_large",
+                    f"body exceeds {body_limit} bytes",
+                )
+            return length
+
+        def _read_body(self, length: int) -> dict:
             if length == 0:
                 return {}
             raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise SidecarRequestError(
+                    "body_incomplete", "request body ended early"
+                )
             try:
                 body = json.loads(raw)
             except json.JSONDecodeError as exc:
@@ -78,7 +144,7 @@ def make_server(backend, host: str = "127.0.0.1", port: int = 8765, token=None):
                 auth = self.headers.get("Authorization", "")
                 if auth.startswith("Bearer "):
                     provided = auth[7:]
-            return provided == token
+            return hmac.compare_digest(provided or "", token)
 
         def do_GET(self) -> None:
             if self.path == "/health":
@@ -98,12 +164,31 @@ def make_server(backend, host: str = "127.0.0.1", port: int = 8765, token=None):
             self._send_error(404, "not_found", f"not found: {self.path}")
 
         def do_POST(self) -> None:
+            if not self._authorized():
+                self.close_connection = True
+                return self._send_error(
+                    401,
+                    "unauthorized",
+                    "missing or invalid token",
+                    headers={
+                        "WWW-Authenticate": "Bearer",
+                        "Connection": "close",
+                    },
+                )
             try:
-                body = self._read_body()
+                length = self._content_length()
+                body = self._read_body(length)
+            except SidecarRequestError as exc:
+                status = {
+                    "body_too_large": 413,
+                    "length_required": 411,
+                }.get(exc.code, 400)
+                headers = {"Connection": "close"} if status == 413 else None
+                if status == 413:
+                    self.close_connection = True
+                return self._send_error(status, exc.code, str(exc), headers=headers)
             except ValueError as exc:
                 return self._send_error(400, "invalid_json", str(exc))
-            if not self._authorized():
-                return self._send_error(405, "bad_token", "bad token")
 
             path = self.path
             try:

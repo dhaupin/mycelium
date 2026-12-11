@@ -159,6 +159,36 @@ def test_restore_refuses_existing_target_and_clears_stale_wal(tmp_path):
         restored.close()
 
 
+def test_restore_refuses_a_source_with_a_pending_wal(tmp_path):
+    source = tmp_path / "live.npz"
+    target = tmp_path / "restored.npz"
+    script = (
+        "import os\n"
+        "from mycelium import MyceliumDB\n"
+        f"db = MyceliumDB.open({str(source)!r}, dim=2, auto_flush=False)\n"
+        "db.put('snap', [1, 1])\n"
+        "db.flush()\n"
+        "db.put('wal-1', [2, 2])\n"
+        "db.put('wal-2', [3, 3])\n"
+        "os._exit(9)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env=dict(os.environ, PYTHONPATH=str(REPO_ROOT)),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 9, result.stderr
+    assert Path(f"{source}.wal").stat().st_size > 0
+
+    with MyceliumDB.open(source, readonly=True) as live:
+        assert live.keys() == ["snap", "wal-1", "wal-2"]
+
+    with pytest.raises(RuntimeError, match="unflushed WAL"):
+        MyceliumDB.restore(source, target)
+    assert not target.exists()
+
+
 def test_restore_rejects_corrupt_truncated_and_portable_backups(tmp_path):
     db, _ = _make_database(tmp_path / "source.npz")
     backup = db.backup(tmp_path / "backup.npz")

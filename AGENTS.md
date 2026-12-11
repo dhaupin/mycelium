@@ -361,6 +361,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T60: unreadable or truncated snapshots raise `ValueError("cannot read
   snapshot ...")` from `MyceliumKV.load` instead of leaking NumPy `EOFError`,
   `BadZipFile`, or a pickle probe error.
+- T61: the sidecar authenticates before reading a body, compares tokens with
+  `hmac.compare_digest`, answers 401 with `WWW-Authenticate`, and caps POST
+  bodies at 1 MiB (`MYCELIUM_SIDECAR_MAX_BODY_BYTES`) with 413.
+- T62: `restore()` refuses a source with a non-empty `<backup>.wal` instead of
+  copying a stale snapshot prefix and reporting healthy.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

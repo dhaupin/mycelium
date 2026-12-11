@@ -18,10 +18,18 @@ wire.
 | `POST /stop` | `{}` | `{"ok":true}` then the server exits |
 
 Every POST requires the token when one is configured. Send it as
-`X-Mycelium-Token: <token>` or `Authorization: Bearer <token>`. Wrong or missing
-tokens get HTTP 405 `{"ok":false,"code":"bad_token","error":"bad token"}`.
+`X-Mycelium-Token: <token>` or `Authorization: Bearer <token>`. The credential
+is checked before the body is read; wrong or missing tokens get HTTP 401 with
+`WWW-Authenticate: Bearer` and a body of
+`{"ok":false,"code":"unauthorized","error":"missing or invalid token"}`.
 `/health` stays open so a caller can identify the process by
 `service:"mycelium"`.
+
+POST bodies are capped at 1 MiB by default. Set
+`MYCELIUM_SIDECAR_MAX_BODY_BYTES` to change the limit. A request over the cap
+gets HTTP 413 `body_too_large` and the connection closes without indexing. A
+missing `Content-Length` gets 411 `length_required`; a negative or non-integer
+value gets 400 `length_invalid`; a short read gets 400 `body_incomplete`.
 
 ## Search validation
 

@@ -5,6 +5,7 @@ Run from this directory: python3 test_mycelium_sidecar.py
 
 from __future__ import annotations
 
+import http.client
 import json
 import sys
 import tempfile
@@ -42,9 +43,11 @@ def _request_status(url, method="GET", body=None, token=None, timeout=5):
 
 
 class _Server:
-    def __init__(self, backend, token=None):
+    def __init__(self, backend, token=None, **kwargs):
         self.backend = backend
-        self.server = make_server(backend, "127.0.0.1", 0, token=token)
+        self.server = make_server(
+            backend, "127.0.0.1", 0, token=token, **kwargs
+        )
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.thread = threading.Thread(
             target=self.server.serve_forever, daemon=True
@@ -190,7 +193,10 @@ class SidecarTest(unittest.TestCase):
                         "POST",
                         {"items": [{"id": "a", "vector": [1] + [0] * 7}]},
                     )
-                self.assertEqual(caught.exception.code, 405)
+                self.assertEqual(caught.exception.code, 401)
+                self.assertEqual(
+                    caught.exception.headers.get("WWW-Authenticate"), "Bearer"
+                )
                 status, body = _request(
                     base + "/health",
                 )
@@ -208,6 +214,95 @@ class SidecarTest(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=5)
+                backend.close()
+
+    # -- #40: body cap and auth ordering ------------------------------
+
+    def test_oversized_body_is_rejected_before_indexing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = MyceliumBackend(Path(temporary) / "body.npz", dim=8)
+            server = _Server(backend, max_body_bytes=256)
+            big = {
+                "items": [
+                    {
+                        "id": "big",
+                        "vector": [1] + [0] * 7,
+                        "text": "x" * 1024,
+                    }
+                ]
+            }
+            try:
+                status, body = _request_status(
+                    server.base + "/index", "POST", big
+                )
+                self.assertEqual(status, 413)
+                self.assertEqual(body["code"], "body_too_large")
+                self.assertEqual(len(backend.store), 0)
+            finally:
+                server.stop()
+                backend.close()
+
+    def test_bad_token_with_oversized_body_answers_401(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = MyceliumBackend(Path(temporary) / "auth.npz", dim=8)
+            server = _Server(
+                backend, token="s3cret", max_body_bytes=256
+            )
+            big = {
+                "items": [
+                    {
+                        "id": "big",
+                        "vector": [1] + [0] * 7,
+                        "text": "x" * 1024,
+                    }
+                ]
+            }
+            try:
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    _request(
+                        server.base + "/index",
+                        "POST",
+                        big,
+                        token="wrong",
+                    )
+                self.assertEqual(caught.exception.code, 401)
+                self.assertEqual(
+                    caught.exception.headers.get("WWW-Authenticate"), "Bearer"
+                )
+                self.assertEqual(len(backend.store), 0)
+            finally:
+                server.stop()
+                backend.close()
+
+    def test_negative_or_missing_content_length_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = MyceliumBackend(Path(temporary) / "length.npz", dim=8)
+            server = _Server(backend)
+            port = server.server.server_address[1]
+            try:
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=5
+                )
+                connection.putrequest("POST", "/index")
+                connection.putheader("Content-Length", "-1")
+                connection.endheaders()
+                response = connection.getresponse()
+                self.assertEqual(response.status, 400)
+                self.assertEqual(json.loads(response.read())["code"], "length_invalid")
+                connection.close()
+
+                connection = http.client.HTTPConnection(
+                    "127.0.0.1", port, timeout=5
+                )
+                connection.putrequest("POST", "/index")
+                connection.endheaders()
+                response = connection.getresponse()
+                self.assertEqual(response.status, 411)
+                self.assertEqual(json.loads(response.read())["code"], "length_required")
+                connection.close()
+                self.assertEqual(len(backend.store), 0)
+            finally:
+                server.stop()
                 backend.close()
 
     # -- #37: one writer per path -------------------------------------
