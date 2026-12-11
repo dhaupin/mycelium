@@ -217,3 +217,32 @@ def test_saturation_reports_a_stale_fit(tmp_path):
     assert report["worst_scale_ratio"] > 1.0
     assert report["total_coordinates"] == 64 * 4
     db.close()
+
+
+def test_vetting_must_read_the_snapshot_not_the_live_vectors(tmp_path):
+    """The writable store scans raw vectors; the artifact scans decoded codes."""
+    matrix = _corpus(n=128, spread=0.01, seed=0)
+    db = MyceliumDB.open(
+        tmp_path / "vet.myc", dim=4, compact=True, auto_flush=False,
+        compact_codec="packed-d4",
+    )
+    _put(db, matrix)
+    db.flush()
+    assert db.stats()["scanned"] == "vectors"
+    exact = [[match.key for match in db.search(query, k=5)] for query in matrix]
+
+    snapshot = tmp_path / "vet.mycs"
+    db.export_portable(snapshot)
+    db.close()
+
+    reopened = MyceliumDB.open_portable(snapshot)
+    assert reopened.stats()["scanned"] == "codes"
+    from_codes = [
+        [match.key for match in reopened.search(query, k=5)] for query in matrix
+    ]
+    reopened.close()
+
+    recall = np.mean(
+        [len(set(a) & set(b)) / 5 for a, b in zip(exact, from_codes)]
+    )
+    assert recall < 1.0

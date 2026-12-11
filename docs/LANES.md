@@ -116,6 +116,15 @@ are dimensional: D4 blocks need multiples of 4, E8 blocks need multiples of 8,
 and flat/IVF lanes are more flexible. A 384D MiniLM embedding and a 384D
 TF-IDF+SVD embedding can share a lane but not a semantic space.
 
+## Vetting a lane
+
+A lane recall claim must be measured on the artifact its readers use: the
+exported `MYCS3` through `open_portable()`, or the Node reader. An open
+writable DB scans the original vectors, so its recall is exact and cannot fail.
+Check `db.stats()["scanned"]`: `"vectors"` is the live store, `"codes"` is the
+decoded artifact. To measure the honest read without exporting, use
+`db.search(query, k=5, source="codes")` after a flush.
+
 ## Why E8 is the current default
 
 E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
