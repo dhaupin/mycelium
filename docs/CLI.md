@@ -47,7 +47,7 @@ update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JS
 delete-where PATH --where JSON
 delete-range PATH [--start KEY] [--end KEY]
 stats    PATH
-export   PATH OUTPUT [--release-lane]
+export   PATH OUTPUT [--release-lane] [--sort-keys] [--no-timestamps]
 import   SOURCE PATH
 backup   PATH OUTPUT
 restore  BACKUP PATH [--force]
@@ -77,7 +77,7 @@ verify   PATH
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, lane visibility, WAL path, and snapshot size. |
-| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. |
+| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |
@@ -124,6 +124,11 @@ compact database. `init` defaults to `packed-residual-e8` for dimensions that
 are a multiple of 8, and picks `packed-d4` for other multiples of 4 when
 `--compact` is explicit. Use `--no-compact` only when portable export is not
 required.
+
+For a reproducible export, pass `--sort-keys --no-timestamps`. Records are
+ordered by key and the volatile `created` field is omitted, so two databases
+with the same records and fit produce identical bytes on one zlib
+implementation.
 
 `import` reads a portable snapshot and writes a new compact local database,
 preserving keys, payloads, dimension, and codec family. A `MYCS3` delta sidecar

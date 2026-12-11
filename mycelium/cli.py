@@ -862,7 +862,10 @@ def cmd_export(args) -> dict:
     with _open_db(path, readonly=False) as db:
         try:
             info = db.export_portable(
-                output, release_lane=args.release_lane
+                output,
+                release_lane=args.release_lane,
+                sort_keys=args.sort_keys,
+                timestamps=not args.no_timestamps,
             )
         except ValueError as exc:
             raise ValidationError(f"portable export failed: {exc}") from None
@@ -1208,6 +1211,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--release-lane",
         action="store_true",
         help="publish a private lane recipe in the exported manifest",
+    )
+    export.add_argument(
+        "--sort-keys",
+        action="store_true",
+        help="write records in key order for a reproducible export",
+    )
+    export.add_argument(
+        "--no-timestamps",
+        action="store_true",
+        help="omit the volatile created timestamp",
     )
     export.set_defaults(handler=cmd_export)
 

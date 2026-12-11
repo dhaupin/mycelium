@@ -43,6 +43,42 @@ def _codes_offset(raw, magic):
     return offset + 4, codes_len, manifest_bytes
 
 
+def test_sorted_reproducible_export_is_byte_identical(tmp_path):
+    rng = np.random.default_rng(52)
+    keys = [f"k{index:03d}" for index in range(24)]
+    vectors = {key: rng.normal(size=16) for key in keys}
+    payloads = {key: {"i": index} for index, key in enumerate(keys)}
+
+    def build(name, order):
+        store = MyceliumKV(
+            16,
+            compact=True,
+            path=tmp_path / f"{name}.npz",
+            auto_flush=False,
+            fsync=False,
+        )
+        store.put_many(
+            order,
+            [vectors[key] for key in order],
+            [payloads[key] for key in order],
+        )
+        store.flush()
+        return store
+
+    first = build("first", keys)
+    second = build("second", list(reversed(keys)))
+    first_out = tmp_path / "first.mycs"
+    second_out = tmp_path / "second.mycs"
+    export_snapshot(first.path, first_out, sort_keys=True, timestamps=False)
+    export_snapshot(second.path, second_out, sort_keys=True, timestamps=False)
+
+    assert first_out.read_bytes() == second_out.read_bytes()
+    manifest = read_manifest(first_out)
+    assert "created" not in manifest
+    assert manifest["keys"] == keys
+    assert [item["i"] for item in manifest["payloads"]] == list(range(len(keys)))
+
+
 def test_export_portable_snapshot(tmp_path):
     snapshot = _store(tmp_path)
     output = tmp_path / "s.mycs"

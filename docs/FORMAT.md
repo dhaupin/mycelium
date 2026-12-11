@@ -594,6 +594,13 @@ Not byte-identical today:
 - index internals (IVF state, graph state);
 - any host filesystem metadata.
 
+For a canonical export, `export_snapshot(..., sort_keys=True, timestamps=False)`
+orders records by key and omits `created`. Two stores with the same keys,
+payloads, codes and fit then produce the same bytes on one zlib implementation.
+That is the base-merge rule: take either compacted side, replay the merged
+deltas, and re-export canonically; both sides agree instead of asking a human to
+choose a binary.
+
 ## 10. Golden vectors
 
 The harness should reuse these existing artifacts before adding new fixtures:

@@ -75,6 +75,9 @@ database use and failure. The shared byte contract is in
   with a different `lane_visibility` raises `ValueError` instead of silently
   re-scoping or rewriting the snapshot, so a release only ever happens through
   an explicit `release_lane=True` export.
+- **Reproducible export.** `export_portable(sort_keys=True, timestamps=False)`
+  orders records by key and omits `created`, so two stores with the same keys,
+  payloads and codes export byte-identically. See [FORMAT.md](FORMAT.md).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
+from mycelium.portable import read_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = dict(os.environ, PYTHONPATH=str(ROOT))
@@ -111,6 +112,34 @@ def test_cli_round_trip(tmp_path):
 
     final = run_json("get", restored, "--key", "k2", cwd=tmp_path)
     assert final["payload"] == {"i": 2}
+
+
+def test_cli_export_can_be_canonical(tmp_path):
+    db = tmp_path / "db.npz"
+    portable = tmp_path / "db.mycs"
+    run_json("init", db, "--dim", DIM, cwd=tmp_path)
+    records = [
+        {"key": f"k{index}", "vector": vector(index), "payload": {"i": index}}
+        for index in (3, 1, 2)
+    ]
+    batch = tmp_path / "batch.jsonl"
+    batch.write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    run_json("put-many", db, "--file", batch, cwd=tmp_path)
+    run_json(
+        "export",
+        db,
+        portable,
+        "--sort-keys",
+        "--no-timestamps",
+        cwd=tmp_path,
+    )
+
+    manifest = read_manifest(portable)
+    assert "created" not in manifest
+    assert manifest["keys"] == ["k1", "k2", "k3"]
 
 
 def test_cli_json_errors_for_missing_key_and_database(tmp_path):

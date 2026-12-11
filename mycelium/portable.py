@@ -69,6 +69,8 @@ def export_snapshot(
     fsync: bool = True,
     release_lane: bool = False,
     created: str | None = None,
+    sort_keys: bool = False,
+    timestamps: bool = True,
 ) -> dict:
     store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact:
@@ -104,20 +106,29 @@ def export_snapshot(
         else:
             codec.center = np.zeros((codec.n_blocks, 4), dtype=float)
             codec.scale = np.ones(codec.n_blocks, dtype=float)
-    for key, payload in zip(store._keys, store._payloads):
+    order = list(range(len(store)))
+    if sort_keys:
+        order.sort(key=lambda index: store._keys[index])
+    keys = [store._keys[index] for index in order]
+    payloads = [store._payloads[index] for index in order]
+    ordered_codes = [store._codes[index] for index in order]
+    for key, payload in zip(keys, payloads):
         validate_payload(payload, f"payload for {key!r}")
     manifest = {
         "format": "mycelium-snapshot",
         "version": 2,
-        "created": created or datetime.now(timezone.utc).isoformat(),
         "dim": store.dim,
         "count": len(store),
         "metric": store.metric,
         "codec": getattr(codec, "codec_id", "packed-residual-e8"),
         "lane_visibility": visibility,
-        "keys": store._keys,
-        "payloads": store._payloads,
+        "keys": keys,
+        "payloads": payloads,
     }
+    if created is not None:
+        manifest["created"] = created
+    elif timestamps:
+        manifest["created"] = datetime.now(timezone.utc).isoformat()
     manifest.update(codec.describe())
     # The lane and the space are the two things a codec name cannot answer:
     # which exact lane made these codes, and which vector space they live in.
@@ -134,7 +145,7 @@ def export_snapshot(
     manifest["saturation"] = saturation(codec, store._vectors)
     raw_manifest = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
-    codes = b"".join(bytes(code) for code in store._codes)
+    codes = b"".join(bytes(code) for code in ordered_codes)
     output = Path(output_path)
     if compress and checksum:
         magic = MAGIC
