@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from .kv import MyceliumKV
+from .lane_scope import normalize_visibility
 
 MANIFEST_SCHEMA = "mycelium-shard-manifest@1"
 PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
@@ -124,7 +125,9 @@ class ShardedDB:
                 raise ValueError(f"shard count is {self.spec.shards}, not {shards}")
             self.dim = self.spec.dim
             self._storage = dict(manifest["storage"])
-            self.lane_visibility = self._storage.get("lane_visibility", "public")
+            self.lane_visibility = normalize_visibility(
+                self._storage.get("lane_visibility", "public")
+            )
             self.shards: list[MyceliumKV] = []
             seen_files: set[str] = set()
             for number, entry in enumerate(manifest["shards"]):
@@ -162,6 +165,10 @@ class ShardedDB:
             self.dim = dim
             self._storage = {"index": index, **options}
             self._storage.pop("auto_flush", None)
+            if "lane_visibility" in self._storage:
+                self._storage["lane_visibility"] = normalize_visibility(
+                    self._storage["lane_visibility"]
+                )
             self.lane_visibility = self._storage.get("lane_visibility", "public")
             self.shards = [
                 MyceliumKV(
@@ -217,7 +224,9 @@ class ShardedDB:
         self.spec = spec
         self.dim = dim
         self._storage = dict(manifest.get("storage") or {})
-        self.lane_visibility = manifest.get("lane_visibility", "public")
+        self.lane_visibility = normalize_visibility(
+            manifest.get("lane_visibility", "public")
+        )
         self.shards: list[MyceliumKV] = []
         seen_files: set[str] = set()
         for number, entry in enumerate(manifest["shards"]):
