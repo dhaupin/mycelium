@@ -84,7 +84,8 @@ and a coarse device class, and labels every result `field`.
 The first slice covers build, batch put, search, mixed read/write,
 delete/compact, and reload at 1k, 10k, 100k, and 1M rows. The default seed is
 `20261212`. A 512 MiB estimate gate makes the 1M tier fail closed with
-`memory_budget_exceeded` instead of freezing the tab.
+`memory_budget_exceeded`, or `allocation_failed` if the browser refuses the
+allocation, instead of freezing the tab.
 
 Results stay local. Export JSON always works. Submit is explicit: the page copies
 an aggregate report and opens a normal GitHub issue form; it does not upload in

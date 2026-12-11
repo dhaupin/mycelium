@@ -38,7 +38,8 @@ node --test tests/community_reader.test.mjs
 
 - Python: 6 community-store tests and 3 community-web tests.
 - Node: 3 community-reader tests.
-- Full suite results are recorded in the task log after the merge.
+- Full suite after merging the T80 visibility fixes: 578 Python passed, 9
+  skipped; 216 Node passed.
 
 ## Boundary
 

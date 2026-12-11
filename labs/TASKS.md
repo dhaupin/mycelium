@@ -2318,6 +2318,8 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   snapshots are byte-stable.
 - Receipts: `labs/reports/C1_COMMUNITY_STORE.md` and
   `labs/reports/B1_BROWSER_BENCH.md`.
+- Full suite after merging the T80 visibility fixes: 578 Python passed, 9
+  skipped; 216 Node passed.
 
 ## 2026-12-12 - Lane-level public/private scope (T80)
 

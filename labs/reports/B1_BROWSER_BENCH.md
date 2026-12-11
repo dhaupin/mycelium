@@ -26,7 +26,8 @@ Worker:
 Tiers are 1k, 10k, 100k, and 1M rows. The default seed is `20261212`, the
 dimension is 32, the codec is E8 6+5, and the default memory budget is 512 MiB.
 The 1M tier either completes within that budget or fails closed with
-`memory_budget_exceeded`; it does not silently freeze the tab.
+`memory_budget_exceeded` (estimate gate) or `allocation_failed` (browser
+allocation failure); it does not silently freeze the tab.
 
 ## Committed example
 

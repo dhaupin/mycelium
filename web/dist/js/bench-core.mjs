@@ -344,7 +344,20 @@ export async function runBench(options = {}, onProgress = () => {}) {
   }
 
   const started = performance.now();
-  const result = runWorkload(workload, tier, seed, dim, queries, k, onProgress);
+  let result;
+  try {
+    result = runWorkload(workload, tier, seed, dim, queries, k, onProgress);
+  } catch (error) {
+    if (error instanceof BenchError) throw error;
+    if (error instanceof RangeError) {
+      throw new BenchError(
+        'allocation_failed',
+        `the browser could not allocate the ${tier.toLocaleString()}-row workload`,
+        { tier, dim, memory_budget_mb: memoryBudgetMb },
+      );
+    }
+    throw error;
+  }
   const wallMs = performance.now() - started;
   return {
     schema: SCHEMA,

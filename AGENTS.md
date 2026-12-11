@@ -243,14 +243,14 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `mycelium-core` belongs to `giskard09` and is not ours; crates.io
   `mycelium-core` is taken by an unrelated 2019 crate.
 - Next: E5 first-publish bootstrap (npm phone lane ready; PyPI/crates account
-  setup pending), then C1 (the community dogfood slice),
-  then T42/T52. ADR-53 pauses real votes until roster, proposals, ballots, and
-  receipts run on MyceliumDB and export a read-only `MYCS3` snapshot. The T52
-  packet is done (`docs/VOTES.md`), but the roster is empty, no real ballots
-  exist, and `binding` is false. The lane leaderboard is live at `/lanes`;
-  submissions are data-only through `experiments/lane_submit.py`.
-  The native PyO3 bridge, Linux/macOS/Windows wheel builds, base-E8 JS/WASM
-  decoding, and the PyPI OIDC release workflow are in place.
+  setup pending), then opening T42/T52 collection on the C1 store. C1 now
+  writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
+  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
+  empty, no real ballots exist, and `binding` is false. The lane leaderboard is
+  live at `/lanes`; submissions are data-only through
+  `experiments/lane_submit.py`. The native PyO3 bridge, Linux/macOS/Windows
+  wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC release workflow are
+  in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -290,9 +290,18 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   publishing is not enabled yet. Reports: `labs/reports/e1-native-python.md`,
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
-- Tests: 559 Python (9 skipped), 198 Node; conformance 123/123; T62-T80
-  merged on `staging` and `main`; CI green on both with the npm-pack and
-  python-wheel smoke jobs; 0 open PRs.
+- Tests: 578 Python (9 skipped), 216 Node; conformance 123/123; T62-T80 plus
+  C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
+  jobs.
+- C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
+  exports `labs/data/community/community.mycs` with a pointer and receipt.
+  `web/dist/community.html` reads it through `community-reader.mjs`; stale
+  pointers, tampered bytes, and non-public lanes fail closed. Roster and vote
+  records are empty on purpose.
+- B1: `web/dist/bench.html` runs six fixed workloads at 1k/10k/100k/1M rows in
+  `bench-worker.mjs`. Results are `field`, include p50/p95/p99 and QPS, and the
+  1M tier fails closed above a 512 MiB estimate with
+  `memory_budget_exceeded`. Example: `labs/data/browser_bench_example.json`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
@@ -480,9 +489,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the real production
   kill-switch drill remains.
-- T42/T52: evidence gates are clear, but real votes and a real roster are
-  blocked by ADR-53/C1 until the community layer runs on MyceliumDB. The default
-  remains 6+5.
+- T42/T52: evidence gates are clear and C1 now supplies the MyceliumDB store,
+  but real votes and a real roster are still not collected. Opening collection
+  is an explicit decision. The default remains 6+5.
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.

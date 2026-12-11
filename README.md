@@ -167,7 +167,7 @@ viewers are still public.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 559 Python (9 skipped), 198 Node, plus native wheels on Linux,
+- **Tests:** 578 Python (9 skipped), 216 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
