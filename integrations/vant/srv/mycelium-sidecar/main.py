@@ -61,6 +61,11 @@ def main() -> int:
         help="IVF cells to probe; defaults to the index default",
     )
     parser.add_argument("--token", default=os.environ.get("MYCELIUM_SIDECAR_TOKEN"))
+    parser.add_argument(
+        "--tokens",
+        default=os.environ.get("MYCELIUM_SIDECAR_TOKENS"),
+        help='JSON token records, for example [{"token":"r","role":"read"}]',
+    )
     args = parser.parse_args()
     index = "e8ivf" if args.index == "e8-ivf" else args.index
 
@@ -75,7 +80,9 @@ def main() -> int:
     except DatabaseLockedError as exc:
         print(f"mycelium sidecar: {exc}", file=sys.stderr, flush=True)
         return 3
-    server = make_server(backend, args.host, args.port, args.token)
+    server = make_server(
+        backend, args.host, args.port, args.token, tokens=args.tokens
+    )
     print(
         f"mycelium sidecar listening on http://{args.host}:{args.port} "
         f"(path={args.path}, dim={args.dim or 'auto'}, compact={args.compact}, "

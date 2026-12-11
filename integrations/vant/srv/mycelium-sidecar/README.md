@@ -34,6 +34,25 @@ is checked before the body is read; wrong or missing tokens get HTTP 401 with
 `/health` stays open so a caller can identify the process by
 `service:"mycelium"`.
 
+`MYCELIUM_SIDECAR_TOKENS` (or `--tokens`) accepts JSON token records:
+
+```json
+[
+  {"token": "...", "role": "read"},
+  {"token": "...", "role": "write"},
+  {"token": "...", "role": "admin"}
+]
+```
+
+`read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, and `/verify`.
+`write` adds `/index`, `/put`, `/write-batch`, `/update`, and the `/delete*`
+routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
+HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` and is logged once to
+stderr. `/health` reports `auth:"token"` and the caller's `role`; it never
+echoes the token. With no token configured, the sidecar stays loopback-open and
+`/health` reports `auth:"none"`. A single `MYCELIUM_SIDECAR_TOKEN` still means
+one admin token.
+
 POST bodies are capped at 1 MiB by default. Set
 `MYCELIUM_SIDECAR_MAX_BODY_BYTES` to change the limit. A request over the cap
 gets HTTP 413 `body_too_large` and the connection closes without indexing. A
@@ -162,7 +181,9 @@ lock-loss health/flush, and `/search` request validation.
 
 ## Threat model
 
-Loopback only. One token, one process, one data directory. The exclusive writer
-lock is a safety rail against a second sidecar or `MyceliumDB` on the same path,
-not a multi-tenant isolation boundary. This is a local index; put an
-authenticated proxy in front before exposing it beyond the host.
+Loopback only. One process, one data directory. Token roles keep a read-only
+guest from mutating or stopping the index, but they are not a full multi-tenant
+boundary: every role shares the same store. The exclusive writer lock is a
+safety rail against a second sidecar or `MyceliumDB` on the same path. This is
+a local index; put an authenticated proxy in front before exposing it beyond
+the host.

@@ -52,18 +52,65 @@ def _configured_body_limit() -> int:
     return value
 
 
+READ_ROUTES = {"/search", "/get", "/get-many", "/scan", "/count", "/verify"}
+WRITE_ROUTES = READ_ROUTES | {
+    "/index",
+    "/put",
+    "/write-batch",
+    "/update",
+    "/delete",
+    "/delete-many",
+    "/delete-where",
+    "/delete-range",
+}
+ADMIN_ROUTES = WRITE_ROUTES | {"/reset", "/stop", "/backup", "/flush"}
+ROLE_RANK = {"read": 1, "write": 2, "admin": 3}
+
+
+def _token_records(token=None, tokens=None) -> list[dict]:
+    if tokens is not None:
+        raw = json.loads(tokens) if isinstance(tokens, str) else tokens
+        if isinstance(raw, dict):
+            raw = [raw]
+        if not isinstance(raw, list):
+            raise ValueError("tokens must be a list of token records")
+        records = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise ValueError("each token record must be an object")
+            value = item.get("token")
+            role = item.get("role", "read")
+            if not isinstance(value, str) or not value:
+                raise ValueError("each token record needs a token")
+            if role not in ROLE_RANK:
+                raise ValueError("token role must be read, write, or admin")
+            records.append({"token": value, "role": role})
+        return records
+    if token:
+        return [{"token": str(token), "role": "admin"}]
+    return []
+
+
+def _role_allows(role: str, path: str) -> bool:
+    allowed = {"read": READ_ROUTES, "write": WRITE_ROUTES, "admin": ADMIN_ROUTES}
+    return path in allowed[role]
+
+
 def make_server(
     backend,
     host: str = "127.0.0.1",
     port: int = 8765,
     token=None,
     max_body_bytes: int | None = None,
+    tokens=None,
 ):
     body_limit = (
         _configured_body_limit() if max_body_bytes is None else int(max_body_bytes)
     )
     if body_limit < 1:
         raise ValueError("max_body_bytes must be positive")
+    records = _token_records(token, tokens)
+    denied_seen: set[tuple[str, str]] = set()
 
     class MyceliumHandler(BaseHTTPRequestHandler):
         server_version = "MyceliumSidecar/0.1.0"
@@ -136,25 +183,45 @@ def make_server(
                 raise ValueError("body must be a JSON object")
             return body
 
-        def _authorized(self) -> bool:
-            if not token:
-                return True
+        def _caller(self) -> dict | None:
+            if not records:
+                return {"auth": "none", "role": "admin"}
             provided = self.headers.get("X-Mycelium-Token")
             if not provided:
                 auth = self.headers.get("Authorization", "")
                 if auth.startswith("Bearer "):
                     provided = auth[7:]
-            return hmac.compare_digest(provided or "", token)
+            matched = None
+            for record in records:
+                if hmac.compare_digest(provided or "", record["token"]):
+                    matched = record
+            if matched is None:
+                return None
+            return {"auth": "token", "role": matched["role"]}
+
+        def _forbidden(self, role: str, path: str) -> None:
+            key = (role, path)
+            if key not in denied_seen:
+                denied_seen.add(key)
+                print(
+                    f"mycelium sidecar: {role} token forbidden on {path}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            self._send_error(403, "MYCELIUM_FORBIDDEN", "token role cannot use this route")
 
         def do_GET(self) -> None:
             if self.path == "/health":
                 healthy = backend.healthy()
+                caller = self._caller() or {"auth": "token", "role": None}
                 payload = {
                     "ok": healthy,
                     "service": "mycelium",
                     "contract": CONTRACT,
                     "version": VERSION,
                     **backend.stats(),
+                    "auth": caller["auth"],
+                    "role": caller["role"],
                 }
                 error = backend.health_error()
                 if error is not None:
@@ -164,7 +231,8 @@ def make_server(
             self._send_error(404, "not_found", f"not found: {self.path}")
 
         def do_POST(self) -> None:
-            if not self._authorized():
+            caller = self._caller()
+            if caller is None:
                 self.close_connection = True
                 return self._send_error(
                     401,
@@ -175,6 +243,8 @@ def make_server(
                         "Connection": "close",
                     },
                 )
+            if not _role_allows(caller["role"], self.path):
+                return self._forbidden(caller["role"], self.path)
             try:
                 length = self._content_length()
                 body = self._read_body(length)

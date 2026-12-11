@@ -68,7 +68,9 @@ hit or enumerate keys without a vector search.
 
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
 or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
-checked before the body is read. POST bodies default to a 1 MiB cap
+checked before the body is read. `MYCELIUM_SIDECAR_TOKENS` accepts
+`{token, role}` records for `read`, `write`, and `admin`; a forbidden route is
+403 `MYCELIUM_FORBIDDEN`, and `/health` reports `auth` and the caller `role`. POST bodies default to a 1 MiB cap
 (`MYCELIUM_SIDECAR_MAX_BODY_BYTES`) and overrun answers 413. `/health` is
 intentionally unauthenticated so a stray process can be identified by
 `service:"mycelium"`.

@@ -387,6 +387,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   reports both. Search returns `candidates`/`searched`, and `distance` is
   `1 - score` from the same cosine read. Recall and latency are recorded in
   `labs/reports/T68_SIDECAR_INDEX.md`.
+- T69: `MYCELIUM_SIDECAR_TOKENS`/`--tokens` accepts `{token, role}` records for
+  `read`, `write`, and `admin`; forbidden routes answer 403
+  `MYCELIUM_FORBIDDEN`, and `/health` reports `auth` and `role` without the
+  token. A single token remains an admin token.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,

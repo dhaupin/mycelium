@@ -304,6 +304,100 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["count"], 1)
 
+    def test_scoped_token_roles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "roles.npz"
+            backend = MyceliumBackend(path, dim=8, compact=True)
+            server = _Server(
+                backend,
+                tokens=[
+                    {"token": "read-token", "role": "read"},
+                    {"token": "write-token", "role": "write"},
+                    {"token": "admin-token", "role": "admin"},
+                ],
+            )
+            item = {
+                "items": [
+                    {
+                        "id": "a",
+                        "vector": [1, 0, 0, 0, 0, 0, 0, 0],
+                        "text": "alpha",
+                    }
+                ]
+            }
+            try:
+                status, body = _request(
+                    server.base + "/health", token="read-token"
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["auth"], "token")
+                self.assertEqual(body["role"], "read")
+
+                status, body = _request(server.base + "/health")
+                self.assertEqual(status, 200)
+                self.assertEqual(body["auth"], "token")
+                self.assertIsNone(body["role"])
+
+                status, body = _request(
+                    server.base + "/search",
+                    "POST",
+                    {"vector": [1, 0, 0, 0, 0, 0, 0, 0]},
+                    token="read-token",
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(body["results"], [])
+
+                status, body = _request_status(
+                    server.base + "/index",
+                    "POST",
+                    item,
+                    token="read-token",
+                )
+                self.assertEqual(status, 403)
+                self.assertEqual(body["code"], "MYCELIUM_FORBIDDEN")
+
+                status, body = _request_status(
+                    server.base + "/reset",
+                    "POST",
+                    {},
+                    token="read-token",
+                )
+                self.assertEqual(status, 403)
+
+                status, _ = _request(
+                    server.base + "/index",
+                    "POST",
+                    item,
+                    token="write-token",
+                )
+                self.assertEqual(status, 200)
+                status, body = _request_status(
+                    server.base + "/reset",
+                    "POST",
+                    {},
+                    token="write-token",
+                )
+                self.assertEqual(status, 403)
+
+                status, _ = _request(
+                    server.base + "/reset",
+                    "POST",
+                    {},
+                    token="admin-token",
+                )
+                self.assertEqual(status, 200)
+
+                status, body = _request_status(
+                    server.base + "/search",
+                    "POST",
+                    {"vector": [1, 0, 0, 0, 0, 0, 0, 0]},
+                    token="wrong-token",
+                )
+                self.assertEqual(status, 401)
+            finally:
+                server.stop()
+                backend.close()
+
     def test_ivf_index_and_search_counters(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "ivf.npz"
