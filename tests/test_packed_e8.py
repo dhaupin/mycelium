@@ -198,6 +198,34 @@ def test_portable_rejects_code_nbytes_mismatch(tmp_path):
         load_portable(tampered)
 
 
+def test_portable_rejects_n_blocks_mismatch(tmp_path):
+    data = _data(8, 64, seed=13)
+    keys = [f"key-{index}" for index in range(len(data))]
+    snapshot = tmp_path / "base.npz"
+    portable = tmp_path / "base.mycs"
+    tampered = tmp_path / "tampered.mycs"
+    store = MyceliumKV(
+        64,
+        compact=True,
+        compact_codec="packed-e8",
+        compact_bits=6,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    store.put_many(keys, data)
+    store.save(snapshot)
+    export_snapshot(snapshot, portable, fsync=False)
+
+    manifest, codes, _ = read_snapshot(portable)
+    manifest = dict(manifest)
+    manifest["n_blocks"] = 4
+    _rewrite_mycs3(tampered, manifest, codes)
+
+    with pytest.raises(ValueError, match="n_blocks"):
+        load_portable(tampered)
+
+
 def test_snapshot_load_rejects_code_width_mismatch(tmp_path):
     data = _data(8, 64, seed=12)
     keys = [f"key-{index}" for index in range(len(data))]

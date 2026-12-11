@@ -64,6 +64,13 @@ def codec_from_metadata(meta: dict):
         )
     else:
         raise ValueError(f"unknown mycelium codec: {name}")
+    blocks = codec.base.n_blocks if name == "packed-residual-e8" else codec.n_blocks
+    declared_blocks = meta.get("n_blocks")
+    if declared_blocks is not None and int(declared_blocks) != blocks:
+        raise ValueError(
+            f"{name} manifest declares n_blocks={int(declared_blocks)} "
+            f"but encodes {blocks}"
+        )
     # A declared width that disagrees with the codec would silently mis-slice
     # every code, so treat it as a malformed manifest instead of trusting it.
     declared = meta.get("code_nbytes")
