@@ -351,6 +351,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T57: payloads are strict JSON. `mycelium/jsonutil.py` rejects non-finite
   numbers and non-string object keys before WAL/snapshot writes; `verify()`
   reports the same failure instead of accepting Python's `NaN` extension.
+- T58: the Vant sidecar takes the same `<path>.lock` as `MyceliumDB`; a second
+  writer exits 3, `/health` reports the lost lock as 503, and `/search` returns
+  stable 400 codes plus an echoed effective `top_k` (#37/#38).
+- T59: a torn WAL tail is still truncated on writable open, but the repair is
+  reported as `wal.repaired` in `stats()`/`verify()`; `verify()["ok"]` stays
+  false until `acknowledge_repair()` (#41). `stats()["wal"]` is now a block,
+  with the path at `stats()["wal"]["path"]`.
 - T56: payload filters live in `mycelium/filters.py` and
   `MyceliumDB.search(where=...)`, with `search --where` in the Python CLI and
   `search FILE|DIR --where` in the Node CLI. Predicates are JSON equality,
