@@ -276,8 +276,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `labs/reports/e1-packed-e8-node-write.md`,
   `labs/reports/e1-format-boundary-audit.md`.
 - Tests: 510 Python, 173 Node; conformance 123/123; T62-T79 merged on
-  `staging` and `main`; CI green on `main` (run 48691874015) with the npm-pack
-  and python-wheel smoke jobs; 0 open PRs.
+  `staging` and `main`; CI green on both (main run 48701086963, staging run
+  48701090276) with the npm-pack and python-wheel smoke jobs; 0 open PRs.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
 - T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
   and promotion checklist.
