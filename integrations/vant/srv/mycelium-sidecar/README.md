@@ -131,8 +131,9 @@ width answers 400 `vector_invalid`, naming the collection's width. Search,
 scan, count, and delete stay inside the requested collection. `/health` lists
 each collection with `name`, `count`, `dim`, `compact`, `index`, and `store`.
 `/flush` and `/reset` cover every collection unless the body names one.
-`/backup` and `/verify` take an optional `collection` and default to
-`default`. The connector sets `collection` globally from
+`/backup` and `/verify` cover every collection unless the body names one; a
+multi-collection backup is one zip of the collection snapshots. The connector
+sets `collection` globally from
 `new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`.
 
 A collection is a namespace, not a shard: it is not key-hashed across files,

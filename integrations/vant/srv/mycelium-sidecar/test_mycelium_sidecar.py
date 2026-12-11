@@ -14,6 +14,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -391,6 +392,27 @@ class SidecarTest(unittest.TestCase):
                     server.base + "/flush", "POST", {}
                 )
                 self.assertEqual(status, 200)
+
+                target = Path(temporary) / "all.zip"
+                status, body = _request(
+                    server.base + "/backup", "POST", {"path": str(target)}
+                )
+                self.assertEqual(status, 200)
+                with zipfile.ZipFile(target) as archive:
+                    names = archive.namelist()
+                self.assertIn("collections.npz", names)
+                self.assertIn("collections.wide.npz", names)
+                self.assertIn("collections.tiny.npz", names)
+
+                status, body = _request(
+                    server.base + "/verify", "POST", {}
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(body["ok"])
+                self.assertEqual(
+                    {item["name"] for item in body["collections"]},
+                    {"default", "wide", "tiny"},
+                )
             finally:
                 server.stop()
                 backend.close()

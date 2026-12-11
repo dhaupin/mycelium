@@ -294,11 +294,11 @@ def make_server(
                     return self._send_json(200, payload)
                 if path == "/verify":
                     return self._send_json(
-                        200, backend.verify(collection=collection)
+                        200, backend.verify(collection=body.get("collection"))
                     )
                 if path == "/backup":
                     result = backend.backup(
-                        body.get("path"), collection=collection
+                        body.get("path"), collection=body.get("collection")
                     )
                     return self._send_json(200, {"ok": True, **result})
                 if path == "/get":

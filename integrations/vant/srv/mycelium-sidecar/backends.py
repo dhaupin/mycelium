@@ -11,9 +11,11 @@ multiple of 8.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import sys
+import zipfile
 import threading
 from pathlib import Path
 
@@ -1222,11 +1224,60 @@ class MyceliumBackend:
                 self._single(collection).reset()
             return self.stats()
 
-    def verify(self, collection="default") -> dict:
-        return self._single(collection).verify()
+    def verify(self, collection=None) -> dict:
+        if collection is not None:
+            return self._single(collection).verify()
+        reports = {}
+        for name, backend in sorted(self._stores.items()):
+            if backend.store is None:
+                continue
+            reports[name] = backend.verify()
+        default = reports.get(self.DEFAULT_COLLECTION)
+        if default is None:
+            default = self._stores[self.DEFAULT_COLLECTION].verify()
+        return {
+            **default,
+            "ok": all(report["ok"] for report in reports.values()),
+            "collections": [
+                {"name": name, **report} for name, report in reports.items()
+            ],
+        }
 
-    def backup(self, destination, collection="default") -> dict:
-        return self._single(collection).backup(destination)
+    def backup(self, destination, collection=None) -> dict:
+        if collection is not None:
+            return self._single(collection).backup(destination)
+        with self._lock:
+            for backend in self._stores.values():
+                if backend.store is not None:
+                    backend.flush()
+            if len(self._stores) == 1:
+                return self._stores[self.DEFAULT_COLLECTION].backup(destination)
+            target = Path(destination)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(
+                buffer, "w", compression=zipfile.ZIP_DEFLATED
+            ) as archive:
+                for name, backend in sorted(self._stores.items()):
+                    if backend.store is not None and backend.path.exists():
+                        archive.write(backend.path, arcname=backend.path.name)
+            data = buffer.getvalue()
+            _atomic_write_bytes(target, data)
+            return {
+                "path": str(target),
+                "bytes": len(data),
+                "count": sum(
+                    len(backend.store)
+                    for backend in self._stores.values()
+                    if backend.store is not None
+                ),
+                "dim": self.dim,
+                "sha256": _sha256_file(target),
+                "collections": [
+                    {"name": name, "path": backend.path.name}
+                    for name, backend in sorted(self._stores.items())
+                    if backend.store is not None
+                ],
+            }
 
     def stats(self) -> dict:
         default = self._stores[self.DEFAULT_COLLECTION].stats()
