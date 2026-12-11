@@ -537,3 +537,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T92: the writable Vant snapshot connector appends `MYCD3` deltas instead of
   rewriting `MYCS3`. `compact` defaults to `never`; `connector.compact()` is the
   explicit rewrite. Node replay matches Python for repeated keys.
+- T93: lane vetting must read the artifact. `db.stats()["scanned"]` is
+  `"vectors"` for an open writable DB and `"codes"` after `open_portable()`;
+  `search(..., source="codes")` gives the artifact read without exporting.
+- T94: portable shard manifests carry `lane`/`space`, and Python and Node reject
+  a shard whose lane hash or space disagrees with the top manifest or another
+  shard. Missing fields are unrecorded, so old manifests stay readable.
