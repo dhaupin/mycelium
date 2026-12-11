@@ -149,7 +149,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/reports/first-publish.md` and `docs/PUBLISHING.md`.
 - **OSS baseline.** MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `GOVERNANCE.md`, and issue/PR templates. Public package name is
-  `mycelium-db` on PyPI and npm; Python import stays `mycelium`.
+  `mycelium-db` on PyPI, npm, and crates.io; Python import stays `mycelium`.
 - **T44g/T44h: production receipt smoke and kill switch.**
   `npm run smoke:edge:prod` checks the live Pages receipt store (readiness,
   write, idempotency, readback, 404). `npm run drill:edge:kill` verifies the

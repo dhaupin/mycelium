@@ -263,8 +263,8 @@ PyPI extension is `mycelium-db-native`.
 - Rust: `fmt`, `clippy`, `test`, `wasm32-unknown-unknown`.
 - Web: build drift, link check, edge tests, preview smoke.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
-- Release: first PyPI and npm publish is manual. After that, use the
-  version-gated OIDC Trusted Publishing workflow in
+- Release: the first PyPI, npm, and crates.io publish was a manual bootstrap.
+  Later releases use the version-gated OIDC Trusted Publishing workflow in
   `.github/workflows/release.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
   signed tags and a changelog.
 - Security: fuzz snapshot parsing, SQL parser, and delta replay; run
@@ -321,7 +321,7 @@ is a map, not a checklist for one commit.
 | Generated output committed under `dist` confuses contributors | README says "generated; do not hand-edit"; CI drift |
 | Path churn breaks smoke scripts | update scripts in the same commit; run both smokes |
 | Python package move adds noise | keep root for now; one mechanical move later |
-| Package names collide | reserve `mycelium-db` on PyPI and npm before release |
+| Package names collide | `mycelium-db` is reserved on PyPI, npm, and crates.io |
 | Monorepo CI cost | path filters and per-language jobs |
 | Node extraction duplicates core | conformance corpus; `js/packages/core` is the only codec wrapper |
 

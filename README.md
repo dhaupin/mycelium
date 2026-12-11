@@ -139,7 +139,7 @@ DB contract is in
 - Local 4-shard fanout and a bounded browser lab.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
-- A version-gated release lane for PyPI and npm OIDC.
+- A version-gated release lane for PyPI, npm, and crates.io OIDC.
 
 **Not yet**
 

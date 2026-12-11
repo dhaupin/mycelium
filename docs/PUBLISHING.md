@@ -37,9 +37,9 @@ The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
 name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
-The Cargo package is **`mycelium-db`**, the same name as the PyPI and npm
-packages. It is live on crates.io at 0.1.0, so the product name stays consistent
-across all three registries.
+The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
+crates.io packages. It is live on crates.io at 0.1.0, so the product name stays
+consistent across all three registries.
 
 ## npm: checkout bootstrap
 

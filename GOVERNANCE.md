@@ -22,12 +22,12 @@ access.
 ## Releases
 
 - `main` is the release mirror; `staging` is integration.
-- The first PyPI and npm publish is manual. After that, releases use OIDC
-  trusted publishing, not long-lived registry tokens.
+- The first PyPI, npm, and crates.io publish was a manual bootstrap. Later
+  releases use OIDC trusted publishing, not long-lived registry tokens.
 - A release needs a green test matrix, a clean `web/dist` drift check, a
   changelog entry, and matching version surfaces.
 - Do not publish under the bare `mycelium` name. The public package is
-  `mycelium-db` on PyPI and npm.
+  `mycelium-db` on PyPI, npm, and crates.io.
 
 ## Compatibility
 
