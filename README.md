@@ -143,9 +143,10 @@ DB contract is in
 - A `SearchSpec`-driven query planner. Search identity is in the lane spec and
   hash today; the store still selects its index separately.
 - Universal ranking claims: the frontier is corpus-specific.
-- Community voting and the roster. The lane leaderboard and data-only
-  submission path are ready, but the community layer is paused behind ADR-53:
-  roster, proposals, ballots, and receipts must run on MyceliumDB first (C1).
+- Real community voting and the roster. C1 now stores the roster, proposals,
+  ballots, and receipts in MyceliumDB and exports a read-only `MYCS3` snapshot
+  for `/community`, but the roster is empty and no ballots exist. Opening real
+  collection is still a separate decision.
 
 ## From the geometry lab
 
@@ -159,10 +160,10 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T80. The package, portable formats, lane
-  leaderboard, community worker, local shards, browser lab, release lane, and
-  marketing site are wired end to end. Research forks T10/T11, C1, and B1 remain
-  open.
+- **Done:** main-thread work through T80, plus C1 and B1. The package, portable
+  formats, lane leaderboard, community worker, community store, local shards,
+  browser lab, browser benchmark arena, release lane, and marketing site are
+  wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
@@ -170,9 +171,9 @@ viewers are still public.
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
 - **Next:** the first registry bootstrap for `mycelium-db` and
-  `mycelium-db-native`, then C1 (the community dogfood slice), then T42/T52.
-  The npm phone lane is ready; the Cargo package now uses `mycelium-db` too.
-  Steps are in
+  `mycelium-db-native`, then opening T42/T52 collection on the C1 store.
+  Research forks T10/T11 continue in parallel. The npm phone lane is ready; the
+  Cargo package now uses `mycelium-db` too. Steps are in
   [docs/PUBLISHING.md](docs/PUBLISHING.md) and
   [labs/reports/first-publish.md](labs/reports/first-publish.md).
 
@@ -198,6 +199,8 @@ viewers are still public.
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
 | Looking for the lane vote packet | [docs/VOTES.md](docs/VOTES.md) — roles, COI, ballot, quorum |
 | Looking for lane migration | [docs/MIGRATION.md](docs/MIGRATION.md) |
+| Looking for the community store | [docs/COMMUNITY.md](docs/COMMUNITY.md) — records, pointer, checksum, `/community` |
+| Looking for the browser benchmark arena | [docs/BENCHMARK.md](docs/BENCHMARK.md#browser-field-arena-b1) — fixed workloads, field reports, `/bench` |
 | Looking for browser compute | [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) |
 | Looking for changes | [CHANGELOG.md](CHANGELOG.md) |
 | Contributing or reporting a vulnerability | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md) |

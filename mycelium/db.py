@@ -786,6 +786,7 @@ class MyceliumDB:
         checksum: bool = True,
         fsync: bool = True,
         release_lane: bool = False,
+        created: str | None = None,
     ):
         self._check_open()
         if not self.readonly:
@@ -796,6 +797,7 @@ class MyceliumDB:
             checksum=checksum,
             fsync=fsync,
             release_lane=release_lane,
+            created=created,
         )
 
     def backup(self, destination) -> dict:

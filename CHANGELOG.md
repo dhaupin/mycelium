@@ -21,11 +21,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   metadata lists Creadev.org as author and dhaupin as maintainer/contributor.
 - **Local lab dogfood.** The browser lab now states that it runs the same shared
   codec core that ships in `mycelium-db`. It is the codec path, not the full
-  database yet; the browser benchmark arena (B1) is the next local surface.
-- **Community dogfood gate.** ADR-53 pauses T42 real votes and T52 roster
-  collection until C1 stores the roster, proposals, ballots, and receipts in
-  MyceliumDB and exports a read-only `MYCS3` snapshot for the site. The project
-  should not power its own community layer with a second store.
+  database; the browser benchmark arena (B1) is now the second local surface.
+- **Community dogfood gate.** ADR-53 paused T42 real votes and T52 roster
+  collection until C1 stored the roster, proposals, ballots, and receipts in
+  MyceliumDB and exported a read-only `MYCS3` snapshot. C1 shipped that store;
+  the roster and votes remain empty until collection is explicitly opened.
+- **Lane visibility hardening.** Reopening a database with a different
+  `lane_visibility` now raises instead of silently re-scoping and rewriting the
+  source, and `ShardedDB` normalizes visibility on create, reload, and portable
+  load so a non-canonical value cannot make the directory unopenable.
 - **Runtime and scale PRDs.** The runtime family now includes a site/operations
   profile for on-prem, business-backend, factory-floor, and automation
   deployments, and a new `PRD_SCALE.md` defines scale tiers, external
@@ -92,10 +96,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and crates account setup, token scopes, first uploads, and Trusted Publishers.
   `mycelium-db` is available on all three registries; the Cargo package now uses
   it too, while the library crate remains `mycelium_core`.
-- **Browser benchmark arena design.** `PRD_FEATURES.md` section 14 and
-  `PRD_SCALE.md` define a local `/bench` page: fixed workloads, Web Worker,
-  opt-in aggregate field reports, no raw data, and no automatic upload. B1 is
-  design-only; the controlled scale evidence remains S1/S2.
+- **Community store (C1).** `experiments.community_store` writes 25 community
+  records to MyceliumDB, exports a public `MYCS3` snapshot with a checksummed
+  pointer and receipt, and generates `/community`. The browser reader fails
+  closed on a stale pointer, a tampered byte, or a non-public lane. Roster and
+  vote records are empty; no second database or writable edge is introduced.
+- **Browser benchmark arena (B1).** `/bench` runs six fixed workloads at
+  1k/10k/100k/1M rows in a Web Worker, reports p50/p95/p99, QPS, bytes per code,
+  heap, and a coarse device class, and fails the 1M tier closed above a 512 MiB
+  estimate. Results are labeled `field`; JSON export is local, and submit is an
+  explicit copy plus normal GitHub issue form with no automatic upload. The
+  committed example is `labs/data/browser_bench_example.json`.
+- **Deterministic portable exports.** `export_snapshot` and `export_portable`
+  accept a `created` timestamp so regenerated fixtures and community snapshots
+  are byte-stable.
+- **Node lane visibility parity.** The Node snapshot reader and CLI now report
+  and preserve `lane_visibility`, including shard manifests, with Python parity
+  fixtures.
 - **E5/R5 release lane.** `scripts/check_release.py` keeps `pyproject.toml`,
   `mycelium/__init__.py`, `Cargo.toml`, and `package.json` on one version and
   rejects a tag that disagrees. `.github/workflows/release.yml` builds the

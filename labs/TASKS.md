@@ -62,7 +62,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | blocked | Node + second-corpus gates cleared; real votes paused behind ADR-53/C1; packet ready; migration draft ready |
+| T42 | Binding promotion gates | blocked | Node + second-corpus gates cleared; C1 store shipped; real roster/votes still not collected; packet ready; migration draft ready |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
 | T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
@@ -81,9 +81,9 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
-| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; vote collection paused behind ADR-53/C1; binding false |
-| C1 | Community vertical slice on MyceliumDB | todo | roster/proposals/ballots/receipts in MyceliumDB; read-only `MYCS3` export; ADR-53 |
-| B1 | Browser benchmark arena | todo | fixed local workloads, opt-in field reports, no auto-upload; `PRD_FEATURES.md` section 14 |
+| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; C1 store shipped; real roster/votes still not collected; binding false |
+| C1 | Community vertical slice on MyceliumDB | done | 25 records, public `MYCS3` + pointer + receipt, `/community` reader; roster/votes empty |
+| B1 | Browser benchmark arena | done | six fixed workloads, 1k-1M tiers, 512 MiB typed gate, `/bench`, committed field example |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
 | T65 | Atomic mixed write batches | done | `write_batch`; one `batch` WAL frame; Python + Node CLI; cross-language receipt |
@@ -1099,6 +1099,14 @@ Acceptance:
 - a reproduce command and receipt are committed;
 - T42/T52 can then use the same store without a second source of truth.
 
+**Shipped 2026-12-12.** `experiments/community_store.py` writes 25 records to
+MyceliumDB and exports `labs/data/community/community.mycs` with a pointer and
+receipt. `experiments/build_web.py` copies them to `web/dist/data/community/`
+and generates `/community`; `web/dist/js/community-reader.mjs` verifies the
+pointer, checksum, public lane, and record envelopes. Receipt:
+`labs/reports/C1_COMMUNITY_STORE.md`. The roster and vote records are empty; C1
+does not open collection.
+
 ## B1 - Browser benchmark arena
 
 A `/bench` page for users to run fixed workloads on their own hardware and see
@@ -1127,6 +1135,13 @@ Acceptance:
 - no upload happens without consent;
 - a committed example report and a reproduce command exist;
 - results are labeled `field`, never used as a scale claim.
+
+**Shipped 2026-12-12.** `web/dist/js/bench-core.mjs` and `bench-worker.mjs` run
+the six workloads at 1k/10k/100k/1M rows. `web/dist/bench.html` is `/bench`.
+`labs/data/browser_bench_example.json` is the committed 1k example, generated
+by `node experiments/bench_example.mjs`. The 1M tier fails closed with
+`memory_budget_exceeded` above the 512 MiB estimate. Receipt:
+`labs/reports/B1_BROWSER_BENCH.md`.
 
 ## T53 - Canonical host and origin fallback
 
@@ -2286,6 +2301,23 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - Community store and browser arena (C1/B1)
+
+- C1: `experiments/community_store.py` writes 25 community records to
+  MyceliumDB, exports a public `MYCS3` snapshot, and writes a checksummed
+  pointer and receipt. `web/dist/community.html` reads it through
+  `community-reader.mjs`; stale pointers, tampered bytes, and non-public lanes
+  fail closed. Roster and vote records are empty.
+- B1: `web/dist/bench.html` runs six fixed workloads at 1k/10k/100k/1M rows in
+  a Web Worker. Results are `field`, p50/p95/p99 and QPS are reported, and the
+  1M tier fails closed above a 512 MiB estimate with
+  `memory_budget_exceeded`.
+- `labs/data/browser_bench_example.json` is the committed 1k example.
+  `export_snapshot` and `export_portable` accept `created` so regenerated
+  snapshots are byte-stable.
+- Receipts: `labs/reports/C1_COMMUNITY_STORE.md` and
+  `labs/reports/B1_BROWSER_BENCH.md`.
 
 ## 2026-12-12 - Lane-level public/private scope (T80)
 

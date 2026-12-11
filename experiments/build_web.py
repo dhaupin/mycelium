@@ -264,8 +264,10 @@ NAV = [
     ("agent", "agents"),
     ("d4-store", "proof"),
     ("lanes", "lanes"),
+    ("community", "community"),
     ("research", "research"),
     ("lab", "lab"),
+    ("bench", "bench"),
 ]
 
 DESCRIPTIONS = {
@@ -282,7 +284,9 @@ DESCRIPTIONS = {
     "d4-store": "The proof behind mycelium-db: codec lanes, recall, snapshot size, and Python/Node parity on real and synthetic corpora.",
     "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
     "succession": "Storage succession proof: one corpus survives exact, D4, E8, sharded, and portable generations, rollback, mutation, and tamper checks.",
+    "community": "The community records page: a read-only MYCS3 snapshot of roles, a proposal, ballot metadata, evidence, and receipts stored in MyceliumDB.",
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
+    "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
 }
 
@@ -1680,6 +1684,463 @@ window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); 
     return _page("mycelium-db - browser lab", body, "lab.html")
 
 
+def build_community_page() -> str:
+    body = r"""
+<style>
+.communitybox{background:#11151f;border:1px solid #232a3a;border-radius:12px;padding:18px;margin:18px 0}
+.communityrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.communityrow a{color:#8affc1}
+.community-state{font-size:13px;color:#b9c2d4}
+.community-state.bad{color:#ff9aa2}
+.community-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:16px 0}
+.community-card{background:#0f131c;border:1px solid #263044;border-radius:10px;padding:12px}
+.community-card b{display:block;color:#f2f6fc;font-size:22px;line-height:1.1;margin-bottom:3px}
+.community-card span{color:#8a98ad;font-size:12px}
+.community-table td:last-child{white-space:normal;min-width:220px}
+.community-table code{font-size:12px}
+</style>
+<h1>Community, on MyceliumDB</h1>
+<p class="lead">This page reads a read-only <code>MYCS3</code> snapshot generated
+from a local MyceliumDB store. The roster and vote list are empty on purpose:
+the project has not opened real roster or ballot collection. No voters, aliases,
+or votes are invented here.</p>
+
+<div class="communitybox">
+  <div class="communityrow">
+    <a href="/data/community/community.mycs">community.mycs</a>
+    <a href="/data/community/community.manifest.json">pointer</a>
+    <a href="/data/community/community_receipt.json">receipt</a>
+    <span id="community-state" class="community-state">Loading snapshot…</span>
+  </div>
+  <div class="community-grid" id="community-cards">
+    <div class="community-card"><b>—</b><span>records</span></div>
+    <div class="community-card"><b>—</b><span>status</span></div>
+    <div class="community-card"><b>—</b><span>binding</span></div>
+    <div class="community-card"><b>—</b><span>snapshot bytes</span></div>
+  </div>
+  <p class="muted" id="community-note">The pointer is checked before the
+  snapshot: a stale pointer, tampered byte, unknown schema, or non-public lane
+  fails closed and the page shows no records.</p>
+</div>
+
+<h2>Proposal</h2>
+<div id="community-proposal" class="muted">Waiting for the snapshot.</div>
+
+<h2>Records</h2>
+<table class="community-table" id="community-records">
+  <thead><tr><th>type</th><th>id</th><th>status</th><th>source</th><th>note</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h2>Reproduce</h2>
+<pre><code>python -m experiments.community_store
+python -m experiments.build_web
+python -m pytest -q tests/test_community_store.py tests/test_community_web.py</code></pre>
+<p class="muted">The snapshot is built from
+<code>labs/data/lane_vote_packet.json</code>, the lane submission, and the
+evidence gate. It is public and read-only. The edge remains validation only.</p>
+
+<details>
+  <summary>Raw snapshot records</summary>
+  <pre id="community-json">Loading…</pre>
+</details>
+
+<script type="module">
+import { loadCommunitySnapshot } from '/js/community-reader.mjs';
+
+const state = document.getElementById('community-state');
+const cards = document.getElementById('community-cards');
+const note = document.getElementById('community-note');
+const proposal = document.getElementById('community-proposal');
+const table = document.querySelector('#community-records tbody');
+const raw = document.getElementById('community-json');
+
+function cell(value) {
+  const td = document.createElement('td');
+  td.textContent = value == null ? '' : String(value);
+  return td;
+}
+function card(value, label) {
+  const div = document.createElement('div');
+  div.className = 'community-card';
+  const strong = document.createElement('b');
+  strong.textContent = value;
+  const span = document.createElement('span');
+  span.textContent = label;
+  div.append(strong, span);
+  return div;
+}
+function failClosed(error) {
+  state.textContent = `Failed closed: ${error.code || 'error'}`;
+  state.classList.add('bad');
+  note.textContent = error.message || String(error);
+  proposal.textContent = 'No proposal loaded. The snapshot did not pass its checks.';
+  table.textContent = '';
+  raw.textContent = 'No records loaded.';
+}
+try {
+  const result = await loadCommunitySnapshot('/data/community/community.manifest.json');
+  const records = result.records;
+  const byType = new Map();
+  for (const record of records) {
+    const list = byType.get(record.payload.type) || [];
+    list.push(record.payload);
+    byType.set(record.payload.type, list);
+  }
+  const store = (byType.get('store') || [])[0] || { data: {} };
+  const recordCount = records.length;
+  const binding = store.data.binding ? 'true' : 'false';
+  state.textContent = `Verified ${result.sha256.slice(0, 16)}… · ${result.lane_visibility}`;
+  cards.replaceChildren(
+    card(String(recordCount), 'records'),
+    card(String(store.data.status || 'unknown'), 'status'),
+    card(binding, 'binding'),
+    card(String(result.bytes), 'snapshot bytes'),
+  );
+  const proposalRecord = (byType.get('proposal') || [])[0];
+  if (proposalRecord) {
+    const data = proposalRecord.data || {};
+    proposal.replaceChildren();
+    const p = document.createElement('p');
+    p.textContent = `${data.from || '?'} -> ${data.to || '?'} · ${data.scope || ''}`;
+    const evidence = document.createElement('p');
+    evidence.textContent = data.evidence_summary || '';
+    proposal.append(p, evidence);
+  }
+  for (const record of records) {
+    const tr = document.createElement('tr');
+    const data = record.payload.data || {};
+    let detail = '';
+    if (record.payload.type === 'evidence') detail = data.path || '';
+    if (record.payload.type === 'role') detail = data.mandate || '';
+    if (record.payload.type === 'submission') detail = data.spec_hash ? `spec ${String(data.spec_hash).slice(0, 12)}…` : '';
+    if (record.payload.type === 'signoff') detail = data.state || '';
+    if (record.payload.synthetic) detail = `${detail} synthetic; no authority`.trim();
+    tr.append(
+      cell(record.payload.type),
+      cell(record.payload.id),
+      cell(record.payload.status),
+      cell(record.payload.source),
+      cell(detail),
+    );
+    table.appendChild(tr);
+  }
+  raw.textContent = JSON.stringify(records.map((record) => record.payload), null, 2);
+} catch (error) {
+  failClosed(error);
+}
+</script>
+"""
+    return _page("mycelium-db - community records", body, "community.html")
+
+
+def build_bench_page() -> str:
+    body = r"""
+<style>
+.benchbox{background:#11151f;border:1px solid #232a3a;border-radius:12px;padding:18px;margin:18px 0}
+.benchrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.benchrow label{display:flex;gap:8px;align-items:flex-start;max-width:78ch;color:#b9c2d4}
+.benchrow input[type=checkbox]{margin-top:4px}
+.benchrow select,.benchrow input[type=number]{background:#0f131c;color:#e8edf7;border:1px solid #33415f;border-radius:6px;padding:5px 7px;font:inherit}
+button{background:#182033;color:#e8edf7;border:1px solid #33415f;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:hover:not(:disabled){border-color:#4aa3ff}
+progress{width:min(100%,520px);height:10px;accent-color:#8affc1}
+.bench-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.bench-card{background:#0f131c;border:1px solid #263044;border-radius:10px;padding:12px}
+.bench-card b{display:block;color:#f2f6fc;font-size:21px;line-height:1.1;margin-bottom:3px}
+.bench-card span{color:#8a98ad;font-size:12px}
+.bench-state{font-size:13px;color:#b9c2d4}
+.bench-state.bad{color:#ff9aa2}
+.bench-state.good{color:#8affc1}
+.bench-table td:last-child{white-space:normal;min-width:180px}
+</style>
+<h1>Browser benchmark arena</h1>
+<p class="lead">Fixed workloads on your own machine. The work runs in one Web
+Worker and stays in this tab. There is no network call after load, no upload
+unless you explicitly copy a report and paste it into a GitHub issue, and no
+raw vectors, keys, payloads, identifiers, IPs, or full user agent in a report.</p>
+
+<div class="benchbox">
+  <div class="benchrow">
+    <label><input type="checkbox" id="consent">
+      <span><b>Use this device for this job.</b> I understand the tab will use one
+      CPU worker while it is open. I can stop it at any time. The page pauses when
+      hidden and stops when closed.</span></label>
+  </div>
+  <div class="benchrow">
+    <label>Workload
+      <select id="workload">
+        <option value="build">build</option>
+        <option value="batch-put">batch put</option>
+        <option value="search">search</option>
+        <option value="mixed">mixed read/write</option>
+        <option value="delete-compact">delete/compact</option>
+        <option value="reload">reload</option>
+      </select>
+    </label>
+    <label>Rows
+      <select id="tier">
+        <option value="1000">1k</option>
+        <option value="10000">10k</option>
+        <option value="100000">100k</option>
+        <option value="1000000">1M</option>
+      </select>
+    </label>
+    <label>Seed
+      <input id="seed" type="number" min="0" max="4294967295" value="20261212" style="width:118px">
+    </label>
+    <button id="run" disabled>Run fixed workload</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="export" disabled>Export JSON</button>
+    <button id="copy" disabled>Copy aggregate report</button>
+    <button id="submit" disabled>Submit report</button>
+    <span id="status" class="bench-state">Idle. Nothing is running.</span>
+  </div>
+  <progress id="progress" value="0" max="1"></progress>
+  <div class="bench-grid" id="cards">
+    <div class="bench-card"><b>—</b><span>workload</span></div>
+    <div class="bench-card"><b>—</b><span>rows</span></div>
+    <div class="bench-card"><b>—</b><span>p50</span></div>
+    <div class="bench-card"><b>—</b><span>p95</span></div>
+    <div class="bench-card"><b>—</b><span>p99</span></div>
+    <div class="bench-card"><b>—</b><span>bytes/code</span></div>
+  </div>
+</div>
+
+<div class="note"><b>What this is.</b> The browser codec/index path, not a full
+MyceliumDB browser write mode. The 1M tier is gated by a 512 MiB estimate and
+fails closed with a typed message instead of freezing the tab. Results are
+<code>field</code> observations, never controlled scale evidence.</div>
+
+<h2>Example field report</h2>
+<p><a href="/data/browser_bench_example.json">browser_bench_example.json</a>
+is a committed 1k-row example from the same fixed workloads. It is a field
+observation, not controlled scale evidence.</p>
+
+<h2>Result</h2>
+<p class="muted" id="corpus">No run yet.</p>
+<table class="bench-table" id="result">
+  <thead><tr><th>metric</th><th>value</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<details>
+  <summary>Aggregate report</summary>
+  <pre id="report-json">No report yet.</pre>
+</details>
+
+<script type="module">
+const consent = document.getElementById('consent');
+const runButton = document.getElementById('run');
+const stopButton = document.getElementById('stop');
+const exportButton = document.getElementById('export');
+const copyButton = document.getElementById('copy');
+const submitButton = document.getElementById('submit');
+const workloadInput = document.getElementById('workload');
+const tierInput = document.getElementById('tier');
+const seedInput = document.getElementById('seed');
+const status = document.getElementById('status');
+const progress = document.getElementById('progress');
+const cards = document.getElementById('cards');
+const corpusLabel = document.getElementById('corpus');
+const resultBody = document.querySelector('#result tbody');
+const reportJson = document.getElementById('report-json');
+let worker = null;
+let lastReport = null;
+
+function card(value, label) {
+  const div = document.createElement('div');
+  div.className = 'bench-card';
+  const strong = document.createElement('b');
+  strong.textContent = value;
+  const span = document.createElement('span');
+  span.textContent = label;
+  div.append(strong, span);
+  return div;
+}
+function stopWorker(message) {
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  runButton.disabled = !consent.checked;
+  stopButton.disabled = true;
+  if (message) {
+    status.textContent = message;
+    status.className = 'bench-state';
+  }
+}
+function setEnabled(enabled) {
+  runButton.disabled = !enabled;
+  exportButton.disabled = !enabled;
+  copyButton.disabled = !enabled;
+  submitButton.disabled = !enabled;
+}
+function render(report) {
+  lastReport = report;
+  const latency = report.latency || {};
+  const p50 = latency.p50_ms == null ? 'n/a' : `${latency.p50_ms} ms`;
+  const p95 = latency.p95_ms == null ? 'n/a' : `${latency.p95_ms} ms`;
+  const p99 = latency.p99_ms == null ? 'n/a' : `${latency.p99_ms} ms`;
+  cards.replaceChildren(
+    card(report.workload, 'workload'),
+    card(String(report.tier), 'rows'),
+    card(p50, 'p50'),
+    card(p95, 'p95'),
+    card(p99, 'p99'),
+    card(String(report.bytes_per_code), 'bytes/code'),
+  );
+  const rows = [
+    ['schema', report.schema],
+    ['label', report.label],
+    ['engine path', report.engine_path],
+    ['workload', report.workload],
+    ['rows', report.tier],
+    ['seed', report.seed],
+    ['dim', report.dim],
+    ['queries', report.queries],
+    ['k', report.k],
+    ['fit ms', report.fit_ms],
+    ['p50 ms', latency.p50_ms],
+    ['p95 ms', latency.p95_ms],
+    ['p99 ms', latency.p99_ms],
+    ['QPS', report.qps],
+    ['bytes/code', report.bytes_per_code],
+    ['errors', report.errors],
+    ['heap used MiB', report.heap_used_mb],
+    ['wall ms', report.wall_ms],
+    ['memory budget MiB', report.memory_budget_mb],
+    ['memory estimate MiB', report.memory_estimate_mb],
+    ['device cores', report.device_class && report.device_class.cores_bucket],
+    ['device memory', report.device_class && report.device_class.device_memory_bucket],
+    ['network', report.network],
+    ['verification', report.verification],
+  ];
+  resultBody.textContent = '';
+  for (const [name, value] of rows) {
+    const tr = document.createElement('tr');
+    const left = document.createElement('td');
+    left.textContent = name;
+    const right = document.createElement('td');
+    right.textContent = value == null ? 'n/a' : String(value);
+    tr.append(left, right);
+    resultBody.appendChild(tr);
+  }
+  corpusLabel.textContent = `${report.workload} · ${report.tier.toLocaleString()} rows · seed ${report.seed} · ${report.dim}D · ${report.engine_path}`;
+  reportJson.textContent = JSON.stringify(report, null, 2);
+  status.textContent = `Done in ${Number(report.wall_ms || 0).toFixed(0)} ms. Field result; nothing was uploaded.`;
+  status.className = 'bench-state good';
+  setEnabled(true);
+}
+function start() {
+  if (!consent.checked) return;
+  stopWorker();
+  const workload = workloadInput.value;
+  const tier = Number(tierInput.value);
+  const seed = Math.max(0, Math.min(4294967295, Math.floor(Number(seedInput.value) || 0)));
+  resultBody.textContent = '';
+  cards.replaceChildren();
+  progress.value = 0;
+  progress.max = 1;
+  lastReport = null;
+  reportJson.textContent = 'Running…';
+  setEnabled(false);
+  runButton.disabled = true;
+  stopButton.disabled = false;
+  status.textContent = `Running ${workload} at ${tier.toLocaleString()} rows…`;
+  status.className = 'bench-state';
+  worker = new Worker(new URL('js/bench-worker.mjs', document.baseURI), { type: 'module' });
+  worker.onmessage = (event) => {
+    const message = event.data;
+    if (message.type === 'progress') {
+      const done = Number(message.done || 0);
+      const total = Number(message.total || 1);
+      progress.value = done;
+      progress.max = total;
+      status.textContent = `${message.phase || 'working'} ${done} / ${total}…`;
+    } else if (message.type === 'done') {
+      try {
+        render(message.report);
+      } catch (error) {
+        status.textContent = `Result error: ${error.message || error}`;
+      }
+      worker = null;
+      stopButton.disabled = true;
+      runButton.disabled = !consent.checked;
+    } else if (message.type === 'error') {
+      status.textContent = `Failed closed (${message.code || 'error'}): ${message.message || 'unknown error'}`;
+      status.className = 'bench-state bad';
+      reportJson.textContent = JSON.stringify(message, null, 2);
+      worker = null;
+      stopButton.disabled = true;
+      runButton.disabled = !consent.checked;
+    }
+  };
+  worker.onerror = (error) => {
+    status.textContent = `Worker error: ${error.message || 'unknown'}`;
+    status.className = 'bench-state bad';
+    stopWorker('Stopped after error.');
+  };
+  worker.postMessage({
+    type: 'run',
+    workload,
+    tier,
+    seed,
+    dim: 32,
+    queries: 64,
+    k: 10,
+    memoryBudgetMb: 512,
+  });
+}
+consent.addEventListener('change', () => {
+  runButton.disabled = !consent.checked || Boolean(worker);
+});
+runButton.addEventListener('click', start);
+stopButton.addEventListener('click', () => stopWorker('Stopped. No worker is running.'));
+exportButton.addEventListener('click', () => {
+  if (!lastReport) return;
+  const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mycelium-browser-bench-field.json';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+copyButton.addEventListener('click', async () => {
+  if (!lastReport) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
+    status.textContent = 'Aggregate report copied. Paste it into a GitHub issue if you choose to share it.';
+    status.className = 'bench-state good';
+  } catch (error) {
+    status.textContent = `Clipboard unavailable: ${error.message || error}. Use Export JSON instead.`;
+    status.className = 'bench-state bad';
+  }
+});
+submitButton.addEventListener('click', async () => {
+  if (!lastReport) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(lastReport, null, 2));
+  } catch (error) {
+    status.textContent = `Clipboard unavailable: ${error.message || error}. Use Export JSON instead.`;
+    status.className = 'bench-state bad';
+    return;
+  }
+  window.open('https://github.com/dhaupin/mycelium/issues/new?title=Browser%20benchmark%20field%20report&body=The%20aggregate%20report%20is%20on%20the%20clipboard.%20Paste%20it%20below.%20No%20raw%20vectors%2C%20keys%2C%20payloads%2C%20identifiers%2C%20or%20full%20UA.', '_blank', 'noopener');
+  status.textContent = 'Report copied and the issue form opened. Nothing was sent automatically.';
+  status.className = 'bench-state good';
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && worker) stopWorker('Paused because the tab was hidden. Click Run to resume.');
+});
+window.addEventListener('beforeunload', () => { if (worker) worker.terminate(); });
+</script>
+"""
+    return _page("mycelium-db - browser benchmark arena", body, "bench.html")
+
+
 def _copy_shared_codec() -> None:
     target = WEB / "js" / "codec-core.js"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1751,15 +2212,26 @@ def main() -> None:
     (WEB / "duoprism.html").write_text(build_duoprism_hub(), encoding="utf-8")
     (WEB / "d4-store.html").write_text(build_d4_store(), encoding="utf-8")
     (WEB / "lanes.html").write_text(build_lanes(), encoding="utf-8")
+    (WEB / "community.html").write_text(build_community_page(), encoding="utf-8")
     (WEB / "succession.html").write_text(build_succession(), encoding="utf-8")
     (WEB / "lab.html").write_text(build_lab(), encoding="utf-8")
+    (WEB / "bench.html").write_text(build_bench_page(), encoding="utf-8")
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+    community_dir = Path(__file__).resolve().parent.parent / "labs/data/community"
+    if community_dir.is_dir():
+        target = data_dir / "community"
+        target.mkdir(exist_ok=True)
+        for name in ("community.mycs", "community.manifest.json", "community_receipt.json"):
+            source = community_dir / name
+            if source.exists():
+                (target / name).write_bytes(source.read_bytes())
 
     # The Pages contract. Without a 404.html, Pages answers every unknown path
     # with the home document at 200 - which is what made /sitemap.xml and

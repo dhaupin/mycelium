@@ -67,6 +67,7 @@ def export_snapshot(
     checksum: bool = True,
     fsync: bool = True,
     release_lane: bool = False,
+    created: str | None = None,
 ) -> dict:
     store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact:
@@ -107,7 +108,7 @@ def export_snapshot(
     manifest = {
         "format": "mycelium-snapshot",
         "version": 2,
-        "created": datetime.now(timezone.utc).isoformat(),
+        "created": created or datetime.now(timezone.utc).isoformat(),
         "dim": store.dim,
         "count": len(store),
         "metric": store.metric,

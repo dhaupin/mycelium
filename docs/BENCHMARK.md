@@ -74,8 +74,28 @@ Name the window. `1M queries/day` is about 11.6 QPS; `1M/hour` is about 278
 QPS. They are different architectures. A burst test is separate from an
 average-rate test.
 
+## Browser field arena (B1)
+
+`/bench` is a separate, local field surface. It is not a scale result and must
+not be used as one. It runs fixed workloads in one Web Worker on the browser
+codec/index path, reports p50/p95/p99, QPS, bytes per code, heap where available,
+and a coarse device class, and labels every result `field`.
+
+The first slice covers build, batch put, search, mixed read/write,
+delete/compact, and reload at 1k, 10k, 100k, and 1M rows. The default seed is
+`20261212`. A 512 MiB estimate gate makes the 1M tier fail closed with
+`memory_budget_exceeded` instead of freezing the tab.
+
+Results stay local. Export JSON always works. Submit is explicit: the page copies
+an aggregate report and opens a normal GitHub issue form; it does not upload in
+the background. Reports contain no vectors, keys, payloads, identifiers, IP
+addresses, or full user agent.
+
+The committed example is `labs/data/browser_bench_example.json`; the receipt is
+`labs/reports/B1_BROWSER_BENCH.md`.
+
 ## Next
 
 S1 builds the first 1M-vector harness on this contract. S2 adds external
 baselines. Until then, the only committed scale evidence is the package slice
-and the lab reports under `labs/reports/`.
+and the lab reports under `labs/reports/`. B1 field reports are separate.
