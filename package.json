@@ -1,6 +1,6 @@
 {
   "name": "mycelium-db",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Compact, portable vector storage on D4/E8 lattices",
   "license": "MIT",
   "repository": {

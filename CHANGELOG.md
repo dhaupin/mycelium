@@ -5,10 +5,34 @@ All notable changes to Mycelium are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-12
+
+First tagged, provenance-bearing release. It adds the SQL and HTTP surfaces,
+`MYCS4` snapshots, branch/backup/transaction/replication workflows, the change
+feed, a generic codec descriptor, and a fail-closed hardening pass over every
+portable format.
 
 ### Added
 
+- **Remote replication over HTTP.** `HttpReplicationTarget` drives the JSON API
+  transaction endpoint, so `replicate()` can copy writes and deletes to a
+  remote Mycelium server. It uses a resumable key cursor, supports dry-run and
+  keep-extra, and rejects a target whose dimension, count, or fit receipt
+  disagrees. CLI: `replicate --target-url`.
+- **Change-feed rotation and checkpoints.** `ChangeFeed` now rotates into
+  checksummed segments with an atomic manifest, keeps durable per-consumer
+  checkpoints, and exposes `read_new`, `follow`, `verify`, `rebuild_manifest`,
+  and `prune`. CLI: `changes --checkpoint/--follow/--verify/--prune-keep`.
+- **`MYCS4` codec descriptor.** `MYCS4` manifests can carry
+  `codec_descriptor` `{id, version, params, digest}`. `MYCS3` stays frozen, and
+  legacy `MYCS4` files read through the string `codec`. Python and Node reject
+  unknown ids, bad versions, digest mismatches, and manifest disagreement.
+- **Format and API hardening.** Portable readers now raise `ValueError` for
+  malformed `MYCS3`/`MYCS4`/`MYCD3` instead of leaking `zlib`, `struct`, UTF-8,
+  or index errors. Manifests validate ranges, unique keys, payload lengths, and
+  code width. The HTTP API rejects bad `Content-Length`, oversized bodies,
+  limits above 1000, and unknown boolean query values. A negative corpus and
+  seeded fuzz harness cover all three formats.
 - **HTTP stats and metrics.** `GET /v1/collections/{name}/stats` returns the
   full database stats object, and `GET /v1/metrics` exposes Prometheus text
   metrics for records, dimension, read-only state, snapshot/WAL bytes, and fit
@@ -437,6 +461,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   request line and returned an HTML error page. A pre-body 403 now closes the
   connection and sends `Connection: close`; the live token test covers a
   read-token refusal followed by a write-token request.
+- **Corrupt compressed manifests leaked a zlib error.** A `MYCS3` manifest
+  with a valid outer checksum but invalid zlib data raised `zlib.error` instead
+  of a format `ValueError`. Readers now normalize it to
+  `mycelium portable snapshot manifest is not valid zlib`.
+- **Malformed HTTP framing could stall a handler.** A negative or non-integer
+  `Content-Length`, an oversized body, or an unknown boolean query value could
+  reach the JSON parser or block a worker thread. These now return a bounded
+  `400` before any read.
 - **Collection health hid the damaged store.** `/health` checked only the
   default collection for its error code, so a missing named snapshot produced
   HTTP 503 without a code or name. Health now walks every collection and names

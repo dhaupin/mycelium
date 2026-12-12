@@ -15,7 +15,7 @@ test('the repo package passes the prepublish check', () => {
     encoding: 'utf8',
   })
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /mycelium-db@0\.1\.0 ok/)
+  assert.match(result.stdout, /mycelium-db@\d+\.\d+\.\d+ ok/)
 })
 
 test('npm pack ships the Vant connector and adapter', () => {

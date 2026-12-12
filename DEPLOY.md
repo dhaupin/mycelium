@@ -423,7 +423,7 @@ have not taken: the rig has no profile for a site whose markup it does not own.
 
 ## 5. Release
 
-Current version: **0.1.0**. All first uploads are live. 0.1.0 is an untagged
+Current version: **0.2.0**. All first uploads are live. 0.1.0 was the untagged
 bootstrap; 0.2.0 is the first tagged, provenance-bearing release. Normal releases
 use the tag lane in `.github/workflows/release.yml`; the manual commands below
 are the bootstrap path for a new registry project.

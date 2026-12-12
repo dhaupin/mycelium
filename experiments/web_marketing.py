@@ -12,7 +12,7 @@ def home_body() -> str:
     return """
 <section class="hero">
   <div class="hero-copy">
-    <span class="eyebrow">0.1.0 research preview &middot; MIT</span>
+    <span class="eyebrow">0.2.0 research preview &middot; MIT</span>
     <h1>A database engine for geometric vector codes.</h1>
     <p class="lead">mycelium stores vectors as compact, decodable E8 and D4
     codes. Python writes, Node reads and writes, and one checksummed snapshot
@@ -218,13 +218,13 @@ python -m examples.quickstart</code></pre>
 <h2>What is published</h2>
 <table>
 <tr><th>surface</th><th>version</th><th>install</th></tr>
-<tr><td>Python</td><td>0.1.0</td><td><code>pip install mycelium-db</code></td></tr>
-<tr><td>Node</td><td>0.1.0</td><td><code>npm install mycelium-db</code></td></tr>
-<tr><td>Rust</td><td>0.1.0</td><td><code>cargo add mycelium-db</code></td></tr>
-<tr><td>Native Python</td><td>0.1.0</td><td><code>pip install mycelium-db-native</code></td></tr>
+<tr><td>Python</td><td>0.2.0</td><td><code>pip install mycelium-db</code></td></tr>
+<tr><td>Node</td><td>0.2.0</td><td><code>npm install mycelium-db</code></td></tr>
+<tr><td>Rust</td><td>0.2.0</td><td><code>cargo add mycelium-db</code></td></tr>
+<tr><td>Native Python</td><td>0.2.0</td><td><code>pip install mycelium-db-native</code></td></tr>
 </table>
-<p class="small">0.1.0 is the bootstrap release. Registry installs are live; 0.2.0 is
-the first tagged, provenance-bearing release.</p>
+<p class="small">0.2.0 is the first tagged, provenance-bearing release. 0.1.0 was
+the untagged bootstrap.</p>
 """
 
 
@@ -308,9 +308,8 @@ benchmark harness and the browser lab stay outside it.</p>
 <pre><code>pip install mycelium-db        # Python
 npm install mycelium-db        # Node
 cargo add mycelium-db          # Rust; library crate is mycelium_core</code></pre>
-<p class="small">0.1.0 is live on all three registries; 0.2.0 is the first tagged
-release. From a checkout, use <code>pip install -e .</code> and the research tree
-stays available.</p>
+<p class="small">0.2.0 ships on all three registries. From a checkout, use
+<code>pip install -e .</code> and the research tree stays available.</p>
 
 <h2>Python API</h2>
 <pre><code>from mycelium import LaneSpec, MyceliumDB, MyceliumKV, SearchSpec

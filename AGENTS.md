@@ -227,7 +227,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 
 ## Current notes (2026-12-11)
 
-- Version: `0.1.0`.
+- Version: `0.2.0`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
 - OSS: MIT; all first uploads are live: npm `mycelium-db@0.1.0`, PyPI

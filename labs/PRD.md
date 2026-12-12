@@ -1,6 +1,6 @@
 # PRD - mycelium
 
-**Version:** 0.1.0 research preview  
+**Version:** 0.2.0 research preview
 **Status:** active research, working end to end  
 **Updated:** 2026-12-12
 
@@ -59,7 +59,7 @@ project. Every release keeps a clean path:
 
 A benchmark winner that degrades the installed path does not become the default.
 
-## What ships now (0.1.0)
+## What ships now (0.2.0)
 
 - Geometry core: duoprisms, intersections, Penrose/cut-and-project helpers,
   regular polytopes, projections.
@@ -69,19 +69,20 @@ A benchmark winner that degrades the installed path does not become the default.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
   deletion, payload updates, key ranges, bounded and sharded counts, flush,
   portable export.
-- Node CLI: create, compact, read, write, filter, and verify `MYCS3` snapshots
-  without Python.
-- `MYCS3`: checksummed, fsynced, code-only portable snapshot.
+- SQL: read-only and writable PostgreSQL-wire slices, a planner, `EXPLAIN`, and
+  a JSON HTTP API with scoped bearer keys.
+- `MYCS3` and `MYCS4`: checksummed portable snapshots; `MYCS4` adds a section
+  directory, per-section CRC-32, range reads, and an optional codec descriptor.
+- Branches, managed backups, explicit transactions, local and HTTP
+  replication, and an opt-in change feed with rotation and checkpoints.
+- Node CLI and Vant connector: create, compact, read, write, filter, search,
+  and verify snapshots; browser/Node `MYCS4` range readers.
 - Lane identity: `LaneSpec` plus `SearchSpec` and public/private visibility;
-  local snapshots, `MYCS3`, and shard exports carry `lane_visibility`, and
-  portable export is gated by `release_lane`.
-- Node/Vant connector: reads and writes E8 `MYCS3`, batch operations, durable
-  save, deletes.
+  local snapshots, portable snapshots, and shard exports carry
+  `lane_visibility`, and portable export is gated by `release_lane`.
 - Delta journal: `MYCD3` puts/tombstones, CRC32, auto-compaction, batched replay.
-- Python portable reader: reads Node `MYCS3` + `MYCD3` with tests.
-- Python delta writer: appends puts/tombstones that Node reads and compacts.
-- Local shard contract: deterministic key routing, checksummed manifest, global
-  top-k fanout.
+- Python portable reader and delta writer for Node snapshots.
+- Local key and vector shard contracts with checksummed manifests and fanout.
 - Labs: task log, laws, experiments, decisions, glossary, codec-search framing.
 
 ## Runtime modes

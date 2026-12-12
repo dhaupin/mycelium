@@ -1,6 +1,6 @@
 """Mycelium: compact, portable vector storage on D4/E8 lattices."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .backup import BackupStore
 from .branches import BranchStore
