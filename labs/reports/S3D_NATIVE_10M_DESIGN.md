@@ -42,6 +42,8 @@ build is already the long pole.
 
 ### Option A: publish Linux aarch64 from CI
 
+Status: implemented by `S3E_AARCH64_WHEEL.md`.
+
 Add the Arm runner to both the test matrix and the release matrix:
 
 ```yaml

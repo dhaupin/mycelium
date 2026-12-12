@@ -121,10 +121,10 @@ corpus and a durable host are still open. The runner flags are
 shards and rebuild a partial one); see `docs/BENCHMARK.md` and
 `labs/reports/S3_10M_NATIVE.md`.
 
-The published native wheel covers Linux x86_64, macOS arm64, and Windows
-x86_64. Linux aarch64 (Oracle A1, AWS Graviton) is not published; build it from
-source on the host (`docs/NATIVE.md`). Pure Python is 13-16x slower on the 10M
-build.
+The 0.2.0 native wheel covers Linux x86_64, macOS arm64, and Windows x86_64.
+CI now builds Linux aarch64 (`ubuntu-24.04-arm`) for the next release; until
+then build it from source on the host (`docs/NATIVE.md`). Pure Python is
+13-16x slower on the 10M build.
 
 ## Hosts
 
