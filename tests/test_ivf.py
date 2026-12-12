@@ -60,7 +60,7 @@ def test_ivf_residual_codes_vary_within_one_cell():
     data = rng.normal(0, 0.01, (200, 4))
     index = D4IVFPQIndex(4, nlist=1, nprobe=1, candidates=200, affine=True)
     index.fit(data).add(data)
-    assert len({tuple(code) for code in index._codes}) > 1
+    assert len({tuple(code) for code in index.code_rows()}) > 1
 
 
 def test_ivf_chunked_add_matches_one_shot_and_reloads():

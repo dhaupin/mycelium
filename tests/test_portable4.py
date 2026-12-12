@@ -91,6 +91,11 @@ def test_mycs4_rejects_header_and_section_mutations(tmp_path):
     with pytest.raises(ValueError, match="header checksum"):
         portable4.parse_snapshot(bytes(bad_header_crc))
 
+    bad_reserved = bytearray(raw)
+    bad_reserved[62] ^= 0x01
+    with pytest.raises(ValueError, match="reserved"):
+        portable4.parse_snapshot(bytes(bad_reserved))
+
     for section_id in (1, 2, 3, 4, 5):
         with pytest.raises(ValueError, match=f"section {section_id}"):
             portable4.parse_snapshot(_mutate_section(raw, section_id))

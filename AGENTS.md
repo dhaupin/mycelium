@@ -174,6 +174,9 @@ python -m experiments.build_web
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf --nprobe 8
+python -m experiments.range_read_receipt --count 2000
+python -m experiments.reliability --soak-seconds 60 --rss-interval 5 --window-seconds 10
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
 python -m experiments.sharded_db
@@ -686,6 +689,31 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- T121: the 1M crash was two indexes in one process, not disk. `scale_run`
+  deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
+  RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
+  candidates only, and uses `int32` E8 codes / `float32` decoded chunks; the
+  build matrix is handed over without a second copy. SIFT1M 1M `e8ivf`
+  `nprobe=8`: recall 0.99799, p50 87.87 ms, p99 146.04 ms, 9.98 QPS, 10.4 GB
+  peak RSS, 105.6 s reopen. `--max-rss-mb` aborts cleanly. Report:
+  `labs/reports/T121_MEMORY.md`.
+- ADR-55: `MYCS4` v1 is frozen. Header bytes 40-63 are a validated zero field
+  in Python and Node; section CRC-32 is per section, not per record; `MYCS3`
+  stays frozen; IVF list locality is not persisted in v1. E8 IVF codes are
+  `int32`; D4 codes stay `int64`. `labs/DECISIONS.md`, `docs/FORMAT.md`.
+- S3 slice: 200k SIFT1M, 4 key-hash shards, `e8ivf` `nprobe=8`: recall 1.0000,
+  p50 17.32 ms, 58.91 QPS, 2.12 GB RSS. Bytes/query equals the full 36.9 MB
+  snapshot: key-hash fanout reads every shard and `MYCS3` packs keys/payloads
+  into the manifest. Vector routing + MYCS4 shard export are the next step.
+  Report: `labs/reports/S3_SHARDS.md`.
+- S5: the soak runner samples RSS, emits window summaries, and stops at
+  `--max-rss-mb`. 60 s slice: 546 cycles, 41,770 operations, `verify()` true,
+  RSS 46.4 -> 77.6 MB. MYCS4 fuzz is 200/200 rejected. The 24 h run is:
+  `python -m experiments.reliability --soak-seconds 86400 --rss-interval 30
+  --window-seconds 3600 --max-rss-mb 12000 --out labs/data/s5_soak_24h.json`.
+  Run it on a durable host, not this sandbox.
+- Range receipt: `python -m experiments.range_read_receipt --count 2000` reads
+  2,022 of 128,856 bytes (1.57%) in 8 requests. `docs/REMOTE.md`.
 - S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
   Qdrant HNSW on the same SIFT1M split as FAISS. Qdrant reaches 0.9668 recall
   at 1.14 ms p50 / 880 QPS; pgvector 0.973-0.975 at 4.53-5.39 ms; FAISS HNSW

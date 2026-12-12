@@ -103,6 +103,10 @@ test('Node rejects a mutated MYCS4 section', () => {
   const changed = Buffer.from(raw);
   changed[codes.offset] ^= 0x01;
   assert.throws(() => parseMycs4(changed), /section 5 checksum/);
+
+  const reserved = Buffer.from(raw);
+  reserved[62] ^= 0x01;
+  assert.throws(() => parseMycs4(reserved), /reserved/);
 });
 
 test('Node validates and rejects codec descriptors', () => {

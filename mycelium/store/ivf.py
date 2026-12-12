@@ -60,6 +60,8 @@ def kmeans(
 class D4IVFPQIndex:
     """D4-PQ with a k-means inverted-file coarse quantizer."""
 
+    code_dtype = np.int64
+
     def __init__(
         self,
         dim: int,
@@ -88,7 +90,7 @@ class D4IVFPQIndex:
         self._decoded_chunks: list[np.ndarray] = []
         self._length = 0
         self._payloads: list = []
-        self._codes: list[tuple[int, ...]] = []
+        self._code_chunks: list[np.ndarray] = []
         self._matrix: np.ndarray | None = None
         self._decoded_matrix: np.ndarray | None = None
         self.last_scanned = 0
@@ -124,7 +126,7 @@ class D4IVFPQIndex:
         )
         return np.argmin(distances, axis=1)
 
-    def add(self, vectors, payloads=None) -> "D4IVFPQIndex":
+    def add(self, vectors, payloads=None, _copy=True) -> "D4IVFPQIndex":
         array = np.asarray(vectors, dtype=float)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
@@ -134,26 +136,57 @@ class D4IVFPQIndex:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
+        if not len(array):
+            return self
         labels = self._assign(array)
-        vector_chunk = np.array(array, dtype=float, copy=True)
-        decoded_chunk = np.empty_like(vector_chunk)
-        for offset, (vector, payload, label) in enumerate(
-            zip(vector_chunk, payloads, labels)
-        ):
+        vector_chunk = np.array(array, dtype=float, copy=_copy)
+        codes_chunk = self._encode_chunk(vector_chunk, labels)
+        decoded_chunk = (
+            self.centroids[labels].astype(np.float32)
+            + self.pq.decode_batch(codes_chunk)
+        )
+        for offset, (payload, label) in enumerate(zip(payloads, labels)):
             index = self._length + offset
-            centroid = self.centroids[int(label)]
-            code = self.pq.encode(vector - centroid)
-            self._codes.append(code)
-            decoded_chunk[offset] = centroid + self.pq.decode(code)
             self._payloads.append(payload)
             self._lists[int(label)].append(index)
             self._labels.append(int(label))
+        self._code_chunks.append(codes_chunk)
         self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
         self._length += len(vector_chunk)
         self._matrix = None
         self._decoded_matrix = None
         return self
+
+    def add_matrix(self, matrix, payloads=None) -> "D4IVFPQIndex":
+        """Add an owned matrix without copying it again."""
+        return self.add(matrix, payloads, _copy=False)
+
+    def _encode_chunk(self, vectors, labels) -> np.ndarray:
+        if not len(vectors):
+            return np.empty((0, self.pq.n_blocks), dtype=self.code_dtype)
+        first = self.pq.encode(vectors[0] - self.centroids[int(labels[0])])
+        shape = (len(vectors), *np.shape(first))
+        codes = np.empty(shape, dtype=self.code_dtype)
+        codes[0] = first
+        for offset in range(1, len(vectors)):
+            codes[offset] = self.pq.encode(
+                vectors[offset] - self.centroids[int(labels[offset])]
+            )
+        return codes
+
+    @staticmethod
+    def _gather(chunks, ids) -> np.ndarray:
+        ids = np.asarray(ids, dtype=np.int64)
+        if len(chunks) == 1:
+            return chunks[0][ids]
+        offsets = np.cumsum([0] + [len(chunk) for chunk in chunks])
+        out = np.empty((len(ids), chunks[0].shape[1]), dtype=chunks[0].dtype)
+        for position, chunk in enumerate(chunks):
+            mask = (ids >= offsets[position]) & (ids < offsets[position + 1])
+            if mask.any():
+                out[mask] = chunk[ids[mask] - offsets[position]]
+        return out
 
     def _matrix_array(self) -> np.ndarray:
         if self._matrix is None:
@@ -194,20 +227,33 @@ class D4IVFPQIndex:
             self.last_candidate_count = 0
             return [], []
 
-        decoded = self._decoded_array()[ids]
+        decoded = self._gather(self._decoded_chunks, ids)
         top, _ = l2.nearest(decoded, query_array, limit)
         self.last_candidate_count = len(top)
         candidate_ids = [ids[i] for i in top]
-        vectors = self._matrix_array()[candidate_ids]
+        vectors = self._gather(self._vector_chunks, candidate_ids)
         positions, distances = l2.nearest(vectors, query_array, k)
         return [int(candidate_ids[i]) for i in positions], distances
 
     def payload(self, index: int):
         return self._payloads[index]
 
+    def code_rows(self):
+        for chunk in self._code_chunks:
+            for row in chunk:
+                if row.ndim == 2:
+                    yield tuple(tuple(int(value) for value in block) for block in row)
+                else:
+                    yield tuple(int(value) for value in row)
+
     def state_dict(self) -> dict | None:
         if self.centroids is None or not self._length:
             return None
+        codes = (
+            self._code_chunks[0]
+            if len(self._code_chunks) == 1
+            else np.concatenate(self._code_chunks, axis=0)
+        )
         state = {
             "type": self._kind,
             "nlist": self.nlist,
@@ -216,7 +262,7 @@ class D4IVFPQIndex:
             "affine": self.pq.affine,
             "cell_scale": self.pq.cell_scale,
             "centroids": self.centroids,
-            "codes": np.asarray(self._codes, dtype=np.int64),
+            "codes": codes,
             "labels": np.asarray(self._labels, dtype=np.int32),
         }
         if self.pq.center is not None:
@@ -234,19 +280,17 @@ class D4IVFPQIndex:
             self.pq.center = np.asarray(arrays["center"], dtype=float)
             self.pq.scale = np.asarray(arrays["scale"], dtype=float)
         self.centroids = np.asarray(arrays["centroids"], dtype=float)
-        codes = arrays["codes"]
-        if codes.ndim == 2:
-            self._codes = [tuple(int(value) for value in row) for row in codes]
-        else:
-            self._codes = [
-                tuple(tuple(int(value) for value in block) for block in row)
-                for row in codes
-            ]
+        codes = np.asarray(arrays["codes"])
+        if codes.dtype != self.code_dtype:
+            codes = codes.astype(self.code_dtype)
+        self._code_chunks = [codes]
         self._labels = [int(value) for value in arrays["labels"]]
-        vector_chunk = np.array(vectors, dtype=float, copy=True)
-        decoded_chunk = np.empty_like(vector_chunk)
-        for offset, (code, label) in enumerate(zip(self._codes, self._labels)):
-            decoded_chunk[offset] = self.centroids[label] + self.pq.decode(code)
+        vector_chunk = np.asarray(vectors, dtype=float)
+        labels_array = np.asarray(self._labels, dtype=np.int64)
+        decoded_chunk = (
+            self.centroids[labels_array].astype(np.float32)
+            + self.pq.decode_batch(codes)
+        )
         self._vector_chunks = [vector_chunk]
         self._decoded_chunks = [decoded_chunk]
         self._length = len(vector_chunk)

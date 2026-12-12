@@ -65,6 +65,24 @@ class E8ProductQuantizer:
             points = points + self.center
         return points.reshape(self.dim)
 
+    def decode_batch(self, codes) -> np.ndarray:
+        """Decode a batch of codes to float32 vectors."""
+        array = np.asarray(codes, dtype=np.float32)
+        if array.ndim == 2:
+            array = array.reshape(len(array), self.n_blocks, 8)
+        if array.ndim != 3 or array.shape[1:] != (self.n_blocks, 8):
+            raise ValueError("codes must be (n, blocks, 8) or (n, blocks * 8)")
+        points = array / 2.0
+        if self.affine:
+            if self.center is None:
+                raise RuntimeError("fit the quantizer before decoding")
+            scale = (self.scale * self.cell_scale).astype(np.float32)
+            points = (
+                points * scale[None, :, None]
+                + self.center.astype(np.float32)[None, :, :]
+            )
+        return points.reshape(len(array), self.dim)
+
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
         errors = [
@@ -173,6 +191,8 @@ class E8PQIndex:
 
 class E8IVFPQIndex(D4IVFPQIndex):
     """E8-PQ with a k-means inverted-file coarse quantizer."""
+
+    code_dtype = np.int32
 
     def __init__(self, dim: int, cell_scale: float = 1.0, affine: bool = True, **kwargs):
         quantizer = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)

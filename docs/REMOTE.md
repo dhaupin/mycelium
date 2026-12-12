@@ -100,3 +100,14 @@ optional section verification.
 python -m pytest -q tests/test_remote_snapshot.py
 node --test tests/mycelium_range_node.test.mjs
 ```
+
+## Receipt
+
+`python -m experiments.range_read_receipt --count 2000` builds a 2,000-record
+MYCS4 snapshot, serves it over a local HTTP server with real `Range` support,
+and reads one record through `RemoteSnapshot`. The measured receipt is
+`labs/data/range_read_receipt.json`: 2,022 bytes read out of 128,856 (1.57%) in
+8 range requests, with the key, payload, and code matching the local record.
+The read fetches the header, manifest, one record-index pair, one key, one
+payload, and one code. `verify=True` re-reads whole sections and is the
+integrity path, not the normal record read.

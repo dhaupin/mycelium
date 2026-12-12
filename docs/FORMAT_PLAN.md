@@ -246,3 +246,12 @@ Migration steps when the format is implemented:
 5. Should `MYCS4` be implemented before the Rust spike? Only if the browser or
    serverless read path needs it. The conformance harness can cover `MYCS3`
    first; the section plan is a design gate, not a reason to delay Phase 1.
+
+## 10. v1 freeze (ADR-55)
+
+`MYCS4` version 1 is frozen. The 64-byte header carries fields in bytes 0-35,
+CRC-32 in bytes 36-39, and a validated zero field in bytes 40-63. Checksums are
+per section, not per record; `verify=True` is the whole-section integrity path.
+`MYCS3` stays the default writer. IVF list locality is not persisted in v1; a
+future index revision may add opt-in CSR `offsets` and `ids` without changing
+`MYCS3` or `MYCS4` bytes.

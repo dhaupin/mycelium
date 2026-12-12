@@ -1,0 +1,87 @@
+{
+  "schema": "mycelium-s3-shards@1",
+  "code_version": "0.2.0+cd6dec4",
+  "corpus": {
+    "name": "sift1m",
+    "dim": 128,
+    "count": 200000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984",
+    "subset": true
+  },
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15"
+  },
+  "config": {
+    "shards": 4,
+    "index": "e8ivf",
+    "nprobe": 8,
+    "k": 10,
+    "queries": 100,
+    "count": 200000,
+    "bounded_slice": true
+  },
+  "metrics": {
+    "recall_at_10": 1.0,
+    "p50_ms": 17.3182,
+    "p95_ms": 19.3763,
+    "p99_ms": 20.0634,
+    "qps": 58.91,
+    "warmup_ms": 43901.347,
+    "build_s": 226.982,
+    "export_s": 43.821,
+    "truth_s": 0.391,
+    "total_s": 317.263,
+    "rss_mb": 2122.1,
+    "distribution": [
+      50150,
+      49671,
+      50083,
+      50096
+    ]
+  },
+  "bytes": {
+    "snapshot_total": 36888927,
+    "range_per_query": 36888927,
+    "range_fraction": 1.0,
+    "per_shard": [
+      {
+        "file_bytes": 9249368,
+        "header_bytes": 122036,
+        "codes_bytes": 9127300,
+        "range_bytes": 9249368
+      },
+      {
+        "file_bytes": 9161071,
+        "header_bytes": 120917,
+        "codes_bytes": 9040122,
+        "range_bytes": 9161071
+      },
+      {
+        "file_bytes": 9237042,
+        "header_bytes": 121904,
+        "codes_bytes": 9115106,
+        "range_bytes": 9237042
+      },
+      {
+        "file_bytes": 9239195,
+        "header_bytes": 121691,
+        "codes_bytes": 9117472,
+        "range_bytes": 9239195
+      }
+    ],
+    "manifest": "portable/manifest.json"
+  },
+  "notes": [
+    "Every shard is probed because key-hash sharding has no vector routing.",
+    "range_per_query is header + manifest + codes + checksum for every shard.",
+    "MYCS3 packs keys and payloads into the manifest, so a key-hash fanout reads about the full snapshot; MYCS4 shard export is the follow-up.",
+    "This is a bounded slice; the 10M run uses the same command on a host with enough RAM, or a streaming corpus loader."
+  ],
+  "failures": []
+}

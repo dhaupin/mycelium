@@ -164,6 +164,11 @@ function parseHeader(bytes, fileSize) {
     if (crc32(bytes.subarray(0, 36)) !== headerCrc) {
         throw new Error('MYCS4 header checksum mismatch');
     }
+    for (let index = 40; index < HEADER_SIZE; index += 1) {
+        if (bytes[index] !== 0) {
+            throw new Error('MYCS4 header reserved bytes are not zero');
+        }
+    }
     if (fileLength !== fileSize) {
         throw new Error('MYCS4 file length does not match the file');
     }

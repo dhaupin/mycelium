@@ -1,0 +1,57 @@
+{
+  "schema": "mycelium-range-read-receipt@1",
+  "count": 2000,
+  "dim": 16,
+  "record": 97,
+  "key": "record-0097",
+  "payload": {
+    "i": 97
+  },
+  "code_matches": true,
+  "key_matches": true,
+  "payload_matches": true,
+  "file_bytes": 128856,
+  "bytes_read": 2022,
+  "fraction": 0.015692,
+  "requests": 8,
+  "ranges": [
+    {
+      "offset": 0,
+      "length": 64
+    },
+    {
+      "offset": 64,
+      "length": 160
+    },
+    {
+      "offset": 224,
+      "length": 1720
+    },
+    {
+      "offset": 3496,
+      "length": 16
+    },
+    {
+      "offset": 3512,
+      "length": 16
+    },
+    {
+      "offset": 35027,
+      "length": 11
+    },
+    {
+      "offset": 56726,
+      "length": 8
+    },
+    {
+      "offset": 77475,
+      "length": 27
+    }
+  ],
+  "format": "MYCS4",
+  "codec": "packed-residual-e8",
+  "notes": [
+    "The read fetches the header, manifest, one record index pair, one key, one payload, and one code.",
+    "verify=False is the normal read; verify=True re-reads every section and is a full-section integrity check."
+  ]
+}

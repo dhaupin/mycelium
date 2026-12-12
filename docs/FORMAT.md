@@ -784,5 +784,9 @@ the contract:
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.
 
+15. The `MYCS4` header bytes 40-63 are outside the header CRC. Both readers
+    now require them to be zero (ADR-55), so they are a reserved zero field
+    rather than unchecked padding.
+
 Each gap needs either a test that closes it or an explicit decision that it is
 out of scope.

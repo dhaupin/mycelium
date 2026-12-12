@@ -266,7 +266,12 @@ class MyceliumKV:
             return
         self._index = self._make_index()
         if self._vectors:
-            self._index.add(np.asarray(self._vectors), list(self._keys))
+            matrix = np.asarray(self._vectors)
+            add_matrix = getattr(self._index, "add_matrix", None)
+            if add_matrix is not None:
+                add_matrix(matrix, list(self._keys))
+            else:
+                self._index.add(matrix, list(self._keys))
         self._dirty = False
 
     def _maybe_flush(self) -> None:

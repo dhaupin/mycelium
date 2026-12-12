@@ -714,3 +714,35 @@ codec parameters and `lane_visibility`, not a runtime search plan; `SearchSpec`
 is identity and validation metadata until a query planner lands. Visibility is
 not encryption or access control, so secrets still require encryption or file
 permissions.
+
+## ADR-55 - Freeze MYCS4 v1, checksum granularity, and index-array dtypes
+
+Context: the format freeze needs explicit answers for the section directory,
+checksum granularity, and IVF list locality before more writers depend on them.
+The S5 fuzz slice also found one accepted `MYCS4` mutation in the reserved
+header bytes, which were outside the header CRC.
+
+Decision: `MYCS4` version 1 is frozen as the range-readable container.
+
+1. The header is 64 bytes. Bytes 0-35 carry the fields, bytes 36-39 the CRC-32,
+   and bytes 40-63 are reserved and must be zero. Both Python and Node reject
+   non-zero reserved bytes. The directory entry is 32 bytes; `flags` and
+   `reserved` must be zero.
+2. Checksums are per section (CRC-32), not per record. The record index gives
+   byte ranges, so a normal read fetches one record; `verify=True` re-reads
+   whole sections and is the integrity path.
+3. `MYCS3` stays frozen. It is still the default writer; `MYCS4` is the
+   range-readable export.
+4. Index arrays are internal, not a portable contract. E8 IVF codes use
+   `int32` (down from `int64`); D4 IVF codes stay `int64` because their keys are
+   paired integers. Old index arrays load by cast. Decoded chunks are
+   `float32`, and search gathers only candidate rows instead of materializing
+   full matrices.
+5. IVF list locality is not persisted in v1. Lists are rebuilt from labels on
+   load. A future index revision may persist CSR `offsets` and `ids`; it must be
+   opt-in, validated, and must not change `MYCS3`/`MYCS4` bytes.
+
+Consequences: a one-byte change in the reserved header now fails closed, so the
+S5 MYCS4 fuzz corpus rejects 200/200 mutations. Readers accept old `MYCS4`
+files and old index arrays. Writers emit zero reserved bytes and `int32` E8
+codes. `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` carry the same rule.

@@ -144,6 +144,31 @@ class D4ProductQuantizer:
             blocks = blocks * (self.scale[:, None] * self.cell_scale) + self.center
         return blocks.reshape(self.dim)
 
+    def decode_batch(self, codes) -> np.ndarray:
+        """Decode a batch of D4 keys to float32 vectors."""
+        array = np.asarray(codes)
+        if array.ndim != 2 or array.shape[1] != self.n_blocks:
+            raise ValueError("codes must be (n, blocks)")
+        cache: dict[int, np.ndarray] = {}
+        points = np.empty((len(array), self.n_blocks, 4), dtype=np.float32)
+        for row_index, row in enumerate(array):
+            for block_index, key in enumerate(row):
+                value = int(key)
+                point = cache.get(value)
+                if point is None:
+                    point = d4.decode(value).astype(np.float32)
+                    cache[value] = point
+                points[row_index, block_index] = point
+        if self.affine:
+            if self.center is None:
+                raise RuntimeError("fit the quantizer before decoding")
+            scale = (self.scale * self.cell_scale).astype(np.float32)
+            points = (
+                points * scale[None, :, None]
+                + self.center.astype(np.float32)[None, :, :]
+            )
+        return points.reshape(len(array), self.dim)
+
     def reconstruction_mse(self, vectors) -> float:
         array = np.asarray(vectors, dtype=float)
         errors = [

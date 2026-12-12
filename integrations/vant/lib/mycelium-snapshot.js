@@ -193,6 +193,11 @@ function parseMycs4(raw) {
     if (crc32(raw.subarray(0, 36)) !== headerCrc) {
         throw new Error('MYCS4 header checksum mismatch');
     }
+    for (let index = 40; index < MYCS4_HEADER_SIZE; index += 1) {
+        if (raw[index] !== 0) {
+            throw new Error('MYCS4 header reserved bytes are not zero');
+        }
+    }
     if (fileLength !== raw.length) {
         throw new Error('MYCS4 file length does not match the file');
     }

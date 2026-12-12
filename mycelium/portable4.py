@@ -298,6 +298,8 @@ def read_header(source) -> Header:
     header_crc = struct.unpack("<I", raw[36:40])[0]
     if zlib.crc32(raw[:36]) & 0xFFFFFFFF != header_crc:
         raise ValueError("MYCS4 header checksum mismatch")
+    if any(raw[40:HEADER_SIZE]):
+        raise ValueError("MYCS4 header reserved bytes are not zero")
     if directory_offset != HEADER_SIZE:
         raise ValueError("MYCS4 directory must follow the header")
     if directory_length != section_count * ENTRY_SIZE:

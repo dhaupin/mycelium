@@ -389,7 +389,31 @@ def _fuzz_wal(root: Path, iterations: int, rng: random.Random) -> dict:
     }
 
 
-def _soak(root: Path, seconds: float, rng: np.random.Generator) -> dict:
+def _window(
+    soak_started: float,
+    window_started: float,
+    cycles: int,
+    operations: int,
+    latencies: list,
+) -> dict:
+    return {
+        "start_s": round(window_started - soak_started, 1),
+        "cycles": cycles,
+        "operations": operations,
+        "p50_ms": round(float(np.percentile(latencies, 50)), 3) if latencies else None,
+        "p99_ms": round(float(np.percentile(latencies, 99)), 3) if latencies else None,
+        "rss_mb": _rss_mb(),
+    }
+
+
+def _soak(
+    root: Path,
+    seconds: float,
+    rng: np.random.Generator,
+    rss_interval: float = 5.0,
+    max_rss_mb: float = 0.0,
+    window_seconds: float = 60.0,
+) -> dict:
     path = root / "soak.npz"
     db = MyceliumDB(path, dim=DIM, compact=True, fsync=False, auto_flush=False)
     latencies = []
@@ -397,9 +421,28 @@ def _soak(root: Path, seconds: float, rng: np.random.Generator) -> dict:
     cycles = 0
     operations = 0
     rss_start = _rss_mb()
+    rss_samples = [{"s": 0.0, "rss_mb": rss_start}]
+    windows = []
+    window_started = time.monotonic()
+    window_latencies = []
+    window_cycles = 0
+    window_operations = 0
+    rss_budget_exceeded = False
     started = time.monotonic()
     try:
         while cycles == 0 or (seconds > 0 and time.monotonic() - started < seconds):
+            if max_rss_mb and _rss_mb() > max_rss_mb:
+                rss_budget_exceeded = True
+                errors.append(
+                    f"RSS budget exceeded: {_rss_mb():.1f} MB > {max_rss_mb:.1f} MB"
+                )
+                break
+            now = time.monotonic()
+            if rss_interval > 0 and now - started >= len(rss_samples) * rss_interval:
+                rss_samples.append(
+                    {"s": round(now - started, 1), "rss_mb": _rss_mb()}
+                )
+            cycle_operations = operations
             cycle_started = time.perf_counter()
             for offset in range(20):
                 key = f"cycle-{cycles}-{offset}"
@@ -429,8 +472,20 @@ def _soak(root: Path, seconds: float, rng: np.random.Generator) -> dict:
                 finally:
                     restored.close()
                 operations += 1
-            latencies.append((time.perf_counter() - cycle_started) * 1000)
+            elapsed = (time.perf_counter() - cycle_started) * 1000
+            latencies.append(elapsed)
+            window_latencies.append(elapsed)
             cycles += 1
+            window_cycles += 1
+            window_operations += operations - cycle_operations
+            if window_seconds > 0 and time.monotonic() - window_started >= window_seconds:
+                windows.append(
+                    _window(started, window_started, window_cycles, window_operations, window_latencies)
+                )
+                window_started = time.monotonic()
+                window_latencies = []
+                window_cycles = 0
+                window_operations = 0
         db.flush()
         verdict = db.verify()
     except Exception as error:  # noqa: BLE001
@@ -439,18 +494,30 @@ def _soak(root: Path, seconds: float, rng: np.random.Generator) -> dict:
     finally:
         db.close()
     rss_end = _rss_mb()
+    rss_samples.append(
+        {"s": round(time.monotonic() - started, 1), "rss_mb": rss_end}
+    )
+    if window_latencies:
+        windows.append(
+            _window(started, window_started, window_cycles, window_operations, window_latencies)
+        )
     peak = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     return {
         "seconds": seconds,
         "cycles": cycles,
         "operations": operations,
         "errors": errors,
+        "rss_budget_exceeded": rss_budget_exceeded,
         "verify_ok": bool(verdict and verdict.get("ok")),
         "p50_ms": round(float(np.percentile(latencies, 50)), 3) if latencies else None,
         "p99_ms": round(float(np.percentile(latencies, 99)), 3) if latencies else None,
         "rss_start_mb": rss_start,
         "rss_end_mb": rss_end,
+        "rss_growth_mb": round(rss_end - rss_start, 1),
+        "rss_max_mb": max(sample["rss_mb"] for sample in rss_samples),
         "rss_peak_mb": peak,
+        "rss_samples": rss_samples,
+        "windows": windows,
         "wal_bytes": Path(f"{path}.wal").stat().st_size
         if Path(f"{path}.wal").exists()
         else 0,
@@ -484,7 +551,14 @@ def run(args) -> dict:
             "mycs4": _fuzz_reader(mycs4, read_snapshot, args.fuzz_iterations, rng),
             "wal": _fuzz_wal(root, args.fuzz_iterations, rng),
         }
-        soak = _soak(root, args.soak_seconds, np.random.default_rng(args.seed))
+        soak = _soak(
+            root,
+            args.soak_seconds,
+            np.random.default_rng(args.seed),
+            rss_interval=float(getattr(args, "rss_interval", 5.0)),
+            max_rss_mb=float(getattr(args, "max_rss_mb", 0.0) or 0.0),
+            window_seconds=float(getattr(args, "window_seconds", 60.0)),
+        )
     failed = [row["name"] for row in scenarios if row["status"] != "pass"]
     non_value = sum(
         item["non_value_errors"]
@@ -511,6 +585,9 @@ def run(args) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--soak-seconds", type=float, default=10.0)
+    parser.add_argument("--rss-interval", type=float, default=5.0)
+    parser.add_argument("--max-rss-mb", type=float, default=0.0)
+    parser.add_argument("--window-seconds", type=float, default=60.0)
     parser.add_argument("--fuzz-iterations", type=int, default=100)
     parser.add_argument("--seed", type=int, default=5)
     parser.add_argument("--out", default="labs/data/s5_reliability.json")

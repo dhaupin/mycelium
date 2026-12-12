@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gc
 import json
 import os
 import platform
@@ -209,6 +210,12 @@ def run(args) -> dict:
             db.warm_index()
             index_warm_s = round(time.perf_counter() - warm_started, 3)
 
+        max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+        if max_rss and _rss_mb() > max_rss:
+            raise RuntimeError(
+                f"memory budget exceeded after build: {_rss_mb():.0f} MB > {max_rss:.0f} MB"
+            )
+
         warmup = min(getattr(args, "warmup", 1), len(query))
         warmup_ms = 0.0
         for position in range(warmup):
@@ -221,6 +228,10 @@ def run(args) -> dict:
         candidates = []
         search_started = time.perf_counter()
         for position in range(warmup, len(query)):
+            if max_rss and position % 100 == 0 and _rss_mb() > max_rss:
+                raise RuntimeError(
+                    f"memory budget exceeded during queries: {_rss_mb():.0f} MB > {max_rss:.0f} MB"
+                )
             vector = query[position]
             at = time.perf_counter()
             hits = db.search(vector, k=args.k)
@@ -243,7 +254,20 @@ def run(args) -> dict:
             bytes_per_query = round(snapshot_bytes * min(1.0, ratio), 1)
         else:
             bytes_per_query = float(snapshot_bytes)
+        store_index = db.store._index
+        nlist = getattr(store_index, "nlist", None)
+        nprobe = getattr(store_index, "nprobe", None)
+        del store_index
+        if nlist and nprobe:
+            code_scan_bytes = round(
+                snapshot_bytes * min(1.0, float(nprobe) / float(nlist)), 1
+            )
+        else:
+            code_scan_bytes = float(snapshot_bytes)
         lane = f"{args.index}.{'compact' if args.compact else 'exact'}"
+
+    del db
+    gc.collect()
 
     ordered = np.sort(np.asarray(latencies, dtype=float))
     metrics = {
@@ -257,6 +281,8 @@ def run(args) -> dict:
         "build_s": build_s,
         "index_bytes": int(snapshot_bytes),
         "bytes_per_query": bytes_per_query,
+        "code_scan_bytes": code_scan_bytes,
+        "bytes_basis": "rerank_candidates" if candidates else "snapshot",
         "truth_s": truth_s,
         "warmup_ms": round(warmup_ms, 4),
         "index_warm_s": index_warm_s,
@@ -267,6 +293,7 @@ def run(args) -> dict:
     reopen_s = None
     reopen_first_search_ms = None
     if getattr(args, "reopen", False):
+        gc.collect()
         reopen_started = time.perf_counter()
         again = MyceliumDB(path, dim=int(base.shape[1]), **options)
         try:
@@ -332,6 +359,12 @@ def main(argv=None) -> int:
     parser.add_argument("--index", default="flat", choices=["flat", "ivf", "e8ivf"])
     parser.add_argument("--nprobe", type=int)
     parser.add_argument("--batch", type=int, default=10000)
+    parser.add_argument(
+        "--max-rss-mb",
+        type=float,
+        default=0,
+        help="abort when process RSS exceeds this many MB (0 disables)",
+    )
     parser.add_argument("--warm-index", action="store_true")
     parser.add_argument("--reopen", action="store_true")
     parser.add_argument("--exact-chunk", type=int, default=50000)

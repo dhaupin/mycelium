@@ -7,11 +7,12 @@ Scope: bounded S5 slice. The 24-hour soak and power-loss gate remain open.
 Command:
 
 ```bash
-python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200
+python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200 \
+  --rss-interval 5 --window-seconds 10
 ```
 
 Result: **11/11 fault scenarios passed, 0 fuzz non-`ValueError` outcomes, 0
-soak errors, `verify()["ok"]` true**. The run took 63.3 s.
+soak errors, `verify()["ok"]` true**. The run took 63.0 s.
 
 ## Fault injection
 
@@ -41,13 +42,13 @@ mutations, seed 5.
 | Target | Iterations | Accepted | Rejected | Non-`ValueError` |
 | --- | ---: | ---: | ---: | ---: |
 | `MYCS3` portable | 200 | 0 | 200 | 0 |
-| `MYCS4` portable | 200 | 1 | 199 | 0 |
+| `MYCS4` portable | 200 | 0 | 200 | 0 |
 | WAL | 200 | 200 | 0 | 0 |
 
-The one accepted `MYCS4` mutation was at byte 62, inside the 24 reserved header
-bytes after the header CRC. Those bytes are zero and are not covered by the
-header CRC, so a mutation there does not change parsed content. It is recorded
-as a limitation rather than hidden.
+The earlier slice accepted one `MYCS4` mutation at byte 62, inside the 24
+reserved header bytes after the header CRC. Those bytes are now a validated zero
+field in both Python and Node (ADR-55), so the current corpus rejects 200/200.
+They are still not covered by the header CRC; the zero check is the contract.
 
 The WAL result is the important negative one. A mutated WAL opened in all 200
 cases: 19 opened empty, 181 opened with at least one record, and 137 reported a
@@ -65,12 +66,16 @@ follow-up decision, not part of this slice.
 | Operations | 41,770 |
 | Errors | 0 |
 | `verify()` | true |
-| Cycle p50 | 14.61 ms |
-| Cycle p99 | 650.72 ms |
-| RSS start | 47.1 MB |
-| RSS end | 75.0 MB |
-| RSS peak | 79.3 MB |
-| Snapshot | 248,541 B |
+| Cycle p50 | 14.44 ms |
+| Cycle p99 | 637.04 ms |
+| RSS start | 46.4 MB |
+| RSS end | 77.6 MB |
+| RSS growth | +31.2 MB |
+| RSS max sampled | 77.6 MB |
+| RSS peak (rusage) | 80.2 MB |
+| RSS samples | 13 |
+| Windows | 6 |
+| Snapshot | 248,535 B |
 | WAL at end | 0 B |
 
 Each cycle writes 20 records, reads 50, searches top-5, and deletes 5. Every
@@ -96,15 +101,34 @@ Regression test:
   load are not.
 - No power-loss, disk-full, read-only-media, or fsync-failure injection.
 - WAL frames have no checksum; the fuzz result above is the evidence.
-- `MYCS4` reserved header padding is not checksummed.
+- `MYCS4` reserved header bytes are validated zero, but they are not part of
+  the header CRC.
 - Fuzz snapshots are small (16 records); large-snapshot allocation behavior is
   not covered.
 - Linux only in this run.
 
+## 24-hour runner
+
+The soak runner samples RSS, emits per-window summaries, and aborts cleanly at a
+memory budget. The long run must be on a server or laptop that stays up; the
+development sandbox is not durable.
+
+```bash
+python -m experiments.reliability \
+  --soak-seconds 86400 --fuzz-iterations 200 \
+  --rss-interval 30 --window-seconds 3600 --max-rss-mb 12000 \
+  --out labs/data/s5_soak_24h.json
+```
+
+`--max-rss-mb` records `rss_budget_exceeded` and a named error instead of
+letting the host kill the process. `--window-seconds` keeps the result bounded:
+one summary row per hour, not one row per cycle.
+
 ## Reproduce
 
 ```bash
-python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200
+python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200 \
+  --rss-interval 5 --window-seconds 10
 ```
 
 Raw result: `labs/data/s5_reliability.json`.

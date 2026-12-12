@@ -2616,3 +2616,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   are 29-137x faster than Mycelium E8-IVF. S2 is done.
 - pgvector HNSW needs `--shm-size=4g`; the default 64 MiB `/dev/shm` fails with
   `DiskFull`. The harness and report record the command.
+
+## 2026-12-12 - T121: 1M memory, reopen, S3/S5 slices
+
+- Fixed the 1M crash path. `experiments/scale_run.py` deletes the build database
+  and runs `gc.collect()` before `--reopen`; `close()` alone does not free index
+  arrays. The observed RSS drops from 10.4 GB to 2.68 GB at reopen.
+- `D4IVFPQIndex` decodes in bounded chunks, gathers candidate rows only, and
+  stores E8 codes as `int32`; decoded chunks are `float32`.
+  `MyceliumKV._ensure_index` uses a no-copy matrix path. `scale_run` adds
+  `--max-rss-mb` and `code_scan_bytes`.
+- SIFT1M 1M x 128D, `e8ivf`, `nprobe=8`, `--warm-index --reopen`: recall
+  0.99799, p50 87.87 ms, p99 146.04 ms, 9.98 QPS, 10,415.8 MB peak RSS,
+  241.8 MB snapshot, 105.6 s reopen. Report: `labs/reports/T121_MEMORY.md`.
+- S3 bounded slice: 200k SIFT1M subset, 4 key-hash shards, recall 1.0000,
+  p50 17.32 ms, 58.91 QPS, 2.12 GB RSS. Bytes/query equals the full snapshot
+  because key-hash fanout reads every shard and `MYCS3` packs keys/payloads into
+  the manifest. Report: `labs/reports/S3_SHARDS.md`.
+- S5: the soak runner samples RSS, emits window summaries, and aborts at
+  `--max-rss-mb`. 60 s slice: 546 cycles, 41,770 operations, `verify()` true,
+  RSS 46.4 -> 77.6 MB, 0 soak errors. MYCS4 fuzz is 200/200 rejected after
+  reserved header bytes became a validated zero field (ADR-55).
+- Added `experiments/range_read_receipt.py`: a 2,000-record MYCS4 read fetches
+  2,022 of 128,856 bytes (1.57%) in 8 range requests.
+- The 24-hour soak and 10M run still need a durable host. The Python compact
+  codec is the build bottleneck without the native wheel (~1.07 ms/vector).

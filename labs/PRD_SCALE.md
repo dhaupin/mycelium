@@ -277,6 +277,27 @@ at 1.14 ms p50; pgvector reaches 0.973-0.975 at 4.53-5.39 ms. Even the service
 baselines are 29-137x faster than Mycelium E8-IVF. The query path, not the
 codec, is the next target.
 
+### S3 first slice (2026-12-12)
+
+A 200,000-vector SIFT1M subset with four key-hash shards, `e8ivf`, and
+`nprobe=8` reaches recall@10 1.0000 at p50 17.3 ms, p99 20.1 ms, 58.9 QPS, and
+2.12 GB RSS. Build is 227 s; export is 44 s; the first query warms the shard
+indexes in 44 s. The receipt is `../labs/data/s3_shards.json`.
+
+The bytes result is negative: key-hash fanout contacts every shard, and `MYCS3`
+packs keys and payloads into the manifest, so bytes read per query equals the
+full snapshot (36.9 MB). A lower floor needs vector-aware routing and a `MYCS4`
+shard export. The 10M claim stays blocked on a streaming corpus loader, that
+routing, and a durable host. Report: `../labs/reports/S3_SHARDS.md`.
+
+### S5 first slice (2026-12-12)
+
+The soak runner now samples RSS, emits per-window latency summaries, and stops
+at `--max-rss-mb`. The bounded sandbox windows are evidence for the tooling, not
+for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
+The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
+became a validated zero field.
+
 ## Field evidence is not the benchmark
 
 A browser benchmark page (B1) can collect opt-in reports from real devices. That

@@ -9,13 +9,11 @@
       "samples": []
     },
     "mycs4": {
-      "accepted": 1,
-      "accepted_samples": [
-        "mutate at [62]"
-      ],
+      "accepted": 0,
+      "accepted_samples": [],
       "iterations": 200,
       "non_value_errors": 0,
-      "rejected": 199,
+      "rejected": 200,
       "samples": []
     },
     "seed": 5,
@@ -30,72 +28,72 @@
       "samples": []
     }
   },
-  "generated": "2026-12-12T08:23:55Z",
+  "generated": "2026-12-12T10:02:03Z",
   "python": "3.13.15",
   "scenarios": [
     {
       "detail": "12 WAL records replayed, flushed, and reopened",
-      "elapsed_ms": 267.59,
+      "elapsed_ms": 259.08,
       "name": "wal_replay_after_crash",
       "status": "pass"
     },
     {
       "detail": "torn tail repaired, verify failed closed until acknowledge, then passed",
-      "elapsed_ms": 266.24,
+      "elapsed_ms": 257.1,
       "name": "wal_torn_tail_repair",
       "status": "pass"
     },
     {
-      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-ekweeuxp/trunc.npz: File is not a zip file",
-      "elapsed_ms": 13.21,
+      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-jlpmdlei/trunc.npz: File is not a zip file",
+      "elapsed_ms": 13.44,
       "name": "snapshot_truncation_rejected",
       "status": "pass"
     },
     {
-      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-ekweeuxp/bitflip.npz: Bad CRC-32 for file 'codes.npy'",
-      "elapsed_ms": 8.42,
+      "detail": "ValueError: cannot read snapshot /tmp/mycelium-s5-jlpmdlei/bitflip.npz: Bad CRC-32 for file 'codes.npy'",
+      "elapsed_ms": 9.38,
       "name": "snapshot_bitflip_rejected",
       "status": "pass"
     },
     {
       "detail": "ValueError: truncated mycelium portable snapshot",
-      "elapsed_ms": 12.22,
+      "elapsed_ms": 12.46,
       "name": "mycs3_truncation_rejected",
       "status": "pass"
     },
     {
       "detail": "ValueError: mycelium portable snapshot checksum mismatch",
-      "elapsed_ms": 14.96,
+      "elapsed_ms": 15.2,
       "name": "mycs3_checksum_rejected",
       "status": "pass"
     },
     {
       "detail": "ValueError: MYCS4 section 5 checksum mismatch",
-      "elapsed_ms": 12.89,
+      "elapsed_ms": 13.53,
       "name": "mycs4_section_crc_rejected",
       "status": "pass"
     },
     {
       "detail": "failed replace left the old target and no temporary file",
-      "elapsed_ms": 12.27,
+      "elapsed_ms": 12.62,
       "name": "atomic_backup_failure",
       "status": "pass"
     },
     {
-      "detail": "second writer rejected: database is locked by another process: /tmp/mycelium-s5-ekweeuxp/locked.npz.lock; reopen after close passed",
-      "elapsed_ms": 11.25,
+      "detail": "second writer rejected: database is locked by another process: /tmp/mycelium-s5-jlpmdlei/locked.npz.lock; reopen after close passed",
+      "elapsed_ms": 12.27,
       "name": "second_writer_rejected",
       "status": "pass"
     },
     {
-      "detail": "RuntimeError: backup has unflushed WAL records: /tmp/mycelium-s5-ekweeuxp/restore-backup.npz.wal; open it writable to flush first",
-      "elapsed_ms": 10.95,
+      "detail": "RuntimeError: backup has unflushed WAL records: /tmp/mycelium-s5-jlpmdlei/restore-backup.npz.wal; open it writable to flush first",
+      "elapsed_ms": 11.31,
       "name": "restore_stale_wal_refused",
       "status": "pass"
     },
     {
-      "detail": "ValueError: backup is not a readable Mycelium snapshot: cannot read snapshot /tmp/mycelium-s5-ekweeuxp/corrupt-backup.npz: Error -3 while decompressing data: invalid distance too far back",
-      "elapsed_ms": 11.59,
+      "detail": "ValueError: backup is not a readable Mycelium snapshot: cannot read snapshot /tmp/mycelium-s5-jlpmdlei/corrupt-backup.npz: Bad CRC-32 for file 'codes.npy'",
+      "elapsed_ms": 11.65,
       "name": "restore_corrupt_refused",
       "status": "pass"
     }
@@ -105,18 +103,125 @@
     "cycles": 546,
     "errors": [],
     "operations": 41770,
-    "p50_ms": 14.613,
-    "p99_ms": 650.719,
-    "rss_end_mb": 75.0,
-    "rss_peak_mb": 79.3,
-    "rss_start_mb": 47.1,
+    "p50_ms": 14.437,
+    "p99_ms": 637.035,
+    "rss_budget_exceeded": false,
+    "rss_end_mb": 77.6,
+    "rss_growth_mb": 31.2,
+    "rss_max_mb": 77.6,
+    "rss_peak_mb": 80.2,
+    "rss_samples": [
+      {
+        "rss_mb": 46.4,
+        "s": 0.0
+      },
+      {
+        "rss_mb": 54.2,
+        "s": 5.2
+      },
+      {
+        "rss_mb": 58.0,
+        "s": 10.2
+      },
+      {
+        "rss_mb": 62.5,
+        "s": 15.1
+      },
+      {
+        "rss_mb": 63.9,
+        "s": 20.0
+      },
+      {
+        "rss_mb": 65.8,
+        "s": 25.1
+      },
+      {
+        "rss_mb": 67.4,
+        "s": 30.3
+      },
+      {
+        "rss_mb": 69.0,
+        "s": 35.4
+      },
+      {
+        "rss_mb": 70.8,
+        "s": 40.5
+      },
+      {
+        "rss_mb": 72.5,
+        "s": 45.2
+      },
+      {
+        "rss_mb": 76.4,
+        "s": 50.2
+      },
+      {
+        "rss_mb": 75.2,
+        "s": 55.4
+      },
+      {
+        "rss_mb": 77.6,
+        "s": 60.9
+      }
+    ],
+    "rss_start_mb": 46.4,
     "seconds": 60.0,
-    "snapshot_bytes": 248541,
+    "snapshot_bytes": 248535,
     "verify_ok": true,
-    "wal_bytes": 0
+    "wal_bytes": 0,
+    "windows": [
+      {
+        "cycles": 210,
+        "operations": 16065,
+        "p50_ms": 10.386,
+        "p99_ms": 254.584,
+        "rss_mb": 58.0,
+        "start_s": -0.0
+      },
+      {
+        "cycles": 96,
+        "operations": 7345,
+        "p50_ms": 12.546,
+        "p99_ms": 381.839,
+        "rss_mb": 63.5,
+        "start_s": 10.2
+      },
+      {
+        "cycles": 75,
+        "operations": 5738,
+        "p50_ms": 14.004,
+        "p99_ms": 459.717,
+        "rss_mb": 67.5,
+        "start_s": 20.4
+      },
+      {
+        "cycles": 65,
+        "operations": 4972,
+        "p50_ms": 15.626,
+        "p99_ms": 570.791,
+        "rss_mb": 71.5,
+        "start_s": 30.8
+      },
+      {
+        "cycles": 55,
+        "operations": 4208,
+        "p50_ms": 16.488,
+        "p99_ms": 614.645,
+        "rss_mb": 74.7,
+        "start_s": 41.1
+      },
+      {
+        "cycles": 45,
+        "operations": 3442,
+        "p50_ms": 16.922,
+        "p99_ms": 668.217,
+        "rss_mb": 77.6,
+        "start_s": 51.5
+      }
+    ]
   },
   "summary": {
-    "elapsed_s": 63.344,
+    "elapsed_s": 62.997,
     "failed": 0,
     "failed_names": [],
     "fuzz_non_value_errors": 0,

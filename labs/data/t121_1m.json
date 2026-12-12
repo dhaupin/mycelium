@@ -1,0 +1,58 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.2.0+cd6dec4",
+  "corpus": {
+    "name": "sift1m",
+    "dim": 128,
+    "count": 1000000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984"
+  },
+  "lane": "e8ivf.compact",
+  "index": "e8ivf",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.99799,
+    "qps": 9.98,
+    "p50_ms": 87.8655,
+    "p95_ms": 138.2234,
+    "p99_ms": 146.0442,
+    "max_ms": 151.5268,
+    "rss_mb": 10415.8,
+    "build_s": 1136.758,
+    "index_bytes": 241774222,
+    "bytes_per_query": 72532.3,
+    "truth_s": 0.0,
+    "warmup_ms": 140.1189,
+    "index_warm_s": 342.893,
+    "index_ready": true,
+    "wal_bytes": 0,
+    "count": 1000000,
+    "reopen_s": 105.58,
+    "reopen_first_search_ms": 133.517
+  },
+  "config": {
+    "k": 10,
+    "queries": 200,
+    "warmup": 1,
+    "measured_queries": 199,
+    "batch": 10000,
+    "nprobe": 8,
+    "compact": true,
+    "warm_index": true,
+    "reopen": true,
+    "exact_chunk": 50000,
+    "total_s": 1760.307
+  },
+  "failures": []
+}
