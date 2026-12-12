@@ -313,9 +313,10 @@ practical on the 4-core runtime: 8 isolated shards, `flat`, compact, 0.994
 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of shard
 build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M
 corpus and the 24-hour soak remain open; this is not a SIFT frontier claim.
-The published wheel covers Linux x86_64, macOS arm64, and Windows x86_64;
-Linux aarch64 needs a source build (`../docs/NATIVE.md`), so the 10M SIFT gate
-on an Arm host should not use the pure-Python path.
+The published wheel covers Linux x86_64, macOS arm64, and Windows x86_64.
+CI now builds Linux aarch64 for the next release; once that wheel is published,
+the 10M SIFT gate no longer needs a source build. Until then, build it from
+source (`../docs/NATIVE.md`) so an Arm host does not use the pure-Python path.
 Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
 `../labs/data/stream_10m.json`.
 

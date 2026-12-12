@@ -16,7 +16,9 @@ and a 10M synthetic native build; the SIFT1M 10M corpus and 24-hour soak still
 need a durable host. T122 adds a read-only snapshot server (`serve-snapshots`)
 with scoped tokens and a per-token snapshot allow list. S5b makes the soak
 checkpoint/resume, segmentable, and key-bounded; the 24-hour gate still needs a
-host. Runbook: `docs/SOAK.md`.
+host. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
+and release matrices; the next release publishes the fourth wheel. T123 starts
+the query-path pass: the 1M E8-IVF p50 is the largest measured gap.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -28,7 +30,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | Lane | Branch | Owner | Current scope | Merge |
 | --- | --- | --- | --- | --- |
 | Integration | `staging` | main thread | review/merge, shared docs, S3/S5 evidence, release sync | direct; fast-forward `main` at a gate |
-| Hypha | `hypha/<topic>` | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
+| Hypha | `hypha/<topic>` (current: `hypha-linux-aarch64-wheel`) | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
 
 Hypha starts from `origin/staging`, rebases before each push, and never reuses a
 merged branch. One writer per branch/worktree; no force-push. Shared files are
@@ -36,8 +38,15 @@ main-owned: `AGENTS.md`, `labs/TASKS.md`, `labs/PRD_SCALE.md`, `CHANGELOG.md`,
 `README.md`, `pyproject.toml`, `web/dist/`, and `web/functions/`. Hypha writes
 feature reports under `labs/reports/` and puts shared-doc edits in the PR body.
 Main runs the full Python and Node suites on `staging` after each merge. PR #63
-is merged at `653678b`; the next hypha branch must start from that commit or
-newer.
+is merged at `653678b`; PR #64 (S3E) is merged at `9e44cfa`. The next hypha
+branch must start from `9e44cfa` or newer. The remote `hypha` ref is stale and
+still blocks `hypha/<topic>`; use `hypha-<topic>` until it is removed.
+
+S3E reserved these files while it was active: `.github/workflows/test.yml`,
+`.github/workflows/release.yml`, `docs/NATIVE.md`, `docs/PUBLISHING.md`,
+`docs/BENCHMARK.md`, `docs/SOAK.md`, `labs/reports/S3E_AARCH64_WHEEL.md`, and
+the status line in `labs/reports/S3D_NATIVE_10M_DESIGN.md`. The PR is merged;
+future hypha work must not reuse the branch name.
 
 | ID | Task | Status | Notes |
 | --- | --- | --- | --- |
@@ -146,6 +155,7 @@ newer.
 | T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
 | T121 | 1M memory, reopen, and bounded S3/S5 evidence | done | 1M SIFT1M `e8ivf` warm/reopen: recall 0.99799, p50 87.87 ms, 9.98 QPS, 10.4 GB peak, 105.6 s reopen; bounded 200k 4-shard slice; 60 s soak and 200/200 MYCS4 fuzz; reports `labs/reports/T121_MEMORY.md`, `S3_SHARDS.md`, `S5_RELIABILITY.md` |
 | T122 | Token-scoped remote MYCS4 access | done | `SnapshotServer` + `serve-snapshots` serve named MYCS4 files with HEAD/Range/ETag and read/write/admin bearer scopes; optional per-token snapshot ACL; `RemoteSnapshot.open(token=...)`, `--token-file`/`--token-env`, Node `token` parity; report `labs/reports/T122_REMOTE_TOKENS.md` |
+| T123 | Query-path v1: native f32 IVF scan | in_progress | 1M SIFT E8-IVF nprobe 8 target: recall >=0.995, p50 <=20 ms first; add float32 native scan, per-list scan, query breakdown; files `crates/mycelium-core`, `mycelium/store/{ivf,e8_index,native,l2}.py`, `tests/test_native_bridge.py`, `experiments/scale_run.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -192,6 +202,7 @@ the engine gates; S1+ need the current release work to settle.
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
+| S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |

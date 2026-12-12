@@ -34,15 +34,17 @@ x86_64. The next release adds the Linux aarch64 wheel.
 Docs updated: `docs/NATIVE.md`, `docs/PUBLISHING.md`, `docs/BENCHMARK.md`, and
 `docs/SOAK.md`.
 
-## Expected wheel
+## Wheel
+
+The release dry run `49017463384` produced:
 
 ```text
-mycelium_db_native-<version>-cp311-abi3-manylinux_2_28_aarch64.whl
+mycelium_db_native-0.2.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl
 ```
 
-Confirm the actual manylinux tag from the build. The wheel must import on the
-Arm runner and pass `tests/test_native_bridge.py` with
-`MYCELIUM_NATIVE=on`.
+The artifact is 380,209 bytes and contains
+`mycelium_core/mycelium_core.abi3.so`. The wheel must import on the Arm runner
+and pass `tests/test_native_bridge.py` with `MYCELIUM_NATIVE=on`.
 
 ## Verification
 
@@ -53,7 +55,10 @@ Arm runner and pass `tests/test_native_bridge.py` with
 - The full Python and Node suites are unchanged because this is CI and docs
   only; run them on the branch before the PR.
 - A release dry run must upload four native wheel artifacts and skip every
-  publish job. Do not run the 10M gate here.
+  publish job. Do not run the 10M gate here. Dry run `49017463384` uploaded
+  `native-wheels-ubuntu-latest`, `native-wheels-ubuntu-24.04-arm`,
+  `native-wheels-macos-latest`, and `native-wheels-windows-latest`; every
+  publish job was skipped.
 
 ## Rollback
 

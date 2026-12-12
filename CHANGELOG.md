@@ -23,9 +23,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. The SIFT1M
   10M corpus and the 24-hour soak still need a durable host. Report:
   `labs/reports/S3_10M_NATIVE.md`.
-- **Linux aarch64 wheel gap documented.** The published native wheels cover
-  Linux x86_64, macOS arm64, and Windows x86_64. Linux aarch64 (Oracle A1,
-  AWS Graviton) requires a source build; `docs/NATIVE.md` has the commands.
+- **Linux aarch64 native wheel CI.** The test and release matrices now include
+  `ubuntu-24.04-arm`; a dry run uploaded four native artifacts and skipped
+  every publish job. The 0.2.0 release remains Linux x86_64, macOS arm64, and
+  Windows x86_64; the next release adds the aarch64 wheel. Until then, build it
+  from source (`docs/NATIVE.md`). Report: `labs/reports/S3E_AARCH64_WHEEL.md`.
 - **Resumable long soak.** `experiments.reliability` adds `--soak-dir`,
   `--resume`, `--checkpoint-interval`, `--segment-seconds`, and
   `--retain-cycles`. A killed segment is recorded as `unclean`, a repaired WAL

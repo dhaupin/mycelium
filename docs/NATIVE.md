@@ -136,8 +136,10 @@ python -m maturin build --release \
 pip install dist/*.whl
 ```
 
-The resulting wheel is tagged `manylinux_2_28_aarch64` (or the local platform
-tag). Cross-compiling from x86_64 needs an aarch64 target and a manylinux
+The CI dry run produced
+`mycelium_db_native-0.2.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl`.
+A local source build is tagged with the local manylinux platform tag.
+Cross-compiling from x86_64 needs an aarch64 target and a manylinux
 container; building natively on the Arm host is simpler. Design:
 `../labs/reports/S3D_NATIVE_10M_DESIGN.md`; implementation record:
 `../labs/reports/S3E_AARCH64_WHEEL.md`.

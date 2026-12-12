@@ -1,7 +1,8 @@
 # S3d: native-wheel 10M design
 
-Date: 2026-12-12. Status: proposed. This is a design, not a result. Do not run
-the 10M gate in the agent sandbox.
+Date: 2026-12-12. Status: proposed; Option A is implemented by
+`S3E_AARCH64_WHEEL.md`. The 10M execution remains pending. Do not run the 10M
+gate in the agent sandbox.
 
 Scope: the SIFT 10M gate on a durable host with `mycelium-db-native`, and the
 Linux aarch64 wheel gap that blocks the cheapest host option. S3c already

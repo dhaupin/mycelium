@@ -178,12 +178,13 @@ viewers are still public.
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
   [docs/HOSTS.md](docs/HOSTS.md).
 - **Tests:** 814 Python (10 skipped), 241 Node, plus native wheels on Linux
-  x86_64, macOS arm64, and Windows x86_64. CI also installs the packed npm
-  tarball and the built Python wheel in clean environments.
+  x86_64, Linux aarch64, macOS arm64, and Windows x86_64. CI also installs the
+  packed npm tarball and the built Python wheel in clean environments.
 - **Release:** 0.2.0 is tagged and live on npm, PyPI, and crates.io;
   `mycelium-db-native` 0.2.0 is live on PyPI with all three wheels (Linux
-  x86_64, macOS arm64, Windows x86_64; Linux aarch64 is a source build). npm
-  and both PyPI projects carry provenance attestations. 0.1.0 was the untagged
+  x86_64, macOS arm64, Windows x86_64). CI now builds a fourth Linux aarch64
+  wheel for the next release; until then it remains a source build. npm and
+  both PyPI projects carry provenance attestations. 0.1.0 was the untagged
   bootstrap; its registry READMEs are frozen snapshots. The tag lane is the
   release path; evidence is in
   [labs/reports/T119_RELEASE.md](labs/reports/T119_RELEASE.md).

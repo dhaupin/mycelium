@@ -155,7 +155,8 @@ wheels carry the old `mycelium-core` metadata name.
    `native-wheels-macos-latest`, and `native-wheels-windows-latest`.
 3. Confirm the filenames start with `mycelium_db_native-<version>-` and the
    wheel metadata says `Name: mycelium-db-native`. The aarch64 wheel is tagged
-   `manylinux_2_28_aarch64` or the manylinux tag the builder emits.
+   `manylinux2014_aarch64.manylinux_2_17_aarch64` on the current Arm runner
+   (the builder may emit a newer manylinux tag on a newer image).
 4. Check and upload them together:
 
 ```bash

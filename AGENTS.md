@@ -144,6 +144,10 @@ The active split is one integration lane and one hypha lane:
 | Integration | `staging` | direction, shared docs, review, tests, merges, release sync | direct; fast-forward `main` only at a gate |
 | Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge; never merges itself |
 
+The current hypha branch name is `hypha-linux-aarch64-wheel` (S3E). The remote
+`hypha` ref is stale and still blocks `hypha/<topic>`; do not create that form
+until it is removed. Use `hypha-<topic>` in the meantime.
+
 Rules:
 
 1. Hypha starts with `git fetch origin` and
@@ -278,9 +282,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
   wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
-  dry-run dispatch builds and installs all three native wheels (Linux x86_64,
-  macOS arm64, Windows x86_64) and skips every publish job. Linux aarch64 is
-  not published; build it from source (`docs/NATIVE.md`). Trusted Publishers
+  dry-run dispatch builds and installs all four native wheels (Linux x86_64,
+  Linux aarch64, macOS arm64, Windows x86_64) and skips every publish job. The
+  0.2.0 release remains three wheels; the next release adds Linux aarch64.
+  Until then, build it from source (`docs/NATIVE.md`). Trusted Publishers
   are configured for npm, both PyPI projects, and crates.io; the GitHub
   environments `npm`, `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
@@ -302,10 +307,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`. The
   roster and votes are still empty, no real ballots exist, and `binding` is
   false. The lane leaderboard is live at `/lanes`; submissions are data-only
-  through `experiments/lane_submit.py`. The native PyO3 bridge,
-  Linux x86_64, macOS arm64, and Windows x86_64 wheel builds (Linux aarch64
-  needs a source build), base-E8 JS/WASM decoding, and the PyPI OIDC
-  release workflow are in place.
+  through `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
+  Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
+  decoding, and the PyPI OIDC release workflow are in place. The 0.2.0 release
+  remains three wheels; the next release adds Linux aarch64.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -335,10 +340,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `NativeD4`/`NativeE8Base`/`NativeE8` when present and keep the Python path as
   fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
-  `native-python` job builds and tests the Linux x86_64 wheel;
-  `native-wheel-matrix` builds Linux x86_64, macOS arm64, and Windows x86_64,
-  then runs the native bridge tests. Linux aarch64 (Oracle A1, Graviton) is not
-  published; build it from source (`docs/NATIVE.md`). The PyO3 methods
+  `native-python` matrix builds and tests the Linux x86_64 and Linux aarch64
+  wheels; `native-wheel-matrix` builds Linux x86_64, Linux aarch64, macOS
+  arm64, and Windows x86_64, then runs the native bridge tests. Linux aarch64
+  is not in the 0.2.0 release; build it from source (`docs/NATIVE.md`) until
+  the next release. The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
