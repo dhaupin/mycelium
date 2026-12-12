@@ -203,8 +203,10 @@ viewers are still public.
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
-| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire stage 1, read-only SELECT subset |
-| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire, L1 writes, planner, `EXPLAIN` |
+| Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) — key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md) — vector-aware shards |
+| Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md) — Python and browser/Node bounded range readers |
+| Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md) — named snapshots, `HEAD`, checkout, GC |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |
