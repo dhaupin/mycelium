@@ -56,6 +56,9 @@ lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
 lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
                [--max-mse F] [--kernel d4|e8]
                [--prefer bytes|recall|mse|balanced|latency] [--index INDEX]
+vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
+                   [--seed N] [--iterations N] [--output FILE]
+vector-shard-route --spec FILE --vector JSON [--nprobe N]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
@@ -95,6 +98,8 @@ branch-gc PATH [--keep N] [--root DIR]
 | `export` | Write a checksummed `MYCS3` or `MYCS4` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
 | `lane-add` | Add a `LaneSpec` JSON object to a local catalog under `private/` or `public/` according to its visibility. `--metadata` stores an arbitrary JSON object. |
 | `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. The index is a heuristic unless `--index` overrides it. |
+| `vector-shard-train` | Fit deterministic k-means centroids from JSONL/JSON vectors and write a vector shard spec. |
+| `vector-shard-route` | Route one vector to its nearest shard and an `nprobe` list. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |

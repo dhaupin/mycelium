@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Vector-aware sharding.** `mycelium/vector_shard.py` adds deterministic
+  k-means `VectorShardSpec` routing, `partition_records()`,
+  `search_vector_shards()` with bounded `nprobe` fanout, and
+  `VectorShardedDB` with a checksummed manifest, key-directory rebuild,
+  misplaced-key rejection, and shard snapshots. CLI: `vector-shard-train` and
+  `vector-shard-route`.
 - **Adaptive lane selection.** `mycelium/lane_select.py` adds `LaneSelector`,
   `LaneChoice`, and `select_lane()`. It filters measured Pareto rows by
   dimension, bytes, recall, MSE, and kernel, then chooses by `bytes`, `recall`,

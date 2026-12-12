@@ -1,0 +1,464 @@
+"""Vector-aware shard routing and bounded fanout.
+
+The key-hash ``ShardedDB`` routes by document key. This module adds a separate,
+explicit vector partition: a deterministic k-means model assigns vectors to
+shards, and a query probes only the shards whose centroids are nearest. It is
+useful when shards are physically partitioned by vector space and the caller
+accepts the recall of a bounded probe.
+
+The module does not change ``ShardedDB`` storage. Use it to build a
+vector-partitioned layout, then search the routed shard list.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+
+SCHEMA = "mycelium-vector-shard@1"
+
+
+class VectorShardMatch(NamedTuple):
+    key: str
+    distance: float
+    payload: object
+    shard: int
+
+
+@dataclass(frozen=True)
+class VectorShardSpec:
+    dim: int
+    shards: int
+    centroids: tuple
+    metric: str = "l2"
+    seed: int = 0
+    spec: int = 1
+
+    def __post_init__(self) -> None:
+        if self.spec != 1:
+            raise ValueError("unsupported vector shard spec version")
+        if self.dim <= 0:
+            raise ValueError("dim must be positive")
+        if self.shards <= 0:
+            raise ValueError("shards must be positive")
+        if self.metric not in ("l2", "cosine"):
+            raise ValueError("metric must be l2 or cosine")
+        if len(self.centroids) != self.shards:
+            raise ValueError("centroid count must match shards")
+        for centroid in self.centroids:
+            if len(centroid) != self.dim:
+                raise ValueError("centroid dimension mismatch")
+            if not np.all(np.isfinite(centroid)):
+                raise ValueError("centroid has a non-finite value")
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": SCHEMA,
+            "spec": self.spec,
+            "dim": self.dim,
+            "shards": self.shards,
+            "metric": self.metric,
+            "seed": self.seed,
+            "centroids": [[float(value) for value in row] for row in self.centroids],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "VectorShardSpec":
+        if data.get("schema", SCHEMA) != SCHEMA:
+            raise ValueError("unsupported vector shard schema")
+        return cls(
+            dim=int(data["dim"]),
+            shards=int(data["shards"]),
+            centroids=tuple(
+                tuple(float(value) for value in row) for row in data["centroids"]
+            ),
+            metric=data.get("metric", "l2"),
+            seed=int(data.get("seed", 0)),
+            spec=int(data.get("spec", 1)),
+        )
+
+    def spec_hash(self) -> str:
+        payload = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def distances(self, vector) -> np.ndarray:
+        query = _vector(vector, self.dim)
+        if self.metric == "l2":
+            return np.sum(
+                (np.asarray(self.centroids, dtype=float) - query) ** 2, axis=1
+            )
+        centroids = np.asarray(self.centroids, dtype=float)
+        query_norm = np.linalg.norm(query)
+        norms = np.linalg.norm(centroids, axis=1)
+        denominator = query_norm * norms
+        dots = centroids @ query
+        return np.where(denominator > 0, 1.0 - dots / denominator, 1.0)
+
+    def shard_for(self, vector) -> int:
+        return int(np.argmin(self.distances(vector)))
+
+    def route(self, vector, nprobe: int | None = None) -> list[int]:
+        count = self.shards if nprobe is None else int(nprobe)
+        if count < 1 or count > self.shards:
+            raise ValueError(f"nprobe must be between 1 and {self.shards}")
+        order = np.argsort(self.distances(vector), kind="stable")
+        return [int(index) for index in order[:count]]
+
+
+def train_vector_shards(
+    vectors,
+    shards: int,
+    *,
+    dim: int | None = None,
+    metric: str = "l2",
+    seed: int = 0,
+    iterations: int = 25,
+) -> VectorShardSpec:
+    """Fit deterministic k-means centroids and return a routing spec."""
+    data = np.asarray(vectors, dtype=float)
+    if data.ndim != 2:
+        raise ValueError("vectors must be a 2D array")
+    if dim is not None and data.shape[1] != int(dim):
+        raise ValueError(f"vector dimension is {data.shape[1]}, not {dim}")
+    if shards < 1 or shards > len(data):
+        raise ValueError("shards must be between 1 and the number of vectors")
+    if metric not in ("l2", "cosine"):
+        raise ValueError("metric must be l2 or cosine")
+    if iterations < 1:
+        raise ValueError("iterations must be positive")
+    rng = np.random.default_rng(seed)
+    centroids = [data[int(rng.integers(len(data)))]]
+    for _ in range(1, shards):
+        distances = np.min(
+            np.sum((data[:, None, :] - np.asarray(centroids)[None, :, :]) ** 2, axis=2),
+            axis=1,
+        )
+        total = float(np.sum(distances))
+        probabilities = (
+            np.full(len(data), 1.0 / len(data))
+            if total == 0
+            else distances / total
+        )
+        centroids.append(data[int(rng.choice(len(data), p=probabilities))])
+    centroids = np.asarray(centroids, dtype=float)
+    for _ in range(iterations):
+        labels = np.argmin(
+            np.sum((data[:, None, :] - centroids[None, :, :]) ** 2, axis=2), axis=1
+        )
+        updated = centroids.copy()
+        for index in range(shards):
+            members = data[labels == index]
+            if len(members):
+                updated[index] = members.mean(axis=0)
+            else:
+                farthest = int(
+                    np.argmax(
+                        np.min(
+                            np.sum(
+                                (data[:, None, :] - updated[None, :, :]) ** 2,
+                                axis=2,
+                            ),
+                            axis=1,
+                        )
+                    )
+                )
+                updated[index] = data[farthest]
+        if np.allclose(updated, centroids, atol=1e-12):
+            centroids = updated
+            break
+        centroids = updated
+    return VectorShardSpec(
+        dim=int(data.shape[1]),
+        shards=int(shards),
+        centroids=tuple(tuple(float(value) for value in row) for row in centroids),
+        metric=metric,
+        seed=int(seed),
+    )
+
+
+def partition_records(spec: VectorShardSpec, records) -> list[list]:
+    """Group ``(key, vector, payload)`` records by their nearest shard."""
+    groups = [[] for _ in range(spec.shards)]
+    for record in records:
+        key, vector, payload = record
+        groups[spec.shard_for(vector)].append((key, vector, payload))
+    return groups
+
+
+def search_vector_shards(
+    spec: VectorShardSpec,
+    shards,
+    vector,
+    k: int = 10,
+    *,
+    nprobe: int | None = None,
+    **search_kwargs,
+) -> list[VectorShardMatch]:
+    """Search only routed shards and merge their top-k results."""
+    if len(shards) != spec.shards:
+        raise ValueError("shard count does not match the spec")
+    if k < 0:
+        raise ValueError("k must not be negative")
+    matches = []
+    for number in spec.route(vector, nprobe):
+        for match in shards[number].nearest(vector, k=k, **search_kwargs):
+            matches.append(
+                VectorShardMatch(match.key, match.distance, match.payload, number)
+            )
+    matches.sort(key=lambda match: (match.distance, match.key))
+    return matches[:k]
+
+
+def _vector(vector, dim: int) -> np.ndarray:
+    array = np.asarray(vector, dtype=float)
+    if array.shape != (dim,):
+        raise ValueError(f"vector must have dimension {dim}")
+    if not np.all(np.isfinite(array)):
+        raise ValueError("vector contains a non-finite value")
+    return array
+
+
+VECTOR_DB_SCHEMA = "mycelium-vector-shard-db@1"
+
+
+class VectorShardedDB:
+    """A local database whose shards are partitioned by vector space.
+
+    A key is placed in the shard of its nearest centroid. The key directory is
+    rebuilt from shard contents on open and checked against the spec, so a
+    misplaced key fails closed. Search routes a query to ``nprobe`` shards; the
+    default probes every shard for an exact fanout.
+    """
+
+    def __init__(
+        self,
+        root,
+        spec: VectorShardSpec | None = None,
+        *,
+        dim: int | None = None,
+        readonly: bool = False,
+        index: str = "flat",
+        **options,
+    ):
+        from .store.kv import MyceliumKV
+
+        self.root = Path(root)
+        self.readonly = readonly
+        self.manifest_path = self.root / "manifest.json"
+        if readonly and not self.manifest_path.exists():
+            raise FileNotFoundError(f"vector-sharded database does not exist: {self.root}")
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self.manifest_path.exists():
+            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("schema") != VECTOR_DB_SCHEMA:
+                raise ValueError("unsupported vector-sharded manifest schema")
+            self.spec = VectorShardSpec.from_dict(manifest["spec"])
+            if manifest.get("spec_hash") != self.spec.spec_hash():
+                raise ValueError("vector shard spec hash mismatch")
+            if dim is not None and dim != self.spec.dim:
+                raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
+            self._storage = dict(manifest.get("storage") or {})
+            self.shards = []
+            seen = set()
+            for number, entry in enumerate(manifest["shards"]):
+                if int(entry["id"]) != number:
+                    raise ValueError("vector shard ids must be contiguous")
+                if entry["file"] in seen:
+                    raise ValueError("duplicate vector shard file")
+                seen.add(entry["file"])
+                path = self.root / entry["file"]
+                if not path.is_file():
+                    raise ValueError(f"missing vector shard file: {path}")
+                if _sha256_file(path) != entry["sha256"]:
+                    raise ValueError(f"vector shard checksum mismatch: {path}")
+                shard = MyceliumKV.load(path)
+                shard.auto_flush = False
+                if shard.dim != self.spec.dim:
+                    raise ValueError(f"vector shard dimension mismatch: {path}")
+                if shard.index_name != self._storage.get("index", shard.index_name):
+                    raise ValueError(f"vector shard index mismatch: {path}")
+                self.shards.append(shard)
+            self._keys = {}
+            for number, shard in enumerate(self.shards):
+                for key in shard.keys():
+                    vector, _ = shard.get(key)
+                    if self.spec.shard_for(vector) != number:
+                        raise ValueError(f"key {key!r} is in the wrong vector shard")
+                    self._keys[key] = number
+        else:
+            if spec is None:
+                raise ValueError("spec is required when creating a vector-sharded database")
+            self.spec = spec if isinstance(spec, VectorShardSpec) else VectorShardSpec.from_dict(spec)
+            if dim is not None and dim != self.spec.dim:
+                raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
+            self._storage = {"index": index, **options}
+            self._storage.pop("auto_flush", None)
+            self.shards = [
+                MyceliumKV(
+                    self.spec.dim,
+                    path=self.root / f"shard-{number:03d}.myc",
+                    auto_flush=False,
+                    **self._storage,
+                )
+                for number in range(self.spec.shards)
+            ]
+            self._keys = {}
+
+    @classmethod
+    def create(
+        cls,
+        root,
+        records,
+        shards: int,
+        *,
+        dim: int | None = None,
+        metric: str = "l2",
+        seed: int = 0,
+        iterations: int = 25,
+        index: str = "flat",
+        **options,
+    ) -> "VectorShardedDB":
+        if (Path(root) / "manifest.json").exists():
+            raise FileExistsError(f"vector-sharded database already exists: {root}")
+        records = list(records)
+        if not records:
+            raise ValueError("records must not be empty")
+        vectors = [record[1] for record in records]
+        spec = train_vector_shards(
+            vectors,
+            shards,
+            dim=dim,
+            metric=metric,
+            seed=seed,
+            iterations=iterations,
+        )
+        database = cls(root, spec, index=index, **options)
+        try:
+            for key, vector, payload in records:
+                database.put(key, vector, payload)
+            database.flush()
+        except Exception:
+            database.close()
+            raise
+        return database
+
+    @classmethod
+    def open(cls, root, *, readonly: bool = False, **options) -> "VectorShardedDB":
+        return cls(root, readonly=readonly, **options)
+
+    @property
+    def dim(self) -> int:
+        return self.spec.dim
+
+    def __len__(self) -> int:
+        return len(self._keys)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._keys
+
+    def keys(self) -> list[str]:
+        return sorted(self._keys)
+
+    def _check_writable(self) -> None:
+        if self.readonly:
+            raise PermissionError("vector-sharded database is read-only")
+
+    def put(self, key: str, vector, payload=None) -> "VectorShardedDB":
+        self._check_writable()
+        if not isinstance(key, str):
+            raise TypeError("keys must be strings")
+        vector = _vector(vector, self.dim)
+        number = self.spec.shard_for(vector)
+        previous = self._keys.get(key)
+        if previous is not None and previous != number:
+            self.shards[previous].delete(key)
+        self.shards[number].put(key, vector, payload)
+        self._keys[key] = number
+        return self
+
+    def put_many(self, keys, vectors, payloads=None) -> "VectorShardedDB":
+        self._check_writable()
+        key_list = list(keys)
+        if len(key_list) != len(vectors):
+            raise ValueError("keys must match the number of vectors")
+        if payloads is None:
+            payloads = [None] * len(key_list)
+        if len(payloads) != len(key_list):
+            raise ValueError("payloads must match the number of vectors")
+        for key, vector, payload in zip(key_list, vectors, payloads):
+            self.put(key, vector, payload)
+        return self
+
+    def get(self, key: str):
+        if key not in self._keys:
+            raise KeyError(key)
+        return self.shards[self._keys[key]].get(key)
+
+    def delete(self, key: str) -> "VectorShardedDB":
+        self._check_writable()
+        if key not in self._keys:
+            return self
+        self.shards[self._keys.pop(key)].delete(key)
+        return self
+
+    def route(self, vector, nprobe: int | None = None) -> list[int]:
+        return self.spec.route(vector, nprobe)
+
+    def search(self, vector, k: int = 10, *, nprobe: int | None = None, **kwargs):
+        return search_vector_shards(
+            self.spec, self.shards, vector, k=k, nprobe=nprobe, **kwargs
+        )
+
+    def flush(self) -> Path:
+        self._check_writable()
+        entries = []
+        for number, shard in enumerate(self.shards):
+            path = shard.flush()
+            entries.append(
+                {
+                    "id": number,
+                    "file": path.name,
+                    "count": len(shard),
+                    "sha256": _sha256_file(path),
+                }
+            )
+        manifest = {
+            "schema": VECTOR_DB_SCHEMA,
+            "spec": self.spec.to_dict(),
+            "spec_hash": self.spec.spec_hash(),
+            "storage": self._storage,
+            "shards": entries,
+        }
+        temporary = self.manifest_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, self.manifest_path)
+        return self.manifest_path
+
+    def stats(self) -> dict:
+        return {
+            "dim": self.dim,
+            "shards": self.spec.shards,
+            "count": len(self),
+            "spec_hash": self.spec.spec_hash(),
+            "distribution": [len(shard) for shard in self.shards],
+            "manifest": str(self.manifest_path),
+        }
+
+    def close(self) -> Path:
+        if self.readonly:
+            return self.manifest_path
+        return self.flush()
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()

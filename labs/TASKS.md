@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T104 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T105 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T105 | Vector-aware sharding | done | deterministic k-means `VectorShardSpec`, `partition_records`, bounded `nprobe` search, `VectorShardedDB` with checksummed manifest and misplaced-key rejection; CLI `vector-shard-train`/`vector-shard-route` |
 | T104 | Adaptive lane selection | done | `LaneSelector`/`select_lane()` over measured Pareto rows; bytes/recall/MSE/kernel filters; bytes/recall/mse/balanced/latency preferences; index recommendation; CLI `lane-recommend` |
 | T103 | Snapshot branches and time travel | done | `BranchStore` with immutable branch snapshots, parent lineage, `HEAD`, SHA-256 verification, checkout to a new database, delete, and retention GC; CLI `branch`/`branches`/`branch-log`/`branch-checkout`/`branch-delete`/`branch-gc` |
 | T102 | Browser/Node MYCS4 range reader | done | `mycelium-range.js`: `HttpRangeSource` + `RemoteMycs4` on `fetch`/`Uint8Array`/`DataView`; bounded record reads, `If-Match`/ETag checks, optional section verification, CORS test fixture |

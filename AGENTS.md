@@ -607,3 +607,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   preferences are `bytes`, `recall`, `mse`, `balanced`, `latency`. The index is
   advisory (`flat`, `d4pq`, `e8pq`, `ivf`, `e8ivf`). CLI: `lane-recommend`.
   Docs: `docs/LANES.md`; tests: `tests/test_lane_select.py`.
+- T105: `mycelium/vector_shard.py` is vector-aware sharding.
+  `train_vector_shards()` fits deterministic k-means centroids;
+  `VectorShardSpec.route(vector, nprobe)` returns nearest shards;
+  `search_vector_shards()` fans out and merges top-k; `VectorShardedDB` is a
+  local vector-partitioned database with a checksummed manifest and rebuilt key
+  directory. Key-hash `ShardedDB` is unchanged. CLI: `vector-shard-train`,
+  `vector-shard-route`. Docs: `docs/VECTOR_SHARDS.md`; tests:
+  `tests/test_vector_shard.py`.

@@ -20,6 +20,7 @@ from .branches import BranchStore
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .lane_select import LaneSelector
+from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
 from .store.kv import MyceliumKV
@@ -905,6 +906,57 @@ def cmd_remote_record(args) -> dict:
     )
 
 
+def _read_vectors(path) -> list[list[float]]:
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        data = json.loads(text, parse_constant=_reject_constant)
+    except json.JSONDecodeError:
+        data = [
+            json.loads(line, parse_constant=_reject_constant)
+            for line in text.splitlines()
+            if line.strip()
+        ]
+    if isinstance(data, dict):
+        data = data.get("records") or data.get("vectors") or [data]
+    vectors = []
+    for item in data:
+        value = item.get("vector") if isinstance(item, dict) else item
+        if not isinstance(value, list):
+            raise ValidationError("each vector record needs a vector array")
+        vectors.append(value)
+    if not vectors:
+        raise ValidationError("no vectors found")
+    return vectors
+
+
+def cmd_vector_shard_train(args) -> dict:
+    spec = train_vector_shards(
+        _read_vectors(args.input),
+        args.shards,
+        dim=args.dim,
+        metric=args.metric,
+        seed=args.seed,
+        iterations=args.iterations,
+    )
+    if args.output:
+        Path(args.output).write_text(
+            json.dumps(spec.to_dict(), indent=2) + "\n", encoding="utf-8"
+        )
+    return _result("vector-shard-train", spec=spec.to_dict())
+
+
+def cmd_vector_shard_route(args) -> dict:
+    data = _loads(Path(args.spec).read_text(encoding="utf-8"), "spec")
+    spec = VectorShardSpec.from_dict(data)
+    vector = _loads(args.vector, "vector")
+    return _result(
+        "vector-shard-route",
+        spec_hash=spec.spec_hash(),
+        shard=spec.shard_for(vector),
+        route=spec.route(vector, args.nprobe),
+    )
+
+
 def cmd_lane_recommend(args) -> dict:
     selector = (
         LaneSelector.from_file(args.report)
@@ -1394,6 +1446,26 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.add_argument("--verify", action="store_true")
     remote_record.set_defaults(handler=cmd_remote_record)
 
+    vector_train = _command(
+        subparsers, "vector-shard-train", "train vector-aware shard centroids"
+    )
+    vector_train.add_argument("--input", required=True)
+    vector_train.add_argument("--shards", type=int, required=True)
+    vector_train.add_argument("--dim", type=int)
+    vector_train.add_argument("--metric", choices=("l2", "cosine"), default="l2")
+    vector_train.add_argument("--seed", type=int, default=0)
+    vector_train.add_argument("--iterations", type=int, default=25)
+    vector_train.add_argument("--output")
+    vector_train.set_defaults(handler=cmd_vector_shard_train)
+
+    vector_route = _command(
+        subparsers, "vector-shard-route", "route one vector to shard ids"
+    )
+    vector_route.add_argument("--spec", required=True)
+    vector_route.add_argument("--vector", required=True)
+    vector_route.add_argument("--nprobe", type=int)
+    vector_route.set_defaults(handler=cmd_vector_shard_route)
+
     lane_recommend = _command(
         subparsers, "lane-recommend", "pick a lane from measured Pareto data"
     )
@@ -1676,6 +1748,15 @@ def _human(data: dict) -> str:
             f"remote record {data['index']} key={data['key']} "
             f"bytes={data['stats']['bytes_read']}"
         )
+    if command == "vector-shard-train":
+        spec = data["spec"]
+        digest = VectorShardSpec.from_dict(spec).spec_hash()
+        return (
+            f"trained {spec['shards']} shards dim={spec['dim']} "
+            f"hash={digest[:12]}"
+        )
+    if command == "vector-shard-route":
+        return f"shard={data['shard']} route={data['route']}"
     if command == "lane-recommend":
         lane = data["lane"]
         return (

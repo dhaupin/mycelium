@@ -9,6 +9,14 @@ from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
 from .lane_catalog import LaneCatalog, LaneEntry
 from .lane_select import LaneChoice, LaneSelector, select_lane
+from .vector_shard import (
+    VectorShardMatch,
+    VectorShardSpec,
+    VectorShardedDB,
+    partition_records,
+    search_vector_shards,
+    train_vector_shards,
+)
 from .remote import HttpRangeSource, RangeStats, RemoteSnapshot
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store.kv import MyceliumKV
@@ -31,6 +39,12 @@ __all__ = [
     "LaneChoice",
     "LaneSelector",
     "select_lane",
+    "VectorShardMatch",
+    "VectorShardSpec",
+    "VectorShardedDB",
+    "partition_records",
+    "search_vector_shards",
+    "train_vector_shards",
     "SearchSpec",
     "PUBLIC",
     "PRIVATE",
