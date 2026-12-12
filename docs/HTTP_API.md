@@ -24,7 +24,7 @@ mycelium serve-http ./corpus.npz \
 For a read-only replica set over one flushed snapshot:
 
 ```bash
-mycelium serve-http ./corpus.npz --read-only --workers 4 --port 8080
+mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 8080
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
@@ -37,8 +37,10 @@ timed-out request body gets `408` with code `57014`. See
 
 `--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
 requires `--read-only` and a flushed snapshot; writes are not supported in a
-replica set. Each worker has its own metrics and reports `worker_id`. This is
-POSIX-only because it uses `SO_REUSEPORT`.
+replica set. On POSIX, the parent opens and warms the snapshot before forking,
+so workers share the read-only arrays copy-on-write. `--no-preload` opens a
+separate database per worker instead. Each worker has its own metrics and
+reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 
 ## Endpoints
 
@@ -148,7 +150,9 @@ traceback.
   socket reads for one request; an idle keep-alive or header timeout closes the
   connection, while a timed-out body returns `408`/`57014`.
 - One database and one collection are served per process. `--workers N` runs
-  N read-only processes over one snapshot; each has its own counters.
+  N read-only processes over one snapshot; each has its own counters. The
+  default preload path shares the warmed arrays copy-on-write; `--no-preload`
+  trades memory for per-worker isolation.
 - Writes take the normal Mycelium writer lock. A writable database serializes
   reads and writes inside the process. A read-only database allows concurrent
   searches and record reads; `GET /health` reports `concurrent_reads: true`.

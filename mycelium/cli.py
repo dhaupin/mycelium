@@ -1186,12 +1186,15 @@ def cmd_serve_http(args) -> dict:
             max_body=args.max_body,
             max_concurrent=args.max_concurrent,
             request_timeout=args.request_timeout,
+            warm_index=args.warm_index,
+            preload=args.preload,
         )
         try:
             cluster.start()
             print(
                 f"serving mycelium HTTP on http://{cluster.host}:{cluster.port} "
-                f"(read-only, {args.workers} workers)",
+                f"(read-only, {args.workers} workers, "
+                f"preloaded={'yes' if cluster.preloaded else 'no'})",
                 file=sys.stderr,
             )
             cluster.serve_forever()
@@ -1204,8 +1207,11 @@ def cmd_serve_http(args) -> dict:
             host=cluster.host,
             port=cluster.port,
             workers=args.workers,
+            preloaded=cluster.preloaded,
         )
-    db = MyceliumDB.open(args.path, readonly=args.read_only)
+    db = MyceliumDB.open(
+        args.path, readonly=args.read_only, warm_index=args.warm_index
+    )
     engine = Engine(
         db,
         Catalog.from_store(
@@ -1949,6 +1955,8 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--max-concurrent", type=int)
     serve_http.add_argument("--request-timeout", type=float)
     serve_http.add_argument("--workers", type=int, default=1)
+    serve_http.add_argument("--warm-index", action="store_true")
+    serve_http.add_argument("--no-preload", dest="preload", action="store_false")
     serve_http.add_argument("--read-only", action="store_true")
     serve_http.set_defaults(handler=cmd_serve_http)
 

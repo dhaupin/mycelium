@@ -93,6 +93,7 @@ def run(
             cluster = HttpReplicaCluster(path, workers=worker_count, port=0)
             try:
                 cluster.start()
+                preloaded = cluster.preloaded
                 failures.extend(_warm(cluster, query_vectors, k, warmup))
                 replica_levels = [
                     _run_level(cluster, query_vectors, truth, keys, k, level)
@@ -104,6 +105,8 @@ def run(
                 {
                     "mode": "replicas",
                     "workers": worker_count,
+                    "preload": cluster.preload,
+                    "preloaded": preloaded,
                     "levels": replica_levels,
                 }
             )
