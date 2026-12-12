@@ -99,13 +99,94 @@ def test_show_and_version(engine):
     assert "MyceliumDB" in engine.execute("SELECT version()").rows[0][0]
 
 
-def test_writes_and_aggregates_fail_closed(engine):
+def test_insert_update_delete_and_aggregates(engine):
     with pytest.raises(SQLError, match="aggregate"):
         engine.execute("SELECT count(*) FROM documents")
-    with pytest.raises(SQLSyntaxError):
-        engine.execute("INSERT INTO documents VALUES (1)")
+
+    inserted = engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price, tag) "
+        "VALUES ('d', $1, 't2', 'delta', 40, 'z'), ('e', $2, 't2', 'epsilon', 50, NULL)",
+        [[0, 0, 0, 1], [0, 0, 1, 0]],
+    )
+    assert inserted.tag == "INSERT 0 2"
+    assert [row[0] for row in engine.execute("SELECT id FROM documents ORDER BY id").rows] == [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+    ]
+
+    updated = engine.execute(
+        "UPDATE documents SET price = price + 5, title = 'delta2' WHERE id = $1",
+        ["d"],
+    )
+    assert updated.tag == "UPDATE 1"
+    assert engine.execute(
+        "SELECT title, price FROM documents WHERE id = 'd'"
+    ).rows == (("delta2", 45),)
+
+    deleted = engine.execute("DELETE FROM documents WHERE tenant = 't2'")
+    assert deleted.tag == "DELETE 3"
+    assert [row[0] for row in engine.execute("SELECT id FROM documents").rows] == [
+        "a",
+        "b",
+    ]
     with pytest.raises(SQLSyntaxError):
         engine.execute("SELECT * FROM documents JOIN other ON documents.id = other.id")
+
+
+def test_write_validation_and_read_only(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "readonly.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0], {"title": "alpha"})
+    db.close()
+    readonly = MyceliumDB.open(tmp_path / "readonly.npz", readonly=True)
+    engine = Engine(readonly, Catalog.from_store(readonly))
+    try:
+        with pytest.raises(SQLError, match="read-only"):
+            engine.execute(
+                "INSERT INTO documents (id, embedding, title) VALUES ('b', $1, 'beta')",
+                [[0, 1]],
+            )
+    finally:
+        readonly.close()
+
+    db = MyceliumDB.open(
+        tmp_path / "validate.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0], {"title": "alpha"})
+    engine = Engine(db, Catalog.from_store(db))
+    try:
+        with pytest.raises(SQLError, match="does not exist"):
+            engine.execute("INSERT INTO documents (id, missing) VALUES ('b', 1)")
+        with pytest.raises(SQLError, match="duplicate"):
+            engine.execute(
+                "INSERT INTO documents (id, embedding, id) VALUES ('b', $1, 'c')",
+                [[0, 1]],
+            )
+        with pytest.raises(SQLError, match="embedding"):
+            engine.execute("INSERT INTO documents (id, title) VALUES ('b', 'beta')")
+        with pytest.raises(SQLError, match="duplicate key"):
+            engine.execute(
+                "INSERT INTO documents (id, embedding, title) VALUES ('a', $1, 'again')",
+                [[0, 1]],
+            )
+        with pytest.raises(SQLError, match="primary key"):
+            engine.execute("UPDATE documents SET id = 'b'")
+    finally:
+        db.close()
 
 
 def test_unknown_relation_and_column(engine):

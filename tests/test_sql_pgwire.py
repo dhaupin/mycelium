@@ -143,6 +143,59 @@ async def scenario(tmp_path):
             if kind == b"Z":
                 break
         assert kinds[0] == b"E"
+
+        insert = (
+            b"INSERT INTO documents (id, embedding, tenant, title, price) "
+            b"VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)\x00"
+        )
+        writer.write(b"Q" + struct.pack("!i", len(insert) + 4) + insert)
+        await writer.drain()
+        kinds = []
+        tags = []
+        while True:
+            kind, body = await read_message(reader)
+            kinds.append(kind)
+            if kind == b"C":
+                tags.append(body.rstrip(b"\x00"))
+            if kind == b"Z":
+                break
+        assert tags == [b"INSERT 0 1"]
+
+        select = b"SELECT id, title FROM documents WHERE id = 'd'\x00"
+        writer.write(b"Q" + struct.pack("!i", len(select) + 4) + select)
+        await writer.drain()
+        rows = []
+        while True:
+            kind, body = await read_message(reader)
+            if kind == b"D":
+                rows.append(data_row(body))
+            if kind == b"Z":
+                break
+        assert rows == [("d", "delta")]
+
+        update = b"UPDATE documents SET price = 45 WHERE id = 'd'\x00"
+        writer.write(b"Q" + struct.pack("!i", len(update) + 4) + update)
+        await writer.drain()
+        tags = []
+        while True:
+            kind, body = await read_message(reader)
+            if kind == b"C":
+                tags.append(body.rstrip(b"\x00"))
+            if kind == b"Z":
+                break
+        assert tags == [b"UPDATE 1"]
+
+        delete = b"DELETE FROM documents WHERE id = 'd'\x00"
+        writer.write(b"Q" + struct.pack("!i", len(delete) + 4) + delete)
+        await writer.drain()
+        tags = []
+        while True:
+            kind, body = await read_message(reader)
+            if kind == b"C":
+                tags.append(body.rstrip(b"\x00"))
+            if kind == b"Z":
+                break
+        assert tags == [b"DELETE 1"]
     finally:
         writer.close()
         await writer.wait_closed()

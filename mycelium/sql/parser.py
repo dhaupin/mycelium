@@ -51,6 +51,13 @@ KEYWORDS = {
     "DISCARD",
     "ALL",
     "DISTINCT",
+    "INSERT",
+    "INTO",
+    "VALUES",
+    "UPDATE",
+    "DELETE",
+    "SET",
+    "RETURNING",
 }
 
 CLAUSE_KEYWORDS = {"FROM", "WHERE", "ORDER", "LIMIT", "OFFSET"}
@@ -233,6 +240,26 @@ class SelectStatement:
 
 
 @dataclass(frozen=True)
+class InsertStatement:
+    table: str
+    columns: tuple[str, ...] | None
+    rows: tuple[tuple, ...]
+
+
+@dataclass(frozen=True)
+class UpdateStatement:
+    table: str
+    assignments: tuple[tuple[str, object], ...]
+    where: object | None = None
+
+
+@dataclass(frozen=True)
+class DeleteStatement:
+    table: str
+    where: object | None = None
+
+
+@dataclass(frozen=True)
 class ShowStatement:
     name: str
 
@@ -300,6 +327,12 @@ class Parser:
         token = self.peek()
         if token.kind == "KEYWORD" and token.value == "SELECT":
             return self.parse_select()
+        if token.kind == "KEYWORD" and token.value == "INSERT":
+            return self.parse_insert()
+        if token.kind == "KEYWORD" and token.value == "UPDATE":
+            return self.parse_update()
+        if token.kind == "KEYWORD" and token.value == "DELETE":
+            return self.parse_delete()
         if token.kind == "KEYWORD" and token.value == "SHOW":
             self.advance()
             name = self.parse_identifier()
@@ -321,6 +354,70 @@ class Parser:
             what = self.parse_identifier() if self.peek().kind != "EOF" else "ALL"
             return DiscardStatement(what)
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
+
+    def parse_insert(self) -> InsertStatement:
+        self.expect_keyword("INSERT")
+        self.expect_keyword("INTO")
+        table = self.parse_identifier()
+        columns = None
+        if self.match("PUNCT", "("):
+            names = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            columns = tuple(names)
+        self.expect_keyword("VALUES")
+        rows = []
+        while True:
+            self.expect("PUNCT", "(")
+            values = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    values.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            rows.append(tuple(values))
+            if not self.match("PUNCT", ","):
+                break
+        if self.match_keyword("RETURNING"):
+            raise SQLSyntaxError("RETURNING is not supported yet")
+        self.match("PUNCT", ";")
+        return InsertStatement(table, columns, tuple(rows))
+
+    def parse_update(self) -> UpdateStatement:
+        self.expect_keyword("UPDATE")
+        table = self.parse_identifier()
+        self.expect_keyword("SET")
+        assignments = []
+        while True:
+            name = self.parse_identifier()
+            self.expect("PUNCT", "=")
+            assignments.append((name, self.parse_expression()))
+            if not self.match("PUNCT", ","):
+                break
+        where = None
+        if self.match_keyword("WHERE"):
+            where = self.parse_expression()
+        if self.match_keyword("RETURNING"):
+            raise SQLSyntaxError("RETURNING is not supported yet")
+        self.match("PUNCT", ";")
+        return UpdateStatement(table, tuple(assignments), where)
+
+    def parse_delete(self) -> DeleteStatement:
+        self.expect_keyword("DELETE")
+        self.expect_keyword("FROM")
+        table = self.parse_identifier()
+        where = None
+        if self.match_keyword("WHERE"):
+            where = self.parse_expression()
+        if self.match_keyword("RETURNING"):
+            raise SQLSyntaxError("RETURNING is not supported yet")
+        self.match("PUNCT", ";")
+        return DeleteStatement(table, where)
 
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")

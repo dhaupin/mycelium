@@ -1,9 +1,10 @@
-"""Minimal PostgreSQL wire protocol (v3) for the read-only SQL slice.
+"""Minimal PostgreSQL wire protocol (v3) for the SQL slice.
 
 This is not a full PostgreSQL server. It implements the startup handshake,
 simple queries, and the common extended-query messages so a client can connect,
-run the stage 1 SELECT subset, and read the catalog. Authentication is trust-only
-and must stay on a local or trusted network until a real auth story exists.
+run SELECT, INSERT, UPDATE, and DELETE, and read the catalog. Authentication is
+trust-only and must stay on a local or trusted network until a real auth story
+exists.
 """
 
 from __future__ import annotations

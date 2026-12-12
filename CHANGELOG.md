@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL L1 writes.** The PostgreSQL-wire slice now runs single-table
+  `INSERT`, `UPDATE`, and `DELETE` with expressions and parameters. Values are
+  coerced to the inferred column types, duplicate keys and primary-key updates
+  are rejected, and the wire returns `INSERT 0 n`, `UPDATE n`, and `DELETE n`
+  command tags. `python -m mycelium.sql` opens writable by default and accepts
+  `--read-only`.
 - **`MYCS4` section-directory snapshots.** `export_portable(format="mycs4")`
   and `mycelium export --format mycs4` write a 64-byte header, a sorted section
   directory, per-section CRC-32, a manifest content hash, and indexed key,

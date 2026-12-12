@@ -1,9 +1,10 @@
-"""Read-only SQL execution over a Mycelium collection.
+"""SQL execution over a Mycelium collection.
 
-This is the stage 1 slice: one table, SELECT with payload predicates, one vector
-ordering expression, LIMIT/OFFSET, and a small catalog. It intentionally does
-not parse joins, aggregates, writes, or transactions. Those fail with a clear
-error rather than being approximated.
+The read slice supports one table, SELECT with payload predicates, one vector
+ordering expression, LIMIT/OFFSET, and a small catalog. The L1 write slice adds
+single-table INSERT, UPDATE, and DELETE with the same predicate evaluator. It
+still does not support joins, aggregates, DDL, or multi-statement transactions;
+those fail with a clear error rather than being approximated.
 """
 
 from __future__ import annotations
@@ -19,7 +20,9 @@ from .catalog import Catalog, Table
 from .parser import (
     Binary,
     ColumnRef,
+    DeleteStatement,
     Function,
+    InsertStatement,
     ListExpr,
     Literal,
     Param,
@@ -29,6 +32,7 @@ from .parser import (
     Star,
     TupleExpr,
     Unary,
+    UpdateStatement,
     parse,
 )
 
@@ -119,6 +123,43 @@ def _as_vector(value, dim: int) -> np.ndarray:
     return vector
 
 
+def _coerce(value, data_type: str):
+    if value is None:
+        return None
+    lowered = data_type.lower()
+    if lowered == "vector":
+        raise SQLError("vector values are handled separately", "22000")
+    if lowered in ("boolean", "bool"):
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str) and value.strip().lower() in ("t", "true", "1", "yes", "on"):
+            return True
+        if isinstance(value, str) and value.strip().lower() in ("f", "false", "0", "no", "off"):
+            return False
+        raise SQLError(f"invalid boolean value: {value!r}", "22P02")
+    if lowered in ("bigint", "integer", "smallint"):
+        try:
+            number = float(value) if isinstance(value, str) else value
+            if isinstance(number, float) and not number.is_integer():
+                raise ValueError
+            return int(number)
+        except (TypeError, ValueError):
+            raise SQLError(f"invalid integer value: {value!r}", "22P02") from None
+    if lowered in ("double precision", "real", "numeric", "float"):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            raise SQLError(f"invalid numeric value: {value!r}", "22P02") from None
+    if lowered == "json":
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                raise SQLError(f"invalid JSON value: {value!r}", "22P02") from None
+        return value
+    return value if isinstance(value, str) else str(value)
+
+
 def _distance(left, right, metric: str) -> float:
     a = np.asarray(left, dtype=float)
     b = np.asarray(right, dtype=float)
@@ -162,6 +203,12 @@ class Engine:
         statement = parse(sql)
         if isinstance(statement, SelectStatement):
             return self._select(statement, params, max_rows)
+        if isinstance(statement, InsertStatement):
+            return self._insert(statement, params)
+        if isinstance(statement, UpdateStatement):
+            return self._update(statement, params)
+        if isinstance(statement, DeleteStatement):
+            return self._delete(statement, params)
         if isinstance(statement, ShowStatement):
             return self._show(statement)
         if statement.__class__.__name__ == "SetStatement":
@@ -176,6 +223,8 @@ class Engine:
         statement = parse(sql)
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
+        if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
+            return ()
         if isinstance(statement, ShowStatement):
             return (ResultColumn(statement.name, OID_TEXT, -1),)
         return ()
@@ -196,6 +245,110 @@ class Engine:
             return self.catalog.table(name)
         except KeyError as error:
             raise SQLError(f"relation does not exist: {name}", "42P01") from error
+
+    def _write_check(self, statement: str) -> None:
+        if getattr(self.db, "readonly", False):
+            raise SQLError(
+                f"cannot execute {statement} in a read-only transaction", "25006"
+            )
+
+    def _column(self, table: Table, name: str):
+        try:
+            return table.column(name)
+        except KeyError:
+            raise SQLError(f"column does not exist: {name}", "42703") from None
+
+    def _insert(self, statement: InsertStatement, params) -> Result:
+        self._write_check("INSERT")
+        table = self._table(statement.table)
+        columns = (
+            [self._column(table, name) for name in statement.columns]
+            if statement.columns is not None
+            else list(table.columns)
+        )
+        if not columns:
+            raise SQLError("INSERT needs at least one column", "42601")
+        if len({column.name.lower() for column in columns}) != len(columns):
+            raise SQLError("INSERT has duplicate columns", "42701")
+        for values in statement.rows:
+            if len(values) != len(columns):
+                raise SQLError("INSERT has the wrong number of values", "42601")
+            row = {}
+            for column, expression in zip(columns, values):
+                value = self._eval(expression, {}, params)
+                row[column.name] = (
+                    value
+                    if column.data_type.lower() == "vector"
+                    else _coerce(value, column.data_type)
+                )
+            if table.key not in row or row[table.key] is None:
+                raise SQLError(f"INSERT needs a {table.key} value", "23502")
+            if table.vector not in row or row[table.vector] is None:
+                raise SQLError(f"INSERT needs an {table.vector} value", "23502")
+            key = row.pop(table.key)
+            if not isinstance(key, str):
+                key = str(key)
+            if key in self.db:
+                raise SQLError(
+                    f"duplicate key value violates unique constraint: {key}", "23505"
+                )
+            vector = _as_vector(row.pop(table.vector), table.dim)
+            payload = {
+                name: value
+                for name, value in row.items()
+                if name not in (table.key, table.vector)
+            }
+            self.db.put(key, vector, payload)
+        return Result((), (), f"INSERT 0 {len(statement.rows)}")
+
+    def _update(self, statement: UpdateStatement, params) -> Result:
+        self._write_check("UPDATE")
+        table = self._table(statement.table)
+        assignments = []
+        for name, expression in statement.assignments:
+            column = self._column(table, name)
+            if column.name == table.key:
+                raise SQLError("primary key updates are not supported", "0A000")
+            assignments.append((column, expression))
+        if not assignments:
+            raise SQLError("UPDATE needs at least one assignment", "42601")
+        if len({column.name.lower() for column, _ in assignments}) != len(assignments):
+            raise SQLError("UPDATE has duplicate columns", "42701")
+        updated = 0
+        for row in self._collection_rows(table):
+            if statement.where is not None and not self._truth(
+                self._eval(statement.where, row, params)
+            ):
+                continue
+            key = row[table.key]
+            vector = np.asarray(row[table.vector], dtype=float)
+            payload = {
+                name: value
+                for name, value in row.items()
+                if name not in (table.key, table.vector)
+            }
+            for column, expression in assignments:
+                value = self._eval(expression, row, params)
+                if column.name == table.vector:
+                    vector = _as_vector(value, table.dim)
+                else:
+                    payload[column.name] = _coerce(value, column.data_type)
+            self.db.put(key, vector, payload)
+            updated += 1
+        return Result((), (), f"UPDATE {updated}")
+
+    def _delete(self, statement: DeleteStatement, params) -> Result:
+        self._write_check("DELETE")
+        table = self._table(statement.table)
+        keys = []
+        for row in self._collection_rows(table):
+            if statement.where is not None and not self._truth(
+                self._eval(statement.where, row, params)
+            ):
+                continue
+            keys.append(row[table.key])
+        deleted = self.db.delete_many(keys)
+        return Result((), (), f"DELETE {deleted}")
 
     def _virtual(self, name: str):
         lowered = name.lower()

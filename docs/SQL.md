@@ -1,9 +1,9 @@
 # SQL surface (PostgreSQL wire, stage 1)
 
-Status: read-only stage 1. The server speaks PostgreSQL protocol v3 and
-executes a deliberately small SELECT subset over one Mycelium collection. It is
-not a general PostgreSQL server and does not claim PostgreSQL compatibility
-beyond the messages and queries listed here.
+Status: L1 write slice. The server speaks PostgreSQL protocol v3 and executes a
+deliberately small single-table SELECT, INSERT, UPDATE, and DELETE subset over
+one Mycelium collection. It is not a general PostgreSQL server and does not
+claim PostgreSQL compatibility beyond the messages and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](../labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
@@ -21,7 +21,8 @@ python -m mycelium.sql \
   --port 5432
 ```
 
-The database must already exist. The server opens it read-only and maps:
+The database must already exist. The server opens it writable by default; pass
+`--read-only` to reject writes. It maps:
 
 - `id` to the Mycelium key;
 - `embedding` to the stored vector;
@@ -59,9 +60,16 @@ send the same JSON text through `$1`.
 - `SET`, `BEGIN`, `COMMIT`, `ROLLBACK`, and `DISCARD` as no-ops so client
   startup probes do not fail.
 - `information_schema.tables` and `information_schema.columns`.
+- `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
+  parameters; the key column must be unique and the vector column must match
+  the collection dimension.
+- `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
+  updates are rejected, vector and payload columns are allowed.
+- `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
 
 Every other statement fails with a SQLSTATE error. There are no joins,
-aggregates, subqueries, `GROUP BY`, writes, DDL, or transactions with effects.
+aggregates, subqueries, `GROUP BY`, DDL, `RETURNING`, or transactions with
+effects. Writes autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
 
 ## Wire behavior
 
@@ -93,8 +101,10 @@ yet.
 
 ## Safety
 
-- The SQL path is read-only. `INSERT`, `UPDATE`, `DELETE`, and DDL are rejected
-  by the parser.
+- `INSERT`, `UPDATE`, and `DELETE` are available by default; `--read-only`
+  rejects them with SQLSTATE `25006`. DDL is rejected by the parser.
+- Writes autocommit and take the normal Mycelium single-writer lock. There is no
+  rollback after a multi-row statement has started writing.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
   not expose this port to the public internet.
 - The server does not implement TLS. Put it behind a local proxy if transport
@@ -117,8 +127,8 @@ index/lane/codec/exact-rerank/filter-pushdown plan.
 python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py
 ```
 
-The wire test drives startup, SSL refusal, a simple query, an extended query
-with portal suspension, and an error response using raw protocol bytes. A local
+The wire test drives startup, SSL refusal, simple reads and writes, an extended
+query with portal suspension, and an error response using raw protocol bytes. A local
 smoke with `psycopg` 3.3 (not a project dependency) also returned typed rows for
 simple and parameterized queries.
 

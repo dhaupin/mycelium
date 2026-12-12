@@ -559,3 +559,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `read_record`, and `parse_snapshot`; Node exposes `parseMycs4` and
   `readMycs4Record`. `MYCS3` remains the default writer. Tests:
   `tests/test_portable4.py`, `tests/portable4_node.test.mjs`.
+- T97: SQL L1 writes live in `mycelium/sql/parser.py` and
+  `mycelium/sql/executor.py`. `INSERT` rejects duplicate keys, `UPDATE` rejects
+  primary-key changes, values are coerced to catalog types, and pgwire returns
+  standard command tags. `python -m mycelium.sql` is writable by default;
+  `--read-only` opts out. Tests: `tests/test_sql_engine.py`,
+  `tests/test_sql_pgwire.py`.
