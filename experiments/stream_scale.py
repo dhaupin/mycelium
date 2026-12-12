@@ -81,6 +81,62 @@ def _hdf5_chunks(path: Path, count: int, batch: int):
             yield start, np.asarray(handle["train"][start:stop], dtype=np.float32)
 
 
+def _preflight_hdf5(
+    path: Path,
+    count: int | None,
+    queries: int | None = None,
+    k: int | None = None,
+) -> tuple[int, int, int]:
+    import h5py
+
+    with h5py.File(path, "r") as handle:
+        for name in ("train", "test"):
+            if name not in handle:
+                raise SystemExit(f"{path} needs a {name} dataset")
+        train = handle["train"]
+        test = handle["test"]
+        if train.ndim != 2 or test.ndim != 2:
+            raise SystemExit("train and test must be 2D datasets")
+        full = int(train.shape[0])
+        dim = int(train.shape[1])
+        if full < 1 or dim < 1:
+            raise SystemExit("train must have at least one row and one dimension")
+        if int(test.shape[1]) != dim:
+            raise SystemExit(
+                f"test dim {int(test.shape[1])} does not match train dim {dim}"
+            )
+        total = int(count or full)
+        if total < 1:
+            raise SystemExit("--count must be >= 1")
+        if total > full:
+            raise SystemExit(f"--count {total} exceeds the corpus ({full})")
+        if queries is not None:
+            if queries < 1:
+                raise SystemExit("--queries must be >= 1")
+            if queries > int(test.shape[0]):
+                raise SystemExit(
+                    f"--queries {queries} exceeds test rows ({int(test.shape[0])})"
+                )
+        if k is not None and k < 1:
+            raise SystemExit("--k must be >= 1")
+        if (
+            queries is not None
+            and k is not None
+            and total == full
+            and "neighbors" in handle
+        ):
+            neighbors = handle["neighbors"]
+            if (
+                neighbors.ndim != 2
+                or int(neighbors.shape[0]) < queries
+                or int(neighbors.shape[1]) < k
+            ):
+                raise SystemExit(
+                    "neighbors shape does not cover --queries and --k"
+                )
+    return full, dim, total
+
+
 def _hdf5_query(path: Path, queries: int, k: int, count: int):
     import h5py
 
@@ -370,12 +426,7 @@ def run_shard_worker(args) -> int:
         factory = lambda: _synthetic_chunks(count, dim, args.batch, args.seed)
     else:
         path = Path(args.data_dir)
-        import h5py
-
-        with h5py.File(path, "r") as handle:
-            full = len(handle["train"])
-            dim = int(handle["train"].shape[1])
-        count = int(args.count or full)
+        _, dim, count = _preflight_hdf5(path, args.count)
         factory = lambda: _hdf5_chunks(path, count, args.batch)
     spec = ShardSpec(dim, int(args.shards))
     build_shards(args, spec, dim, factory, only_shard=int(args.shard_worker))
@@ -401,17 +452,12 @@ def run(args) -> dict:
         path = Path(args.data_dir)
         if not path.is_file():
             raise SystemExit(f"streaming loader needs an HDF5 file: {path}")
-        import h5py
-
-        with h5py.File(path, "r") as handle:
-            full = len(handle["train"])
-            dim = int(handle["train"].shape[1])
-        count = int(args.count or full)
-        if count > full:
-            raise SystemExit(f"--count {count} exceeds the corpus ({full})")
+        full, dim, count = _preflight_hdf5(
+            path, args.count, args.queries, args.k
+        )
         query, truth = _hdf5_query(path, args.queries, args.k, count)
         corpus = {
-            "name": "sift1m" if count == full else "sift1m-subset",
+            "name": args.corpus if count == full else f"{args.corpus}-subset",
             "dim": dim,
             "count": count,
             "synthetic": False,
@@ -512,7 +558,11 @@ def run(args) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--corpus", choices=["synthetic", "sift1m"], default="synthetic")
+    parser.add_argument(
+        "--corpus",
+        choices=["synthetic", "sift1m", "sift10m"],
+        default="synthetic",
+    )
     parser.add_argument("--data-dir", default="/workspace/data/sift-128-euclidean.hdf5")
     parser.add_argument("--count", type=int, default=10_000_000)
     parser.add_argument("--dim", type=int, default=128)

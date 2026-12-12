@@ -126,6 +126,23 @@ MYCELIUM_NATIVE=on python -m experiments.stream_scale \
   --root /data/stream-10m --out labs/data/stream_10m.json
 ```
 
+For the SIFT gate, name the corpus explicitly:
+
+```bash
+MYCELIUM_NATIVE=on python -m experiments.stream_scale \
+  --corpus sift10m --data-dir /data/sift-10m.hdf5 \
+  --count 10000000 --dim 128 --queries 100 --k 10 \
+  --shards 8 --index flat --batch 5000 --compact \
+  --max-rss-mb 16000 --isolate-shards --resume \
+  --root /data/stream-10m-sift --out labs/data/stream_10m_sift.json
+```
+
+`--corpus sift10m` writes `corpus.name = "sift10m"` (or `sift10m-subset`
+when `--count` is smaller). The preflight checks the HDF5 `train`/`test`
+dimensions, the query count, and the `neighbors` shape before any shard is
+built, so a 10M file cannot produce a `sift1m` receipt. Record the file SHA-256
+and license in `experiments/corpora.json` when the corpus is fetched.
+
 `--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
 `--resume` skips completed shards after a restart. `--max-rss-mb` writes a
 failure receipt instead of letting the OOM killer end the run. The 10M synthetic
