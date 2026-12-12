@@ -138,6 +138,43 @@ The catalog is a local index, not a registry. It does not upload, resolve
 remote lanes, or enforce a license. A future remote catalog can reuse the same
 record format, but it is not part of this slice.
 
+## Adaptive lane selection
+
+`mycelium/lane_select.py` chooses a measured lane for a dimension and budget.
+It reads the Pareto rows from `labs/data/lane_real_report.json` by default, or a
+report passed explicitly. It does not train, benchmark, or invent metrics at
+selection time.
+
+```python
+from mycelium import select_lane
+
+choice = select_lane(64, min_recall=0.95, max_bytes=80, prefer="balanced")
+print(choice.lane_id, choice.index, choice.metrics)
+# d4.v1.d64.b4.q8 d4pq {...}
+```
+
+```bash
+mycelium lane-recommend --dim 64 --min-recall 0.95 --max-bytes 80 --json
+mycelium lane-recommend --dim 64 --kernel e8 --prefer latency
+```
+
+Filters:
+
+- `max_bytes` — maximum `bytes_per_code`;
+- `min_recall` — minimum measured `recall_at_10` (or `self_hit` for the
+  synthetic sweep);
+- `max_mse` — maximum reconstruction error;
+- `kernel` — `d4` or `e8`.
+
+Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
+recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for
+larger ones, and `ivf`/`e8ivf` for `latency`. Pass `index=` to override it.
+The selected codec is always a measured lane; the index is advisory until the
+planner can measure index-specific recall on the same corpus.
+
+Selection fails closed when no measured lane satisfies the constraints, when
+the dimension has no report rows, or when a preference or index is unknown.
+
 ## Changing models
 
 An embedding model defines the vector space. Swapping models means:

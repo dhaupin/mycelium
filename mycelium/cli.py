@@ -19,6 +19,7 @@ from . import __version__
 from .branches import BranchStore
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
+from .lane_select import LaneSelector
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
 from .store.kv import MyceliumKV
@@ -904,6 +905,24 @@ def cmd_remote_record(args) -> dict:
     )
 
 
+def cmd_lane_recommend(args) -> dict:
+    selector = (
+        LaneSelector.from_file(args.report)
+        if args.report
+        else LaneSelector.from_default()
+    )
+    choice = selector.select(
+        args.dim,
+        max_bytes=args.max_bytes,
+        min_recall=args.min_recall,
+        max_mse=args.max_mse,
+        kernel=args.kernel,
+        prefer=args.prefer,
+        index=args.index,
+    )
+    return _result("lane-recommend", dim=args.dim, lane=choice.to_dict())
+
+
 def cmd_lane_add(args) -> dict:
     spec_data = _loads(args.spec, "--spec")
     if not isinstance(spec_data, dict):
@@ -1375,6 +1394,22 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.add_argument("--verify", action="store_true")
     remote_record.set_defaults(handler=cmd_remote_record)
 
+    lane_recommend = _command(
+        subparsers, "lane-recommend", "pick a lane from measured Pareto data"
+    )
+    lane_recommend.add_argument("--dim", type=int, required=True)
+    lane_recommend.add_argument("--report")
+    lane_recommend.add_argument("--max-bytes", type=int)
+    lane_recommend.add_argument("--min-recall", type=float)
+    lane_recommend.add_argument("--max-mse", type=float)
+    lane_recommend.add_argument("--kernel", choices=("d4", "e8"))
+    lane_recommend.add_argument(
+        "--prefer", choices=("bytes", "recall", "mse", "balanced", "latency"),
+        default="balanced",
+    )
+    lane_recommend.add_argument("--index", choices=INDEX_CHOICES)
+    lane_recommend.set_defaults(handler=cmd_lane_recommend)
+
     lane_add = _command(
         subparsers, "lane-add", "add a lane spec to a local catalog"
     )
@@ -1640,6 +1675,12 @@ def _human(data: dict) -> str:
         return (
             f"remote record {data['index']} key={data['key']} "
             f"bytes={data['stats']['bytes_read']}"
+        )
+    if command == "lane-recommend":
+        lane = data["lane"]
+        return (
+            f"recommended {lane['lane_id']} index={lane['index']} "
+            f"({lane['reason']})"
         )
     if command == "lane-add":
         lane = data["lane"]

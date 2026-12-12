@@ -8,6 +8,7 @@ from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
 from .lane_catalog import LaneCatalog, LaneEntry
+from .lane_select import LaneChoice, LaneSelector, select_lane
 from .remote import HttpRangeSource, RangeStats, RemoteSnapshot
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store.kv import MyceliumKV
@@ -27,6 +28,9 @@ __all__ = [
     "LaneSpec",
     "LaneCatalog",
     "LaneEntry",
+    "LaneChoice",
+    "LaneSelector",
+    "select_lane",
     "SearchSpec",
     "PUBLIC",
     "PRIVATE",

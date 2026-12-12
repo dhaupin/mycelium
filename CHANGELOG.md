@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Adaptive lane selection.** `mycelium/lane_select.py` adds `LaneSelector`,
+  `LaneChoice`, and `select_lane()`. It filters measured Pareto rows by
+  dimension, bytes, recall, MSE, and kernel, then chooses by `bytes`, `recall`,
+  `mse`, `balanced`, or `latency`. CLI: `lane-recommend`.
 - **Snapshot branches and time travel.** `mycelium/branches.py` adds
   `BranchStore`: immutable branch snapshots under `branches/<name>/`, parent
   lineage, `HEAD`, SHA-256 verification, checkout into a new database, delete,

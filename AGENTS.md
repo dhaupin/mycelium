@@ -601,3 +601,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `db.branch_store()`; CLI: `branch`, `branches`, `branch-log`,
   `branch-checkout`, `branch-delete`, `branch-gc`. Docs: `docs/BRANCHES.md`;
   tests: `tests/test_branches.py`.
+- T104: `mycelium/lane_select.py` chooses a measured Pareto lane.
+  `LaneSelector.from_default()` reads `labs/data/lane_real_report.json`; filters
+  are dimension, `max_bytes`, `min_recall`, `max_mse`, and `kernel`;
+  preferences are `bytes`, `recall`, `mse`, `balanced`, `latency`. The index is
+  advisory (`flat`, `d4pq`, `e8pq`, `ivf`, `e8ivf`). CLI: `lane-recommend`.
+  Docs: `docs/LANES.md`; tests: `tests/test_lane_select.py`.
