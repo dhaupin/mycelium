@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **HTTP/R2 range reader.** `mycelium/remote.py` adds `HttpRangeSource` and
+  `RemoteSnapshot` for `MYCS4`. A reader fetches the header, directory,
+  manifest, and only the index/key/payload/code ranges it needs; it reports
+  request and byte counts and fails closed when a server ignores `Range` or an
+  object changes mid-read. CLI: `remote-info`, `remote-record`.
 - **Local lane catalog.** `LaneCatalog` stores data-only `LaneSpec` records in
   `private/` and `public/` roots, reads private first, verifies each record
   against its canonical hash, and releases a private lane by writing the public

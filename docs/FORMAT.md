@@ -67,8 +67,9 @@ across runtimes; see section 8.
 | `MYCD3\n` | current delta journal | - | - | CRC32 per record |
 | `MYCW1\n` | native WAL | - | - | none |
 
-`MYCS4` is a planned section-directory format; see
-[FORMAT_PLAN.md](FORMAT_PLAN.md). It is not implemented in Phase 0.
+`MYCS4` is implemented in `mycelium/portable4.py` and read by the Python and
+Node readers. A bounded HTTP reader is in `mycelium/remote.py`; see
+[REMOTE.md](REMOTE.md). The detailed layout is in [FORMAT_PLAN.md](FORMAT_PLAN.md).
 
 ## 3. `MYCS3` portable snapshot
 
@@ -216,7 +217,9 @@ dispatches on `codec` and validates `code_nbytes == dim`.
 `MYCS4` keeps the same manifest fields and packed code bytes as `MYCS3`, but
 replaces the two length-prefixed blobs with a fixed header and a directory of
 independently checksummed sections. The detailed layout is in
-[FORMAT_PLAN.md](FORMAT_PLAN.md).
+[FORMAT_PLAN.md](FORMAT_PLAN.md). The section directory is what makes bounded
+HTTP reads possible: a reader fetches the header, directory, manifest, and only
+the index/key/payload/code ranges it needs. See [REMOTE.md](REMOTE.md).
 
 ```text
 0       6    magic "MYCS4\n"

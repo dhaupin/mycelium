@@ -56,6 +56,8 @@ lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
+remote-info URL [--header NAME=VALUE]
+remote-record URL INDEX [--header NAME=VALUE] [--verify]
 ```
 
 `--json` works before or after the command name. Every command supports it.
@@ -86,6 +88,8 @@ lane-release ROOT LANE_ID [--metadata JSON]
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
+| `remote-info` | Read a remote `MYCS4` header and manifest through HTTP Range requests; reports requests, bytes read, count, dimension, and codec. |
+| `remote-record` | Read one remote `MYCS4` record by index through bounded HTTP Range requests. `--verify` re-reads and checks every section. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |

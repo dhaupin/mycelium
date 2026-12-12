@@ -577,3 +577,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   then removing the private directory. CLI: `lane-add`, `lane-list`,
   `lane-show`, `lane-release`. Docs: `docs/LANES.md`; tests:
   `tests/test_lane_catalog.py`.
+- T100: `mycelium/remote.py` is the bounded HTTP/R2 reader for MYCS4.
+  `HttpRangeSource` discovers size with HEAD, sends `Range` and `If-Match`,
+  rejects ignored ranges/short reads/ETag changes, and `RemoteSnapshot` caches
+  the header/manifest and fetches one record's index/key/payload/code ranges.
+  CLI: `remote-info`, `remote-record`. Docs: `docs/REMOTE.md`; tests:
+  `tests/test_remote_snapshot.py`.

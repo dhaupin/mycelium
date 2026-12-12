@@ -19,6 +19,7 @@ from . import __version__
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .portable_reader import load_portable
+from .remote import HttpRangeSource, RemoteSnapshot
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
 from .store.locking import DatabaseLockedError, FileLock
@@ -814,6 +815,39 @@ def cmd_search(args) -> dict:
         )
 
 
+def _remote_headers(values) -> dict:
+    headers = {}
+    for item in values or ():
+        if "=" not in item:
+            raise ValidationError("--header must be NAME=VALUE")
+        name, value = item.split("=", 1)
+        if not name:
+            raise ValidationError("--header name must not be empty")
+        headers[name] = value
+    return headers
+
+
+def cmd_remote_info(args) -> dict:
+    source = HttpRangeSource(args.url, headers=_remote_headers(args.header))
+    snapshot = RemoteSnapshot(source)
+    return _result("remote-info", url=args.url, **snapshot.stats())
+
+
+def cmd_remote_record(args) -> dict:
+    source = HttpRangeSource(args.url, headers=_remote_headers(args.header))
+    snapshot = RemoteSnapshot(source)
+    key, payload, code = snapshot.record(args.index, verify=args.verify)
+    return _result(
+        "remote-record",
+        url=args.url,
+        index=args.index,
+        key=key,
+        payload=payload,
+        code=code.hex(),
+        stats=snapshot.stats(),
+    )
+
+
 def cmd_lane_add(args) -> dict:
     spec_data = _loads(args.spec, "--spec")
     if not isinstance(spec_data, dict):
@@ -1227,6 +1261,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    remote_info = _command(
+        subparsers, "remote-info", "read a remote MYCS4 manifest with HTTP ranges"
+    )
+    remote_info.add_argument("url")
+    remote_info.add_argument("--header", action="append", help="NAME=VALUE")
+    remote_info.set_defaults(handler=cmd_remote_info)
+
+    remote_record = _command(
+        subparsers, "remote-record", "read one remote MYCS4 record with HTTP ranges"
+    )
+    remote_record.add_argument("url")
+    remote_record.add_argument("index", type=int)
+    remote_record.add_argument("--header", action="append", help="NAME=VALUE")
+    remote_record.add_argument("--verify", action="store_true")
+    remote_record.set_defaults(handler=cmd_remote_record)
+
     lane_add = _command(
         subparsers, "lane-add", "add a lane spec to a local catalog"
     )
@@ -1461,6 +1511,16 @@ def _human(data: dict) -> str:
         return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "delete-where":
         return f"deleted {data['deleted']} records ({data['count']} remain)"
+    if command == "remote-info":
+        return (
+            f"remote {data['format']} count={data['count']} dim={data['dim']} "
+            f"bytes={data['bytes_read']} requests={data['requests']}"
+        )
+    if command == "remote-record":
+        return (
+            f"remote record {data['index']} key={data['key']} "
+            f"bytes={data['stats']['bytes_read']}"
+        )
     if command == "lane-add":
         lane = data["lane"]
         return (

@@ -1,0 +1,69 @@
+# Remote `MYCS4` reads over HTTP and R2
+
+`MYCS4` is designed for bounded reads. Its header names a directory of
+independently checksummed sections, so a reader can fetch one record without
+downloading the whole snapshot. `mycelium/remote.py` implements that path for a
+local HTTP server or an R2 object.
+
+```python
+from mycelium.remote import RemoteSnapshot
+
+snapshot = RemoteSnapshot.open(
+    "https://bucket.example.com/corpus.mycs4",
+    headers={"Authorization": "Bearer ..."},
+)
+print(snapshot.count, snapshot.dim, snapshot.manifest["codec"])
+key, payload, code = snapshot.record(42)
+print(snapshot.stats())
+```
+
+`RemoteSnapshot` reads the 64-byte header, the directory, and the manifest once.
+Each `record()` then reads two 16-byte record-index entries, the key range, the
+payload range, and one code. `stats()` reports the number of requests, total
+bytes, and every range. A one-record read should be far smaller than the file.
+
+## Transport rules
+
+- `size()` uses `HEAD` and `Content-Length`. If the server rejects `HEAD`, it
+  falls back to `GET` with `Range: bytes=0-0` and reads the total from
+  `Content-Range`.
+- Every `read()` sends `Range: bytes=start-end`. A `206` response must carry a
+  matching `Content-Range`. A `200` response is accepted only when the request
+  covers the whole object.
+- The first response's `ETag` is sent as `If-Match` on later reads. A changed
+  ETag, changed object size, short body, or ignored `Range` raises `ValueError`.
+- There is no implicit full download and no silent fallback to a GET.
+- `verify=True` on `record()` re-reads and checks the CRC of every required
+  section. Use it for audits, not the hot path.
+
+## R2 and private objects
+
+The source is generic HTTP; it does not import an R2 SDK. Use a pre-signed URL
+or pass an `Authorization` header. A Worker can proxy the object and add CORS or
+auth. The bucket must answer `Range` requests and expose `Content-Range` and
+`ETag`; that is normal R2 behavior.
+
+Browser reads need `Range` in the CORS allow-list and `Content-Range`/`ETag` in
+`Access-Control-Expose-Headers`. The browser path is not implemented yet; the
+Python source is the reference for the request rules.
+
+## CLI
+
+```bash
+python -m mycelium remote-info https://bucket.example.com/corpus.mycs4 --json
+python -m mycelium remote-record https://bucket.example.com/corpus.mycs4 42 --json
+```
+
+`remote-info` reports `count`, `dim`, `codec`, `requests`, `bytes_read`, and
+`file_bytes`. `remote-record` returns the key, payload, code as hex, and the
+same stats. Add `--header NAME=VALUE` for auth; repeat it for multiple headers.
+
+## Tests
+
+`tests/test_remote_snapshot.py` starts a real local HTTP server with `Range`
+support, reads one record, asserts the bytes read are below the file size, and
+checks that ignored ranges and changed ETags fail closed.
+
+```bash
+python -m pytest -q tests/test_remote_snapshot.py
+```

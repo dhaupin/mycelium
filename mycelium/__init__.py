@@ -4,10 +4,11 @@ __version__ = "0.1.0"
 
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
+from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
 from .lane_catalog import LaneCatalog, LaneEntry
+from .remote import HttpRangeSource, RangeStats, RemoteSnapshot
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
-from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC
 from .store.lane_spec import LaneSpec, SearchSpec
@@ -31,6 +32,9 @@ __all__ = [
     "FitSaturationError",
     "FitSaturationWarning",
     "PayloadNotJSONError",
+    "HttpRangeSource",
+    "RangeStats",
+    "RemoteSnapshot",
     "SearchBudget",
     "SearchExplain",
     "BudgetedSearch",
