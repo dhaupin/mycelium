@@ -885,4 +885,4 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   234.68 ms. The 1M p99 gate remains open; next is a durable-host 1M forked run
   plus cluster admission and request timeouts. Report:
   `labs/reports/S4_SERVICE_CLUSTER.md`; receipts:
-  `labs/data/s4_service_cluster_{1,2,4}.json`.
+  `labs/data/s4_service_cluster_{1,2,4}.json`. PR #68.

@@ -226,7 +226,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4 | Query-service SLO and concurrency | in_progress | Admission control + 100k and 1M harnesses + forked workers; 1M c1/c4/c8 p99 23.71/90.42/163.61 ms, QPS ~61; 100k 4-worker c8 81.9 QPS, p50 84.10 ms; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/S4_SERVICE_CLUSTER.md` |
 | S4a | HTTP admission control and 100k service slice | done | `HttpApiServer(max_concurrent=N)`, `serve-http --max-concurrent`, 503/53300 + `Retry-After`; `experiments/service_slo.py`, `docs/SERVICE.md`; PR #67 |
 | S4b | 1M HTTP concurrency and budget harness | done | `experiments/query_slo.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
-| S4c | Forked read-only HTTP workers | done | `serve-http --read-only --workers N --warm-index`; POSIX `SO_REUSEPORT`; parent warms then forks with COW; `experiments/service_cluster.py`; 100k c8 1/2/4 workers 47.4/59.9/81.9 QPS; `labs/reports/S4_SERVICE_CLUSTER.md` |
+| S4c | Forked read-only HTTP workers | done | `serve-http --read-only --workers N --warm-index`; POSIX `SO_REUSEPORT`; parent warms then forks with COW; `experiments/service_cluster.py`; 100k c8 1/2/4 workers 47.4/59.9/81.9 QPS; `labs/reports/S4_SERVICE_CLUSTER.md`; PR #68 |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
@@ -2845,7 +2845,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Receipts: `labs/data/s4_service_cluster_{1,2,4}.json` and
   `labs/data/s4_service_cluster_4_cap2.json`. Report:
   `labs/reports/S4_SERVICE_CLUSTER.md`. Docs: `docs/SERVICE.md`,
-  `docs/HTTP_API.md`.
+  `docs/HTTP_API.md`. PR #68.
 - S4 remains in progress. The 1M p99 20 ms gate still needs a durable-host 1M
   forked-worker run plus cluster-level admission and request timeouts. The 10M
   and 24-hour gates still need a durable host.
