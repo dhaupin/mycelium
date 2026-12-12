@@ -92,10 +92,13 @@ queueing without bound.
 
 ## Limits
 
-- This is a 100k local slice. It does not close the 1M p99 20 ms gate.
+- This is a 100k local slice. It does not close the 1M p99 20 ms gate. A 1M
+  E8-IVF service run is recorded in
+  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): p99 is 23.71 ms at
+  concurrency 1 and QPS stays near 61 as clients queue on the same lock.
 - One process, one database, one collection. Search is serialized by the process
   lock; the next step is a lock-free read path or multiple process replicas.
 - No TLS, request timeout, connection cap, streaming, or compression.
 - The cap protects in-flight work, not every socket or thread.
-- S4 remains open until a real 1M service run records recall, p99, QPS, and error
-  behavior on a durable host.
+- S4 remains open until a durable-host 1M service run records recall, p99, QPS,
+  and error behavior; the local 1M slice is evidence, not that gate.

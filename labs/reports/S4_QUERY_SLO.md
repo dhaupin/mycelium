@@ -1,4 +1,4 @@
-# S4: query-service SLO and concurrency (first slice)
+# S4b: 1M query-service concurrency and p99 budget
 
 Date: 2026-12-12. Scope: one local HTTP process, one read-only 1M SIFT1M
 collection, `e8ivf`, nprobe 8, k=10. This is not a production SLO claim.
@@ -64,5 +64,9 @@ the local 20 ms gate remains open. The T123 store benchmark reported p50
 - The budget uses the PRD local p99 target. The result is a failed gate, not a
   production readiness claim.
 - The 10M and 24-hour gates still need a durable host.
+
+A 100k exact slice with `max_concurrent` admission control is recorded in
+`labs/reports/S4_SERVICE_SLO.md`. It shows the same queueing shape and the
+fail-closed `503` path under overload.
 
 Receipt: `labs/data/s4_query_slo.json`.

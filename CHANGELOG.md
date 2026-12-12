@@ -30,7 +30,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   latency, QPS, RSS, bytes, or build regressions. The `scale-gate` workflow
   checks a fixed 20k receipt. Docs: `docs/COST.md`; report:
   `labs/reports/S6_COST_MODEL.md`.
-- **Query-service concurrency harness (S4a).** `experiments.query_slo` runs
+- **HTTP admission control (S4a).** `HttpApiServer(max_concurrent=N)` and
+  `mycelium serve-http --max-concurrent N` cap in-flight requests; excess work
+  gets `503`/`53300` with `Retry-After: 1`. `/health` reports the cap. A 100k
+  synthetic slice is stable at 46 QPS with zero errors under the cap; the cap-2
+  overload drill rejects 95/100 requests quickly. Docs: `docs/SERVICE.md`;
+  report: `labs/reports/S4_SERVICE_SLO.md`.
+- **1M query-service concurrency harness (S4b).** `experiments.query_slo` runs
   the real JSON HTTP search endpoint on a read-only 1M SIFT1M collection and
   records p50/p95/p99, QPS, errors, and a p99/QPS/error budget. At concurrency
   1/4/8 the measured QPS stays near 61 while p99 grows from 23.7 ms to 90.4 ms

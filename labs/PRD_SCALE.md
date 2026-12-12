@@ -291,8 +291,11 @@ concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
 All runs have zero errors, but all fail the local 20 ms p99 target. The HTTP
 handler serializes searches on one process lock; removing that lock alone is
 not enough because the native scan already uses the four available cores.
-Report: `../labs/reports/S4_QUERY_SLO.md`; receipt:
-`../labs/data/s4_query_slo.json`.
+A separate 100k exact slice adds `max_concurrent` admission control and a
+fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
+cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
+`../labs/reports/S4_SERVICE_SLO.md`; receipts: `../labs/data/s4_query_slo.json`,
+`../labs/data/s4_service_slo.json`.
 
 ### S3 first slice (2026-12-12)
 

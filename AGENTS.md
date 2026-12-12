@@ -817,7 +817,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 852 Python, 242 Node; docs link check 138 files, 0
+- Tests after this batch: 863 Python, 242 Node; docs link check 140 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -863,7 +863,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   recall, latency, QPS, RSS, bytes, or build regressions. Docs:
   `docs/COST.md`; report: `labs/reports/S6_COST_MODEL.md`. PR #65 and #66 are
   merged on `staging`. Next scale slice is S4 (query-service concurrency/SLO).
-- S4a: `experiments/query_slo.py` starts `HttpApiServer` on a read-only DB and
+- S4a: `HttpApiServer(max_concurrent=N)` and `serve-http --max-concurrent`
+  cap in-flight requests; excess work gets `503`/`53300` with `Retry-After: 1`.
+  `experiments/service_slo.py` records a 100k exact slice at ~46 QPS and a
+  cap-2 overload drill (95/100 fast 503s). Docs: `docs/SERVICE.md`; report:
+  `labs/reports/S4_SERVICE_SLO.md`. PR #67 is merged.
+- S4b: `experiments/query_slo.py` starts `HttpApiServer` on a read-only DB and
   sends concurrent search requests. 1M SIFT1M, e8ivf nprobe 8, 1,000 requests:
   concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
   `HttpApiServer._search` serializes on `api.lock`; removing it alone will not
