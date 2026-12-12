@@ -2362,6 +2362,11 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   and npm returned `404` on `PUT`. Both need the `mycelium-db` trusted
   publisher fixed. Do not move the tag; rerun the failed jobs after the fix.
 - Report: `labs/reports/T119_RELEASE.md`.
+- Vant `axolotl` `4aa02c1` is installed at `/workspace/project/vant` (not
+  `/tmp`). The Hypha brain was restored from the committed stone (22/22 files)
+  and updated for 0.2.0. The refreshed stone is
+  `horcrux/hypha-p_mycelium-lattice-2026.svg`, SHA-256
+  `19bf59e7b37d8bd7c4a4894b905ea8a27afccf6d89f68c64846acca3ac80ff6e`.
 
 ## 2026-12-12 - Format and API hardening (T118)
 

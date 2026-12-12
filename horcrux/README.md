@@ -16,13 +16,14 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-12 at repo `staging` `8f124eb`. The brain describes 0.1.0 as
-the live, untagged registry bootstrap and 0.2.0 as the first tagged,
-provenance-bearing release. It records the T106-T114 store/DB passes and the
-crates.io switch to Trusted-Publishing-only. The measured wall is 726 Python
-passed with 9 skipped, 237 Node passed, and 18 Rust tests.
+Refreshed 2026-12-12 at repo `staging` `966f2ee`; release tag `v0.2.0` points at
+`74b6e31`. The brain describes 0.2.0 as tagged: native PyPI and crates.io are
+live, while pure PyPI (`403`) and npm (`404`) need their trusted publishers
+fixed. It records T115-T119 and the release blocker. The measured wall is 759
+Python passed with 9 skipped, 238 Node passed, 18 Rust tests, and conformance
+123/123.
 
-SHA-256: `ca07148d671b40b2d940e2c2105890b2a0656524442b913fdefba8b5b3ffcf7b`
+SHA-256: `19bf59e7b37d8bd7c4a4894b905ea8a27afccf6d89f68c64846acca3ac80ff6e`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
