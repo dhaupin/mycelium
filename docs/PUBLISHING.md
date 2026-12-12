@@ -173,15 +173,20 @@ cargo publish --dry-run -p mycelium-db
 cargo publish -p mycelium-db
 ```
 
-The first publish created the crate. The bootstrap token only needs the
-`publish-new` scope and a short expiry; revoke it after the upload.
-`publish-update` is not needed once Trusted Publishing is configured.
+The first publish created the crate. That bootstrap token is revoked, and the
+crate now requires Trusted Publishing for every new version (`trustpub_only:
+true` on crates.io). Token publishing is disabled; the OIDC lane is the only
+working path.
 
-Later releases use Trusted Publishing: configure the crate with repository
-`dhaupin/mycelium`, workflow `release.yml`, and environment `crates-io`. The
-release workflow exchanges a short-lived token with
-`rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN` secret
-is needed.
+The trusted publisher is repository `dhaupin/mycelium`, workflow `release.yml`,
+environment `crates-io`. The release workflow exchanges a short-lived token
+with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
+secret is needed or stored.
+
+Because token publishing is disabled, a missing or mismatched trusted
+publisher blocks the next release. Before tagging 0.2.0, confirm that triple in
+the crates.io crate settings. `cargo publish --dry-run -p mycelium-db`
+validates packaging locally but does not exercise the OIDC exchange.
 
 ## Release order
 

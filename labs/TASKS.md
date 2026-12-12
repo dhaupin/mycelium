@@ -2351,8 +2351,12 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `/workspace/project/vant`; the Hypha brain was restored from the committed
   stone and updated for T106-T114.
 - The horcrux was re-cut on 2026-12-12. `horcrux/README.md` carries the new
-  SHA-256 (`796d300f...`) and the 726 / 237 / 18 counts. Restore round-trip:
-  22/22 brain files landed, 0 refused.
+  SHA-256 and the 726 / 237 / 18 counts. Restore round-trip: 22/22 brain files
+  landed, 0 refused.
+- crates.io: the 0.1.0 bootstrap token was revoked and the crate now requires
+  Trusted Publishing for all new versions. The release lane already exchanges a
+  short-lived token with `rust-lang/crates-io-auth-action`; confirm the
+  repository/workflow/environment triple before tagging 0.2.0.
 - No product code changed in this pass.
 
 ## 2026-12-12 - Community store and browser arena (C1/B1)
