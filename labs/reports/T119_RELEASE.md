@@ -47,9 +47,11 @@ crates.io  mycelium-db          0.2.0        ok
 ```
 
 The token exchange and Sigstore attestation succeeded; PyPI rejected the token
-for this project. The native project accepted the same lane, so the workflow,
-environment, and OIDC plumbing work. The `mycelium-db` trusted publisher is
-missing or does not match the claims.
+for this project. PyPI mints a short-lived token scoped to every project whose
+Trusted Publisher matches the OIDC claims. A `403` for `mycelium-db` therefore
+means that project has no matching publisher, not that the workflow is broken.
+The native project accepted the same lane, so the workflow, environment, and
+OIDC plumbing work.
 
 Required settings on PyPI for `mycelium-db`:
 
@@ -60,8 +62,10 @@ Required settings on PyPI for `mycelium-db`:
 | Workflow | `release.yml` |
 | Environment | `pypi` |
 
-Compare them with `mycelium-db-native`, which is already working. The workflow
-name is the file name (`release.yml`), not the display name (`release`).
+Manage it at
+<https://pypi.org/manage/project/mycelium-db/settings/publishing/>. Compare it
+with `mycelium-db-native`, which is already working. The workflow name is the
+file name (`release.yml`), not the display name (`release`).
 
 ## Failure 2: npm
 
@@ -90,7 +94,8 @@ npm trust list mycelium-db
 ```
 
 The matching settings are repository `dhaupin/mycelium`, workflow
-`release.yml`, environment `npm`.
+`release.yml`, environment `npm`. Manage the package at
+<https://www.npmjs.com/package/mycelium-db/access> or with `npm trust`.
 
 ## Rerun after the fix
 

@@ -23,7 +23,7 @@ fixed. It records T115-T119 and the release blocker. The measured wall is 759
 Python passed with 9 skipped, 238 Node passed, 18 Rust tests, and conformance
 123/123.
 
-SHA-256: `ba4af8cfaa1a900f61ca89cea5ea2be2b477c300a4d0cdf4d157f8e0b0ae86d7`
+SHA-256: `dd649f5e3fec5a5dedaed12094aac1b4fde83604f0ca947ca1b4a29d82ed31b6`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
