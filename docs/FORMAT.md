@@ -61,6 +61,7 @@ across runtimes; see section 8.
 | `MYCS1\n` | legacy portable snapshot | raw JSON | raw | none |
 | `MYCS2\n` | compressed portable snapshot | zlib JSON | raw | none |
 | `MYCS3\n` | current portable snapshot | zlib JSON | raw | SHA-256 trailer |
+| `MYCS4\n` | section-directory portable snapshot | plain JSON section | raw sections | header + per-section CRC-32, manifest SHA-256 |
 | `MYCD1\n` | legacy delta journal | - | - | none |
 | `MYCD2\n` | compressed-era delta journal | - | - | CRC32 per record |
 | `MYCD3\n` | current delta journal | - | - | CRC32 per record |
@@ -210,7 +211,50 @@ The codec is a registry pilot, not a default lane. See
 [CODECS.md](CODECS.md). It uses the same `MYCS3` compact code slot; a reader
 dispatches on `codec` and validates `code_nbytes == dim`.
 
-### 3.7 Compatibility
+### 3.7 `MYCS4` section-directory snapshot
+
+`MYCS4` keeps the same manifest fields and packed code bytes as `MYCS3`, but
+replaces the two length-prefixed blobs with a fixed header and a directory of
+independently checksummed sections. The detailed layout is in
+[FORMAT_PLAN.md](FORMAT_PLAN.md).
+
+```text
+0       6    magic "MYCS4\n"
+6       2    header_version (u16, 1)
+8       2    flags (u16, 0)
+10      2    header_size (u16, 64)
+12      4    section_count (u32)
+16      8    file_length (u64)
+24      8    directory_offset (u64, 64)
+32      4    directory_length (u32, section_count * 32)
+36      4    header_crc32 over bytes 0..35
+40      24   reserved (zero)
+64      ...  directory entries, then 8-byte-aligned sections
+```
+
+Each 32-byte directory entry is `<section_id u32, flags u32, offset u64,
+length u64, crc32 u32, reserved u32>`. Entries are sorted by id and sections
+may not overlap. Required sections are `manifest` (1), `record_index` (2),
+`key_blob` (3), `payload_blob` (4), and `codes` (5); `lane_spec` (6) is
+optional.
+
+`record_index` stores `(count + 1)` pairs of `u64 key_offset` and
+`u64 payload_offset`, relative to their blobs. A record's code is at
+`codes.offset + index * code_nbytes`. The manifest carries a `content_hash`
+over its canonical JSON without `content_hash`, `created`, or `updated`.
+Canonical numbers use 17 significant digits so Python and Node produce the same
+hash.
+
+A reader can fetch the header and directory once, then one record's index
+entry, key, payload, and code with bounded ranges. Python exposes
+`mycelium.portable4.RangeSource`, `FileRangeSource`, `BytesRangeSource`, and
+`read_record()`. Node exposes `parseMycs4()` and `readMycs4Record()`.
+
+`MYCS3` remains the default writer. `export_portable(..., format="mycs4")` and
+`mycelium export --format mycs4` opt in. A `MYCS3` reader rejects `MYCS4` with an
+unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
+
+### 3.8 Compatibility
 
 - A `MYCS3` reader must accept `MYCS1`, `MYCS2`, and `MYCS3`.
 - A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown

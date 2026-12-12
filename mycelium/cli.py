@@ -32,7 +32,7 @@ EXIT_INTEGRITY = 5
 INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
 CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4", "scalar-int8")
 LANE_VISIBILITY_CHOICES = ("public", "private")
-PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 BATCH_SIZE = 512
 
 
@@ -866,6 +866,7 @@ def cmd_export(args) -> dict:
                 release_lane=args.release_lane,
                 sort_keys=args.sort_keys,
                 timestamps=not args.no_timestamps,
+                format=args.format,
             )
         except ValueError as exc:
             raise ValidationError(f"portable export failed: {exc}") from None
@@ -1204,9 +1205,15 @@ def build_parser() -> argparse.ArgumentParser:
     stats.add_argument("path")
     stats.set_defaults(handler=cmd_stats)
 
-    export = _command(subparsers, "export", "write a portable MYCS3 snapshot")
+    export = _command(subparsers, "export", "write a portable MYCS3 or MYCS4 snapshot")
     export.add_argument("path")
     export.add_argument("output")
+    export.add_argument(
+        "--format",
+        choices=("mycs3", "mycs4"),
+        default="mycs3",
+        help="portable container (MYCS3 default; MYCS4 adds a section directory)",
+    )
     export.add_argument(
         "--release-lane",
         action="store_true",

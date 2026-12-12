@@ -47,7 +47,7 @@ update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JS
 delete-where PATH --where JSON
 delete-range PATH [--start KEY] [--end KEY]
 stats    PATH
-export   PATH OUTPUT [--release-lane] [--sort-keys] [--no-timestamps]
+export   PATH OUTPUT [--format mycs3|mycs4] [--release-lane] [--sort-keys] [--no-timestamps]
 import   SOURCE PATH
 backup   PATH OUTPUT
 restore  BACKUP PATH [--force]

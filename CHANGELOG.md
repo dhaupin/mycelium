@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`MYCS4` section-directory snapshots.** `export_portable(format="mycs4")`
+  and `mycelium export --format mycs4` write a 64-byte header, a sorted section
+  directory, per-section CRC-32, a manifest content hash, and indexed key,
+  payload, and code sections. Python and Node can read the full file or one
+  record without loading the rest; `MYCS3` stays the default writer and remains
+  readable.
 - **Fit lifecycle and fit receipt.** Compact stores now expose `refit()`,
   `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
   `reconstruction`. `fit_policy` (`warn`, `refit`, `error`, `ignore`) is

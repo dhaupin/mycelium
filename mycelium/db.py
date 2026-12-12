@@ -27,7 +27,7 @@ from .store.l2 import nearest as _nearest_l2
 from .store.locking import FileLock
 from .store.receipt import lane_block
 
-_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n")
+_PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
 _UNSET = object()
 
 
@@ -847,6 +847,7 @@ class MyceliumDB:
         created: str | None = None,
         sort_keys: bool = False,
         timestamps: bool = True,
+        format: str = "mycs3",
     ):
         self._check_open()
         if not self.readonly:
@@ -860,6 +861,7 @@ class MyceliumDB:
             created=created,
             sort_keys=sort_keys,
             timestamps=timestamps,
+            format=format,
         )
 
     def backup(self, destination) -> dict:

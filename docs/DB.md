@@ -84,7 +84,9 @@ database use and failure. The shared byte contract is in
   an explicit `release_lane=True` export.
 - **Reproducible export.** `export_portable(sort_keys=True, timestamps=False)`
   orders records by key and omits `created`, so two stores with the same keys,
-  payloads and codes export byte-identically. See [FORMAT.md](FORMAT.md).
+  payloads and codes export byte-identically. `export_portable(format="mycs4")`
+  writes the section-directory container for ranged reads; the default is
+  `mycs3`. See [FORMAT.md](FORMAT.md).
 - **Delta conflicts.** A portable handle reports `stats()["delta"]` with
   `records`, `deletes`, `duplicates` and `duplicate_records`; replay is
   last-write-wins. `verify()["snapshot"]` repeats the counts. See

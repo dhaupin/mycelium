@@ -552,3 +552,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   refit from originals. `MYCS3` and the native compact meta carry
   `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
   `reconstruction`. Tests: `tests/test_fit_lifecycle.py`.
+- T96: `MYCS4` is the section-directory container. `export_portable(format="mycs4")`
+  writes header + directory + manifest/record_index/key_blob/payload_blob/codes
+  sections with CRC-32; `content_hash` uses 17-digit canonical numbers so
+  Python and Node agree. Python `mycelium/portable4.py` exposes `RangeSource`,
+  `read_record`, and `parse_snapshot`; Node exposes `parseMycs4` and
+  `readMycs4Record`. `MYCS3` remains the default writer. Tests:
+  `tests/test_portable4.py`, `tests/portable4_node.test.mjs`.

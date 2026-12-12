@@ -16,6 +16,7 @@ const codecCore = require('../../../shared/codec-core');
 const MAGIC = Buffer.from('MYCS3\n');
 const MAGIC_V2 = Buffer.from('MYCS2\n');
 const MAGIC_V1 = Buffer.from('MYCS1\n');
+const MAGIC4 = Buffer.from('MYCS4\n');
 const DELTA_MAGIC = Buffer.from('MYCD3\n');
 const DELTA_MAGIC_V2 = Buffer.from('MYCD2\n');
 const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
@@ -38,6 +39,202 @@ function readUInt32(buffer, offset) {
         throw new Error('truncated mycelium portable snapshot');
     }
     return buffer.readUInt32LE(offset);
+}
+
+const MYCS4_HEADER_SIZE = 64;
+const MYCS4_ENTRY_SIZE = 32;
+const MYCS4_REQUIRED = [1, 2, 3, 4, 5];
+
+function readUInt64(buffer, offset) {
+    if (offset + 8 > buffer.length) {
+        throw new Error('truncated mycelium portable snapshot');
+    }
+    const value = buffer.readBigUInt64LE(offset);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error('mycelium portable snapshot offset is too large');
+    }
+    return Number(value);
+}
+
+function canonicalNumber(value) {
+    if (value === 0) return '0';
+    if (!Number.isFinite(value)) {
+        throw new Error('canonical JSON cannot hold a non-finite number');
+    }
+    const [mantissa, exponent] = Number(value).toExponential(17).split('e');
+    const trimmed = mantissa.replace(/0+$/, '').replace(/\.$/, '');
+    const power = Number(exponent);
+    return `${trimmed}e${power >= 0 ? '+' : ''}${power}`;
+}
+
+function canonicalJson(value) {
+    if (value === null) return 'null';
+    if (value === true) return 'true';
+    if (value === false) return 'false';
+    if (typeof value === 'number') return canonicalNumber(value);
+    if (typeof value === 'string') return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+    if (typeof value === 'object') {
+        return `{${Object.keys(value)
+            .sort()
+            .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+            .join(',')}}`;
+    }
+    throw new Error(`unsupported canonical JSON value: ${typeof value}`);
+}
+
+function mycs4ContentHash(manifest) {
+    const body = {};
+    for (const [key, value] of Object.entries(manifest)) {
+        if (key !== 'content_hash' && key !== 'created' && key !== 'updated') {
+            body[key] = value;
+        }
+    }
+    return crypto.createHash('sha256').update(canonicalJson(body), 'utf8').digest('hex');
+}
+
+function parseMycs4(raw) {
+    if (raw.length < MYCS4_HEADER_SIZE) {
+        throw new Error('truncated MYCS4 snapshot header');
+    }
+    if (!raw.subarray(0, MAGIC4.length).equals(MAGIC4)) {
+        throw new Error('not a MYCS4 snapshot');
+    }
+    const version = raw.readUInt16LE(6);
+    const flags = raw.readUInt16LE(8);
+    const headerSize = raw.readUInt16LE(10);
+    if (version !== 1) throw new Error(`unsupported MYCS4 header version: ${version}`);
+    if (flags !== 0) throw new Error(`unsupported MYCS4 flags: ${flags}`);
+    if (headerSize !== MYCS4_HEADER_SIZE) {
+        throw new Error(`unsupported MYCS4 header size: ${headerSize}`);
+    }
+    const sectionCount = raw.readUInt32LE(12);
+    const fileLength = readUInt64(raw, 16);
+    const directoryOffset = readUInt64(raw, 24);
+    const directoryLength = raw.readUInt32LE(32);
+    const headerCrc = raw.readUInt32LE(36);
+    if (crc32(raw.subarray(0, 36)) !== headerCrc) {
+        throw new Error('MYCS4 header checksum mismatch');
+    }
+    if (fileLength !== raw.length) {
+        throw new Error('MYCS4 file length does not match the file');
+    }
+    if (directoryOffset !== MYCS4_HEADER_SIZE) {
+        throw new Error('MYCS4 directory must follow the header');
+    }
+    if (directoryLength !== sectionCount * MYCS4_ENTRY_SIZE) {
+        throw new Error('MYCS4 directory length does not match section count');
+    }
+    const sections = new Map();
+    let previousId = -1;
+    let previousEnd = MYCS4_HEADER_SIZE + directoryLength;
+    for (let index = 0; index < sectionCount; index += 1) {
+        const base = directoryOffset + index * MYCS4_ENTRY_SIZE;
+        const sectionId = raw.readUInt32LE(base);
+        const sectionFlags = raw.readUInt32LE(base + 4);
+        const offset = readUInt64(raw, base + 8);
+        const length = readUInt64(raw, base + 16);
+        const sectionCrc = raw.readUInt32LE(base + 24);
+        const reserved = raw.readUInt32LE(base + 28);
+        if (sectionId <= previousId) {
+            throw new Error('MYCS4 sections are not sorted by id');
+        }
+        previousId = sectionId;
+        if (sectionFlags !== 0 || reserved !== 0) {
+            throw new Error('MYCS4 section flags or reserved bytes are not zero');
+        }
+        if (offset < previousEnd || offset % 8 !== 0) {
+            throw new Error('MYCS4 section offset is invalid');
+        }
+        if (offset + length > fileLength) {
+            throw new Error('MYCS4 section runs past the end of the file');
+        }
+        sections.set(sectionId, { offset, length, crc: sectionCrc });
+        previousEnd = offset + length;
+    }
+    for (const sectionId of MYCS4_REQUIRED) {
+        if (!sections.has(sectionId)) {
+            throw new Error(`MYCS4 snapshot is missing required section ${sectionId}`);
+        }
+    }
+    const section = (sectionId) => {
+        const entry = sections.get(sectionId);
+        const bytes = raw.subarray(entry.offset, entry.offset + entry.length);
+        if (crc32(bytes) !== entry.crc) {
+            throw new Error(`MYCS4 section ${sectionId} checksum mismatch`);
+        }
+        return bytes;
+    };
+    const manifest = JSON.parse(section(1).toString('utf8'));
+    if (manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
+    if (manifest.content_hash !== mycs4ContentHash(manifest)) {
+        throw new Error('MYCS4 manifest content hash mismatch');
+    }
+    const count = Number(manifest.count);
+    const indexBytes = section(2);
+    if (indexBytes.length !== (count + 1) * 16) {
+        throw new Error('MYCS4 record index has the wrong length');
+    }
+    const keyBlob = section(3);
+    const payloadBlob = section(4);
+    const keys = [];
+    const payloads = [];
+    for (let item = 0; item < count; item += 1) {
+        const keyStart = readUInt64(indexBytes, item * 16);
+        const payloadStart = readUInt64(indexBytes, item * 16 + 8);
+        const keyEnd = readUInt64(indexBytes, (item + 1) * 16);
+        const payloadEnd = readUInt64(indexBytes, (item + 1) * 16 + 8);
+        if (keyStart > keyEnd || keyEnd > keyBlob.length) {
+            throw new Error('MYCS4 key offsets are invalid');
+        }
+        if (payloadStart > payloadEnd || payloadEnd > payloadBlob.length) {
+            throw new Error('MYCS4 payload offsets are invalid');
+        }
+        keys.push(keyBlob.subarray(keyStart, keyEnd).toString('utf8'));
+        const payloadBytes = payloadBlob.subarray(payloadStart, payloadEnd);
+        payloads.push(payloadBytes.length ? JSON.parse(payloadBytes.toString('utf8')) : null);
+    }
+    const codes = section(5);
+    const codeNbytes = Number(manifest.code_nbytes);
+    if (codes.length !== count * codeNbytes) {
+        throw new Error('MYCS4 codes length does not match the manifest');
+    }
+    manifest.keys = keys;
+    manifest.payloads = payloads;
+    return { manifest, codes, sections };
+}
+
+function readMycs4Record(raw, index) {
+    const { manifest, sections } = parseMycs4(raw);
+    const count = Number(manifest.count);
+    if (index < 0 || index >= count) {
+        throw new Error(`record index ${index} is outside 0..${count - 1}`);
+    }
+    const indexEntry = sections.get(2);
+    const keyStart = readUInt64(raw, indexEntry.offset + index * 16);
+    const payloadStart = readUInt64(raw, indexEntry.offset + index * 16 + 8);
+    const keyEnd = readUInt64(raw, indexEntry.offset + (index + 1) * 16);
+    const payloadEnd = readUInt64(raw, indexEntry.offset + (index + 1) * 16 + 8);
+    const keyEntry = sections.get(3);
+    const payloadEntry = sections.get(4);
+    const codeEntry = sections.get(5);
+    const key = raw
+        .subarray(keyEntry.offset + keyStart, keyEntry.offset + keyEnd)
+        .toString('utf8');
+    const payloadBytes = raw.subarray(
+        payloadEntry.offset + payloadStart,
+        payloadEntry.offset + payloadEnd
+    );
+    const codeNbytes = Number(manifest.code_nbytes);
+    const code = raw.subarray(
+        codeEntry.offset + index * codeNbytes,
+        codeEntry.offset + (index + 1) * codeNbytes
+    );
+    return {
+        key,
+        payload: payloadBytes.length ? JSON.parse(payloadBytes.toString('utf8')) : null,
+        code
+    };
 }
 
 function writeDurable(file, contents, durable) {
@@ -469,6 +666,13 @@ class MyceliumSnapshot {
     static async load(file) {
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const raw = fs.readFileSync(file);
+        if (raw.length >= MAGIC4.length && raw.subarray(0, MAGIC4.length).equals(MAGIC4)) {
+            const parsed = parseMycs4(raw);
+            const snapshot = new MyceliumSnapshot(raw, parsed.manifest, parsed.codes, false);
+            snapshot.format = 'MYCS4';
+            snapshot.checksum = 'crc32+sha256';
+            return MyceliumSnapshot._finishLoad(snapshot, file, start);
+        }
         let magic;
         let compressed = false;
         let checksum = false;
@@ -521,7 +725,12 @@ class MyceliumSnapshot {
         }
         const codes = raw.subarray(offset, codesEnd);
         const snapshot = new MyceliumSnapshot(raw, manifest, codes, compressed);
+        snapshot.format = 'MYCS3';
         snapshot.checksum = checksum ? 'sha256' : null;
+        return MyceliumSnapshot._finishLoad(snapshot, file, start);
+    }
+
+    static _finishLoad(snapshot, file, start) {
         snapshot.delta_path = `${file}.delta`;
         snapshot.delta_records = 0;
         snapshot.delta_deletes = 0;
@@ -1055,6 +1264,12 @@ module.exports = {
     MAGIC,
     MAGIC_V2,
     MAGIC_V1,
+    MAGIC4,
+    canonicalJson,
+    canonicalNumber,
+    mycs4ContentHash,
+    parseMycs4,
+    readMycs4Record,
     MyceliumSnapshot,
     CRC_TABLE,
     DELTA_MAGIC,

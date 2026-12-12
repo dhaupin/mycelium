@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import portable4
 from .jsonutil import validate_payload
 from .store import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
@@ -36,6 +37,7 @@ from .store.codecs import make_codec
 MAGIC = b"MYCS3\n"
 MAGIC_V2 = b"MYCS2\n"
 MAGIC_V1 = b"MYCS1\n"
+MAGIC4 = portable4.MAGIC
 
 
 def _atomic_write(path: Path, data: bytes, fsync: bool) -> None:
@@ -71,7 +73,11 @@ def export_snapshot(
     created: str | None = None,
     sort_keys: bool = False,
     timestamps: bool = True,
+    format: str = "mycs3",
 ) -> dict:
+    output_format = str(format).lower()
+    if output_format not in {"mycs3", "mycs4"}:
+        raise ValueError("portable format must be mycs3 or mycs4")
     store = MyceliumKV.load(snapshot_path, fsync=False)
     if not store.compact:
         raise ValueError("portable export needs a compact snapshot")
@@ -152,6 +158,29 @@ def export_snapshot(
         else saturation(codec, store._vectors)
     )
     manifest["reconstruction"] = getattr(store, "fit_reconstruction", None)
+    if output_format == "mycs4":
+        manifest["version"] = 4
+        info = portable4.write_snapshot(
+            output_path, manifest, keys, payloads, ordered_codes, fsync=fsync
+        )
+        info.update(
+            {
+                "lane_visibility": visibility,
+                "lane": manifest["lane"],
+                "space": manifest["space"],
+                "fit_generation": manifest["fit_generation"],
+                "fit_sha256": manifest["fit_sha256"],
+                "fit_basis": manifest["fit_basis"],
+                "saturation": manifest["saturation"],
+                "reconstruction": manifest["reconstruction"],
+                "code_nbytes": manifest["code_nbytes"],
+                "manifest_mb": round(len(json.dumps(manifest, separators=(",", ":"))) / 1e6, 6),
+                "manifest_raw_mb": round(len(json.dumps(manifest, separators=(",", ":"))) / 1e6, 6),
+                "codes_mb": round(sum(len(code) for code in ordered_codes) / 1e6, 6),
+                "file_mb": round(info["file_bytes"] / 1e6, 6),
+            }
+        )
+        return info
     raw_manifest = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode("utf-8")
     manifest_bytes = zlib.compress(raw_manifest, 9) if compress else raw_manifest
     codes = b"".join(bytes(code) for code in ordered_codes)
@@ -230,6 +259,9 @@ def _check_end(raw: bytes, end: int, trailing: int) -> None:
 def read_snapshot(path) -> tuple[dict, bytes, bytes]:
     """Read a portable snapshot and return its manifest, codes, and magic."""
     raw = Path(path).read_bytes()
+    if raw.startswith(MAGIC4):
+        manifest, codes = portable4.parse_snapshot(raw)
+        return manifest, codes, MAGIC4
     if raw.startswith(MAGIC):
         magic = MAGIC
         offset = len(magic)
@@ -278,6 +310,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
 
 def read_manifest(path) -> dict:
     raw = Path(path).read_bytes()
+    if raw.startswith(MAGIC4):
+        return portable4.read_manifest(raw)
     if raw.startswith(MAGIC):
         magic = MAGIC
         offset = len(magic)

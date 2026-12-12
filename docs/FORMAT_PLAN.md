@@ -1,8 +1,8 @@
 # `MYCS4` section-directory plan
 
-**Status:** E1 Phase 0 proposal, 2026-12-10
-**Decision:** keep `MYCS3` readable; add `MYCS4` only when ranged reads or
-per-section integrity are needed.
+**Status:** implemented in Python and Node for full read and one-record range; HTTP/R2 sources next, 2026-12-13
+**Decision:** `MYCS3` stays the default writer; `MYCS4` is opt-in for ranged
+reads and per-section integrity.
 **Related:** [FORMAT.md](FORMAT.md), [../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md),
 [../labs/PRD_FEATURES.md](../labs/PRD_FEATURES.md)
 
