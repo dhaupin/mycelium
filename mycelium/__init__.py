@@ -2,6 +2,7 @@
 
 __version__ = "0.1.0"
 
+from .backup import BackupStore
 from .branches import BranchStore
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
@@ -30,6 +31,7 @@ from .transactions import Transaction
 
 __all__ = [
     "MyceliumDB",
+    "BackupStore",
     "BranchStore",
     "HttpApiServer",
     "Transaction",

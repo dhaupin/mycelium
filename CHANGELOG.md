@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Managed backup snapshots.** `BackupStore` creates named checksummed
+  snapshots with manifests, lists and verifies them, restores into a new
+  database, deletes, and prunes. CLI: `backup-snapshot`, `backups`,
+  `backup-show`, `backup-verify`, `backup-restore`, `backup-delete`,
+  `backup-prune`. The existing single-file `backup` command is unchanged.
 - **Explicit transactions.** `MyceliumDB.transaction()` stages puts and
   deletes, exposes staged reads, commits one `write_batch` WAL frame, and rolls
   back on error. Context-manager support; read-only commit rejection. Docs:

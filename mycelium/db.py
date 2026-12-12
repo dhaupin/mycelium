@@ -351,6 +351,11 @@ class MyceliumDB:
 
         return Transaction(self)
 
+    def backup_store(self, root=None):
+        from .backup import BackupStore
+
+        return BackupStore.for_db(self, root)
+
     def put(self, key: str, vector, payload=None) -> "MyceliumDB":
         self._check_writable()
         self.store.put(key, vector, payload)

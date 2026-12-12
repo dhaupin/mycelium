@@ -59,6 +59,13 @@ lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]
 vector-shard-route --spec FILE --vector JSON [--nprobe N]
+backup-snapshot PATH [--root DIR] [--name NAME] [--message TEXT]
+backups PATH [--root DIR]
+backup-show PATH NAME [--root DIR]
+backup-verify PATH NAME [--root DIR]
+backup-restore PATH NAME TARGET [--root DIR] [--overwrite]
+backup-delete PATH NAME [--root DIR]
+backup-prune PATH [--root DIR] [--keep N]
 replicate SOURCE TARGET [--keep-extra] [--batch-size N] [--dim N] [--dry-run]
 serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
             [--vector NAME] [--token TOKEN] [--cors ORIGIN]
@@ -107,6 +114,11 @@ branch-gc PATH [--keep N] [--root DIR]
 | `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. The index is a heuristic unless `--index` overrides it. |
 | `vector-shard-train` | Fit deterministic k-means centroids from JSONL/JSON vectors and write a vector shard spec. |
 | `vector-shard-route` | Route one vector to its nearest shard and an `nprobe` list. |
+| `backup-snapshot` | Create a checksummed named backup in a managed backup directory. |
+| `backups` | List backup manifests. |
+| `backup-show` / `backup-verify` | Show or verify one backup manifest. |
+| `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
+| `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into another. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
 | `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |

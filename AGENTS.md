@@ -637,3 +637,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `Transaction.get()` only; `commit()` calls `write_batch` once, and
   `rollback()` discards. Context managers commit or roll back. Docs:
   `docs/TRANSACTIONS.md`; tests: `tests/test_transactions.py`.
+- T110: `mycelium/backup.py` is `BackupStore` for named checksummed
+  snapshots. `create()` flushes, copies, and writes a manifest; `verify()`
+  recomputes SHA-256; `restore()` validates before touching the target;
+  `prune()` keeps recent entries. CLI uses `backup-snapshot` (not the older
+  single-file `backup` command). Docs: `docs/BACKUPS.md`; tests:
+  `tests/test_backup.py`.

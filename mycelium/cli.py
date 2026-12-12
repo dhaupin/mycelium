@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .backup import BackupStore
 from .branches import BranchStore
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
@@ -847,6 +848,61 @@ def cmd_branches(args) -> dict:
     )
 
 
+def _backup_store(args, db=None) -> BackupStore:
+    root = args.root or f"{args.path}.backups"
+    return BackupStore(root, db)
+
+
+def cmd_backup_store(args) -> dict:
+    db = MyceliumDB.open(args.path)
+    try:
+        manifest = _backup_store(args, db).create(args.name, args.message)
+        return _result("backup-snapshot", path=str(args.path), backup=manifest)
+    finally:
+        db.close()
+
+
+def cmd_backups(args) -> dict:
+    return _result("backups", path=str(args.path), backups=_backup_store(args).list())
+
+
+def cmd_backup_show(args) -> dict:
+    return _result(
+        "backup-show", path=str(args.path), backup=_backup_store(args).get(args.name)
+    )
+
+
+def cmd_backup_verify(args) -> dict:
+    return _result(
+        "backup-verify",
+        path=str(args.path),
+        **(_backup_store(args).verify(args.name)),
+    )
+
+
+def cmd_backup_restore(args) -> dict:
+    database = _backup_store(args).restore(
+        args.name, args.target, overwrite=args.overwrite
+    )
+    database.close()
+    return _result(
+        "backup-restore",
+        path=str(args.path),
+        name=args.name,
+        target=str(args.target),
+    )
+
+
+def cmd_backup_delete(args) -> dict:
+    entry = _backup_store(args).delete(args.name)
+    return _result("backup-delete", path=str(args.path), name=entry["name"])
+
+
+def cmd_backup_prune(args) -> dict:
+    result = _backup_store(args).prune(args.keep)
+    return _result("backup-prune", path=str(args.path), **result)
+
+
 def cmd_branch_diff(args) -> dict:
     return _result(
         "branch-diff", path=str(args.path), **(_branch_store(args).diff(args.left, args.right))
@@ -1495,6 +1551,54 @@ def build_parser() -> argparse.ArgumentParser:
     branch_log.add_argument("--root")
     branch_log.set_defaults(handler=cmd_branch_log)
 
+    backup = _command(
+        subparsers, "backup-snapshot", "create a checksummed backup snapshot"
+    )
+    backup.add_argument("path")
+    backup.add_argument("--root")
+    backup.add_argument("--name")
+    backup.add_argument("--message")
+    backup.set_defaults(handler=cmd_backup_store)
+
+    backups = _command(subparsers, "backups", "list backups")
+    backups.add_argument("path")
+    backups.add_argument("--root")
+    backups.set_defaults(handler=cmd_backups)
+
+    backup_show = _command(subparsers, "backup-show", "show one backup manifest")
+    backup_show.add_argument("path")
+    backup_show.add_argument("name")
+    backup_show.add_argument("--root")
+    backup_show.set_defaults(handler=cmd_backup_show)
+
+    backup_verify = _command(subparsers, "backup-verify", "verify a backup checksum")
+    backup_verify.add_argument("path")
+    backup_verify.add_argument("name")
+    backup_verify.add_argument("--root")
+    backup_verify.set_defaults(handler=cmd_backup_verify)
+
+    backup_restore = _command(
+        subparsers, "backup-restore", "restore a backup into a new database"
+    )
+    backup_restore.add_argument("path")
+    backup_restore.add_argument("name")
+    backup_restore.add_argument("target")
+    backup_restore.add_argument("--root")
+    backup_restore.add_argument("--overwrite", action="store_true")
+    backup_restore.set_defaults(handler=cmd_backup_restore)
+
+    backup_delete = _command(subparsers, "backup-delete", "delete one backup")
+    backup_delete.add_argument("path")
+    backup_delete.add_argument("name")
+    backup_delete.add_argument("--root")
+    backup_delete.set_defaults(handler=cmd_backup_delete)
+
+    backup_prune = _command(subparsers, "backup-prune", "keep only recent backups")
+    backup_prune.add_argument("path")
+    backup_prune.add_argument("--root")
+    backup_prune.add_argument("--keep", type=int, default=10)
+    backup_prune.set_defaults(handler=cmd_backup_prune)
+
     branch_diff = _command(
         subparsers, "branch-diff", "compare two branch snapshots"
     )
@@ -1860,6 +1964,20 @@ def _human(data: dict) -> str:
         return f"{data['count']} branch(es), head={data['head']}"
     if command == "branch-log":
         return " -> ".join(entry["name"] for entry in data["branches"])
+    if command == "backup-snapshot":
+        return f"created backup {data['backup']['name']} ({data['backup']['count']} records)"
+    if command == "backups":
+        return f"{len(data['backups'])} backups"
+    if command == "backup-show":
+        return f"backup {data['backup']['name']} ({data['backup']['count']} records)"
+    if command == "backup-verify":
+        return f"backup {data['name']} {'ok' if data['ok'] else 'BAD'}"
+    if command == "backup-restore":
+        return f"restored {data['name']} to {data['target']}"
+    if command == "backup-delete":
+        return f"deleted backup {data['name']}"
+    if command == "backup-prune":
+        return f"kept={len(data['kept'])} removed={len(data['removed'])}"
     if command == "branch-diff":
         counts = data["counts"]
         return (
