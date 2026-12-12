@@ -816,7 +816,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 831 Python, 242 Node; docs link check 132 files, 0
+- Tests after this batch: 831 Python, 242 Node; docs link check 133 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -848,3 +848,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   magnitude limit, Python, native, and Node all adjust the lower index. The
   soak shadow failure is gone; full `MYCELIUM_NATIVE=shadow` is 831 passed.
   Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs`.
+- T125: AArch64 gets a four-lane NEON f32 L2 kernel in
+  `crates/mycelium-core/src/python.rs`; `l2_kernel()` selects NEON on aarch64,
+  AVX2/FMA on x86_64, scalar elsewhere. `cargo check --target
+  aarch64-unknown-linux-gnu --features python` is clean; ARM CI runs the f32
+  parity tests. No aarch64 latency claim yet. Report:
+  `labs/reports/T125_AARCH64_NEON.md`.

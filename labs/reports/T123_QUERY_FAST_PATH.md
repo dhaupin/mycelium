@@ -99,9 +99,9 @@ Regression coverage:
 
 ## Limits
 
-- The measurement host is a 4-core x86_64 sandbox. Aarch64 builds use the
-  scalar kernel until a NEON kernel exists; the aarch64 wheel is not measured
-  here.
+- The measurement host is a 4-core x86_64 sandbox. T125 adds an AArch64 NEON
+  kernel; the ARM CI job validates it, but no aarch64 latency number is
+  measured here.
 - This is a 1M result. The 10M gate and 24-hour soak still need the durable
   host.
 - p99 is 23.00 ms, so the `PRD_SCALE` local p99 20 ms gate is not met yet.

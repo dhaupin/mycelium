@@ -104,6 +104,7 @@ fn nearest_l2(
     ))
 }
 
+#[cfg(not(target_arch = "aarch64"))]
 #[inline]
 fn l2_f32_scalar(row: &[f32], query: &[f32]) -> f32 {
     let mut distance = 0.0f32;
@@ -138,6 +139,28 @@ unsafe fn l2_f32_avx2(row: &[f32], query: &[f32]) -> f32 {
     total
 }
 
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn l2_f32_neon(row: &[f32], query: &[f32]) -> f32 {
+    use std::arch::aarch64::*;
+    let mut sum = vdupq_n_f32(0.0);
+    let mut offset = 0;
+    while offset + 4 <= row.len() {
+        let left = vld1q_f32(row.as_ptr().add(offset));
+        let right = vld1q_f32(query.as_ptr().add(offset));
+        let delta = vsubq_f32(left, right);
+        sum = vmlaq_f32(sum, delta, delta);
+        offset += 4;
+    }
+    let mut total = vaddvq_f32(sum);
+    while offset < row.len() {
+        let delta = row[offset] - query[offset];
+        total += delta * delta;
+        offset += 1;
+    }
+    total
+}
+
 type L2Kernel = fn(&[f32], &[f32]) -> f32;
 
 fn l2_kernel() -> L2Kernel {
@@ -147,7 +170,14 @@ fn l2_kernel() -> L2Kernel {
             return |row, query| unsafe { l2_f32_avx2(row, query) };
         }
     }
-    l2_f32_scalar
+    #[cfg(target_arch = "aarch64")]
+    {
+        return |row, query| unsafe { l2_f32_neon(row, query) };
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        l2_f32_scalar
+    }
 }
 
 #[pyfunction]
