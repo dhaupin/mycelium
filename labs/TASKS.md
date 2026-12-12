@@ -2361,7 +2361,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `/tmp`). The Hypha brain was restored from the committed stone (22/22 files)
   and updated for 0.2.0. The refreshed stone is
   `horcrux/hypha-p_mycelium-lattice-2026.svg`, SHA-256
-  `dd649f5e3fec5a5dedaed12094aac1b4fde83604f0ca947ca1b4a29d82ed31b6`.
+  `053717928c4c754e4e5ada6d5c5255c350952291ed93842f7dd892ff60b1a10e`.
 
 ## 2026-12-12 - Format and API hardening (T118)
 
