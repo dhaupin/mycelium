@@ -20,7 +20,11 @@ host. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
 and release matrices; the next release publishes the fourth wheel. T123 cuts
 the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
 65.7 QPS); p99 is 23.00 ms, so the PRD p99 20 ms gate is still open. T124
-fixes the E8 parity-tie shadow mismatch; full shadow is green.
+fixes the E8 parity-tie shadow mismatch; full shadow is green. T125 adds the
+AArch64 NEON f32 kernel; ARM CI run `49024576161` passed the native-python and
+aarch64-wheel jobs. A nprobe 6 control reaches p99 22.31 ms but drops recall to
+0.9905, so it is not a promotion candidate. Open PRs: #65 (all green) and #66
+(missing `docs/COST.md` link).
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -32,7 +36,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | Lane | Branch | Owner | Current scope | Merge |
 | --- | --- | --- | --- | --- |
 | Integration | `staging` | main thread | review/merge, shared docs, S3/S5 evidence, release sync | direct; fast-forward `main` at a gate |
-| Hypha | `hypha/<topic>` (current: `hypha-linux-aarch64-wheel`) | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
+| Hypha | `hypha/<topic>` (current: `hypha/corpus-label`, `hypha/cost-model`) | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
 
 Hypha starts from `origin/staging`, rebases before each push, and never reuses a
 merged branch. One writer per branch/worktree; no force-push. Shared files are
