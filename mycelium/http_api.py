@@ -12,6 +12,7 @@ behind a trusted proxy or bind it to localhost.
 
 from __future__ import annotations
 
+import hmac
 import json
 import math
 import threading
@@ -38,12 +39,17 @@ class HttpApiServer:
         host: str = "127.0.0.1",
         port: int = 0,
         token: str | None = None,
+        api_keys: dict[str, str] | None = None,
         cors: str = "*",
         max_body: int = MAX_BODY,
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
         self.token = token
+        self.api_keys = dict(api_keys or {})
+        for scope in self.api_keys.values():
+            if scope not in {"read", "write", "admin"}:
+                raise ValueError(f"unknown API key scope: {scope!r}")
         self.cors = cors
         self.max_body = max_body
         self.lock = threading.Lock()
@@ -131,14 +137,20 @@ class _Handler(BaseHTTPRequestHandler):
             self._error(500, f"{type(error).__name__}: {error}", "XX000")
 
     def _authorized(self) -> bool:
-        token = self.server.api.token
-        if not token:
+        api = self.server.api
+        if not api.token and not api.api_keys:
+            self.scope = "admin"
             return True
-        expected = f"Bearer {token}"
-        if self.headers.get("Authorization") != expected:
-            self._error(401, "unauthorized", "401")
-            return False
-        return True
+        supplied = self.headers.get("Authorization", "")
+        if api.token and hmac.compare_digest(supplied, f"Bearer {api.token}"):
+            self.scope = "admin"
+            return True
+        for token, scope in api.api_keys.items():
+            if hmac.compare_digest(supplied, f"Bearer {token}"):
+                self.scope = scope
+                return True
+        self._error(401, "unauthorized", "401")
+        return False
 
     def _health(self):
         api = self.server.api
@@ -151,6 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "count": len(api.db),
                 "dim": api.db.dim,
                 "readonly": api.db.readonly,
+                "scope": getattr(self, "scope", "admin"),
             },
         )
 
@@ -386,6 +399,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, {"key": key, "deleted": True})
 
     def _writable(self):
+        if getattr(self, "scope", "admin") not in ("write", "admin"):
+            raise PermissionError("write scope required")
         if self.server.api.db.readonly:
             raise PermissionError("database is read-only")
 

@@ -1061,6 +1061,16 @@ def cmd_replicate(args) -> dict:
         source.close()
 
 
+def _parse_api_keys(values):
+    keys = {}
+    for value in values or []:
+        token, separator, scope = value.partition(":")
+        if not separator or not token or scope not in {"read", "write", "admin"}:
+            raise ValidationError("--api-key must be TOKEN:read|write|admin")
+        keys[token] = scope
+    return keys
+
+
 def cmd_serve_http(args) -> dict:
     db = MyceliumDB.open(args.path, readonly=args.read_only)
     engine = Engine(
@@ -1075,6 +1085,7 @@ def cmd_serve_http(args) -> dict:
         host=args.host,
         port=args.port,
         token=args.token,
+        api_keys=_parse_api_keys(args.api_key),
         cors=args.cors,
         max_body=args.max_body,
     )
@@ -1706,6 +1717,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--key", default="id")
     serve_http.add_argument("--vector", default="embedding")
     serve_http.add_argument("--token")
+    serve_http.add_argument("--api-key", action="append", default=[])
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--read-only", action="store_true")

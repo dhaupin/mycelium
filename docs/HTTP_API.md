@@ -123,8 +123,8 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 
 ## Security and limits
 
-- Authentication is one optional bearer token. There are no users, roles,
-  sessions, or per-row policies.
+- Authentication is optional bearer tokens with read/write/admin scopes.
+  There are no users, sessions, per-row policies, or token expiry.
 - There is no TLS. Use a reverse proxy for transport encryption.
 - The server has no request timeout, streaming response, or compression.
 - One database and one collection are served per process.
@@ -142,3 +142,10 @@ python -m pytest -q tests/test_http_api.py
 The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
 `EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS, and
 malformed JSON.
+
+## Authentication
+
+The optional bearer token is configured with `--token` (admin scope). For
+scoped keys, pass `--api-key TOKEN:read|write|admin` one or more times. `read`
+allows GET/query/search; `write` and `admin` also allow puts, deletes, and
+transactions. Without any token or keys, the server is open and acts as admin.

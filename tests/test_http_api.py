@@ -225,3 +225,34 @@ def test_atomic_transaction_endpoint(server):
         "/v1/collections/documents/transaction",
         {"operations": [{"op": "nope", "key": "x"}]},
     )[0] == 400
+
+
+def test_scoped_api_keys(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, api_keys={"reader": "read", "writer": "write"})
+    api.start()
+    try:
+        assert call(api, "GET", "/health", token="reader")[1]["scope"] == "read"
+        assert call(api, "GET", "/health", token="missing")[0] == 401
+        status, body = call(
+            api,
+            "PUT",
+            "/v1/collections/documents/records/d",
+            {"vector": [0, 0, 0, 1], "payload": {"title": "delta"}},
+            token="writer",
+        )
+        assert status == 200 and body["written"] is True
+        status, body = call(
+            api,
+            "PUT",
+            "/v1/collections/documents/records/e",
+            {"vector": [1, 1, 0, 0]},
+            token="reader",
+        )
+        assert status == 403
+        assert body["error"]["code"] == "42501"
+        assert call(api, "DELETE", "/v1/collections/documents/records/d", token="reader")[0] == 403
+        assert call(api, "DELETE", "/v1/collections/documents/records/d", token="writer")[0] == 200
+    finally:
+        api.stop()
+        db.close()

@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Scoped HTTP API keys.** `HttpApiServer(api_keys={...})` accepts
+  `read`, `write`, and `admin` scopes with constant-time token comparison.
+  `serve-http --api-key TOKEN:SCOPE` is repeatable; `--token` remains admin.
 - **Opt-in change feed.** `ChangeFeed` records sequence-numbered put/delete
   events for every public write path when `change_log=True` or a path is passed
   to `MyceliumDB.open`. Exclusive `after` cursors, tail, stats, custom paths,

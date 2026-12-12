@@ -652,3 +652,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   put/delete/batch paths; reads use exclusive `seq > after` cursors. CLI
   `changes`; env `MYCELIUM_CHANGE_LOG` enables writes from CLI commands. Docs:
   `docs/CHANGEFEED.md`; tests: `tests/test_changefeed.py`.
+- T113: `HttpApiServer(api_keys={token: "read"|"write"|"admin"})`
+  adds scoped bearer auth; `_writable()` rejects read-only scopes with 42501.
+  `--token` remains admin. CLI `serve-http --api-key TOKEN:SCOPE` is
+  repeatable. Docs: `docs/HTTP_API.md`; tests: `tests/test_http_api.py`.
