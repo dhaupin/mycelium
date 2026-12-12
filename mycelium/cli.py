@@ -19,10 +19,13 @@ from . import __version__
 from .branches import BranchStore
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
+from .http_api import HttpApiServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
+from .sql.catalog import Catalog
+from .sql.executor import Engine
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
 from .store.locking import DatabaseLockedError, FileLock
@@ -929,6 +932,38 @@ def _read_vectors(path) -> list[list[float]]:
     return vectors
 
 
+def cmd_serve_http(args) -> dict:
+    db = MyceliumDB.open(args.path, readonly=args.read_only)
+    engine = Engine(
+        db,
+        Catalog.from_store(
+            db, table=args.table, key=args.key, vector=args.vector
+        ),
+    )
+    server = HttpApiServer(
+        db,
+        engine=engine,
+        host=args.host,
+        port=args.port,
+        token=args.token,
+        cors=args.cors,
+        max_body=args.max_body,
+    )
+    try:
+        print(
+            f"serving mycelium HTTP on http://{server.host}:{server.port} "
+            f"({'read-only' if args.read_only else 'read-write'})",
+            file=sys.stderr,
+        )
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop()
+        db.close()
+    return _result("serve-http", host=server.host, port=server.port)
+
+
 def cmd_vector_shard_train(args) -> dict:
     spec = train_vector_shards(
         _read_vectors(args.input),
@@ -1446,6 +1481,19 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.add_argument("--verify", action="store_true")
     remote_record.set_defaults(handler=cmd_remote_record)
 
+    serve_http = _command(subparsers, "serve-http", "serve the JSON HTTP API")
+    serve_http.add_argument("path")
+    serve_http.add_argument("--host", default="127.0.0.1")
+    serve_http.add_argument("--port", type=int, default=8080)
+    serve_http.add_argument("--table", default="documents")
+    serve_http.add_argument("--key", default="id")
+    serve_http.add_argument("--vector", default="embedding")
+    serve_http.add_argument("--token")
+    serve_http.add_argument("--cors", default="*")
+    serve_http.add_argument("--max-body", type=int, default=1048576)
+    serve_http.add_argument("--read-only", action="store_true")
+    serve_http.set_defaults(handler=cmd_serve_http)
+
     vector_train = _command(
         subparsers, "vector-shard-train", "train vector-aware shard centroids"
     )
@@ -1748,6 +1796,8 @@ def _human(data: dict) -> str:
             f"remote record {data['index']} key={data['key']} "
             f"bytes={data['stats']['bytes_read']}"
         )
+    if command == "serve-http":
+        return f"HTTP API stopped ({data['host']}:{data['port']})"
     if command == "vector-shard-train":
         spec = data["spec"]
         digest = VectorShardSpec.from_dict(spec).spec_hash()

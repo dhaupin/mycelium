@@ -1,0 +1,422 @@
+"""Minimal JSON HTTP API over the SQL engine and one Mycelium collection.
+
+This is the stage-2 HTTP surface described in the SQL decision record. It
+reuses ``Engine``, ``Catalog``, ``SearchBudget``, and the same result objects as
+the PostgreSQL wire server, so the two surfaces cannot drift into separate
+query implementations.
+
+The server is intentionally small: standard-library HTTP, one collection, JSON
+only, optional bearer token, and no authentication beyond that token. Put it
+behind a trusted proxy or bind it to localhost.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+import numpy as np
+
+from . import __version__
+from .db import MyceliumDB
+from .sql.catalog import Catalog
+from .sql.executor import Engine, SQLError
+
+MAX_BODY = 1_048_576
+MAX_LIMIT = 1000
+
+
+class HttpApiServer:
+    def __init__(
+        self,
+        db: MyceliumDB,
+        *,
+        engine: Engine | None = None,
+        host: str = "127.0.0.1",
+        port: int = 0,
+        token: str | None = None,
+        cors: str = "*",
+        max_body: int = MAX_BODY,
+    ):
+        self.db = db
+        self.engine = engine or Engine(db, Catalog.from_store(db))
+        self.token = token
+        self.cors = cors
+        self.max_body = max_body
+        self.lock = threading.Lock()
+        self.server = ThreadingHTTPServer((host, port), _Handler)
+        self.server.api = self
+        self.server.daemon_threads = True
+        self.thread = None
+
+    @property
+    def host(self) -> str:
+        return self.server.server_address[0]
+
+    @property
+    def port(self) -> int:
+        return self.server.server_address[1]
+
+    def start(self) -> "HttpApiServer":
+        if self.thread is None:
+            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+            self.thread.start()
+        return self
+
+    def serve_forever(self) -> None:
+        self.server.serve_forever()
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        if self.thread is not None:
+            self.thread.join(timeout=5)
+            self.thread = None
+
+    def __enter__(self) -> "HttpApiServer":
+        return self.start()
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.stop()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "MyceliumHTTP/1"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):
+        return
+
+    def do_OPTIONS(self):
+        self._send(204, None)
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_PUT(self):
+        self._dispatch("PUT")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def _dispatch(self, method: str):
+        try:
+            if not self._authorized():
+                return self._error(401, "unauthorized", "401")
+            parsed = urlparse(self.path)
+            parts = [unquote(part) for part in parsed.path.split("/") if part]
+            query = parse_qs(parsed.query)
+            if method == "GET" and parts in ([], ["health"]):
+                return self._health()
+            if method == "GET" and parts == ["v1", "tables"]:
+                return self._tables()
+            if method == "POST" and parts == ["v1", "query"]:
+                return self._query()
+            if len(parts) >= 3 and parts[:2] == ["v1", "collections"]:
+                return self._collection(method, parts[2], parts[3:], query)
+            return self._error(404, "not found", "404")
+        except SQLError as error:
+            self._error(400, str(error), error.code)
+        except PermissionError as error:
+            self._error(403, str(error), "42501")
+        except (ValueError, TypeError, KeyError) as error:
+            self._error(400, str(error), "22023")
+        except Exception as error:
+            self._error(500, f"{type(error).__name__}: {error}", "XX000")
+
+    def _authorized(self) -> bool:
+        token = self.server.api.token
+        if not token:
+            return True
+        expected = f"Bearer {token}"
+        if self.headers.get("Authorization") != expected:
+            self._error(401, "unauthorized", "401")
+            return False
+        return True
+
+    def _health(self):
+        api = self.server.api
+        self._send(
+            200,
+            {
+                "ok": True,
+                "name": "mycelium-http",
+                "version": __version__,
+                "count": len(api.db),
+                "dim": api.db.dim,
+                "readonly": api.db.readonly,
+            },
+        )
+
+    def _tables(self):
+        tables = []
+        for table in self.server.api.engine.catalog.tables.values():
+            tables.append(
+                {
+                    "name": table.name,
+                    "key": table.key,
+                    "vector": table.vector,
+                    "dim": table.dim,
+                    "metric": table.metric,
+                    "columns": [
+                        {
+                            "name": column.name,
+                            "type": column.data_type,
+                            "nullable": column.nullable,
+                        }
+                        for column in table.columns
+                    ],
+                }
+            )
+        self._send(200, {"tables": tables})
+
+    def _query(self):
+        body = self._body()
+        sql = body.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("sql must be a non-empty string")
+        params = body.get("params")
+        if params is not None and not isinstance(params, list):
+            raise ValueError("params must be an array")
+        max_rows = body.get("max_rows")
+        if max_rows is not None and (not isinstance(max_rows, int) or max_rows < 0):
+            raise ValueError("max_rows must be a non-negative integer")
+        with self.server.api.lock:
+            result = self.server.api.engine.execute(sql, params, max_rows)
+        self._send(
+            200,
+            {
+                "columns": [
+                    {"name": column.name, "oid": column.oid, "size": column.size}
+                    for column in result.columns
+                ],
+                "rows": [list(row) for row in result.rows],
+                "tag": result.tag,
+            },
+        )
+
+    def _collection(self, method: str, name: str, rest: list[str], query: dict):
+        api = self.server.api
+        try:
+            table = api.engine.catalog.table(name)
+        except KeyError:
+            return self._error(404, f"collection not found: {name}", "42P01")
+        if rest == ["search"] and method == "POST":
+            return self._search(table)
+        if rest == ["records"] and method == "GET":
+            return self._records(table, query)
+        if rest == ["records"] and method == "POST":
+            return self._put_many(table)
+        if len(rest) == 2 and rest[0] == "records":
+            if method == "GET":
+                return self._record(table, rest[1])
+            if method in ("PUT", "POST"):
+                return self._put(table, rest[1])
+            if method == "DELETE":
+                return self._delete(table, rest[1])
+        return self._error(405, "method not allowed", "405")
+
+    def _search(self, table):
+        body = self._body()
+        vector = body.get("vector")
+        if not isinstance(vector, list):
+            raise ValueError("vector must be an array")
+        k = body.get("k", 10)
+        if not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
+            raise ValueError(f"k must be between 1 and {MAX_LIMIT}")
+        where = body.get("where")
+        if where is not None and not isinstance(where, dict):
+            raise ValueError("where must be an object")
+        budget = body.get("budget")
+        if budget is not None and not isinstance(budget, dict):
+            raise ValueError("budget must be an object")
+        source = body.get("source")
+        with self.server.api.lock:
+            result = self.server.api.db.search_with_budget(
+                vector, k=k, where=where, budget=budget, source=source
+            )
+        self._send(
+            200,
+            {
+                "matches": [
+                    {
+                        "key": match.key,
+                        "distance": float(match.distance),
+                        "payload": match.payload,
+                    }
+                    for match in result.matches
+                ],
+                "explain": result.explain.to_dict(),
+            },
+        )
+
+    def _records(self, table, query):
+        limit = _int_param(query, "limit", 100)
+        if limit <= 0 or limit > MAX_LIMIT:
+            raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
+        after = _str_param(query, "after")
+        before = _str_param(query, "before")
+        prefix = _str_param(query, "prefix")
+        include_vectors = _bool_param(query, "vectors", False)
+        with self.server.api.lock:
+            page = self.server.api.db.scan(
+                prefix=prefix,
+                limit=limit,
+                after=after,
+                before=before,
+                include_vectors=include_vectors,
+            )
+        self._send(
+            200,
+            {
+                "records": [
+                    {
+                        "key": item.key,
+                        "payload": item.payload,
+                        **(
+                            {"vector": item.vector}
+                            if include_vectors and item.vector is not None
+                            else {}
+                        ),
+                    }
+                    for item in page.items
+                ],
+                "next_after": page.next_after,
+                "has_more": page.has_more,
+            },
+        )
+
+    def _record(self, table, key):
+        try:
+            with self.server.api.lock:
+                vector, payload = self.server.api.db.get(key)
+        except KeyError:
+            return self._error(404, f"record not found: {key}", "02000")
+        self._send(
+            200,
+            {"key": key, "vector": _jsonable(vector), "payload": payload},
+        )
+
+    def _put(self, table, key):
+        self._writable()
+        body = self._body()
+        vector = body.get("vector")
+        if not isinstance(vector, list):
+            raise ValueError("vector must be an array")
+        payload = body.get("payload")
+        with self.server.api.lock:
+            self.server.api.db.put(key, vector, payload)
+        self._send(200, {"key": key, "written": True})
+
+    def _put_many(self, table):
+        self._writable()
+        body = self._body()
+        records = body.get("records") if isinstance(body, dict) else None
+        if not isinstance(records, list):
+            raise ValueError("records must be an array")
+        keys = []
+        vectors = []
+        payloads = []
+        for record in records:
+            if not isinstance(record, dict) or not isinstance(record.get("key"), str):
+                raise ValueError("each record needs a string key")
+            if not isinstance(record.get("vector"), list):
+                raise ValueError("each record needs a vector array")
+            keys.append(record["key"])
+            vectors.append(record["vector"])
+            payloads.append(record.get("payload"))
+        with self.server.api.lock:
+            self.server.api.db.put_many(keys, vectors, payloads)
+        self._send(200, {"written": len(keys)})
+
+    def _delete(self, table, key):
+        self._writable()
+        with self.server.api.lock:
+            self.server.api.db.delete(key)
+        self._send(200, {"key": key, "deleted": True})
+
+    def _writable(self):
+        if self.server.api.db.readonly:
+            raise PermissionError("database is read-only")
+
+    def _body(self):
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length > self.server.api.max_body:
+            raise ValueError("request body is too large")
+        if length == 0:
+            return {}
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw, parse_constant=_reject_constant)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"invalid JSON: {error.msg}") from error
+        if not isinstance(data, dict):
+            raise ValueError("request body must be an object")
+        return data
+
+    def _error(self, status: int, message: str, code: str):
+        self._send(status, {"error": {"message": message, "code": code}})
+
+    def _send(self, status: int, payload):
+        body = b"" if payload is None else json.dumps(
+            _jsonable(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        self.send_response(status)
+        if self.server.api.cors:
+            self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        if payload is not None:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+
+def _jsonable(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    return value
+
+
+def _reject_constant(value):
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
+def _str_param(query, name):
+    values = query.get(name)
+    if not values:
+        return None
+    return values[-1]
+
+
+def _int_param(query, name, default):
+    value = _str_param(query, name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be an integer") from error
+
+
+def _bool_param(query, name, default):
+    value = _str_param(query, name)
+    if value is None:
+        return default
+    return value.lower() in ("1", "true", "yes", "on")

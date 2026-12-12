@@ -615,3 +615,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   directory. Key-hash `ShardedDB` is unchanged. CLI: `vector-shard-train`,
   `vector-shard-route`. Docs: `docs/VECTOR_SHARDS.md`; tests:
   `tests/test_vector_shard.py`.
+- T106: `mycelium/http_api.py` is the stage-2 JSON API. `HttpApiServer`
+  wraps one `MyceliumDB` and `Engine`; endpoints are `/health`, `/v1/tables`,
+  `/v1/query`, `/v1/collections/{name}/search`, and record CRUD/pagination.
+  Optional bearer token, CORS, read-only rejection. CLI: `serve-http`. Docs:
+  `docs/HTTP_API.md`; tests: `tests/test_http_api.py`.

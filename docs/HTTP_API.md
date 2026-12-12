@@ -1,0 +1,126 @@
+# JSON HTTP API (stage 2)
+
+`mycelium/http_api.py` is the stage-2 HTTP surface from the SQL decision record.
+It reuses the same `Engine`, `Catalog`, `SearchBudget`, and result objects as
+the PostgreSQL wire server. It is a small JSON API, not a second SQL parser.
+
+The server is one collection, standard-library HTTP, JSON only, and optional
+bearer-token auth. Bind it to localhost or put it behind a trusted proxy.
+
+## Run it
+
+```bash
+mycelium serve-http ./corpus.npz \
+  --table documents \
+  --key id \
+  --vector embedding \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --token "$MYCELIUM_HTTP_TOKEN"
+```
+
+`--read-only` opens the database read-only and rejects writes with `42501`.
+`--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
+limits request bodies and defaults to 1 MiB.
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Version, count, dimension, read-only flag. |
+| `GET` | `/v1/tables` | Collection and inferred column metadata. |
+| `POST` | `/v1/query` | Execute one SQL statement with parameters. |
+| `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
+| `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
+| `GET` | `/v1/collections/{name}/records/{key}` | One record. |
+| `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |
+| `POST` | `/v1/collections/{name}/records` | Upsert `{"records": [...]}`. |
+| `DELETE` | `/v1/collections/{name}/records/{key}` | Delete one record. |
+
+### Query
+
+```bash
+curl -s http://127.0.0.1:8080/v1/query \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "sql": "SELECT id, title FROM documents WHERE tenant = $1 ORDER BY id",
+    "params": ["acme"],
+    "max_rows": 100
+  }'
+```
+
+Response:
+
+```json
+{
+  "columns": [{"name": "id", "oid": 25, "size": -1}],
+  "rows": [["doc-1"]],
+  "tag": "SELECT 1"
+}
+```
+
+`EXPLAIN` and `EXPLAIN ANALYZE` work through the same endpoint. The single
+`QUERY PLAN` value is a JSON string, exactly as on the PostgreSQL wire.
+
+### Search
+
+```bash
+curl -s http://127.0.0.1:8080/v1/collections/documents/search \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "vector": [0.1, 0.2, 0.3, 0.4],
+    "k": 10,
+    "where": {"tenant": "acme"},
+    "budget": {"max_candidates": 256, "recall_target": 0.95}
+  }'
+```
+
+The response contains `matches` (`key`, `distance`, `payload`) and the same
+`SearchExplain` record used by `search_with_budget()`.
+
+### Records
+
+```bash
+curl -s 'http://127.0.0.1:8080/v1/collections/documents/records?limit=50&vectors=1'
+curl -s http://127.0.0.1:8080/v1/collections/documents/records/doc-1
+curl -s -X PUT http://127.0.0.1:8080/v1/collections/documents/records/doc-2 \
+  -H 'Content-Type: application/json' \
+  -d '{"vector":[0,1,0,0],"payload":{"title":"new"}}'
+```
+
+`next_after` is an exclusive keyset cursor. It is stable for one page sequence;
+it is not a snapshot transaction across writes.
+
+## Errors
+
+Errors use one envelope:
+
+```json
+{"error": {"message": "collection not found: nope", "code": "42P01"}}
+```
+
+`SQLError` keeps its SQLSTATE code. Input errors use `22023`; auth uses `401`;
+read-only writes use `42501`; missing records use `02000`; unexpected errors use
+`XX000` and never include a traceback.
+
+## Security and limits
+
+- Authentication is one optional bearer token. There are no users, roles,
+  sessions, or per-row policies.
+- There is no TLS. Use a reverse proxy for transport encryption.
+- The server has no request timeout, streaming response, or compression.
+- One database and one collection are served per process.
+- Writes take the normal Mycelium writer lock; concurrent HTTP requests are
+  serialized inside the process.
+- The API is not a replacement for the PostgreSQL wire path. Use `pgwire` for
+  clients that already speak SQL.
+
+## Tests
+
+```bash
+python -m pytest -q tests/test_http_api.py
+```
+
+The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
+`EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS, and
+malformed JSON.

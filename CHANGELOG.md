@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **JSON HTTP API.** `mycelium/http_api.py` serves `/health`, `/v1/tables`,
+  `/v1/query`, collection search, record reads/writes, keyset pagination,
+  optional bearer auth, CORS, read-only rejection, and one JSON error envelope.
+  It reuses the SQL `Engine` and `SearchBudget`; CLI `serve-http`.
 - **Vector-aware sharding.** `mycelium/vector_shard.py` adds deterministic
   k-means `VectorShardSpec` routing, `partition_records()`,
   `search_vector_shards()` with bounded `nprobe` fanout, and

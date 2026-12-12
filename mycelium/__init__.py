@@ -7,6 +7,7 @@ from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
+from .http_api import HttpApiServer
 from .lane_catalog import LaneCatalog, LaneEntry
 from .lane_select import LaneChoice, LaneSelector, select_lane
 from .vector_shard import (
@@ -28,6 +29,7 @@ from .store.receipt import FitSaturationError, FitSaturationWarning
 __all__ = [
     "MyceliumDB",
     "BranchStore",
+    "HttpApiServer",
     "MyceliumKV",
     "BatchResult",
     "GetItem",
