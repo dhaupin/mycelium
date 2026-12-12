@@ -12,7 +12,7 @@ Date: 2026-12-12. Status: first slice implemented. No 10M or 24-hour run.
   fails on recall, latency, QPS, RSS, bytes, or build regressions.
 - `.github/workflows/scale-gate.yml` runs a fixed 20k synthetic flat build and
   gates it against `labs/data/s6_baseline_20k.json`.
-- [docs/COST.md](../docs/COST.md) documents the formulas, thresholds, and
+- [docs/COST.md](../../docs/COST.md) documents the formulas, thresholds, and
   limits.
 
 ## Cost table
