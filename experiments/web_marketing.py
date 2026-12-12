@@ -218,13 +218,13 @@ python -m examples.quickstart</code></pre>
 <h2>What is published</h2>
 <table>
 <tr><th>surface</th><th>version</th><th>install</th></tr>
-<tr><td>Python</td><td>0.1.0 (0.2.0 pending)</td><td><code>pip install mycelium-db</code></td></tr>
-<tr><td>Node</td><td>0.1.0 (0.2.0 pending)</td><td><code>npm install mycelium-db</code></td></tr>
+<tr><td>Python</td><td>0.2.0</td><td><code>pip install mycelium-db</code></td></tr>
+<tr><td>Node</td><td>0.2.0</td><td><code>npm install mycelium-db</code></td></tr>
 <tr><td>Rust</td><td>0.2.0</td><td><code>cargo add mycelium-db</code></td></tr>
 <tr><td>Native Python</td><td>0.2.0</td><td><code>pip install mycelium-db-native</code></td></tr>
 </table>
-<p class="small">0.2.0 is tagged. Native Python and Rust are live; pure Python
-and Node are pending trusted-publisher setup. 0.1.0 was the untagged bootstrap.</p>
+<p class="small">0.2.0 is the first tagged, provenance-bearing release. npm
+and both PyPI projects carry attestations. 0.1.0 was the untagged bootstrap.</p>
 """
 
 
@@ -308,8 +308,8 @@ benchmark harness and the browser lab stay outside it.</p>
 <pre><code>pip install mycelium-db        # Python
 npm install mycelium-db        # Node
 cargo add mycelium-db          # Rust; library crate is mycelium_core</code></pre>
-<p class="small">0.2.0 is tagged; registry rollout is in progress. From a
-checkout, use <code>pip install -e .</code> and the research tree stays available.</p>
+<p class="small">0.2.0 ships on all three registries. From a checkout, use
+<code>pip install -e .</code> and the research tree stays available.</p>
 
 <h2>Python API</h2>
 <pre><code>from mycelium import LaneSpec, MyceliumDB, MyceliumKV, SearchSpec

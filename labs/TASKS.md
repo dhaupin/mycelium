@@ -1,11 +1,11 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and the release dry run
-is green. Native PyPI and crates.io are live at 0.2.0. Pure PyPI returned `403`
-and npm returned `404`; T119 is blocked on the `mycelium-db` trusted publishers.
-Fix those, rerun run `48934572916 --failed`, and verify all four projects.
-0.1.0 remains the untagged bootstrap. T115-T118 are done. The codec registry has
+Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully published.
+All four public projects report 0.2.0; npm and both PyPI projects carry
+provenance attestations. 0.1.0 remains the untagged bootstrap. T115-T119 are
+done. Next product work is T42/T52 collection or the next DB pass; pick one
+before changing code. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
 planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
@@ -120,7 +120,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
-| T119 | Cut 0.2.0 | blocked | tag `v0.2.0` pushed at `74b6e31`; native PyPI and crates.io are live at 0.2.0; pure PyPI (`publish-python`) and npm (`npm-publish`) reject the OIDC upload. Fix the `mycelium-db` trusted publishers, then `gh run rerun 48934572916 --failed`. Report: `labs/reports/T119_RELEASE.md` |
+| T119 | Cut 0.2.0 | done | tag `v0.2.0` at `74b6e31`; dry run green; release run `48934572916` fully green; all four public projects publish 0.2.0; npm and both PyPI projects carry provenance. The first run failed pure PyPI and npm until their trusted publishers were fixed. Report: `labs/reports/T119_RELEASE.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -144,7 +144,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
-| E5 | Engine Phase 3 release: publish native wheels | in_progress | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; all first uploads are live: PyPI `mycelium-db` 0.1.0 through OIDC, PyPI `mycelium-db-native` 0.1.0 manually with all three wheels, crates.io `mycelium-db` 0.1.0 manually; Trusted Publishers are configured; release dry run `48777250618` and non-tag lane `48777615314` pass; `scripts/check_published.py` reports 0.1.0 on all four; 0.1.0 stays untagged, and 0.2.0 is the first tagged OIDC release |
+| E5 | Engine Phase 3 release: publish native wheels | done | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; release run `48934572916` published npm, PyPI, PyPI native (three wheels), and crates.io at 0.2.0; npm and both PyPI projects carry provenance; `scripts/check_published.py` reports 0.2.0 on all four; 0.1.0 stays untagged |
 | E5a | Crate publish name | done | crates.io `mycelium-db` is live at 0.1.0; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
 | E5b | npm publish lanes | done | `scripts/npm-bootstrap.cjs` (checkout) + `scripts/ship-from-download.cjs` (phone) + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | E5c | Native PyPI name | done | PyPI `mycelium-core` is not ours; native wheel renamed to `mycelium-db-native`; module stays `mycelium_core` |
@@ -2351,10 +2351,11 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - `scripts/check_published.py --expected 0.1.0` confirmed all four registries
   were at the 0.1.0 bootstrap before the bump.
 - Dry run `48934381562` was green. Tag `v0.2.0` was pushed at commit `74b6e31`.
-- Release run `48934572916`: native PyPI and crates.io published 0.2.0; pure
-  PyPI returned `403 OIDC scoped token is not valid for project 'mycelium-db'`,
-  and npm returned `404` on `PUT`. Both need the `mycelium-db` trusted
-  publisher fixed. Do not move the tag; rerun the failed jobs after the fix.
+- Release run `48934572916`: the first attempt published native PyPI and
+  crates.io, then failed pure PyPI (`403`) and npm (`404`) because their
+  trusted publishers were not active. After the `mycelium-db` settings were
+  fixed, `gh run rerun 48934572916 --failed` published both. All four public
+  projects now report 0.2.0; npm and both PyPI projects carry provenance.
 - Report: `labs/reports/T119_RELEASE.md`.
 - Vant `axolotl` `4aa02c1` is installed at `/workspace/project/vant` (not
   `/tmp`). The Hypha brain was restored from the committed stone (22/22 files)

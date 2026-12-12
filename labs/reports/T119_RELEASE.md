@@ -1,8 +1,8 @@
 # 0.2.0 release (T119)
 
-Status: **blocked on registry trusted-publisher settings**. The tag is pushed and
-the release lane ran. Native PyPI and crates.io are live at 0.2.0; pure PyPI and
-npm rejected the OIDC upload.
+Status: **released**. All four public projects publish 0.2.0. The first run
+failed pure PyPI and npm because their trusted publishers were not active; after
+the settings were fixed, rerunning the failed jobs published both.
 
 ## Release identity
 
@@ -11,95 +11,62 @@ npm rejected the OIDC upload.
 | Version | `0.2.0` |
 | Tag | `v0.2.0` (annotated) |
 | Release commit | `74b6e3131de8684a1c4cabc47fbd4ecfccf66b52` |
-| Tag object | `573fbc3d35ff04d5668e2250ee944e874b9cf8f3` |
-| Release run | `48934572916` |
+| Release run | `48934572916` (green after rerun) |
 | Dry run | `48934381562` (green) |
 
-The tag is immutable. Do not force-push or move it. After the registry settings
-are fixed, rerun the failed jobs on the same run.
+The tag is immutable. Do not force-push or move it.
+
+## Registry result
+
+```text
+registry   project              published    status
+npm        mycelium-db          0.2.0        ok
+PyPI       mycelium-db          0.2.0        ok
+PyPI       mycelium-db-native   0.2.0        ok
+crates.io  mycelium-db          0.2.0        ok
+
+all registries publish 0.2.0
+```
+
+`python scripts/check_published.py` exits 0 with this table.
 
 ## Job result
 
-| Job | Result | Registry state |
+| Job | Result | Output |
 | --- | --- | --- |
 | `validate` | success | version and tag agree |
 | `python-dist` | success | sdist and wheel built, `twine check` passed |
 | `native-wheels` (Linux/macOS/Windows) | success | all three wheels built and installed |
-| `publish-native` | success | PyPI `mycelium-db-native` 0.2.0, all three wheels |
+| `publish-python` | success | PyPI `mycelium-db` 0.2.0 |
+| `publish-native` | success | PyPI `mycelium-db-native` 0.2.0, three wheels |
 | `publish-crate` | success | crates.io `mycelium-db` 0.2.0 |
-| `publish-python` | **failure** | PyPI `mycelium-db` still 0.1.0 |
-| `npm-publish` | **failure** | npm `mycelium-db` still 0.1.0 |
+| `npm-publish` | success | npm `mycelium-db` 0.2.0 |
 
-`scripts/check_published.py` after the run:
+## Provenance
 
-```text
-npm        mycelium-db          0.1.0        MISMATCH
-PyPI       mycelium-db          0.1.0        MISMATCH
-PyPI       mycelium-db-native   0.2.0        ok
-crates.io  mycelium-db          0.2.0        ok
-```
+- npm `mycelium-db@0.2.0` has a SLSA provenance attestation:
+  `https://registry.npmjs.org/-/npm/v1/attestations/mycelium-db@0.2.0`.
+- PyPI `mycelium-db` 0.2.0 has integrity bundles for the wheel and sdist:
+  `https://pypi.org/integrity/mycelium-db/0.2.0/mycelium_db-0.2.0-py3-none-any.whl/provenance`
+  and the matching `.tar.gz` endpoint.
+- PyPI `mycelium-db-native` 0.2.0 has integrity bundles for all three wheels.
+  Example:
+  `https://pypi.org/integrity/mycelium-db-native/0.2.0/mycelium_db_native-0.2.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl/provenance`.
+- crates.io `mycelium-db` 0.2.0 was published through
+  `rust-lang/crates-io-auth-action` with the `crates-io` environment; the crate
+  requires trusted publishing.
 
-## Failure 1: PyPI pure-Python
+## First attempt and fix
 
-```text
-403 Invalid API Token: OIDC scoped token is not valid for project
-'mycelium-db', project-scoped token is not valid for project: 'mycelium-db'
-```
+The first run published native PyPI and crates.io, then failed:
 
-The token exchange and Sigstore attestation succeeded; PyPI rejected the token
-for this project. PyPI mints a short-lived token scoped to every project whose
-Trusted Publisher matches the OIDC claims. A `403` for `mycelium-db` therefore
-means that project has no matching publisher, not that the workflow is broken.
-The native project accepted the same lane, so the workflow, environment, and
-OIDC plumbing work.
+- PyPI pure Python: `403 Invalid API Token: OIDC scoped token is not valid for
+  project 'mycelium-db'`.
+- npm: `404 Not Found - PUT https://registry.npmjs.org/mycelium-db`.
 
-Required settings on PyPI for `mycelium-db`:
-
-| Field | Value |
-| --- | --- |
-| Owner | `dhaupin` |
-| Repository | `mycelium` |
-| Workflow | `release.yml` |
-| Environment | `pypi` |
-
-Manage it at
-<https://pypi.org/manage/project/mycelium-db/settings/publishing/>. Compare it
-with `mycelium-db-native`, which is already working. The workflow name is the
-file name (`release.yml`), not the display name (`release`).
-
-## Failure 2: npm
-
-```text
-npm error code E404
-npm error 404 Not Found - PUT https://registry.npmjs.org/mycelium-db - Not found
-npm error 404 The requested resource 'mycelium-db@0.2.0' could not be found
-or you do not have permission to access it.
-```
-
-npm signed a provenance statement, so the GitHub OIDC token was accepted by
-Sigstore. The registry did not map it to a publish grant. The package is owned
-by `dhaupin`, but the trusted relationship is missing or points at different
-claims.
-
-Required trusted publisher for npm `mycelium-db`:
-
-```bash
-# after npm login as the package owner
-npm trust github mycelium-db \
-  --file release.yml \
-  --repo dhaupin/mycelium \
-  --env npm \
-  --allow-publish
-npm trust list mycelium-db
-```
-
-The matching settings are repository `dhaupin/mycelium`, workflow
-`release.yml`, environment `npm`. Manage the package at
-<https://www.npmjs.com/package/mycelium-db/access> or with `npm trust`.
-
-## Rerun after the fix
-
-Do not create a second tag. Rerun only the failed jobs:
+Both were missing/mismatched trusted publishers for `mycelium-db`. The native
+project and crates.io proved the OIDC lane itself worked. The settings were
+fixed, then:
 
 ```bash
 gh run rerun 48934572916 --failed
@@ -107,19 +74,8 @@ gh run watch 48934572916 --exit-status
 python scripts/check_published.py
 ```
 
-The lane is idempotent: native PyPI uses `skip-existing`, and crates.io and npm
-check whether the version already exists before publishing.
-
-## What is already verified
-
-- `v0.2.0` tag matches every version surface (`scripts/check_release.py --tag
-  v0.2.0`).
-- PyPI `mycelium-db-native` 0.2.0 has three wheels and a PyPI integrity
-  provenance bundle. Example:
-  `https://pypi.org/integrity/mycelium-db-native/0.2.0/mycelium_db_native-0.2.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl/provenance`
-- crates.io `mycelium-db` 0.2.0 is live.
-- The release dry run built and installed all three native wheels and skipped
-  every publish job.
+The rerun published pure PyPI and npm. npm reported "being processed" and the
+version became visible about two minutes later.
 
 ## Local gates before the tag
 

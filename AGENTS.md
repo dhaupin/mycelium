@@ -229,10 +229,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 
 - Version: `0.2.0`.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
-  `48934381562` is green. Release run `48934572916` published
-  `mycelium-db-native` and crates.io at 0.2.0; pure PyPI and npm rejected the
-  OIDC upload (`403` and `404`). The `mycelium-db` trusted publishers need
-  fixing, then rerun the failed jobs. Report: `labs/reports/T119_RELEASE.md`.
+  `48934381562` is green. Release run `48934572916` is fully green after the
+  `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and
+  crates.io publish 0.2.0; npm and both PyPI projects carry provenance.
+  Evidence: `labs/reports/T119_RELEASE.md`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
 - OSS: MIT; all first uploads are live: npm `mycelium-db@0.1.0`, PyPI

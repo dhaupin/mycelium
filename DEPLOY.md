@@ -424,11 +424,11 @@ have not taken: the rig has no profile for a site whose markup it does not own.
 ## 5. Release
 
 Current version: **0.2.0**. 0.1.0 was the untagged bootstrap; 0.2.0 is the
-first tagged release. The tag is pushed. Native PyPI and crates.io are live at
-0.2.0; pure PyPI and npm are blocked on trusted-publisher settings. See
-[labs/reports/T119_RELEASE.md](./labs/reports/T119_RELEASE.md) before rerunning
-the lane. Normal releases use the tag lane in `.github/workflows/release.yml`;
-the manual commands below are the bootstrap path for a new registry project.
+first tagged release. All four public projects are live at 0.2.0, and npm plus
+both PyPI projects carry provenance attestations. Release evidence:
+[labs/reports/T119_RELEASE.md](./labs/reports/T119_RELEASE.md). Normal releases
+use the tag lane in `.github/workflows/release.yml`; the manual commands below
+are the bootstrap path for a new registry project.
 
 ### Release surfaces
 

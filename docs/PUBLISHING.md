@@ -202,19 +202,12 @@ surface is bumped and the release dry run plus
 
 ### 0.2.0 status
 
-`v0.2.0` is tagged. Native PyPI and crates.io published 0.2.0. Pure PyPI
-returned `403 OIDC scoped token is not valid for project 'mycelium-db'`, and npm
-returned `404` on `PUT`. Both need the `mycelium-db` trusted publisher fixed;
-the native project proves the lane itself works. Do not move the tag. After the
-settings are fixed, rerun the failed jobs on run `48934572916`:
-
-```bash
-gh run rerun 48934572916 --failed
-gh run watch 48934572916 --exit-status
-python scripts/check_published.py
-```
-
-Exact settings and evidence: [labs/reports/T119_RELEASE.md](../labs/reports/T119_RELEASE.md).
+`v0.2.0` is tagged and all four public projects publish 0.2.0. The first run
+failed pure PyPI (`403`) and npm (`404`) because their trusted publishers were
+not active. After the `mycelium-db` settings were fixed, rerunning the failed
+jobs published both. npm and both PyPI projects carry provenance attestations;
+`mycelium-db-native` has all three wheels. Evidence:
+[labs/reports/T119_RELEASE.md](../labs/reports/T119_RELEASE.md).
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
