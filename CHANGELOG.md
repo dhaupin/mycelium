@@ -42,6 +42,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   1/4/8 the measured QPS stays near 61 while p99 grows from 23.7 ms to 90.4 ms
   and 163.6 ms; the local 20 ms p99 gate still fails. Report:
   `labs/reports/S4_QUERY_SLO.md`.
+- **Forked read-only HTTP workers (S4c).** `mycelium serve-http --read-only
+  --workers N --warm-index` forks `N` servers on one `SO_REUSEPORT` port. The
+  parent warms the index; workers share read-only arrays copy-on-write. Worker
+  mode requires POSIX and rejects writes. `experiments.service_cluster` measures
+  the cluster with the same service receipt. On a 100k exact slice at
+  concurrency 8, 1/2/4 workers reach 47.4/59.9/81.9 QPS and p50
+  166.79/125.51/84.10 ms; p99 rises with workers, and the 1M p99 gate remains
+  open. Docs: `docs/SERVICE.md`; report: `labs/reports/S4_SERVICE_CLUSTER.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

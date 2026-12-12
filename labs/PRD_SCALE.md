@@ -297,6 +297,20 @@ cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
 `../labs/reports/S4_SERVICE_SLO.md`; receipts: `../labs/data/s4_query_slo.json`,
 `../labs/data/s4_service_slo.json`.
 
+### S4c forked workers (2026-12-12)
+
+`mycelium serve-http --read-only --workers N --warm-index` forks read-only
+servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
+the arrays copy-on-write. On the 100k exact slice at concurrency 8, 1/2/4
+workers reach 47.4/59.9/81.9 QPS and p50 166.79/125.51/84.10 ms. Four workers
+raise throughput about 1.73x and halve p50, but p99 rises from 175.91 to 234.68
+ms. The host has four vCPUs on two physical cores with SMT, so scaling is not
+linear. The 1M p99 20 ms gate remains open; the next run needs a durable host
+and cluster-level admission. Report: `../labs/reports/S4_SERVICE_CLUSTER.md`;
+receipts: `../labs/data/s4_service_cluster_1.json`,
+`../labs/data/s4_service_cluster_2.json`,
+`../labs/data/s4_service_cluster_4.json`.
+
 ### S3 first slice (2026-12-12)
 
 A 200,000-vector SIFT1M subset with four key-hash shards, `e8ivf`, and

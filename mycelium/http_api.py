@@ -15,21 +15,30 @@ from __future__ import annotations
 import hmac
 import json
 import math
+import multiprocessing
+import os
+import signal
+import socket
 import threading
+import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import numpy as np
 
 from . import __version__
 from .db import MyceliumDB
-from pathlib import Path
-
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
 
 MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
+
+
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_port = True
 
 
 class HttpApiServer:
@@ -45,6 +54,7 @@ class HttpApiServer:
         cors: str = "*",
         max_body: int = MAX_BODY,
         max_concurrent: int | None = None,
+        reuse_port: bool = False,
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
@@ -66,15 +76,23 @@ class HttpApiServer:
             or max_concurrent < 1
         ):
             raise ValueError("max_concurrent must be a positive integer or None")
+        if not isinstance(reuse_port, bool):
+            raise ValueError("reuse_port must be a boolean")
+        if reuse_port and not hasattr(socket, "SO_REUSEPORT"):
+            raise ValueError("reuse_port requires SO_REUSEPORT")
         self.max_body = max_body
         self.max_concurrent = max_concurrent
+        self.reuse_port = reuse_port
         self.semaphore = (
             threading.BoundedSemaphore(max_concurrent)
             if max_concurrent is not None
             else None
         )
         self.lock = threading.Lock()
-        self.server = ThreadingHTTPServer((host, port), _Handler)
+        server_class = (
+            _ReusableThreadingHTTPServer if reuse_port else ThreadingHTTPServer
+        )
+        self.server = server_class((host, port), _Handler)
         self.server.api = self
         self.server.daemon_threads = True
         self.thread = None
@@ -108,6 +126,185 @@ class HttpApiServer:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.stop()
+
+
+def _serve_http_worker(
+    db,
+    host,
+    port,
+    token,
+    api_keys,
+    cors,
+    max_body,
+    max_concurrent,
+    table,
+    key,
+    vector,
+    ready,
+    rayon_threads,
+):
+    def stop_worker(signum, frame):
+        raise SystemExit(0)
+
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(signum, stop_worker)
+        except (ValueError, OSError):
+            pass
+    try:
+        os.environ["RAYON_NUM_THREADS"] = str(rayon_threads)
+        engine = Engine(
+            db,
+            Catalog.from_store(db, table=table, key=key, vector=vector),
+        )
+        server = HttpApiServer(
+            db,
+            engine=engine,
+            host=host,
+            port=port,
+            token=token,
+            api_keys=api_keys,
+            cors=cors,
+            max_body=max_body,
+            max_concurrent=max_concurrent,
+            reuse_port=True,
+        )
+        server.start()
+        ready.set()
+        try:
+            server.thread.join()
+        finally:
+            server.stop()
+    except SystemExit:
+        raise
+    except BaseException:
+        traceback.print_exc()
+        raise
+
+
+def serve_http_workers(
+    db: MyceliumDB,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    workers: int = 2,
+    token: str | None = None,
+    api_keys: dict[str, str] | None = None,
+    cors: str = "*",
+    max_body: int = MAX_BODY,
+    max_concurrent: int | None = None,
+    table: str = "documents",
+    key: str = "id",
+    vector: str = "embedding",
+    on_ready=None,
+) -> tuple[str, int]:
+    """Serve a read-only database from several forked HTTP workers.
+
+    The parent opens and warms the database, then forks. Workers share the
+    read-only arrays through copy-on-write and bind the same port with
+    ``SO_REUSEPORT``. Writes and non-POSIX hosts are rejected.
+    """
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
+        raise ValueError("workers must be an integer >= 2")
+    if os.name != "posix":
+        raise ValueError("--workers >1 requires POSIX")
+    if not hasattr(socket, "SO_REUSEPORT"):
+        raise ValueError("--workers >1 requires SO_REUSEPORT")
+    if not db.readonly:
+        raise ValueError("--workers >1 requires a read-only database")
+
+    reservation = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    try:
+        reservation.bind((host, port))
+        actual_port = reservation.getsockname()[1]
+    except Exception:
+        reservation.close()
+        raise
+
+    context = multiprocessing.get_context("fork")
+    ready = [context.Event() for _ in range(workers)]
+    processes = []
+    rayon_threads = max(1, (os.cpu_count() or 1) // workers)
+    os.environ["RAYON_NUM_THREADS"] = str(rayon_threads)
+
+    stop = threading.Event()
+
+    def handle_signal(signum, frame):
+        stop.set()
+
+    previous = {}
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            previous[signum] = signal.signal(signum, handle_signal)
+        except (ValueError, OSError):
+            pass
+    try:
+        for index in range(workers):
+            process = context.Process(
+                target=_serve_http_worker,
+                args=(
+                    db,
+                    host,
+                    actual_port,
+                    token,
+                    api_keys,
+                    cors,
+                    max_body,
+                    max_concurrent,
+                    table,
+                    key,
+                    vector,
+                    ready[index],
+                    rayon_threads,
+                ),
+                name=f"mycelium-http-{index}",
+            )
+            process.start()
+            processes.append(process)
+
+        deadline = time.monotonic() + 30.0
+        for index, process in enumerate(processes):
+            while not ready[index].is_set():
+                if stop.is_set():
+                    raise RuntimeError("stopped before workers were ready")
+                if not process.is_alive():
+                    raise RuntimeError(f"HTTP worker {index} exited before ready")
+                if time.monotonic() > deadline:
+                    raise RuntimeError(
+                        f"HTTP worker {index} did not become ready"
+                    )
+                time.sleep(0.05)
+        reservation.close()
+        reservation = None
+
+        if on_ready is not None:
+            on_ready(host, actual_port)
+
+        while not stop.is_set():
+            for index, process in enumerate(processes):
+                if not process.is_alive():
+                    raise RuntimeError(f"HTTP worker {index} exited")
+            stop.wait(0.5)
+    finally:
+        if reservation is not None:
+            reservation.close()
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+        for process in processes:
+            process.join(timeout=5)
+        for process in processes:
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=5)
+        for signum, handler in previous.items():
+            try:
+                signal.signal(signum, handler)
+            except (ValueError, OSError):
+                pass
+    return host, actual_port
 
 
 class _Handler(BaseHTTPRequestHandler):

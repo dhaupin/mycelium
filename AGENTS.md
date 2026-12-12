@@ -20,6 +20,8 @@ Read first:
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
+- [docs/SERVICE.md](./docs/SERVICE.md) - HTTP admission control, forked
+  workers, service SLOs
 - [docs/VOTES.md](./docs/VOTES.md) - real-vote packet, COI, quorum, authority
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
@@ -874,3 +876,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `HttpApiServer._search` serializes on `api.lock`; removing it alone will not
   scale because the native scan already saturates four cores. Report:
   `labs/reports/S4_QUERY_SLO.md`; receipt: `labs/data/s4_query_slo.json`.
+- S4c: `mycelium serve-http --read-only --workers N --warm-index` forks read-only
+  servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
+  arrays copy-on-write; POSIX only; `--max-concurrent` is per worker.
+  `experiments/service_cluster.py` records a 100k exact slice: at concurrency 8,
+  1/2/4 workers reach 47.4/59.9/81.9 QPS and p50 166.79/125.51/84.10 ms. Four
+  workers give ~1.73x throughput and half the p50, but p99 rises from 175.91 to
+  234.68 ms. The 1M p99 gate remains open; next is a durable-host 1M forked run
+  plus cluster admission and request timeouts. Report:
+  `labs/reports/S4_SERVICE_CLUSTER.md`; receipts:
+  `labs/data/s4_service_cluster_{1,2,4}.json`.

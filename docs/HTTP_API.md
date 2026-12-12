@@ -26,6 +26,18 @@ limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
 `Retry-After: 1`. See [SERVICE.md](./SERVICE.md).
 
+For read-only parallel serving, use forked workers:
+
+```bash
+mycelium serve-http /path/to/db.npz \
+  --read-only --workers 4 --warm-index \
+  --host 127.0.0.1 --port 8080 --max-concurrent 8
+```
+
+Worker mode requires POSIX with `SO_REUSEPORT`. The parent warms the index and
+forks; workers share the read-only arrays copy-on-write. `--max-concurrent`
+applies per worker. See [SERVICE.md](./SERVICE.md#forked-read-only-workers).
+
 ## Endpoints
 
 | Method | Path | Purpose |
@@ -135,6 +147,11 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
   serialized inside the process.
 - `--max-concurrent` caps in-flight request handling. A full server returns
   `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
+- `--workers N` forks `N` read-only servers on one port. It requires
+  `--read-only` and POSIX `SO_REUSEPORT`; the per-worker cap is not a cluster
+  cap. The default remains one process.
+- `--warm-index` builds the index before serving; worker mode always warms the
+  parent index.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
   truncated `Content-Length` is a `400`. A body that is not a JSON object is a
   `400`; `NaN` and `Infinity` are rejected.

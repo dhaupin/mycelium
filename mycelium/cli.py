@@ -21,7 +21,7 @@ from .branches import BranchStore
 from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
-from .http_api import HttpApiServer
+from .http_api import HttpApiServer, serve_http_workers
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
@@ -1165,7 +1165,52 @@ def _parse_api_keys(values):
 
 
 def cmd_serve_http(args) -> dict:
+    if args.workers < 1:
+        raise ValidationError("--workers must be positive")
+    if args.workers > 1:
+        if not args.read_only:
+            raise ValidationError("--workers >1 requires --read-only")
+        if os.name != "posix":
+            raise ValidationError("--workers >1 requires POSIX")
+        os.environ["RAYON_NUM_THREADS"] = str(
+            max(1, (os.cpu_count() or 1) // args.workers)
+        )
+        db = MyceliumDB.open(args.path, readonly=True)
+        try:
+            db.warm_index()
+
+            def ready(host, port):
+                print(
+                    f"serving mycelium HTTP on http://{host}:{port} "
+                    f"(read-only, {args.workers} workers)",
+                    file=sys.stderr,
+                    flush=True,
+                )
+
+            host, port = serve_http_workers(
+                db,
+                host=args.host,
+                port=args.port,
+                workers=args.workers,
+                token=args.token,
+                api_keys=_parse_api_keys(args.api_key),
+                cors=args.cors,
+                max_body=args.max_body,
+                max_concurrent=args.max_concurrent,
+                table=args.table,
+                key=args.key,
+                vector=args.vector,
+                on_ready=ready,
+            )
+        finally:
+            db.close()
+        return _result(
+            "serve-http", host=host, port=port, workers=args.workers
+        )
+
     db = MyceliumDB.open(args.path, readonly=args.read_only)
+    if args.warm_index:
+        db.warm_index()
     engine = Engine(
         db,
         Catalog.from_store(
@@ -1188,6 +1233,7 @@ def cmd_serve_http(args) -> dict:
             f"serving mycelium HTTP on http://{server.host}:{server.port} "
             f"({'read-only' if args.read_only else 'read-write'})",
             file=sys.stderr,
+            flush=True,
         )
         server.serve_forever()
     except KeyboardInterrupt:
@@ -1195,7 +1241,7 @@ def cmd_serve_http(args) -> dict:
     finally:
         server.stop()
         db.close()
-    return _result("serve-http", host=server.host, port=server.port)
+    return _result("serve-http", host=server.host, port=server.port, workers=1)
 
 
 def _parse_snapshots(values, directory) -> dict:
@@ -1906,6 +1952,8 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--max-concurrent", type=int)
+    serve_http.add_argument("--workers", type=int, default=1)
+    serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--read-only", action="store_true")
     serve_http.set_defaults(handler=cmd_serve_http)
 

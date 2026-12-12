@@ -1,0 +1,127 @@
+{
+  "schema": "mycelium-service-slo@1",
+  "code_version": "0.2.0+59c8eab",
+  "created": "2026-12-12T22:18:20+00:00",
+  "corpus": {
+    "name": "synthetic-gaussian",
+    "dim": 64,
+    "count": 100000,
+    "synthetic": true,
+    "seed": 7
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "table": "documents",
+    "index": "flat",
+    "readonly": true,
+    "max_concurrent": 8,
+    "workers": 4,
+    "mode": "forked-workers"
+  },
+  "config": {
+    "k": 10,
+    "queries": 100,
+    "warmup": 3,
+    "concurrency": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "count": 100000,
+    "dim": 64,
+    "seed": 7,
+    "workers": 4
+  },
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": null
+  },
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 100,
+      "errors": 0,
+      "error_rate": 0.0,
+      "qps": 44.50754047026321,
+      "success_qps": 44.50754047026321,
+      "p50_ms": 21.80713000052492,
+      "p95_ms": 23.594977499669767,
+      "p99_ms": 25.706198703483228,
+      "max_ms": 51.34014000213938,
+      "recall_at_k": 1.0,
+      "bytes_per_query": 1004.3,
+      "status_counts": {
+        "200": 100
+      },
+      "wall_s": 2.2468102919956436
+    },
+    {
+      "concurrency": 2,
+      "requests": 100,
+      "errors": 0,
+      "error_rate": 0.0,
+      "qps": 57.93473176701078,
+      "success_qps": 57.93473176701078,
+      "p50_ms": 33.520799999678275,
+      "p95_ms": 50.468448996980435,
+      "p99_ms": 53.445363098071546,
+      "max_ms": 54.74454999784939,
+      "recall_at_k": 1.0,
+      "bytes_per_query": 1004.27,
+      "status_counts": {
+        "200": 100
+      },
+      "wall_s": 1.7260803140015923
+    },
+    {
+      "concurrency": 4,
+      "requests": 100,
+      "errors": 0,
+      "error_rate": 0.0,
+      "qps": 71.7765799715934,
+      "success_qps": 71.7765799715934,
+      "p50_ms": 49.430269998993026,
+      "p95_ms": 86.58040050104319,
+      "p99_ms": 97.12783279523148,
+      "max_ms": 119.42093000106979,
+      "recall_at_k": 1.0,
+      "bytes_per_query": 1004.37,
+      "status_counts": {
+        "200": 100
+      },
+      "wall_s": 1.3932121039979393
+    },
+    {
+      "concurrency": 8,
+      "requests": 100,
+      "errors": 0,
+      "error_rate": 0.0,
+      "qps": 81.9478072697982,
+      "success_qps": 81.9478072697982,
+      "p50_ms": 84.10308400198119,
+      "p95_ms": 209.46046754761483,
+      "p99_ms": 234.67561348821636,
+      "max_ms": 269.3408089980949,
+      "recall_at_k": 1.0,
+      "bytes_per_query": 1004.25,
+      "status_counts": {
+        "200": 100
+      },
+      "wall_s": 1.220288904994959
+    }
+  ],
+  "notes": [
+    "workers are forked from one read-only parent and share arrays copy-on-write",
+    "each worker uses RAYON_NUM_THREADS=max(1, cores/workers)",
+    "each request opens a new HTTP connection",
+    "warmup requests are excluded",
+    "this is a bounded local service slice, not a 1M or 10M claim"
+  ],
+  "failures": []
+}

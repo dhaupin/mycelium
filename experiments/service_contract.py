@@ -88,6 +88,12 @@ def validate_result(data: dict) -> dict:
     if not isinstance(server.get("readonly"), bool):
         raise ContractError("server.readonly must be a boolean")
     _integer(server.get("max_concurrent"), "server.max_concurrent", minimum=1)
+    if "workers" in server:
+        _integer(server["workers"], "server.workers", minimum=1)
+    if "mode" in server and (
+        not isinstance(server["mode"], str) or not server["mode"]
+    ):
+        raise ContractError("server.mode must be a non-empty string")
 
     config = data["config"]
     if not isinstance(config, dict):
