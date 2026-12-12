@@ -76,4 +76,5 @@ A 100k exact slice with `max_concurrent` admission control is recorded in
 `labs/reports/S4_SERVICE_SLO.md`. It shows the same queueing shape and the
 fail-closed `503` path under overload.
 
-Receipt: `labs/data/s4_query_slo.json`.
+Receipt suite: `labs/data/s4_query_slo.json` (`mycelium-query-slo-suite@1`;
+  each run keeps the `mycelium-query-slo@1` shape).

@@ -1,5 +1,5 @@
 {
-  "schema": "mycelium-query-slo@1",
+  "schema": "mycelium-query-slo-suite@1",
   "generated_at": "2026-12-12T22:08:04.277419+00:00",
   "mycelium_version": "0.2.0",
   "corpus": "sift1m",
@@ -158,5 +158,6 @@
       ]
     }
   ],
-  "finding": "Read-only searches run concurrently; QPS rises to ~68-69, but p99 remains above 20 ms and CPU contention raises p99 at higher concurrency."
+  "finding": "Read-only searches run concurrently; QPS rises to ~68-69, but p99 remains above 20 ms and CPU contention raises p99 at higher concurrency.",
+  "run_schema": "mycelium-query-slo@1"
 }

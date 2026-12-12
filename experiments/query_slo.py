@@ -239,7 +239,8 @@ def run(args) -> dict:
             "count": len(db),
             "dim": db.dim,
             "index": db.store.index_name,
-            "nprobe": getattr(db.store, "nprobe", None),
+            "nprobe": getattr(getattr(db.store, "_index", None), "nprobe", None),
+            "candidates": getattr(getattr(db.store, "_index", None), "candidates", None),
             "k": args.k,
             "warmup": args.warmup,
             "server": {
