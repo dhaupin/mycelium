@@ -135,6 +135,36 @@ Run at most three subagents at once, one per branch prefix. They get separate
 sandboxes; never let two agents share a worktree or branch. Poll at a human
 cadence rather than tight-looping.
 
+### Parallel lane protocol (2026-12-12)
+
+The active split is one integration lane and one hypha lane:
+
+| Lane | Branch | Owns | Merge |
+| --- | --- | --- | --- |
+| Integration | `staging` | direction, shared docs, review, tests, merges, release sync | direct; fast-forward `main` only at a gate |
+| Hypha | `hypha/<topic>` | one bounded task from its launch prompt and its feature files | PR base `staging`; squash merge; never merges itself |
+
+Rules:
+
+1. Hypha starts with `git fetch origin` and
+   `git switch -c hypha/<topic> origin/staging`. Never reuse a branch after its
+   PR is merged.
+2. Before every push, rebase on `origin/staging`. Do not force-push a branch
+   under review unless the main thread asks.
+3. One writer per branch and worktree. Do not edit another lane's files.
+4. These files are main-owned: `AGENTS.md`, `labs/TASKS.md`,
+   `labs/PRD_SCALE.md`, `CHANGELOG.md`, `README.md`, `pyproject.toml`,
+   `web/dist/`, and `web/functions/`. Hypha writes feature reports under
+   `labs/reports/` and puts any shared-doc edit in the PR body; main applies it
+   after review.
+5. Main runs the full Python and Node suites on `staging` after each merge.
+   Only main merges. A green PR is evidence, not authority.
+6. After a merge, hypha starts a fresh branch from the new `origin/staging`;
+   do not keep working on the merged branch.
+7. Current integration scope: post-#63 staging verification, S3/S5 evidence,
+   and release sync. Current hypha scope: the bounded task named in its launch
+   prompt. Do not expand it without a new task.
+
 ## Layout
 
 ```text

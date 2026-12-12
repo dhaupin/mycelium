@@ -23,6 +23,22 @@ host. Runbook: `docs/SOAK.md`.
 
 Status values: `todo`, `in_progress`, `done`, `blocked`.
 
+## Parallel lanes (2026-12-12)
+
+| Lane | Branch | Owner | Current scope | Merge |
+| --- | --- | --- | --- | --- |
+| Integration | `staging` | main thread | review/merge, shared docs, S3/S5 evidence, release sync | direct; fast-forward `main` at a gate |
+| Hypha | `hypha/<topic>` | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
+
+Hypha starts from `origin/staging`, rebases before each push, and never reuses a
+merged branch. One writer per branch/worktree; no force-push. Shared files are
+main-owned: `AGENTS.md`, `labs/TASKS.md`, `labs/PRD_SCALE.md`, `CHANGELOG.md`,
+`README.md`, `pyproject.toml`, `web/dist/`, and `web/functions/`. Hypha writes
+feature reports under `labs/reports/` and puts shared-doc edits in the PR body.
+Main runs the full Python and Node suites on `staging` after each merge. PR #63
+is merged at `653678b`; the next hypha branch must start from that commit or
+newer.
+
 | ID | Task | Status | Notes |
 | --- | --- | --- | --- |
 | T1 | D4 quantizer: exact decoder, keys, 24-cell viewer | done | 0/300 decoder mismatches; 8.6% lower G than Z4 |
