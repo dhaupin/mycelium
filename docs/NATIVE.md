@@ -67,9 +67,13 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 | DB put + first save, per vector | 511 µs | 21.4 µs | 23.9x |
 | DB load, 1000 vectors | 53.7 ms | 4.1 ms | 13.0x |
 | DB nearest, per query | 127 µs | 63 µs | 2.0x |
+| 20k streaming build (4 shards) | 22.7 s | 1.39 s | 16.4x |
+| 10M streaming build (8 shards) | ~3.2 h extrapolated | 832.7 s | ~13.7x |
 
 These are codec and storage-path numbers, not a claim that the whole database is
-24x faster. Search now uses a native squared-L2 top-k scan for every index.
+24x faster. The 10M row is a synthetic, 8-shard, `flat` build on a 4-core
+runtime; it reached 0.994 recall@10 at p50 1005 ms and 4.6 GB RSS. Search now
+uses a native squared-L2 top-k scan for every index.
 Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about 1.7x faster.
 The binding reads contiguous NumPy buffers directly; earlier list conversion
 cost is gone.

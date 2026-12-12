@@ -750,8 +750,16 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   keys/payloads only for local top-k. 2k x 64D, 4 shards, 100 queries: nprobe 1/2/4 reads
   18.1/36.1/71.9% of snapshot bytes at recall 0.396/0.672/0.996. Receipt:
   `labs/data/vector_fanout_receipt.json`; report: `labs/reports/S3_STREAM.md`.
-- The 10M run and the 24-hour soak still need a durable host. The measured 1M
-  peak is 10.4 GB, so a phone is suitable only for the 60-second soak and small
-  slices, not the gates. Use the native wheel for a practical 10M build.
-- Tests after this batch: 799 Python (9 skipped), 240 Node; docs link check 125
+- 10M synthetic native build (S3c): with `mycelium-db-native==0.2.0`, 8 isolated
+  key-hash shards, `flat`, compact: recall 0.9940, p50 1005 ms, 0.93 QPS, 4.6 GB
+  peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. A matched 20k run is
+  22.7 s pure versus 1.4 s native. `--isolate-shards` was added because RSS
+  accumulated to 8.6 GB in one process; each worker now peaks near 1.4 GB.
+  `--resume` skips completed shards and removes a partial `.myc`/`.wal`/`.lock`.
+  Report: `labs/reports/S3_10M_NATIVE.md`; receipt: `labs/data/stream_10m.json`.
+- The SIFT1M 10M corpus, durable-host run, and 24-hour soak still need a host.
+  The measured 1M peak is 10.4 GB, so a phone is suitable only for the
+  60-second soak and small slices, not the gates. Use the native wheel for a
+  practical 10M build.
+- Tests after this batch: 809 Python (1 skipped), 240 Node; docs link check 126
   files, 0 missing.

@@ -63,11 +63,12 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | S3 | 200k shard slice | `python -m experiments.scale_shards ...` | 200k x 128D, 4 shards | recall 1.0; bytes/query = full snapshot |
 | S3a | Streaming loader | `python -m experiments.stream_scale ...` | 20k SIFT subset | 0.997 recall, 127.1 MB RSS; 10M host run pending |
 | S3b | MYCS4 vector fanout | `python -m experiments.vector_fanout_receipt` | 2k x 64D, 4 shards | 18.1/36.1/71.9% bytes at nprobe 1/2/4 |
+| S3c | 10M native streaming build | `MYCELIUM_NATIVE=on python -m experiments.stream_scale ... --isolate-shards` | 10M x 128D, 8 shards | 0.994 recall, p50 1005 ms, 4.6 GB RSS, 832.7 s build |
 | S5 | Reliability slice | `python -m experiments.reliability ...` | fault/fuzz/soak | 11/11 faults, 200/200 MYCS4 fuzz, 60 s soak |
 | T121 | 1M warm/reopen | `python -m experiments.scale_run ... --warm-index --reopen` | 1M x 128D | 0.99799 recall, p50 87.87 ms, 10.4 GB peak |
 
 Reports: `labs/reports/T72_SCALE.md`, `S2_BASELINES.md`, `S3_SHARDS.md`,
-`S3_STREAM.md`, `S5_RELIABILITY.md`, `T121_MEMORY.md`.
+`S3_STREAM.md`, `S3_10M_NATIVE.md`, `S5_RELIABILITY.md`, `T121_MEMORY.md`.
 
 ## Reproduce
 

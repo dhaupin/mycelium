@@ -119,15 +119,19 @@ time, computes exact truth in chunks, and writes the same
 `mycelium-scale-run@1` receipt:
 
 ```bash
-python -m experiments.stream_scale \
-  --corpus sift1m --data-dir /workspace/data/sift-128-euclidean.hdf5 \
-  --count 10000000 --queries 200 --shards 4 --index e8ivf --nprobe 8 \
-  --batch 10000 --compact --warm-index --max-rss-mb 12000 \
+MYCELIUM_NATIVE=on python -m experiments.stream_scale \
+  --corpus synthetic --count 10000000 --dim 128 --queries 100 \
+  --shards 8 --index flat --batch 5000 --compact \
+  --max-rss-mb 6000 --isolate-shards --resume \
   --root /tmp/stream-10m --out labs/data/stream_10m.json
 ```
 
-`--max-rss-mb` writes a failure receipt instead of letting the OOM killer end
-the run. The current 20k SIFT smoke is in `labs/reports/S3_STREAM.md`; it is not
-a 10M result. A phone can run the 60-second soak and small slices, but not the
-10M gate: the measured 1M peak is 10.4 GB. Use a laptop or server with enough
-RAM and the native wheel for the gate.
+`--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
+`--resume` skips completed shards after a restart. `--max-rss-mb` writes a
+failure receipt instead of letting the OOM killer end the run. The 10M synthetic
+result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
+832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
+is in `labs/reports/S3_STREAM.md`; the SIFT1M 10M corpus and a durable host are
+still needed for the SIFT gate. A phone can run the 60-second soak and small
+slices, but not the 10M gate: the measured 1M peak is 10.4 GB. Use a laptop or
+server with enough RAM and the native wheel for the gate.

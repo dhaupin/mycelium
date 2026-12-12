@@ -17,6 +17,8 @@ import json
 import os
 import platform
 import shutil
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -119,11 +121,51 @@ def exact_top_k_stream(factory, query, k: int, chunk: int = 50000):
     return np.take_along_axis(best_idx, order, axis=1)
 
 
-def build_shards(args, spec: ShardSpec, dim: int, factory):
+def _shard_command(args, number: int) -> list[str]:
+    command = [
+        sys.executable,
+        "-m",
+        "experiments.stream_scale",
+        "--corpus",
+        str(args.corpus),
+        "--count",
+        str(args.count),
+        "--dim",
+        str(args.dim),
+        "--seed",
+        str(args.seed),
+        "--shards",
+        str(args.shards),
+        "--index",
+        str(args.index),
+        "--batch",
+        str(args.batch),
+        "--root",
+        str(args.root),
+        "--resume",
+        "--shard-worker",
+        str(number),
+    ]
+    if args.corpus != "synthetic":
+        command.extend(["--data-dir", str(args.data_dir)])
+    if args.nprobe is not None:
+        command.extend(["--nprobe", str(args.nprobe)])
+    if args.compact:
+        command.append("--compact")
+    if getattr(args, "warm_index", False):
+        command.append("--warm-index")
+    if getattr(args, "max_rss_mb", 0):
+        command.extend(["--max-rss-mb", str(args.max_rss_mb)])
+    return command
+
+
+def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | None = None):
     root = Path(args.root)
-    if root.exists():
+    resume = bool(getattr(args, "resume", False))
+    if root.exists() and not resume:
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
+    meta_path = root / "build_meta.json"
     storage = {
         "index": args.index,
         "compact": bool(args.compact),
@@ -134,11 +176,41 @@ def build_shards(args, spec: ShardSpec, dim: int, factory):
         storage["nprobe"] = args.nprobe
     entries = []
     first_meta = None
+    if resume and meta_path.is_file():
+        first_meta = json.loads(meta_path.read_text(encoding="utf-8"))
     build_started = time.perf_counter()
     index_warm_s = 0.0
     max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
-    for number in range(spec.shards):
+    numbers = [only_shard] if only_shard is not None else range(spec.shards)
+    isolated = bool(getattr(args, "isolate_shards", False)) and only_shard is None
+    for number in numbers:
         path = root / f"shard-{number:03d}.myc"
+        done_path = root / f"shard-{number:03d}.done"
+        if resume and done_path.is_file() and path.is_file():
+            entry = json.loads(done_path.read_text(encoding="utf-8"))
+            entries.append(entry)
+            index_warm_s += float(entry.get("index_warm_s", 0.0))
+            print(f"shard {number}: resumed", flush=True)
+            continue
+        if isolated:
+            print(f"shard {number}: worker", flush=True)
+            result = subprocess.run(_shard_command(args, number))
+            if result.returncode != 0:
+                raise MemoryBudgetError(
+                    f"shard {number} worker failed with exit code {result.returncode}"
+                )
+            entry = json.loads(done_path.read_text(encoding="utf-8"))
+            entries.append(entry)
+            index_warm_s += float(entry.get("index_warm_s", 0.0))
+            print(
+                f"shard {number}: done count={entry['count']} "
+                f"bytes={entry['bytes']} build_s={entry['build_s']}",
+                flush=True,
+            )
+            continue
+        for suffix in ("", ".wal", ".lock"):
+            Path(str(path) + suffix).unlink(missing_ok=True)
+        print(f"shard {number}: building", flush=True)
         store = MyceliumKV(dim, path=path, **storage)
         if first_meta is None:
             first_meta = {"lane_visibility": store.lane_visibility}
@@ -150,6 +222,11 @@ def build_shards(args, spec: ShardSpec, dim: int, factory):
                         "residual_bits": store.residual_bits,
                     }
                 )
+            temporary_meta = root / "build_meta.tmp"
+            temporary_meta.write_text(
+                json.dumps(first_meta, indent=2) + "\n", encoding="utf-8"
+            )
+            os.replace(temporary_meta, meta_path)
         shard_started = time.perf_counter()
         keys: list[str] = []
         vectors: list = []
@@ -188,15 +265,25 @@ def build_shards(args, spec: ShardSpec, dim: int, factory):
             store.flush()
             index_warm_s += time.perf_counter() - warm_started
         size = path.stat().st_size
-        entries.append(
-            {
-                "id": number,
-                "file": path.name,
-                "count": len(store),
-                "bytes": size,
-                "build_s": round(time.perf_counter() - shard_started, 3),
-                "sha256": _sha256_file(path),
-            }
+        entry = {
+            "id": number,
+            "file": path.name,
+            "count": len(store),
+            "bytes": size,
+            "build_s": round(time.perf_counter() - shard_started, 3),
+            "index_warm_s": round(index_warm_s - sum(
+                float(item.get("index_warm_s", 0.0)) for item in entries
+            ), 3),
+            "sha256": _sha256_file(path),
+        }
+        done_tmp = root / f"shard-{number:03d}.done.tmp"
+        done_tmp.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+        os.replace(done_tmp, done_path)
+        entries.append(entry)
+        print(
+            f"shard {number}: done count={entry['count']} bytes={size} "
+            f"build_s={entry['build_s']}",
+            flush=True,
         )
         del store
         gc.collect()
@@ -208,6 +295,15 @@ def build_shards(args, spec: ShardSpec, dim: int, factory):
         storage_meta["nprobe"] = args.nprobe
     if first_meta:
         storage_meta.update(first_meta)
+    if only_shard is not None:
+        return {
+            "entries": entries,
+            "build_s": round(sum(float(entry.get("build_s", 0.0)) for entry in entries), 3),
+            "build_wall_s": round(time.perf_counter() - build_started, 3),
+            "index_warm_s": round(index_warm_s, 3),
+            "snapshot_total": sum(entry["bytes"] for entry in entries),
+            "manifest": None,
+        }
     manifest = {
         "schema": MANIFEST_SCHEMA,
         "spec": spec.to_dict(),
@@ -220,7 +316,8 @@ def build_shards(args, spec: ShardSpec, dim: int, factory):
     os.replace(temporary, root / "manifest.json")
     return {
         "entries": entries,
-        "build_s": round(time.perf_counter() - build_started, 3),
+        "build_s": round(sum(float(entry.get("build_s", 0.0)) for entry in entries), 3),
+        "build_wall_s": round(time.perf_counter() - build_started, 3),
         "index_warm_s": round(index_warm_s, 3),
         "snapshot_total": sum(entry["bytes"] for entry in entries),
         "manifest": root / "manifest.json",
@@ -264,6 +361,25 @@ def search_shards(args, entries, query, truth, k: int):
         "max_ms": round(float(ordered[-1]), 4) if len(ordered) else 0.0,
         "latency_basis": "sum_shard_ms",
     }
+
+
+def run_shard_worker(args) -> int:
+    if args.corpus == "synthetic":
+        dim = int(args.dim)
+        count = int(args.count)
+        factory = lambda: _synthetic_chunks(count, dim, args.batch, args.seed)
+    else:
+        path = Path(args.data_dir)
+        import h5py
+
+        with h5py.File(path, "r") as handle:
+            full = len(handle["train"])
+            dim = int(handle["train"].shape[1])
+        count = int(args.count or full)
+        factory = lambda: _hdf5_chunks(path, count, args.batch)
+    spec = ShardSpec(dim, int(args.shards))
+    build_shards(args, spec, dim, factory, only_shard=int(args.shard_worker))
+    return 0
 
 
 def run(args) -> dict:
@@ -326,7 +442,7 @@ def run(args) -> dict:
         "latency_basis": "sum_shard_ms",
     }
     entries = []
-    build = {"build_s": 0.0, "index_warm_s": 0.0, "snapshot_total": 0}
+    build = {"build_s": 0.0, "build_wall_s": 0.0, "index_warm_s": 0.0, "snapshot_total": 0}
     try:
         build = build_shards(args, spec, dim, factory)
         entries = build["entries"]
@@ -336,6 +452,7 @@ def run(args) -> dict:
             {
                 "rss_mb": _rss_mb(),
                 "build_s": build["build_s"],
+                "build_wall_s": build.get("build_wall_s", build["build_s"]),
                 "index_bytes": int(build["snapshot_total"]),
                 "bytes_per_query": float(build["snapshot_total"]),
                 "index_warm_s": build["index_warm_s"],
@@ -382,6 +499,8 @@ def run(args) -> dict:
             "batch": args.batch,
             "compact": bool(args.compact),
             "warm_index": bool(getattr(args, "warm_index", False)),
+            "resume": bool(getattr(args, "resume", False)),
+            "isolate_shards": bool(getattr(args, "isolate_shards", False)),
             "exact_chunk": args.exact_chunk,
         },
         "shards": entries,
@@ -408,9 +527,14 @@ def main(argv=None) -> int:
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--warm-index", action="store_true")
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--isolate-shards", action="store_true")
+    parser.add_argument("--shard-worker", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--root", default="labs/data/stream-shards")
     parser.add_argument("--out", default="labs/data/stream_scale.json")
     args = parser.parse_args(argv)
+    if args.shard_worker is not None:
+        return run_shard_worker(args)
     receipt = run(args)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

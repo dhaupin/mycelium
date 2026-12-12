@@ -68,12 +68,18 @@ fetched only for the top-k; the code section is the dominant read. Recall is
 for random Gaussian data, where vector routing is weak; the point of this
 receipt is the byte path, not a corpus frontier.
 
-## What remains
+## 10M native run
 
-The 10M run needs a host with enough RAM and the native wheel. The streaming
-path bounds the working set to one shard plus one batch, but the pure-Python
-compact codec is still about 1.07 ms/vector. With four shards of 2.5M vectors,
-expect a multi-hour build without native code and tens of GB of disk.
+The 10M synthetic run is now measured on the 4-core runtime with
+`mycelium-db-native==0.2.0`: 10M vectors in 8 isolated shards, `flat`, compact,
+0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of
+shard build time. The runner now supports `--isolate-shards` (one subprocess per
+shard) and `--resume` (completed shards are skipped after a restart). Report:
+`S3_10M_NATIVE.md`; receipt: `../labs/data/stream_10m.json`.
+
+The pure-Python build is still the reason the native wheel matters: a matched
+20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M corpus and the
+24-hour soak remain open; the synthetic result does not prove either.
 
 Node now has the matching reader: `VectorShardedRemote` in
 `integrations/vant/lib/mycelium-range.js` validates the portable manifest,

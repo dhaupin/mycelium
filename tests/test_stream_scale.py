@@ -32,6 +32,8 @@ def _args(tmp_path, **overrides):
         "compact": True,
         "warm_index": True,
         "max_rss_mb": 0.0,
+        "resume": False,
+        "isolate_shards": False,
         "root": str(tmp_path / "shards"),
         "out": str(tmp_path / "out.json"),
     }
@@ -110,4 +112,29 @@ def test_hdf5_streaming_recomputes_truth_for_a_subset(tmp_path):
     assert receipt["failures"] == []
     assert receipt["corpus"]["subset"] is True
     assert receipt["metrics"]["recall_at_10"] == 1.0
+    validate_result(receipt)
+
+
+def test_resume_skips_completed_shards(tmp_path):
+    args = _args(tmp_path)
+    first = run(args)
+    assert first["failures"] == []
+    args.resume = True
+
+    def factory():
+        raise AssertionError("resume rebuilt a completed shard")
+
+    from experiments.stream_scale import build_shards
+    from mycelium.store.sharding import ShardSpec
+
+    resumed = build_shards(args, ShardSpec(8, 4), 8, factory)
+    assert [entry["id"] for entry in resumed["entries"]] == [0, 1, 2, 3]
+    assert resumed["snapshot_total"] == first["metrics"]["index_bytes"]
+
+
+def test_isolated_shards_build_the_same_database(tmp_path):
+    receipt = run(_args(tmp_path, isolate_shards=True))
+    assert receipt["failures"] == []
+    assert receipt["metrics"]["recall_at_10"] == 1.0
+    assert sum(entry["count"] for entry in receipt["shards"]) == 400
     validate_result(receipt)

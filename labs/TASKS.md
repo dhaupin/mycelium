@@ -11,8 +11,9 @@ planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
 collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
-S3 now has a bounded-memory streaming loader and Python/Node MYCS4 vector
-fanout; the 10M run and 24-hour soak still need a durable host.
+S3 now has a bounded-memory streaming loader, Python/Node MYCS4 vector fanout,
+and a 10M synthetic native build; the SIFT1M 10M corpus and 24-hour soak still
+need a durable host.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -167,9 +168,10 @@ the engine gates; S1+ need the current release work to settle.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
-| S3 | 10M-vector and shard fanout | in_progress | Streaming loader and 20k SIFT smoke done; 10M host run pending. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md` |
+| S3 | 10M-vector and shard fanout | in_progress | Streaming loader, 20k SIFT smoke, and 10M synthetic native build done; SIFT1M 10M and durable-host run pending. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md` |
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
+| S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |

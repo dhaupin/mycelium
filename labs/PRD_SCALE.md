@@ -306,6 +306,16 @@ four shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
 native wheel; the streaming path bounds memory but does not make the pure-Python
 build fast.
 
+### S3c 10M native build (2026-12-12)
+
+The published `mycelium-db-native==0.2.0` wheel makes a 10M synthetic build
+practical on the 4-core runtime: 8 isolated shards, `flat`, compact, 0.994
+recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of shard
+build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M
+corpus and the 24-hour soak remain open; this is not a SIFT frontier claim.
+Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
+`../labs/data/stream_10m.json`.
+
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops
