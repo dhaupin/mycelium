@@ -107,22 +107,35 @@ Regression test:
   not covered.
 - Linux only in this run.
 
-## 24-hour runner
+## 24-hour runner (resumable)
 
-The soak runner samples RSS, emits per-window summaries, and aborts cleanly at a
-memory budget. The long run must be on a server or laptop that stays up; the
-development sandbox is not durable.
+The soak runner checkpoints to `soak-state.json` and `soak-latencies.npy` every
+`--checkpoint-interval` seconds. `--resume` reopens the same `soak.npz`,
+continues the cumulative cycle count, and keeps the latency samples.
+`--soak-dir` is required for resume; `--segment-seconds` stops one CI invocation
+cleanly so a 6-hour job can hand off to the next one.
 
 ```bash
-python -m experiments.reliability \
-  --soak-seconds 86400 --fuzz-iterations 200 \
-  --rss-interval 30 --window-seconds 3600 --max-rss-mb 12000 \
+python -m experiments.reliability --soak-only \
+  --soak-dir /var/lib/mycelium/soak-24h \
+  --soak-seconds 86400 --rss-interval 30 --window-seconds 3600 \
+  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60 \
+  --out labs/data/s5_soak_24h.json
+
+python -m experiments.reliability --resume \
+  --soak-dir /var/lib/mycelium/soak-24h \
+  --soak-seconds 86400 --rss-interval 30 --window-seconds 3600 \
+  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60 \
   --out labs/data/s5_soak_24h.json
 ```
 
-`--max-rss-mb` records `rss_budget_exceeded` and a named error instead of
-letting the host kill the process. `--window-seconds` keeps the result bounded:
-one summary row per hour, not one row per cycle.
+`--retain-cycles 100` is required for a long run: the soak adds 15 net keys per
+cycle, so an unbounded 24-hour run grows to millions of keys. A killed segment
+is recorded as `unclean`; a torn WAL tail is recorded in `wal_repairs` and
+acknowledged before the final verify. `--max-rss-mb` records
+`rss_budget_exceeded` and a named error instead of letting the host kill the
+process. `--window-seconds` keeps the result bounded: one summary row per hour,
+not one row per cycle. Runbook and host options: `docs/SOAK.md`.
 
 ## Reproduce
 
@@ -135,7 +148,8 @@ Raw result: `labs/data/s5_reliability.json`.
 
 ## Next
 
-1. Run the 24-hour soak with RSS sampling and a bounded operation mix.
+1. Run the 24-hour soak with RSS sampling and a bounded operation mix, using
+   `--soak-dir`, `--resume`, and `--retain-cycles 100`.
 2. Inject power-loss/fsync failure and disk-full during flush and backup.
 3. Decide whether WAL frames need a checksum; if yes, version the format.
 4. Add concurrent-reader and writer-race coverage.

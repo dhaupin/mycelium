@@ -406,6 +406,78 @@ def _window(
     }
 
 
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _fresh_state(seconds: float) -> dict:
+    return {
+        "schema": "mycelium-soak-state@1",
+        "target_seconds": float(seconds),
+        "cumulative_seconds": 0.0,
+        "cycles": 0,
+        "operations": 0,
+        "errors": [],
+        "rss_samples": [],
+        "windows": [],
+        "wal_repairs": [],
+        "segments": [],
+        "rss_peak_mb": 0.0,
+        "started_at": _now(),
+        "started_epoch": time.time(),
+        "updated_at": _now(),
+        "last_checkpoint": None,
+    }
+
+
+def _load_state(path: Path | None) -> dict:
+    if path is None or not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schema") != "mycelium-soak-state@1":
+        raise ValueError(f"unrecognized soak state: {path}")
+    data.setdefault("started_epoch", time.time())
+    return data
+
+
+def _load_latencies(path: Path | None) -> list:
+    if path is None or not path.exists():
+        return []
+    return [float(value) for value in np.load(path).tolist()]
+
+
+def _save_state(state: dict, state_path: Path | None, latency_path: Path | None, latencies: list) -> None:
+    state["updated_at"] = _now()
+    if state_path is not None:
+        temporary = Path(str(state_path) + ".tmp")
+        temporary.write_text(
+            json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        os.replace(temporary, state_path)
+    if latency_path is not None:
+        temporary = Path(str(latency_path) + ".tmp.npy")
+        np.save(temporary, np.asarray(latencies, dtype=np.float32))
+        os.replace(temporary, latency_path)
+
+
+def _update_state(
+    state: dict,
+    *,
+    cumulative_seconds: float,
+    cycles: int,
+    operations: int,
+    rss_peak_mb: float,
+) -> None:
+    state.update(
+        {
+            "cumulative_seconds": round(cumulative_seconds, 3),
+            "cycles": cycles,
+            "operations": operations,
+            "rss_peak_mb": rss_peak_mb,
+        }
+    )
+
+
 def _soak(
     root: Path,
     seconds: float,
@@ -413,35 +485,98 @@ def _soak(
     rss_interval: float = 5.0,
     max_rss_mb: float = 0.0,
     window_seconds: float = 60.0,
+    *,
+    state: dict | None = None,
+    state_path: Path | None = None,
+    latency_path: Path | None = None,
+    checkpoint_interval: float = 30.0,
+    retain_cycles: int = 0,
+    segment_seconds: float = 0.0,
 ) -> dict:
+    if retain_cycles < 0:
+        raise ValueError("retain_cycles must not be negative")
+    state = state if state is not None else _fresh_state(seconds)
+    state["target_seconds"] = float(seconds)
+    cycles = int(state.get("cycles", 0))
+    operations = int(state.get("operations", 0))
+    cumulative = float(state.get("cumulative_seconds", 0.0))
+    errors = state.setdefault("errors", [])
+    rss_samples = state.setdefault("rss_samples", [])
+    windows = state.setdefault("windows", [])
+    wal_repairs = state.setdefault("wal_repairs", [])
+    segments = state.setdefault("segments", [])
+    resumed = bool(cycles > 0 or segments)
+    last = state.get("last_checkpoint")
+    covered_cycles = sum(int(row.get("cycles", 0)) for row in segments)
+    if last and int(last.get("cycles", 0)) > covered_cycles:
+        covered_operations = sum(int(row.get("operations", 0)) for row in segments)
+        covered_seconds = sum(float(row.get("seconds", 0.0)) for row in segments)
+        segments.append(
+            {
+                "started_at": segments[-1]["ended_at"]
+                if segments
+                else state.get("started_at", last.get("at")),
+                "ended_at": last.get("at"),
+                "seconds": round(
+                    float(last.get("cumulative_seconds", 0.0)) - covered_seconds, 3
+                ),
+                "cycles": int(last.get("cycles", 0)) - covered_cycles,
+                "operations": int(last.get("operations", 0)) - covered_operations,
+                "reason": "unclean",
+            }
+        )
+    rss_peak = float(state.get("rss_peak_mb", 0.0) or 0.0)
+    latencies = _load_latencies(latency_path)
+
     path = root / "soak.npz"
     db = MyceliumDB(path, dim=DIM, compact=True, fsync=False, auto_flush=False)
-    latencies = []
-    errors = []
-    cycles = 0
-    operations = 0
-    rss_start = _rss_mb()
-    rss_samples = [{"s": 0.0, "rss_mb": rss_start}]
-    windows = []
-    window_started = time.monotonic()
+    repaired = (db.stats().get("wal") or {}).get("repaired")
+    if repaired and not repaired.get("acknowledged"):
+        wal_repairs.append({**repaired, "at": _now()})
+        db.acknowledge_repair()
+
+    rss_start = rss_samples[0]["rss_mb"] if rss_samples else _rss_mb()
+    rss_peak = max(rss_peak, rss_start)
+    segment_started = time.monotonic()
+    segment_started_at = _now()
+    segment_cycles_start = cycles
+    segment_operations_start = operations
+    window_started = segment_started
     window_latencies = []
     window_cycles = 0
     window_operations = 0
     rss_budget_exceeded = False
-    started = time.monotonic()
+    reason = "complete"
+    last_checkpoint = segment_started
+    # Windows stay on the cumulative clock across resumed segments.
+    window_origin = segment_started - cumulative
+    rss_samples.append({"s": round(cumulative, 1), "rss_mb": _rss_mb()})
+    rss_peak = max(rss_peak, rss_samples[-1]["rss_mb"])
+    verdict = None
     try:
-        while cycles == 0 or (seconds > 0 and time.monotonic() - started < seconds):
+        while True:
+            active = cumulative + (time.monotonic() - segment_started)
+            if cycles > 0 and (seconds <= 0 or active >= seconds):
+                break
+            if (
+                segment_seconds > 0
+                and time.monotonic() - segment_started >= segment_seconds
+            ):
+                reason = "segment"
+                break
             if max_rss_mb and _rss_mb() > max_rss_mb:
                 rss_budget_exceeded = True
+                reason = "rss_budget"
                 errors.append(
                     f"RSS budget exceeded: {_rss_mb():.1f} MB > {max_rss_mb:.1f} MB"
                 )
                 break
             now = time.monotonic()
-            if rss_interval > 0 and now - started >= len(rss_samples) * rss_interval:
-                rss_samples.append(
-                    {"s": round(now - started, 1), "rss_mb": _rss_mb()}
-                )
+            active = cumulative + (now - segment_started)
+            if rss_interval > 0 and active >= len(rss_samples) * rss_interval:
+                sample = {"s": round(active, 1), "rss_mb": _rss_mb()}
+                rss_samples.append(sample)
+                rss_peak = max(rss_peak, sample["rss_mb"])
             cycle_operations = operations
             cycle_started = time.perf_counter()
             for offset in range(20):
@@ -477,33 +612,129 @@ def _soak(
             window_latencies.append(elapsed)
             cycles += 1
             window_cycles += 1
+            if retain_cycles and cycles > retain_cycles:
+                old = cycles - retain_cycles - 1
+                if old >= 0:
+                    keys = [f"cycle-{old}-{offset}" for offset in range(20)]
+                    db.delete_many(keys)
+                    operations += len(keys)
             window_operations += operations - cycle_operations
             if window_seconds > 0 and time.monotonic() - window_started >= window_seconds:
                 windows.append(
-                    _window(started, window_started, window_cycles, window_operations, window_latencies)
+                    _window(
+                        window_origin,
+                        window_started,
+                        window_cycles,
+                        window_operations,
+                        window_latencies,
+                    )
                 )
                 window_started = time.monotonic()
                 window_latencies = []
                 window_cycles = 0
                 window_operations = 0
+            if (
+                checkpoint_interval > 0
+                and time.monotonic() - last_checkpoint >= checkpoint_interval
+            ):
+                if window_cycles:
+                    windows.append(
+                        _window(
+                            window_origin,
+                            window_started,
+                            window_cycles,
+                            window_operations,
+                            window_latencies,
+                        )
+                    )
+                    window_started = time.monotonic()
+                    window_latencies = []
+                    window_cycles = 0
+                    window_operations = 0
+                active = cumulative + (time.monotonic() - segment_started)
+                state["last_checkpoint"] = {
+                    "at": _now(),
+                    "cumulative_seconds": round(active, 3),
+                    "cycles": cycles,
+                    "operations": operations,
+                }
+                _update_state(
+                    state,
+                    cumulative_seconds=active,
+                    cycles=cycles,
+                    operations=operations,
+                    rss_peak_mb=rss_peak,
+                )
+                _save_state(state, state_path, latency_path, latencies)
+                last_checkpoint = time.monotonic()
         db.flush()
         verdict = db.verify()
+    except KeyboardInterrupt:
+        reason = "interrupted"
     except Exception as error:  # noqa: BLE001
+        reason = "error"
         errors.append(f"{type(error).__name__}: {error}")
         verdict = None
     finally:
-        db.close()
-    rss_end = _rss_mb()
-    rss_samples.append(
-        {"s": round(time.monotonic() - started, 1), "rss_mb": rss_end}
-    )
-    if window_latencies:
-        windows.append(
-            _window(started, window_started, window_cycles, window_operations, window_latencies)
+        segment_elapsed = time.monotonic() - segment_started
+        cumulative += segment_elapsed
+        if window_cycles:
+            windows.append(
+                _window(
+                    window_origin,
+                    window_started,
+                    window_cycles,
+                    window_operations,
+                    window_latencies,
+                )
+            )
+        rss_end = _rss_mb()
+        rss_samples.append({"s": round(cumulative, 1), "rss_mb": rss_end})
+        rss_peak = max(rss_peak, rss_end)
+        target_reached = seconds <= 0 or cumulative >= seconds
+        if reason == "complete" and (errors or not target_reached):
+            reason = "error" if errors else "incomplete"
+        segments.append(
+            {
+                "started_at": segment_started_at,
+                "ended_at": _now(),
+                "seconds": round(segment_elapsed, 3),
+                "cycles": cycles - segment_cycles_start,
+                "operations": operations - segment_operations_start,
+                "reason": reason,
+            }
         )
-    peak = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+        state["last_checkpoint"] = {
+            "at": _now(),
+            "cumulative_seconds": round(cumulative, 3),
+            "cycles": cycles,
+            "operations": operations,
+        }
+        _update_state(
+            state,
+            cumulative_seconds=cumulative,
+            cycles=cycles,
+            operations=operations,
+            rss_peak_mb=rss_peak,
+        )
+        _save_state(state, state_path, latency_path, latencies)
+        db.close()
+    peak = max(
+        rss_peak,
+        round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
+    )
+    complete = reason == "complete"
+    wall_seconds = round(
+        time.time() - float(state.get("started_epoch", time.time())), 3
+    )
     return {
         "seconds": seconds,
+        "target_seconds": float(seconds),
+        "cumulative_seconds": round(cumulative, 3),
+        "wall_seconds": wall_seconds,
+        "complete": complete,
+        "reason": reason,
+        "resumed": resumed,
         "cycles": cycles,
         "operations": operations,
         "errors": errors,
@@ -518,6 +749,9 @@ def _soak(
         "rss_peak_mb": peak,
         "rss_samples": rss_samples,
         "windows": windows,
+        "segments": segments,
+        "wal_repairs": wal_repairs,
+        "retain_cycles": retain_cycles,
         "wal_bytes": Path(f"{path}.wal").stat().st_size
         if Path(f"{path}.wal").exists()
         else 0,
@@ -525,7 +759,65 @@ def _soak(
     }
 
 
+def _run_soak_only(args) -> dict:
+    started = time.perf_counter()
+    soak_dir = getattr(args, "soak_dir", None)
+    resume = bool(getattr(args, "resume", False))
+    if resume and not soak_dir:
+        raise ValueError("--resume requires --soak-dir")
+    if soak_dir:
+        root = Path(soak_dir)
+        root.mkdir(parents=True, exist_ok=True)
+        context = None
+    else:
+        context = tempfile.TemporaryDirectory(prefix="mycelium-soak-")
+        root = Path(context.name)
+    state_path = root / "soak-state.json" if soak_dir else None
+    latency_path = root / "soak-latencies.npy" if soak_dir else None
+    try:
+        state = _load_state(state_path) if resume else {}
+        soak = _soak(
+            root,
+            float(getattr(args, "soak_seconds", 10.0)),
+            np.random.default_rng(int(getattr(args, "seed", 5))),
+            rss_interval=float(getattr(args, "rss_interval", 5.0)),
+            max_rss_mb=float(getattr(args, "max_rss_mb", 0.0) or 0.0),
+            window_seconds=float(getattr(args, "window_seconds", 60.0)),
+            state=state or None,
+            state_path=state_path,
+            latency_path=latency_path,
+            checkpoint_interval=float(
+                getattr(args, "checkpoint_interval", 30.0)
+            ),
+            retain_cycles=int(getattr(args, "retain_cycles", 0) or 0),
+            segment_seconds=float(getattr(args, "segment_seconds", 0.0) or 0.0),
+        )
+        return {
+            "schema": "mycelium-soak@1",
+            "generated": _now(),
+            "python": sys.version.split()[0],
+            "soak": soak,
+            "summary": {
+                "cycles": soak["cycles"],
+                "operations": soak["operations"],
+                "soak_errors": len(soak["errors"]),
+                "cumulative_seconds": soak["cumulative_seconds"],
+                "target_seconds": soak["target_seconds"],
+                "complete": soak["complete"],
+                "reason": soak["reason"],
+                "segments": len(soak["segments"]),
+                "wal_repairs": len(soak["wal_repairs"]),
+                "elapsed_s": round(time.perf_counter() - started, 3),
+            },
+        }
+    finally:
+        if context is not None:
+            context.cleanup()
+
+
 def run(args) -> dict:
+    if bool(getattr(args, "soak_only", False)) or bool(getattr(args, "resume", False)):
+        return _run_soak_only(args)
     started = time.perf_counter()
     rng = random.Random(args.seed)
     with tempfile.TemporaryDirectory(prefix="mycelium-s5-") as temporary:
@@ -558,6 +850,10 @@ def run(args) -> dict:
             rss_interval=float(getattr(args, "rss_interval", 5.0)),
             max_rss_mb=float(getattr(args, "max_rss_mb", 0.0) or 0.0),
             window_seconds=float(getattr(args, "window_seconds", 60.0)),
+            checkpoint_interval=float(
+                getattr(args, "checkpoint_interval", 30.0)
+            ),
+            retain_cycles=int(getattr(args, "retain_cycles", 0) or 0),
         )
     failed = [row["name"] for row in scenarios if row["status"] != "pass"]
     non_value = sum(
@@ -590,20 +886,50 @@ def main(argv=None) -> int:
     parser.add_argument("--window-seconds", type=float, default=60.0)
     parser.add_argument("--fuzz-iterations", type=int, default=100)
     parser.add_argument("--seed", type=int, default=5)
+    parser.add_argument("--soak-only", action="store_true")
+    parser.add_argument("--soak-dir")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--checkpoint-interval", type=float, default=30.0)
+    parser.add_argument("--retain-cycles", type=int, default=0)
+    parser.add_argument("--segment-seconds", type=float, default=0.0)
     parser.add_argument("--out", default="labs/data/s5_reliability.json")
     args = parser.parse_args(argv)
+    if args.resume or args.soak_dir or args.segment_seconds:
+        args.soak_only = True
+    if args.soak_seconds > 3600 and not args.retain_cycles:
+        print(
+            "warning: a long soak without --retain-cycles grows the key space; "
+            "use --retain-cycles 100"
+        )
     result = run(args)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     summary = result["summary"]
-    print(
-        f"{summary['scenarios']} scenarios, {summary['failed']} failed; "
-        f"{summary['fuzz_non_value_errors']} fuzz non-ValueError; "
-        f"{summary['soak_errors']} soak errors; {summary['elapsed_s']}s"
-    )
+    if "scenarios" in summary:
+        print(
+            f"{summary['scenarios']} scenarios, {summary['failed']} failed; "
+            f"{summary['fuzz_non_value_errors']} fuzz non-ValueError; "
+            f"{summary['soak_errors']} soak errors; {summary['elapsed_s']}s"
+        )
+        ok = (
+            not summary["failed"]
+            and not summary["fuzz_non_value_errors"]
+            and not summary["soak_errors"]
+        )
+    else:
+        print(
+            f"soak {summary['cycles']} cycles, {summary['operations']} ops, "
+            f"{summary['cumulative_seconds']}s/{summary['target_seconds']}s, "
+            f"{summary['soak_errors']} errors, {summary['segments']} segment(s), "
+            f"{summary['wal_repairs']} WAL repair(s), "
+            f"complete={summary['complete']}, reason={summary['reason']}"
+        )
+        ok = summary["soak_errors"] == 0 and (
+            summary["complete"] or summary["reason"] == "segment"
+        )
     print(f"wrote {out}")
-    return 0 if not summary["failed"] and not summary["fuzz_non_value_errors"] and not summary["soak_errors"] else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

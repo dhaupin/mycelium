@@ -17,6 +17,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `--token-file`/`--token-env`, and the Node `token` option read through it.
   `python -m experiments.remote_token_receipt` records a 1.57% read in 8
   requests with `401`/`403`/`200` auth checks.
+- **Resumable long soak.** `experiments.reliability` adds `--soak-dir`,
+  `--resume`, `--checkpoint-interval`, `--segment-seconds`, and
+  `--retain-cycles`. A killed segment is recorded as `unclean`, a repaired WAL
+  is recorded and acknowledged, and the key space stays bounded. Runbook:
+  `docs/SOAK.md`.
 
 ## [0.2.0] - 2026-12-12
 
