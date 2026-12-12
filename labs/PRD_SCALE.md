@@ -293,9 +293,14 @@ searches now skip the process lock; the native scan still uses the four
 available cores, so higher concurrency trades p50 for CPU contention.
 A separate 100k exact slice adds `max_concurrent` admission control and a
 fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
-cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
-`../labs/reports/S4_SERVICE_SLO.md`; receipts: `../labs/data/s4_query_slo.json`,
-`../labs/data/s4_service_slo.json`.
+cap. `HttpReplicaCluster` / `serve-http --workers N` add read-only process
+replicas over one flushed snapshot; `--request-timeout` bounds socket reads and
+`/v1/metrics` exposes connection, admission, error, and duration counters.
+A 100k local replica slice reaches 402 QPS at four workers/concurrency 8 versus
+102 QPS for one read-only server, zero errors. Reports:
+`../labs/reports/S4_QUERY_SLO.md`, `../labs/reports/S4_SERVICE_SLO.md`,
+`../labs/reports/S4_REPLICAS.md`; receipts: `../labs/data/s4_query_slo.json`,
+`../labs/data/s4_service_slo.json`, `../labs/data/s4_replicas.json`.
 
 ### S3 first slice (2026-12-12)
 

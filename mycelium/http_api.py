@@ -16,6 +16,7 @@ import hmac
 import json
 import math
 import threading
+import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -33,6 +34,64 @@ MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
 
 
+class _Metrics:
+    """Thread-safe per-process HTTP counters for the Prometheus endpoint."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.connections_total = 0
+        self.active_connections = 0
+        self.requests_total = 0
+        self.in_flight = 0
+        self.rejected_total = 0
+        self.errors_total = 0
+        self.duration_sum = 0.0
+        self.status_counts: dict[str, int] = {}
+
+    def connection_open(self):
+        with self.lock:
+            self.connections_total += 1
+            self.active_connections += 1
+
+    def connection_close(self):
+        with self.lock:
+            self.active_connections = max(0, self.active_connections - 1)
+
+    def request_start(self):
+        with self.lock:
+            self.requests_total += 1
+            self.in_flight += 1
+
+    def request_finish(self, duration: float):
+        with self.lock:
+            self.in_flight = max(0, self.in_flight - 1)
+            self.duration_sum += duration
+
+    def rejected(self):
+        with self.lock:
+            self.rejected_total += 1
+
+    def response(self, status: int):
+        with self.lock:
+            key = str(status)
+            self.status_counts[key] = self.status_counts.get(key, 0) + 1
+            if status >= 400:
+                self.errors_total += 1
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return {
+                "connections_total": self.connections_total,
+                "active_connections": self.active_connections,
+                "requests_total": self.requests_total,
+                "in_flight": self.in_flight,
+                "rejected_total": self.rejected_total,
+                "errors_total": self.errors_total,
+                "duration_sum": self.duration_sum,
+                "status_counts": dict(self.status_counts),
+            }
+
+
 class HttpApiServer:
     def __init__(
         self,
@@ -46,6 +105,9 @@ class HttpApiServer:
         cors: str = "*",
         max_body: int = MAX_BODY,
         max_concurrent: int | None = None,
+        request_timeout: float | None = None,
+        worker_id: int | None = None,
+        reuse_port: bool = False,
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
@@ -67,19 +129,39 @@ class HttpApiServer:
             or max_concurrent < 1
         ):
             raise ValueError("max_concurrent must be a positive integer or None")
+        if request_timeout is not None and (
+            isinstance(request_timeout, bool)
+            or not isinstance(request_timeout, (int, float))
+            or not math.isfinite(request_timeout)
+            or request_timeout <= 0
+        ):
+            raise ValueError("request_timeout must be a positive number or None")
+        if worker_id is not None and (
+            isinstance(worker_id, bool)
+            or not isinstance(worker_id, int)
+            or worker_id < 0
+        ):
+            raise ValueError("worker_id must be a non-negative integer or None")
         self.max_body = max_body
         self.max_concurrent = max_concurrent
+        self.request_timeout = request_timeout
+        self.worker_id = worker_id
         self.concurrent_reads = db.readonly
+        self.metrics = _Metrics()
         self.semaphore = (
             threading.BoundedSemaphore(max_concurrent)
             if max_concurrent is not None
             else None
         )
         self.lock = threading.Lock()
-        self.server = ThreadingHTTPServer((host, port), _Handler)
+        server_class = (
+            _ReusableThreadingHTTPServer if reuse_port else ThreadingHTTPServer
+        )
+        self.server = server_class((host, port), _Handler)
         self.server.api = self
         self.server.daemon_threads = True
         self.thread = None
+        self._stopped = False
 
     @contextmanager
     def read_lock(self):
@@ -104,6 +186,7 @@ class HttpApiServer:
 
     def start(self) -> "HttpApiServer":
         if self.thread is None:
+            self._stopped = False
             self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
             self.thread.start()
         return self
@@ -112,6 +195,9 @@ class HttpApiServer:
         self.server.serve_forever()
 
     def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
         self.server.shutdown()
         self.server.server_close()
         if self.thread is not None:
@@ -125,9 +211,26 @@ class HttpApiServer:
         self.stop()
 
 
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_port = True
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "MyceliumHTTP/1"
     protocol_version = "HTTP/1.1"
+
+    def setup(self):
+        super().setup()
+        api = self.server.api
+        if api.request_timeout is not None:
+            self.connection.settimeout(api.request_timeout)
+        api.metrics.connection_open()
+
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            self.server.api.metrics.connection_close()
 
     def log_message(self, format, *args):
         return
@@ -149,18 +252,24 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str):
         api = self.server.api
-        if not self._authorized():
-            return self._error(401, "unauthorized", "401")
-        if api.semaphore is None:
-            return self._dispatch_inner(method)
-        if not api.semaphore.acquire(blocking=False):
-            return self._error(
-                503, "server busy", "53300", retry_after="1"
-            )
+        started = time.perf_counter()
+        api.metrics.request_start()
         try:
-            return self._dispatch_inner(method)
+            if not self._authorized():
+                return self._error(401, "unauthorized", "401")
+            if api.semaphore is None:
+                return self._dispatch_inner(method)
+            if not api.semaphore.acquire(blocking=False):
+                api.metrics.rejected()
+                return self._error(
+                    503, "server busy", "53300", retry_after="1"
+                )
+            try:
+                return self._dispatch_inner(method)
+            finally:
+                api.semaphore.release()
         finally:
-            api.semaphore.release()
+            api.metrics.request_finish(time.perf_counter() - started)
 
     def _dispatch_inner(self, method: str):
         try:
@@ -182,6 +291,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._error(400, str(error), error.code)
         except PermissionError as error:
             self._error(403, str(error), "42501")
+        except TimeoutError:
+            self.close_connection = True
+            self._error(408, "request timeout", "57014")
         except (ValueError, TypeError, KeyError) as error:
             self._error(400, str(error), "22023")
         except Exception as error:
@@ -215,6 +327,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "readonly": api.db.readonly,
                 "concurrent_reads": api.concurrent_reads,
                 "max_concurrent": api.max_concurrent,
+                "request_timeout": api.request_timeout,
+                "worker_id": api.worker_id,
                 "scope": getattr(self, "scope", "admin"),
             },
         )
@@ -412,8 +526,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, {"written": len(keys)})
 
     def _metrics(self):
-        db = self.server.api.db
+        api = self.server.api
+        db = api.db
         stats = db.stats()
+        metrics = api.metrics.snapshot()
         wal = stats.get("wal") or {}
         wal_path = Path(wal["path"]) if wal.get("path") else None
         wal_bytes = wal_path.stat().st_size if wal_path and wal_path.exists() else 0
@@ -437,7 +553,44 @@ class _Handler(BaseHTTPRequestHandler):
             "# HELP mycelium_fit_generation Codec fit generation.",
             "# TYPE mycelium_fit_generation gauge",
             f"mycelium_fit_generation {stats.get('fit_generation') or 0}",
+            "# HELP mycelium_http_worker_id Replica worker id, or -1 for a single server.",
+            "# TYPE mycelium_http_worker_id gauge",
+            f"mycelium_http_worker_id {api.worker_id if api.worker_id is not None else -1}",
+            "# HELP mycelium_http_connections_total Accepted connections.",
+            "# TYPE mycelium_http_connections_total counter",
+            f"mycelium_http_connections_total {metrics['connections_total']}",
+            "# HELP mycelium_http_connections_active Open connections.",
+            "# TYPE mycelium_http_connections_active gauge",
+            f"mycelium_http_connections_active {metrics['active_connections']}",
+            "# HELP mycelium_http_requests_total HTTP requests started.",
+            "# TYPE mycelium_http_requests_total counter",
+            f"mycelium_http_requests_total {metrics['requests_total']}",
+            "# HELP mycelium_http_requests_in_flight HTTP requests currently running.",
+            "# TYPE mycelium_http_requests_in_flight gauge",
+            f"mycelium_http_requests_in_flight {metrics['in_flight']}",
+            "# HELP mycelium_http_admission_queue_depth Requests waiting for an admission slot.",
+            "# TYPE mycelium_http_admission_queue_depth gauge",
+            "mycelium_http_admission_queue_depth 0",
+            "# HELP mycelium_http_admission_rejections_total Requests rejected by admission control.",
+            "# TYPE mycelium_http_admission_rejections_total counter",
+            f"mycelium_http_admission_rejections_total {metrics['rejected_total']}",
+            "# HELP mycelium_http_errors_total HTTP responses with status >= 400.",
+            "# TYPE mycelium_http_errors_total counter",
+            f"mycelium_http_errors_total {metrics['errors_total']}",
+            "# HELP mycelium_http_request_duration_seconds_sum Total request wall time.",
+            "# TYPE mycelium_http_request_duration_seconds_sum counter",
+            f"mycelium_http_request_duration_seconds_sum {metrics['duration_sum']:.6f}",
+            "# HELP mycelium_http_request_duration_seconds_count Completed requests.",
+            "# TYPE mycelium_http_request_duration_seconds_count counter",
+            f"mycelium_http_request_duration_seconds_count {metrics['requests_total']}",
+            "# HELP mycelium_http_concurrency_limit Admission limit, or 0 when unlimited.",
+            "# TYPE mycelium_http_concurrency_limit gauge",
+            f"mycelium_http_concurrency_limit {api.max_concurrent or 0}",
+            "# HELP mycelium_http_responses_total HTTP responses by status.",
+            "# TYPE mycelium_http_responses_total counter",
         ]
+        for status, count in sorted(metrics["status_counts"].items()):
+            lines.append(f'mycelium_http_responses_total{{status="{status}"}} {count}')
         self._send_text(200, "\n".join(lines) + "\n")
 
     def _transaction(self):
@@ -538,6 +691,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
         self.end_headers()
+        self.server.api.metrics.response(status)
         self.wfile.write(data)
 
     def _send(self, status: int, payload, headers: dict | None = None):
@@ -555,6 +709,7 @@ class _Handler(BaseHTTPRequestHandler):
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
+        self.server.api.metrics.response(status)
         if body:
             self.wfile.write(body)
 

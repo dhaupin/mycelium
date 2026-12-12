@@ -22,6 +22,7 @@ from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .http_api import HttpApiServer
+from .http_replicas import HttpReplicaCluster
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
@@ -1165,6 +1166,45 @@ def _parse_api_keys(values):
 
 
 def cmd_serve_http(args) -> dict:
+    api_keys = _parse_api_keys(args.api_key)
+    if args.workers < 1:
+        raise ValidationError("--workers must be positive")
+    if args.workers > 1:
+        if not args.read_only:
+            raise ValidationError("--workers > 1 requires --read-only")
+        cluster = HttpReplicaCluster(
+            args.path,
+            workers=args.workers,
+            host=args.host,
+            port=args.port,
+            table=args.table,
+            key=args.key,
+            vector=args.vector,
+            token=args.token,
+            api_keys=api_keys,
+            cors=args.cors,
+            max_body=args.max_body,
+            max_concurrent=args.max_concurrent,
+            request_timeout=args.request_timeout,
+        )
+        try:
+            cluster.start()
+            print(
+                f"serving mycelium HTTP on http://{cluster.host}:{cluster.port} "
+                f"(read-only, {args.workers} workers)",
+                file=sys.stderr,
+            )
+            cluster.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            cluster.stop()
+        return _result(
+            "serve-http",
+            host=cluster.host,
+            port=cluster.port,
+            workers=args.workers,
+        )
     db = MyceliumDB.open(args.path, readonly=args.read_only)
     engine = Engine(
         db,
@@ -1178,10 +1218,11 @@ def cmd_serve_http(args) -> dict:
         host=args.host,
         port=args.port,
         token=args.token,
-        api_keys=_parse_api_keys(args.api_key),
+        api_keys=api_keys,
         cors=args.cors,
         max_body=args.max_body,
         max_concurrent=args.max_concurrent,
+        request_timeout=args.request_timeout,
     )
     try:
         print(
@@ -1906,6 +1947,8 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--max-concurrent", type=int)
+    serve_http.add_argument("--request-timeout", type=float)
+    serve_http.add_argument("--workers", type=int, default=1)
     serve_http.add_argument("--read-only", action="store_true")
     serve_http.set_defaults(handler=cmd_serve_http)
 

@@ -219,6 +219,7 @@ python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-second
 python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
+python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.sharded_db
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
@@ -817,7 +818,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 865 Python, 242 Node; docs link check 140 files, 0
+- Tests after this batch: 869 Python, 242 Node; docs link check 140 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -877,3 +878,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   Report: `labs/reports/S4_QUERY_SLO.md`; receipt:
   `labs/data/s4_query_slo.json`. Tests: `tests/test_http_api.py`,
   `tests/test_query_slo.py`.
+- S4c: `HttpReplicaCluster` and `serve-http --workers N` start read-only
+  processes over one flushed snapshot with `SO_REUSEPORT`; a non-empty WAL is
+  rejected. `--request-timeout` returns `408`/`57014` for a timed-out body.
+  `/v1/metrics` adds per-process connection, in-flight, admission, error,
+  duration, and response-status counters; `/health` reports `worker_id` and
+  `request_timeout`. Replicas are POSIX-only. Tests:
+  `tests/test_http_replicas.py`; docs: `docs/HTTP_API.md`, `docs/SERVICE.md`.
+  Local 100k replica slice: 4 workers reach 402 QPS at concurrency 8 versus
+  102 QPS for one read-only server, zero errors; report:
+  `labs/reports/S4_REPLICAS.md`, receipt: `labs/data/s4_replicas.json`.

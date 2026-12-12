@@ -25,8 +25,34 @@ Content-Type: application/json
 runs first: an unauthorized request gets `401` even when the server is full.
 
 The cap limits active request handling, not the number of OS threads created by
-`ThreadingHTTPServer`, and there is still no request timeout. A client should
-retry a `503` after the `Retry-After` delay.
+`ThreadingHTTPServer`. A client should retry a `503` after the `Retry-After`
+delay. `--request-timeout SECONDS` bounds socket reads; a timed-out body returns
+`408`/`57014`, while an idle keep-alive or header timeout closes the connection.
+
+## Read-only replicas
+
+`mycelium serve-http DB --read-only --workers 4 --port 8080` starts four
+processes that open the same flushed snapshot read-only and share one
+`SO_REUSEPORT` port. `HttpReplicaCluster` is the programmatic form. Each worker
+has a `worker_id`, its own connection/request metrics, and no write path.
+Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an empty
+`DB.wal`; the parent stops all workers on shutdown. On a local 100k synthetic
+slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for one
+read-only server, with zero errors; see
+[S4_REPLICAS.md](../labs/reports/S4_REPLICAS.md).
+
+## Metrics
+
+`GET /v1/metrics` adds per-process Prometheus counters and gauges:
+`mycelium_http_connections_total`, `mycelium_http_connections_active`,
+`mycelium_http_requests_total`, `mycelium_http_requests_in_flight`,
+`mycelium_http_admission_queue_depth`,
+`mycelium_http_admission_rejections_total`, `mycelium_http_errors_total`,
+`mycelium_http_request_duration_seconds_sum/count`,
+`mycelium_http_concurrency_limit`, and
+`mycelium_http_responses_total{status=...}`. Admission is fail-fast, so the
+queue depth is always zero; rejections are counted separately. In a replica
+set, scrape the process you are interested in or aggregate by `worker_id`.
 
 ## Harness
 
@@ -97,10 +123,11 @@ queueing without bound.
   E8-IVF service run is recorded in
   [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): the read-only path reaches
   69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
-- One process, one database, one collection. Read-only searches are concurrent;
-  writable traffic still uses the process lock. The next step is multiple
-  process replicas or a larger host.
-- No TLS, request timeout, connection cap, streaming, or compression.
+- One database and one collection per worker. Read-only searches are concurrent;
+  writable traffic still uses the process lock. `--workers` adds read-only
+  process replicas.
+- No TLS, connection cap, streaming, or compression. Request timeouts are
+  socket-read timeouts, not server-side query cancellation.
 - The cap protects in-flight work, not every socket or thread.
 - S4 remains open until a durable-host 1M service run records recall, p99, QPS,
   and error behavior; the local 1M slice is evidence, not that gate.
