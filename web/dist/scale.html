@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mycelium-db - scale and external baselines</title><meta name="description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results."><link rel="canonical" href="https://mycelium.creadev.org/scale"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "mycelium", "url": "https://mycelium.creadev.org/scale", "description": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results."}</script><meta property="og:type" content="website"><meta property="og:site_name" content="mycelium"><meta property="og:locale" content="en_US"><meta property="og:title" content="mycelium-db - scale and external baselines"><meta property="og:description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results."><meta property="og:url" content="https://mycelium.creadev.org/scale"><meta property="og:image" content="https://mycelium.creadev.org/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="mycelium-db - scale and external baselines"><meta name="twitter:description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results."><meta name="twitter:image" content="https://mycelium.creadev.org/og.png"><style>
+<title>mycelium-db - scale and external baselines</title><meta name="description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results."><link rel="canonical" href="https://mycelium.creadev.org/scale"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "mycelium", "url": "https://mycelium.creadev.org/scale", "description": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results."}</script><meta property="og:type" content="website"><meta property="og:site_name" content="mycelium"><meta property="og:locale" content="en_US"><meta property="og:title" content="mycelium-db - scale and external baselines"><meta property="og:description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results."><meta property="og:url" content="https://mycelium.creadev.org/scale"><meta property="og:image" content="https://mycelium.creadev.org/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A Penrose tiling drawn in amber and blue on a dark panel."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="mycelium-db - scale and external baselines"><meta name="twitter:description" content="Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results."><meta name="twitter:image" content="https://mycelium.creadev.org/og.png"><style>
 :root{--bg:#080b10;--bg2:#0b1018;--panel:#0f141d;--panel2:#121a26;--line:#222c3c;
 --line2:#2f3d52;--ink:#d7dfec;--dim:#8a98ad;--hi:#f2f6fc;--blue:#6ab7ff;
 --amber:#ffbf69;--green:#7ef0b2;--pink:#ff7aa2;--violet:#c6a2ff}
@@ -180,8 +180,8 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
 <main id="main" tabindex="-1">
 <h1>Scale &amp; baselines</h1>
 <p class="lead">S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out
-queries, and FAISS baselines tuned on a disjoint 200-query slice. This is
-evidence, not a million-scale claim.</p>
+queries, and FAISS, pgvector, and Qdrant baselines tuned on a disjoint 200-query
+slice. This is evidence, not a million-scale claim.</p>
 <p><span class="k">corpus SHA-256</span>
 <code>dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984</code>
 &middot; <span class="k">base</span> 1,000,000
@@ -195,21 +195,25 @@ evidence, not a million-scale claim.</p>
 <tr><th>engine</th><th>index</th><th>bytes / vector</th><th>recall@10</th>
 <th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>QPS</th>
 <th>build s</th><th>RSS MB</th></tr>
-<tr><td>mycelium</td><td><code>flat</code></td><td>149.4</td><td>0.9994</td><td>319.82</td><td>328.04</td><td>334.06</td><td>3.12</td><td>82.5</td><td>4888</td></tr><tr><td>mycelium</td><td><code>e8ivf (nprobe 8)</code></td><td>149.4</td><td>0.9962</td><td>156.03</td><td>239.32</td><td>251.30</td><td>5.65</td><td>82.9</td><td>7662</td></tr><tr><td>faiss</td><td><code>ivfpq (m 16, nbits 8, nlist 1024, nprobe 128)</code></td><td>24.7</td><td>0.5639</td><td>1.64</td><td>1.90</td><td>2.22</td><td>605.15</td><td>9.3</td><td>706</td></tr><tr><td>faiss</td><td><code>ivfpq (m 64, nbits 8, nlist 1024, nprobe 256)</code></td><td>72.7</td><td>0.8748</td><td>8.54</td><td>9.45</td><td>10.70</td><td>116.03</td><td>11.0</td><td>908</td></tr><tr><td>faiss</td><td><code>ivfpq (m 128, nbits 8, nlist 1024, nprobe 64)</code></td><td>136.7</td><td>0.9630</td><td>4.48</td><td>5.51</td><td>5.99</td><td>219.45</td><td>171.5</td><td>1178</td></tr><tr><td>faiss</td><td><code>flat</code></td><td>512.0</td><td>0.9991</td><td>47.44</td><td>61.73</td><td>72.72</td><td>20.24</td><td>0.3</td><td>2033</td></tr><tr><td>faiss</td><td><code>ivfflat (nlist 1024, nprobe 32)</code></td><td>520.5</td><td>0.9751</td><td>0.58</td><td>0.78</td><td>0.90</td><td>1659.98</td><td>6.8</td><td>2262</td></tr><tr><td>faiss</td><td><code>hnsw (M 32, efConstruction 200, efSearch 64)</code></td><td>784.1</td><td>0.9752</td><td>0.22</td><td>0.27</td><td>0.29</td><td>4685.15</td><td>179.1</td><td>3329</td></tr>
+<tr><td>mycelium</td><td><code>flat</code></td><td>149.4</td><td>0.9994</td><td>319.82</td><td>328.04</td><td>334.06</td><td>3.12</td><td>82.5</td><td>4888</td></tr><tr><td>mycelium</td><td><code>e8ivf (nprobe 8)</code></td><td>149.4</td><td>0.9962</td><td>156.03</td><td>239.32</td><td>251.30</td><td>5.65</td><td>82.9</td><td>7662</td></tr><tr><td>faiss</td><td><code>ivfpq (m 16, nbits 8, nlist 1024, nprobe 128)</code></td><td>24.7</td><td>0.5639</td><td>1.64</td><td>1.90</td><td>2.22</td><td>605.15</td><td>9.3</td><td>706</td></tr><tr><td>faiss</td><td><code>ivfpq (m 64, nbits 8, nlist 1024, nprobe 256)</code></td><td>72.7</td><td>0.8748</td><td>8.54</td><td>9.45</td><td>10.70</td><td>116.03</td><td>11.0</td><td>908</td></tr><tr><td>faiss</td><td><code>ivfpq (m 128, nbits 8, nlist 1024, nprobe 64)</code></td><td>136.7</td><td>0.9630</td><td>4.48</td><td>5.51</td><td>5.99</td><td>219.45</td><td>171.5</td><td>1178</td></tr><tr><td>faiss</td><td><code>flat</code></td><td>512.0</td><td>0.9991</td><td>47.44</td><td>61.73</td><td>72.72</td><td>20.24</td><td>0.3</td><td>2033</td></tr><tr><td>faiss</td><td><code>ivfflat (nlist 1024, nprobe 32)</code></td><td>520.5</td><td>0.9751</td><td>0.58</td><td>0.78</td><td>0.90</td><td>1659.98</td><td>6.8</td><td>2262</td></tr><tr><td>pgvector</td><td><code>ivfflat (lists 1024; probes 32)</code></td><td>550.6</td><td>0.9728</td><td>4.53</td><td>6.56</td><td>7.26</td><td>214.46</td><td>36.2</td><td>1249</td></tr><tr><td>qdrant</td><td><code>hnsw (ef_construct 200, m 16; hnsw_ef 64)</code></td><td>763.4</td><td>0.9668</td><td>1.14</td><td>1.22</td><td>1.28</td><td>880.37</td><td>261.1</td><td>726</td></tr><tr><td>faiss</td><td><code>hnsw (M 32, efConstruction 200, efSearch 64)</code></td><td>784.1</td><td>0.9752</td><td>0.22</td><td>0.27</td><td>0.29</td><td>4685.15</td><td>179.1</td><td>3329</td></tr><tr><td>pgvector</td><td><code>hnsw (ef_construction 200, m 16; ef_search 64)</code></td><td>819.9</td><td>0.9752</td><td>5.39</td><td>6.51</td><td>7.17</td><td>192.84</td><td>343.6</td><td>2129</td></tr>
 </table>
 <p class="small">Both harnesses warm one query before timing. Mycelium's cold
 first query is recorded separately: 1.0 s for flat and 224 s for E8-IVF, which
 is a full lazy index build. Use p50/p95/p99 and warm QPS for the comparison.
-RSS is process peak, not isolated per index.</p>
+RSS is process peak for FAISS/Mycelium and container memory at the end for
+pgvector/Qdrant. Qdrant storage includes its WAL. Service latency includes
+localhost TCP/HTTP overhead.</p>
 
 <h2>What this says</h2>
 <ul>
 <li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 6.7x
 faster at the same recall and uses less RSS. Mycelium's snapshot is 3.4x
 smaller because it stores codes, not float32 vectors.</li>
-<li><b>The gap is the query path, not the codec.</b> FAISS IVF-Flat and HNSW
-reach 0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-p50 156 ms in the Python path, with a 224 s cold first build and 7.7 GB RSS.</li>
+<li><b>The gap is the query path, not the codec.</b> FAISS HNSW reaches 0.975
+recall in 0.22 ms; Qdrant reaches 0.967 in 1.14 ms; pgvector reaches 0.973-0.975
+in 4.53-5.39 ms. Mycelium E8-IVF reaches 0.996 recall but p50 156 ms in the
+Python path, with a 224 s cold first build and 7.7 GB RSS. Even the service
+baselines are 29-137x faster.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
 has no comparable measured query path at 1M yet.</li>
@@ -222,7 +226,9 @@ indexes, and range-readable sections.</li>
 <p>Each approximate index selects the smallest p50 that reaches 0.95 recall on
 the tuning slice. If no point reaches 0.95, the highest-recall point is kept and
 the miss is recorded. IVF-PQ at 16 and 64 bytes/vector does not reach 0.95 on
-this corpus. pgvector and Qdrant are not run yet.</p>
+this corpus. pgvector 1.0.0 and Qdrant 1.20.3 run in local Docker containers on
+the same host. pgvector uses binary COPY and an IVFFlat or HNSW index; Qdrant
+uses HNSW over two segments. The service numbers include localhost overhead.</p>
 <p>Full report:
 <a href="https://github.com/dhaupin/mycelium/blob/main/labs/reports/S2_BASELINES.md">S2_BASELINES.md</a>
 &middot; raw data:
@@ -231,7 +237,11 @@ this corpus. pgvector and Qdrant are not run yet.</p>
 <h2>Reproduce</h2>
 <pre><code>python -m pip install faiss-cpu h5py
 curl -fL -o /workspace/data/sift-128-euclidean.hdf5   http://ann-benchmarks.com/sift-128-euclidean.hdf5
-python -m experiments.baselines   --data /workspace/data/sift-128-euclidean.hdf5   --eval-queries 1000 --tune-queries 200 --threads 4</code></pre>
+python -m experiments.baselines   --data /workspace/data/sift-128-euclidean.hdf5   --eval-queries 1000 --tune-queries 200 --threads 4
+
+sudo docker run -d --name mycelium-pg --shm-size=4g   -e POSTGRES_PASSWORD=mycelium -e POSTGRES_DB=mycelium   -p 5433:5432 pgvector/pgvector:pg17
+sudo docker run -d --name mycelium-qdrant -p 6333:6333 qdrant/qdrant:latest
+python -m experiments.baselines_services   --engines pgvector qdrant --out labs/data/s2_services.json</code></pre>
 </main>
 <footer>mycelium &middot; 0.2.0 research preview &middot; &copy; 2026 <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>

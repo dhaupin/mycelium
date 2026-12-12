@@ -104,6 +104,7 @@ class MyceliumDB:
         readonly: bool = False,
         space=None,
         change_log=None,
+        warm_index: bool = False,
         **options,
     ):
         self.path = Path(path)
@@ -147,6 +148,8 @@ class MyceliumDB:
             self.space = self.store.space
             self._wal_repair = getattr(self.store, "wal_repair", None)
             self._repair_acknowledged = False
+            if warm_index:
+                self.warm_index()
             if change_log:
                 if isinstance(change_log, ChangeFeed):
                     self.change_feed = change_log
@@ -164,6 +167,27 @@ class MyceliumDB:
     @classmethod
     def open(cls, path, dim: int | None = None, **options) -> "MyceliumDB":
         return cls(path, dim=dim, **options)
+
+    def warm_index(self) -> dict:
+        """Build the configured index and persist it when writable.
+
+        A snapshot that already carries index arrays loads them in ``__init__``;
+        this method is for the first writer and for callers that want an explicit
+        warm step. It turns the old lazy first-search build into a one-time cost
+        that is saved in the next flush.
+        """
+        self._check_open()
+        self.store._ensure_index()
+        if not self.readonly and not getattr(self, "portable", False):
+            self.flush()
+        return {
+            "path": str(self.path),
+            "index": self.store.index_name,
+            "count": len(self),
+            "built": self.store._index is not None,
+            "persisted": not self.readonly and not getattr(self, "portable", False),
+            "snapshot_bytes": self.path.stat().st_size if self.path.exists() else 0,
+        }
 
     @classmethod
     def open_portable(cls, path, **options) -> "MyceliumDB":
@@ -1227,6 +1251,7 @@ class MyceliumDB:
             "dim": self.dim,
             "count": len(self),
             "index": self.store.index_name,
+            "index_ready": self.store._index is not None and not self.store._dirty,
             "compact": self.store.compact,
             "codec": self.store.compact_codec if self.store.compact else None,
             "lane": self.lane,

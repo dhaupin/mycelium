@@ -101,11 +101,13 @@
     }
   ],
   "notes": [
-    "FAISS and Mycelium runs warm one query before timing.",
+    "FAISS, Mycelium, and service runs warm one query before timing.",
     "Mycelium cold first query is metrics.warmup_ms; E8-IVF pays a full lazy index build there.",
-    "RSS is process peak, not isolated per index; later FAISS rows can inherit allocator state.",
+    "RSS is process peak for FAISS/Mycelium and container memory at the end for pgvector/Qdrant.",
+    "pgvector index_bytes is the index relation size; Qdrant index_bytes is /qdrant/storage, including WAL.",
     "Recall@10 is against ann-benchmarks exact neighbors for the first 1000 test queries.",
-    "Tuning uses test queries 1000-1199; evaluation uses queries 0-999."
+    "Tuning uses test queries 1000-1199; evaluation uses queries 0-999.",
+    "pgvector and Qdrant run in local Docker containers; latency includes localhost TCP/HTTP overhead."
   ],
   "runs": [
     {
@@ -832,6 +834,392 @@
       "runtime": {
         "python": "3.13.15",
         "threads": 4
+      },
+      "schema": "mycelium-baseline-run@1"
+    },
+    {
+      "code_version": "0.2.0+86dc1cc",
+      "config": {
+        "engine": "pgvector",
+        "index": "ivfflat",
+        "index_build_s": 29.304,
+        "load_s": 6.879,
+        "params": {
+          "lists": 1024
+        },
+        "selected": {
+          "probes": 32
+        },
+        "tuning": {
+          "selected": {
+            "max_ms": 7.6821,
+            "p50_ms": 4.7005,
+            "p95_ms": 6.6597,
+            "p99_ms": 7.0451,
+            "qps": 207.51,
+            "recall_at_10": 0.979,
+            "value": 32
+          },
+          "target_recall": 0.95,
+          "trials": [
+            {
+              "max_ms": 2.0672,
+              "p50_ms": 0.7122,
+              "p95_ms": 1.513,
+              "p99_ms": 1.764,
+              "qps": 1212.31,
+              "recall_at_10": 0.3105,
+              "value": 1
+            },
+            {
+              "max_ms": 1.7469,
+              "p50_ms": 0.6583,
+              "p95_ms": 1.2935,
+              "p99_ms": 1.6119,
+              "qps": 1350.71,
+              "recall_at_10": 0.4755,
+              "value": 2
+            },
+            {
+              "max_ms": 3.4033,
+              "p50_ms": 0.9998,
+              "p95_ms": 1.6511,
+              "p99_ms": 1.8216,
+              "qps": 938.51,
+              "recall_at_10": 0.68,
+              "value": 4
+            },
+            {
+              "max_ms": 2.8498,
+              "p50_ms": 1.4783,
+              "p95_ms": 2.4087,
+              "p99_ms": 2.8108,
+              "qps": 638.43,
+              "recall_at_10": 0.8455,
+              "value": 8
+            },
+            {
+              "max_ms": 4.3421,
+              "p50_ms": 2.6244,
+              "p95_ms": 3.8024,
+              "p99_ms": 4.1015,
+              "qps": 374.69,
+              "recall_at_10": 0.9335,
+              "value": 16
+            },
+            {
+              "max_ms": 7.6821,
+              "p50_ms": 4.7005,
+              "p95_ms": 6.6597,
+              "p99_ms": 7.0451,
+              "qps": 207.51,
+              "recall_at_10": 0.979,
+              "value": 32
+            },
+            {
+              "max_ms": 14.1866,
+              "p50_ms": 8.8918,
+              "p95_ms": 11.6616,
+              "p99_ms": 12.1762,
+              "qps": 111.64,
+              "recall_at_10": 0.994,
+              "value": 64
+            },
+            {
+              "max_ms": 21.7409,
+              "p50_ms": 16.6223,
+              "p95_ms": 19.9513,
+              "p99_ms": 21.1139,
+              "qps": 60.79,
+              "recall_at_10": 0.9995,
+              "value": 128
+            },
+            {
+              "max_ms": 329.6335,
+              "p50_ms": 132.0279,
+              "p95_ms": 154.2587,
+              "p99_ms": 161.9755,
+              "qps": 10.84,
+              "recall_at_10": 0.9995,
+              "value": 256
+            }
+          ]
+        }
+      },
+      "corpus": {
+        "count": 1000000,
+        "dim": 128,
+        "ground_truth": "ann-benchmarks neighbors; exact squared L2",
+        "name": "sift1m",
+        "queries_eval": 1000,
+        "queries_tune": 200,
+        "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984"
+      },
+      "engine": "pgvector",
+      "engine_version": "1.0.0",
+      "failures": [],
+      "hardware": {
+        "cores": 4,
+        "cpu": "AMD EPYC 9B14",
+        "disk": "nvme",
+        "ram_gb": 15.6
+      },
+      "metrics": {
+        "build_s": 36.183,
+        "index_bytes": 550608896,
+        "max_ms": 8.5703,
+        "p50_ms": 4.5262,
+        "p95_ms": 6.5616,
+        "p99_ms": 7.2608,
+        "qps": 214.46,
+        "recall_at_10": 0.9728,
+        "rss_mb": 1249.3,
+        "total_s": 36.183
+      },
+      "runtime": {
+        "container": "mycelium-pg",
+        "python": "3.13.15",
+        "service": "docker"
+      },
+      "schema": "mycelium-baseline-run@1"
+    },
+    {
+      "code_version": "0.2.0+86dc1cc",
+      "config": {
+        "engine": "pgvector",
+        "index": "hnsw",
+        "index_build_s": 336.742,
+        "load_s": 6.879,
+        "params": {
+          "ef_construction": 200,
+          "m": 16
+        },
+        "selected": {
+          "ef_search": 64
+        },
+        "tuning": {
+          "selected": {
+            "max_ms": 7.5005,
+            "p50_ms": 5.3558,
+            "p95_ms": 6.2497,
+            "p99_ms": 6.6794,
+            "qps": 190.32,
+            "recall_at_10": 0.9775,
+            "value": 64
+          },
+          "target_recall": 0.95,
+          "trials": [
+            {
+              "max_ms": 4.8168,
+              "p50_ms": 2.2745,
+              "p95_ms": 3.7209,
+              "p99_ms": 4.192,
+              "qps": 410.62,
+              "recall_at_10": 0.842,
+              "value": 16
+            },
+            {
+              "max_ms": 5.0614,
+              "p50_ms": 3.2305,
+              "p95_ms": 3.8049,
+              "p99_ms": 3.9975,
+              "qps": 312.16,
+              "recall_at_10": 0.924,
+              "value": 32
+            },
+            {
+              "max_ms": 7.5005,
+              "p50_ms": 5.3558,
+              "p95_ms": 6.2497,
+              "p99_ms": 6.6794,
+              "qps": 190.32,
+              "recall_at_10": 0.9775,
+              "value": 64
+            },
+            {
+              "max_ms": 12.8572,
+              "p50_ms": 9.189,
+              "p95_ms": 10.9924,
+              "p99_ms": 12.0241,
+              "qps": 110.09,
+              "recall_at_10": 0.9915,
+              "value": 128
+            },
+            {
+              "max_ms": 24.0711,
+              "p50_ms": 16.3354,
+              "p95_ms": 19.8396,
+              "p99_ms": 22.5317,
+              "qps": 62.57,
+              "recall_at_10": 0.9975,
+              "value": 256
+            },
+            {
+              "max_ms": 44.1441,
+              "p50_ms": 28.3489,
+              "p95_ms": 36.0543,
+              "p99_ms": 38.2124,
+              "qps": 36.04,
+              "recall_at_10": 0.9985,
+              "value": 512
+            }
+          ]
+        }
+      },
+      "corpus": {
+        "count": 1000000,
+        "dim": 128,
+        "ground_truth": "ann-benchmarks neighbors; exact squared L2",
+        "name": "sift1m",
+        "queries_eval": 1000,
+        "queries_tune": 200,
+        "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984"
+      },
+      "engine": "pgvector",
+      "engine_version": "1.0.0",
+      "failures": [],
+      "hardware": {
+        "cores": 4,
+        "cpu": "AMD EPYC 9B14",
+        "disk": "nvme",
+        "ram_gb": 15.6
+      },
+      "metrics": {
+        "build_s": 343.621,
+        "index_bytes": 819912704,
+        "max_ms": 8.6989,
+        "p50_ms": 5.391,
+        "p95_ms": 6.5053,
+        "p99_ms": 7.17,
+        "qps": 192.84,
+        "recall_at_10": 0.9752,
+        "rss_mb": 2128.9,
+        "total_s": 343.621
+      },
+      "runtime": {
+        "container": "mycelium-pg",
+        "python": "3.13.15",
+        "service": "docker"
+      },
+      "schema": "mycelium-baseline-run@1"
+    },
+    {
+      "code_version": "0.2.0+86dc1cc",
+      "config": {
+        "engine": "qdrant",
+        "index": "hnsw",
+        "indexed_vectors": 1000000,
+        "params": {
+          "ef_construct": 200,
+          "m": 16
+        },
+        "segments": 2,
+        "selected": {
+          "hnsw_ef": 64
+        },
+        "tuning": {
+          "selected": {
+            "hnsw_ef": 64,
+            "max_ms": 2.3998,
+            "p50_ms": 1.1246,
+            "p95_ms": 1.3118,
+            "p99_ms": 1.6933,
+            "qps": 874.52,
+            "recall_at_10": 0.9695
+          },
+          "target_recall": 0.95,
+          "trials": [
+            {
+              "hnsw_ef": 16,
+              "max_ms": 1.5055,
+              "p50_ms": 0.9804,
+              "p95_ms": 1.0907,
+              "p99_ms": 1.1778,
+              "qps": 1006.61,
+              "recall_at_10": 0.805
+            },
+            {
+              "hnsw_ef": 32,
+              "max_ms": 1.4437,
+              "p50_ms": 1.0268,
+              "p95_ms": 1.1193,
+              "p99_ms": 1.2021,
+              "qps": 965.11,
+              "recall_at_10": 0.914
+            },
+            {
+              "hnsw_ef": 64,
+              "max_ms": 2.3998,
+              "p50_ms": 1.1246,
+              "p95_ms": 1.3118,
+              "p99_ms": 1.6933,
+              "qps": 874.52,
+              "recall_at_10": 0.9695
+            },
+            {
+              "hnsw_ef": 128,
+              "max_ms": 1.9154,
+              "p50_ms": 1.3075,
+              "p95_ms": 1.4311,
+              "p99_ms": 1.6046,
+              "qps": 761.86,
+              "recall_at_10": 0.994
+            },
+            {
+              "hnsw_ef": 256,
+              "max_ms": 1.935,
+              "p50_ms": 1.632,
+              "p95_ms": 1.7638,
+              "p99_ms": 1.8167,
+              "qps": 614.61,
+              "recall_at_10": 0.9985
+            },
+            {
+              "hnsw_ef": 512,
+              "max_ms": 3.0395,
+              "p50_ms": 2.2435,
+              "p95_ms": 2.7189,
+              "p99_ms": 2.9877,
+              "qps": 441.64,
+              "recall_at_10": 0.9995
+            }
+          ]
+        }
+      },
+      "corpus": {
+        "count": 1000000,
+        "dim": 128,
+        "ground_truth": "ann-benchmarks neighbors; exact squared L2",
+        "name": "sift1m",
+        "queries_eval": 1000,
+        "queries_tune": 200,
+        "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984"
+      },
+      "engine": "qdrant",
+      "engine_version": "1.20.3",
+      "failures": [],
+      "hardware": {
+        "cores": 4,
+        "cpu": "AMD EPYC 9B14",
+        "disk": "nvme",
+        "ram_gb": 15.6
+      },
+      "metrics": {
+        "build_s": 261.073,
+        "index_bytes": 763415451,
+        "max_ms": 1.4941,
+        "p50_ms": 1.137,
+        "p95_ms": 1.2237,
+        "p99_ms": 1.2842,
+        "qps": 880.37,
+        "recall_at_10": 0.9668,
+        "rss_mb": 726.3,
+        "total_s": 261.073
+      },
+      "runtime": {
+        "container": "mycelium-qdrant",
+        "python": "3.13.15",
+        "service": "docker"
       },
       "schema": "mycelium-baseline-run@1"
     }

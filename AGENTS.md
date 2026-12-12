@@ -686,3 +686,22 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
+  Qdrant HNSW on the same SIFT1M split as FAISS. Qdrant reaches 0.9668 recall
+  at 1.14 ms p50 / 880 QPS; pgvector 0.973-0.975 at 4.53-5.39 ms; FAISS HNSW
+  0.975 at 0.22 ms. Mycelium E8-IVF is 156 ms. `labs/reports/S2_BASELINES.md`,
+  `/scale`, and `labs/data/s2_baselines.json` carry the table. pgvector HNSW
+  needs `--shm-size=4g`. S2 is done.
+- S5: `experiments/reliability.py` is the bounded slice. 11/11 fault
+  scenarios, 600 fuzz cases, and a 60 s soak passed with 0 errors; report is
+  `labs/reports/S5_RELIABILITY.md`, raw `labs/data/s5_reliability.json`. The
+  24 h soak, power-loss, disk-full, and concurrent-reader cases remain.
+  A bit-flipped compressed `.npz` leaked `zlib.error`; `_open_snapshot` now
+  wraps it as `ValueError` (T60). WAL frames have no checksum, so 181/200
+  mutated WALs opened with at least one record; that is recorded as a limit.
+- Query path: compact snapshots persist `idx_*` arrays, and `load()` reuses
+  them. `MyceliumDB.warm_index()` (or `warm_index=True`) builds and saves the
+  index; `stats()["index_ready"]` reports it. CLI `warm-index`;
+  `scale_run --warm-index --reopen` records `index_warm_s`, `reopen_s`, and
+  `reopen_first_search_ms`. 100k x 64D E8-IVF pure Python: warm 20.5 s, reopen
+  7.56 s, first search 3.97 ms, p50 3.63 ms. The SIFT1M warm run remains open.

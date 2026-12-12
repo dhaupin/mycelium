@@ -1326,6 +1326,13 @@ def cmd_scan(args) -> dict:
         )
 
 
+def cmd_warm_index(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        info = db.warm_index()
+    return _result("warm-index", **info)
+
+
 def cmd_compact(args) -> dict:
     path = _existing_db(args.path)
     with _open_db(path, readonly=False) as db:
@@ -1942,6 +1949,12 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--vectors", action="store_true", help="include vectors")
     scan.set_defaults(handler=cmd_scan)
 
+    warm_index = _command(
+        subparsers, "warm-index", "build and persist the configured index"
+    )
+    warm_index.add_argument("path")
+    warm_index.set_defaults(handler=cmd_warm_index)
+
     compact = _command(subparsers, "compact", "flush the WAL into the snapshot")
     compact.add_argument("path")
     compact.set_defaults(handler=cmd_compact)
@@ -2224,6 +2237,11 @@ def _human(data: dict) -> str:
                 line += f" vector={json.dumps(item['vector'])}"
             lines.append(line)
         return "\n".join(lines)
+    if command == "warm-index":
+        return (
+            f"warmed {data['index']} index for {data['path']} "
+            f"({data['count']} records, {data['snapshot_bytes']} bytes)"
+        )
     if command == "compact":
         return (
             f"compacted {data['wal_bytes']} WAL bytes into "

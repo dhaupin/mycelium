@@ -303,7 +303,7 @@ DESCRIPTIONS = {
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
     "releases": "mycelium-db release history: 0.2.0 is the first tagged, provenance-bearing release on npm, PyPI, and crates.io.",
-    "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results.",
+    "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
 
@@ -454,6 +454,12 @@ def build_scale() -> str:
         config = run.get("config", {})
         params = config.get("params", {})
         detail = ", ".join(f"{key} {value}" for key, value in params.items())
+        selected = config.get("selected") or {}
+        selected_detail = ", ".join(f"{key} {value}" for key, value in selected.items())
+        if detail and selected_detail:
+            detail += "; " + selected_detail
+        elif selected_detail:
+            detail = selected_detail
         label = config.get("index", "?")
         if detail:
             label += f" ({detail})"
@@ -487,8 +493,8 @@ def build_scale() -> str:
     body = f"""
 <h1>Scale &amp; baselines</h1>
 <p class="lead">S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out
-queries, and FAISS baselines tuned on a disjoint 200-query slice. This is
-evidence, not a million-scale claim.</p>
+queries, and FAISS, pgvector, and Qdrant baselines tuned on a disjoint 200-query
+slice. This is evidence, not a million-scale claim.</p>
 <p><span class="k">corpus SHA-256</span>
 <code>{html.escape(data['corpus']['sha256'])}</code>
 &middot; <span class="k">base</span> {data['corpus']['count']:,}
@@ -507,16 +513,20 @@ evidence, not a million-scale claim.</p>
 <p class="small">Both harnesses warm one query before timing. Mycelium's cold
 first query is recorded separately: 1.0 s for flat and 224 s for E8-IVF, which
 is a full lazy index build. Use p50/p95/p99 and warm QPS for the comparison.
-RSS is process peak, not isolated per index.</p>
+RSS is process peak for FAISS/Mycelium and container memory at the end for
+pgvector/Qdrant. Qdrant storage includes its WAL. Service latency includes
+localhost TCP/HTTP overhead.</p>
 
 <h2>What this says</h2>
 <ul>
 <li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 6.7x
 faster at the same recall and uses less RSS. Mycelium's snapshot is 3.4x
 smaller because it stores codes, not float32 vectors.</li>
-<li><b>The gap is the query path, not the codec.</b> FAISS IVF-Flat and HNSW
-reach 0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-p50 156 ms in the Python path, with a 224 s cold first build and 7.7 GB RSS.</li>
+<li><b>The gap is the query path, not the codec.</b> FAISS HNSW reaches 0.975
+recall in 0.22 ms; Qdrant reaches 0.967 in 1.14 ms; pgvector reaches 0.973-0.975
+in 4.53-5.39 ms. Mycelium E8-IVF reaches 0.996 recall but p50 156 ms in the
+Python path, with a 224 s cold first build and 7.7 GB RSS. Even the service
+baselines are 29-137x faster.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
 has no comparable measured query path at 1M yet.</li>
@@ -529,7 +539,9 @@ indexes, and range-readable sections.</li>
 <p>Each approximate index selects the smallest p50 that reaches 0.95 recall on
 the tuning slice. If no point reaches 0.95, the highest-recall point is kept and
 the miss is recorded. IVF-PQ at 16 and 64 bytes/vector does not reach 0.95 on
-this corpus. pgvector and Qdrant are not run yet.</p>
+this corpus. pgvector 1.0.0 and Qdrant 1.20.3 run in local Docker containers on
+the same host. pgvector uses binary COPY and an IVFFlat or HNSW index; Qdrant
+uses HNSW over two segments. The service numbers include localhost overhead.</p>
 <p>Full report:
 <a href="https://github.com/dhaupin/mycelium/blob/main/labs/reports/S2_BASELINES.md">S2_BASELINES.md</a>
 &middot; raw data:
@@ -541,7 +553,14 @@ curl -fL -o /workspace/data/sift-128-euclidean.hdf5 \
   http://ann-benchmarks.com/sift-128-euclidean.hdf5
 python -m experiments.baselines \
   --data /workspace/data/sift-128-euclidean.hdf5 \
-  --eval-queries 1000 --tune-queries 200 --threads 4</code></pre>
+  --eval-queries 1000 --tune-queries 200 --threads 4
+
+sudo docker run -d --name mycelium-pg --shm-size=4g \
+  -e POSTGRES_PASSWORD=mycelium -e POSTGRES_DB=mycelium \
+  -p 5433:5432 pgvector/pgvector:pg17
+sudo docker run -d --name mycelium-qdrant -p 6333:6333 qdrant/qdrant:latest
+python -m experiments.baselines_services \
+  --engines pgvector qdrant --out labs/data/s2_services.json</code></pre>
 """
     return _page(
         "mycelium-db - scale and external baselines",

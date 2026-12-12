@@ -1,10 +1,12 @@
-# S2 external baselines: FAISS on SIFT1M
+# S2 external baselines: FAISS, pgvector, and Qdrant on SIFT1M
 
-**Status:** first slice measured; pgvector and Qdrant are not run yet
+**Status:** first slice measured; all three engines ran
 **Date:** 2026-12-12
 **Code:** `0.2.0+7b32005`
-**Data:** [`labs/data/s2_baselines.json`](../data/s2_baselines.json)
-**Harness:** `python -m experiments.baselines`
+**Data:** [`labs/data/s2_baselines.json`](../data/s2_baselines.json),
+[`labs/data/s2_services.json`](../data/s2_services.json)
+**Harness:** `python -m experiments.baselines`,
+`python -m experiments.baselines_services`
 
 ## Contract
 
@@ -36,6 +38,9 @@ point.
 | FAISS | IVF-PQ, m 64, nbits 8, nprobe 256 | 72.7 | 0.8748 | 8.54 | 9.45 | 10.70 | 116 | 11.0 | 908 |
 | FAISS | IVF-PQ, m 128, nbits 8, nprobe 64 | 136.7 | 0.9630 | 4.48 | 5.51 | 5.99 | 219.45 | 171.5 | 1,178 |
 | FAISS | HNSW, M 32, efConstruction 200, efSearch 64 | 784.1 | 0.9752 | 0.22 | 0.27 | 0.29 | 4,685 | 179.1 | 3,329 |
+| pgvector | IVFFlat, lists 1024, probes 32 | 550.6 | 0.9728 | 4.53 | 6.56 | 7.26 | 214.46 | 36.2 | 1,249 |
+| pgvector | HNSW, M 16, efC 200, efS 64 | 819.9 | 0.9752 | 5.39 | 6.51 | 7.17 | 192.84 | 343.6 | 2,129 |
+| Qdrant | HNSW, M 16, efC 200, efS 64 | 763.4 | 0.9668 | 1.14 | 1.22 | 1.28 | 880.37 | 261.1 | 726 |
 | Mycelium | E8-IVF, nprobe 8 | 149.4 | 0.9962 | 156.03 | 239.32 | 251.30 | 5.65 | 82.9 | 7,662 |
 
 The Mycelium harness warms one query before timing, like the FAISS harness. The
@@ -44,16 +49,26 @@ E8-IVF. The E8-IVF cold query is a full lazy index build, not a query. Use
 p50/p95/p99 and the warm QPS for the comparison; treat the cold build as a
 separate startup cost.
 
+The service rows run in local Docker containers on the same host: pgvector
+1.0.0 and Qdrant 1.20.3. pgvector loads by binary COPY; `build_s` includes load
+plus index build. Qdrant `build_s` includes upload plus index build, and it uses
+two segments. `index_bytes` is the pgvector index relation size or the Qdrant
+storage directory including its WAL. Service RSS is container memory at the end
+of the run, not a process peak. Service latency includes localhost TCP/HTTP
+overhead, so it is a service baseline, not an in-process kernel.
+
 ## What this means
 
 1. **Mycelium flat is not competitive on query latency.** FAISS flat is 6.7x
    faster at the same recall and uses 2.4x less RSS. The Mycelium snapshot is
    3.4x smaller because it stores codes, not float32 vectors, but the Python
    flat scan pays for that in time.
-2. **The gap is the query path, not the codec.** FAISS IVF-Flat and HNSW reach
-   0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-   p50 156 ms in the Python path, with a 224 s lazy first build. The compressed
-   bytes are competitive; the candidate scan and rerank are not.
+2. **The gap is the query path, not the codec.** FAISS HNSW reaches 0.975
+   recall in 0.22 ms; Qdrant reaches 0.967 in 1.14 ms; pgvector reaches 0.973-0.975
+   in 4.53-5.39 ms. Mycelium E8-IVF reaches 0.996 recall but p50 156 ms in the
+   Python path, with a 224 s lazy first build. Even the service baselines are
+   29-137x faster than Mycelium E8-IVF. The compressed bytes are competitive;
+   the candidate scan and rerank are not.
 3. **A compressed baseline at Mycelium's byte budget is strong.** FAISS IVF-PQ
    with 128 bytes/vector reaches 0.963 recall at 4.48 ms p50. Mycelium's default
    93 bytes/vector has no comparable measured query path at 1M yet.
@@ -110,7 +125,17 @@ python3 experiments/scale_run.py --corpus sift1m \
   --data-dir /workspace/data/sift-128-euclidean.hdf5 \
   --queries 1000 --index e8ivf --nprobe 8 \
   --out labs/data/scale-run-sift1m-e8ivf-1000.json
+
+sudo docker run -d --name mycelium-pg --shm-size=4g \
+  -e POSTGRES_PASSWORD=mycelium -e POSTGRES_DB=mycelium \
+  -p 5433:5432 pgvector/pgvector:pg17
+sudo docker run -d --name mycelium-qdrant -p 6333:6333 qdrant/qdrant:latest
+python -m experiments.baselines_services \
+  --engines pgvector qdrant --out labs/data/s2_services.json
 ```
+
+`--shm-size=4g` is required for the pgvector HNSW build; the default 64 MiB
+`/dev/shm` fails with `DiskFull`.
 
 The 64-byte and 128-byte IVF-PQ runs are separate because the harness exposes
 one `--ivfpq-m` value per invocation; the committed JSON merges all runs.
@@ -123,8 +148,9 @@ one `--ivfpq-m` value per invocation; the committed JSON merges all runs.
   decoded storage cut RSS from 9.9 GB to 7.7 GB in this slice. The next step is
   to warm the index at open, bound memory further, and expose a native
   candidate scan.
-- pgvector and Qdrant remain unrun. They need a service container, a load path,
-  and the same tuning split before they can enter the table.
+- pgvector and Qdrant are now run on the same split. They are 29-137x faster
+  than Mycelium E8-IVF at comparable recall. The remaining negative result is
+  Mycelium's query path, not the external service setup.
 - This is one host, four threads, and a warm cache. It is an S2 first slice, not
   a million-scale or SLO claim.
 

@@ -1,0 +1,533 @@
+"""Bounded S5 reliability slice: fault injection, fuzz, and a short soak.
+
+This is a slice, not the full 24-hour S5 gate. It exercises the WAL repair path,
+snapshot and portable readers, atomic backup replace, the writer lock, restore
+refusals, a deterministic fuzz pass, and a bounded put/get/search/delete soak.
+
+    python -m experiments.reliability --soak-seconds 60
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import resource
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from mycelium import MyceliumDB  # noqa: E402
+from mycelium.portable import read_snapshot  # noqa: E402
+from mycelium.portable4 import SECTION_CODES, read_header  # noqa: E402
+from mycelium.store.locking import DatabaseLockedError  # noqa: E402
+
+DIM = 16
+
+
+def _rss_mb() -> float:
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmRSS:"):
+                return round(int(line.split()[1]) / 1024, 1)
+    except OSError:
+        pass
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+
+
+def _vector(seed: int) -> np.ndarray:
+    return np.random.default_rng(seed).normal(size=DIM).astype(np.float32)
+
+
+def _crash_writer(path: Path, count: int = 12) -> None:
+    script = f"""
+import os
+import numpy as np
+from mycelium import MyceliumDB
+db = MyceliumDB({str(path)!r}, dim={DIM}, compact=True, fsync=False)
+for i in range({count}):
+    db.put(f"crash-{{i}}", np.full({DIM}, i, dtype=np.float32), {{"i": i}})
+os._exit(0)
+"""
+    subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=ROOT,
+        check=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+    )
+
+
+def _make_db(path: Path, count: int = 16) -> MyceliumDB:
+    db = MyceliumDB(path, dim=DIM, compact=True, fsync=False, auto_flush=False)
+    for i in range(count):
+        db.put(f"k{i:03d}", _vector(i), {"i": i})
+    db.flush()
+    return db
+
+
+def _scenario(name: str, function):
+    started = time.perf_counter()
+    try:
+        detail = function()
+        return {
+            "name": name,
+            "status": "pass",
+            "detail": detail,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+        }
+    except Exception as error:
+        return {
+            "name": name,
+            "status": "fail",
+            "detail": f"{type(error).__name__}: {error}",
+            "traceback": traceback.format_exc(limit=3),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+        }
+
+
+def scenario_wal_replay(root: Path):
+    path = root / "crash.npz"
+    _crash_writer(path, 12)
+    assert Path(f"{path}.wal").exists()
+    db = MyceliumDB(path, dim=DIM)
+    try:
+        keys = sorted(db.keys())
+        assert len(keys) == 12, keys
+        db.flush()
+    finally:
+        db.close()
+    again = MyceliumDB(path, dim=DIM)
+    try:
+        assert len(again) == 12
+    finally:
+        again.close()
+    return "12 WAL records replayed, flushed, and reopened"
+
+
+def scenario_wal_torn_tail(root: Path):
+    path = root / "torn.npz"
+    _crash_writer(path, 12)
+    wal = Path(f"{path}.wal")
+    raw = wal.read_bytes()
+    wal.write_bytes(raw[:-7])
+    db = MyceliumDB(path, dim=DIM)
+    try:
+        repair = db.stats()["wal"]["repaired"]
+        assert repair, db.stats()["wal"]
+        assert db.verify()["ok"] is False
+        assert db.acknowledge_repair()
+        assert db.verify()["ok"] is True
+        assert 11 <= len(db) <= 12
+        db.flush()
+    finally:
+        db.close()
+    return "torn tail repaired, verify failed closed until acknowledge, then passed"
+
+
+def scenario_snapshot_truncation(root: Path):
+    path = root / "trunc.npz"
+    db = _make_db(path)
+    db.close()
+    raw = path.read_bytes()
+    path.write_bytes(raw[:-24])
+    try:
+        MyceliumDB(path, dim=DIM)
+    except ValueError as error:
+        assert "cannot read snapshot" in str(error)
+        return f"ValueError: {error}"
+    raise AssertionError("truncated snapshot opened")
+
+
+def scenario_snapshot_bitflip(root: Path):
+    path = root / "bitflip.npz"
+    db = _make_db(path)
+    db.close()
+    raw = bytearray(path.read_bytes())
+    raw[len(raw) // 2] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    try:
+        MyceliumDB(path, dim=DIM)
+    except ValueError as error:
+        assert "cannot read snapshot" in str(error)
+        return f"ValueError: {error}"
+    raise AssertionError("bit-flipped snapshot opened")
+
+
+def _portable(root: Path, format_name: str) -> Path:
+    path = root / f"portable-{format_name}.mycs"
+    db = _make_db(root / f"source-{format_name}.npz")
+    try:
+        db.export_portable(path, format=format_name)
+    finally:
+        db.close()
+    return path
+
+
+def scenario_mycs3_truncation(root: Path):
+    path = _portable(root, "mycs3")
+    raw = path.read_bytes()
+    path.write_bytes(raw[: len(raw) // 2])
+    try:
+        read_snapshot(path)
+    except ValueError as error:
+        return f"ValueError: {error}"
+    raise AssertionError("truncated MYCS3 opened")
+
+
+def scenario_mycs3_checksum(root: Path):
+    path = _portable(root, "mycs3")
+    raw = bytearray(path.read_bytes())
+    raw[-1] ^= 0x01
+    path.write_bytes(bytes(raw))
+    try:
+        read_snapshot(path)
+    except ValueError as error:
+        assert "checksum" in str(error)
+        return f"ValueError: {error}"
+    raise AssertionError("checksum-tampered MYCS3 opened")
+
+
+def scenario_mycs4_section_crc(root: Path):
+    path = _portable(root, "mycs4")
+    header = read_header(path)
+    section = header.section(SECTION_CODES)
+    raw = bytearray(path.read_bytes())
+    raw[section.offset + section.length // 2] ^= 0x01
+    path.write_bytes(bytes(raw))
+    try:
+        read_snapshot(path)
+    except ValueError as error:
+        return f"ValueError: {error}"
+    raise AssertionError("CRC-tampered MYCS4 opened")
+
+
+def scenario_atomic_backup_failure(root: Path):
+    path = root / "backup-source.npz"
+    target = root / "backup-target.npz"
+    db = _make_db(path)
+    try:
+        target.write_bytes(b"old")
+        real_replace = os.replace
+
+        def replace(source, destination):
+            if Path(destination) == target:
+                raise OSError("injected")
+            return real_replace(source, destination)
+
+        with mock.patch("mycelium.db.os.replace", side_effect=replace):
+            try:
+                db.backup(target)
+            except OSError as error:
+                assert "injected" in str(error)
+            else:
+                raise AssertionError("injected replace did not fail")
+        assert target.read_bytes() == b"old"
+        assert not list(root.glob(".backup-target.npz.tmp-*"))
+        assert db.verify()["ok"] is True
+    finally:
+        db.close()
+    return "failed replace left the old target and no temporary file"
+
+
+def scenario_second_writer(root: Path):
+    path = root / "locked.npz"
+    first = _make_db(path)
+    try:
+        try:
+            MyceliumDB(path, dim=DIM)
+        except DatabaseLockedError as error:
+            detail = str(error)
+        else:
+            raise AssertionError("second writer acquired the lock")
+    finally:
+        first.close()
+    reopened = MyceliumDB(path, dim=DIM)
+    reopened.close()
+    return f"second writer rejected: {detail}; reopen after close passed"
+
+
+def scenario_restore_stale_wal(root: Path):
+    source = root / "restore-source.npz"
+    backup = root / "restore-backup.npz"
+    target = root / "restore-target.npz"
+    db = _make_db(source)
+    try:
+        db.backup(backup)
+    finally:
+        db.close()
+    Path(f"{backup}.wal").write_bytes(b"stale")
+    try:
+        MyceliumDB.restore(backup, target)
+    except RuntimeError as error:
+        assert "unflushed WAL" in str(error)
+        return f"RuntimeError: {error}"
+    raise AssertionError("restore accepted a backup with a stale WAL")
+
+
+def scenario_restore_corrupt(root: Path):
+    source = root / "corrupt-source.npz"
+    backup = root / "corrupt-backup.npz"
+    target = root / "corrupt-target.npz"
+    db = _make_db(source)
+    try:
+        db.backup(backup)
+    finally:
+        db.close()
+    raw = bytearray(backup.read_bytes())
+    raw[len(raw) // 2] ^= 0xFF
+    backup.write_bytes(bytes(raw))
+    try:
+        MyceliumDB.restore(backup, target)
+    except ValueError as error:
+        assert "not a readable" in str(error)
+        return f"ValueError: {error}"
+    raise AssertionError("restore accepted a corrupt backup")
+
+
+def _fuzz_reader(path: Path, reader, iterations: int, rng: random.Random) -> dict:
+    raw = path.read_bytes()
+    accepted = rejected = crashes = 0
+    samples = []
+    accepted_samples = []
+    for index in range(iterations):
+        if index % 2:
+            cut = rng.randrange(1, len(raw))
+            data = raw[:cut]
+            kind = f"truncate at {cut}"
+        else:
+            data = bytearray(raw)
+            positions = []
+            for _ in range(rng.randint(1, 4)):
+                position = rng.randrange(len(data))
+                data[position] ^= rng.randrange(1, 256)
+                positions.append(position)
+            data = bytes(data)
+            kind = f"mutate at {positions}"
+        candidate = path.with_name(f".fuzz-{index}.bin")
+        candidate.write_bytes(data)
+        try:
+            reader(candidate)
+            accepted += 1
+            if len(accepted_samples) < 3:
+                accepted_samples.append(kind)
+        except ValueError:
+            rejected += 1
+        except Exception as error:  # noqa: BLE001 - classify, do not hide
+            crashes += 1
+            if len(samples) < 3:
+                samples.append(f"{kind}: {type(error).__name__}: {error}")
+        finally:
+            candidate.unlink(missing_ok=True)
+    return {
+        "iterations": iterations,
+        "accepted": accepted,
+        "rejected": rejected,
+        "non_value_errors": crashes,
+        "samples": samples,
+        "accepted_samples": accepted_samples,
+    }
+
+
+def _fuzz_wal(root: Path, iterations: int, rng: random.Random) -> dict:
+    base = root / "fuzz-wal.npz"
+    _crash_writer(base, 8)
+    wal = Path(f"{base}.wal")
+    raw = wal.read_bytes()
+    accepted = rejected = crashes = 0
+    accepted_empty = accepted_with_records = accepted_with_repair = 0
+    samples = []
+    for index in range(iterations):
+        if index % 2:
+            data = raw[: rng.randrange(1, len(raw))]
+        else:
+            data = bytearray(raw)
+            for _ in range(rng.randint(1, 3)):
+                data[rng.randrange(len(data))] ^= rng.randrange(1, 256)
+            data = bytes(data)
+        candidate = root / f"fuzz-wal-{index}.npz"
+        Path(f"{candidate}.wal").write_bytes(data)
+        try:
+            db = MyceliumDB(candidate, dim=DIM)
+            try:
+                count = len(db)
+                repaired = bool(db.stats()["wal"]["repaired"])
+                db.verify()
+            finally:
+                db.close()
+            accepted += 1
+            if count:
+                accepted_with_records += 1
+            else:
+                accepted_empty += 1
+            if repaired:
+                accepted_with_repair += 1
+        except ValueError:
+            rejected += 1
+        except Exception as error:  # noqa: BLE001
+            crashes += 1
+            if len(samples) < 3:
+                samples.append(f"{type(error).__name__}: {error}")
+    return {
+        "iterations": iterations,
+        "accepted": accepted,
+        "accepted_empty": accepted_empty,
+        "accepted_with_records": accepted_with_records,
+        "accepted_with_repair": accepted_with_repair,
+        "rejected": rejected,
+        "non_value_errors": crashes,
+        "samples": samples,
+    }
+
+
+def _soak(root: Path, seconds: float, rng: np.random.Generator) -> dict:
+    path = root / "soak.npz"
+    db = MyceliumDB(path, dim=DIM, compact=True, fsync=False, auto_flush=False)
+    latencies = []
+    errors = []
+    cycles = 0
+    operations = 0
+    rss_start = _rss_mb()
+    started = time.monotonic()
+    try:
+        while cycles == 0 or (seconds > 0 and time.monotonic() - started < seconds):
+            cycle_started = time.perf_counter()
+            for offset in range(20):
+                key = f"cycle-{cycles}-{offset}"
+                db.put(key, _vector(cycles * 100 + offset), {"cycle": cycles})
+                operations += 1
+            for offset in range(50):
+                db.get(f"cycle-{cycles}-{offset % 20}")
+                operations += 1
+            db.search(_vector(cycles), k=5)
+            operations += 1
+            for offset in range(5):
+                db.delete(f"cycle-{cycles}-{offset}")
+                operations += 1
+            if cycles % 5 == 0:
+                db.flush()
+                db.verify()
+                db.backup(root / "soak-backup.npz")
+                operations += 2
+            if cycles % 10 == 9:
+                db.flush()
+                db.backup(root / "soak-backup.npz")
+                restored = MyceliumDB.restore(
+                    root / "soak-backup.npz", root / "soak-restore.npz", overwrite=True
+                )
+                try:
+                    assert len(restored) == len(db)
+                finally:
+                    restored.close()
+                operations += 1
+            latencies.append((time.perf_counter() - cycle_started) * 1000)
+            cycles += 1
+        db.flush()
+        verdict = db.verify()
+    except Exception as error:  # noqa: BLE001
+        errors.append(f"{type(error).__name__}: {error}")
+        verdict = None
+    finally:
+        db.close()
+    rss_end = _rss_mb()
+    peak = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    return {
+        "seconds": seconds,
+        "cycles": cycles,
+        "operations": operations,
+        "errors": errors,
+        "verify_ok": bool(verdict and verdict.get("ok")),
+        "p50_ms": round(float(np.percentile(latencies, 50)), 3) if latencies else None,
+        "p99_ms": round(float(np.percentile(latencies, 99)), 3) if latencies else None,
+        "rss_start_mb": rss_start,
+        "rss_end_mb": rss_end,
+        "rss_peak_mb": peak,
+        "wal_bytes": Path(f"{path}.wal").stat().st_size
+        if Path(f"{path}.wal").exists()
+        else 0,
+        "snapshot_bytes": path.stat().st_size if path.exists() else 0,
+    }
+
+
+def run(args) -> dict:
+    started = time.perf_counter()
+    rng = random.Random(args.seed)
+    with tempfile.TemporaryDirectory(prefix="mycelium-s5-") as temporary:
+        root = Path(temporary)
+        scenarios = [
+            _scenario("wal_replay_after_crash", lambda: scenario_wal_replay(root)),
+            _scenario("wal_torn_tail_repair", lambda: scenario_wal_torn_tail(root)),
+            _scenario("snapshot_truncation_rejected", lambda: scenario_snapshot_truncation(root)),
+            _scenario("snapshot_bitflip_rejected", lambda: scenario_snapshot_bitflip(root)),
+            _scenario("mycs3_truncation_rejected", lambda: scenario_mycs3_truncation(root)),
+            _scenario("mycs3_checksum_rejected", lambda: scenario_mycs3_checksum(root)),
+            _scenario("mycs4_section_crc_rejected", lambda: scenario_mycs4_section_crc(root)),
+            _scenario("atomic_backup_failure", lambda: scenario_atomic_backup_failure(root)),
+            _scenario("second_writer_rejected", lambda: scenario_second_writer(root)),
+            _scenario("restore_stale_wal_refused", lambda: scenario_restore_stale_wal(root)),
+            _scenario("restore_corrupt_refused", lambda: scenario_restore_corrupt(root)),
+        ]
+        mycs3 = _portable(root, "mycs3")
+        mycs4 = _portable(root, "mycs4")
+        fuzz = {
+            "seed": args.seed,
+            "mycs3": _fuzz_reader(mycs3, read_snapshot, args.fuzz_iterations, rng),
+            "mycs4": _fuzz_reader(mycs4, read_snapshot, args.fuzz_iterations, rng),
+            "wal": _fuzz_wal(root, args.fuzz_iterations, rng),
+        }
+        soak = _soak(root, args.soak_seconds, np.random.default_rng(args.seed))
+    failed = [row["name"] for row in scenarios if row["status"] != "pass"]
+    non_value = sum(
+        item["non_value_errors"]
+        for item in (fuzz["mycs3"], fuzz["mycs4"], fuzz["wal"])
+    )
+    return {
+        "schema": "mycelium-reliability@1",
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "python": sys.version.split()[0],
+        "scenarios": scenarios,
+        "fuzz": fuzz,
+        "soak": soak,
+        "summary": {
+            "scenarios": len(scenarios),
+            "failed": len(failed),
+            "failed_names": failed,
+            "fuzz_non_value_errors": non_value,
+            "soak_errors": len(soak["errors"]),
+            "elapsed_s": round(time.perf_counter() - started, 3),
+        },
+    }
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--soak-seconds", type=float, default=10.0)
+    parser.add_argument("--fuzz-iterations", type=int, default=100)
+    parser.add_argument("--seed", type=int, default=5)
+    parser.add_argument("--out", default="labs/data/s5_reliability.json")
+    args = parser.parse_args(argv)
+    result = run(args)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    summary = result["summary"]
+    print(
+        f"{summary['scenarios']} scenarios, {summary['failed']} failed; "
+        f"{summary['fuzz_non_value_errors']} fuzz non-ValueError; "
+        f"{summary['soak_errors']} soak errors; {summary['elapsed_s']}s"
+    )
+    print(f"wrote {out}")
+    return 0 if not summary["failed"] and not summary["fuzz_non_value_errors"] and not summary["soak_errors"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

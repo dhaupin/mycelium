@@ -15,6 +15,7 @@ import json
 import os
 import warnings
 import zipfile
+import zlib
 from collections.abc import Mapping
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -53,7 +54,7 @@ def _open_snapshot(source: Path):
     """
     try:
         archive = np.load(source, allow_pickle=False)
-    except (OSError, EOFError, ValueError, zipfile.BadZipFile) as error:
+    except (OSError, EOFError, ValueError, zipfile.BadZipFile, zlib.error) as error:
         raise ValueError(f"cannot read snapshot {source}: {error}") from error
     try:
         with archive as data:
@@ -64,6 +65,7 @@ def _open_snapshot(source: Path):
         KeyError,
         json.JSONDecodeError,
         zipfile.BadZipFile,
+        zlib.error,
     ) as error:
         raise ValueError(f"cannot read snapshot {source}: {error}") from error
 
@@ -991,7 +993,7 @@ class MyceliumKV:
             )
         index_meta: dict = {}
         index_arrays: dict = {}
-        if not self.compact and not self._dirty and self._index is not None:
+        if not self._dirty and self._index is not None:
             state = self._index.state_dict()
             if state:
                 for key, value in state.items():
@@ -1151,7 +1153,7 @@ class MyceliumKV:
         else:
             store._codes = None
         store._dirty = True
-        if not compact_meta and index_meta.get("type"):
+        if index_meta.get("type"):
             store._index = store._make_index()
             store._index.load_state(
                 index_meta, index_arrays, store._vectors, store._payloads

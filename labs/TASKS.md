@@ -163,10 +163,10 @@ the engine gates; S1+ need the current release work to settle.
 | --- | --- | --- | --- |
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
-| S2 | External baselines with fair tuning | in_progress | FAISS slice done: SIFT1M flat/IVF-Flat/IVF-PQ/HNSW, 1,000 eval + 200 disjoint tune queries, `labs/reports/S2_BASELINES.md`; pgvector and Qdrant blocked on no Docker daemon |
+| S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
 | S3 | 10M-vector and shard fanout | todo | range-readable plan + shard manifest |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
-| S5 | Fault injection, fuzz, 24h soak | todo | reliability gates before scale claim |
+| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
@@ -2546,7 +2546,50 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Rebuilt `web/dist`; sitemap now includes `/releases`. Web contract tests:
   42 passed.
 
-## 2026-12-12 - S2 first slice: FAISS on SIFT1M
+## 2026-12-12 - Session recovery from the crashed workspace
+
+- The repo was intact at `86dc1cc`; the crashed session's uncommitted S2, S5,
+  and query-path work was replayed from the conversation event log and
+  re-verified here.
+- S2 service baselines were regenerated on the same host and corpus
+  (`sha256 dd6f0a6e...ca5984`): pgvector 1.0.0 IVFFlat 0.9728 at 4.53 ms,
+  pgvector HNSW 0.9752 at 5.39 ms, Qdrant 1.20.3 0.9668 at 1.14 ms.
+- S5 was rerun: 11/11 scenarios, 600 fuzz cases, 546 cycles / 41,770
+  operations, 0 errors.
+
+## 2026-12-12 - Query path: persist the index and warm it at open
+
+- `MyceliumKV.flush()` now persists index arrays for compact snapshots too, and
+  `load()` reuses them instead of paying a lazy first-search build.
+- `MyceliumDB.warm_index()` and `MyceliumDB(..., warm_index=True)` build the
+  configured index, flush it, and `stats()["index_ready"]` reports the state.
+- CLI `mycelium warm-index PATH`; `experiments.scale_run --warm-index --reopen`
+  records `index_warm_s`, `index_ready`, `reopen_s`, and
+  `reopen_first_search_ms`.
+- 100k x 64D synthetic E8-IVF, pure Python: build 56.6 s, warm 20.5 s, reopen
+  7.56 s, first search 3.97 ms with no lazy build, p50 3.63 ms, 274 QPS.
+  5k x 16D smoke: warm 0.72 s, reopen 0.13 s, first search 0.38 ms.
+- Tests: `tests/test_index_persistence.py` and the CLI warm-index test. The
+  SIFT1M E8-IVF warm run remains open; the crashed session reached ~9 GB RSS.
+
+## 2026-12-12 - S5 reliability slice: fault injection, fuzz, 60 s soak
+
+- Added `experiments/reliability.py` and `labs/reports/S5_RELIABILITY.md`.
+  11/11 fault scenarios passed: crash replay, torn WAL repair, snapshot
+  truncation/bitflip, MYCS3 truncation/checksum, MYCS4 CRC, atomic backup
+  replace failure, second writer, stale-WAL restore, and corrupt restore.
+- Fuzzed 200 cases each for MYCS3, MYCS4, and WAL with 0 non-`ValueError`
+  outcomes. MYCS3 rejected 200/200; MYCS4 rejected 199/200 (one mutation landed
+  in unchecksummed reserved header padding); WAL opened 200/200 because frames
+  have no checksum. That is recorded as a limitation.
+- Ran a 60 s soak: 546 cycles, 41,770 operations, 0 errors, `verify()` true,
+  p50 14.61 ms, p99 650.72 ms, RSS 47.1 -> 75.0 MB. The 24 h soak remains.
+- Found and fixed a real break: a bit-flipped compressed `.npz` leaked
+  `zlib.error` from `MyceliumDB.open()`. `mycelium/store/kv.py` now wraps
+  `zlib.error` as `ValueError`; regression test added.
+- Added `tests/test_reliability.py` for the bounded slice.
+
+## 2026-12-12 - S2 first slice: external baselines on SIFT1M
 
 - Added `experiments/baselines.py` with a disjoint tuning/evaluation split and
   published all tuning trials in `labs/data/s2_baselines.json`.
@@ -2562,5 +2605,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `D4IVFPQIndex` stores decoded vectors in chunks instead of one object per
   row; E8-IVF RSS fell from 9.9 GB to 7.7 GB. The 224 s lazy first build
   remains.
-- pgvector and Qdrant are not run: the workspace has no Docker daemon. That is
-  the next S2 step, not a silent omission.
+- Started the Docker daemon (`sudo dockerd`) and ran pgvector 1.0.0 IVFFlat/HNSW
+  and Qdrant 1.20.3 HNSW in local containers. Qdrant reaches 0.9668 recall at
+  1.14 ms p50 and 880 QPS; pgvector reaches 0.973-0.975 at 4.53-5.39 ms; both
+  are 29-137x faster than Mycelium E8-IVF. S2 is done.
+- pgvector HNSW needs `--shm-size=4g`; the default 64 MiB `/dev/shm` fails with
+  `DiskFull`. The harness and report record the command.

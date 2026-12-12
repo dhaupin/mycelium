@@ -585,18 +585,38 @@ writer gets `DatabaseLockedError`. Existing reopen experiments were corrected to
 close the first handle. The contract is one local writer; read replicas and
 transactions are not claimed. See `docs/DB.md`.
 
-## Result 48: Fair-tuned FAISS baselines on SIFT1M
+## Result 48: Fair-tuned external baselines on SIFT1M
 
-S2's first slice compares Mycelium with FAISS 1.16.1 on 1M x 128D SIFT1M.
-Approximate indexes tune `nprobe`/`efSearch` on 200 test queries and are
-measured on a disjoint 1,000-query slice. FAISS flat is 6.7x faster than the
-Mycelium flat Python path at the same recall; the Mycelium snapshot is 3.4x
-smaller. FAISS IVF-Flat and HNSW reach 0.975 recall in 0.22-0.58 ms. Mycelium
-E8-IVF reaches 0.9962 recall but p50 156 ms, a 224 s lazy first build, and
-7.7 GB RSS. Chunked decoded storage cut that RSS from 9.9 GB. This is a
-negative result for competitor parity on the current Python query path, not a
-codec result. pgvector and Qdrant are unrun because the workspace has no Docker
-daemon. See `labs/reports/S2_BASELINES.md` and `/scale`.
+S2's first slice compares Mycelium with FAISS 1.16.1, pgvector 1.0.0, and
+Qdrant 1.20.3 on 1M x 128D SIFT1M. Approximate indexes tune `nprobe`,
+`efSearch`, `probes`, or `hnsw_ef` on 200 test queries and are measured on a
+disjoint 1,000-query slice. FAISS flat is 6.7x faster than the Mycelium flat
+Python path at the same recall; the Mycelium snapshot is 3.4x smaller. FAISS
+HNSW reaches 0.975 recall at 0.22 ms; Qdrant reaches 0.967 at 1.14 ms; pgvector
+reaches 0.973-0.975 at 4.53-5.39 ms. Mycelium E8-IVF reaches 0.9962 recall but
+p50 156 ms, a 224 s lazy first build, and 7.7 GB RSS. Chunked decoded storage
+cut that RSS from 9.9 GB. Even the service baselines are 29-137x faster than
+Mycelium E8-IVF. This is a negative result for competitor parity on the current
+Python query path, not a codec result. See `labs/reports/S2_BASELINES.md` and
+`/scale`.
+
+## Result 49: Bounded reliability slice
+
+S5's first slice runs 11 fault scenarios, 600 deterministic fuzz cases, and a
+60 s soak. All 11 scenarios pass: crash replay, torn-WAL repair with
+`verify()` failing closed until `acknowledge_repair()`, truncated and
+bit-flipped snapshots, MYCS3 truncation/checksum, MYCS4 section CRC, an injected
+atomic-replace failure, a second writer, stale-WAL restore, and corrupt restore.
+Fuzz rejects 200/200 MYCS3 and 199/200 MYCS4 cases with no non-`ValueError`
+outcome; the one accepted MYCS4 mutation lands in unchecksummed reserved header
+padding. The WAL is the negative result: 200/200 mutated logs opened because
+frames have no checksum, so the repair path is best-effort rather than an
+integrity check. The 60 s soak completes 546 cycles and 41,770 operations with
+0 errors, `verify()` true, p50 14.61 ms, p99 650.72 ms, and RSS 47.1 -> 75.0 MB.
+The slice found and fixed a real break: a bit-flipped compressed `.npz` leaked
+`zlib.error` from `MyceliumDB.open()`; `mycelium/store/kv.py` now wraps it as
+`ValueError`. The 24 h soak and power-loss gate remain open. See
+`labs/reports/S5_RELIABILITY.md`.
 
 ## Reproduce
 
@@ -609,5 +629,6 @@ python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.build_web               # static site in web/dist/
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
+python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200
 python -m pytest -q                           # geometry test suite
 ```

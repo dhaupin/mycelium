@@ -613,3 +613,28 @@ def test_cli_lane_catalog_add_list_show_and_release(tmp_path):
     assert run_json("lane-list", root, cwd=tmp_path)["lanes"][0]["lane_id"] == public_id
     missing = run_json("lane-show", root, lane_id, expect=3, cwd=tmp_path)
     assert missing["error"]["code"] == "not_found"
+
+
+def test_cli_warm_index_persists_compact_index(tmp_path):
+    db = tmp_path / "db.npz"
+    run_json("init", db, "--dim", 16, "--index", "e8ivf", cwd=tmp_path)
+    batch = tmp_path / "batch.jsonl"
+    batch.write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "key": f"k{index}",
+                    "vector": [index + offset / 10 for offset in range(16)],
+                }
+            )
+            for index in range(64)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    run_json("put-many", db, "--file", batch, cwd=tmp_path)
+    warmed = run_json("warm-index", db, cwd=tmp_path)
+    assert warmed["index"] == "e8ivf"
+    assert warmed["built"] is True
+    stats = run_json("stats", db, cwd=tmp_path)
+    assert stats["index_ready"] is True

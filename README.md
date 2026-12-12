@@ -81,10 +81,12 @@ it holds **98.8% at 0.71 ms**, versus 5.64 ms for brute force. One local core,
 receipts not promises.
 
 We are not yet claiming a win against mature ANN systems at million-vector
-scale. The S2 first slice adds fair-tuned FAISS baselines on SIFT1M. FAISS flat
-is 6.7x faster than the current Python flat path at the same recall; Mycelium's
-snapshot is 3.4x smaller. See [scale & baselines](https://mycelium.creadev.org/scale)
-and [labs/reports/S2_BASELINES.md](labs/reports/S2_BASELINES.md).
+scale. The S2 first slice adds fair-tuned FAISS, pgvector, and Qdrant baselines
+on SIFT1M. FAISS flat is 6.7x faster than the current Python flat path at the
+same recall; Mycelium's snapshot is 3.4x smaller. Qdrant reaches 0.967 recall
+at 1.14 ms p50, pgvector 0.973-0.975 at 4.53-5.39 ms, and Mycelium E8-IVF
+0.996 at 156 ms. See [scale & baselines](https://mycelium.creadev.org/scale) and
+[labs/reports/S2_BASELINES.md](labs/reports/S2_BASELINES.md).
 
 ## Use it
 

@@ -203,6 +203,11 @@ def run(args) -> dict:
             db.put_many(keys, base[start:stop].tolist())
         db.flush()
         build_s = round(time.perf_counter() - build_started, 3)
+        index_warm_s = None
+        if getattr(args, "warm_index", False):
+            warm_started = time.perf_counter()
+            db.warm_index()
+            index_warm_s = round(time.perf_counter() - warm_started, 3)
 
         warmup = min(getattr(args, "warmup", 1), len(query))
         warmup_ms = 0.0
@@ -230,6 +235,7 @@ def run(args) -> dict:
                 candidates.append(int(counter))
         search_s = time.perf_counter() - search_started
         count = len(db)
+        index_ready = bool(db.stats()["index_ready"])
         snapshot_bytes = path.stat().st_size if path.exists() else 0
         wal_bytes = wal.stat().st_size if wal.exists() else 0
         if candidates:
@@ -253,9 +259,26 @@ def run(args) -> dict:
         "bytes_per_query": bytes_per_query,
         "truth_s": truth_s,
         "warmup_ms": round(warmup_ms, 4),
+        "index_warm_s": index_warm_s,
+        "index_ready": index_ready,
         "wal_bytes": int(wal_bytes),
         "count": int(count),
     }
+    reopen_s = None
+    reopen_first_search_ms = None
+    if getattr(args, "reopen", False):
+        reopen_started = time.perf_counter()
+        again = MyceliumDB(path, dim=int(base.shape[1]), **options)
+        try:
+            reopen_s = round(time.perf_counter() - reopen_started, 3)
+            if len(query):
+                at = time.perf_counter()
+                again.search(query[0], k=args.k)
+                reopen_first_search_ms = round((time.perf_counter() - at) * 1000, 3)
+        finally:
+            again.close()
+    metrics["reopen_s"] = reopen_s
+    metrics["reopen_first_search_ms"] = reopen_first_search_ms
     result = {
         "schema": "mycelium-scale-run@1",
         "code_version": _code_version(),
@@ -282,6 +305,8 @@ def run(args) -> dict:
             "batch": args.batch,
             "nprobe": args.nprobe,
             "compact": bool(args.compact),
+            "warm_index": bool(getattr(args, "warm_index", False)),
+            "reopen": bool(getattr(args, "reopen", False)),
             "exact_chunk": args.exact_chunk,
             "total_s": round(time.perf_counter() - started, 3),
         },
@@ -307,6 +332,8 @@ def main(argv=None) -> int:
     parser.add_argument("--index", default="flat", choices=["flat", "ivf", "e8ivf"])
     parser.add_argument("--nprobe", type=int)
     parser.add_argument("--batch", type=int, default=10000)
+    parser.add_argument("--warm-index", action="store_true")
+    parser.add_argument("--reopen", action="store_true")
     parser.add_argument("--exact-chunk", type=int, default=50000)
     parser.add_argument("--compact", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--path", default="labs/data/scale-run.db")

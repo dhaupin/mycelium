@@ -264,16 +264,18 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 
 ### S2 first slice (2026-12-12)
 
-FAISS 1.16.1 is measured on SIFT1M with 1,000 evaluation queries and 200
-disjoint tuning queries. Flat, IVF-Flat, IVF-PQ at 16/64/128 bytes, and HNSW are
+FAISS 1.16.1, pgvector 1.0.0, and Qdrant 1.20.3 are measured on SIFT1M with
+1,000 evaluation queries and 200 disjoint tuning queries. FAISS flat, IVF-Flat,
+IVF-PQ at 16/64/128 bytes, and HNSW; pgvector IVFFlat and HNSW; Qdrant HNSW are
 in `../labs/reports/S2_BASELINES.md` and `../labs/data/s2_baselines.json`.
 
 The result is a negative one for the current Python flat path: FAISS flat is
 6.7x faster at the same recall. Mycelium's snapshot is 3.4x smaller. E8-IVF
 reaches 0.9962 recall but p50 156 ms, a 224 s cold first build, and 7.7 GB RSS.
-Chunked decoded storage cut that RSS from 9.9 GB.
-The next S2 step is pgvector and Qdrant; the workspace has no Docker daemon, so
-they are recorded as unrun rather than skipped silently.
+Chunked decoded storage cut that RSS from 9.9 GB. Qdrant reaches 0.967 recall
+at 1.14 ms p50; pgvector reaches 0.973-0.975 at 4.53-5.39 ms. Even the service
+baselines are 29-137x faster than Mycelium E8-IVF. The query path, not the
+codec, is the next target.
 
 ## Field evidence is not the benchmark
 

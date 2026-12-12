@@ -31,3 +31,24 @@ def test_snapshot_without_manifest_is_a_value_error(tmp_path):
 
     with pytest.raises(ValueError, match="cannot read snapshot"):
         MyceliumDB.open(path, dim=8)
+
+
+def test_bitflipped_compressed_snapshot_is_a_value_error(tmp_path):
+    import numpy as np
+
+    from mycelium import MyceliumDB
+
+    path = tmp_path / "db.npz"
+    db = MyceliumDB(path, dim=8, compact=False, fsync=False)
+    try:
+        for index in range(64):
+            db.put(f"k{index}", np.full(8, index, dtype=np.float32))
+        db.flush()
+    finally:
+        db.close()
+    raw = bytearray(path.read_bytes())
+    raw[len(raw) * 3 // 5] ^= 0xFF
+    path.write_bytes(bytes(raw))
+
+    with pytest.raises(ValueError, match="cannot read snapshot"):
+        MyceliumDB.open(path, dim=8)
