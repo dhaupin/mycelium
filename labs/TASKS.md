@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T110 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T111 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T111 | HTTP atomic writes | done | `POST /v1/collections/{name}/transaction` validates up to 1000 put/delete operations and applies one `write_batch` frame; read-only returns `42501` |
 | T110 | Managed backup snapshots | done | `BackupStore` named checksummed backups with manifests, list/show/verify, restore, delete, prune; tamper detection; CLI `backup-snapshot`/`backups`/`backup-show`/`backup-verify`/`backup-restore`/`backup-delete`/`backup-prune` |
 | T109 | Explicit write transactions | done | `MyceliumDB.transaction()` stages puts/deletes, exposes staged `get`, commits one `write_batch` frame, rolls back, supports context managers, and rejects read-only commits |
 | T108 | Incremental replication | done | `compare()`/`replicate()` copy key/vector/payload differences in bounded `write_batch` frames; dry-run, keep-extra, idempotence, dimension/path checks; CLI `replicate` |

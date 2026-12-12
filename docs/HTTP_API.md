@@ -35,6 +35,7 @@ limits request bodies and defaults to 1 MiB.
 | `GET` | `/v1/collections/{name}/records/{key}` | One record. |
 | `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |
 | `POST` | `/v1/collections/{name}/records` | Upsert `{"records": [...]}`. |
+| `POST` | `/v1/collections/{name}/transaction` | Apply puts and deletes as one `write_batch` frame. |
 | `DELETE` | `/v1/collections/{name}/records/{key}` | Delete one record. |
 
 ### Query
@@ -87,6 +88,23 @@ curl -s -X PUT http://127.0.0.1:8080/v1/collections/documents/records/doc-2 \
   -H 'Content-Type: application/json' \
   -d '{"vector":[0,1,0,0],"payload":{"title":"new"}}'
 ```
+
+### Atomic transaction
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/v1/collections/documents/transaction \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "operations": [
+      {"op": "put", "key": "doc-2", "vector": [0,1,0,0], "payload": {"title": "new"}},
+      {"op": "delete", "key": "doc-old"}
+    ]
+  }'
+```
+
+The response is `{"written": 1, "deleted": 1, "count": 3}`. All operations are
+validated before `write_batch` is called, and the whole list is one WAL frame.
+A read-only database returns `42501`.
 
 `next_after` is an exclusive keyset cursor. It is stable for one page sequence;
 it is not a snapshot transaction across writes.

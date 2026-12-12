@@ -200,3 +200,28 @@ def test_cors_and_bad_json(server):
     assert caught.value.code == 400
     body = json.loads(caught.value.read())
     assert "invalid JSON" in body["error"]["message"]
+
+
+def test_atomic_transaction_endpoint(server):
+    api, db = server
+    status, body = call(
+        api,
+        "POST",
+        "/v1/collections/documents/transaction",
+        {
+            "operations": [
+                {"op": "put", "key": "f", "vector": [0, 0, 0, 1], "payload": {"title": "f"}},
+                {"op": "delete", "key": "a"},
+            ]
+        },
+    )
+    assert status == 200
+    assert body == {"written": 1, "deleted": 1, "count": 3}
+    assert call(api, "GET", "/v1/collections/documents/records/f")[0] == 200
+    assert call(api, "GET", "/v1/collections/documents/records/a")[0] == 404
+    assert call(
+        api,
+        "POST",
+        "/v1/collections/documents/transaction",
+        {"operations": [{"op": "nope", "key": "x"}]},
+    )[0] == 400

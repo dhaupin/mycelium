@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **HTTP atomic writes.** `POST /v1/collections/{name}/transaction` validates a
+  bounded list of put/delete operations and applies it as one `write_batch`
+  frame; read-only databases return `42501`.
 - **Managed backup snapshots.** `BackupStore` creates named checksummed
   snapshots with manifests, lists and verifies them, restores into a new
   database, deletes, and prunes. CLI: `backup-snapshot`, `backups`,

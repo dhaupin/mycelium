@@ -213,6 +213,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._records(table, query)
         if rest == ["records"] and method == "POST":
             return self._put_many(table)
+        if rest == ["transaction"] and method == "POST":
+            return self._transaction()
         if len(rest) == 2 and rest[0] == "records":
             if method == "GET":
                 return self._record(table, rest[1])
@@ -334,6 +336,48 @@ class _Handler(BaseHTTPRequestHandler):
         with self.server.api.lock:
             self.server.api.db.put_many(keys, vectors, payloads)
         self._send(200, {"written": len(keys)})
+
+    def _transaction(self):
+        self._writable()
+        body = self._body()
+        operations = body.get("operations")
+        if not isinstance(operations, list):
+            raise ValueError("operations must be an array")
+        if len(operations) > MAX_LIMIT:
+            raise ValueError(f"at most {MAX_LIMIT} operations are allowed")
+        prepared = []
+        for position, operation in enumerate(operations):
+            if not isinstance(operation, dict):
+                raise ValueError(f"operation {position} must be an object")
+            name = operation.get("op")
+            key = operation.get("key")
+            if not isinstance(key, str):
+                raise ValueError(f"operation {position} needs a string key")
+            if name == "put":
+                if not isinstance(operation.get("vector"), list):
+                    raise ValueError(f"operation {position} needs a vector array")
+                prepared.append(
+                    {
+                        "op": "put",
+                        "key": key,
+                        "vector": operation["vector"],
+                        "payload": operation.get("payload"),
+                    }
+                )
+            elif name == "delete":
+                prepared.append({"op": "delete", "key": key})
+            else:
+                raise ValueError(f"operation {position} has unknown op: {name!r}")
+        with self.server.api.lock:
+            result = self.server.api.db.write_batch(prepared)
+        self._send(
+            200,
+            {
+                "written": result.written,
+                "deleted": result.deleted,
+                "count": result.count,
+            },
+        )
 
     def _delete(self, table, key):
         self._writable()

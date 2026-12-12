@@ -643,3 +643,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `prune()` keeps recent entries. CLI uses `backup-snapshot` (not the older
   single-file `backup` command). Docs: `docs/BACKUPS.md`; tests:
   `tests/test_backup.py`.
+- T111: `POST /v1/collections/{name}/transaction` in `http_api.py`
+  applies a bounded put/delete list through one `write_batch` frame. It
+  validates all operations before writing and rejects read-only writes.
+  Tests: `tests/test_http_api.py`; docs: `docs/HTTP_API.md`.
