@@ -97,6 +97,12 @@ The committed example is `labs/data/browser_bench_example.json`; the receipt is
 
 ## Next
 
-S1 builds the first 1M-vector harness on this contract. S2 adds external
-baselines. Until then, the only committed scale evidence is the package slice
-and the lab reports under `labs/reports/`. B1 field reports are separate.
+S1 is done: the 1M-vector SIFT1M flat result is in
+`labs/data/scale-run-sift1m-flat.json` and `labs/reports/T72_SCALE.md`.
+
+S2 is a first slice: `experiments/baselines.py` runs FAISS flat, IVF-Flat,
+IVF-PQ, and HNSW with a disjoint 200-query tuning split and 1,000-query
+evaluation split. The table and negative results are in
+`labs/reports/S2_BASELINES.md` and `/scale`. pgvector and Qdrant remain
+unrun because the current workspace has no Docker daemon. B1 field reports are
+separate and never a scale claim.

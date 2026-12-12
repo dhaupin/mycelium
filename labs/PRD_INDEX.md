@@ -44,9 +44,10 @@ R0 is complete: Pages root is `web`, output is `dist`, Functions are
 `web/functions`. Do not start the Rust spike until Phase 0 and Phase 1 are
 complete.
 
-The scale contract is drafted in [PRD_SCALE.md](PRD_SCALE.md). S0 (benchmark
-contract and corpus manifest) can start without waiting for the engine. Do not
-claim million-scale or competitor parity before S1/S2.
+The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0 and S1 are done.
+S2's FAISS slice is measured; pgvector and Qdrant remain unrun because the
+workspace has no Docker daemon. Do not claim million-scale or competitor parity
+before S2 is complete and S5 reliability gates pass.
 
 The community layer is paused behind ADR-53 and C1: roster, proposals, ballots,
 and receipts must run on MyceliumDB and export a read-only `MYCS3` snapshot

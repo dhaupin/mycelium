@@ -262,6 +262,18 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 | S7 | Site/operations runtime pilot | S3/S4/S5 | pilot report |
 | B1 | Browser benchmark arena (field data) | S1 schema | example report; never a scale claim |
 
+### S2 first slice (2026-12-12)
+
+FAISS 1.16.1 is measured on SIFT1M with 1,000 evaluation queries and 200
+disjoint tuning queries. Flat, IVF-Flat, IVF-PQ at 16/64/128 bytes, and HNSW are
+in `../labs/reports/S2_BASELINES.md` and `../labs/data/s2_baselines.json`.
+
+The result is a negative one for the current Python flat path: FAISS flat is
+7.1x faster at the same recall. Mycelium's snapshot is 3.4x smaller. E8-IVF
+reaches 0.9962 recall but p50 151 ms, a 229 s cold first query, and 9.9 GB RSS.
+The next S2 step is pgvector and Qdrant; the workspace has no Docker daemon, so
+they are recorded as unrun rather than skipped silently.
+
 ## Field evidence is not the benchmark
 
 A browser benchmark page (B1) can collect opt-in reports from real devices. That

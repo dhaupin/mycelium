@@ -303,6 +303,7 @@ DESCRIPTIONS = {
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
     "releases": "mycelium-db release history: 0.2.0 is the first tagged, provenance-bearing release on npm, PyPI, and crates.io.",
+    "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS baselines with the tuning split and negative results.",
 }
 
 
@@ -387,7 +388,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -439,6 +440,114 @@ def build_agent() -> str:
 
 def build_research() -> str:
     return _page("mycelium-db - the geometry behind the store", research_body(), "research.html")
+
+
+def build_scale() -> str:
+    data = json.loads(
+        (Path(__file__).resolve().parent.parent / "labs/data/s2_baselines.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    rows = []
+    for run in data.get("runs", []):
+        m = run["metrics"]
+        config = run.get("config", {})
+        params = config.get("params", {})
+        detail = ", ".join(f"{key} {value}" for key, value in params.items())
+        label = config.get("index", "?")
+        if detail:
+            label += f" ({detail})"
+        rows.append(
+            (run.get("engine", "faiss"), label, m)
+        )
+    for run in data.get("mycelium", []):
+        m = run["metrics"]
+        config = run.get("config", {})
+        label = run.get("index", "?")
+        if config.get("nprobe") is not None:
+            label += f" (nprobe {config['nprobe']})"
+        rows.append(("mycelium", label, m))
+    rows.sort(key=lambda row: (row[0] != "mycelium", row[2]["index_bytes"]))
+    table = ""
+    for engine, label, m in rows:
+        table += (
+            "<tr>"
+            f"<td>{html.escape(engine)}</td>"
+            f"<td><code>{html.escape(label)}</code></td>"
+            f"<td>{m['index_bytes'] / 1e6:.1f}</td>"
+            f"<td>{m['recall_at_10']:.4f}</td>"
+            f"<td>{m['p50_ms']:.2f}</td>"
+            f"<td>{m['p95_ms']:.2f}</td>"
+            f"<td>{m['p99_ms']:.2f}</td>"
+            f"<td>{m['qps']:.2f}</td>"
+            f"<td>{m['build_s']:.1f}</td>"
+            f"<td>{m['rss_mb']:.0f}</td>"
+            "</tr>"
+        )
+    body = f"""
+<h1>Scale &amp; baselines</h1>
+<p class="lead">S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out
+queries, and FAISS baselines tuned on a disjoint 200-query slice. This is
+evidence, not a million-scale claim.</p>
+<p><span class="k">corpus SHA-256</span>
+<code>{html.escape(data['corpus']['sha256'])}</code>
+&middot; <span class="k">base</span> {data['corpus']['count']:,}
+&middot; <span class="k">dim</span> {data['corpus']['dim']}
+&middot; <span class="k">eval</span> {data['corpus']['queries_eval']}
+&middot; <span class="k">tune</span> {data['corpus']['queries_tune']}</p>
+<p><span class="k">hardware</span> {html.escape(data['hardware']['cpu'])},
+{data['hardware']['cores']} threads, {data['hardware']['ram_gb']} GB RAM.
+<span class="k">ground truth</span> ann-benchmarks exact neighbors.</p>
+<table>
+<tr><th>engine</th><th>index</th><th>bytes / vector</th><th>recall@10</th>
+<th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>QPS</th>
+<th>build s</th><th>RSS MB</th></tr>
+{table}
+</table>
+<p class="small">FAISS rows warm one query before timing. Mycelium rows include
+a cold first query; the E8-IVF first query is 229 s, so its QPS is not a warm
+throughput number. Use p50/p95/p99 for the latency comparison. RSS is process
+peak, not isolated per index.</p>
+
+<h2>What this says</h2>
+<ul>
+<li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 7.1x
+faster at the same recall and uses less RSS. Mycelium's snapshot is 3.4x
+smaller because it stores codes, not float32 vectors.</li>
+<li><b>The gap is the query path, not the codec.</b> FAISS IVF-Flat and HNSW
+reach 0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
+p50 151 ms in the Python path, with a 229 s cold first query and 9.9 GB RSS.</li>
+<li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
+128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
+has no comparable measured query path at 1M yet.</li>
+<li><b>No competitor-parity claim.</b> The evidence says the opposite for the
+flat Python path. The next work is the native/IVF query path, warm-at-open
+indexes, and range-readable sections.</li>
+</ul>
+
+<h2>Method and negative results</h2>
+<p>Each approximate index selects the smallest p50 that reaches 0.95 recall on
+the tuning slice. If no point reaches 0.95, the highest-recall point is kept and
+the miss is recorded. IVF-PQ at 16 and 64 bytes/vector does not reach 0.95 on
+this corpus. pgvector and Qdrant are not run yet.</p>
+<p>Full report:
+<a href="https://github.com/dhaupin/mycelium/blob/main/labs/reports/S2_BASELINES.md">S2_BASELINES.md</a>
+&middot; raw data:
+<a href="data/s2_baselines.json"><code>s2_baselines.json</code></a>.</p>
+
+<h2>Reproduce</h2>
+<pre><code>python -m pip install faiss-cpu h5py
+curl -fL -o /workspace/data/sift-128-euclidean.hdf5 \
+  http://ann-benchmarks.com/sift-128-euclidean.hdf5
+python -m experiments.baselines \
+  --data /workspace/data/sift-128-euclidean.hdf5 \
+  --eval-queries 1000 --tune-queries 200 --threads 4</code></pre>
+"""
+    return _page(
+        "mycelium-db - scale and external baselines",
+        body,
+        "scale.html",
+    )
 
 
 def build_findings() -> str:
@@ -1388,6 +1497,8 @@ Mechanism: <code>docs/PROMOTION.md</code>.</p>
 worker, and a real 20 Newsgroups LSA holdout. Neither is a universal ranking. A
 lane enters only after conformance passes; promotion to the default requires
 review, a holdout check, and a release.</p>
+<p>For the 1M-vector SIFT1M result and the fair-tuned FAISS baselines, see
+<a href="/scale">scale &amp; baselines</a>.</p>
 
 <h2>Synthetic fixed corpus (T33)</h2>
 <p><span class="k">corpus</span> <code>{html.escape(report['corpus']['hash'][:16])}</code>
@@ -2235,6 +2346,7 @@ def main() -> None:
     (WEB / "index.html").write_text(build_index(), encoding="utf-8")
     (WEB / "install.html").write_text(build_install(), encoding="utf-8")
     (WEB / "releases.html").write_text(build_releases(), encoding="utf-8")
+    (WEB / "scale.html").write_text(build_scale(), encoding="utf-8")
     (WEB / "hobbyist.html").write_text(build_hobbyist(), encoding="utf-8")
     (WEB / "developer.html").write_text(build_developer(), encoding="utf-8")
     (WEB / "agent.html").write_text(build_agent(), encoding="utf-8")
@@ -2250,7 +2362,7 @@ def main() -> None:
 
     data_dir = WEB / "data"
     data_dir.mkdir(exist_ok=True)
-    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json"):
+    for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json", "s2_baselines.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
             (data_dir / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")

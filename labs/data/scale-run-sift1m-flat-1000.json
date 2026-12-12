@@ -1,0 +1,49 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.2.0+7b32005",
+  "corpus": {
+    "name": "sift1m",
+    "dim": 128,
+    "count": 1000000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984"
+  },
+  "lane": "flat.exact",
+  "index": "flat",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.9994,
+    "qps": 2.95,
+    "p50_ms": 334.7635,
+    "p95_ms": 349.6754,
+    "p99_ms": 365.4519,
+    "max_ms": 2877.636,
+    "rss_mb": 4886.1,
+    "build_s": 83.621,
+    "index_bytes": 149387240,
+    "bytes_per_query": 149387240.0,
+    "truth_s": 0.0,
+    "wal_bytes": 0,
+    "count": 1000000
+  },
+  "config": {
+    "k": 10,
+    "queries": 1000,
+    "batch": 10000,
+    "nprobe": null,
+    "compact": false,
+    "exact_chunk": 50000,
+    "total_s": 473.297
+  },
+  "failures": []
+}

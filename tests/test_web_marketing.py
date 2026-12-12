@@ -136,3 +136,14 @@ def test_home_does_not_call_shipped_replication_a_future_feature():
     assert "Network shards, replication, or consensus" not in home
     assert "replication" in home
     assert "HTTP JSON API" in home
+
+
+def test_scale_page_publishes_the_s2_table_and_its_caveats():
+    scale = _text("scale.html")
+    assert "<h1>Scale &amp; baselines</h1>" in scale
+    assert "SIFT1M" in scale
+    assert "FAISS" in scale
+    assert "recall@10" in scale
+    assert "s2_baselines.json" in scale
+    assert "No competitor-parity claim" in scale
+    assert "cold first query" in scale

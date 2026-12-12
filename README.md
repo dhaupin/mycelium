@@ -81,8 +81,10 @@ it holds **98.8% at 0.71 ms**, versus 5.64 ms for brute force. One local core,
 receipts not promises.
 
 We are not yet claiming a win against mature ANN systems at million-vector
-scale. The current comparison is the codec frontier and brute-force/IVF
-baselines in this repo.
+scale. The S2 first slice adds fair-tuned FAISS baselines on SIFT1M. FAISS flat
+is 7.1x faster than the current Python flat path at the same recall; Mycelium's
+snapshot is 3.4x smaller. See [scale & baselines](https://mycelium.creadev.org/scale)
+and [labs/reports/S2_BASELINES.md](labs/reports/S2_BASELINES.md).
 
 ## Use it
 
@@ -195,7 +197,7 @@ viewers are still public.
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
-| Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability |
+| Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md) — SIFT1M FAISS table and negative results |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |

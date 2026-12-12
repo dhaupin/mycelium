@@ -163,7 +163,7 @@ the engine gates; S1+ need the current release work to settle.
 | --- | --- | --- | --- |
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
-| S2 | External baselines with fair tuning | todo | FAISS, pgvector, Qdrant; publish configs |
+| S2 | External baselines with fair tuning | in_progress | FAISS slice done: SIFT1M flat/IVF-Flat/IVF-PQ/HNSW, 1,000 eval + 200 disjoint tune queries, `labs/reports/S2_BASELINES.md`; pgvector and Qdrant blocked on no Docker daemon |
 | S3 | 10M-vector and shard fanout | todo | range-readable plan + shard manifest |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
 | S5 | Fault injection, fuzz, 24h soak | todo | reliability gates before scale claim |
@@ -2545,3 +2545,17 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   old measurement is not read as a 0.2.0 result.
 - Rebuilt `web/dist`; sitemap now includes `/releases`. Web contract tests:
   42 passed.
+
+## 2026-12-12 - S2 first slice: FAISS on SIFT1M
+
+- Added `experiments/baselines.py` with a disjoint tuning/evaluation split and
+  published all tuning trials in `labs/data/s2_baselines.json`.
+- Ran FAISS 1.16.1 flat, IVF-Flat, IVF-PQ at 16/64/128 bytes, and HNSW on
+  1M x 128D SIFT1M. FAISS flat is 7.1x faster than Mycelium flat at the same
+  recall; Mycelium's snapshot is 3.4x smaller.
+- Mycelium E8-IVF at nprobe 8 reaches 0.9962 recall but p50 151 ms, a 229 s
+  cold first query, and 9.9 GB RSS. The query path is the gap, not the codec.
+- Added `/scale` with the table, method, negative results, and reproduce
+  commands; linked it from the lane page and footer.
+- pgvector and Qdrant are not run: the workspace has no Docker daemon. That is
+  the next S2 step, not a silent omission.
