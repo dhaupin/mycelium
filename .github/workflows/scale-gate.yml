@@ -1,0 +1,38 @@
+name: scale-gate
+
+on:
+  pull_request:
+  push:
+    branches: [staging]
+
+permissions:
+  contents: read
+
+jobs:
+  scale-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,experiments]"
+      - name: Build the fixed 20k candidate
+        run: |
+          rm -rf /tmp/s6-candidate
+          python -m experiments.stream_scale \
+            --corpus synthetic --count 20000 --dim 64 --queries 50 \
+            --shards 4 --index flat --batch 5000 --compact --warm-index \
+            --root /tmp/s6-candidate --out /tmp/s6-candidate.json
+      - name: Gate scale metrics
+        run: |
+          # Structural metrics are tight; timing and memory are loose on shared CI.
+          python -m experiments.scale_gate \
+            --baseline labs/data/s6_baseline_20k.json \
+            --candidate /tmp/s6-candidate.json \
+            --max-recall-drop 0.002 \
+            --max-latency-regression 2.0 \
+            --max-qps-regression 0.6 \
+            --max-rss-regression 2.0 \
+            --max-bytes-regression 0.02 \
+            --max-build-regression 2.0
