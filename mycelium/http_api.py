@@ -253,6 +253,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str):
         api = self.server.api
         started = time.perf_counter()
+        self._admission_held = False
         api.metrics.request_start()
         try:
             if not self._authorized():
@@ -264,10 +265,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._error(
                     503, "server busy", "53300", retry_after="1"
                 )
+            self._admission_held = True
             try:
                 return self._dispatch_inner(method)
             finally:
-                api.semaphore.release()
+                self._release_admission()
         finally:
             api.metrics.request_finish(time.perf_counter() - started)
 
@@ -684,8 +686,14 @@ class _Handler(BaseHTTPRequestHandler):
             headers=headers,
         )
 
+    def _release_admission(self):
+        if getattr(self, "_admission_held", False):
+            self._admission_held = False
+            self.server.api.semaphore.release()
+
     def _send_text(self, status: int, text: str):
         data = text.encode("utf-8")
+        self._release_admission()
         self.send_response(status)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -698,6 +706,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = b"" if payload is None else json.dumps(
             _jsonable(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
+        self._release_admission()
         self.send_response(status)
         if self.server.api.cors:
             self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
