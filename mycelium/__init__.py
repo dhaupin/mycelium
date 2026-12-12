@@ -26,11 +26,13 @@ from .store.lane_scope import PRIVATE, PUBLIC
 from .store.lane_spec import LaneSpec, SearchSpec
 from .store.locking import DatabaseLockedError
 from .store.receipt import FitSaturationError, FitSaturationWarning
+from .transactions import Transaction
 
 __all__ = [
     "MyceliumDB",
     "BranchStore",
     "HttpApiServer",
+    "Transaction",
     "MyceliumKV",
     "BatchResult",
     "GetItem",

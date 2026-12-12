@@ -632,3 +632,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `dry_run`, and `batch_size`; rejects dimension/path mismatches. CLI:
   `replicate`. Docs: `docs/REPLICATION.md`; tests:
   `tests/test_replication.py`.
+- T109: `mycelium/transactions.py` provides `Transaction` and
+  `MyceliumDB.transaction()`. Staged puts/deletes are visible to
+  `Transaction.get()` only; `commit()` calls `write_batch` once, and
+  `rollback()` discards. Context managers commit or roll back. Docs:
+  `docs/TRANSACTIONS.md`; tests: `tests/test_transactions.py`.

@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Explicit transactions.** `MyceliumDB.transaction()` stages puts and
+  deletes, exposes staged reads, commits one `write_batch` WAL frame, and rolls
+  back on error. Context-manager support; read-only commit rejection. Docs:
+  `docs/TRANSACTIONS.md`.
 - **Incremental replication.** `compare()` and `replicate()` in
   `mycelium/replication.py` copy writes and deletes between local databases in
   bounded `write_batch` frames, with dry-run, keep-extra, idempotence, and

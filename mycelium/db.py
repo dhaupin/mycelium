@@ -346,6 +346,11 @@ class MyceliumDB:
         self._check_open()
         return self.store.items()
 
+    def transaction(self):
+        from .transactions import Transaction
+
+        return Transaction(self)
+
     def put(self, key: str, vector, payload=None) -> "MyceliumDB":
         self._check_writable()
         self.store.put(key, vector, payload)
