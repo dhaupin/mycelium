@@ -1181,6 +1181,7 @@ def cmd_serve_http(args) -> dict:
         api_keys=_parse_api_keys(args.api_key),
         cors=args.cors,
         max_body=args.max_body,
+        max_concurrent=args.max_concurrent,
     )
     try:
         print(
@@ -1904,6 +1905,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--api-key", action="append", default=[])
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
+    serve_http.add_argument("--max-concurrent", type=int)
     serve_http.add_argument("--read-only", action="store_true")
     serve_http.set_defaults(handler=cmd_serve_http)
 
