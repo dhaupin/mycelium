@@ -63,6 +63,29 @@ def test_ivf_residual_codes_vary_within_one_cell():
     assert len({tuple(code) for code in index.code_rows()}) > 1
 
 
+def test_ivf_search_reports_scan_and_rerank_timing():
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=1, candidates=50, affine=True)
+    index.fit(data).add(data)
+    index.search(data[0], k=10)
+    assert set(index.last_timing) == {"scan_ms", "rerank_ms", "total_ms"}
+    assert index.last_timing["total_ms"] >= index.last_timing["scan_ms"]
+
+
+def test_ivf_cell_cache_is_invalidated_by_add():
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    index.fit(data).add(data[:150])
+    index.search(data[0], k=1)
+    index.add(data[150:])
+
+    truth = int(np.argmin(np.sum((data - data[0]) ** 2, axis=1)))
+    found, _ = index.search(data[0], k=1)
+    assert len(index) == len(data)
+    assert index.last_scanned == len(data)
+    assert found[0] == truth
+
+
 def test_ivf_chunked_add_matches_one_shot_and_reloads():
     data, _ = _blobs()
     chunked = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)

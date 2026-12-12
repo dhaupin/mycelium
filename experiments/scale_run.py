@@ -226,6 +226,7 @@ def run(args) -> dict:
         latencies = []
         recalls = []
         candidates = []
+        timings = []
         search_started = time.perf_counter()
         for position in range(warmup, len(query)):
             if max_rss and position % 100 == 0 and _rss_mb() > max_rss:
@@ -244,6 +245,9 @@ def run(args) -> dict:
             counter = getattr(db.store._index, "last_candidate_count", None)
             if counter is not None:
                 candidates.append(int(counter))
+            timing = getattr(db.store._index, "last_timing", None)
+            if timing:
+                timings.append(dict(timing))
         search_s = time.perf_counter() - search_started
         count = len(db)
         index_ready = bool(db.stats()["index_ready"])
@@ -290,6 +294,11 @@ def run(args) -> dict:
         "wal_bytes": int(wal_bytes),
         "count": int(count),
     }
+    if timings:
+        metrics["query_breakdown_ms"] = {
+            key: round(float(np.mean([row.get(key, 0.0) for row in timings])), 3)
+            for key in sorted({key for row in timings for key in row})
+        }
     reopen_s = None
     reopen_first_search_ms = None
     if getattr(args, "reopen", False):

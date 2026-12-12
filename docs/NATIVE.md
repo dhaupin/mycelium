@@ -73,10 +73,14 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 These are codec and storage-path numbers, not a claim that the whole database is
 24x faster. The 10M row is a synthetic, 8-shard, `flat` build on a 4-core
 runtime; it reached 0.994 recall@10 at p50 1005 ms and 4.6 GB RSS. Search now
-uses a native squared-L2 top-k scan for every index.
-Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about 1.7x faster.
-The binding reads contiguous NumPy buffers directly; earlier list conversion
-cost is gone.
+uses a native squared-L2 top-k scan for every index. T123 adds `float32` full
+and subset scans: the subset form returns positions into `ids`, so IVF reads
+only probed decoded chunks. The x86_64 kernel uses AVX2/FMA when available,
+with a scalar fallback, and Rayon parallelizes rows. On 1M SIFT1M `e8ivf`
+(`nprobe=8`) this cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and
+65.7 QPS. Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about
+1.7x faster. The binding reads contiguous NumPy buffers directly; earlier list
+conversion cost is gone.
 
 ANN search, 1000 x 64 vectors, 50 queries, k=10:
 

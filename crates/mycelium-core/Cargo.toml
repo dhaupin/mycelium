@@ -20,6 +20,7 @@ sha2 = { version = "0.10", optional = true }
 
 pyo3 = { version = "0.24", optional = true, features = ["extension-module", "abi3-py311"] }
 numpy = { version = "0.24", optional = true }
+rayon = { version = "1", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 
 [dev-dependencies]
@@ -28,5 +29,5 @@ hex = "0.4"
 [features]
 default = ["format"]
 format = ["dep:flate2", "dep:sha2"]
-python = ["dep:pyo3", "dep:numpy", "format"]
+python = ["dep:pyo3", "dep:numpy", "dep:rayon", "format"]
 wasm = ["dep:wasm-bindgen"]

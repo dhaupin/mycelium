@@ -22,3 +22,16 @@ def nearest(matrix, query, k: int):
         [int(index) for index in order],
         [float(distances[int(index)]) for index in order],
     )
+
+
+def nearest_subset(matrix, ids, query, k: int):
+    """Return positions into ``ids`` for the nearest rows without gathering."""
+    result = _native.nearest_l2_subset(matrix, ids, query, k)
+    if result is not None:
+        return (
+            [int(index) for index in result[0]],
+            [float(value) for value in result[1]],
+        )
+    matrix = np.asarray(matrix)
+    ids = np.asarray(ids, dtype=np.int64)
+    return nearest(matrix[ids], query, k)

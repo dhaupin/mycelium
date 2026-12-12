@@ -7,6 +7,8 @@ makes high-dimensional search sublinear: flat ADC scans every code.
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 
 from . import l2
@@ -85,6 +87,7 @@ class D4IVFPQIndex:
         self.train_sample = train_sample
         self.centroids: np.ndarray | None = None
         self._lists: list[list[int]] = []
+        self._list_arrays: list[np.ndarray | None] = []
         self._labels: list[int] = []
         self._vector_chunks: list[np.ndarray] = []
         self._decoded_chunks: list[np.ndarray] = []
@@ -95,6 +98,7 @@ class D4IVFPQIndex:
         self._decoded_matrix: np.ndarray | None = None
         self.last_scanned = 0
         self.last_candidate_count = 0
+        self.last_timing: dict[str, float] = {}
 
     def __len__(self) -> int:
         return self._length
@@ -115,6 +119,7 @@ class D4IVFPQIndex:
         labels = self._assign(sample)
         self.pq.fit(sample - self.centroids[labels])
         self._lists = [[] for _ in range(self.nlist)]
+        self._list_arrays = [None] * self.nlist
         self._labels = []
         return self
 
@@ -153,6 +158,7 @@ class D4IVFPQIndex:
         self._code_chunks.append(codes_chunk)
         self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
+        self._list_arrays = [None] * self.nlist
         self._length += len(vector_chunk)
         self._matrix = None
         self._decoded_matrix = None
@@ -174,6 +180,42 @@ class D4IVFPQIndex:
                 vectors[offset] - self.centroids[int(labels[offset])]
             )
         return codes
+
+    def _cell_ids(self, cells) -> np.ndarray:
+        arrays = []
+        for cell in cells:
+            cell = int(cell)
+            if self._list_arrays[cell] is None:
+                self._list_arrays[cell] = np.asarray(self._lists[cell], dtype=np.int64)
+            arrays.append(self._list_arrays[cell])
+        if not arrays:
+            return np.empty(0, dtype=np.int64)
+        return np.concatenate(arrays)
+
+    @staticmethod
+    def _scan_chunks(chunks, ids, query, limit: int):
+        """Scan selected rows chunk by chunk, returning global candidate ids."""
+        wanted = np.asarray(ids, dtype=np.int64)
+        candidates: list[int] = []
+        distances: list[float] = []
+        offset = 0
+        for chunk in chunks:
+            end = offset + len(chunk)
+            local = wanted[(wanted >= offset) & (wanted < end)] - offset
+            if len(local):
+                positions, found = l2.nearest_subset(chunk, local, query, limit)
+                for position, distance in zip(positions, found):
+                    candidates.append(offset + int(local[position]))
+                    distances.append(float(distance))
+            offset = end
+        if not candidates:
+            return [], []
+        order = sorted(
+            range(len(candidates)),
+            key=lambda index: (distances[index], candidates[index]),
+        )
+        keep = order[:limit]
+        return [candidates[index] for index in keep], [distances[index] for index in keep]
 
     @staticmethod
     def _gather(chunks, ids) -> np.ndarray:
@@ -211,6 +253,7 @@ class D4IVFPQIndex:
     def search(self, query, k: int = 1, nprobe: int | None = None, candidates: int | None = None):
         if self.centroids is None:
             raise RuntimeError("fit or add vectors before searching")
+        started = time.perf_counter()
         probes = self.nprobe if nprobe is None else nprobe
         limit = self.candidates if candidates is None else candidates
         query_array = np.asarray(query, dtype=float)
@@ -219,20 +262,28 @@ class D4IVFPQIndex:
             (self.centroids - query_array) ** 2, axis=1
         )
         cells = np.argsort(centroid_distances)[:probes]
-        ids: list[int] = []
-        for cell in cells:
-            ids.extend(self._lists[int(cell)])
+        ids = self._cell_ids(cells)
         self.last_scanned = len(ids)
-        if not ids:
+        if len(ids) == 0:
             self.last_candidate_count = 0
+            self.last_timing = {"total_ms": (time.perf_counter() - started) * 1000}
             return [], []
 
-        decoded = self._gather(self._decoded_chunks, ids)
-        top, _ = l2.nearest(decoded, query_array, limit)
-        self.last_candidate_count = len(top)
-        candidate_ids = [ids[i] for i in top]
+        scan_started = time.perf_counter()
+        candidate_ids, _ = self._scan_chunks(
+            self._decoded_chunks, ids, query_array, limit
+        )
+        scan_ms = (time.perf_counter() - scan_started) * 1000
+        self.last_candidate_count = len(candidate_ids)
+        rerank_started = time.perf_counter()
         vectors = self._gather(self._vector_chunks, candidate_ids)
         positions, distances = l2.nearest(vectors, query_array, k)
+        rerank_ms = (time.perf_counter() - rerank_started) * 1000
+        self.last_timing = {
+            "scan_ms": round(scan_ms, 3),
+            "rerank_ms": round(rerank_ms, 3),
+            "total_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
         return [int(candidate_ids[i]) for i in positions], distances
 
     def payload(self, index: int):
@@ -298,6 +349,7 @@ class D4IVFPQIndex:
         self._lists = [[] for _ in range(self.nlist)]
         for index, label in enumerate(self._labels):
             self._lists[label].append(index)
+        self._list_arrays = [None] * self.nlist
         self._matrix = None
         self._decoded_matrix = None
         return self

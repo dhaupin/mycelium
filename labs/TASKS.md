@@ -17,8 +17,9 @@ need a durable host. T122 adds a read-only snapshot server (`serve-snapshots`)
 with scoped tokens and a per-token snapshot allow list. S5b makes the soak
 checkpoint/resume, segmentable, and key-bounded; the 24-hour gate still needs a
 host. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
-and release matrices; the next release publishes the fourth wheel. T123 starts
-the query-path pass: the 1M E8-IVF p50 is the largest measured gap.
+and release matrices; the next release publishes the fourth wheel. T123 cuts
+the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
+65.7 QPS); p99 is 23.00 ms, so the PRD p99 20 ms gate is still open.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -155,7 +156,7 @@ future hypha work must not reuse the branch name.
 | T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
 | T121 | 1M memory, reopen, and bounded S3/S5 evidence | done | 1M SIFT1M `e8ivf` warm/reopen: recall 0.99799, p50 87.87 ms, 9.98 QPS, 10.4 GB peak, 105.6 s reopen; bounded 200k 4-shard slice; 60 s soak and 200/200 MYCS4 fuzz; reports `labs/reports/T121_MEMORY.md`, `S3_SHARDS.md`, `S5_RELIABILITY.md` |
 | T122 | Token-scoped remote MYCS4 access | done | `SnapshotServer` + `serve-snapshots` serve named MYCS4 files with HEAD/Range/ETag and read/write/admin bearer scopes; optional per-token snapshot ACL; `RemoteSnapshot.open(token=...)`, `--token-file`/`--token-env`, Node `token` parity; report `labs/reports/T122_REMOTE_TOKENS.md` |
-| T123 | Query-path v1: native f32 IVF scan | in_progress | 1M SIFT E8-IVF nprobe 8 target: recall >=0.995, p50 <=20 ms first; add float32 native scan, per-list scan, query breakdown; files `crates/mycelium-core`, `mycelium/store/{ivf,e8_index,native,l2}.py`, `tests/test_native_bridge.py`, `experiments/scale_run.py` |
+| T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met, PRD p99 20 ms still open; report `labs/reports/T123_QUERY_FAST_PATH.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2752,3 +2753,30 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Limits: a hard kill loses at most one checkpoint interval of active time; a
   crash may leave no torn WAL, so `wal_repairs` can be empty. The 24 h gate
   still needs a 24+ GB host; this sandbox is not it.
+
+## 2026-12-12 - T123: query-path v1 native f32 IVF scan
+
+- `nearest_l2_f32` and `nearest_l2_subset_f32` in the PyO3 binding scan
+  `float32` rows without upcasting or gathering. The subset call returns
+  positions into `ids`, so the IVF path reads only the probed lists.
+- The x86_64 kernel uses AVX2/FMA when the CPU reports both; otherwise the
+  scalar kernel is used. Rayon parallelizes rows, and `select_nth_unstable_by`
+  keeps top-k selection bounded. Python remains the fallback when native is
+  absent.
+- `D4IVFPQIndex` caches per-cell `int64` id arrays, invalidates them on
+  `add`/`fit`/`load_state`, scans decoded chunks chunk by chunk, and records
+  `last_timing` (`scan_ms`, `rerank_ms`, `total_ms`). `scale_run` records the
+  mean breakdown as `query_breakdown_ms`.
+- SIFT1M 1M x 128D, `e8ivf`, `nprobe=8`, `candidates=300`, compact,
+  `--warm-index --reopen`, 200 queries: recall@10 0.99849, p50 13.48 ms,
+  p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9,622.9 MB peak. Baseline T121 was
+  87.87 ms p50 and 9.98 QPS.
+- Reproduce:
+  `python3 experiments/scale_run.py --corpus sift1m --data-dir /workspace/data/sift-128-euclidean.hdf5 --queries 200 --index e8ivf --nprobe 8 --compact --warm-index --reopen --max-rss-mb 12288 --path /tmp/t123_1m.db --out labs/data/t123_1m.json`
+  with `MYCELIUM_NATIVE=on`.
+- Receipt: `labs/data/t123_1m.json`; report:
+  `labs/reports/T123_QUERY_FAST_PATH.md`.
+- Limits: the measured host is 4-core x86_64; aarch64 uses the scalar fallback
+  until a NEON kernel exists. p99 misses the PRD 20 ms gate by 3 ms. The full
+  shadow suite still hits a pre-existing `packed-e8 native/Python encode
+  mismatch` in the soak-resume test; `HEAD` reproduces it without this slice.

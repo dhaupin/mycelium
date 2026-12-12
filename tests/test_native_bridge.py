@@ -123,6 +123,48 @@ def test_native_l2_matches_numpy(monkeypatch):
     assert native.nearest_l2(np.empty((0, 8)), query, 5) == ([], [])
 
 
+@pytest.mark.skipif(
+    not native.available() or not hasattr(native._core, "nearest_l2_f32"),
+    reason="native float32 scan not built",
+)
+def test_native_l2_f32_matches_numpy(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(17)
+    matrix = rng.normal(size=(100, 8)).astype(np.float32)
+    query = rng.normal(size=8).astype(np.float32)
+    ids, distances = native.nearest_l2(matrix, query, 5)
+    expected = np.sum(
+        (matrix.astype(np.float64) - query.astype(np.float64)) ** 2, axis=1
+    )
+    order = np.argsort(expected)[:5]
+    assert ids == order.tolist()
+    assert np.allclose(distances, expected[order], rtol=1e-5, atol=1e-5)
+
+
+@pytest.mark.skipif(
+    not native.available() or not hasattr(native._core, "nearest_l2_subset_f32"),
+    reason="native float32 subset scan not built",
+)
+def test_native_l2_subset_matches_numpy(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(18)
+    matrix = rng.normal(size=(100, 8)).astype(np.float32)
+    query = rng.normal(size=8).astype(np.float32)
+    subset = np.array([3, 17, 42, 99], dtype=np.int64)
+    positions, distances = native.nearest_l2_subset(matrix, subset, query, 2)
+    expected = np.sum(
+        (matrix[subset].astype(np.float64) - query.astype(np.float64)) ** 2, axis=1
+    )
+    order = np.argsort(expected)[:2]
+    assert positions == order.tolist()
+    assert np.allclose(distances, expected[order], rtol=1e-5, atol=1e-5)
+
+
+def test_native_l2_subset_respects_mode(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    assert native.nearest_l2_subset(np.zeros((2, 4), dtype=np.float32), [0], np.zeros(4), 1) is None
+
+
 def test_native_l2_respects_mode(monkeypatch):
     monkeypatch.setenv("MYCELIUM_NATIVE", "off")
     assert native.nearest_l2(np.zeros((2, 4)), np.zeros(4), 1) is None

@@ -79,8 +79,24 @@ def _python_nearest_l2(matrix, query, k: int):
         (np.asarray(matrix, dtype=float) - np.asarray(query, dtype=float)) ** 2,
         axis=1,
     )
-    order = np.argsort(distances)[:k]
+    order = np.argsort(distances, kind="stable")[:k]
     return [int(index) for index in order], [float(distances[int(index)]) for index in order]
+
+
+def _python_nearest_l2_f32(matrix, query, k: int):
+    matrix = np.asarray(matrix, dtype=np.float32)
+    query = np.asarray(query, dtype=np.float32)
+    distances = np.sum((matrix - query) ** 2, axis=1, dtype=np.float64)
+    order = np.argsort(distances, kind="stable")[:k]
+    return [int(index) for index in order], [float(distances[int(index)]) for index in order]
+
+
+def _python_nearest_l2_subset(matrix, ids, query, k: int):
+    matrix = np.asarray(matrix)
+    subset = matrix[np.asarray(ids, dtype=np.int64)]
+    if matrix.dtype == np.float32:
+        return _python_nearest_l2_f32(subset, query, k)
+    return _python_nearest_l2(subset, query, k)
 
 
 def nearest_l2(matrix, query, k: int):
@@ -93,17 +109,67 @@ def nearest_l2(matrix, query, k: int):
         if current == "on":
             raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
         return None
-    result = core.nearest_l2(
-        np.ascontiguousarray(matrix, dtype=float),
-        np.ascontiguousarray(query, dtype=float),
+    matrix = np.asarray(matrix)
+    if matrix.dtype == np.float32 and hasattr(core, "nearest_l2_f32"):
+        result = core.nearest_l2_f32(
+            np.ascontiguousarray(matrix, dtype=np.float32),
+            np.ascontiguousarray(query, dtype=np.float32),
+            int(k),
+        )
+        expected_fn = _python_nearest_l2_f32
+    else:
+        result = core.nearest_l2(
+            np.ascontiguousarray(matrix, dtype=float),
+            np.ascontiguousarray(query, dtype=float),
+            int(k),
+        )
+        expected_fn = _python_nearest_l2
+    if current == "shadow":
+        expected = expected_fn(matrix, query, k)
+        if len(result[0]) != len(expected[0]) or not np.allclose(
+            result[1],
+            expected[1],
+            rtol=1e-5 if matrix.dtype == np.float32 else 0,
+            atol=1e-6 if matrix.dtype == np.float32 else 1e-9,
+        ):
+            raise RuntimeError("nearest_l2 native/Python mismatch")
+        return None
+    return result
+
+
+def nearest_l2_subset(matrix, ids, query, k: int):
+    """Scan only ``ids`` rows, returning positions into ``ids``, or ``None``."""
+    current = mode()
+    if current == "off":
+        return None
+    core = _core
+    if core is None:
+        if current == "on":
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    matrix = np.asarray(matrix)
+    if matrix.dtype != np.float32 or not hasattr(core, "nearest_l2_subset_f32"):
+        return None
+    result = core.nearest_l2_subset_f32(
+        np.ascontiguousarray(matrix, dtype=np.float32),
+        np.ascontiguousarray(ids, dtype=np.int64),
+        np.ascontiguousarray(query, dtype=np.float32),
         int(k),
     )
     if current == "shadow":
-        expected = _python_nearest_l2(matrix, query, k)
+        expected = _python_nearest_l2_subset(matrix, ids, query, k)
         if len(result[0]) != len(expected[0]) or not np.allclose(
-            result[1], expected[1], rtol=0, atol=1e-9
+            result[1], expected[1], rtol=1e-5, atol=1e-6
         ):
-            raise RuntimeError("nearest_l2 native/Python mismatch")
+            diff = (
+                max(abs(a - b) for a, b in zip(result[1], expected[1]))
+                if result[1] and expected[1]
+                else None
+            )
+            raise RuntimeError(
+                f"nearest_l2_subset native/Python mismatch "
+                f"(native={len(result[0])}, python={len(expected[0])}, max_diff={diff})"
+            )
         return None
     return result
 

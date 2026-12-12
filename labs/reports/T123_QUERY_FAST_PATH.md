@@ -1,0 +1,95 @@
+# T123: Query-path v1 native float32 IVF scan
+
+Date: 2026-12-12. Scope: SIFT1M, 1M x 128D, `e8ivf`, `nprobe=8`,
+`candidates=300`, `compact=True`, `--warm-index --reopen`, 200 evaluation
+queries, 12 GB RSS abort threshold. This is a 1M result, not a 10M claim.
+
+## Result
+
+| Metric | T121 baseline | T123 |
+| --- | ---: | ---: |
+| Recall@10 | 0.99799 | 0.99849 |
+| p50 | 87.87 ms | 13.48 ms |
+| p95 | 138.22 ms | 20.25 ms |
+| p99 | 146.04 ms | 23.00 ms |
+| QPS | 9.98 | 65.74 |
+| Peak RSS | 10,415.8 MB | 9,622.9 MB |
+| Snapshot | 241,774,222 B | 241,774,219 B |
+| Rerank bytes/query | 72,532 | 72,532 |
+
+The p50 target (20 ms) is met. The PRD local p99 target (20 ms) is still open
+by 3 ms. The prompt's p99 ceiling (50 ms) is met.
+
+Mean query breakdown over the measured queries:
+
+| Stage | ms |
+| --- | ---: |
+| scan | 14.549 |
+| rerank | 0.136 |
+| total | 15.111 |
+
+The p50 wall time is lower than the mean total because the mean includes
+outliers; the p50 is the number to compare with T121.
+
+Receipt: `labs/data/t123_1m.json`. Contract validation:
+`python3 experiments/scale_contract.py validate labs/data/t123_1m.json` returns
+`mycelium-scale-run@1: ok`.
+
+## Reproduce
+
+```bash
+MYCELIUM_NATIVE=on python3 experiments/scale_run.py \
+  --corpus sift1m \
+  --data-dir /workspace/data/sift-128-euclidean.hdf5 \
+  --queries 200 --index e8ivf --nprobe 8 --compact \
+  --warm-index --reopen --max-rss-mb 12288 \
+  --path /tmp/t123_1m.db --out labs/data/t123_1m.json
+```
+
+## What changed
+
+- `crates/mycelium-core/src/python.rs` adds `nearest_l2_f32` and
+  `nearest_l2_subset_f32`. Both read contiguous `float32` buffers directly.
+  The subset form returns positions into `ids`, so the caller does not gather
+  or upcast the probed rows.
+- The x86_64 distance kernel uses AVX2 and FMA when the CPU reports both,
+  with a scalar fallback. Rayon parallelizes rows; `select_nth_unstable_by`
+  keeps top-k selection bounded. The existing Python path remains the fallback
+  when native is absent or `MYCELIUM_NATIVE=off`.
+- `mycelium/store/l2.py` adds `nearest_subset`. `D4IVFPQIndex` caches per-cell
+  `int64` id arrays, invalidates them on `fit`/`add`/`load_state`, and scans
+  decoded chunks chunk by chunk instead of materializing the full matrix.
+- `D4IVFPQIndex.last_timing` records `scan_ms`, `rerank_ms`, and `total_ms`;
+  `experiments/scale_run.py` records their mean as `query_breakdown_ms`.
+- Tests: native f32 full/subset parity, IVF timing, and cache invalidation.
+  The f32 shadow comparison uses a relative tolerance because the native kernel
+  accumulates in `float32` while the Python reference accumulates in
+  `float64`.
+
+## Verification
+
+- `MYCELIUM_NATIVE=on python -m pytest -q`: 829 passed.
+- `MYCELIUM_NATIVE=off python -m pytest -q`: 829 passed.
+- `MYCELIUM_NATIVE=shadow` on `tests/test_native_bridge.py`,
+  `tests/test_ivf.py`, and `tests/test_ivf_memory.py`: 36 passed.
+- `cargo test --workspace`: all tests pass.
+- `node --test tests/*.test.mjs`: 241 passed.
+- `python scripts/check_docs.py`: 131 files, 0 missing links.
+- `python scripts/check_release.py`: versions agree on 0.2.0.
+
+## Limits
+
+- The measurement host is a 4-core x86_64 sandbox. Aarch64 builds use the
+  scalar kernel until a NEON kernel exists; the aarch64 wheel is not measured
+  here.
+- This is a 1M result. The 10M gate and 24-hour soak still need the durable
+  host.
+- p99 is 23.00 ms, so the `PRD_SCALE` local p99 20 ms gate is not met yet.
+- The external baseline numbers are from `S2_BASELINES.md`; this slice did not
+  rerun Qdrant, pgvector, or FAISS. Against those numbers, 13.48 ms p50 is
+  about 11.8x slower than Qdrant's 1.14 ms and about 2.5-3x slower than
+  pgvector's 4.53-5.39 ms. The gap is smaller, not closed.
+- The full `MYCELIUM_NATIVE=shadow` suite still hits a pre-existing
+  `packed-e8 native/Python encode mismatch` in
+  `test_soak_resume_continues_the_cumulative_clock`. A clean `HEAD` worktree
+  reproduces it without this slice; it is not caused by the f32 scan.

@@ -277,6 +277,12 @@ at 1.14 ms p50; pgvector reaches 0.973-0.975 at 4.53-5.39 ms. Even the service
 baselines are 29-137x faster than Mycelium E8-IVF. The query path, not the
 codec, is the next target.
 
+T123 (2026-12-12) moved that target: native `float32` full/subset scans plus
+AVX2/FMA and per-cell scans cut 1M SIFT E8-IVF p50 to 13.48 ms at 0.99849
+recall and 65.7 QPS. Against the S2 numbers that is about 11.8x slower than
+Qdrant (1.14 ms) and 2.5-3x slower than pgvector (4.53-5.39 ms). The local p50
+20 ms target is met; the local p99 20 ms target is 23.00 ms and remains open.
+
 ### S3 first slice (2026-12-12)
 
 A 200,000-vector SIFT1M subset with four key-hash shards, `e8ivf`, and

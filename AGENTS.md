@@ -363,7 +363,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - SQL stage 1: `python -m mycelium.sql` serves a read-only PostgreSQL-wire
   subset (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog).
   Trust auth only; no TLS, writes, joins, or aggregates. `docs/SQL.md`.
-- Tests: 615 Python (9 skipped), 227 Node; conformance 123/123; T62-T84 plus
+- Tests: 829 Python, 241 Node; conformance 123/123; T62-T84 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -816,8 +816,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 814 Python (10 skipped), 241 Node; docs link check 129
-  files, 0 missing.
+- Tests after this batch: 829 Python, 241 Node; docs link check 131 files, 0
+  missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
@@ -833,3 +833,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `python -m experiments.remote_token_receipt` writes
   `labs/data/remote_token_receipt.json` (2,022/128,856 bytes, 1.57%, 8
   requests; 401/403/200 auth checks).
+
+- T123: query-path v1 adds `nearest_l2_f32` and `nearest_l2_subset_f32` to
+  the PyO3 binding. The x86_64 kernel uses AVX2/FMA with a scalar fallback;
+  Rayon parallelizes rows. `l2.nearest_subset` returns positions into `ids`, so
+  `D4IVFPQIndex` scans only probed decoded chunks without gather/upcast and
+  caches per-cell id arrays. `last_timing` and `query_breakdown_ms` expose
+  scan/rerank/total. 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms,
+  p99 23.00 ms, 65.7 QPS, 9.62 GB peak (T121: 87.87 ms, 9.98 QPS). p50 target
+  met; PRD p99 20 ms still open. Report: `labs/reports/T123_QUERY_FAST_PATH.md`;
+  receipt: `labs/data/t123_1m.json`.
