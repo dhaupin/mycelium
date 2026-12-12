@@ -42,9 +42,13 @@ cp models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
 ```
 
 Use `create --brains hypha`, not `refresh`. `refresh` can include every brain
-in the Vant tree; the shared stone should carry only Hypha.
+in the Vant tree; the shared stone should carry only Hypha. Vant deprecates a
+positional password because it is visible in `ps`; the value above is the
+public filename convention, not a secret.
 
-The stone is point-in-time. Refresh it after meaningful brain changes.
+The stone is point-in-time. Refresh it after meaningful brain changes, update
+the SHA-256 above, and commit the new stone. The committed copy is the durable
+backup; the live brain is gitignored in the Vant tree.
 
 ## Contents
 
