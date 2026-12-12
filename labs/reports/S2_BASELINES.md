@@ -29,30 +29,31 @@ point.
 
 | engine | index | bytes / vector | recall@10 | p50 ms | p95 ms | p99 ms | QPS | build s | RSS MB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Mycelium | flat exact | 149.4 | 0.9994 | 334.76 | 349.68 | 365.45 | 2.95* | 83.6 | 4,886 |
+| Mycelium | flat exact | 149.4 | 0.9994 | 319.82 | 328.04 | 334.06 | 3.12 | 82.5 | 4,888 |
 | FAISS | flat exact | 512.0 | 0.9991 | 47.44 | 61.73 | 72.72 | 20.24 | 0.3 | 2,033 |
 | FAISS | IVF-Flat, nlist 1024, nprobe 32 | 520.5 | 0.9751 | 0.58 | 0.78 | 0.90 | 1,660 | 6.8 | 2,263 |
 | FAISS | IVF-PQ, m 16, nbits 8, nprobe 128 | 24.7 | 0.5639 | 1.64 | 1.90 | 2.22 | 605 | 9.3 | 2,263 |
 | FAISS | IVF-PQ, m 64, nbits 8, nprobe 256 | 72.7 | 0.8748 | 8.54 | 9.45 | 10.70 | 116 | 11.0 | 908 |
 | FAISS | IVF-PQ, m 128, nbits 8, nprobe 64 | 136.7 | 0.9630 | 4.48 | 5.51 | 5.99 | 219.45 | 171.5 | 1,178 |
 | FAISS | HNSW, M 32, efConstruction 200, efSearch 64 | 784.1 | 0.9752 | 0.22 | 0.27 | 0.29 | 4,685 | 179.1 | 3,329 |
-| Mycelium | E8-IVF, nprobe 8 | 149.4 | 0.9962 | 151.45 | 239.47 | 259.48 | 2.49* | 82.5 | 9,851 |
+| Mycelium | E8-IVF, nprobe 8 | 149.4 | 0.9962 | 156.03 | 239.32 | 251.30 | 5.65 | 82.9 | 7,662 |
 
-`*` The Mycelium harness times the first query cold. Flat has a 2.9 s first
-query, so its QPS is close to the warm value; E8-IVF has a 229 s first query
-from lazy index materialization, so its QPS is not a warm-throughput number.
-Use p50/p95/p99 for the latency comparison.
+The Mycelium harness warms one query before timing, like the FAISS harness. The
+cold first query is recorded in `warmup_ms`: 1.0 s for flat and 224 s for
+E8-IVF. The E8-IVF cold query is a full lazy index build, not a query. Use
+p50/p95/p99 and the warm QPS for the comparison; treat the cold build as a
+separate startup cost.
 
 ## What this means
 
-1. **Mycelium flat is not competitive on query latency.** FAISS flat is 7.1x
+1. **Mycelium flat is not competitive on query latency.** FAISS flat is 6.7x
    faster at the same recall and uses 2.4x less RSS. The Mycelium snapshot is
    3.4x smaller because it stores codes, not float32 vectors, but the Python
    flat scan pays for that in time.
 2. **The gap is the query path, not the codec.** FAISS IVF-Flat and HNSW reach
    0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-   p50 151 ms in the Python path, and its lazy first query is 229 s. The
-   compressed bytes are competitive; the candidate scan and rerank are not.
+   p50 156 ms in the Python path, with a 224 s lazy first build. The compressed
+   bytes are competitive; the candidate scan and rerank are not.
 3. **A compressed baseline at Mycelium's byte budget is strong.** FAISS IVF-PQ
    with 128 bytes/vector reaches 0.963 recall at 4.48 ms p50. Mycelium's default
    93 bytes/vector has no comparable measured query path at 1M yet.
@@ -117,9 +118,11 @@ one `--ivfpq-m` value per invocation; the committed JSON merges all runs.
 ## Negative results and follow-ups
 
 - IVFPQ at 16 and 64 bytes does not reach the 0.95 recall target on SIFT1M.
-- Mycelium E8-IVF nprobe 8 improves p50 from 334.8 ms to 151.5 ms, but the
-  229 s cold first query and 9.9 GB RSS are not production-ready. The next slice must warm the index at open, bound
-  memory, and expose a native candidate scan.
+- Mycelium E8-IVF nprobe 8 improves p50 from 319.8 ms to 156.0 ms, but the
+  224 s cold first build and 7.7 GB RSS are not production-ready. Chunked
+  decoded storage cut RSS from 9.9 GB to 7.7 GB in this slice. The next step is
+  to warm the index at open, bound memory further, and expose a native
+  candidate scan.
 - pgvector and Qdrant remain unrun. They need a service container, a load path,
   and the same tuning split before they can enter the table.
 - This is one host, four threads, and a warm cache. It is an S2 first slice, not

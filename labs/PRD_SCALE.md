@@ -269,8 +269,9 @@ disjoint tuning queries. Flat, IVF-Flat, IVF-PQ at 16/64/128 bytes, and HNSW are
 in `../labs/reports/S2_BASELINES.md` and `../labs/data/s2_baselines.json`.
 
 The result is a negative one for the current Python flat path: FAISS flat is
-7.1x faster at the same recall. Mycelium's snapshot is 3.4x smaller. E8-IVF
-reaches 0.9962 recall but p50 151 ms, a 229 s cold first query, and 9.9 GB RSS.
+6.7x faster at the same recall. Mycelium's snapshot is 3.4x smaller. E8-IVF
+reaches 0.9962 recall but p50 156 ms, a 224 s cold first build, and 7.7 GB RSS.
+Chunked decoded storage cut that RSS from 9.9 GB.
 The next S2 step is pgvector and Qdrant; the workspace has no Docker daemon, so
 they are recorded as unrun rather than skipped silently.
 

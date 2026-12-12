@@ -195,21 +195,21 @@ evidence, not a million-scale claim.</p>
 <tr><th>engine</th><th>index</th><th>bytes / vector</th><th>recall@10</th>
 <th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>QPS</th>
 <th>build s</th><th>RSS MB</th></tr>
-<tr><td>mycelium</td><td><code>flat</code></td><td>149.4</td><td>0.9994</td><td>334.76</td><td>349.68</td><td>365.45</td><td>2.95</td><td>83.6</td><td>4886</td></tr><tr><td>mycelium</td><td><code>e8ivf (nprobe 8)</code></td><td>149.4</td><td>0.9962</td><td>151.45</td><td>239.47</td><td>259.48</td><td>2.49</td><td>82.5</td><td>9851</td></tr><tr><td>faiss</td><td><code>ivfpq (m 16, nbits 8, nlist 1024, nprobe 128)</code></td><td>24.7</td><td>0.5639</td><td>1.64</td><td>1.90</td><td>2.22</td><td>605.15</td><td>9.3</td><td>706</td></tr><tr><td>faiss</td><td><code>ivfpq (m 64, nbits 8, nlist 1024, nprobe 256)</code></td><td>72.7</td><td>0.8748</td><td>8.54</td><td>9.45</td><td>10.70</td><td>116.03</td><td>11.0</td><td>908</td></tr><tr><td>faiss</td><td><code>ivfpq (m 128, nbits 8, nlist 1024, nprobe 64)</code></td><td>136.7</td><td>0.9630</td><td>4.48</td><td>5.51</td><td>5.99</td><td>219.45</td><td>171.5</td><td>1178</td></tr><tr><td>faiss</td><td><code>flat</code></td><td>512.0</td><td>0.9991</td><td>47.44</td><td>61.73</td><td>72.72</td><td>20.24</td><td>0.3</td><td>2033</td></tr><tr><td>faiss</td><td><code>ivfflat (nlist 1024, nprobe 32)</code></td><td>520.5</td><td>0.9751</td><td>0.58</td><td>0.78</td><td>0.90</td><td>1659.98</td><td>6.8</td><td>2262</td></tr><tr><td>faiss</td><td><code>hnsw (M 32, efConstruction 200, efSearch 64)</code></td><td>784.1</td><td>0.9752</td><td>0.22</td><td>0.27</td><td>0.29</td><td>4685.15</td><td>179.1</td><td>3329</td></tr>
+<tr><td>mycelium</td><td><code>flat</code></td><td>149.4</td><td>0.9994</td><td>319.82</td><td>328.04</td><td>334.06</td><td>3.12</td><td>82.5</td><td>4888</td></tr><tr><td>mycelium</td><td><code>e8ivf (nprobe 8)</code></td><td>149.4</td><td>0.9962</td><td>156.03</td><td>239.32</td><td>251.30</td><td>5.65</td><td>82.9</td><td>7662</td></tr><tr><td>faiss</td><td><code>ivfpq (m 16, nbits 8, nlist 1024, nprobe 128)</code></td><td>24.7</td><td>0.5639</td><td>1.64</td><td>1.90</td><td>2.22</td><td>605.15</td><td>9.3</td><td>706</td></tr><tr><td>faiss</td><td><code>ivfpq (m 64, nbits 8, nlist 1024, nprobe 256)</code></td><td>72.7</td><td>0.8748</td><td>8.54</td><td>9.45</td><td>10.70</td><td>116.03</td><td>11.0</td><td>908</td></tr><tr><td>faiss</td><td><code>ivfpq (m 128, nbits 8, nlist 1024, nprobe 64)</code></td><td>136.7</td><td>0.9630</td><td>4.48</td><td>5.51</td><td>5.99</td><td>219.45</td><td>171.5</td><td>1178</td></tr><tr><td>faiss</td><td><code>flat</code></td><td>512.0</td><td>0.9991</td><td>47.44</td><td>61.73</td><td>72.72</td><td>20.24</td><td>0.3</td><td>2033</td></tr><tr><td>faiss</td><td><code>ivfflat (nlist 1024, nprobe 32)</code></td><td>520.5</td><td>0.9751</td><td>0.58</td><td>0.78</td><td>0.90</td><td>1659.98</td><td>6.8</td><td>2262</td></tr><tr><td>faiss</td><td><code>hnsw (M 32, efConstruction 200, efSearch 64)</code></td><td>784.1</td><td>0.9752</td><td>0.22</td><td>0.27</td><td>0.29</td><td>4685.15</td><td>179.1</td><td>3329</td></tr>
 </table>
-<p class="small">FAISS rows warm one query before timing. Mycelium rows include
-a cold first query; the E8-IVF first query is 229 s, so its QPS is not a warm
-throughput number. Use p50/p95/p99 for the latency comparison. RSS is process
-peak, not isolated per index.</p>
+<p class="small">Both harnesses warm one query before timing. Mycelium's cold
+first query is recorded separately: 1.0 s for flat and 224 s for E8-IVF, which
+is a full lazy index build. Use p50/p95/p99 and warm QPS for the comparison.
+RSS is process peak, not isolated per index.</p>
 
 <h2>What this says</h2>
 <ul>
-<li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 7.1x
+<li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 6.7x
 faster at the same recall and uses less RSS. Mycelium's snapshot is 3.4x
 smaller because it stores codes, not float32 vectors.</li>
 <li><b>The gap is the query path, not the codec.</b> FAISS IVF-Flat and HNSW
 reach 0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-p50 151 ms in the Python path, with a 229 s cold first query and 9.9 GB RSS.</li>
+p50 156 ms in the Python path, with a 224 s cold first build and 7.7 GB RSS.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
 has no comparable measured query path at 1M yet.</li>

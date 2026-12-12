@@ -2551,11 +2551,16 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Added `experiments/baselines.py` with a disjoint tuning/evaluation split and
   published all tuning trials in `labs/data/s2_baselines.json`.
 - Ran FAISS 1.16.1 flat, IVF-Flat, IVF-PQ at 16/64/128 bytes, and HNSW on
-  1M x 128D SIFT1M. FAISS flat is 7.1x faster than Mycelium flat at the same
+  1M x 128D SIFT1M. FAISS flat is 6.7x faster than Mycelium flat at the same
   recall; Mycelium's snapshot is 3.4x smaller.
-- Mycelium E8-IVF at nprobe 8 reaches 0.9962 recall but p50 151 ms, a 229 s
-  cold first query, and 9.9 GB RSS. The query path is the gap, not the codec.
+- Mycelium E8-IVF at nprobe 8 reaches 0.9962 recall but p50 156 ms, a 224 s
+  cold first build, and 7.7 GB RSS. Chunked decoded storage cut RSS from
+  9.9 GB. The query path is the gap, not the codec.
 - Added `/scale` with the table, method, negative results, and reproduce
   commands; linked it from the lane page and footer.
+- `experiments/scale_run.py` now warms one query and records `warmup_ms`.
+  `D4IVFPQIndex` stores decoded vectors in chunks instead of one object per
+  row; E8-IVF RSS fell from 9.9 GB to 7.7 GB. The 224 s lazy first build
+  remains.
 - pgvector and Qdrant are not run: the workspace has no Docker daemon. That is
   the next S2 step, not a silent omission.

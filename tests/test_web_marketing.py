@@ -146,4 +146,5 @@ def test_scale_page_publishes_the_s2_table_and_its_caveats():
     assert "recall@10" in scale
     assert "s2_baselines.json" in scale
     assert "No competitor-parity claim" in scale
-    assert "cold first query" in scale
+    assert "cold" in scale
+    assert "1.0 s for flat" in scale

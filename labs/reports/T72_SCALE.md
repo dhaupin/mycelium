@@ -21,18 +21,23 @@ Machine: AMD EPYC 9B14, 4 cores, 15.6 GiB RAM, Python 3.13.15, no GPU.
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | synthetic-gaussian | 64 | 100,000 | flat.exact | 100 | 1.0000 | 19.35 ms | 32.02 ms | 49.2 | 3.26 s |
 | SIFT1M | 128 | 1,000,000 | flat.exact | 100 | 0.9980 | 336.91 ms | 365.64 ms | 2.9 | 83.7 s |
+| SIFT1M | 128 | 1,000,000 | flat.exact | 1,000 (999 measured) | 0.9994 | 319.82 ms | 334.06 ms | 3.12 | 82.5 s |
 
 SIFT1M file SHA-256:
 `dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984`.
 
-Raw results: `labs/data/scale-run-100k.json` and
-`labs/data/scale-run-sift1m-flat.json`.
+Raw results: `labs/data/scale-run-100k.json`,
+`labs/data/scale-run-sift1m-flat.json` (100 queries, 0.1.0), and
+`labs/data/scale-run-sift1m-flat-1000.json` (1,000 queries, 0.2.0).
 
 ## Reading
 
-- Flat search is exact enough to trust the harness: SIFT recall is 0.998, not
-  a perfect 1.0, because the ann-benchmarks neighbor file can break ties
-  differently. That is a corpus property, not a silent self-hit.
+- Flat search is exact enough to trust the harness: SIFT recall is 0.998 at
+  100 queries and 0.9994 at 1,000 queries, not a perfect 1.0, because the
+  ann-benchmarks neighbor file can break ties differently. That is a corpus
+  property, not a silent self-hit.
+- The 1,000-query rerun warms one query and reports `warmup_ms` separately.
+  Its 3.12 QPS is a warm number; the 100-query run did not warm.
 - Flat search at 1M is a baseline, not a product claim. 2.9 QPS on four cores
   means an IVF/E8 lane must carry the scale story.
 - RSS was 4.87 GiB for 1M x 128 flat. Memory, not disk, is the first limit.
@@ -41,8 +46,9 @@ Raw results: `labs/data/scale-run-100k.json` and
 
 ## Next
 
-- S2: IVF and E8-IVF on the same SIFT split, with nprobe swept at a fixed
-  recall target.
+- S2: the FAISS slice is in `labs/reports/S2_BASELINES.md`; pgvector and
+  Qdrant remain unrun. Mycelium E8-IVF on the same split is measured, but its
+  lazy first build is a startup problem.
 - S3: GIST1M memory and build stress.
 - S4: concurrency and sustained QPS at a named window.
 

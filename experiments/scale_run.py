@@ -204,11 +204,19 @@ def run(args) -> dict:
         db.flush()
         build_s = round(time.perf_counter() - build_started, 3)
 
+        warmup = min(getattr(args, "warmup", 1), len(query))
+        warmup_ms = 0.0
+        for position in range(warmup):
+            at = time.perf_counter()
+            db.search(query[position], k=args.k)
+            warmup_ms = max(warmup_ms, (time.perf_counter() - at) * 1000)
+
         latencies = []
         recalls = []
         candidates = []
         search_started = time.perf_counter()
-        for position, vector in enumerate(query):
+        for position in range(warmup, len(query)):
+            vector = query[position]
             at = time.perf_counter()
             hits = db.search(vector, k=args.k)
             latencies.append((time.perf_counter() - at) * 1000)
@@ -234,7 +242,7 @@ def run(args) -> dict:
     ordered = np.sort(np.asarray(latencies, dtype=float))
     metrics = {
         "recall_at_10": round(float(np.mean(recalls)), 6),
-        "qps": round(len(query) / max(search_s, 1e-9), 2),
+        "qps": round(len(latencies) / max(search_s, 1e-9), 2),
         "p50_ms": round(float(np.percentile(ordered, 50)), 4),
         "p95_ms": round(float(np.percentile(ordered, 95)), 4),
         "p99_ms": round(float(np.percentile(ordered, 99)), 4),
@@ -244,6 +252,7 @@ def run(args) -> dict:
         "index_bytes": int(snapshot_bytes),
         "bytes_per_query": bytes_per_query,
         "truth_s": truth_s,
+        "warmup_ms": round(warmup_ms, 4),
         "wal_bytes": int(wal_bytes),
         "count": int(count),
     }
@@ -268,6 +277,8 @@ def run(args) -> dict:
         "config": {
             "k": args.k,
             "queries": len(query),
+            "warmup": warmup,
+            "measured_queries": len(latencies),
             "batch": args.batch,
             "nprobe": args.nprobe,
             "compact": bool(args.compact),
@@ -290,6 +301,7 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=100)
+    parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--index", default="flat", choices=["flat", "ivf", "e8ivf"])

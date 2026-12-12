@@ -84,17 +84,18 @@ class D4IVFPQIndex:
         self.centroids: np.ndarray | None = None
         self._lists: list[list[int]] = []
         self._labels: list[int] = []
-        self._vectors: list[np.ndarray] = []
+        self._vector_chunks: list[np.ndarray] = []
+        self._decoded_chunks: list[np.ndarray] = []
+        self._length = 0
         self._payloads: list = []
         self._codes: list[tuple[int, ...]] = []
-        self._decoded: list[np.ndarray] = []
         self._matrix: np.ndarray | None = None
         self._decoded_matrix: np.ndarray | None = None
         self.last_scanned = 0
         self.last_candidate_count = 0
 
     def __len__(self) -> int:
-        return len(self._vectors)
+        return self._length
 
     def _sample(self, array: np.ndarray) -> np.ndarray:
         if len(array) <= self.train_sample:
@@ -134,28 +135,44 @@ class D4IVFPQIndex:
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
         labels = self._assign(array)
-        for vector, payload, label in zip(array, payloads, labels):
-            index = len(self._vectors)
+        vector_chunk = np.array(array, dtype=float, copy=True)
+        decoded_chunk = np.empty_like(vector_chunk)
+        for offset, (vector, payload, label) in enumerate(
+            zip(vector_chunk, payloads, labels)
+        ):
+            index = self._length + offset
             centroid = self.centroids[int(label)]
             code = self.pq.encode(vector - centroid)
             self._codes.append(code)
-            self._decoded.append(centroid + self.pq.decode(code))
-            self._vectors.append(np.asarray(vector, dtype=float))
+            decoded_chunk[offset] = centroid + self.pq.decode(code)
             self._payloads.append(payload)
             self._lists[int(label)].append(index)
             self._labels.append(int(label))
+        self._vector_chunks.append(vector_chunk)
+        self._decoded_chunks.append(decoded_chunk)
+        self._length += len(vector_chunk)
         self._matrix = None
         self._decoded_matrix = None
         return self
 
     def _matrix_array(self) -> np.ndarray:
         if self._matrix is None:
-            self._matrix = np.asarray(self._vectors)
+            self._matrix = (
+                self._vector_chunks[0]
+                if len(self._vector_chunks) == 1
+                else np.concatenate(self._vector_chunks, axis=0)
+            )
+            self._vector_chunks = [self._matrix]
         return self._matrix
 
     def _decoded_array(self) -> np.ndarray:
         if self._decoded_matrix is None:
-            self._decoded_matrix = np.asarray(self._decoded)
+            self._decoded_matrix = (
+                self._decoded_chunks[0]
+                if len(self._decoded_chunks) == 1
+                else np.concatenate(self._decoded_chunks, axis=0)
+            )
+            self._decoded_chunks = [self._decoded_matrix]
         return self._decoded_matrix
 
     def search(self, query, k: int = 1, nprobe: int | None = None, candidates: int | None = None):
@@ -189,7 +206,7 @@ class D4IVFPQIndex:
         return self._payloads[index]
 
     def state_dict(self) -> dict | None:
-        if self.centroids is None or not self._vectors:
+        if self.centroids is None or not self._length:
             return None
         state = {
             "type": self._kind,
@@ -226,12 +243,14 @@ class D4IVFPQIndex:
                 for row in codes
             ]
         self._labels = [int(value) for value in arrays["labels"]]
-        self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
+        vector_chunk = np.array(vectors, dtype=float, copy=True)
+        decoded_chunk = np.empty_like(vector_chunk)
+        for offset, (code, label) in enumerate(zip(self._codes, self._labels)):
+            decoded_chunk[offset] = self.centroids[label] + self.pq.decode(code)
+        self._vector_chunks = [vector_chunk]
+        self._decoded_chunks = [decoded_chunk]
+        self._length = len(vector_chunk)
         self._payloads = list(payloads)
-        self._decoded = [
-            self.centroids[label] + self.pq.decode(code)
-            for code, label in zip(self._codes, self._labels)
-        ]
         self._lists = [[] for _ in range(self.nlist)]
         for index, label in enumerate(self._labels):
             self._lists[label].append(index)

@@ -585,6 +585,19 @@ writer gets `DatabaseLockedError`. Existing reopen experiments were corrected to
 close the first handle. The contract is one local writer; read replicas and
 transactions are not claimed. See `docs/DB.md`.
 
+## Result 48: Fair-tuned FAISS baselines on SIFT1M
+
+S2's first slice compares Mycelium with FAISS 1.16.1 on 1M x 128D SIFT1M.
+Approximate indexes tune `nprobe`/`efSearch` on 200 test queries and are
+measured on a disjoint 1,000-query slice. FAISS flat is 6.7x faster than the
+Mycelium flat Python path at the same recall; the Mycelium snapshot is 3.4x
+smaller. FAISS IVF-Flat and HNSW reach 0.975 recall in 0.22-0.58 ms. Mycelium
+E8-IVF reaches 0.9962 recall but p50 156 ms, a 224 s lazy first build, and
+7.7 GB RSS. Chunked decoded storage cut that RSS from 9.9 GB. This is a
+negative result for competitor parity on the current Python query path, not a
+codec result. pgvector and Qdrant are unrun because the workspace has no Docker
+daemon. See `labs/reports/S2_BASELINES.md` and `/scale`.
+
 ## Reproduce
 
 ```bash
@@ -595,5 +608,6 @@ python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
 python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.d4_store                # 4D index + D4-PQ benchmark
 python -m experiments.build_web               # static site in web/dist/
+python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m pytest -q                           # geometry test suite
 ```

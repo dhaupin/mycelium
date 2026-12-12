@@ -82,7 +82,7 @@ receipts not promises.
 
 We are not yet claiming a win against mature ANN systems at million-vector
 scale. The S2 first slice adds fair-tuned FAISS baselines on SIFT1M. FAISS flat
-is 7.1x faster than the current Python flat path at the same recall; Mycelium's
+is 6.7x faster than the current Python flat path at the same recall; Mycelium's
 snapshot is 3.4x smaller. See [scale & baselines](https://mycelium.creadev.org/scale)
 and [labs/reports/S2_BASELINES.md](labs/reports/S2_BASELINES.md).
 

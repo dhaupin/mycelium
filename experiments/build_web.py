@@ -504,19 +504,19 @@ evidence, not a million-scale claim.</p>
 <th>build s</th><th>RSS MB</th></tr>
 {table}
 </table>
-<p class="small">FAISS rows warm one query before timing. Mycelium rows include
-a cold first query; the E8-IVF first query is 229 s, so its QPS is not a warm
-throughput number. Use p50/p95/p99 for the latency comparison. RSS is process
-peak, not isolated per index.</p>
+<p class="small">Both harnesses warm one query before timing. Mycelium's cold
+first query is recorded separately: 1.0 s for flat and 224 s for E8-IVF, which
+is a full lazy index build. Use p50/p95/p99 and warm QPS for the comparison.
+RSS is process peak, not isolated per index.</p>
 
 <h2>What this says</h2>
 <ul>
-<li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 7.1x
+<li><b>Mycelium flat is not competitive on latency.</b> FAISS flat is 6.7x
 faster at the same recall and uses less RSS. Mycelium's snapshot is 3.4x
 smaller because it stores codes, not float32 vectors.</li>
 <li><b>The gap is the query path, not the codec.</b> FAISS IVF-Flat and HNSW
 reach 0.975 recall in 0.22-0.58 ms. Mycelium E8-IVF reaches 0.996 recall but
-p50 151 ms in the Python path, with a 229 s cold first query and 9.9 GB RSS.</li>
+p50 156 ms in the Python path, with a 224 s cold first build and 7.7 GB RSS.</li>
 <li><b>Compressed PQ is strong at the same byte budget.</b> FAISS IVF-PQ with
 128 bytes/vector reaches 0.963 recall at 4.48 ms. Mycelium's 93-byte default
 has no comparable measured query path at 1M yet.</li>

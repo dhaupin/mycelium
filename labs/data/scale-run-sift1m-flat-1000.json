@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-scale-run@1",
-  "code_version": "0.2.0+7b32005",
+  "code_version": "0.2.0+b8ffd35",
   "corpus": {
     "name": "sift1m",
     "dim": 128,
@@ -22,28 +22,31 @@
     "node": null
   },
   "metrics": {
-    "recall_at_10": 0.9994,
-    "qps": 2.95,
-    "p50_ms": 334.7635,
-    "p95_ms": 349.6754,
-    "p99_ms": 365.4519,
-    "max_ms": 2877.636,
-    "rss_mb": 4886.1,
-    "build_s": 83.621,
-    "index_bytes": 149387240,
-    "bytes_per_query": 149387240.0,
+    "recall_at_10": 0.999399,
+    "qps": 3.12,
+    "p50_ms": 319.8207,
+    "p95_ms": 328.0421,
+    "p99_ms": 334.0567,
+    "max_ms": 338.245,
+    "rss_mb": 4888.1,
+    "build_s": 82.549,
+    "index_bytes": 149387245,
+    "bytes_per_query": 149387245.0,
     "truth_s": 0.0,
+    "warmup_ms": 1019.9098,
     "wal_bytes": 0,
     "count": 1000000
   },
   "config": {
     "k": 10,
     "queries": 1000,
+    "warmup": 1,
+    "measured_queries": 999,
     "batch": 10000,
     "nprobe": null,
     "compact": false,
     "exact_chunk": 50000,
-    "total_s": 473.297
+    "total_s": 454.222
   },
   "failures": []
 }

@@ -103,6 +103,8 @@ S1 is done: the 1M-vector SIFT1M flat result is in
 S2 is a first slice: `experiments/baselines.py` runs FAISS flat, IVF-Flat,
 IVF-PQ, and HNSW with a disjoint 200-query tuning split and 1,000-query
 evaluation split. The table and negative results are in
-`labs/reports/S2_BASELINES.md` and `/scale`. pgvector and Qdrant remain
-unrun because the current workspace has no Docker daemon. B1 field reports are
+`labs/reports/S2_BASELINES.md` and `/scale`. Both harnesses warm one query;
+Mycelium's lazy cold index build is reported separately as `warmup_ms`.
+pgvector and Qdrant remain unrun because the current workspace has no Docker
+daemon. B1 field reports are
 separate and never a scale claim.

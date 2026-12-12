@@ -19,7 +19,8 @@
       "config": {
         "cold_first_query": true,
         "nprobe": null,
-        "queries": 1000
+        "queries": 1000,
+        "warmup": 1
       },
       "corpus": {
         "count": 1000000,
@@ -29,7 +30,7 @@
         "synthetic": false
       },
       "engine": "mycelium",
-      "engine_version": "0.2.0+7b32005",
+      "engine_version": "0.2.0+b8ffd35",
       "hardware": {
         "cores": 4,
         "cpu": "AMD EPYC 9B14",
@@ -38,16 +39,17 @@
       },
       "index": "flat",
       "metrics": {
-        "build_s": 83.621,
-        "bytes_per_query": 149387240.0,
-        "index_bytes": 149387240,
-        "max_ms": 2877.636,
-        "p50_ms": 334.7635,
-        "p95_ms": 349.6754,
-        "p99_ms": 365.4519,
-        "qps": 2.95,
-        "recall_at_10": 0.9994,
-        "rss_mb": 4886.1
+        "build_s": 82.549,
+        "bytes_per_query": 149387245.0,
+        "index_bytes": 149387245,
+        "max_ms": 338.245,
+        "p50_ms": 319.8207,
+        "p95_ms": 328.0421,
+        "p99_ms": 334.0567,
+        "qps": 3.12,
+        "recall_at_10": 0.999399,
+        "rss_mb": 4888.1,
+        "warmup_ms": 1019.9098
       },
       "runtime": {
         "native": "auto",
@@ -59,7 +61,8 @@
       "config": {
         "cold_first_query": true,
         "nprobe": 8,
-        "queries": 1000
+        "queries": 1000,
+        "warmup": 1
       },
       "corpus": {
         "count": 1000000,
@@ -69,7 +72,7 @@
         "synthetic": false
       },
       "engine": "mycelium",
-      "engine_version": "0.2.0+7b32005",
+      "engine_version": "0.2.0+b8ffd35",
       "hardware": {
         "cores": 4,
         "cpu": "AMD EPYC 9B14",
@@ -78,16 +81,17 @@
       },
       "index": "e8ivf",
       "metrics": {
-        "build_s": 82.485,
+        "build_s": 82.873,
         "bytes_per_query": 44816.2,
-        "index_bytes": 149387255,
-        "max_ms": 229118.74,
-        "p50_ms": 151.4535,
-        "p95_ms": 239.4662,
-        "p99_ms": 259.4819,
-        "qps": 2.49,
-        "recall_at_10": 0.9962,
-        "rss_mb": 9850.8
+        "index_bytes": 149387252,
+        "max_ms": 265.6567,
+        "p50_ms": 156.0271,
+        "p95_ms": 239.3203,
+        "p99_ms": 251.2999,
+        "qps": 5.65,
+        "recall_at_10": 0.996196,
+        "rss_mb": 7662.0,
+        "warmup_ms": 223583.9174
       },
       "runtime": {
         "native": "auto",
@@ -97,7 +101,8 @@
     }
   ],
   "notes": [
-    "FAISS runs use a one-query warmup before timing; Mycelium runs include a cold first query.",
+    "FAISS and Mycelium runs warm one query before timing.",
+    "Mycelium cold first query is metrics.warmup_ms; E8-IVF pays a full lazy index build there.",
     "RSS is process peak, not isolated per index; later FAISS rows can inherit allocator state.",
     "Recall@10 is against ann-benchmarks exact neighbors for the first 1000 test queries.",
     "Tuning uses test queries 1000-1199; evaluation uses queries 0-999."

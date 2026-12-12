@@ -61,3 +61,27 @@ def test_ivf_residual_codes_vary_within_one_cell():
     index = D4IVFPQIndex(4, nlist=1, nprobe=1, candidates=200, affine=True)
     index.fit(data).add(data)
     assert len({tuple(code) for code in index._codes}) > 1
+
+
+def test_ivf_chunked_add_matches_one_shot_and_reloads():
+    data, _ = _blobs()
+    chunked = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    chunked.fit(data)
+    chunked.add(data[:150])
+    chunked.add(data[150:])
+    one_shot = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    one_shot.fit(data).add(data)
+
+    assert len(chunked) == len(data)
+    for query in data[:10]:
+        found_chunked, _ = chunked.search(query, k=1)
+        found_one_shot, _ = one_shot.search(query, k=1)
+        assert found_chunked == found_one_shot
+
+    state = chunked.state_dict()
+    reloaded = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    reloaded.load_state(state, state, data, [None] * len(data))
+    assert len(reloaded) == len(data)
+    for query in data[:10]:
+        found, _ = reloaded.search(query, k=1)
+        assert found == chunked.search(query, k=1)[0]
