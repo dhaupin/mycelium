@@ -23,6 +23,8 @@ import numpy as np
 
 from . import __version__
 from .db import MyceliumDB
+from pathlib import Path
+
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
 
@@ -122,6 +124,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._health()
             if method == "GET" and parts == ["v1", "tables"]:
                 return self._tables()
+            if method == "GET" and parts == ["v1", "metrics"]:
+                return self._metrics()
             if method == "POST" and parts == ["v1", "query"]:
                 return self._query()
             if len(parts) >= 3 and parts[:2] == ["v1", "collections"]:
@@ -228,6 +232,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._put_many(table)
         if rest == ["transaction"] and method == "POST":
             return self._transaction()
+        if rest == ["stats"] and method == "GET":
+            return self._send(200, self.server.api.db.stats())
         if len(rest) == 2 and rest[0] == "records":
             if method == "GET":
                 return self._record(table, rest[1])
@@ -350,6 +356,35 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.api.db.put_many(keys, vectors, payloads)
         self._send(200, {"written": len(keys)})
 
+    def _metrics(self):
+        db = self.server.api.db
+        stats = db.stats()
+        wal = stats.get("wal") or {}
+        wal_path = Path(wal["path"]) if wal.get("path") else None
+        wal_bytes = wal_path.stat().st_size if wal_path and wal_path.exists() else 0
+        snapshot = Path(db.path)
+        lines = [
+            "# HELP mycelium_records Number of records.",
+            "# TYPE mycelium_records gauge",
+            f"mycelium_records {len(db)}",
+            "# HELP mycelium_dim Vector dimension.",
+            "# TYPE mycelium_dim gauge",
+            f"mycelium_dim {db.dim}",
+            "# HELP mycelium_readonly Whether the database is read-only.",
+            "# TYPE mycelium_readonly gauge",
+            f"mycelium_readonly {1 if db.readonly else 0}",
+            "# HELP mycelium_snapshot_bytes Snapshot file size.",
+            "# TYPE mycelium_snapshot_bytes gauge",
+            f"mycelium_snapshot_bytes {snapshot.stat().st_size if snapshot.exists() else 0}",
+            "# HELP mycelium_wal_bytes Pending WAL size.",
+            "# TYPE mycelium_wal_bytes gauge",
+            f"mycelium_wal_bytes {wal_bytes}",
+            "# HELP mycelium_fit_generation Codec fit generation.",
+            "# TYPE mycelium_fit_generation gauge",
+            f"mycelium_fit_generation {stats.get('fit_generation') or 0}",
+        ]
+        self._send_text(200, "\n".join(lines) + "\n")
+
     def _transaction(self):
         self._writable()
         body = self._body()
@@ -421,6 +456,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _error(self, status: int, message: str, code: str):
         self._send(status, {"error": {"message": message, "code": code}})
+
+    def _send_text(self, status: int, text: str):
+        data = text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
+        self.end_headers()
+        self.wfile.write(data)
 
     def _send(self, status: int, payload):
         body = b"" if payload is None else json.dumps(

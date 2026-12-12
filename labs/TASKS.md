@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T113 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T114 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T114 | HTTP stats and metrics | done | JSON collection stats plus Prometheus text metrics for records, dimension, read-only, snapshot/WAL bytes, and fit generation |
 | T113 | Scoped HTTP API keys | done | `read`/`write`/`admin` scopes, constant-time bearer comparison, repeatable `serve-http --api-key`; read keys cannot mutate |
 | T112 | Opt-in change feed | done | `ChangeFeed` JSONL events for every public write path; exclusive `after` cursors, tail, stats, custom paths, `MYCELIUM_CHANGE_LOG`, CLI `changes` |
 | T111 | HTTP atomic writes | done | `POST /v1/collections/{name}/transaction` validates up to 1000 put/delete operations and applies one `write_batch` frame; read-only returns `42501` |

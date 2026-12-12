@@ -656,3 +656,6 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   adds scoped bearer auth; `_writable()` rejects read-only scopes with 42501.
   `--token` remains admin. CLI `serve-http --api-key TOKEN:SCOPE` is
   repeatable. Docs: `docs/HTTP_API.md`; tests: `tests/test_http_api.py`.
+- T114: HTTP `GET /v1/collections/{name}/stats` returns `db.stats()`;
+  `GET /v1/metrics` returns Prometheus text gauges. Tests:
+  `tests/test_http_api.py`; docs: `docs/HTTP_API.md`.

@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **HTTP stats and metrics.** `GET /v1/collections/{name}/stats` returns the
+  full database stats object, and `GET /v1/metrics` exposes Prometheus text
+  metrics for records, dimension, read-only state, snapshot/WAL bytes, and fit
+  generation.
 - **Scoped HTTP API keys.** `HttpApiServer(api_keys={...})` accepts
   `read`, `write`, and `admin` scopes with constant-time token comparison.
   `serve-http --api-key TOKEN:SCOPE` is repeatable; `--token` remains admin.

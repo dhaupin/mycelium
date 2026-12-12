@@ -256,3 +256,18 @@ def test_scoped_api_keys(tmp_path):
     finally:
         api.stop()
         db.close()
+
+
+def test_stats_and_metrics(server):
+    api, _ = server
+    status, body = call(api, "GET", "/v1/collections/documents/stats")
+    assert status == 200
+    assert body["count"] == 3
+    assert body["dim"] == 4
+
+    request = urllib.request.Request(f"http://127.0.0.1:{api.port}/v1/metrics")
+    with urllib.request.urlopen(request) as response:
+        text = response.read().decode("utf-8")
+    assert response.status == 200
+    assert "mycelium_records 3" in text
+    assert "mycelium_dim 4" in text
