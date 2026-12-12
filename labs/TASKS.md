@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
 | T115 | Remote replication over HTTP | done | `HttpReplicationTarget` over the JSON API transaction endpoint; resumable key cursor, dry-run, keep-extra, scoped write token, space/count/fit guards; CLI `replicate --target-url`; 5 tests |
 | T114 | HTTP stats and metrics | done | JSON collection stats plus Prometheus text metrics for records, dimension, read-only, snapshot/WAL bytes, and fit generation |
 | T113 | Scoped HTTP API keys | done | `read`/`write`/`admin` scopes, constant-time bearer comparison, repeatable `serve-http --api-key`; read keys cannot mutate |
@@ -2339,6 +2340,23 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - Change-feed checkpoints and rotation (T116)
+
+- `ChangeFeed` now rotates into `<feed>.NNNNNN` segments with a SHA-256
+  `<feed>.manifest.json`, verifies segment checksums and sequence continuity,
+  rebuilds a manifest after a crash, and prunes the oldest segments.
+- Per-consumer checkpoints live under `<feed>.checkpoints/<consumer>.json` and
+  are written atomically. `read_new()` advances after a successful read;
+  `follow()` yields bounded batches and can skip advancement for at-least-once
+  processing.
+- CLI: `changes --consumer NAME --checkpoint`, `--follow --max-polls/--interval`,
+  `--no-save`, `--verify`, and `--prune-keep N`.
+- `MyceliumDB.open(change_log=feed)` accepts a configured `ChangeFeed` instance,
+  so rotation is set once at open.
+- Tests: 9 new in `tests/test_changefeed.py` cover checkpoint resume, at-least-
+  once replay, rotation by records and bytes, orphan recovery, tamper detection,
+  prune, manifest rebuild, bounded follow, configured feeds, and the CLI.
 
 ## 2026-12-12 - Remote replication over HTTP (T115)
 

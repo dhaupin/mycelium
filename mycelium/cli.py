@@ -868,14 +868,64 @@ def _backup_store(args, db=None) -> BackupStore:
 
 def cmd_changes(args) -> dict:
     feed = ChangeFeed(args.feed or f"{args.path}.changes")
-    records = feed.read(args.after, args.limit)
+    if args.verify:
+        return _result(
+            "changes",
+            path=str(args.path),
+            feed=str(feed.path),
+            verify=feed.verify(),
+        )
+    if args.prune_keep is not None:
+        pruned = feed.prune(args.prune_keep)
+        return _result(
+            "changes",
+            path=str(args.path),
+            feed=str(feed.path),
+            prune=pruned,
+            last_seq=feed.stats()["last_seq"],
+        )
+    if (args.checkpoint or args.follow) and not args.consumer:
+        raise ValidationError("--checkpoint and --follow need --consumer")
+    if (args.checkpoint or args.follow) and args.after:
+        raise ValidationError("--after cannot be combined with --checkpoint/--follow")
+    if args.follow and args.max_polls < 0:
+        raise ValidationError("--max-polls must be non-negative")
+    if args.interval < 0:
+        raise ValidationError("--interval must be non-negative")
+    checkpoint = None
+    if args.follow:
+        before = feed.get_checkpoint(args.consumer)
+        after = before["seq"] if before else 0
+        records = []
+        try:
+            for batch in feed.follow(
+                args.consumer,
+                interval=args.interval,
+                limit=args.limit,
+                max_polls=args.max_polls or None,
+                advance=not args.no_save,
+            ):
+                records.extend(batch)
+        except KeyboardInterrupt:
+            pass
+        checkpoint = feed.get_checkpoint(args.consumer)
+    elif args.checkpoint:
+        checkpoint = feed.get_checkpoint(args.consumer)
+        after = checkpoint["seq"] if checkpoint else 0
+        records = feed.read(after, args.limit)
+        if records and not args.no_save:
+            checkpoint = feed.set_checkpoint(args.consumer, records[-1]["seq"])
+    else:
+        after = args.after
+        records = feed.read(after, args.limit)
     return _result(
         "changes",
         path=str(args.path),
         feed=str(feed.path),
-        after=args.after,
+        after=after,
         changes=records,
-        last_seq=records[-1]["seq"] if records else args.after,
+        last_seq=feed.stats()["last_seq"],
+        checkpoint=checkpoint,
     )
 
 
@@ -1612,11 +1662,19 @@ def build_parser() -> argparse.ArgumentParser:
     branch_log.add_argument("--root")
     branch_log.set_defaults(handler=cmd_branch_log)
 
-    changes = _command(subparsers, "changes", "read the local change feed")
+    changes = _command(subparsers, "changes", "read or verify the local change feed")
     changes.add_argument("path")
     changes.add_argument("--feed")
     changes.add_argument("--after", type=int, default=0)
     changes.add_argument("--limit", type=int, default=100)
+    changes.add_argument("--consumer")
+    changes.add_argument("--checkpoint", action="store_true")
+    changes.add_argument("--no-save", action="store_true")
+    changes.add_argument("--follow", action="store_true")
+    changes.add_argument("--interval", type=float, default=1.0)
+    changes.add_argument("--max-polls", type=int, default=0)
+    changes.add_argument("--verify", action="store_true")
+    changes.add_argument("--prune-keep", type=int)
     changes.set_defaults(handler=cmd_changes)
 
     backup = _command(
@@ -2047,7 +2105,19 @@ def _human(data: dict) -> str:
     if command == "branch-log":
         return " -> ".join(entry["name"] for entry in data["branches"])
     if command == "changes":
-        return f"{len(data['changes'])} changes, last_seq={data['last_seq']}"
+        if data.get("verify") is not None:
+            verdict = data["verify"]
+            return (
+                "ok"
+                if verdict["ok"]
+                else f"verify failed: {len(verdict['errors'])} error(s)"
+            )
+        if data.get("prune") is not None:
+            return f"pruned {len(data['prune']['removed'])} segment(s)"
+        text = f"{len(data['changes'])} changes, last_seq={data['last_seq']}"
+        if data.get("checkpoint"):
+            text += f", checkpoint={data['checkpoint']['seq']}"
+        return text
     if command == "backup-snapshot":
         return f"created backup {data['backup']['name']} ({data['backup']['count']} records)"
     if command == "backups":

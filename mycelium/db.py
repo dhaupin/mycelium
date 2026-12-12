@@ -148,12 +148,15 @@ class MyceliumDB:
             self._wal_repair = getattr(self.store, "wal_repair", None)
             self._repair_acknowledged = False
             if change_log:
-                feed_path = (
-                    Path(change_log)
-                    if not isinstance(change_log, bool)
-                    else Path(f"{self.path}.changes")
-                )
-                self.change_feed = ChangeFeed(feed_path)
+                if isinstance(change_log, ChangeFeed):
+                    self.change_feed = change_log
+                else:
+                    feed_path = (
+                        Path(change_log)
+                        if not isinstance(change_log, bool)
+                        else Path(f"{self.path}.changes")
+                    )
+                    self.change_feed = ChangeFeed(feed_path)
         except Exception:
             self._lock.release()
             raise
