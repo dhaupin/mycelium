@@ -105,6 +105,9 @@ Regression coverage:
 - This is a 1M result. The 10M gate and 24-hour soak still need the durable
   host.
 - p99 is 23.00 ms, so the `PRD_SCALE` local p99 20 ms gate is not met yet.
+- nprobe 6 control: recall 0.9905, p50 11.18 ms, p99 22.31 ms, 80.8 QPS.
+  Lowering probes does not close the p99 gate and breaks the 0.995 recall
+  floor, so it is not a promotion candidate.
 - The external baseline numbers are from `S2_BASELINES.md`; this slice did not
   rerun Qdrant, pgvector, or FAISS. Against those numbers, 13.48 ms p50 is
   about 11.8x slower than Qdrant's 1.14 ms and about 2.5-3x slower than
