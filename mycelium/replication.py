@@ -1,9 +1,10 @@
-"""Incremental local replication between two Mycelium databases.
+"""Incremental replication between two Mycelium databases.
 
 Replication compares two open databases by key, vector, and payload, then
 applies the difference in bounded ``write_batch`` frames. It is a one-way sync:
 the source is read-only during the operation and the target receives writes.
-There is no conflict resolution, vector-clock, or remote transport here.
+The target may be a local ``MyceliumDB`` or an ``HttpReplicationTarget`` backed
+by the JSON HTTP API. There is no conflict resolution or vector clock.
 
 This is useful for copying a snapshot forward, refreshing a read replica, or
 seeding a second database without exporting and importing the whole file.
@@ -11,8 +12,12 @@ seeding a second database without exporting and importing the whole file.
 
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 
 @dataclass(frozen=True)
@@ -33,10 +38,37 @@ class ReplicationDiff:
         }
 
 
+class ReplicationError(RuntimeError):
+    """A replication failed; ``resume_after`` is the last committed key."""
+
+    def __init__(
+        self,
+        message,
+        *,
+        resume_after=None,
+        applied_writes=0,
+        applied_deletes=0,
+        status=None,
+    ):
+        super().__init__(message)
+        self.resume_after = resume_after
+        self.applied_writes = applied_writes
+        self.applied_deletes = applied_deletes
+        self.status = status
+
+
+class ReplicationConflict(ReplicationError):
+    """The target changed under a guarded replication."""
+
+
 def compare(source, target) -> ReplicationDiff:
     """Return the writes and deletes needed to make ``target`` match ``source``."""
     if source.dim != target.dim:
         raise ValueError(f"dimension mismatch: {source.dim} vs {target.dim}")
+    source_space = getattr(source, "space", None)
+    target_space = getattr(target, "space", None)
+    if source_space and target_space and source_space != target_space:
+        raise ValueError(f"space mismatch: {source_space} vs {target_space}")
     source_records = _records(source)
     target_keys = set(target.keys())
     to_write = []
@@ -68,16 +100,27 @@ def replicate(
     delete_missing: bool = True,
     batch_size: int = 500,
     dry_run: bool = False,
+    start_after: str | None = None,
+    expected_count: int | None = None,
+    expected_fit_sha256: str | None = None,
 ) -> dict:
     """Apply a one-way source-to-target replication.
 
     ``delete_missing`` controls whether target-only keys are removed. Without
     it, the target keeps extra records and only receives source changes.
+
+    ``start_after`` resumes from an exclusive key cursor; operations are
+    applied in key order so a failed batch can be retried from
+    ``ReplicationError.resume_after``. ``expected_count`` and
+    ``expected_fit_sha256`` are optional optimistic guards: they abort before
+    writing when the target changed since the caller read its stats.
     """
     if isinstance(batch_size, bool) or not isinstance(batch_size, int):
         raise TypeError("batch_size must be an integer")
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
+    if start_after is not None and not isinstance(start_after, str):
+        raise TypeError("start_after must be a string")
     if source is target:
         raise ValueError("source and target must be different databases")
     if (
@@ -86,23 +129,235 @@ def replicate(
         and Path(source.path).resolve() == Path(target.path).resolve()
     ):
         raise ValueError("source and target paths must differ")
+    if getattr(target, "readonly", False):
+        raise ValueError("target is read-only")
     diff = compare(source, target)
+    stats = _target_stats(target)
+    if expected_count is not None:
+        if stats is None:
+            raise ValueError("expected_count needs a target that reports stats")
+        if stats.get("count") != expected_count:
+            raise ReplicationConflict(
+                "target count changed: expected "
+                f"{expected_count}, found {stats.get('count')}"
+            )
+    if expected_fit_sha256 is not None:
+        if stats is None:
+            raise ValueError("expected_fit_sha256 needs a target that reports stats")
+        if stats.get("fit_sha256") != expected_fit_sha256:
+            raise ReplicationConflict(
+                "target fit changed: expected "
+                f"{expected_fit_sha256}, found {stats.get('fit_sha256')}"
+            )
     operations = [
-        {"op": "put", "key": key, "vector": vector, "payload": payload}
+        {
+            "op": "put",
+            "key": key,
+            "vector": [float(value) for value in vector],
+            "payload": payload,
+        }
         for key, vector, payload in diff.to_write
     ]
     if delete_missing:
         operations.extend({"op": "delete", "key": key} for key in diff.to_delete)
-    if not dry_run:
+    operations.sort(key=lambda operation: operation["key"])
+    if start_after is not None:
+        operations = [
+            operation for operation in operations if operation["key"] > start_after
+        ]
+    if dry_run:
+        return {
+            **diff.to_dict(),
+            "applied_writes": 0,
+            "applied_deletes": 0,
+            "batches": 0,
+            "dry_run": True,
+            "start_after": start_after,
+            "next_after": None,
+        }
+    applied_writes = 0
+    applied_deletes = 0
+    batches = 0
+    last_key = start_after
+    try:
         for start in range(0, len(operations), batch_size):
-            target.write_batch(operations[start : start + batch_size])
+            batch = operations[start : start + batch_size]
+            target.write_batch(batch)
+            batches += 1
+            applied_writes += sum(1 for op in batch if op["op"] == "put")
+            applied_deletes += sum(1 for op in batch if op["op"] == "delete")
+            last_key = batch[-1]["key"]
+    except Exception as error:
+        raise ReplicationError(
+            f"replication interrupted after key {last_key!r}: {error}",
+            resume_after=last_key,
+            applied_writes=applied_writes,
+            applied_deletes=applied_deletes,
+            status=getattr(error, "status", None),
+        ) from error
+    if delete_missing and start_after is None:
+        final = _target_stats(target)
+        if final is not None and final.get("count") != diff.source_count:
+            raise ReplicationConflict(
+                f"target count {final.get('count')} != source "
+                f"{diff.source_count}; concurrent writer?"
+            )
     return {
         **diff.to_dict(),
-        "applied_writes": 0 if dry_run else len(diff.to_write),
-        "applied_deletes": 0 if dry_run else (len(diff.to_delete) if delete_missing else 0),
-        "batches": 0 if dry_run else (len(operations) + batch_size - 1) // batch_size,
-        "dry_run": dry_run,
+        "applied_writes": applied_writes,
+        "applied_deletes": applied_deletes,
+        "batches": batches,
+        "dry_run": False,
+        "start_after": start_after,
+        "next_after": last_key,
     }
+
+
+class HttpReplicationTarget:
+    """A replication target backed by the JSON HTTP API.
+
+    The target reads its records once with ``vectors=1``, compares them
+    in memory, and applies bounded batches through the atomic transaction
+    endpoint. It needs a ``write`` or ``admin`` API key.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        collection: str = "documents",
+        token: str | None = None,
+        timeout: float = 30.0,
+        page_size: int = 1000,
+    ):
+        if not base_url.startswith(("http://", "https://")):
+            raise ValueError("base_url must start with http:// or https://")
+        if not isinstance(collection, str) or not collection:
+            raise ValueError("collection must be a non-empty string")
+        if page_size <= 0 or page_size > 1000:
+            raise ValueError("page_size must be between 1 and 1000")
+        self.base_url = base_url.rstrip("/")
+        self.collection = collection
+        self.token = token
+        self.timeout = timeout
+        self.page_size = page_size
+        self._records = None
+
+    def _request(self, method: str, path: str, body=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=data,
+            method=method,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        if self.token:
+            request.add_header("Authorization", f"Bearer {self.token}")
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            try:
+                payload = json.loads(raw)
+            except Exception:
+                payload = {}
+            message = (payload.get("error") or {}).get("message") or raw.decode(
+                "utf-8", "replace"
+            )
+            raise ReplicationError(
+                f"{method} {path} failed ({error.code}): {message}",
+                status=error.code,
+            ) from error
+        except urllib.error.URLError as error:
+            raise ReplicationError(
+                f"{method} {path} failed: {error.reason}"
+            ) from error
+
+    def health(self) -> dict:
+        _, body = self._request("GET", "/health")
+        return body or {}
+
+    def stats(self) -> dict:
+        _, body = self._request(
+            "GET", f"/v1/collections/{quote(self.collection, safe="")}/stats"
+        )
+        return body or {}
+
+    @property
+    def dim(self) -> int:
+        return int(self.stats()["dim"])
+
+    @property
+    def space(self):
+        return self.stats().get("space")
+
+    @property
+    def readonly(self) -> bool:
+        return bool(self.health().get("readonly"))
+
+    def records(self) -> dict:
+        if self._records is not None:
+            return self._records
+        records = {}
+        after = None
+        while True:
+            path = (
+                f"/v1/collections/{quote(self.collection, safe="")}/records"
+                f"?limit={self.page_size}&vectors=1"
+            )
+            if after is not None:
+                path += f"&after={quote(after, safe="")}"
+            _, body = self._request("GET", path)
+            for item in body.get("records", []):
+                records[item["key"]] = (item.get("vector"), item.get("payload"))
+            if not body.get("has_more"):
+                break
+            after = body.get("next_after")
+            if not after:
+                break
+        self._records = records
+        return records
+
+    def keys(self):
+        return list(self.records())
+
+    def get(self, key):
+        try:
+            return self.records()[key]
+        except KeyError:
+            raise KeyError(key) from None
+
+    def write_batch(self, operations):
+        operations = list(operations)
+        if len(operations) > 1000:
+            raise ValueError("HTTP target accepts at most 1000 operations per batch")
+        if not operations:
+            return {"written": 0, "deleted": 0, "count": self.stats().get("count")}
+        _, body = self._request(
+            "POST",
+            f"/v1/collections/{quote(self.collection, safe="")}/transaction",
+            {"operations": operations},
+        )
+        self._records = None
+        return body
+
+    def close(self):
+        return None
+
+
+def _target_stats(target):
+    stats = getattr(target, "stats", None)
+    if not callable(stats):
+        return None
+    try:
+        return stats()
+    except Exception:
+        return None
 
 
 def _records(db) -> dict:

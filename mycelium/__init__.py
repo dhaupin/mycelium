@@ -21,7 +21,14 @@ from .vector_shard import (
     train_vector_shards,
 )
 from .remote import HttpRangeSource, RangeStats, RemoteSnapshot
-from .replication import ReplicationDiff, compare, replicate
+from .replication import (
+    HttpReplicationTarget,
+    ReplicationConflict,
+    ReplicationDiff,
+    ReplicationError,
+    compare,
+    replicate,
+)
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store.kv import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC
@@ -65,6 +72,9 @@ __all__ = [
     "RangeStats",
     "RemoteSnapshot",
     "ReplicationDiff",
+    "ReplicationError",
+    "ReplicationConflict",
+    "HttpReplicationTarget",
     "compare",
     "replicate",
     "SearchBudget",

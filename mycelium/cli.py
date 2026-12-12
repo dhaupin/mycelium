@@ -26,7 +26,13 @@ from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
-from .replication import compare, replicate
+from .replication import (
+    HttpReplicationTarget,
+    ReplicationConflict,
+    ReplicationError,
+    compare,
+    replicate,
+)
 from .sql.catalog import Catalog
 from .sql.executor import Engine
 from .store.kv import MyceliumKV
@@ -1028,37 +1034,61 @@ def _read_vectors(path) -> list[list[float]]:
 
 
 def cmd_replicate(args) -> dict:
+    if bool(args.target) == bool(args.target_url):
+        raise ValidationError("replicate needs exactly one of TARGET or --target-url")
+    if args.target_url and args.dim:
+        raise ValidationError("--dim only applies to a local target")
     source = MyceliumDB.open(args.source, readonly=True)
+    target = None
     try:
-        target = MyceliumDB.open(
-            args.target, **({"dim": args.dim} if args.dim else {})
-        )
-        try:
-            if args.dry_run:
-                result = compare(source, target).to_dict()
-                result.update(
-                    applied_writes=0,
-                    applied_deletes=0,
-                    batches=0,
-                    dry_run=True,
-                )
-            else:
-                result = replicate(
-                    source,
-                    target,
-                    delete_missing=not args.keep_extra,
-                    batch_size=args.batch_size,
-                )
-            return _result(
-                "replicate",
-                source=str(args.source),
-                target=str(args.target),
-                **result,
+        if args.target_url:
+            target = HttpReplicationTarget(
+                args.target_url,
+                collection=args.collection,
+                token=_target_token(args),
             )
-        finally:
-            target.close()
+        else:
+            target = MyceliumDB.open(
+                args.target, **({"dim": args.dim} if args.dim else {})
+            )
+        if args.dry_run:
+            result = compare(source, target).to_dict()
+            result.update(
+                applied_writes=0,
+                applied_deletes=0,
+                batches=0,
+                dry_run=True,
+                start_after=args.start_after,
+                next_after=None,
+            )
+        else:
+            result = replicate(
+                source,
+                target,
+                delete_missing=not args.keep_extra,
+                batch_size=args.batch_size,
+                start_after=args.start_after,
+                expected_count=args.expect_count,
+                expected_fit_sha256=args.expect_fit_sha256,
+            )
+        return _result(
+            "replicate",
+            source=str(args.source),
+            target=args.target or args.target_url,
+            **result,
+        )
     finally:
+        if target is not None:
+            target.close()
         source.close()
+
+
+def _target_token(args):
+    if args.target_token_file:
+        return Path(args.target_token_file).read_text(encoding="utf-8").strip()
+    if args.target_token_env:
+        return os.environ.get(args.target_token_env) or None
+    return None
 
 
 def _parse_api_keys(values):
@@ -1699,10 +1729,23 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.set_defaults(handler=cmd_remote_record)
 
     replicate = _command(
-        subparsers, "replicate", "incrementally copy one database into another"
+        subparsers,
+        "replicate",
+        "incrementally copy one database into a local or HTTP target",
     )
     replicate.add_argument("source")
-    replicate.add_argument("target")
+    replicate.add_argument("target", nargs="?")
+    replicate.add_argument("--target-url", help="HTTP API base URL")
+    replicate.add_argument("--collection", default="documents")
+    replicate.add_argument(
+        "--target-token-env",
+        default="MYCELIUM_REPLICATION_TOKEN",
+        help="environment variable holding the target API token",
+    )
+    replicate.add_argument("--target-token-file")
+    replicate.add_argument("--after", dest="start_after")
+    replicate.add_argument("--expect-count", type=int)
+    replicate.add_argument("--expect-fit-sha256")
     replicate.add_argument("--keep-extra", action="store_true")
     replicate.add_argument("--batch-size", type=int, default=500)
     replicate.add_argument("--dim", type=int)
@@ -2053,11 +2096,15 @@ def _human(data: dict) -> str:
             f"bytes={data['stats']['bytes_read']}"
         )
     if command == "replicate":
-        return (
+        text = (
             f"writes={data['applied_writes']} deletes={data['applied_deletes']} "
             f"same={data['same']} batches={data['batches']}"
-            + (" (dry run)" if data["dry_run"] else "")
         )
+        if data.get("next_after"):
+            text += f" next={data['next_after']}"
+        if data["dry_run"]:
+            text += " (dry run)"
+        return text
     if command == "serve-http":
         return f"HTTP API stopped ({data['host']}:{data['port']})"
     if command == "vector-shard-train":
@@ -2195,6 +2242,12 @@ def main(argv=None) -> int:
         error = NotFoundError(str(exc))
     except PermissionError as exc:
         error = ConflictError(str(exc))
+    except ReplicationConflict as exc:
+        error = ConflictError(str(exc))
+    except ReplicationError as exc:
+        resume = getattr(exc, "resume_after", None)
+        suffix = f" (resume after {resume!r})" if resume else ""
+        error = IntegrityError(f"{exc}{suffix}")
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         error = ValidationError(str(exc))
     except OSError as exc:

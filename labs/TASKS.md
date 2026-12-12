@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T115 | Remote replication over HTTP | done | `HttpReplicationTarget` over the JSON API transaction endpoint; resumable key cursor, dry-run, keep-extra, scoped write token, space/count/fit guards; CLI `replicate --target-url`; 5 tests |
 | T114 | HTTP stats and metrics | done | JSON collection stats plus Prometheus text metrics for records, dimension, read-only, snapshot/WAL bytes, and fit generation |
 | T113 | Scoped HTTP API keys | done | `read`/`write`/`admin` scopes, constant-time bearer comparison, repeatable `serve-http --api-key`; read keys cannot mutate |
 | T112 | Opt-in change feed | done | `ChangeFeed` JSONL events for every public write path; exclusive `after` cursors, tail, stats, custom paths, `MYCELIUM_CHANGE_LOG`, CLI `changes` |
@@ -2338,6 +2339,22 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - Remote replication over HTTP (T115)
+
+- `HttpReplicationTarget` in `mycelium/replication.py` targets the JSON HTTP API:
+  it reads records with `vectors=1`, compares in memory, and applies bounded
+  batches through `POST /v1/collections/{name}/transaction`.
+- `replicate()` gains `start_after`, `expected_count`, and
+  `expected_fit_sha256`. Operations apply in key order; `ReplicationError`
+  carries `resume_after`, and `ReplicationConflict` reports a changed target.
+- CLI `replicate --target-url` reads the token from `--target-token-file` or
+  `--target-token-env` (default `MYCELIUM_REPLICATION_TOKEN`); `--after`
+  resumes. The source must be local; the target may be local or HTTP.
+- Tests: `tests/test_replication_http.py` (5 tests) covers round-trip,
+  idempotence, dry-run, keep-extra, scoped-token 403, dimension mismatch,
+  guards, resume, interruption recovery, and the CLI.
+- Suite: 731 Python passed, 9 skipped.
 
 ## 2026-12-12 - Session rehydration and brain refresh
 
