@@ -165,6 +165,7 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
 <a href='/research'>research</a>
 <a href='/lab'>lab</a>
 <a href='/bench'>bench</a>
+<a href='/releases'>releases</a>
 <div class="pkgs" aria-label="package registries">
 <a href='https://www.npmjs.com/package/mycelium-db' rel='noopener'>npm</a>
 <a href='https://pypi.org/project/mycelium-db/' rel='noopener'>PyPI</a>
@@ -307,16 +308,18 @@ brute force, not a synthetic self-hit.</p>
       <li><code>MYCD3</code> deltas replay puts and tombstones with CRC32.</li>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
       <li>Local 4-shard fanout and a bounded browser lab.</li>
-      <li>Registry installs on npm, PyPI, and crates.io.</li>
-      <li>Version-gated release lane for PyPI, npm, and crates.io OIDC.</li>
+      <li>Registry installs on npm, PyPI, and crates.io at 0.2.0.</li>
+      <li>HTTP JSON API, PostgreSQL-wire SQL, branches, backups, transactions,
+      replication, and vector shards.</li>
+      <li>Version-gated release lane with npm and PyPI provenance.</li>
     </ul>
   </div>
   <div class="panel">
     <h3>Not yet</h3>
     <ul>
-      <li>Network shards, replication, or consensus.</li>
-      <li>Cross-shard transactions or online rebalancing.</li>
-      <li>A managed service or hosted control plane.</li>
+      <li>Multi-writer consensus or cross-shard transactions.</li>
+      <li>Online shard rebalancing and a managed control plane.</li>
+      <li>Million-scale or competitor-parity claims before the S2/S5 evidence.</li>
       <li>Universal ranking claims: the frontier is corpus-specific.</li>
     </ul>
   </div>
@@ -332,7 +335,7 @@ results, and viewers are still public.</p>
   <a class="btn ghost" href="/lab">Run the browser lab</a>
 </div>
 </main>
-<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; 2026 <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; 2026 <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){
   var b=document.getElementById('burger'),l=document.getElementById('links');

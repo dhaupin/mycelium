@@ -121,6 +121,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
 | T119 | Cut 0.2.0 | done | tag `v0.2.0` at `74b6e31`; dry run green; release run `48934572916` fully green; all four public projects publish 0.2.0; npm and both PyPI projects carry provenance. The first run failed pure PyPI and npm until their trusted publishers were fixed. Report: `labs/reports/T119_RELEASE.md` |
+| T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2532,3 +2533,15 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Pin: `tests/test_wal.py::test_corrupt_middle_frame_reports_repair` corrupts
   frame 3 of six, asserts `truncated_bytes: 120` / `dropped_frames: 3`, and
   fails on `staging`. Report: `labs/reports/WAL_REPAIR_VISIBLE_2026-12-11.md`.
+
+## 2026-12-12 - Public release surface (T120)
+
+- Added `/releases` with 0.2.0 registry links, provenance, 0.1.0 bootstrap
+  history, and the verify commands. Linked it from the nav and footer.
+- Replaced the homepage "Not yet" line that still called replication a future
+  feature. It now names the shipped HTTP API, SQL, branches, backups,
+  transactions, replication, and vector shards.
+- Labeled the lane leaderboard's evidence as measured with code 0.1.0, so the
+  old measurement is not read as a 0.2.0 result.
+- Rebuilt `web/dist`; sitemap now includes `/releases`. Web contract tests:
+  42 passed.

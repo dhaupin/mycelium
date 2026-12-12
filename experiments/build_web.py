@@ -33,6 +33,7 @@ from experiments.web_marketing import (
     hobbyist_body,
     home_body,
     install_body,
+    releases_body,
     research_body,
 )
 
@@ -252,7 +253,7 @@ HOST_POLICY = {
 
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
-SITE_UPDATED = "2026-12-11"
+SITE_UPDATED = "2026-12-12"
 
 DEFAULT_DESCRIPTION = (
     "mycelium-db is a research-preview vector store built on E8 and D4 codes, "
@@ -273,6 +274,7 @@ NAV = [
     ("research", "research"),
     ("lab", "lab"),
     ("bench", "bench"),
+    ("releases", "releases"),
 ]
 
 PACKAGES = [
@@ -300,6 +302,7 @@ DESCRIPTIONS = {
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
+    "releases": "mycelium-db release history: 0.2.0 is the first tagged, provenance-bearing release on npm, PyPI, and crates.io.",
 }
 
 
@@ -384,7 +387,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');
@@ -416,6 +419,10 @@ def build_index() -> str:
 
 def build_install() -> str:
     return _page("mycelium-db - install from npm, PyPI, or crates.io", install_body(), "install.html")
+
+
+def build_releases() -> str:
+    return _page("mycelium-db - releases", releases_body(), "releases.html")
 
 
 def build_hobbyist() -> str:
@@ -1386,7 +1393,7 @@ review, a holdout check, and a release.</p>
 <p><span class="k">corpus</span> <code>{html.escape(report['corpus']['hash'][:16])}</code>
 &middot; <span class="k">dim</span> {report['corpus']['dim']}
 &middot; <span class="k">samples</span> {report['corpus']['samples']}
-&middot; <span class="k">code</span> {html.escape(report['code_version'])}
+&middot; <span class="k">measured with code</span> {html.escape(report['code_version'])}
 &middot; <span class="k">passed</span> {report['passed']}/{report['candidates']}</p>
 
 <table>
@@ -2227,6 +2234,7 @@ def main() -> None:
 
     (WEB / "index.html").write_text(build_index(), encoding="utf-8")
     (WEB / "install.html").write_text(build_install(), encoding="utf-8")
+    (WEB / "releases.html").write_text(build_releases(), encoding="utf-8")
     (WEB / "hobbyist.html").write_text(build_hobbyist(), encoding="utf-8")
     (WEB / "developer.html").write_text(build_developer(), encoding="utf-8")
     (WEB / "agent.html").write_text(build_agent(), encoding="utf-8")

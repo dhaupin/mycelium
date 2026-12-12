@@ -113,7 +113,26 @@ def test_install_page_names_every_registry_and_the_source_path():
 
 def test_marketing_pages_name_the_live_registries():
     home = _text("index.html")
-    assert "Registry installs on npm, PyPI, and crates.io." in home
+    assert "Registry installs on npm, PyPI, and crates.io at 0.2.0." in home
     assert "pip install mycelium-db" in home
     assert "npm install mycelium-db" in _text("developer.html")
     assert "cargo add mycelium-db" in _text("developer.html")
+
+
+def test_releases_page_names_the_tagged_release_and_is_linked():
+    home = _text("index.html")
+    releases = _text("releases.html")
+    assert 'href="/releases"' in home
+    assert "<h1>Releases.</h1>" in releases
+    assert "<code>0.2.0</code>" in releases
+    assert "<code>v0.2.0</code>" in releases
+    assert "mycelium-db@0.2.0" in releases
+    assert "mycelium-db==0.2.0" in releases
+    assert "mycelium-db 0.2.0" in releases
+
+
+def test_home_does_not_call_shipped_replication_a_future_feature():
+    home = _text("index.html")
+    assert "Network shards, replication, or consensus" not in home
+    assert "replication" in home
+    assert "HTTP JSON API" in home

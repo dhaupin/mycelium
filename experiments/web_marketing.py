@@ -140,16 +140,18 @@ brute force, not a synthetic self-hit.</p>
       <li><code>MYCD3</code> deltas replay puts and tombstones with CRC32.</li>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
       <li>Local 4-shard fanout and a bounded browser lab.</li>
-      <li>Registry installs on npm, PyPI, and crates.io.</li>
-      <li>Version-gated release lane for PyPI, npm, and crates.io OIDC.</li>
+      <li>Registry installs on npm, PyPI, and crates.io at 0.2.0.</li>
+      <li>HTTP JSON API, PostgreSQL-wire SQL, branches, backups, transactions,
+      replication, and vector shards.</li>
+      <li>Version-gated release lane with npm and PyPI provenance.</li>
     </ul>
   </div>
   <div class="panel">
     <h3>Not yet</h3>
     <ul>
-      <li>Network shards, replication, or consensus.</li>
-      <li>Cross-shard transactions or online rebalancing.</li>
-      <li>A managed service or hosted control plane.</li>
+      <li>Multi-writer consensus or cross-shard transactions.</li>
+      <li>Online shard rebalancing and a managed control plane.</li>
+      <li>Million-scale or competitor-parity claims before the S2/S5 evidence.</li>
       <li>Universal ranking claims: the frontier is corpus-specific.</li>
     </ul>
   </div>
@@ -506,4 +508,69 @@ a reranker can use the decoded value. The geometry lab is where those choices
 were tested.</p>
 <p><a class="btn" href="/d4-store">Read the store proof</a>
 <a class="btn ghost" href="/findings.html">Read the findings</a></p>
+"""
+
+
+def releases_body() -> str:
+    return """
+<h1>Releases.</h1>
+<p class="lead"><code>0.2.0</code> is the first tagged, provenance-bearing
+release. It is live on npm, PyPI, and crates.io, and the native PyPI wheel is
+live for Linux, macOS, and Windows.</p>
+
+<div class="grid">
+  <a class="card" href="https://www.npmjs.com/package/mycelium-db/v/0.2.0">
+    <div class="bar" style="background:#ffbf69"></div>
+    <h3>npm</h3>
+    <p><code>mycelium-db@0.2.0</code><br>SLSA provenance attestation.</p>
+  </a>
+  <a class="card" href="https://pypi.org/project/mycelium-db/0.2.0/">
+    <div class="bar" style="background:#6ab7ff"></div>
+    <h3>PyPI</h3>
+    <p><code>mycelium-db==0.2.0</code><br>Wheel and sdist with integrity
+    bundles.</p>
+  </a>
+  <a class="card" href="https://pypi.org/project/mycelium-db-native/0.2.0/">
+    <div class="bar" style="background:#7ef0b2"></div>
+    <h3>Native PyPI</h3>
+    <p><code>mycelium-db-native==0.2.0</code><br>Linux, macOS, and Windows
+    wheels.</p>
+  </a>
+  <a class="card" href="https://crates.io/crates/mycelium-db/0.2.0">
+    <div class="bar" style="background:#c6a2ff"></div>
+    <h3>crates.io</h3>
+    <p><code>mycelium-db 0.2.0</code><br>Published through trusted
+    publishing.</p>
+  </a>
+</div>
+
+<h2>0.2.0 &middot; 2026-12-12</h2>
+<p>First tagged release. The tag is <code>v0.2.0</code>; it is immutable.</p>
+<ul>
+  <li>Remote replication over HTTP and a resumable key cursor.</li>
+  <li>Change-feed rotation, durable consumer checkpoints, and pruning.</li>
+  <li><code>MYCS4</code> codec descriptors and range-readable sections.</li>
+  <li>SQL planner, <code>EXPLAIN</code>, and writable PostgreSQL-wire stage 1.</li>
+  <li>Branches, three-way merge, transactions, backups, and vector shards.</li>
+  <li>Fail-closed hardening for <code>MYCS3</code>, <code>MYCS4</code>, and
+  <code>MYCD3</code>.</li>
+</ul>
+<p>Full notes:
+<a href="https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md">CHANGELOG.md</a>
+&middot; release evidence:
+<a href="https://github.com/dhaupin/mycelium/blob/main/labs/reports/T119_RELEASE.md">T119_RELEASE.md</a>.</p>
+
+<h2>0.1.0 &middot; bootstrap</h2>
+<p>The untagged first upload. It proved the package names and the install
+paths, but it has no release tag and the npm upload has no provenance. Use
+0.2.0.</p>
+
+<h2>Verify a release</h2>
+<pre><code>pip install mycelium-db==0.2.0
+npm install mycelium-db@0.2.0
+cargo add mycelium-db@0.2.0
+python scripts/check_published.py</code></pre>
+<p>The check compares all four public projects with the local version. The
+release lane is <code>.github/workflows/release.yml</code>; every publish job
+uses OIDC or trusted publishing, with no long-lived registry token.</p>
 """
