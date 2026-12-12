@@ -1,0 +1,90 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.2.0+d654b6f",
+  "corpus": {
+    "name": "sift1m-subset",
+    "dim": 128,
+    "count": 20000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984",
+    "subset": true
+  },
+  "lane": "e8ivf.compact",
+  "index": "e8ivf",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "auto",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.997,
+    "qps": 568.37,
+    "p50_ms": 1.7454,
+    "p95_ms": 1.8631,
+    "p99_ms": 1.9581,
+    "max_ms": 2.4514,
+    "rss_mb": 127.1,
+    "build_s": 29.81,
+    "index_bytes": 4999484,
+    "bytes_per_query": 4999484.0,
+    "bytes_basis": "full_snapshot_key_hash",
+    "latency_basis": "sum_shard_ms",
+    "index_warm_s": 7.302,
+    "count": 20000
+  },
+  "config": {
+    "stream": true,
+    "shards": 4,
+    "index": "e8ivf",
+    "nprobe": 8,
+    "k": 10,
+    "queries": 100,
+    "count": 20000,
+    "batch": 5000,
+    "compact": true,
+    "warm_index": true,
+    "exact_chunk": 50000
+  },
+  "shards": [
+    {
+      "id": 0,
+      "file": "shard-000.myc",
+      "count": 4956,
+      "bytes": 1238798,
+      "build_s": 7.356,
+      "sha256": "e7fdefe4a01ab5ffe7634aeebee9f243faa0883ef67d5a76b5d52d554b3ad304"
+    },
+    {
+      "id": 1,
+      "file": "shard-001.myc",
+      "count": 5025,
+      "bytes": 1256579,
+      "build_s": 7.573,
+      "sha256": "f4e3ca5f167a40ed32f103c87f43e68e462cc6853c4c2d2d299b7f6020a2e171"
+    },
+    {
+      "id": 2,
+      "file": "shard-002.myc",
+      "count": 5050,
+      "bytes": 1261627,
+      "build_s": 7.515,
+      "sha256": "baff91939737330269a52d15655d163528773019da06259fe5f5f3b379a2dcf0"
+    },
+    {
+      "id": 3,
+      "file": "shard-003.myc",
+      "count": 4969,
+      "bytes": 1242480,
+      "build_s": 7.333,
+      "sha256": "e58c09e249a8d663d9e432565cc90b90fef5e93d394d01b5c85a439e7c77312b"
+    }
+  ],
+  "truth_s": 0.053,
+  "failures": []
+}

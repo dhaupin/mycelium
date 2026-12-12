@@ -205,6 +205,10 @@ class ShardedDB:
             )
         if int(manifest.get("version", 0)) != 1:
             raise ValueError("unsupported portable shard manifest version")
+        if manifest.get("format") == "mycs4":
+            raise ValueError(
+                "MYCS4 shard export needs a range reader, not load_portable"
+            )
         try:
             spec = ShardSpec.from_dict(manifest["spec"])
             dim = int(manifest["dim"])
@@ -454,10 +458,15 @@ class ShardedDB:
         checksum: bool = True,
         fsync: bool = True,
         release_lane: bool = False,
+        format: str = "mycs3",
     ) -> dict:
-        """Write a top-level shard manifest plus one ``MYCS3`` per shard."""
+        """Write a top-level shard manifest plus one portable file per shard."""
         from ..portable import export_snapshot
 
+        output_format = str(format).lower()
+        if output_format not in {"mycs3", "mycs4"}:
+            raise ValueError("portable shard format must be mycs3 or mycs4")
+        suffix = ".mycs4" if output_format == "mycs4" else ".mycs"
         output = Path(output_dir)
         if output.resolve() == self.root.resolve():
             raise ValueError("use a separate directory for a portable shard export")
@@ -473,13 +482,14 @@ class ShardedDB:
         lane_seen = False
         space_seen = False
         for number, shard in enumerate(self.shards):
-            target = output / f"shard-{number:03d}.mycs"
+            target = output / f"shard-{number:03d}{suffix}"
             detail = export_snapshot(
                 shard.path,
                 target,
                 checksum=checksum,
                 fsync=fsync,
                 release_lane=release_lane,
+                format=output_format,
             )
             if lane_visibility is None:
                 lane_visibility = detail["lane_visibility"]
@@ -514,6 +524,7 @@ class ShardedDB:
             "spec_hash": self.spec.spec_hash(),
             "dim": self.dim,
             "shard_count": self.spec.shards,
+            "format": output_format,
             "lane_visibility": lane_visibility or "public",
             "lane": lane,
             "space": space,

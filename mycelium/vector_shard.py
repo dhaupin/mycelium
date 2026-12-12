@@ -225,6 +225,7 @@ def _vector(vector, dim: int) -> np.ndarray:
 
 
 VECTOR_DB_SCHEMA = "mycelium-vector-shard-db@1"
+VECTOR_PORTABLE_SCHEMA = "mycelium-vector-shard-portable@1"
 
 
 class VectorShardedDB:
@@ -415,6 +416,91 @@ class VectorShardedDB:
             self.spec, self.shards, vector, k=k, nprobe=nprobe, **kwargs
         )
 
+    def export_portable(
+        self,
+        output_dir,
+        *,
+        checksum: bool = True,
+        fsync: bool = True,
+        release_lane: bool = False,
+        format: str = "mycs4",
+    ) -> dict:
+        """Write a vector-routed shard manifest plus one portable file per shard."""
+        from .portable import export_snapshot
+
+        output_format = str(format).lower()
+        if output_format not in {"mycs3", "mycs4"}:
+            raise ValueError("portable shard format must be mycs3 or mycs4")
+        suffix = ".mycs4" if output_format == "mycs4" else ".mycs"
+        output = Path(output_dir)
+        if output.resolve() == self.root.resolve():
+            raise ValueError("use a separate directory for a portable shard export")
+        if not all(shard.compact for shard in self.shards):
+            raise ValueError("portable shard export requires compact=True")
+        output.mkdir(parents=True, exist_ok=True)
+        if not self.readonly:
+            self.flush()
+        entries = []
+        lane = None
+        space = None
+        lane_visibility = None
+        lane_seen = False
+        space_seen = False
+        for number, shard in enumerate(self.shards):
+            target = output / f"shard-{number:03d}{suffix}"
+            detail = export_snapshot(
+                shard.path,
+                target,
+                checksum=checksum,
+                fsync=fsync,
+                release_lane=release_lane,
+                format=output_format,
+            )
+            if lane_visibility is None:
+                lane_visibility = detail["lane_visibility"]
+            elif lane_visibility != detail["lane_visibility"]:
+                raise ValueError("portable shard lane visibility mismatch")
+            if not lane_seen:
+                lane = detail["lane"]
+                lane_seen = True
+            elif lane != detail["lane"]:
+                raise ValueError("portable shard lane mismatch")
+            if not space_seen:
+                space = detail["space"]
+                space_seen = True
+            elif space != detail["space"]:
+                raise ValueError("portable shard space mismatch")
+            entries.append(
+                {
+                    "id": number,
+                    "file": target.name,
+                    "count": len(shard),
+                    "sha256": _sha256_file(target),
+                    "codec": self._storage.get("compact_codec", "packed-residual-e8"),
+                    "code_nbytes": detail["code_nbytes"],
+                    "lane_id": (detail["lane"] or {}).get("lane_id"),
+                    "spec_hash": (detail["lane"] or {}).get("spec_hash"),
+                }
+            )
+        manifest = {
+            "schema": VECTOR_PORTABLE_SCHEMA,
+            "version": 1,
+            "spec": self.spec.to_dict(),
+            "spec_hash": self.spec.spec_hash(),
+            "dim": self.dim,
+            "shard_count": self.spec.shards,
+            "format": output_format,
+            "lane_visibility": lane_visibility or "public",
+            "lane": lane,
+            "space": space,
+            "storage": self._storage,
+            "shards": entries,
+        }
+        temporary = output / "manifest.tmp"
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, output / "manifest.json")
+        return manifest
+
     def flush(self) -> Path:
         self._check_writable()
         entries = []
@@ -454,6 +540,151 @@ class VectorShardedDB:
         if self.readonly:
             return self.manifest_path
         return self.flush()
+
+
+class VectorShardedRemote:
+    """Read a vector-routed MYCS4 shard export with bounded range reads.
+
+    Opening reads only each shard header and manifest. A query probes
+    ``nprobe`` shards, reads each probed shard's code section once, decodes it,
+    and fetches keys and payloads only for that shard's local top-k.
+    """
+
+    def __init__(self, root, manifest: dict, spec: VectorShardSpec, snapshots):
+        self.root = Path(root)
+        self.manifest = manifest
+        self.spec = spec
+        self.snapshots = snapshots
+        self.last_search = None
+
+    @classmethod
+    def open(cls, directory, base_url: str | None = None) -> "VectorShardedRemote":
+        from .portable4 import FileRangeSource
+        from .remote import RemoteSnapshot
+
+        root = Path(directory)
+        try:
+            manifest = json.loads(
+                (root / "manifest.json").read_text(encoding="utf-8")
+            )
+        except FileNotFoundError as error:
+            raise FileNotFoundError(f"vector shard manifest is missing: {root}") from error
+        except json.JSONDecodeError as error:
+            raise ValueError("corrupt vector shard manifest") from error
+        if not isinstance(manifest, dict):
+            raise ValueError("vector shard manifest must be an object")
+        if manifest.get("schema") != VECTOR_PORTABLE_SCHEMA:
+            raise ValueError("unsupported vector shard portable schema")
+        if int(manifest.get("version", 0)) != 1:
+            raise ValueError("unsupported vector shard portable version")
+        if manifest.get("format") != "mycs4":
+            raise ValueError("vector shard portable export must be MYCS4")
+        try:
+            spec = VectorShardSpec.from_dict(manifest["spec"])
+            dim = int(manifest["dim"])
+            shard_count = int(manifest["shard_count"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("corrupt vector shard manifest") from error
+        if manifest.get("spec_hash") != spec.spec_hash():
+            raise ValueError("vector shard spec hash mismatch")
+        if dim != spec.dim:
+            raise ValueError("vector shard dimension does not match spec")
+        if shard_count != spec.shards or len(manifest.get("shards", [])) != shard_count:
+            raise ValueError("vector shard count does not match spec")
+        seen = set()
+        snapshots = []
+        for number, entry in enumerate(manifest["shards"]):
+            if not isinstance(entry, dict) or "file" not in entry:
+                raise ValueError("corrupt vector shard entry")
+            if int(entry.get("id", number)) != number:
+                raise ValueError("vector shard ids must be contiguous")
+            name = entry["file"]
+            if not isinstance(name, str) or Path(name).name != name:
+                raise ValueError(f"unsafe vector shard file: {name!r}")
+            if name in seen:
+                raise ValueError(f"duplicate vector shard file: {name}")
+            seen.add(name)
+            if base_url:
+                snapshot = RemoteSnapshot.open(
+                    f"{base_url.rstrip('/')}/{name}"
+                )
+            else:
+                path = root / name
+                if not path.is_file():
+                    raise ValueError(f"missing vector shard file: {path}")
+                snapshot = RemoteSnapshot(FileRangeSource(path))
+            if snapshot.dim != dim:
+                raise ValueError(f"vector shard dimension mismatch: {name}")
+            if "count" in entry and int(entry["count"]) != snapshot.count:
+                raise ValueError(f"vector shard count mismatch: {name}")
+            snapshots.append(snapshot)
+        return cls(root, manifest, spec, snapshots)
+
+    def __len__(self) -> int:
+        return sum(snapshot.count for snapshot in self.snapshots)
+
+    def route(self, vector, nprobe: int | None = None) -> list[int]:
+        return self.spec.route(vector, nprobe)
+
+    def search(self, vector, k: int = 10, *, nprobe: int | None = None):
+        routed = self.spec.route(vector, nprobe)
+        before_bytes = [
+            self.snapshots[number].source.stats().bytes_read for number in routed
+        ]
+        before_requests = [
+            self.snapshots[number].source.stats().requests for number in routed
+        ]
+        matches = []
+        for number in routed:
+            for key, distance, payload, index in self.snapshots[number].search(
+                vector, k=k
+            ):
+                matches.append(VectorShardMatch(key, distance, payload, number))
+        after_bytes = [
+            self.snapshots[number].source.stats().bytes_read for number in routed
+        ]
+        after_requests = [
+            self.snapshots[number].source.stats().requests for number in routed
+        ]
+        self.last_search = {
+            "shards": routed,
+            "bytes_read": sum(after - before for after, before in zip(after_bytes, before_bytes)),
+            "requests": sum(
+                after - before for after, before in zip(after_requests, before_requests)
+            ),
+        }
+        matches.sort(key=lambda match: (match.distance, match.key))
+        return matches[:k]
+
+    def stats(self) -> dict:
+        total_bytes = sum(snapshot.header.file_length for snapshot in self.snapshots)
+        last = self.last_search or {}
+        return {
+            "schema": VECTOR_PORTABLE_SCHEMA,
+            "dim": self.dim,
+            "shards": self.spec.shards,
+            "count": len(self),
+            "total_bytes": total_bytes,
+            "format": self.manifest.get("format"),
+            "lane": self.manifest.get("lane"),
+            "space": self.manifest.get("space"),
+            "last_search": dict(last),
+            "bytes_fraction": round(
+                float(last.get("bytes_read", 0)) / max(total_bytes, 1), 6
+            ),
+        }
+
+    @property
+    def dim(self) -> int:
+        return self.spec.dim
+
+    def clear_cache(self) -> None:
+        """Forget decoded shard data so the next query pays the range read."""
+        for snapshot in self.snapshots:
+            snapshot.clear_cache()
+
+    def close(self) -> None:
+        return None
 
 
 def _sha256_file(path: Path) -> str:

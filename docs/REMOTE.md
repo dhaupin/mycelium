@@ -111,3 +111,20 @@ and reads one record through `RemoteSnapshot`. The measured receipt is
 The read fetches the header, manifest, one record-index pair, one key, one
 payload, and one code. `verify=True` re-reads whole sections and is the
 integrity path, not the normal record read.
+
+## Vector-routed shard fanout
+
+`VectorShardedDB.export_portable(format="mycs4")` writes one MYCS4 per shard
+plus a centroid manifest. `VectorShardedRemote` opens only the headers and
+manifests, routes a query to `nprobe` shards, reads each probed shard's code
+section once, and fetches keys and payloads only for the local top-k. The
+receipt is `labs/data/vector_fanout_receipt.json`: on 2,000 x 64D with four
+shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
+0.396/0.672/0.996. The 18.1% case is one routed shard, not the whole object.
+
+Node has the same reader: `VectorShardedRemote` and `routeVectorShards()` in
+`integrations/vant/lib/mycelium-range.js`. It validates the portable manifest,
+routes the query, and reads only the probed shards. `ShardedDB.export_portable(
+format="mycs4")` writes the same per-shard format for key-hash shards.
+`ShardedDB.load_portable()` rejects MYCS4 on purpose; use `RemoteSnapshot` or
+`VectorShardedRemote` for the range path.

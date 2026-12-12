@@ -59,3 +59,7 @@ htmlcov/
 Thumbs.db
 .idea/
 .vscode/
+
+labs/data/vector-fanout/
+labs/data/stream-shards/
+labs/data/stream-*/

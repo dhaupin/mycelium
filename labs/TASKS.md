@@ -11,6 +11,8 @@ planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
 collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
+S3 now has a bounded-memory streaming loader and Python/Node MYCS4 vector
+fanout; the 10M run and 24-hour soak still need a durable host.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -122,6 +124,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
 | T119 | Cut 0.2.0 | done | tag `v0.2.0` at `74b6e31`; dry run green; release run `48934572916` fully green; all four public projects publish 0.2.0; npm and both PyPI projects carry provenance. The first run failed pure PyPI and npm until their trusted publishers were fixed. Report: `labs/reports/T119_RELEASE.md` |
 | T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
+| T121 | 1M memory, reopen, and bounded S3/S5 evidence | done | 1M SIFT1M `e8ivf` warm/reopen: recall 0.99799, p50 87.87 ms, 9.98 QPS, 10.4 GB peak, 105.6 s reopen; bounded 200k 4-shard slice; 60 s soak and 200/200 MYCS4 fuzz; reports `labs/reports/T121_MEMORY.md`, `S3_SHARDS.md`, `S5_RELIABILITY.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -164,7 +167,9 @@ the engine gates; S1+ need the current release work to settle.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
-| S3 | 10M-vector and shard fanout | todo | range-readable plan + shard manifest |
+| S3 | 10M-vector and shard fanout | in_progress | Streaming loader and 20k SIFT smoke done; 10M host run pending. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md` |
+| S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
+| S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |
@@ -2641,3 +2646,26 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   2,022 of 128,856 bytes (1.57%) in 8 range requests.
 - The 24-hour soak and 10M run still need a durable host. The Python compact
   codec is the build bottleneck without the native wheel (~1.07 ms/vector).
+
+## 2026-12-12 - S3a/S3b: streaming loader and MYCS4 vector fanout
+
+- Added `experiments/stream_scale.py`: fixed 4,096-row synthetic blocks, HDF5
+  chunk reads, one shard built and closed at a time, chunked exact top-k, and
+  a `mycelium-scale-run@1` receipt that `experiments/scale_contract.py`
+  validates. `--max-rss-mb` writes a failure receipt instead of being OOM-killed.
+- 20k SIFT1M subset, 4 shards, `e8ivf`, `nprobe=8`, compact, warm: recall
+  0.9970, p50 1.75 ms, 568.4 QPS, 127.1 MB RSS, 5.0 MB snapshot. This is a
+  bounded smoke, not the 10M gate. Receipt: `labs/data/stream_scale_smoke.json`.
+- Added MYCS4 shard export to `ShardedDB` and `VectorShardedDB`, plus
+  `VectorShardedRemote`: open reads headers/manifests only; a query probes
+  `nprobe` shards, reads each probed shard's code section once, and fetches
+  keys/payloads only for the local top-k.
+- 2,000 x 64D, 4 shards, compact, 100 queries: nprobe 1/2/4 reads
+  18.1/36.1/71.9% of snapshot bytes at 0.396/0.672/0.996 recall. Receipt:
+  `labs/data/vector_fanout_receipt.json`; report: `labs/reports/S3_STREAM.md`.
+- Node parity: `VectorShardedRemote`/`routeVectorShards` in
+  `integrations/vant/lib/mycelium-range.js`; `tests/vector_fanout_node.test.mjs`
+  serves the Python export over HTTP and matches the Python top-k.
+- The 10M run still needs a host with enough RAM and a native wheel. The
+  streaming path bounds the working set to one shard plus one batch; it does
+  not make the 10M build fast without the native codec.

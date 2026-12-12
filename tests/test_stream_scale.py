@@ -1,0 +1,113 @@
+"""Streaming scale runner: chunk stability, shard build, and failure receipt."""
+
+from argparse import Namespace
+
+import numpy as np
+import pytest
+
+from experiments.scale_contract import validate_result
+from experiments.scale_run import exact_top_k
+from experiments.stream_scale import (
+    _synthetic_chunks,
+    exact_top_k_stream,
+    run,
+)
+from mycelium.store.sharding import ShardedDB
+
+
+def _args(tmp_path, **overrides):
+    values = {
+        "corpus": "synthetic",
+        "data_dir": str(tmp_path / "missing.h5"),
+        "count": 400,
+        "dim": 8,
+        "queries": 5,
+        "k": 10,
+        "seed": 7,
+        "shards": 4,
+        "index": "flat",
+        "nprobe": None,
+        "batch": 50,
+        "exact_chunk": 64,
+        "compact": True,
+        "warm_index": True,
+        "max_rss_mb": 0.0,
+        "root": str(tmp_path / "shards"),
+        "out": str(tmp_path / "out.json"),
+    }
+    values.update(overrides)
+    return Namespace(**values)
+
+
+def _chunk_rows(count, dim, batch, seed):
+    rows = {}
+    for start, block in _synthetic_chunks(count, dim, batch, seed):
+        for offset, row in enumerate(block):
+            rows[start + offset] = row
+    return rows
+
+
+def test_synthetic_chunks_do_not_depend_on_batch_size():
+    small = _chunk_rows(300, 8, 7, 11)
+    large = _chunk_rows(300, 8, 64, 11)
+    assert small.keys() == large.keys()
+    for index in small:
+        assert np.array_equal(small[index], large[index])
+
+
+def test_exact_top_k_stream_matches_the_in_memory_result():
+    rng = np.random.default_rng(3)
+    base = rng.normal(size=(500, 8)).astype(np.float32)
+    query = rng.normal(size=(6, 8)).astype(np.float32)
+    expected = exact_top_k(base, query, 10, chunk=64)
+    found = exact_top_k_stream(
+        lambda: ((start, base[start : start + 64]) for start in range(0, len(base), 64)),
+        query,
+        10,
+    )
+    assert np.array_equal(found, expected)
+
+
+def test_streaming_build_is_a_valid_sharded_database(tmp_path):
+    args = _args(tmp_path)
+    receipt = run(args)
+    assert receipt["failures"] == []
+    assert receipt["schema"] == "mycelium-scale-run@1"
+    assert receipt["metrics"]["recall_at_10"] == 1.0
+    assert sum(entry["count"] for entry in receipt["shards"]) == 400
+    assert len(receipt["shards"]) == 4
+    validate_result(receipt)
+
+    database = ShardedDB(args.root, readonly=True)
+    assert database.stats()["count"] == 400
+    assert database.search([0.0] * 8, k=5)
+
+
+def test_streaming_memory_budget_writes_a_failure_receipt(tmp_path):
+    receipt = run(_args(tmp_path, max_rss_mb=0.001))
+    assert receipt["failures"]
+    assert receipt["failures"][0]["code"] == "memory_budget"
+    validate_result(receipt)
+
+
+def test_hdf5_streaming_recomputes_truth_for_a_subset(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    rng = np.random.default_rng(5)
+    path = tmp_path / "corpus.h5"
+    with h5py.File(path, "w") as handle:
+        handle.create_dataset("train", data=rng.normal(size=(200, 8)).astype("float32"))
+        handle.create_dataset("test", data=rng.normal(size=(5, 8)).astype("float32"))
+    args = _args(
+        tmp_path,
+        corpus="sift1m",
+        data_dir=str(path),
+        count=100,
+        shards=2,
+        batch=32,
+        compact=False,
+    )
+    receipt = run(args)
+    assert receipt["failures"] == []
+    assert receipt["corpus"]["subset"] is True
+    assert receipt["metrics"]["recall_at_10"] == 1.0
+    validate_result(receipt)

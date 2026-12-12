@@ -1,0 +1,48 @@
+{
+  "schema": "mycelium-vector-fanout@1",
+  "count": 2000,
+  "dim": 64,
+  "queries": 100,
+  "shards": 4,
+  "seed": 11,
+  "total_bytes": 261296,
+  "open_bytes": 12301,
+  "results": [
+    {
+      "nprobe": 1,
+      "recall_at_10": 0.396,
+      "p50_ms": 26.5006,
+      "p95_ms": 32.8973,
+      "p99_ms": 36.234,
+      "bytes_per_query": 47182.06,
+      "bytes_fraction": 0.180569,
+      "shards_contacted": 1
+    },
+    {
+      "nprobe": 2,
+      "recall_at_10": 0.672,
+      "p50_ms": 54.7032,
+      "p95_ms": 63.9383,
+      "p99_ms": 72.5797,
+      "bytes_per_query": 94275.23,
+      "bytes_fraction": 0.360799,
+      "shards_contacted": 2
+    },
+    {
+      "nprobe": 4,
+      "recall_at_10": 0.996,
+      "p50_ms": 107.2364,
+      "p95_ms": 119.9783,
+      "p99_ms": 130.7306,
+      "bytes_per_query": 187898.02,
+      "bytes_fraction": 0.7191,
+      "shards_contacted": 4
+    }
+  ],
+  "notes": [
+    "nprobe=4 reads every shard's code section; keys and payloads are fetched only for each shard's local top-k.",
+    "bytes_fraction excludes the one-time header/manifest reads at open.",
+    "Each query is measured cold: the decoded shard cache is cleared first.",
+    "This is a local file range read; the HTTP path uses the same reader."
+  ]
+}

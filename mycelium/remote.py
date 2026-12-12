@@ -19,6 +19,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+import numpy as np
+
 from .portable4 import (
     SECTION_CODES,
     SECTION_KEY_BLOB,
@@ -29,6 +31,7 @@ from .portable4 import (
     read_header,
     read_section,
 )
+from .store.codecs import codec_from_metadata
 
 _CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-(\d+)/(\d+|\*)")
 
@@ -188,12 +191,16 @@ class RemoteSnapshot:
         self.count = int(manifest["count"])
         self.dim = int(manifest["dim"])
         self.code_nbytes = int(manifest["code_nbytes"])
+        self._raw_codes = None
+        self._codes = None
+        self._vectors = None
+        self._codec = None
 
     @classmethod
     def open(cls, url: str, headers=None, timeout: float = 30.0) -> "RemoteSnapshot":
         return cls(HttpRangeSource(url, headers=headers, timeout=timeout))
 
-    def record(self, index: int, verify: bool = False):
+    def _offsets(self, index: int) -> tuple[int, int, int, int]:
         if index < 0 or index >= self.count:
             raise IndexError(f"record index {index} is outside 0..{self.count - 1}")
         index_section = self.header.section(SECTION_RECORD_INDEX)
@@ -210,6 +217,13 @@ class RemoteSnapshot:
             or payload_end > payload_section.length
         ):
             raise ValueError("MYCS4 record offsets are outside the blobs")
+        return key_start, key_end, payload_start, payload_end
+
+    def key_payload(self, index: int):
+        """Read one key and payload without touching the code section."""
+        key_start, key_end, payload_start, payload_end = self._offsets(index)
+        key_section = self.header.section(SECTION_KEY_BLOB)
+        payload_section = self.header.section(SECTION_PAYLOAD_BLOB)
         key = self.source.read(
             key_section.offset + key_start, key_end - key_start
         ).decode("utf-8")
@@ -217,6 +231,10 @@ class RemoteSnapshot:
             payload_section.offset + payload_start, payload_end - payload_start
         )
         payload = json.loads(payload_raw.decode("utf-8")) if payload_raw else None
+        return key, payload
+
+    def record(self, index: int, verify: bool = False):
+        key, payload = self.key_payload(index)
         code_section = self.header.section(SECTION_CODES)
         code = self.source.read(
             code_section.offset + index * self.code_nbytes, self.code_nbytes
@@ -231,6 +249,74 @@ class RemoteSnapshot:
             ):
                 read_section(self.source, self.header, section_id)
         return key, payload, code
+
+    def clear_cache(self) -> None:
+        """Drop cached ranges; the next read fetches them again."""
+        self._raw_codes = None
+        self._codes = None
+        self._vectors = None
+        self._codec = None
+
+    def _code_bytes(self) -> bytes:
+        if self._raw_codes is None:
+            self._raw_codes = read_section(self.source, self.header, SECTION_CODES)
+        return self._raw_codes
+
+    def codes(self) -> list[bytes]:
+        """Read the code section once and split it into fixed-width codes."""
+        if self._codes is None:
+            raw = self._code_bytes()
+            self._codes = [
+                raw[index * self.code_nbytes : (index + 1) * self.code_nbytes]
+                for index in range(self.count)
+            ]
+        return self._codes
+
+    def vectors(self) -> np.ndarray:
+        """Decode every code once; the caller owns the in-memory array."""
+        if self._vectors is None:
+            if self._codec is None:
+                self._codec = codec_from_metadata(self.manifest)
+            self._vectors = np.asarray(
+                self._codec.decode_batch(self.codes()), dtype=float
+            )
+        return self._vectors
+
+    def search(self, vector, k: int = 10, chunk: int = 50000):
+        """Search one shard by reading its code section in bounded chunks."""
+        query = np.asarray(vector, dtype=float)
+        if query.shape != (self.dim,):
+            raise ValueError(f"query must have dimension {self.dim}")
+        if k < 0:
+            raise ValueError("k must not be negative")
+        if chunk <= 0:
+            raise ValueError("chunk must be positive")
+        if k == 0 or self.count == 0:
+            return []
+        if self._codec is None:
+            self._codec = codec_from_metadata(self.manifest)
+        raw = self._code_bytes()
+        query_norm = float(query @ query)
+        best = []
+        for start in range(0, self.count, chunk):
+            stop = min(start + chunk, self.count)
+            codes = [
+                raw[index * self.code_nbytes : (index + 1) * self.code_nbytes]
+                for index in range(start, stop)
+            ]
+            vectors = np.asarray(self._codec.decode_batch(codes), dtype=float)
+            norms = np.einsum("ij,ij->i", vectors, vectors)
+            distances = norms + query_norm - 2.0 * (vectors @ query)
+            take = min(k, len(distances))
+            local = np.argpartition(distances, take - 1)[:take]
+            best.extend((float(distances[position]), start + int(position)) for position in local)
+            best.sort(key=lambda item: (item[0], item[1]))
+            best = best[:k]
+        results = []
+        for distance, position in best:
+            key, payload = self.key_payload(position)
+            results.append((key, distance, payload, position))
+        return results
 
     def records(self, verify: bool = False):
         for index in range(self.count):

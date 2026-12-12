@@ -735,3 +735,23 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   7.56 s, first search 3.97 ms, p50 3.63 ms. The SIFT1M warm run remains open;
   the prior attempt reached 9.0 GB RSS on a 15 GB host before the sandbox died,
   so cap and sample it rather than running it unbounded.
+
+- T121/B5a/B8 (2026-12-12): `experiments/stream_scale.py` is the bounded-memory
+  path for the 10M gate. It reads/generates fixed blocks, builds one shard at a
+  time, computes exact truth in chunks, and writes a validated
+  `mycelium-scale-run@1` receipt; `--max-rss-mb` writes a failure receipt. A
+  20k SIFT subset, 4 shards, `e8ivf` `nprobe=8`, compact/warm: recall 0.9970,
+  p50 1.75 ms, 568.4 QPS, 127.1 MB RSS, 5.0 MB snapshot. This is a smoke, not
+  the 10M gate.
+- `ShardedDB.export_portable(format="mycs4")` and
+  `VectorShardedDB.export_portable(format="mycs4")` write per-shard MYCS4.
+  `VectorShardedRemote` (Python and Node) opens headers/manifests only, routes
+  to `nprobe` shards, reads each probed shard's code section once, and fetches
+  keys/payloads only for local top-k. 2k x 64D, 4 shards, 100 queries: nprobe 1/2/4 reads
+  18.1/36.1/71.9% of snapshot bytes at recall 0.396/0.672/0.996. Receipt:
+  `labs/data/vector_fanout_receipt.json`; report: `labs/reports/S3_STREAM.md`.
+- The 10M run and the 24-hour soak still need a durable host. The measured 1M
+  peak is 10.4 GB, so a phone is suitable only for the 60-second soak and small
+  slices, not the gates. Use the native wheel for a practical 10M build.
+- Tests after this batch: 799 Python (9 skipped), 240 Node; docs link check 125
+  files, 0 missing.

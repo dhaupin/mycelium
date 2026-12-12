@@ -53,6 +53,22 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E46 | DB contract | `pytest tests/test_db_contract.py` | local writer lifecycle | lock, context close, iteration, closed errors |
 | E47 | Duoprism exceptional sweep | `python -m experiments.duoprism_exceptional` | 6,441 cases, `{3}x{3}` / `{4}x{4}` / `{3}x{5}` | 0 exceptional matches; plane-preserving cases are duoprisms (1,728/1,728); max V 71 |
 
+## Scale and reliability
+
+| ID | Experiment | Command | Data | Key result |
+| --- | --- | --- | --- | --- |
+| S0 | Benchmark contract | `python experiments/scale_contract.py manifest` | corpus manifest + schema | result validator |
+| S1 | 1M SIFT1M flat | `python -m experiments.scale_run ...` | 1M x 128D | 0.998 recall, p50 336.9 ms, 2.9 QPS |
+| S2 | External baselines | `python -m experiments.baselines ...` | SIFT1M | FAISS, pgvector, Qdrant comparison |
+| S3 | 200k shard slice | `python -m experiments.scale_shards ...` | 200k x 128D, 4 shards | recall 1.0; bytes/query = full snapshot |
+| S3a | Streaming loader | `python -m experiments.stream_scale ...` | 20k SIFT subset | 0.997 recall, 127.1 MB RSS; 10M host run pending |
+| S3b | MYCS4 vector fanout | `python -m experiments.vector_fanout_receipt` | 2k x 64D, 4 shards | 18.1/36.1/71.9% bytes at nprobe 1/2/4 |
+| S5 | Reliability slice | `python -m experiments.reliability ...` | fault/fuzz/soak | 11/11 faults, 200/200 MYCS4 fuzz, 60 s soak |
+| T121 | 1M warm/reopen | `python -m experiments.scale_run ... --warm-index --reopen` | 1M x 128D | 0.99799 recall, p50 87.87 ms, 10.4 GB peak |
+
+Reports: `labs/reports/T72_SCALE.md`, `S2_BASELINES.md`, `S3_SHARDS.md`,
+`S3_STREAM.md`, `S5_RELIABILITY.md`, `T121_MEMORY.md`.
+
 ## Reproduce
 
 ```bash

@@ -1,0 +1,429 @@
+"""Streaming scale runner for the 10M shard/fanout gate.
+
+``scale_run.py`` materializes the whole corpus and builds one ``ShardedDB`` in
+one process. That is fine at 1M and wrong at 10M. This runner reads or generates
+the corpus in fixed blocks, builds one shard at a time, and computes exact
+ground truth in chunks. Its working set is one shard plus one query batch.
+
+The receipt uses the ``mycelium-scale-run@1`` schema, so
+``experiments/scale_contract.py validate`` checks it like any other result.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import os
+import platform
+import shutil
+import time
+from pathlib import Path
+
+import numpy as np
+
+from experiments.scale_run import (
+    _code_version,
+    _cpu_name,
+    _file_sha256,
+    _ram_gb,
+    _rss_mb,
+)
+from mycelium.store.kv import MyceliumKV
+from mycelium.store.sharding import (
+    MANIFEST_SCHEMA,
+    ShardSpec,
+    _sha256_file,
+)
+
+BLOCK = 4096
+
+
+class MemoryBudgetError(RuntimeError):
+    """The configured RSS budget was exceeded."""
+
+
+def _synthetic_block(seed: int, start: int, stop: int, dim: int) -> np.ndarray:
+    rows = []
+    for block_start in range(start, stop, BLOCK):
+        count = min(BLOCK, stop - block_start)
+        rng = np.random.default_rng([seed, block_start])
+        rows.append(rng.normal(size=(count, dim)).astype(np.float32))
+    if not rows:
+        return np.empty((0, dim), dtype=np.float32)
+    return np.concatenate(rows)
+
+
+def _synthetic_chunks(count: int, dim: int, batch: int, seed: int):
+    for start in range(0, count, batch):
+        stop = min(start + batch, count)
+        block_start = (start // BLOCK) * BLOCK
+        parts = []
+        while block_start < stop:
+            block_stop = min(block_start + BLOCK, count)
+            block = _synthetic_block(seed, block_start, block_stop, dim)
+            low = max(start, block_start) - block_start
+            high = min(stop, block_stop) - block_start
+            parts.append(block[low:high])
+            block_start = block_stop
+        yield start, np.concatenate(parts) if parts else np.empty((0, dim), np.float32)
+
+
+def _hdf5_chunks(path: Path, count: int, batch: int):
+    import h5py
+
+    with h5py.File(path, "r") as handle:
+        total = min(count, len(handle["train"]))
+        for start in range(0, total, batch):
+            stop = min(start + batch, total)
+            yield start, np.asarray(handle["train"][start:stop], dtype=np.float32)
+
+
+def _hdf5_query(path: Path, queries: int, k: int, count: int):
+    import h5py
+
+    with h5py.File(path, "r") as handle:
+        full = len(handle["train"])
+        query = np.asarray(handle["test"][:queries], dtype=np.float32)
+        neighbors = None
+        if count == full and "neighbors" in handle:
+            neighbors = np.asarray(handle["neighbors"][:queries, :k], dtype=np.int64)
+    return query, neighbors
+
+
+def exact_top_k_stream(factory, query, k: int, chunk: int = 50000):
+    """Exact top-k over a chunked corpus without materializing it."""
+    query = np.asarray(query, dtype=np.float32)
+    query_norm = np.einsum("ij,ij->i", query, query)
+    best_dist = np.full((len(query), k), np.inf, dtype=np.float32)
+    best_idx = np.full((len(query), k), -1, dtype=np.int64)
+    for start, block in factory():
+        block = np.asarray(block, dtype=np.float32)
+        if not len(block):
+            continue
+        block_norm = np.einsum("ij,ij->i", block, block)
+        distances = (
+            query_norm[:, None]
+            + block_norm[None, :]
+            - 2.0 * (query @ block.T)
+        )
+        take = min(k, distances.shape[1])
+        local = np.argpartition(distances, take - 1, axis=1)[:, :take]
+        local_dist = np.take_along_axis(distances, local, axis=1)
+        merged_dist = np.concatenate([best_dist, local_dist], axis=1)
+        merged_idx = np.concatenate([best_idx, local + start], axis=1)
+        keep = np.argpartition(merged_dist, k - 1, axis=1)[:, :k]
+        best_dist = np.take_along_axis(merged_dist, keep, axis=1)
+        best_idx = np.take_along_axis(merged_idx, keep, axis=1)
+    order = np.argsort(best_dist, axis=1)
+    return np.take_along_axis(best_idx, order, axis=1)
+
+
+def build_shards(args, spec: ShardSpec, dim: int, factory):
+    root = Path(args.root)
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True, exist_ok=True)
+    storage = {
+        "index": args.index,
+        "compact": bool(args.compact),
+        "fsync": False,
+        "auto_flush": False,
+    }
+    if args.nprobe is not None:
+        storage["nprobe"] = args.nprobe
+    entries = []
+    first_meta = None
+    build_started = time.perf_counter()
+    index_warm_s = 0.0
+    max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+    for number in range(spec.shards):
+        path = root / f"shard-{number:03d}.myc"
+        store = MyceliumKV(dim, path=path, **storage)
+        if first_meta is None:
+            first_meta = {"lane_visibility": store.lane_visibility}
+            if store.compact:
+                first_meta.update(
+                    {
+                        "compact_codec": store.compact_codec,
+                        "compact_bits": store.compact_bits,
+                        "residual_bits": store.residual_bits,
+                    }
+                )
+        shard_started = time.perf_counter()
+        keys: list[str] = []
+        vectors: list = []
+        for start, block in factory():
+            if max_rss and _rss_mb() > max_rss:
+                del store
+                gc.collect()
+                raise MemoryBudgetError(
+                    f"memory budget exceeded during build: {_rss_mb():.0f} MB "
+                    f"> {max_rss:.0f} MB"
+                )
+            block = np.asarray(block, dtype=np.float32)
+            mask = np.fromiter(
+                (
+                    spec.shard_for(str(start + offset)) == number
+                    for offset in range(len(block))
+                ),
+                dtype=bool,
+                count=len(block),
+            )
+            if not mask.any():
+                continue
+            selected = block[mask]
+            keys.extend(str(start + int(offset)) for offset in np.nonzero(mask)[0])
+            vectors.extend(selected)
+            if len(keys) >= args.batch:
+                store.put_many(keys, vectors)
+                keys = []
+                vectors = []
+        if keys:
+            store.put_many(keys, vectors)
+        store.flush()
+        if getattr(args, "warm_index", False):
+            warm_started = time.perf_counter()
+            store._ensure_index()
+            store.flush()
+            index_warm_s += time.perf_counter() - warm_started
+        size = path.stat().st_size
+        entries.append(
+            {
+                "id": number,
+                "file": path.name,
+                "count": len(store),
+                "bytes": size,
+                "build_s": round(time.perf_counter() - shard_started, 3),
+                "sha256": _sha256_file(path),
+            }
+        )
+        del store
+        gc.collect()
+    storage_meta = {
+        "index": args.index,
+        "compact": bool(args.compact),
+    }
+    if args.nprobe is not None:
+        storage_meta["nprobe"] = args.nprobe
+    if first_meta:
+        storage_meta.update(first_meta)
+    manifest = {
+        "schema": MANIFEST_SCHEMA,
+        "spec": spec.to_dict(),
+        "spec_hash": spec.spec_hash(),
+        "storage": storage_meta,
+        "shards": entries,
+    }
+    temporary = root / "manifest.tmp"
+    temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, root / "manifest.json")
+    return {
+        "entries": entries,
+        "build_s": round(time.perf_counter() - build_started, 3),
+        "index_warm_s": round(index_warm_s, 3),
+        "snapshot_total": sum(entry["bytes"] for entry in entries),
+        "manifest": root / "manifest.json",
+    }
+
+
+def search_shards(args, entries, query, truth, k: int):
+    root = Path(args.root)
+    matches_by_query = [[] for _ in query]
+    latencies = [0.0] * len(query)
+    max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+    for number, entry in enumerate(entries):
+        store = MyceliumKV.load(root / entry["file"])
+        store.auto_flush = False
+        for position, vector in enumerate(query):
+            started = time.perf_counter()
+            for match in store.nearest(vector, k=k):
+                matches_by_query[position].append((match.distance, match.key, number))
+            latencies[position] += (time.perf_counter() - started) * 1000
+        del store
+        gc.collect()
+        if max_rss and _rss_mb() > max_rss:
+            raise MemoryBudgetError(
+                f"memory budget exceeded during search: {_rss_mb():.0f} MB "
+                f"> {max_rss:.0f} MB"
+            )
+    recalls = []
+    for position in range(len(query)):
+        matches = sorted(matches_by_query[position], key=lambda item: (item[0], item[1]))
+        expected = {str(int(value)) for value in truth[position][:k]}
+        actual = {key for _, key, _ in matches[:k]}
+        recalls.append(len(expected.intersection(actual)) / max(1, len(expected)))
+    ordered = np.sort(np.asarray(latencies, dtype=float))
+    elapsed = sum(latencies) / 1000
+    return {
+        "recall_at_10": round(float(np.mean(recalls)), 6) if recalls else 0.0,
+        "qps": round(len(query) / max(elapsed, 1e-9), 2),
+        "p50_ms": round(float(np.percentile(ordered, 50)), 4) if len(ordered) else 0.0,
+        "p95_ms": round(float(np.percentile(ordered, 95)), 4) if len(ordered) else 0.0,
+        "p99_ms": round(float(np.percentile(ordered, 99)), 4) if len(ordered) else 0.0,
+        "max_ms": round(float(ordered[-1]), 4) if len(ordered) else 0.0,
+        "latency_basis": "sum_shard_ms",
+    }
+
+
+def run(args) -> dict:
+    failures = []
+    if args.corpus == "synthetic":
+        dim = int(args.dim)
+        count = int(args.count)
+        query = _synthetic_block(args.seed + 1, 0, args.queries, dim)
+        truth = None
+        corpus = {
+            "name": "synthetic-gaussian",
+            "dim": dim,
+            "count": count,
+            "synthetic": True,
+            "seed": int(args.seed),
+        }
+        factory = lambda: _synthetic_chunks(count, dim, args.batch, args.seed)
+    else:
+        path = Path(args.data_dir)
+        if not path.is_file():
+            raise SystemExit(f"streaming loader needs an HDF5 file: {path}")
+        import h5py
+
+        with h5py.File(path, "r") as handle:
+            full = len(handle["train"])
+            dim = int(handle["train"].shape[1])
+        count = int(args.count or full)
+        if count > full:
+            raise SystemExit(f"--count {count} exceeds the corpus ({full})")
+        query, truth = _hdf5_query(path, args.queries, args.k, count)
+        corpus = {
+            "name": "sift1m" if count == full else "sift1m-subset",
+            "dim": dim,
+            "count": count,
+            "synthetic": False,
+            "sha256": _file_sha256(path),
+        }
+        if count != full:
+            corpus["subset"] = True
+        factory = lambda: _hdf5_chunks(path, count, args.batch)
+
+    spec = ShardSpec(dim, int(args.shards))
+    truth_started = time.perf_counter()
+    if truth is None:
+        truth = exact_top_k_stream(factory, query, args.k, args.exact_chunk)
+    truth_s = round(time.perf_counter() - truth_started, 3)
+
+    metrics = {
+        "recall_at_10": 0.0,
+        "qps": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "max_ms": 0.0,
+        "rss_mb": _rss_mb(),
+        "build_s": 0.0,
+        "index_bytes": 0,
+        "bytes_per_query": 0.0,
+        "bytes_basis": "full_snapshot_key_hash",
+        "latency_basis": "sum_shard_ms",
+    }
+    entries = []
+    build = {"build_s": 0.0, "index_warm_s": 0.0, "snapshot_total": 0}
+    try:
+        build = build_shards(args, spec, dim, factory)
+        entries = build["entries"]
+        found = search_shards(args, build["entries"], query, truth, args.k)
+        metrics.update(found)
+        metrics.update(
+            {
+                "rss_mb": _rss_mb(),
+                "build_s": build["build_s"],
+                "index_bytes": int(build["snapshot_total"]),
+                "bytes_per_query": float(build["snapshot_total"]),
+                "index_warm_s": build["index_warm_s"],
+                "count": count,
+            }
+        )
+        max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+        if max_rss and _rss_mb() > max_rss:
+            raise MemoryBudgetError(
+                f"memory budget exceeded after search: {_rss_mb():.0f} MB "
+                f"> {max_rss:.0f} MB"
+            )
+    except MemoryBudgetError as error:
+        failures.append(
+            {"stage": "run", "code": "memory_budget", "error": str(error)}
+        )
+
+    receipt = {
+        "schema": "mycelium-scale-run@1",
+        "code_version": _code_version(),
+        "corpus": corpus,
+        "lane": f"{args.index}.{'compact' if args.compact else 'exact'}",
+        "index": args.index,
+        "hardware": {
+            "cpu": _cpu_name(),
+            "cores": os.cpu_count() or 1,
+            "ram_gb": _ram_gb(),
+            "disk": "unknown",
+        },
+        "runtime": {
+            "python": platform.python_version(),
+            "native": os.environ.get("MYCELIUM_NATIVE", "auto"),
+            "node": None,
+        },
+        "metrics": metrics,
+        "config": {
+            "stream": True,
+            "shards": int(args.shards),
+            "index": args.index,
+            "nprobe": args.nprobe,
+            "k": args.k,
+            "queries": len(query),
+            "count": count,
+            "batch": args.batch,
+            "compact": bool(args.compact),
+            "warm_index": bool(getattr(args, "warm_index", False)),
+            "exact_chunk": args.exact_chunk,
+        },
+        "shards": entries,
+        "truth_s": truth_s,
+        "failures": failures,
+    }
+    return receipt
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", choices=["synthetic", "sift1m"], default="synthetic")
+    parser.add_argument("--data-dir", default="/workspace/data/sift-128-euclidean.hdf5")
+    parser.add_argument("--count", type=int, default=10_000_000)
+    parser.add_argument("--dim", type=int, default=128)
+    parser.add_argument("--queries", type=int, default=200)
+    parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--shards", type=int, default=4)
+    parser.add_argument("--index", default="e8ivf", choices=["flat", "ivf", "e8ivf"])
+    parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--batch", type=int, default=10000)
+    parser.add_argument("--exact-chunk", type=int, default=50000)
+    parser.add_argument("--compact", action="store_true")
+    parser.add_argument("--warm-index", action="store_true")
+    parser.add_argument("--max-rss-mb", type=float, default=0.0)
+    parser.add_argument("--root", default="labs/data/stream-shards")
+    parser.add_argument("--out", default="labs/data/stream_scale.json")
+    args = parser.parse_args(argv)
+    receipt = run(args)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    metrics = receipt["metrics"]
+    print(
+        f"{receipt['corpus']['name']} {receipt['corpus']['count']} vectors "
+        f"{receipt['config']['shards']} shards recall@10="
+        f"{metrics['recall_at_10']:.4f} p50={metrics['p50_ms']:.2f}ms "
+        f"qps={metrics['qps']:.1f} -> {out}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

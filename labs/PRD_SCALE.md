@@ -290,6 +290,22 @@ full snapshot (36.9 MB). A lower floor needs vector-aware routing and a `MYCS4`
 shard export. The 10M claim stays blocked on a streaming corpus loader, that
 routing, and a durable host. Report: `../labs/reports/S3_SHARDS.md`.
 
+### S3 streaming loader and MYCS4 fanout (2026-12-12)
+
+`experiments/stream_scale.py` builds one shard at a time from fixed blocks and
+computes exact truth in chunks. A 20k SIFT subset with four shards, `e8ivf`,
+`nprobe=8`, compact and warm reaches recall 0.9970 at p50 1.75 ms, 568.4 QPS,
+and 127.1 MB RSS. It is a bounded smoke, not the 10M result. Receipt:
+`../labs/data/stream_scale_smoke.json`.
+
+`VectorShardedDB.export_portable(format="mycs4")` and the Python and Node
+`VectorShardedRemote` readers add vector routing and range reads. On 2,000 x 64D with
+four shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
+0.396/0.672/0.996. Receipt: `../labs/data/vector_fanout_receipt.json`; report:
+`../labs/reports/S3_STREAM.md`. The 10M gate still needs a durable host and the
+native wheel; the streaming path bounds memory but does not make the pure-Python
+build fast.
+
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops

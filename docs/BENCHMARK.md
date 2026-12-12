@@ -110,3 +110,24 @@ service rows run in local Docker containers; service latency includes localhost
 TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
 not the 24 h gate. B1 field reports are separate and never a scale claim.
+
+## Streaming 10M runner (S3)
+
+`experiments/stream_scale.py` is the bounded-memory path for the 10M gate. It
+reads or generates the corpus in fixed blocks, builds and closes one shard at a
+time, computes exact truth in chunks, and writes the same
+`mycelium-scale-run@1` receipt:
+
+```bash
+python -m experiments.stream_scale \
+  --corpus sift1m --data-dir /workspace/data/sift-128-euclidean.hdf5 \
+  --count 10000000 --queries 200 --shards 4 --index e8ivf --nprobe 8 \
+  --batch 10000 --compact --warm-index --max-rss-mb 12000 \
+  --root /tmp/stream-10m --out labs/data/stream_10m.json
+```
+
+`--max-rss-mb` writes a failure receipt instead of letting the OOM killer end
+the run. The current 20k SIFT smoke is in `labs/reports/S3_STREAM.md`; it is not
+a 10M result. A phone can run the 60-second soak and small slices, but not the
+10M gate: the measured 1M peak is 10.4 GB. Use a laptop or server with enough
+RAM and the native wheel for the gate.

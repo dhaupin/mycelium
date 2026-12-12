@@ -88,6 +88,32 @@ SHA-256 and dimension, and that every key sits in the shard of its nearest
 centroid. A misplaced key or edited snapshot fails closed. Moving a key to a
 different vector deletes it from the old shard before writing the new one.
 
+## MYCS4 export and remote fanout
+
+`VectorShardedDB.export_portable()` writes one MYCS4 file per shard plus a
+centroid manifest. The range reader opens only headers and manifests, routes a
+query to `nprobe` shards, reads each probed shard's code section once, and
+fetches keys and payloads only for the local top-k:
+
+```python
+from mycelium import VectorShardedRemote
+
+db.export_portable("./vector-shards-portable", format="mycs4")
+remote = VectorShardedRemote.open("./vector-shards-portable")
+hits = remote.search(query, k=10, nprobe=1)
+print(remote.stats()["bytes_fraction"])
+```
+
+A 2,000 x 64D, 4-shard, 100-query receipt reads 18.1% / 36.1% / 71.9% of the
+snapshot at `nprobe` 1 / 2 / 4, with recall 0.396 / 0.672 / 0.996. The code
+section is the dominant read; keys and payloads are only fetched for the
+returned top-k. Receipt: `labs/data/vector_fanout_receipt.json`; report:
+`labs/reports/S3_STREAM.md`.
+
+`ShardedDB.export_portable(format="mycs4")` writes the same per-shard MYCS4
+format for key-hash shards. `ShardedDB.load_portable()` intentionally rejects
+it; use a MYCS4 range reader instead.
+
 ## Limits
 
 - Centroids are static. Rebalancing or retraining is an explicit rebuild; there
