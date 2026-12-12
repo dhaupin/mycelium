@@ -248,9 +248,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
   wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
-  dry-run dispatch builds and installs all three native wheels and skips every
-  publish job. Trusted Publishers are configured for npm, both PyPI projects,
-  and crates.io; the GitHub environments `npm`, `pypi`, and `crates-io` exist.
+  dry-run dispatch builds and installs all three native wheels (Linux x86_64,
+  macOS arm64, Windows x86_64) and skips every publish job. Linux aarch64 is
+  not published; build it from source (`docs/NATIVE.md`). Trusted Publishers
+  are configured for npm, both PyPI projects, and crates.io; the GitHub
+  environments `npm`, `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
@@ -271,7 +273,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   roster and votes are still empty, no real ballots exist, and `binding` is
   false. The lane leaderboard is live at `/lanes`; submissions are data-only
   through `experiments/lane_submit.py`. The native PyO3 bridge,
-  Linux/macOS/Windows wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC
+  Linux x86_64, macOS arm64, and Windows x86_64 wheel builds (Linux aarch64
+  needs a source build), base-E8 JS/WASM decoding, and the PyPI OIDC
   release workflow are in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
@@ -302,8 +305,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `NativeD4`/`NativeE8Base`/`NativeE8` when present and keep the Python path as
   fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
-  `native-python` and `native-wheel-matrix` CI jobs build and install the abi3
-  `mycelium-db-native` wheel with maturin, then run the full suite. The PyO3 methods
+  `native-python` job builds and tests the Linux x86_64 wheel;
+  `native-wheel-matrix` builds Linux x86_64, macOS arm64, and Windows x86_64,
+  then runs the native bridge tests. Linux aarch64 (Oracle A1, Graviton) is not
+  published; build it from source (`docs/NATIVE.md`). The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
@@ -775,7 +780,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 809 Python (1 skipped), 240 Node; docs link check 126
+- Tests after this batch: 814 Python (10 skipped), 241 Node; docs link check 129
   files, 0 missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and

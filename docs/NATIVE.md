@@ -102,8 +102,38 @@ pip install dist/*.whl
 
 The wheel is `mycelium-db-native`, supports CPython 3.11+, and contains only
 the `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
-toolchain. The `native-python` and `native-wheel-matrix` CI jobs build and
-install this wheel on Linux, macOS, and Windows before running the full suite.
-`.github/workflows/release.yml` builds the same matrix for PyPI OIDC publishing.
-The 0.1.0 native wheel was uploaded manually; Trusted Publishing is configured
-for later versions.
+toolchain. The `native-python` job builds and tests the Linux x86_64 wheel;
+the `native-wheel-matrix` job builds Linux x86_64, macOS arm64, and Windows
+x86_64 before running the native bridge tests. `.github/workflows/release.yml`
+builds the same matrix for PyPI OIDC publishing. The 0.1.0 native wheel was
+uploaded manually; Trusted Publishing is configured for later versions.
+
+### Published platforms
+
+| Platform | Published wheel | Notes |
+| --- | --- | --- |
+| Linux x86_64 | yes | `manylinux` |
+| Linux aarch64 | **no** | build from source; required for Arm servers |
+| macOS arm64 | yes | `macos-latest` |
+| macOS x86_64 | no | build from source |
+| Windows x86_64 | yes | |
+| Windows arm64 | no | build from source |
+
+"All three wheels" means Linux x86_64, macOS arm64, and Windows x86_64. It does
+not mean every platform. **Linux aarch64 is the largest gap**: Arm servers such
+as Oracle Cloud A1 (Ampere Altra), AWS Graviton, and Ampere-based bare metal are
+a primary cheap-host option, and the pure-Python codec is 13-16x slower on the
+10M build. Build the wheel on the target host:
+
+```bash
+python -m pip install maturin
+python -m maturin build --release \
+  --manifest-path crates/mycelium-core/Cargo.toml --out dist
+pip install dist/*.whl
+```
+
+The resulting wheel is tagged `manylinux_2_28_aarch64` (or the local platform
+tag). Cross-compiling from x86_64 needs an aarch64 target and a manylinux
+container; building natively on the Arm host is simpler. The design to add
+`ubuntu-24.04-arm` to the release matrix is in
+`../labs/reports/S3D_NATIVE_10M_DESIGN.md`.

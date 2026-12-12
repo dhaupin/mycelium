@@ -107,11 +107,32 @@ The `mycelium-soak@1` receipt keeps the existing soak block and adds:
 kill is recorded in `wal_repairs` and acknowledged before the final verify, so a
 successful resume does not report a permanent `degraded` state.
 
+## The soak is not the 10M gate
+
+The 24-hour soak is 16-D and bounded by `--retain-cycles`; its working set is
+tens of MB. The 10M gate is 128-D, memory-bound, and needs the native wheel.
+They share the receipt discipline but not a host profile.
+
+S3c already built 10M synthetic vectors with `mycelium-db-native==0.2.0`:
+8 isolated key-hash shards, `flat`, compact, 0.994 recall@10, p50 1005 ms,
+4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. The SIFT1M 10M
+corpus and a durable host are still open. The runner flags are
+`--isolate-shards` (one subprocess per shard) and `--resume` (skip completed
+shards and rebuild a partial one); see `docs/BENCHMARK.md` and
+`labs/reports/S3_10M_NATIVE.md`.
+
+The published native wheel covers Linux x86_64, macOS arm64, and Windows
+x86_64. Linux aarch64 (Oracle A1, AWS Graviton) is not published; build it from
+source on the host (`docs/NATIVE.md`). Pure Python is 13-16x slower on the 10M
+build.
+
 ## Hosts
 
-The 1M SIFT run peaked at 10.4 GB RSS. Use a host with 24 GB or more for the
-24-hour soak; `--max-rss-mb 12000` stops cleanly with a failure receipt instead
-of an OOM kill.
+The 24-hour soak is small; it needs a host that stays up, not a large one. The
+10M gate is the memory-heavy run: the non-streaming 1M SIFT peak was 10.4 GB,
+and the 10M synthetic streaming build peaked at 4.6 GB with 1.4 GB per shard
+worker. Use a 16-24 GB host for the 10M SIFT gate and set `--max-rss-mb` below
+the host limit; a budget failure writes a receipt instead of an OOM kill.
 
 GitHub Actions:
 
@@ -126,8 +147,15 @@ GitHub Actions:
   2. A self-hosted runner on a free Oracle Cloud **Ampere A1** VM. A1 is the
      Arm-based Ampere Altra shape: up to 4 OCPU and 24 GB RAM in the Always Free
      tier, subject to regional capacity. One 24-hour job fits the 5-day cap.
+     For the 10M gate, build `mycelium-db-native` from source on the VM first;
+     there is no published Linux aarch64 wheel.
   3. Run the soak directly on that VM with systemd or `nohup`. This avoids
      ephemeral runners and artifact handoff, and is the most reliable option.
+
+The 10M gate is a different shape: one long build/search job, not 5.5-hour
+soak segments. The synthetic 10M build took 832.7 s of shard time on 4 cores,
+but the SIFT 10M build, exact truth, and search can exceed the 6-hour hosted
+cap. Use the self-hosted A1 or another durable host, and budget 16-24 GB RAM.
 
 A GitHub-hosted matrix sketch:
 

@@ -137,6 +137,12 @@ acknowledged before the final verify. `--max-rss-mb` records
 process. `--window-seconds` keeps the result bounded: one summary row per hour,
 not one row per cycle. Runbook and host options: `docs/SOAK.md`.
 
+The soak is not the 10M gate. The soak is 16-D and low-memory; the 10M
+streaming build is S3c (`labs/reports/S3_10M_NATIVE.md`). The synthetic 10M
+build peaked at 4.6 GB with the native wheel; the SIFT1M 10M corpus still needs
+a durable host. The published native wheel has no Linux aarch64 build, so an
+Arm host needs a source build (`docs/NATIVE.md`).
+
 ## Reproduce
 
 ```bash
