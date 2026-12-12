@@ -75,6 +75,64 @@ def test_health_tables_and_query(server):
     assert [column["name"] for column in body["columns"]] == ["id", "title"]
 
 
+def test_max_concurrent_health_and_503(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, max_concurrent=1)
+    api.start()
+    try:
+        status, body = call(api, "GET", "/health")
+        assert status == 200
+        assert body["max_concurrent"] == 1
+
+        api.semaphore.acquire()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{api.port}/health", method="GET"
+            )
+            with pytest.raises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(request)
+            assert error.value.code == 503
+            payload = json.loads(error.value.read())
+            assert payload["error"]["code"] == "53300"
+            assert error.value.headers["Retry-After"] == "1"
+        finally:
+            api.semaphore.release()
+
+        status, _ = call(api, "GET", "/health")
+        assert status == 200
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_auth_precedes_admission(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, token="secret", max_concurrent=1)
+    api.start()
+    try:
+        api.semaphore.acquire()
+        try:
+            status, body = call(api, "GET", "/health")
+            assert status == 401
+            assert body["error"]["code"] == "401"
+        finally:
+            api.semaphore.release()
+        status, _ = call(api, "GET", "/health", token="secret")
+        assert status == 200
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_max_concurrent_must_be_positive(tmp_path):
+    db = make_db(tmp_path)
+    try:
+        with pytest.raises(ValueError, match="max_concurrent"):
+            HttpApiServer(db, max_concurrent=0)
+    finally:
+        db.close()
+
+
 def test_explain_and_search(server):
     api, _ = server
     status, body = call(

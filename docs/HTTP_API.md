@@ -16,18 +16,21 @@ mycelium serve-http ./corpus.npz \
   --vector embedding \
   --host 127.0.0.1 \
   --port 8080 \
+  --max-concurrent 8 \
   --token "$MYCELIUM_HTTP_TOKEN"
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
-limits request bodies and defaults to 1 MiB.
+limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
+request handling; excess requests get `503` with code `53300` and
+`Retry-After: 1`. See [SERVICE.md](./SERVICE.md).
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `max_concurrent`. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
@@ -130,6 +133,8 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 - One database and one collection are served per process.
 - Writes take the normal Mycelium writer lock; concurrent HTTP requests are
   serialized inside the process.
+- `--max-concurrent` caps in-flight request handling. A full server returns
+  `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
   truncated `Content-Length` is a `400`. A body that is not a JSON object is a
   `400`; `NaN` and `Infinity` are rejected.
@@ -148,8 +153,8 @@ python -m pytest -q tests/test_http_api.py
 
 The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
 `EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS,
-malformed JSON, bad `Content-Length`, oversized bodies, transaction caps, and
-scoped-key write rejection.
+malformed JSON, bad `Content-Length`, oversized bodies, transaction caps,
+scoped-key write rejection, and the `max_concurrent` `503` path.
 
 ## Authentication
 

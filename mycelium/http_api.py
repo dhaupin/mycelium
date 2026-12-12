@@ -44,6 +44,7 @@ class HttpApiServer:
         api_keys: dict[str, str] | None = None,
         cors: str = "*",
         max_body: int = MAX_BODY,
+        max_concurrent: int | None = None,
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
@@ -59,7 +60,19 @@ class HttpApiServer:
             or max_body < 0
         ):
             raise ValueError("max_body must be a non-negative integer")
+        if max_concurrent is not None and (
+            isinstance(max_concurrent, bool)
+            or not isinstance(max_concurrent, int)
+            or max_concurrent < 1
+        ):
+            raise ValueError("max_concurrent must be a positive integer or None")
         self.max_body = max_body
+        self.max_concurrent = max_concurrent
+        self.semaphore = (
+            threading.BoundedSemaphore(max_concurrent)
+            if max_concurrent is not None
+            else None
+        )
         self.lock = threading.Lock()
         self.server = ThreadingHTTPServer((host, port), _Handler)
         self.server.api = self
@@ -120,9 +133,22 @@ class _Handler(BaseHTTPRequestHandler):
         self._dispatch("DELETE")
 
     def _dispatch(self, method: str):
+        api = self.server.api
+        if not self._authorized():
+            return self._error(401, "unauthorized", "401")
+        if api.semaphore is None:
+            return self._dispatch_inner(method)
+        if not api.semaphore.acquire(blocking=False):
+            return self._error(
+                503, "server busy", "53300", retry_after="1"
+            )
         try:
-            if not self._authorized():
-                return self._error(401, "unauthorized", "401")
+            return self._dispatch_inner(method)
+        finally:
+            api.semaphore.release()
+
+    def _dispatch_inner(self, method: str):
+        try:
             parsed = urlparse(self.path)
             parts = [unquote(part) for part in parsed.path.split("/") if part]
             query = parse_qs(parsed.query)
@@ -159,7 +185,6 @@ class _Handler(BaseHTTPRequestHandler):
             if hmac.compare_digest(supplied, f"Bearer {token}"):
                 self.scope = scope
                 return True
-        self._error(401, "unauthorized", "401")
         return False
 
     def _health(self):
@@ -173,6 +198,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "count": len(api.db),
                 "dim": api.db.dim,
                 "readonly": api.db.readonly,
+                "max_concurrent": api.max_concurrent,
                 "scope": getattr(self, "scope", "admin"),
             },
         )
@@ -475,8 +501,19 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("request body must be an object")
         return data
 
-    def _error(self, status: int, message: str, code: str):
-        self._send(status, {"error": {"message": message, "code": code}})
+    def _error(
+        self,
+        status: int,
+        message: str,
+        code: str,
+        retry_after: str | None = None,
+    ):
+        headers = {"Retry-After": retry_after} if retry_after is not None else None
+        self._send(
+            status,
+            {"error": {"message": message, "code": code}},
+            headers=headers,
+        )
 
     def _send_text(self, status: int, text: str):
         data = text.encode("utf-8")
@@ -487,7 +524,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _send(self, status: int, payload):
+    def _send(self, status: int, payload, headers: dict | None = None):
         body = b"" if payload is None else json.dumps(
             _jsonable(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
@@ -499,6 +536,8 @@ class _Handler(BaseHTTPRequestHandler):
         if payload is not None:
             self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         if body:
             self.wfile.write(body)

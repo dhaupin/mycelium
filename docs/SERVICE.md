@@ -1,0 +1,101 @@
+# Query-service SLO and admission control
+
+This is the S4 first slice for the JSON HTTP API. It adds a bounded in-flight
+request cap and a concurrent service harness. It is a local service measurement,
+not a 1M or 10M production SLO claim.
+
+## Admission control
+
+`HttpApiServer(max_concurrent=N)` or `mycelium serve-http --max-concurrent N`
+caps in-flight request handling. The default is no cap.
+
+When every slot is busy, the server answers:
+
+```http
+HTTP/1.1 503 Service Unavailable
+Retry-After: 1
+Content-Type: application/json
+```
+
+```json
+{"error":{"message":"server busy","code":"53300"}}
+```
+
+`/health` reports the configured cap as `max_concurrent`. Authentication still
+runs first: an unauthorized request gets `401` even when the server is full.
+
+The cap limits active request handling, not the number of OS threads created by
+`ThreadingHTTPServer`, and there is still no request timeout. A client should
+retry a `503` after the `Retry-After` delay.
+
+## Harness
+
+```bash
+python -m experiments.service_slo \
+  --count 100000 --dim 64 --queries 100 --k 10 \
+  --concurrency 1,2,4,8 --max-concurrent 8 --warmup 3 \
+  --out labs/data/s4_service_slo.json
+```
+
+The harness builds a deterministic synthetic collection, starts
+`HttpApiServer` in-process, sends one fixed query set at each concurrency level,
+and writes a `mycelium-service-slo@1` receipt. Each request opens a new HTTP
+connection; warmup requests are excluded.
+
+Receipt metrics per level:
+
+- `p50_ms`, `p95_ms`, `p99_ms`, `max_ms`;
+- `qps` for all responses;
+- `success_qps` for `200` responses only;
+- `error_rate` and `status_counts`;
+- `recall_at_k` against exact top-k truth;
+- `bytes_per_query`;
+- `wall_s`.
+
+`qps` is not goodput when the server is rejecting work. Use `success_qps` for
+completed-query throughput and read `error_rate` with it.
+
+Validate a receipt:
+
+```bash
+python -m experiments.service_contract validate labs/data/s4_service_slo.json
+```
+
+## Measured 100k slice
+
+Synthetic Gaussian, 100k x 64D, flat exact search, 100 queries, k=10. Report:
+[S4_SERVICE_SLO.md](../labs/reports/S4_SERVICE_SLO.md).
+
+| Concurrency | Cap | Recall@10 | p50 ms | p95 ms | p99 ms | QPS | Success QPS | Errors |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 8 | 1.0000 | 22.37 | 24.09 | 24.99 | 44.1 | 44.1 | 0 |
+| 2 | 8 | 1.0000 | 42.65 | 43.84 | 44.95 | 46.6 | 46.6 | 0 |
+| 4 | 8 | 1.0000 | 85.99 | 92.21 | 95.04 | 46.0 | 46.0 | 0 |
+| 8 | 8 | 1.0000 | 171.36 | 178.51 | 191.43 | 46.0 | 46.0 | 0 |
+
+The HTTP server serializes database access under one process lock. Throughput
+stays near 46 QPS and latency grows roughly linearly with concurrency; adding
+clients does not add parallel search capacity in this process.
+
+## Overload drill
+
+The same data with a cap of 2 and concurrency 4/8:
+
+| Concurrency | Cap | Recall@10 | p50 ms | p99 ms | Success QPS | Error rate | 503s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 2 | 0.0500 | 1.64 | 107.84 | 24.3 | 0.95 | 95/100 |
+| 8 | 2 | 0.0500 | 5.52 | 57.61 | 38.5 | 0.95 | 95/100 |
+
+The rejected requests fail fast, so raw `qps` rises while goodput falls. This is
+the intended fail-closed behavior: the service refuses excess work instead of
+queueing without bound.
+
+## Limits
+
+- This is a 100k local slice. It does not close the 1M p99 20 ms gate.
+- One process, one database, one collection. Search is serialized by the process
+  lock; the next step is a lock-free read path or multiple process replicas.
+- No TLS, request timeout, connection cap, streaming, or compression.
+- The cap protects in-flight work, not every socket or thread.
+- S4 remains open until a real 1M service run records recall, p99, QPS, and error
+  behavior on a durable host.

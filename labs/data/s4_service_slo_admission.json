@@ -1,0 +1,86 @@
+{
+  "schema": "mycelium-service-slo@1",
+  "code_version": "0.2.0+a45c865",
+  "created": "2026-12-12T21:17:11+00:00",
+  "corpus": {
+    "name": "synthetic-gaussian",
+    "dim": 64,
+    "count": 100000,
+    "synthetic": true,
+    "seed": 7
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "table": "documents",
+    "index": "flat",
+    "readonly": false,
+    "max_concurrent": 2
+  },
+  "config": {
+    "k": 10,
+    "queries": 100,
+    "warmup": 0,
+    "concurrency": [
+      4,
+      8
+    ],
+    "count": 100000,
+    "dim": 64,
+    "seed": 7
+  },
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": null
+  },
+  "levels": [
+    {
+      "concurrency": 4,
+      "requests": 100,
+      "errors": 95,
+      "error_rate": 0.95,
+      "qps": 486.50236172451275,
+      "success_qps": 24.32511808622564,
+      "p50_ms": 1.6444549983134493,
+      "p95_ms": 48.43256005624424,
+      "p99_ms": 107.84346559667043,
+      "max_ms": 135.49382898781914,
+      "recall_at_k": 0.05,
+      "bytes_per_query": 97.69,
+      "status_counts": {
+        "503": 95,
+        "200": 5
+      },
+      "wall_s": 0.20554884799639694
+    },
+    {
+      "concurrency": 8,
+      "requests": 100,
+      "errors": 95,
+      "error_rate": 0.95,
+      "qps": 769.1588291963905,
+      "success_qps": 38.45794145981952,
+      "p50_ms": 5.518009995284956,
+      "p95_ms": 9.829746004834242,
+      "p99_ms": 57.60735708623543,
+      "max_ms": 59.145628998521715,
+      "recall_at_k": 0.05,
+      "bytes_per_query": 97.58,
+      "status_counts": {
+        "200": 5,
+        "503": 95
+      },
+      "wall_s": 0.13001215900294483
+    }
+  ],
+  "notes": [
+    "each request opens a new HTTP connection",
+    "warmup requests are excluded",
+    "the HTTP server serializes database access under a process lock"
+  ],
+  "failures": []
+}
