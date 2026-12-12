@@ -46,9 +46,9 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
   without research code; the 512x64D slice is 11.8 ms put, 0.086 ms search,
   40.1 ms export after the first 261.5 ms compact flush.
-- **Registries:** 0.2.0 is the first tagged, provenance-bearing release;
-  `mycelium-db` ships on npm, PyPI, and crates.io, and `mycelium-db-native` is
-  on PyPI. 0.1.0 was the untagged bootstrap.
+- **Registries:** 0.2.0 is tagged; `mycelium-db-native` and crates.io are live
+  at 0.2.0. Pure PyPI and npm are pending trusted-publisher settings. 0.1.0 was
+  the untagged bootstrap.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 

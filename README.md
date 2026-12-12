@@ -176,12 +176,13 @@ viewers are still public.
 - **Tests:** 759 Python (9 skipped), 238 Node, plus native wheels on Linux,
   macOS, and Windows. CI also installs the packed npm tarball and the built
   Python wheel in clean environments.
-- **Release:** 0.2.0 is the first tagged, provenance-bearing release. 0.1.0 was
-  the untagged bootstrap; its registry READMEs are frozen snapshots. The tag
-  lane is the release path; verification is in
-  [DEPLOY.md](DEPLOY.md#5-release) and
-  [docs/PUBLISHING.md](docs/PUBLISHING.md). Next product work: open T42/T52
-  collection on the C1 store. Research forks T10/T11 continue in parallel.
+- **Release:** 0.2.0 is tagged. Native PyPI and crates.io are live at 0.2.0;
+  pure PyPI and npm are pending trusted-publisher settings. 0.1.0 was the
+  untagged bootstrap; its registry READMEs are frozen snapshots. The tag lane is
+  the release path; status and remediation are in
+  [labs/reports/T119_RELEASE.md](labs/reports/T119_RELEASE.md). Next product
+  work: open T42/T52 collection on the C1 store. Research forks T10/T11 continue
+  in parallel.
 
 ## Docs
 

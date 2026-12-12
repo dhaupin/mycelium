@@ -126,7 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
-| T119 | Cut 0.2.0 | in_progress | bump every version surface, move `[Unreleased]` to `0.2.0`, rebuild the site, run the release dry run, tag `v0.2.0`, and verify registry provenance |
+| T119 | Cut 0.2.0 | blocked | tag `v0.2.0` pushed at `74b6e31`; native PyPI and crates.io are live at 0.2.0; pure PyPI (`publish-python`) and npm (`npm-publish`) reject the OIDC upload. Fix the `mycelium-db` trusted publishers, then `gh run rerun 48934572916 --failed`. Report: `labs/reports/T119_RELEASE.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2356,7 +2356,12 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   passed; conformance 123/123; docs links clean; `git diff --check` clean.
 - `scripts/check_published.py --expected 0.1.0` confirmed all four registries
   were at the 0.1.0 bootstrap before the bump.
-- Next: release dry run, `v0.2.0` tag, and registry provenance verification.
+- Dry run `48934381562` was green. Tag `v0.2.0` was pushed at commit `74b6e31`.
+- Release run `48934572916`: native PyPI and crates.io published 0.2.0; pure
+  PyPI returned `403 OIDC scoped token is not valid for project 'mycelium-db'`,
+  and npm returned `404` on `PUT`. Both need the `mycelium-db` trusted
+  publisher fixed. Do not move the tag; rerun the failed jobs after the fix.
+- Report: `labs/reports/T119_RELEASE.md`.
 
 ## 2026-12-12 - Format and API hardening (T118)
 
