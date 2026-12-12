@@ -141,19 +141,21 @@ The configured Trusted Publisher for `mycelium-db` is:
 
 `mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
-to this project. The published wheels are Linux x86_64, macOS arm64, and
-Windows x86_64. Linux aarch64 is not published; build it from source on the
-target or add an `ubuntu-24.04-arm` matrix entry. See `docs/NATIVE.md`.
+to this project. The 0.2.0 release published Linux x86_64, macOS arm64, and
+Windows x86_64. The release matrix now includes `ubuntu-24.04-arm`; the next
+release publishes a Linux aarch64 wheel. Until then, build it from source on the
+target. See `docs/NATIVE.md`.
 
 Build the wheels in CI, or use the artifacts from the **latest** green release
 dry run. Do not reuse artifacts from a run before the native-wheel rename: those
 wheels carry the old `mycelium-core` metadata name.
 
 1. Run the `release` workflow with `dry_run: true`.
-2. Download `native-wheels-ubuntu-latest`, `native-wheels-macos-latest`, and
-   `native-wheels-windows-latest`.
-3. Confirm the filenames start with `mycelium_db_native-0.1.0-` and the wheel
-   metadata says `Name: mycelium-db-native`.
+2. Download `native-wheels-ubuntu-latest`, `native-wheels-ubuntu-24.04-arm`,
+   `native-wheels-macos-latest`, and `native-wheels-windows-latest`.
+3. Confirm the filenames start with `mycelium_db_native-<version>-` and the
+   wheel metadata says `Name: mycelium-db-native`. The aarch64 wheel is tagged
+   `manylinux_2_28_aarch64` or the manylinux tag the builder emits.
 4. Check and upload them together:
 
 ```bash
