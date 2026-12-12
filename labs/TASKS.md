@@ -159,7 +159,7 @@ future hypha work must not reuse the branch name.
 | T122 | Token-scoped remote MYCS4 access | done | `SnapshotServer` + `serve-snapshots` serve named MYCS4 files with HEAD/Range/ETag and read/write/admin bearer scopes; optional per-token snapshot ACL; `RemoteSnapshot.open(token=...)`, `--token-file`/`--token-env`, Node `token` parity; report `labs/reports/T122_REMOTE_TOKENS.md` |
 | T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met, PRD p99 20 ms still open; report `labs/reports/T123_QUERY_FAST_PATH.md` |
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
-| T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI native-python job exercises the f32 full/subset parity tests. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
+| T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2805,6 +2805,6 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - `l2_kernel()` selects NEON on AArch64, AVX2/FMA on x86_64, and the scalar
   fallback elsewhere.
 - Evidence: `cargo check --target aarch64-unknown-linux-gnu --features python`
-  clean; `cargo test --workspace` pass; ARM CI `native-python` runs
-  `tests/test_native_bridge.py`.
+  clean; `cargo test --workspace` pass; ARM CI run `49024576161` passed
+  `native-python` and the aarch64 wheel.
 - No aarch64 latency claim yet. Report: `labs/reports/T125_AARCH64_NEON.md`.

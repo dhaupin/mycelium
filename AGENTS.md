@@ -851,6 +851,6 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T125: AArch64 gets a four-lane NEON f32 L2 kernel in
   `crates/mycelium-core/src/python.rs`; `l2_kernel()` selects NEON on aarch64,
   AVX2/FMA on x86_64, scalar elsewhere. `cargo check --target
-  aarch64-unknown-linux-gnu --features python` is clean; ARM CI runs the f32
-  parity tests. No aarch64 latency claim yet. Report:
+  aarch64-unknown-linux-gnu --features python` is clean; ARM CI run
+  `49024576161` passed the f32 parity tests and the aarch64 wheel. No aarch64 latency claim yet. Report:
   `labs/reports/T125_AARCH64_NEON.md`.

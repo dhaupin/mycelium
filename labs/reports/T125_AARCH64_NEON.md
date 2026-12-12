@@ -20,9 +20,10 @@ needed.
 - `cargo check --target aarch64-unknown-linux-gnu --features python`: clean.
 - `cargo test --workspace`: pass.
 - `cargo fmt --all -- --check`: pass.
-- The existing ARM CI job (`native-python (ubuntu-24.04-arm)`) runs
-  `tests/test_native_bridge.py` with `MYCELIUM_NATIVE=on` and exercises the
-  f32 full and subset scans.
+- ARM CI run `49024576161` passed `native-python (ubuntu-24.04-arm)`, which
+  runs `tests/test_native_bridge.py` with `MYCELIUM_NATIVE=on` and exercises
+  the f32 full and subset scans. The same run passed every job, including the
+  aarch64 native-wheel build.
 
 ## Limits
 
