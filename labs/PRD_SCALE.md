@@ -283,6 +283,17 @@ recall and 65.7 QPS. Against the S2 numbers that is about 11.8x slower than
 Qdrant (1.14 ms) and 2.5-3x slower than pgvector (4.53-5.39 ms). The local p50
 20 ms target is met; the local p99 20 ms target is 23.00 ms and remains open.
 
+### S4 first slice (2026-12-12)
+
+`experiments/query_slo.py` measures the real JSON HTTP search endpoint on a
+read-only 1M SIFT1M collection, `e8ivf`, nprobe 8. With 1,000 requests per run,
+concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
+All runs have zero errors, but all fail the local 20 ms p99 target. The HTTP
+handler serializes searches on one process lock; removing that lock alone is
+not enough because the native scan already uses the four available cores.
+Report: `../labs/reports/S4_QUERY_SLO.md`; receipt:
+`../labs/data/s4_query_slo.json`.
+
 ### S3 first slice (2026-12-12)
 
 A 200,000-vector SIFT1M subset with four key-hash shards, `e8ivf`, and

@@ -9,6 +9,33 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Native f32 IVF query path (T123).** `nearest_l2_f32` and
+  `nearest_l2_subset_f32` scan probed decoded chunks without gather or upcast.
+  On 1M SIFT1M E8-IVF, nprobe 8, p50 drops from 87.87 ms to 13.48 ms at recall
+  0.99849 and 65.7 QPS; p99 is 23.00 ms. Report:
+  `labs/reports/T123_QUERY_FAST_PATH.md`.
+- **AArch64 NEON distance kernel (T125).** The native f32 scan selects a
+  four-lane NEON kernel on aarch64, keeps AVX2/FMA on x86_64, and keeps the
+  scalar fallback elsewhere. ARM CI builds the wheel and runs the f32 parity
+  tests. Report: `labs/reports/T125_AARCH64_NEON.md`.
+- **Deterministic E8 parity repair (T124).** Clipped-coordinate ties now
+  resolve to the lower index in Python, native, and Node, closing the shadow
+  codec mismatch. Report: `labs/reports/T123_QUERY_FAST_PATH.md`.
+- **Explicit 10M corpus labels (S3F).** `experiments.stream_scale` accepts
+  `--corpus sift10m`, names subset receipts `sift10m-subset`, and preflights
+  HDF5 train/test/neighbors shapes before building a shard. Report:
+  `labs/reports/S3F_CORPUS_LABEL.md`.
+- **Cost model and scale gate (S6).** `experiments.cost_model` normalizes
+  receipts to 1M vectors or queries; `experiments.scale_gate` fails on recall,
+  latency, QPS, RSS, bytes, or build regressions. The `scale-gate` workflow
+  checks a fixed 20k receipt. Docs: `docs/COST.md`; report:
+  `labs/reports/S6_COST_MODEL.md`.
+- **Query-service concurrency harness (S4a).** `experiments.query_slo` runs
+  the real JSON HTTP search endpoint on a read-only 1M SIFT1M collection and
+  records p50/p95/p99, QPS, errors, and a p99/QPS/error budget. At concurrency
+  1/4/8 the measured QPS stays near 61 while p99 grows from 23.7 ms to 90.4 ms
+  and 163.6 ms; the local 20 ms p99 gate still fails. Report:
+  `labs/reports/S4_QUERY_SLO.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

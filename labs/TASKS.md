@@ -23,8 +23,12 @@ the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
 fixes the E8 parity-tie shadow mismatch; full shadow is green. T125 adds the
 AArch64 NEON f32 kernel; ARM CI run `49024576161` passed the native-python and
 aarch64-wheel jobs. A nprobe 6 control reaches p99 22.31 ms but drops recall to
-0.9905, so it is not a promotion candidate. Open PRs: #65 (all green) and #66
-(missing `docs/COST.md` link).
+0.9905, so it is not a promotion candidate. PR #65 (S3F corpus labels) and PR
+#66 (S6 cost model and scale gate) are merged; `docs/COST.md` links are clean.
+S4 first slice adds `experiments/query_slo.py`: 1M HTTP search at concurrency
+1/4/8 stays near 61 QPS while p99 rises from 23.71 to 90.42 and 163.61 ms, so
+the 20 ms p99 gate still fails. Report: `labs/reports/S4_QUERY_SLO.md`. Next
+scale work is a read-safe concurrent search path or a larger host.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -36,7 +40,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | Lane | Branch | Owner | Current scope | Merge |
 | --- | --- | --- | --- | --- |
 | Integration | `staging` | main thread | review/merge, shared docs, S3/S5 evidence, release sync | direct; fast-forward `main` at a gate |
-| Hypha | `hypha/<topic>` (current: `hypha/corpus-label`, `hypha/cost-model`) | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
+| Hypha | `hypha/<topic>` | subagent | one bounded task from its launch prompt | PR base `staging`; squash merge |
 
 Hypha starts from `origin/staging`, rebases before each push, and never reuses a
 merged branch. One writer per branch/worktree; no force-push. Shared files are
@@ -211,10 +215,12 @@ the engine gates; S1+ need the current release work to settle.
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
-| S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
+| S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
+| S4 | Query-service SLO and concurrency | in_progress | `experiments/query_slo.py`; 1M c1/c4/c8 p99 23.71/90.42/163.61 ms, QPS ~61; p99 20 ms gate open; report `labs/reports/S4_QUERY_SLO.md` |
+| S4a | HTTP concurrency and budget harness | done | `experiments/query_slo.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json` |
+| S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
-| S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
 ## T5 - Real embeddings benchmark

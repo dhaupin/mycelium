@@ -1,0 +1,159 @@
+{
+  "schema": "mycelium-query-slo@1",
+  "generated_at": "2026-12-12T21:25:20.221491+00:00",
+  "mycelium_version": "0.2.0",
+  "corpus": "sift1m",
+  "count": 1000000,
+  "dim": 128,
+  "index": "e8ivf",
+  "nprobe": null,
+  "k": 10,
+  "warmup": 50,
+  "budget": {
+    "p99_ms": 20,
+    "min_qps": 50,
+    "max_error_rate": 0.0
+  },
+  "passed": false,
+  "runs": [
+    {
+      "schema": "mycelium-query-slo@1",
+      "generated_at": "2026-12-12T21:25:20.221491+00:00",
+      "mycelium_version": "0.2.0",
+      "corpus": "sift1m",
+      "count": 1000000,
+      "dim": 128,
+      "index": "e8ivf",
+      "nprobe": null,
+      "k": 10,
+      "warmup": 50,
+      "server": {
+        "host": "127.0.0.1",
+        "threading": "ThreadingHTTPServer",
+        "search_lock": true
+      },
+      "requests": 1000,
+      "concurrency": 1,
+      "elapsed_s": 16.311678,
+      "qps": 61.306,
+      "latency_ms": {
+        "count": 1000,
+        "p50": 14.519,
+        "p95": 21.401,
+        "p99": 23.712,
+        "max": 29.282
+      },
+      "errors": {
+        "count": 0,
+        "rate": 0.0,
+        "by_status": {},
+        "by_error": {}
+      },
+      "matches": [
+        10
+      ],
+      "budget": {
+        "p99_ms": 20,
+        "min_qps": 50,
+        "max_error_rate": 0.0
+      },
+      "passed": false,
+      "failures": [
+        "p99 23.712 > 20"
+      ]
+    },
+    {
+      "schema": "mycelium-query-slo@1",
+      "generated_at": "2026-12-12T21:25:48.815980+00:00",
+      "mycelium_version": "0.2.0",
+      "corpus": "sift1m",
+      "count": 1000000,
+      "dim": 128,
+      "index": "e8ivf",
+      "nprobe": null,
+      "k": 10,
+      "warmup": 50,
+      "server": {
+        "host": "127.0.0.1",
+        "threading": "ThreadingHTTPServer",
+        "search_lock": true
+      },
+      "requests": 1000,
+      "concurrency": 4,
+      "elapsed_s": 16.420614,
+      "qps": 60.899,
+      "latency_ms": {
+        "count": 1000,
+        "p50": 66.015,
+        "p95": 80.199,
+        "p99": 90.424,
+        "max": 114.628
+      },
+      "errors": {
+        "count": 0,
+        "rate": 0.0,
+        "by_status": {},
+        "by_error": {}
+      },
+      "matches": [
+        10
+      ],
+      "budget": {
+        "p99_ms": 20,
+        "min_qps": 50,
+        "max_error_rate": 0.0
+      },
+      "passed": false,
+      "failures": [
+        "p99 90.424 > 20"
+      ]
+    },
+    {
+      "schema": "mycelium-query-slo@1",
+      "generated_at": "2026-12-12T21:26:17.907489+00:00",
+      "mycelium_version": "0.2.0",
+      "corpus": "sift1m",
+      "count": 1000000,
+      "dim": 128,
+      "index": "e8ivf",
+      "nprobe": null,
+      "k": 10,
+      "warmup": 50,
+      "server": {
+        "host": "127.0.0.1",
+        "threading": "ThreadingHTTPServer",
+        "search_lock": true
+      },
+      "requests": 1000,
+      "concurrency": 8,
+      "elapsed_s": 16.508395,
+      "qps": 60.575,
+      "latency_ms": {
+        "count": 1000,
+        "p50": 131.58,
+        "p95": 153.833,
+        "p99": 163.614,
+        "max": 194.932
+      },
+      "errors": {
+        "count": 0,
+        "rate": 0.0,
+        "by_status": {},
+        "by_error": {}
+      },
+      "matches": [
+        10
+      ],
+      "budget": {
+        "p99_ms": 20,
+        "min_qps": 50,
+        "max_error_rate": 0.0
+      },
+      "passed": false,
+      "failures": [
+        "p99 163.614 > 20"
+      ]
+    }
+  ],
+  "finding": "HTTP search is serialized by HttpApiServer.lock; QPS stays near 61 while p50 grows with concurrency."
+}

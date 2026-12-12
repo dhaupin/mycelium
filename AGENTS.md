@@ -210,6 +210,7 @@ python -m experiments.build_web
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.query_slo --help
 python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf --nprobe 8
 python -m experiments.range_read_receipt --count 2000
 python -m experiments.remote_token_receipt --count 2000
@@ -816,7 +817,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 831 Python, 242 Node; docs link check 133 files, 0
+- Tests after this batch: 852 Python, 242 Node; docs link check 138 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -852,5 +853,19 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `crates/mycelium-core/src/python.rs`; `l2_kernel()` selects NEON on aarch64,
   AVX2/FMA on x86_64, scalar elsewhere. `cargo check --target
   aarch64-unknown-linux-gnu --features python` is clean; ARM CI run
-  `49024576161` passed the f32 parity tests and the aarch64 wheel. No aarch64 latency claim yet. Report:
-  `labs/reports/T125_AARCH64_NEON.md`.
+  `49024576161` passed the f32 parity tests and the aarch64 wheel. No aarch64
+  latency claim yet. Report: `labs/reports/T125_AARCH64_NEON.md`.
+- S3F: `experiments.stream_scale` labels a full 10M HDF5 `sift10m`, a subset
+  `sift10m-subset`, and preflights train/test/neighbors shapes before a shard
+  starts. Report: `labs/reports/S3F_CORPUS_LABEL.md`.
+- S6: `experiments/cost_model.py` normalizes receipts to 1M vectors or queries;
+  `experiments/scale_gate.py` and `.github/workflows/scale-gate.yml` fail on
+  recall, latency, QPS, RSS, bytes, or build regressions. Docs:
+  `docs/COST.md`; report: `labs/reports/S6_COST_MODEL.md`. PR #65 and #66 are
+  merged on `staging`. Next scale slice is S4 (query-service concurrency/SLO).
+- S4a: `experiments/query_slo.py` starts `HttpApiServer` on a read-only DB and
+  sends concurrent search requests. 1M SIFT1M, e8ivf nprobe 8, 1,000 requests:
+  concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
+  `HttpApiServer._search` serializes on `api.lock`; removing it alone will not
+  scale because the native scan already saturates four cores. Report:
+  `labs/reports/S4_QUERY_SLO.md`; receipt: `labs/data/s4_query_slo.json`.
