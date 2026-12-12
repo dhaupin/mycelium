@@ -242,12 +242,57 @@ def _slice(raw: bytes, offset: int, length: int) -> bytes:
 
 def _inflate(data: bytes) -> bytes:
     engine = zlib.decompressobj()
-    payload = engine.decompress(data)
+    try:
+        payload = engine.decompress(data)
+    except zlib.error as error:
+        raise ValueError(
+            "mycelium portable snapshot manifest is not valid zlib"
+        ) from error
     if not engine.eof:
         raise ValueError("truncated mycelium portable snapshot")
     if engine.unused_data:
         raise ValueError("trailing bytes in mycelium portable manifest")
     return payload
+
+
+def _validate_manifest(manifest, codes: bytes | None = None) -> dict:
+    if not isinstance(manifest, dict):
+        raise ValueError("mycelium portable manifest must be an object")
+    dim = manifest.get("dim")
+    if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
+        raise ValueError("mycelium portable manifest dim must be a positive integer")
+    count = manifest.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise ValueError(
+            "mycelium portable manifest count must be a non-negative integer"
+        )
+    keys = manifest.get("keys")
+    if not isinstance(keys, list) or len(keys) != count:
+        raise ValueError("mycelium portable manifest keys do not match count")
+    if any(not isinstance(key, str) for key in keys):
+        raise ValueError("mycelium portable manifest keys must be strings")
+    if len(set(keys)) != len(keys):
+        raise ValueError("mycelium portable manifest keys must be unique")
+    payloads = manifest.get("payloads", [])
+    if not isinstance(payloads, list):
+        raise ValueError("mycelium portable manifest payloads must be a list")
+    if payloads and len(payloads) != count:
+        raise ValueError("mycelium portable manifest payloads do not match count")
+    code_nbytes = manifest.get("code_nbytes")
+    if code_nbytes is not None:
+        if (
+            isinstance(code_nbytes, bool)
+            or not isinstance(code_nbytes, int)
+            or code_nbytes <= 0
+        ):
+            raise ValueError(
+                "mycelium portable manifest code_nbytes must be a positive integer"
+            )
+        if codes is not None and len(codes) != count * code_nbytes:
+            raise ValueError(
+                "mycelium portable manifest codes length does not match count"
+            )
+    return manifest
 
 
 def _check_end(raw: bytes, end: int, trailing: int) -> None:
@@ -306,7 +351,8 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
-    return json.loads(payload.decode("utf-8")), codes, magic
+    manifest = json.loads(payload.decode("utf-8"))
+    return _validate_manifest(manifest, codes), codes, magic
 
 
 def read_manifest(path) -> dict:
@@ -353,7 +399,7 @@ def read_manifest(path) -> dict:
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
-    return json.loads(payload.decode("utf-8"))
+    return _validate_manifest(json.loads(payload.decode("utf-8")))
 
 
 def main() -> None:

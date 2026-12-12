@@ -305,6 +305,24 @@ unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
   a clear unsupported-version error.
 - No in-place upgrade is allowed. Conversion is export plus import.
 
+### 3.9 Malformed input
+
+Readers treat malformed bytes as input errors, not crashes:
+
+- `MYCS1`-`MYCS4` reject a bad magic, a truncated length prefix, invalid zlib,
+  invalid JSON or UTF-8, a checksum or CRC mismatch, an unknown codec, a
+  duplicate key, and an out-of-range `dim`, `count`, or `code_nbytes`.
+- `MYCS3` and `MYCS4` validate `keys`/`payloads` against `count` and the codes
+  length against `count * code_nbytes` before decoding.
+- `MYCD1`-`MYCD3` validate the operation byte, record lengths, CRC, UTF-8 key,
+  and JSON payload per record. Duplicate delta keys are allowed; replay is
+  last-write-wins.
+- All format readers raise `ValueError` for malformed input. They do not leak
+  `struct.error`, `zlib.error`, `UnicodeDecodeError`, `IndexError`, or a
+  partial snapshot.
+- `tests/test_format_hardening.py` is the negative corpus and seeded fuzz
+  harness. Seeds are fixed so a failure is reproducible.
+
 ## 4. Packed codecs
 
 ### 4.1 D4 lattice

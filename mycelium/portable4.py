@@ -377,6 +377,20 @@ def _decode_records(manifest: dict, header: Header, source) -> tuple[list[str], 
     return keys, payloads
 
 
+def _validate_manifest(manifest) -> dict:
+    if not isinstance(manifest, dict):
+        raise ValueError("MYCS4 manifest must be an object")
+    if manifest.get("version") != 4:
+        raise ValueError("MYCS4 manifest version is not 4")
+    for field in ("dim", "count", "code_nbytes"):
+        value = manifest.get(field)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"MYCS4 manifest {field} must be an integer")
+        if (field == "count" and value < 0) or (field != "count" and value <= 0):
+            raise ValueError(f"MYCS4 manifest {field} is out of range")
+    return manifest
+
+
 def parse_snapshot(source) -> tuple[dict, bytes]:
     """Read every section, verify it, and return the manifest and codes."""
     if not hasattr(source, "read"):
@@ -388,13 +402,14 @@ def parse_snapshot(source) -> tuple[dict, bytes]:
     header = read_header(source)
     manifest_bytes = read_section(source, header, SECTION_MANIFEST)
     manifest = json.loads(manifest_bytes.decode("utf-8"))
-    if manifest.get("version") != 4:
-        raise ValueError("MYCS4 manifest version is not 4")
+    _validate_manifest(manifest)
     if manifest.get("content_hash") != content_hash(manifest):
         raise ValueError("MYCS4 manifest content hash mismatch")
     keys, payloads = _decode_records(manifest, header, source)
     if len(keys) != int(manifest["count"]):
         raise ValueError("MYCS4 record count does not match the manifest")
+    if len(set(keys)) != len(keys):
+        raise ValueError("MYCS4 keys must be unique")
     codes = read_section(source, header, SECTION_CODES)
     code_nbytes = int(manifest["code_nbytes"])
     if len(codes) != int(manifest["count"]) * code_nbytes:
@@ -419,6 +434,7 @@ def read_record(source, index: int, verify_sections: bool = False):
         )
     header = read_header(source)
     manifest = json.loads(read_section(source, header, SECTION_MANIFEST).decode("utf-8"))
+    _validate_manifest(manifest)
     count = int(manifest["count"])
     if index < 0 or index >= count:
         raise IndexError(f"record index {index} is outside 0..{count - 1}")

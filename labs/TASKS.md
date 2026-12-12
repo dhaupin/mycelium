@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
 | T115 | Remote replication over HTTP | done | `HttpReplicationTarget` over the JSON API transaction endpoint; resumable key cursor, dry-run, keep-extra, scoped write token, space/count/fit guards; CLI `replicate --target-url`; 5 tests |
@@ -2341,6 +2342,24 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - Format and API hardening (T118)
+
+- Format readers now raise `ValueError` for malformed input instead of leaking
+  `zlib.error`, `struct.error`, `UnicodeDecodeError`, or `IndexError`.
+- `MYCS3` and `MYCS4` validate manifest ranges, key/payload lengths, unique
+  keys, and code width before decoding. `MYCD3` validates op, lengths, CRC,
+  UTF-8, and JSON per record.
+- Node `parseMycs4()` matches the manifest range and duplicate-key checks.
+- HTTP rejects negative/non-integer/oversized `Content-Length`, caps `k`,
+  `limit`, `max_rows`, and transaction operations at 1000, and rejects unknown
+  boolean query values.
+- New `tests/test_format_hardening.py`: negative corpus plus 120 seeded
+  mutations per format (seed `20261212`). New HTTP limit and scope tests.
+- `labs/reports/conformance_phase0.json` regenerated for the normalized zlib
+  error message.
+- Suite: 759 Python passed, 9 skipped; 238 Node passed; conformance 123/123.
+- Report: `labs/reports/T118_HARDENING.md`.
 
 ## 2026-12-12 - MYCS4 generic codec descriptor (T117)
 

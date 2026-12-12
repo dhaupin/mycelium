@@ -271,3 +271,163 @@ def test_stats_and_metrics(server):
     assert response.status == 200
     assert "mycelium_records 3" in text
     assert "mycelium_dim 4" in text
+
+
+def _raw_call(api, method, path, headers, body=b""):
+    import http.client
+
+    connection = http.client.HTTPConnection(api.host, api.port, timeout=5)
+    try:
+        connection.putrequest(method, path)
+        for name, value in headers.items():
+            connection.putheader(name, value)
+        connection.endheaders()
+        if body:
+            connection.send(body)
+        response = connection.getresponse()
+        raw = response.read()
+        return response.status, json.loads(raw) if raw else None
+    finally:
+        connection.close()
+
+
+def test_bad_content_length_and_oversized_body(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, max_body=32)
+    api.start()
+    try:
+        status, body = _raw_call(
+            api,
+            "POST",
+            "/v1/query",
+            {"Content-Length": "-1"},
+        )
+        assert status == 400
+        assert "non-negative" in body["error"]["message"]
+
+        status, body = _raw_call(
+            api,
+            "POST",
+            "/v1/query",
+            {"Content-Length": "abc"},
+        )
+        assert status == 400
+        assert "integer" in body["error"]["message"]
+
+        status, body = _raw_call(
+            api,
+            "POST",
+            "/v1/query",
+            {"Content-Length": "64"},
+        )
+        assert status == 400
+        assert "too large" in body["error"]["message"]
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_transaction_limits_and_scopes(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db)
+    api.start()
+    try:
+        operations = [
+            {"op": "put", "key": f"bulk{index}", "vector": [1, 0, 0, 0]}
+            for index in range(1001)
+        ]
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/transaction",
+            {"operations": operations},
+        )
+        assert status == 400
+        assert "at most" in body["error"]["message"]
+    finally:
+        api.stop()
+        db.close()
+
+    db = make_db(tmp_path, readonly=True)
+    api = HttpApiServer(db)
+    api.start()
+    try:
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/transaction",
+            {"operations": [{"op": "delete", "key": "a"}]},
+        )
+        assert status == 403
+        assert body["error"]["code"] == "42501"
+    finally:
+        api.stop()
+        db.close()
+
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, api_keys={"reader": "read", "writer": "write"})
+    api.start()
+    try:
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/transaction",
+            {"operations": [{"op": "delete", "key": "a"}]},
+            token="reader",
+        )
+        assert status == 403
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/transaction",
+            {"operations": [{"op": "delete", "key": "a"}]},
+            token="writer",
+        )
+        assert status == 200
+        assert body["deleted"] == 1
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_query_search_and_scan_limits(server):
+    api, _ = server
+    assert call(
+        api,
+        "POST",
+        "/v1/query",
+        {"sql": "SELECT 1", "max_rows": 1001},
+    )[0] == 400
+    assert call(
+        api,
+        "POST",
+        "/v1/collections/documents/search",
+        {"vector": [1, 0, 0, 0], "k": 0},
+    )[0] == 400
+    assert call(
+        api,
+        "POST",
+        "/v1/collections/documents/search",
+        {"vector": [1, 0, 0, 0], "k": 1001},
+    )[0] == 400
+    assert call(api, "GET", "/v1/collections/documents/records?limit=0")[0] == 400
+    assert call(api, "GET", "/v1/collections/documents/records?limit=1001")[0] == 400
+    assert call(api, "GET", "/v1/collections/documents/records?limit=abc")[0] == 400
+    assert call(
+        api,
+        "GET",
+        "/v1/collections/documents/records?vectors=maybe",
+    )[0] == 400
+
+
+def test_constructor_rejects_bad_limits(tmp_path):
+    db = make_db(tmp_path)
+    try:
+        with pytest.raises(ValueError):
+            HttpApiServer(db, max_body=-1)
+        with pytest.raises(ValueError):
+            HttpApiServer(db, max_body=True)
+        with pytest.raises(ValueError):
+            HttpApiServer(db, api_keys={"key": "owner"})
+    finally:
+        db.close()

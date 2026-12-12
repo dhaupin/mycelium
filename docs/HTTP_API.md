@@ -130,6 +130,13 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 - One database and one collection are served per process.
 - Writes take the normal Mycelium writer lock; concurrent HTTP requests are
   serialized inside the process.
+- `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
+  truncated `Content-Length` is a `400`. A body that is not a JSON object is a
+  `400`; `NaN` and `Infinity` are rejected.
+- `k`, page `limit`, `max_rows`, and transaction operation counts cap at
+  `1000`. Values above the cap are a `400`.
+- Boolean query parameters (`vectors`) accept `1`/`true`/`yes`/`on` or
+  `0`/`false`/`no`/`off`; any other value is a `400`.
 - The API is not a replacement for the PostgreSQL wire path. Use `pgwire` for
   clients that already speak SQL.
 
@@ -140,8 +147,9 @@ python -m pytest -q tests/test_http_api.py
 ```
 
 The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
-`EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS, and
-malformed JSON.
+`EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS,
+malformed JSON, bad `Content-Length`, oversized bodies, transaction caps, and
+scoped-key write rejection.
 
 ## Authentication
 

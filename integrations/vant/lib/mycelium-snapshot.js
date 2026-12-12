@@ -253,6 +253,15 @@ function parseMycs4(raw) {
     if (manifest.codec_descriptor !== undefined) {
         validateCodecDescriptor(manifest);
     }
+    for (const field of ['dim', 'count', 'code_nbytes']) {
+        const value = manifest[field];
+        const invalid =
+            !Number.isInteger(value) ||
+            (field === 'count' ? value < 0 : value <= 0);
+        if (invalid) {
+            throw new Error(`MYCS4 manifest ${field} is out of range`);
+        }
+    }
     const count = Number(manifest.count);
     const indexBytes = section(2);
     if (indexBytes.length !== (count + 1) * 16) {
@@ -276,6 +285,9 @@ function parseMycs4(raw) {
         keys.push(keyBlob.subarray(keyStart, keyEnd).toString('utf8'));
         const payloadBytes = payloadBlob.subarray(payloadStart, payloadEnd);
         payloads.push(payloadBytes.length ? JSON.parse(payloadBytes.toString('utf8')) : null);
+    }
+    if (new Set(keys).size !== keys.length) {
+        throw new Error('MYCS4 keys must be unique');
     }
     const codes = section(5);
     const codeNbytes = Number(manifest.code_nbytes);

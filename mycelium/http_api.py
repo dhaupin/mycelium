@@ -53,6 +53,12 @@ class HttpApiServer:
             if scope not in {"read", "write", "admin"}:
                 raise ValueError(f"unknown API key scope: {scope!r}")
         self.cors = cors
+        if (
+            isinstance(max_body, bool)
+            or not isinstance(max_body, int)
+            or max_body < 0
+        ):
+            raise ValueError("max_body must be a non-negative integer")
         self.max_body = max_body
         self.lock = threading.Lock()
         self.server = ThreadingHTTPServer((host, port), _Handler)
@@ -202,8 +208,15 @@ class _Handler(BaseHTTPRequestHandler):
         if params is not None and not isinstance(params, list):
             raise ValueError("params must be an array")
         max_rows = body.get("max_rows")
-        if max_rows is not None and (not isinstance(max_rows, int) or max_rows < 0):
-            raise ValueError("max_rows must be a non-negative integer")
+        if max_rows is not None and (
+            not isinstance(max_rows, int)
+            or isinstance(max_rows, bool)
+            or max_rows < 0
+            or max_rows > MAX_LIMIT
+        ):
+            raise ValueError(
+                f"max_rows must be an integer between 0 and {MAX_LIMIT}"
+            )
         with self.server.api.lock:
             result = self.server.api.engine.execute(sql, params, max_rows)
         self._send(
@@ -440,12 +453,20 @@ class _Handler(BaseHTTPRequestHandler):
             raise PermissionError("database is read-only")
 
     def _body(self):
-        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw_length = self.headers.get("Content-Length", "0") or "0"
+        try:
+            length = int(raw_length)
+        except ValueError as error:
+            raise ValueError("Content-Length must be an integer") from error
+        if length < 0:
+            raise ValueError("Content-Length must be non-negative")
         if length > self.server.api.max_body:
             raise ValueError("request body is too large")
         if length == 0:
             return {}
         raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("truncated request body")
         try:
             data = json.loads(raw, parse_constant=_reject_constant)
         except json.JSONDecodeError as error:
@@ -522,4 +543,9 @@ def _bool_param(query, name, default):
     value = _str_param(query, name)
     if value is None:
         return default
-    return value.lower() in ("1", "true", "yes", "on")
+    normalized = value.strip().lower()
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"{name} must be a boolean")

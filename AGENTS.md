@@ -659,3 +659,24 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T114: HTTP `GET /v1/collections/{name}/stats` returns `db.stats()`;
   `GET /v1/metrics` returns Prometheus text gauges. Tests:
   `tests/test_http_api.py`; docs: `docs/HTTP_API.md`.
+- T115: `HttpReplicationTarget` in `mycelium/replication.py` targets the JSON
+  HTTP API transaction endpoint; `replicate()` applies ops in key order,
+  supports `start_after`/`next_after`, and guards expected count/fit. CLI
+  `replicate --target-url` with a token file or env var. Docs:
+  `docs/REPLICATION.md`; tests: `tests/test_replication.py`.
+- T116: `ChangeFeed` rotates into `<feed>.NNNNNN` checksummed segments with an
+  atomic manifest, durable per-consumer checkpoints, `verify`, manifest rebuild
+  after a crash, and `prune`. CLI `changes` exposes checkpoint/follow/verify/
+  prune. Docs: `docs/CHANGEFEED.md`; tests: `tests/test_changefeed.py`.
+- T117: `MYCS4` manifests carry an optional `codec_descriptor`
+  `{id, version, params, digest}`. `MYCS3` stays frozen; legacy `MYCS4` files
+  read through the string `codec`. Python `codec_descriptor()` /
+  `validate_codec_descriptor()` and Node `validateCodecDescriptor()` /
+  `normalizeCodecId()` reject unknown ids, bad versions, digest mismatches, and
+  manifest disagreements. Tests: `tests/test_codec_contract.py`,
+  `tests/test_portable4.py`, `tests/portable4_node.test.mjs`.
+- T118: format readers raise `ValueError` for malformed `MYCS3`/`MYCS4`/
+  `MYCD3`; manifests validate ranges, unique keys, and code width; zlib errors
+  are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
+  above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
+  `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
