@@ -80,7 +80,9 @@ with a scalar fallback, and Rayon parallelizes rows. On 1M SIFT1M `e8ivf`
 (`nprobe=8`) this cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and
 65.7 QPS. Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about
 1.7x faster. The binding reads contiguous NumPy buffers directly; earlier list
-conversion cost is gone.
+conversion cost is gone. Shadow mode compares bytes; E8 parity repair uses a
+stable coordinate order so Python, native, and Node resolve clipped-coordinate
+ties the same way.
 
 ANN search, 1000 x 64 vectors, 50 queries, k=10:
 

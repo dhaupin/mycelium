@@ -331,7 +331,10 @@ class PackedE8Codec:
         units = np.floor(point).astype(np.int64)
         units = np.clip(units, -self.limit, self.limit)
         if int(units.sum()) % 2:
-            for coordinate in np.argsort(-np.abs(units)):
+            # Stable order makes the parity repair deterministic when two
+            # coordinates share the largest magnitude; the native codec walks
+            # coordinates in index order.
+            for coordinate in np.argsort(-np.abs(units), kind="stable"):
                 if units[coordinate] < self.limit:
                     units[coordinate] += 1
                     break

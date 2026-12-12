@@ -113,3 +113,33 @@ test('Node reads a packed-e8 portable snapshot', async () => {
   const hits = snapshot.search(query, 1);
   assert.equal(hits[0].id, 'base-0');
 });
+
+test('packed-e8 parity ties use coordinate order', () => {
+  const manifest = {
+    bits: 6,
+    center: [
+      -0.17127228, -0.18821374, -0.23607624, -0.34384781, 0.37987384,
+      -0.01531301, 0.05366575, 0.20061696, 0.18205953, 0.34039187,
+      0.0298589, -0.07850637, -0.23283164, 0.71761608, 0.17877959,
+      0.30998117
+    ],
+    code_nbytes: 13,
+    codec: 'packed-e8',
+    count: 1,
+    dim: 16,
+    mask: 63,
+    n_blocks: 2,
+    offset: 32,
+    scale: [0.09322962, 0.08459445]
+  };
+  const vector = Float32Array.from([
+    0.70195073, -0.67346776, -0.9913941, 1.54633248, -0.01616583,
+    0.07297734, 1.19423461, -0.98733407, 0.47246313, -0.65752804,
+    0.5324204, 1.72874677, 0.63090682, -2.45550036, -0.88825029,
+    -3.12282348
+  ]);
+  assert.equal(
+    encodeE8BaseVector(vector, manifest).toString('hex'),
+    'e986d15cc84e46caac55610a02'
+  );
+});

@@ -68,14 +68,34 @@ MYCELIUM_NATIVE=on python3 experiments/scale_run.py \
 
 ## Verification
 
-- `MYCELIUM_NATIVE=on python -m pytest -q`: 829 passed.
-- `MYCELIUM_NATIVE=off python -m pytest -q`: 829 passed.
+- `MYCELIUM_NATIVE=on python -m pytest -q`: 831 passed.
+- `MYCELIUM_NATIVE=off python -m pytest -q`: 831 passed.
 - `MYCELIUM_NATIVE=shadow` on `tests/test_native_bridge.py`,
   `tests/test_ivf.py`, and `tests/test_ivf_memory.py`: 36 passed.
 - `cargo test --workspace`: all tests pass.
-- `node --test tests/*.test.mjs`: 241 passed.
+- `node --test tests/*.test.mjs`: 242 passed.
 - `python scripts/check_docs.py`: 131 files, 0 missing links.
 - `python scripts/check_release.py`: versions agree on 0.2.0.
+
+## Shadow parity follow-up
+
+The full `MYCELIUM_NATIVE=shadow` suite exposed a deterministic E8 base-code
+mismatch in `test_soak_resume_continues_the_cumulative_clock`. The soak vector
+clipped two coordinates to `-31`; both had the same magnitude, and the parity
+repair chose different coordinates in Python and native.
+
+Python used `np.argsort(-np.abs(units))`, whose tie order is unspecified. The
+native codec walks coordinates in index order, and Node's stable sort does the
+same. Python now uses `kind="stable"` for this repair, so the tie resolves to
+the lower coordinate index and all three implementations produce the same
+bytes.
+
+Regression coverage:
+
+- Python parity-tie bytes: `tests/test_native_bridge.py`.
+- Native encode equality for the same vector: `tests/test_native_bridge.py`.
+- Node base-code bytes: `tests/codec_golden.test.mjs`.
+- Full `MYCELIUM_NATIVE=shadow` suite: 831 passed.
 
 ## Limits
 
@@ -89,7 +109,3 @@ MYCELIUM_NATIVE=on python3 experiments/scale_run.py \
   rerun Qdrant, pgvector, or FAISS. Against those numbers, 13.48 ms p50 is
   about 11.8x slower than Qdrant's 1.14 ms and about 2.5-3x slower than
   pgvector's 4.53-5.39 ms. The gap is smaller, not closed.
-- The full `MYCELIUM_NATIVE=shadow` suite still hits a pre-existing
-  `packed-e8 native/Python encode mismatch` in
-  `test_soak_resume_continues_the_cumulative_clock`. A clean `HEAD` worktree
-  reproduces it without this slice; it is not caused by the f32 scan.

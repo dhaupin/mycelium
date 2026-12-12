@@ -363,7 +363,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - SQL stage 1: `python -m mycelium.sql` serves a read-only PostgreSQL-wire
   subset (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog).
   Trust auth only; no TLS, writes, joins, or aggregates. `docs/SQL.md`.
-- Tests: 829 Python, 241 Node; conformance 123/123; T62-T84 plus
+- Tests: 831 Python, 242 Node; conformance 123/123; T62-T84 plus
   C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -816,7 +816,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 829 Python, 241 Node; docs link check 131 files, 0
+- Tests after this batch: 831 Python, 242 Node; docs link check 132 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -843,3 +843,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   p99 23.00 ms, 65.7 QPS, 9.62 GB peak (T121: 87.87 ms, 9.98 QPS). p50 target
   met; PRD p99 20 ms still open. Report: `labs/reports/T123_QUERY_FAST_PATH.md`;
   receipt: `labs/data/t123_1m.json`.
+- T124: the E8 parity repair now uses a stable sort in
+  `PackedE8Codec._quantize_block`. When two clipped coordinates tie at the
+  magnitude limit, Python, native, and Node all adjust the lower index. The
+  soak shadow failure is gone; full `MYCELIUM_NATIVE=shadow` is 831 passed.
+  Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs`.
