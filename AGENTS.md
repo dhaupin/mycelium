@@ -20,8 +20,6 @@ Read first:
 - [labs/LANE_DEFAULT.md](./labs/LANE_DEFAULT.md) - default lane + promotion
 - [docs/SHARDING.md](./docs/SHARDING.md) - local shard contract and limits
 - [docs/PROMOTION.md](./docs/PROMOTION.md) - lane promotion and T41 dry run
-- [docs/SERVICE.md](./docs/SERVICE.md) - HTTP admission control, forked
-  workers, service SLOs
 - [docs/VOTES.md](./docs/VOTES.md) - real-vote packet, COI, quorum, authority
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
@@ -221,6 +219,7 @@ python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-second
 python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
+python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.sharded_db
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
@@ -819,7 +818,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 865 Python, 242 Node; docs link check 140 files, 0
+- Tests after this batch: 869 Python, 242 Node; docs link check 140 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -879,21 +878,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   Report: `labs/reports/S4_QUERY_SLO.md`; receipt:
   `labs/data/s4_query_slo.json`. Tests: `tests/test_http_api.py`,
   `tests/test_query_slo.py`.
-- S4c: `mycelium serve-http --read-only --workers N --warm-index` forks read-only
-  servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
-  arrays copy-on-write; POSIX only; `--max-concurrent` is per worker. Read-only
-  workers use the S4b concurrent read path.
-  `experiments/service_cluster.py` records a 100k exact read-only slice: one
-  process reaches 90.3 QPS at concurrency 4; four workers reach 94.2 QPS (+4%)
-  and 87.1 QPS at concurrency 8, effectively flat. Read-only concurrent searches
-  already use the four vCPUs, so worker mode is for process isolation, not a QPS
-  multiplier on this host. p99 stays 132-145 ms at concurrency 8, so the 1M p99
-  gate remains open; next is a durable-host 1M read-only run plus cluster
-  admission and request timeouts. Report:
-  `labs/reports/S4_SERVICE_CLUSTER.md`; receipts:
-  `labs/data/s4_service_cluster_{1,2,4}.json`. PR #68.
-- S4d: `serve-http --request-timeout SECONDS` bounds socket reads/writes and
-  idle keep-alive; it does not preempt a running search. `/health` carries a
-  `service` block; `/v1/metrics` carries request/response, active/peak request,
-  active/peak connection, rejection, and timeout counters. Tests:
-  `tests/test_http_api.py`.
+- S4c: `HttpReplicaCluster` and `serve-http --workers N` start read-only
+  processes over one flushed snapshot with `SO_REUSEPORT`; a non-empty WAL is
+  rejected. `--request-timeout` returns `408`/`57014` for a timed-out body.
+  `/v1/metrics` adds per-process connection, in-flight, admission, error,
+  duration, and response-status counters; `/health` reports `worker_id` and
+  `request_timeout`. Replicas are POSIX-only. Tests:
+  `tests/test_http_replicas.py`; docs: `docs/HTTP_API.md`, `docs/SERVICE.md`.
+  Local 100k replica slice: 4 workers reach 402 QPS at concurrency 8 versus
+  102 QPS for one read-only server, zero errors; report:
+  `labs/reports/S4_REPLICAS.md`, receipt: `labs/data/s4_replicas.json`.

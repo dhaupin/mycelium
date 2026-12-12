@@ -38,8 +38,8 @@ from experiments.service_contract import ContractError, validate_result
 from mycelium import HttpApiServer, MyceliumDB
 
 
-def _post(base_url: str, vector, k: int, timeout: float = 60.0):
-    url = f"{base_url}/v1/collections/documents/search"
+def _post(api, vector, k: int, timeout: float = 60.0):
+    url = f"http://127.0.0.1:{api.port}/v1/collections/documents/search"
     body = json.dumps({"vector": vector, "k": k}).encode("utf-8")
     request = urllib.request.Request(
         url,
@@ -80,12 +80,10 @@ def _percentile(values: list[float], percentile: float) -> float:
     return float(np.percentile(values, percentile))
 
 
-def _run_level(
-    base_url: str, queries, truth, keys, k: int, concurrency: int
-) -> dict:
+def _run_level(api, queries, truth, keys, k: int, concurrency: int) -> dict:
     def one(index: int):
         query_index = index % len(queries)
-        result = _post(base_url, queries[query_index].tolist(), k)
+        result = _post(api, queries[query_index].tolist(), k)
         result["query_index"] = query_index
         return result
 
@@ -123,16 +121,18 @@ def _run_level(
     }
 
 
-def build_collection(
+def _run_service_slo(
     *,
     count: int,
     dim: int,
     queries: int,
     k: int,
+    concurrency: list[int],
+    max_concurrent: int,
+    warmup: int,
     seed: int,
     db_path: Path,
-):
-    """Build and flush a deterministic synthetic collection for a service run."""
+) -> dict:
     if db_path.exists():
         raise SystemExit(f"service SLO db already exists: {db_path}")
     rng = np.random.default_rng(seed)
@@ -150,55 +150,27 @@ def build_collection(
         log=False,
         fsync=False,
     )
+    failures = []
     try:
         db.put_many(keys, vectors, payloads)
         db.flush()
-    except BaseException:
-        db.close()
-        raise
-    return db, keys, query_vectors, truth
-
-
-def _run_service_slo(
-    *,
-    count: int,
-    dim: int,
-    queries: int,
-    k: int,
-    concurrency: list[int],
-    max_concurrent: int,
-    warmup: int,
-    seed: int,
-    db_path: Path,
-) -> dict:
-    db, keys, query_vectors, truth = build_collection(
-        count=count,
-        dim=dim,
-        queries=queries,
-        k=k,
-        seed=seed,
-        db_path=db_path,
-    )
-    failures = []
-    try:
         api = HttpApiServer(db, max_concurrent=max_concurrent)
         api.start()
-        base_url = f"http://127.0.0.1:{api.port}"
         try:
             for index in range(warmup):
-                result = _post(
-                    base_url, query_vectors[index % queries].tolist(), k
+                status, _, _, _ = _post(
+                    api, query_vectors[index % queries].tolist(), k
                 )
-                if result["status"] != 200:
+                if status != 200:
                     failures.append(
                         {
                             "stage": "warmup",
-                            "code": str(result["status"]),
+                            "code": str(status),
                             "error": "warmup request failed",
                         }
                     )
             levels = [
-                _run_level(base_url, query_vectors, truth, keys, k, level)
+                _run_level(api, query_vectors, truth, keys, k, level)
                 for level in concurrency
             ]
             stats = db.stats()
@@ -225,8 +197,6 @@ def _run_service_slo(
             "index": str(stats.get("index") or "flat"),
             "readonly": readonly,
             "max_concurrent": max_concurrent,
-            "workers": 1,
-            "mode": "in-process",
         },
         "config": {
             "k": k,

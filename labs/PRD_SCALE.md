@@ -293,27 +293,14 @@ searches now skip the process lock; the native scan still uses the four
 available cores, so higher concurrency trades p50 for CPU contention.
 A separate 100k exact slice adds `max_concurrent` admission control and a
 fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
-cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
-`../labs/reports/S4_SERVICE_SLO.md`; receipts: `../labs/data/s4_query_slo.json`,
-`../labs/data/s4_service_slo.json`.
-
-### S4c forked workers (2026-12-12)
-
-`mycelium serve-http --read-only --workers N --warm-index` forks read-only
-servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
-the arrays copy-on-write. Read-only concurrent searches already use the four
-vCPUs: on the 100k exact slice, one process reaches 90.3 QPS at concurrency 4;
-four workers reach 94.2 QPS (+4%) and 87.1 QPS at concurrency 8, effectively
-flat. Workers are for process isolation, not a QPS multiplier on this host. p99
-is 132-145 ms at concurrency 8, so the 1M p99 20 ms gate remains open; the next
-run needs a durable host and cluster-level admission. Report:
-`../labs/reports/S4_SERVICE_CLUSTER.md`;
-receipts: `../labs/data/s4_service_cluster_1.json`,
-`../labs/data/s4_service_cluster_2.json`,
-`../labs/data/s4_service_cluster_4.json`. `--request-timeout` bounds socket
-reads/writes and idle keep-alive, not a running search. `/health` and
-`/v1/metrics` expose active/peak requests, active/peak connections, admission
-rejections, and timeouts.
+cap. `HttpReplicaCluster` / `serve-http --workers N` add read-only process
+replicas over one flushed snapshot; `--request-timeout` bounds socket reads and
+`/v1/metrics` exposes connection, admission, error, and duration counters.
+A 100k local replica slice reaches 402 QPS at four workers/concurrency 8 versus
+102 QPS for one read-only server, zero errors. Reports:
+`../labs/reports/S4_QUERY_SLO.md`, `../labs/reports/S4_SERVICE_SLO.md`,
+`../labs/reports/S4_REPLICAS.md`; receipts: `../labs/data/s4_query_slo.json`,
+`../labs/data/s4_service_slo.json`, `../labs/data/s4_replicas.json`.
 
 ### S3 first slice (2026-12-12)
 

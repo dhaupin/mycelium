@@ -166,58 +166,10 @@ def test_max_concurrent_health_and_503(tmp_path):
         finally:
             api.semaphore.release()
 
-        status, body = call(api, "GET", "/health")
+        status, _ = call(api, "GET", "/health")
         assert status == 200
-        assert body["service"]["rejected_total"] == 1
     finally:
         api.stop()
-        db.close()
-
-
-def test_service_metrics_in_health_and_prometheus(server):
-    api, _ = server
-    status, body = call(api, "GET", "/health")
-    assert status == 200
-    assert body["request_timeout_s"] is None
-    assert body["service"]["requests_total"] >= 1
-    assert "responses" in body["service"]
-
-    request = urllib.request.Request(f"http://127.0.0.1:{api.port}/v1/metrics")
-    with urllib.request.urlopen(request) as response:
-        text = response.read().decode("utf-8")
-    assert "mycelium_http_requests_total" in text
-    assert "mycelium_http_active_requests" in text
-    assert "mycelium_http_rejected_total" in text
-    assert "mycelium_http_responses_total{status=\"200\"}" in text
-
-
-def test_request_timeout_closes_an_idle_connection(tmp_path):
-    db = make_db(tmp_path)
-    api = HttpApiServer(db, request_timeout=0.2)
-    api.start()
-    try:
-        with socket.create_connection((api.host, api.port), timeout=2) as sock:
-            sock.settimeout(2)
-            assert sock.recv(1) == b""
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            if api.metrics_snapshot()["timeouts_total"] >= 1:
-                break
-            time.sleep(0.02)
-        assert api.metrics_snapshot()["timeouts_total"] >= 1
-    finally:
-        api.stop()
-        db.close()
-
-
-def test_request_timeout_must_be_positive(tmp_path):
-    db = make_db(tmp_path)
-    try:
-        with pytest.raises(ValueError, match="request_timeout"):
-            HttpApiServer(db, request_timeout=0)
-        with pytest.raises(ValueError, match="request_timeout"):
-            HttpApiServer(db, request_timeout=True)
-    finally:
         db.close()
 
 
@@ -445,6 +397,41 @@ def test_stats_and_metrics(server):
     assert response.status == 200
     assert "mycelium_records 3" in text
     assert "mycelium_dim 4" in text
+    assert "mycelium_http_connections_total" in text
+    assert "mycelium_http_connections_active" in text
+    assert "mycelium_http_requests_total" in text
+    assert "mycelium_http_requests_in_flight" in text
+    assert "mycelium_http_admission_queue_depth 0" in text
+    assert "mycelium_http_admission_rejections_total" in text
+    assert "mycelium_http_request_duration_seconds_count" in text
+    assert "mycelium_http_responses_total{status=\"200\"}" in text
+
+
+def test_request_body_timeout_returns_408(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, request_timeout=0.1)
+    api.start()
+    try:
+        with socket.create_connection((api.host, api.port), timeout=2) as sock:
+            sock.sendall(
+                b"POST /v1/query HTTP/1.1\r\n"
+                b"Host: localhost\r\n"
+                b"Content-Type: application/json\r\n"
+                b"Content-Length: 20\r\n\r\n{"
+            )
+            sock.settimeout(2)
+            chunks = []
+            while True:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        response = b"".join(chunks)
+        assert response.split(b"\r\n", 1)[0].endswith(b" 408 Request Timeout")
+        assert b'"code":"57014"' in response
+    finally:
+        api.stop()
+        db.close()
 
 
 def _raw_call(api, method, path, headers, body=b""):
@@ -603,5 +590,13 @@ def test_constructor_rejects_bad_limits(tmp_path):
             HttpApiServer(db, max_body=True)
         with pytest.raises(ValueError):
             HttpApiServer(db, api_keys={"key": "owner"})
+        with pytest.raises(ValueError):
+            HttpApiServer(db, request_timeout=0)
+        with pytest.raises(ValueError):
+            HttpApiServer(db, request_timeout=True)
+        with pytest.raises(ValueError):
+            HttpApiServer(db, request_timeout=float("nan"))
+        with pytest.raises(ValueError):
+            HttpApiServer(db, worker_id=-1)
     finally:
         db.close()

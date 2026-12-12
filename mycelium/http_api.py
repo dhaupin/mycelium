@@ -15,22 +15,18 @@ from __future__ import annotations
 import hmac
 import json
 import math
-import multiprocessing
-import os
-import signal
-import socket
 import threading
 import time
-import traceback
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import numpy as np
 
 from . import __version__
 from .db import MyceliumDB
+from pathlib import Path
+
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
 
@@ -38,12 +34,62 @@ MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
 
 
-class _ThreadingHTTPServer(ThreadingHTTPServer):
-    request_queue_size = 128
+class _Metrics:
+    """Thread-safe per-process HTTP counters for the Prometheus endpoint."""
 
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.connections_total = 0
+        self.active_connections = 0
+        self.requests_total = 0
+        self.in_flight = 0
+        self.rejected_total = 0
+        self.errors_total = 0
+        self.duration_sum = 0.0
+        self.status_counts: dict[str, int] = {}
 
-class _ReusableThreadingHTTPServer(_ThreadingHTTPServer):
-    allow_reuse_port = True
+    def connection_open(self):
+        with self.lock:
+            self.connections_total += 1
+            self.active_connections += 1
+
+    def connection_close(self):
+        with self.lock:
+            self.active_connections = max(0, self.active_connections - 1)
+
+    def request_start(self):
+        with self.lock:
+            self.requests_total += 1
+            self.in_flight += 1
+
+    def request_finish(self, duration: float):
+        with self.lock:
+            self.in_flight = max(0, self.in_flight - 1)
+            self.duration_sum += duration
+
+    def rejected(self):
+        with self.lock:
+            self.rejected_total += 1
+
+    def response(self, status: int):
+        with self.lock:
+            key = str(status)
+            self.status_counts[key] = self.status_counts.get(key, 0) + 1
+            if status >= 400:
+                self.errors_total += 1
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return {
+                "connections_total": self.connections_total,
+                "active_connections": self.active_connections,
+                "requests_total": self.requests_total,
+                "in_flight": self.in_flight,
+                "rejected_total": self.rejected_total,
+                "errors_total": self.errors_total,
+                "duration_sum": self.duration_sum,
+                "status_counts": dict(self.status_counts),
+            }
 
 
 class HttpApiServer:
@@ -60,6 +106,7 @@ class HttpApiServer:
         max_body: int = MAX_BODY,
         max_concurrent: int | None = None,
         request_timeout: float | None = None,
+        worker_id: int | None = None,
         reuse_port: bool = False,
     ):
         self.db = db
@@ -85,29 +132,22 @@ class HttpApiServer:
         if request_timeout is not None and (
             isinstance(request_timeout, bool)
             or not isinstance(request_timeout, (int, float))
+            or not math.isfinite(request_timeout)
             or request_timeout <= 0
         ):
             raise ValueError("request_timeout must be a positive number or None")
-        if not isinstance(reuse_port, bool):
-            raise ValueError("reuse_port must be a boolean")
-        if reuse_port and not hasattr(socket, "SO_REUSEPORT"):
-            raise ValueError("reuse_port requires SO_REUSEPORT")
+        if worker_id is not None and (
+            isinstance(worker_id, bool)
+            or not isinstance(worker_id, int)
+            or worker_id < 0
+        ):
+            raise ValueError("worker_id must be a non-negative integer or None")
         self.max_body = max_body
         self.max_concurrent = max_concurrent
-        self.request_timeout = (
-            float(request_timeout) if request_timeout is not None else None
-        )
-        self.reuse_port = reuse_port
+        self.request_timeout = request_timeout
+        self.worker_id = worker_id
         self.concurrent_reads = db.readonly
-        self._metrics_lock = threading.Lock()
-        self._requests_total = 0
-        self._active_requests = 0
-        self._peak_active_requests = 0
-        self._active_connections = 0
-        self._peak_active_connections = 0
-        self._rejected_total = 0
-        self._timeouts_total = 0
-        self._responses = {}
+        self.metrics = _Metrics()
         self.semaphore = (
             threading.BoundedSemaphore(max_concurrent)
             if max_concurrent is not None
@@ -115,12 +155,13 @@ class HttpApiServer:
         )
         self.lock = threading.Lock()
         server_class = (
-            _ReusableThreadingHTTPServer if reuse_port else _ThreadingHTTPServer
+            _ReusableThreadingHTTPServer if reuse_port else ThreadingHTTPServer
         )
         self.server = server_class((host, port), _Handler)
         self.server.api = self
         self.server.daemon_threads = True
         self.thread = None
+        self._stopped = False
 
     @contextmanager
     def read_lock(self):
@@ -135,57 +176,6 @@ class HttpApiServer:
         with self.lock:
             yield
 
-    def note_connection_start(self):
-        with self._metrics_lock:
-            self._active_connections += 1
-            self._peak_active_connections = max(
-                self._peak_active_connections, self._active_connections
-            )
-
-    def note_connection_end(self):
-        with self._metrics_lock:
-            self._active_connections = max(0, self._active_connections - 1)
-
-    def note_request_start(self):
-        with self._metrics_lock:
-            self._requests_total += 1
-            self._active_requests += 1
-            self._peak_active_requests = max(
-                self._peak_active_requests, self._active_requests
-            )
-
-    def note_request_end(self):
-        with self._metrics_lock:
-            self._active_requests = max(0, self._active_requests - 1)
-
-    def note_rejected(self):
-        with self._metrics_lock:
-            self._rejected_total += 1
-
-    def note_timeout(self):
-        with self._metrics_lock:
-            self._timeouts_total += 1
-
-    def note_response(self, status: int):
-        with self._metrics_lock:
-            key = str(status)
-            self._responses[key] = self._responses.get(key, 0) + 1
-
-    def metrics_snapshot(self) -> dict:
-        with self._metrics_lock:
-            return {
-                "requests_total": self._requests_total,
-                "responses": dict(sorted(self._responses.items())),
-                "active_requests": self._active_requests,
-                "peak_active_requests": self._peak_active_requests,
-                "active_connections": self._active_connections,
-                "peak_active_connections": self._peak_active_connections,
-                "rejected_total": self._rejected_total,
-                "timeouts_total": self._timeouts_total,
-                "admission_limit": self.max_concurrent,
-                "request_timeout_s": self.request_timeout,
-            }
-
     @property
     def host(self) -> str:
         return self.server.server_address[0]
@@ -196,6 +186,7 @@ class HttpApiServer:
 
     def start(self) -> "HttpApiServer":
         if self.thread is None:
+            self._stopped = False
             self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
             self.thread.start()
         return self
@@ -204,6 +195,9 @@ class HttpApiServer:
         self.server.serve_forever()
 
     def stop(self) -> None:
+        if self._stopped:
+            return
+        self._stopped = True
         self.server.shutdown()
         self.server.server_close()
         if self.thread is not None:
@@ -217,187 +211,8 @@ class HttpApiServer:
         self.stop()
 
 
-def _serve_http_worker(
-    db,
-    host,
-    port,
-    token,
-    api_keys,
-    cors,
-    max_body,
-    max_concurrent,
-    request_timeout,
-    table,
-    key,
-    vector,
-    ready,
-    rayon_threads,
-):
-    def stop_worker(signum, frame):
-        raise SystemExit(0)
-
-    for signum in (signal.SIGTERM, signal.SIGINT):
-        try:
-            signal.signal(signum, stop_worker)
-        except (ValueError, OSError):
-            pass
-    try:
-        os.environ["RAYON_NUM_THREADS"] = str(rayon_threads)
-        engine = Engine(
-            db,
-            Catalog.from_store(db, table=table, key=key, vector=vector),
-        )
-        server = HttpApiServer(
-            db,
-            engine=engine,
-            host=host,
-            port=port,
-            token=token,
-            api_keys=api_keys,
-            cors=cors,
-            max_body=max_body,
-            max_concurrent=max_concurrent,
-            request_timeout=request_timeout,
-            reuse_port=True,
-        )
-        server.start()
-        ready.set()
-        try:
-            server.thread.join()
-        finally:
-            server.stop()
-    except SystemExit:
-        raise
-    except BaseException:
-        traceback.print_exc()
-        raise
-
-
-def serve_http_workers(
-    db: MyceliumDB,
-    *,
-    host: str = "127.0.0.1",
-    port: int = 0,
-    workers: int = 2,
-    token: str | None = None,
-    api_keys: dict[str, str] | None = None,
-    cors: str = "*",
-    max_body: int = MAX_BODY,
-    max_concurrent: int | None = None,
-    request_timeout: float | None = None,
-    table: str = "documents",
-    key: str = "id",
-    vector: str = "embedding",
-    on_ready=None,
-) -> tuple[str, int]:
-    """Serve a read-only database from several forked HTTP workers.
-
-    The parent opens and warms the database, then forks. Workers share the
-    read-only arrays through copy-on-write and bind the same port with
-    ``SO_REUSEPORT``. Writes and non-POSIX hosts are rejected.
-    """
-    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
-        raise ValueError("workers must be an integer >= 2")
-    if os.name != "posix":
-        raise ValueError("--workers >1 requires POSIX")
-    if not hasattr(socket, "SO_REUSEPORT"):
-        raise ValueError("--workers >1 requires SO_REUSEPORT")
-    if not db.readonly:
-        raise ValueError("--workers >1 requires a read-only database")
-
-    reservation = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    reservation.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-    try:
-        reservation.bind((host, port))
-        actual_port = reservation.getsockname()[1]
-    except Exception:
-        reservation.close()
-        raise
-
-    context = multiprocessing.get_context("fork")
-    ready = [context.Event() for _ in range(workers)]
-    processes = []
-    rayon_threads = max(1, (os.cpu_count() or 1) // workers)
-    os.environ["RAYON_NUM_THREADS"] = str(rayon_threads)
-
-    stop = threading.Event()
-
-    def handle_signal(signum, frame):
-        stop.set()
-
-    previous = {}
-    for signum in (signal.SIGINT, signal.SIGTERM):
-        try:
-            previous[signum] = signal.signal(signum, handle_signal)
-        except (ValueError, OSError):
-            pass
-    try:
-        for index in range(workers):
-            process = context.Process(
-                target=_serve_http_worker,
-                args=(
-                    db,
-                    host,
-                    actual_port,
-                    token,
-                    api_keys,
-                    cors,
-                    max_body,
-                    max_concurrent,
-                    request_timeout,
-                    table,
-                    key,
-                    vector,
-                    ready[index],
-                    rayon_threads,
-                ),
-                name=f"mycelium-http-{index}",
-            )
-            process.start()
-            processes.append(process)
-
-        deadline = time.monotonic() + 30.0
-        for index, process in enumerate(processes):
-            while not ready[index].is_set():
-                if stop.is_set():
-                    raise RuntimeError("stopped before workers were ready")
-                if not process.is_alive():
-                    raise RuntimeError(f"HTTP worker {index} exited before ready")
-                if time.monotonic() > deadline:
-                    raise RuntimeError(
-                        f"HTTP worker {index} did not become ready"
-                    )
-                time.sleep(0.05)
-        reservation.close()
-        reservation = None
-
-        if on_ready is not None:
-            on_ready(host, actual_port)
-
-        while not stop.is_set():
-            for index, process in enumerate(processes):
-                if not process.is_alive():
-                    raise RuntimeError(f"HTTP worker {index} exited")
-            stop.wait(0.5)
-    finally:
-        if reservation is not None:
-            reservation.close()
-        for process in processes:
-            if process.is_alive():
-                process.terminate()
-        for process in processes:
-            process.join(timeout=5)
-        for process in processes:
-            if process.is_alive():
-                process.kill()
-                process.join(timeout=5)
-        for signum, handler in previous.items():
-            try:
-                signal.signal(signum, handler)
-            except (ValueError, OSError):
-                pass
-    return host, actual_port
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_port = True
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -406,21 +221,16 @@ class _Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        self.server.api.note_connection_start()
-        if self.server.api.request_timeout is not None:
-            self.connection.settimeout(self.server.api.request_timeout)
+        api = self.server.api
+        if api.request_timeout is not None:
+            self.connection.settimeout(api.request_timeout)
+        api.metrics.connection_open()
 
     def finish(self):
         try:
             super().finish()
         finally:
-            self.server.api.note_connection_end()
-
-    def handle_one_request(self):
-        self.requestline = ""
-        super().handle_one_request()
-        if self.close_connection and not self.requestline:
-            self.server.api.note_timeout()
+            self.server.api.metrics.connection_close()
 
     def log_message(self, format, *args):
         return
@@ -442,14 +252,15 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str):
         api = self.server.api
-        api.note_request_start()
+        started = time.perf_counter()
+        api.metrics.request_start()
         try:
             if not self._authorized():
                 return self._error(401, "unauthorized", "401")
             if api.semaphore is None:
                 return self._dispatch_inner(method)
             if not api.semaphore.acquire(blocking=False):
-                api.note_rejected()
+                api.metrics.rejected()
                 return self._error(
                     503, "server busy", "53300", retry_after="1"
                 )
@@ -458,7 +269,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 api.semaphore.release()
         finally:
-            api.note_request_end()
+            api.metrics.request_finish(time.perf_counter() - started)
 
     def _dispatch_inner(self, method: str):
         try:
@@ -481,12 +292,8 @@ class _Handler(BaseHTTPRequestHandler):
         except PermissionError as error:
             self._error(403, str(error), "42501")
         except TimeoutError:
-            self.server.api.note_timeout()
             self.close_connection = True
-            try:
-                self._error(408, "request timeout", "57014")
-            except OSError:
-                pass
+            self._error(408, "request timeout", "57014")
         except (ValueError, TypeError, KeyError) as error:
             self._error(400, str(error), "22023")
         except Exception as error:
@@ -520,8 +327,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "readonly": api.db.readonly,
                 "concurrent_reads": api.concurrent_reads,
                 "max_concurrent": api.max_concurrent,
-                "request_timeout_s": api.request_timeout,
-                "service": api.metrics_snapshot(),
+                "request_timeout": api.request_timeout,
+                "worker_id": api.worker_id,
                 "scope": getattr(self, "scope", "admin"),
             },
         )
@@ -719,8 +526,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, {"written": len(keys)})
 
     def _metrics(self):
-        db = self.server.api.db
+        api = self.server.api
+        db = api.db
         stats = db.stats()
+        metrics = api.metrics.snapshot()
         wal = stats.get("wal") or {}
         wal_path = Path(wal["path"]) if wal.get("path") else None
         wal_bytes = wal_path.stat().st_size if wal_path and wal_path.exists() else 0
@@ -744,37 +553,44 @@ class _Handler(BaseHTTPRequestHandler):
             "# HELP mycelium_fit_generation Codec fit generation.",
             "# TYPE mycelium_fit_generation gauge",
             f"mycelium_fit_generation {stats.get('fit_generation') or 0}",
+            "# HELP mycelium_http_worker_id Replica worker id, or -1 for a single server.",
+            "# TYPE mycelium_http_worker_id gauge",
+            f"mycelium_http_worker_id {api.worker_id if api.worker_id is not None else -1}",
+            "# HELP mycelium_http_connections_total Accepted connections.",
+            "# TYPE mycelium_http_connections_total counter",
+            f"mycelium_http_connections_total {metrics['connections_total']}",
+            "# HELP mycelium_http_connections_active Open connections.",
+            "# TYPE mycelium_http_connections_active gauge",
+            f"mycelium_http_connections_active {metrics['active_connections']}",
+            "# HELP mycelium_http_requests_total HTTP requests started.",
+            "# TYPE mycelium_http_requests_total counter",
+            f"mycelium_http_requests_total {metrics['requests_total']}",
+            "# HELP mycelium_http_requests_in_flight HTTP requests currently running.",
+            "# TYPE mycelium_http_requests_in_flight gauge",
+            f"mycelium_http_requests_in_flight {metrics['in_flight']}",
+            "# HELP mycelium_http_admission_queue_depth Requests waiting for an admission slot.",
+            "# TYPE mycelium_http_admission_queue_depth gauge",
+            "mycelium_http_admission_queue_depth 0",
+            "# HELP mycelium_http_admission_rejections_total Requests rejected by admission control.",
+            "# TYPE mycelium_http_admission_rejections_total counter",
+            f"mycelium_http_admission_rejections_total {metrics['rejected_total']}",
+            "# HELP mycelium_http_errors_total HTTP responses with status >= 400.",
+            "# TYPE mycelium_http_errors_total counter",
+            f"mycelium_http_errors_total {metrics['errors_total']}",
+            "# HELP mycelium_http_request_duration_seconds_sum Total request wall time.",
+            "# TYPE mycelium_http_request_duration_seconds_sum counter",
+            f"mycelium_http_request_duration_seconds_sum {metrics['duration_sum']:.6f}",
+            "# HELP mycelium_http_request_duration_seconds_count Completed requests.",
+            "# TYPE mycelium_http_request_duration_seconds_count counter",
+            f"mycelium_http_request_duration_seconds_count {metrics['requests_total']}",
+            "# HELP mycelium_http_concurrency_limit Admission limit, or 0 when unlimited.",
+            "# TYPE mycelium_http_concurrency_limit gauge",
+            f"mycelium_http_concurrency_limit {api.max_concurrent or 0}",
+            "# HELP mycelium_http_responses_total HTTP responses by status.",
+            "# TYPE mycelium_http_responses_total counter",
         ]
-        service = self.server.api.metrics_snapshot()
-        lines.extend(
-            [
-                "# HELP mycelium_http_requests_total HTTP requests received.",
-                "# TYPE mycelium_http_requests_total counter",
-                f"mycelium_http_requests_total {service['requests_total']}",
-                "# HELP mycelium_http_active_requests Requests in flight.",
-                "# TYPE mycelium_http_active_requests gauge",
-                f"mycelium_http_active_requests {service['active_requests']}",
-                "# HELP mycelium_http_peak_active_requests Peak in-flight requests.",
-                "# TYPE mycelium_http_peak_active_requests gauge",
-                f"mycelium_http_peak_active_requests {service['peak_active_requests']}",
-                "# HELP mycelium_http_active_connections Open HTTP connections.",
-                "# TYPE mycelium_http_active_connections gauge",
-                f"mycelium_http_active_connections {service['active_connections']}",
-                "# HELP mycelium_http_peak_active_connections Peak open connections.",
-                "# TYPE mycelium_http_peak_active_connections gauge",
-                f"mycelium_http_peak_active_connections {service['peak_active_connections']}",
-                "# HELP mycelium_http_rejected_total Requests rejected by admission control.",
-                "# TYPE mycelium_http_rejected_total counter",
-                f"mycelium_http_rejected_total {service['rejected_total']}",
-                "# HELP mycelium_http_timeouts_total Socket timeouts and idle closes.",
-                "# TYPE mycelium_http_timeouts_total counter",
-                f"mycelium_http_timeouts_total {service['timeouts_total']}",
-            ]
-        )
-        for status, count in service["responses"].items():
-            lines.append(
-                f'mycelium_http_responses_total{{status="{status}"}} {count}'
-            )
+        for status, count in sorted(metrics["status_counts"].items()):
+            lines.append(f'mycelium_http_responses_total{{status="{status}"}} {count}')
         self._send_text(200, "\n".join(lines) + "\n")
 
     def _transaction(self):
@@ -869,17 +685,16 @@ class _Handler(BaseHTTPRequestHandler):
         )
 
     def _send_text(self, status: int, text: str):
-        self.server.api.note_response(status)
         data = text.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Access-Control-Allow-Origin", self.server.api.cors)
         self.end_headers()
+        self.server.api.metrics.response(status)
         self.wfile.write(data)
 
     def _send(self, status: int, payload, headers: dict | None = None):
-        self.server.api.note_response(status)
         body = b"" if payload is None else json.dumps(
             _jsonable(payload), sort_keys=True, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
@@ -894,6 +709,7 @@ class _Handler(BaseHTTPRequestHandler):
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
+        self.server.api.metrics.response(status)
         if body:
             self.wfile.write(body)
 

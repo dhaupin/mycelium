@@ -17,37 +17,34 @@ mycelium serve-http ./corpus.npz \
   --host 127.0.0.1 \
   --port 8080 \
   --max-concurrent 8 \
-  --request-timeout 30 \
+  --request-timeout 5 \
   --token "$MYCELIUM_HTTP_TOKEN"
+```
+
+For a read-only replica set over one flushed snapshot:
+
+```bash
+mycelium serve-http ./corpus.npz --read-only --workers 4 --port 8080
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
 limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
-`Retry-After: 1`. `--request-timeout` bounds socket reads, writes, and idle
-keep-alive connections; it does not preempt a running native search. See
+`Retry-After: 1`. `--request-timeout` bounds one request's socket reads; a
+timed-out request body gets `408` with code `57014`. See
 [SERVICE.md](./SERVICE.md).
 
-For read-only parallel serving, use forked workers:
-
-```bash
-mycelium serve-http /path/to/db.npz \
-  --read-only --workers 4 --warm-index \
-  --host 127.0.0.1 --port 8080 --max-concurrent 16 \
-  --request-timeout 30
-```
-
-Worker mode requires POSIX with `SO_REUSEPORT`. The parent warms the index and
-forks; workers share the read-only arrays copy-on-write. `--max-concurrent`
-applies per worker. See [SERVICE.md](./SERVICE.md#forked-read-only-workers).
+`--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
+requires `--read-only` and a flushed snapshot; writes are not supported in a
+replica set. Each worker has its own metrics and reports `worker_id`. This is
+POSIX-only because it uses `SO_REUSEPORT`.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout_s`, and `service` counters. |
-| `GET` | `/v1/metrics` | Prometheus text: record/dimension gauges plus HTTP request, response, connection, rejection, and timeout counters. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
@@ -138,30 +135,29 @@ Errors use one envelope:
 ```
 
 `SQLError` keeps its SQLSTATE code. Input errors use `22023`; auth uses `401`;
-read-only writes use `42501`; missing records use `02000`; unexpected errors use
-`XX000` and never include a traceback.
+read-only writes use `42501`; missing records use `02000`; a timed-out request
+body uses `408`/`57014`; unexpected errors use `XX000` and never include a
+traceback.
 
 ## Security and limits
 
 - Authentication is optional bearer tokens with read/write/admin scopes.
   There are no users, sessions, per-row policies, or token expiry.
 - There is no TLS. Use a reverse proxy for transport encryption.
-- The server has no streaming response or compression. `--request-timeout`
-  bounds socket reads/writes and idle keep-alive; it is not a compute deadline
-  for a running search.
-- One database and one collection are served per process.
+- There is no streaming response or compression. `--request-timeout` bounds
+  socket reads for one request; an idle keep-alive or header timeout closes the
+  connection, while a timed-out body returns `408`/`57014`.
+- One database and one collection are served per process. `--workers N` runs
+  N read-only processes over one snapshot; each has its own counters.
 - Writes take the normal Mycelium writer lock. A writable database serializes
   reads and writes inside the process. A read-only database allows concurrent
   searches and record reads; `GET /health` reports `concurrent_reads: true`.
 - `--max-concurrent` caps in-flight request handling. A full server returns
   `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
-  `/health` and `/v1/metrics` expose active/peak requests, active/peak
-  connections, rejections, and timeouts.
-- `--workers N` forks `N` read-only servers on one port. It requires
-  `--read-only` and POSIX `SO_REUSEPORT`; the per-worker cap is not a cluster
-  cap. The default remains one process.
-- `--warm-index` builds the index before serving; worker mode always warms the
-  parent index.
+- `/v1/metrics` exposes per-process connection, in-flight, admission,
+  error, duration, and response-status counters. `admission_queue_depth` is
+  always zero because admission is fail-fast; `admission_rejections_total`
+  counts the `503` path.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or
   truncated `Content-Length` is a `400`. A body that is not a JSON object is a
   `400`; `NaN` and `Infinity` are rejected.
@@ -175,13 +171,14 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_http_api.py
+python -m pytest -q tests/test_http_api.py tests/test_http_replicas.py
 ```
 
 The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
 `EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS,
 malformed JSON, bad `Content-Length`, oversized bodies, transaction caps,
-scoped-key write rejection, and the `max_concurrent` `503` path.
+scoped-key write rejection, the `max_concurrent` `503` path, request timeouts,
+metrics, and a two-worker read-only replica set.
 
 ## Authentication
 

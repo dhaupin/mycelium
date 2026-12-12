@@ -21,10 +21,10 @@ Receipt: `labs/data/s4_service_slo.json`.
 
 | Concurrency | Recall@10 | p50 ms | p95 ms | p99 ms | Max ms | QPS | Success QPS | Errors | B/query |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1.0000 | 22.21 | 23.76 | 23.89 | 24.66 | 44.3 | 44.3 | 0 | 1004.33 |
-| 2 | 1.0000 | 42.60 | 46.94 | 49.28 | 49.79 | 46.1 | 46.1 | 0 | 1004.34 |
-| 4 | 1.0000 | 86.30 | 89.37 | 91.83 | 92.78 | 46.1 | 46.1 | 0 | 1004.32 |
-| 8 | 1.0000 | 173.44 | 176.59 | 181.14 | 182.53 | 45.9 | 45.9 | 0 | 1004.35 |
+| 1 | 1.0000 | 22.37 | 24.09 | 24.99 | 27.91 | 44.1 | 44.1 | 0 | 1004.30 |
+| 2 | 1.0000 | 42.65 | 43.84 | 44.95 | 47.51 | 46.6 | 46.6 | 0 | 1004.30 |
+| 4 | 1.0000 | 85.99 | 92.21 | 95.04 | 95.88 | 46.0 | 46.0 | 0 | 1004.32 |
+| 8 | 1.0000 | 171.36 | 178.51 | 191.43 | 192.65 | 46.0 | 46.0 | 0 | 1004.33 |
 
 ## Overload drill
 
@@ -43,7 +43,7 @@ throughput falls; `success_qps` and `error_rate` are the useful numbers.
 
 - The service is exact and stable at 100k: recall@10 is 1.0000 at every level,
   with no errors when the cap is not exceeded.
-- Throughput is flat at roughly 46 QPS and p50 grows from 22.21 ms to 173.44 ms
+- Throughput is flat at roughly 46 QPS and p50 grows from 22.37 ms to 171.36 ms
   as concurrency goes from 1 to 8. The HTTP server holds one process lock around
   database access, so concurrent clients queue rather than search in parallel.
 - The cap-2 drill proves fail-closed behavior: 95/100 requests get a fast `503`
@@ -56,11 +56,6 @@ throughput falls; `success_qps` and `error_rate` are the useful numbers.
 - One process, one database, one collection, and a global search lock.
 - No request timeout, connection cap, TLS, streaming, or compression.
 - The cap limits in-flight handling, not every socket or thread.
-- Forked read-only workers are measured in
-  [S4_SERVICE_CLUSTER.md](./S4_SERVICE_CLUSTER.md): one read-only process reaches
-  90.3 QPS at concurrency 4; four workers reach 94.2 QPS (+4%) and 87.1 QPS at
-  concurrency 8. Workers are for isolation, not a QPS multiplier here, and the
-  1M p99 gate remains open.
-- Next S4 work: a 1M forked-worker run with 4/8 clients, cluster-level
-  admission, request timeouts, and connection/queue metrics.
+- Next S4 work: a 1M service run with 4/8 clients, a lock-free read path or
+  multi-process replicas, request timeouts, and connection/queue metrics.
 - S4 stays open until that evidence exists.
