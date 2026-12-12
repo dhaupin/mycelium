@@ -36,6 +36,34 @@ bytes, and every range. A one-record read should be far smaller than the file.
 - `verify=True` on `record()` re-reads and checks the CRC of every required
   section. Use it for audits, not the hot path.
 
+## JavaScript and browser
+
+`integrations/vant/lib/mycelium-range.js` provides the same bounded reader for
+Node and browsers:
+
+```js
+const { RemoteMycs4 } = require('./integrations/vant/lib/mycelium-range');
+
+const snapshot = await RemoteMycs4.open(
+  'https://bucket.example.com/corpus.mycs4',
+  { headers: { Authorization: 'Bearer ...' } }
+);
+const record = await snapshot.record(42);
+console.log(record.key, record.payload, snapshot.stats());
+```
+
+It uses `fetch`, `Uint8Array`, `DataView`, and `TextDecoder`, so it has no Node
+`Buffer` dependency in the parse path. Pass `fetchImpl` to inject a different
+fetch implementation. `record(index, { verify: true })` re-reads and checks
+every section; the default verifies the manifest and the fetched ranges.
+
+The server must expose `Content-Range` and `ETag` through CORS:
+
+```http
+Access-Control-Allow-Headers: Range, If-Match
+Access-Control-Expose-Headers: Content-Range, ETag
+```
+
 ## R2 and private objects
 
 The source is generic HTTP; it does not import an R2 SDK. Use a pre-signed URL
@@ -64,6 +92,11 @@ same stats. Add `--header NAME=VALUE` for auth; repeat it for multiple headers.
 support, reads one record, asserts the bytes read are below the file size, and
 checks that ignored ranges and changed ETags fail closed.
 
+`tests/mycelium_range_node.test.mjs` runs the same checks against the JavaScript
+reader with a real Node HTTP server, including CORS headers, `If-Match`, and
+optional section verification.
+
 ```bash
 python -m pytest -q tests/test_remote_snapshot.py
+node --test tests/mycelium_range_node.test.mjs
 ```

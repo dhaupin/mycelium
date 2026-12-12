@@ -589,3 +589,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   pushdown. `Engine` executes `EXPLAIN`/`EXPLAIN ANALYZE` as a JSON `QUERY
   PLAN` row and accepts `SearchBudget`. Docs: `docs/SQL.md`; tests:
   `tests/test_sql_planner.py`.
+- T102: `integrations/vant/lib/mycelium-range.js` is the browser/Node MYCS4
+  range reader. `HttpRangeSource` uses `fetch` and `If-Match`; `RemoteMycs4`
+  caches the header/directory/manifest and fetches one record's ranges. No Node
+  `Buffer` in the parse path. Docs: `docs/REMOTE.md`; tests:
+  `tests/mycelium_range_node.test.mjs`.

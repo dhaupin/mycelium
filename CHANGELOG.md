@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Browser/Node MYCS4 range reader.** `integrations/vant/lib/mycelium-range.js`
+  adds `HttpRangeSource` and `RemoteMycs4` using `fetch`, `Uint8Array`, and
+  `DataView`. It fetches the header, directory, manifest, and one record's
+  ranges, reports request/byte stats, sends `If-Match`, and fails closed on
+  ignored ranges or ETag changes. The test server includes the CORS headers a
+  browser needs.
 - **SQL planner v1 and `EXPLAIN`.** `mycelium/planner.py` chooses vector search
   or scan, translates supported SQL predicates into the payload filter
   language, and records fallbacks for unsupported metrics, descending order, or
