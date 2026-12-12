@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL planner v1 and `EXPLAIN`.** `mycelium/planner.py` chooses vector search
+  or scan, translates supported SQL predicates into the payload filter
+  language, and records fallbacks for unsupported metrics, descending order, or
+  missing limits. SQL `EXPLAIN`/`EXPLAIN ANALYZE` returns a deterministic JSON
+  plan with execution and search-budget stats. `--budget` configures the
+  server's `SearchBudget`.
 - **HTTP/R2 range reader.** `mycelium/remote.py` adds `HttpRangeSource` and
   `RemoteSnapshot` for `MYCS4`. A reader fetches the header, directory,
   manifest, and only the index/key/payload/code ranges it needs; it reports

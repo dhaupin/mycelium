@@ -1,8 +1,8 @@
 # SQL surface (PostgreSQL wire, stage 1)
 
-Status: L1 write slice. The server speaks PostgreSQL protocol v3 and executes a
-deliberately small single-table SELECT, INSERT, UPDATE, and DELETE subset over
-one Mycelium collection. It is not a general PostgreSQL server and does not
+Status: L1 write slice plus planner v1. The server speaks PostgreSQL protocol
+v3 and executes a deliberately small single-table SELECT, INSERT, UPDATE, and
+DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
 claim PostgreSQL compatibility beyond the messages and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](../labs/PRD_COMPATIBILITY.md):
@@ -18,7 +18,8 @@ python -m mycelium.sql \
   --key id \
   --vector embedding \
   --host 127.0.0.1 \
-  --port 5432
+  --port 5432 \
+  --budget '{"max_candidates":256,"latency_budget_ms":25}'
 ```
 
 The database must already exist. The server opens it writable by default; pass
@@ -66,6 +67,9 @@ send the same JSON text through `$1`.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- `EXPLAIN [ANALYZE] [VERBOSE] [ ( FORMAT JSON ) ] SELECT ...`; the result is
+  one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
+  latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. There are no joins,
 aggregates, subqueries, `GROUP BY`, DDL, `RETURNING`, or transactions with
@@ -112,19 +116,45 @@ yet.
 - The parser rejects unknown syntax instead of guessing. Unknown tables,
   columns, functions, and codecs fail closed.
 
-## Performance
+## Planner and performance
 
-The first slice materializes the collection through `MyceliumDB.scan()` and
-sorts in Python. That is correct and simple, but it is not the final query
-engine. The next slice should push the vector ordering into
-`MyceliumDB.search()` so the index and lane codec are used, then add a planner
-that chooses index scan vs. payload scan. The PRD calls this the
-index/lane/codec/exact-rerank/filter-pushdown plan.
+`mycelium/planner.py` chooses one of two strategies:
+
+- **vector_search** — a single `ORDER BY embedding <-> query LIMIT n` runs
+  through `MyceliumDB.search_with_budget()`, so the configured index, source
+  (`vectors` or `codes`), candidate count, and budget are used. The SQL
+  predicate is translated into the payload filter language and pushed into the
+  search. A final SQL predicate pass guards the result.
+- **scan** — everything else uses `MyceliumDB.scan()`. A supported predicate is
+  pushed into the payload index; otherwise the exact SQL predicate runs after
+  the scan. Payload ordering and multi-key ordering stay on this path.
+
+Unsupported vector forms fail over to an exact scan and the plan records why:
+`metric_not_indexed`, `descending_vector_order`, `no_limit`, or
+`zero_limit`. A predicate that cannot be translated records
+`where_not_pushable`. The planner never silently returns an approximate answer.
+
+`EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
+offset, estimated candidates, budget, and fallback. `EXPLAIN ANALYZE` adds the
+actual rows, latency, command tag, and `SearchExplain` record from the budgeted
+search.
+
+The `--budget` server flag accepts the same JSON as the Python
+`SearchBudget`. For example:
+
+```bash
+python -m mycelium.sql --db ./vectors.npz \
+  --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
+```
+
+Flat scans still materialize matching rows; ANN indexes avoid that for a
+bounded top-k vector query. The next planner steps are multi-key pushdown,
+calibrated recall, and index-aware `ORDER BY` combined with joins.
 
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py tests/test_sql_planner.py
 ```
 
 The wire test drives startup, SSL refusal, simple reads and writes, an extended

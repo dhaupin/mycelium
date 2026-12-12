@@ -11,16 +11,20 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass
 
 import numpy as np
 
 from ..db import MyceliumDB
+from ..planner import build_select_plan
+from ..search_budget import SearchBudget
 from .catalog import Catalog, Table
 from .parser import (
     Binary,
     ColumnRef,
     DeleteStatement,
+    ExplainStatement,
     Function,
     InsertStatement,
     ListExpr,
@@ -195,9 +199,12 @@ def _compare(left, right):
 
 
 class Engine:
-    def __init__(self, db: MyceliumDB, catalog: Catalog):
+    def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None):
         self.db = db
         self.catalog = catalog
+        self.budget = SearchBudget.from_dict(budget) if budget is not None else None
+        self._last_plan = None
+        self._last_explain = None
 
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
         statement = parse(sql)
@@ -209,6 +216,8 @@ class Engine:
             return self._update(statement, params)
         if isinstance(statement, DeleteStatement):
             return self._delete(statement, params)
+        if isinstance(statement, ExplainStatement):
+            return self._explain(statement, params)
         if isinstance(statement, ShowStatement):
             return self._show(statement)
         if statement.__class__.__name__ == "SetStatement":
@@ -225,6 +234,8 @@ class Engine:
             return self._select_columns(statement)
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
             return ()
+        if isinstance(statement, ExplainStatement):
+            return (ResultColumn("QUERY PLAN", OID_JSON, -1),)
         if isinstance(statement, ShowStatement):
             return (ResultColumn(statement.name, OID_TEXT, -1),)
         return ()
@@ -442,8 +453,38 @@ class Engine:
                 table = self._table(statement.table)
 
         column_types: dict[str, str] = {}
+        plan = None
+        rows = []
         if table is not None:
-            rows = self._collection_rows(table)
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
+            plan = build_select_plan(
+                self.db, statement, params, table, limit, offset, self.budget
+            )
+            self._last_plan = plan.to_dict()
+            self._last_explain = None
+            if plan.strategy == "vector_search":
+                vector = _as_vector(
+                    self._eval(plan.vector_order.expression, {}, params), table.dim
+                )
+                result = self.db.search_with_budget(
+                    vector,
+                    k=plan.k,
+                    where=plan.where,
+                    budget=self.budget,
+                )
+                self._last_explain = result.explain.to_dict()
+                rows = [self._match_row(match, table) for match in result.matches]
+            else:
+                rows = self._scan_rows(table, plan, bool(statement.order))
             source_names = [column.name for column in table.columns]
             column_types = {
                 column.name.lower(): column.data_type for column in table.columns
@@ -453,18 +494,31 @@ class Engine:
             source_names = list(names)
             rows = [dict(zip(names, row)) for row in raw_rows]
             column_types = {"ordinal_position": "bigint"}
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
         else:
             source_names = []
             rows = [{}]
+            offset = 0
+            limit = None
 
         if statement.where is not None:
-            rows = [row for row in rows if self._truth(self._eval(statement.where, row, params))]
-
-        if statement.order:
-            rows = self._ordered(rows, statement.order, params, statement)
-
-        offset = self._limit_value(statement.offset, params, "OFFSET") if statement.offset is not None else 0
-        limit = self._limit_value(statement.limit, params, "LIMIT") if statement.limit is not None else None
+            rows = [
+                row
+                for row in rows
+                if self._truth(self._eval(statement.where, row, params))
+            ]
+        if plan is None or plan.strategy != "vector_search":
+            if statement.order:
+                rows = self._ordered(rows, statement.order, params, statement)
         if offset:
             rows = rows[offset:]
         if limit is not None:
@@ -490,6 +544,78 @@ class Engine:
                         columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
                         break
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    def _scan_rows(self, table: Table, plan, scan_all: bool) -> list[dict]:
+        if scan_all or plan.where is None:
+            limit = max(1, len(self.db))
+        elif plan.limit is not None:
+            limit = max(1, plan.offset + plan.limit)
+        else:
+            limit = max(1, len(self.db))
+        page = self.db.scan(where=plan.where, limit=limit, include_vectors=True)
+        rows = []
+        for item in page.items:
+            payload = item.payload if isinstance(item.payload, dict) else {}
+            rows.append(
+                {
+                    **payload,
+                    table.key: item.key,
+                    table.vector: item.vector,
+                }
+            )
+        return rows
+
+    def _match_row(self, match, table: Table) -> dict:
+        vector, payload = self.db.get(match.key)
+        payload = payload if isinstance(payload, dict) else {}
+        return {**payload, table.key: match.key, table.vector: vector}
+
+    def _explain(self, statement: ExplainStatement, params) -> Result:
+        inner = statement.statement
+        if not isinstance(inner, SelectStatement):
+            raise SQLError("EXPLAIN supports SELECT statements only", "0A000")
+        table = None
+        if inner.table and not inner.table.lower().startswith("information_schema."):
+            table = self._table(inner.table)
+        if table is None:
+            plan = {
+                "version": 1,
+                "strategy": "constant",
+                "table": inner.table,
+                "fallback": None,
+            }
+        else:
+            offset = (
+                self._limit_value(inner.offset, params, "OFFSET")
+                if inner.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(inner.limit, params, "LIMIT")
+                if inner.limit is not None
+                else None
+            )
+            plan = build_select_plan(
+                self.db, inner, params, table, limit, offset, self.budget
+            ).to_dict()
+        plan["execution"] = None
+        if statement.analyze:
+            started = time.perf_counter()
+            result = self._select(inner, params, None)
+            plan["execution"] = {
+                "rows": len(result.rows),
+                "latency_ms": (time.perf_counter() - started) * 1000.0,
+                "tag": result.tag,
+                "search": self._last_explain,
+            }
+        if statement.verbose:
+            plan["verbose"] = True
+        payload = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+        return Result(
+            (ResultColumn("QUERY PLAN", OID_JSON, -1),),
+            ((payload,),),
+            "EXPLAIN",
+        )
 
     def _collection_rows(self, table: Table) -> list[dict]:
         page = self.db.scan(limit=max(1, len(self.db)), include_vectors=True)

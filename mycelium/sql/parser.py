@@ -58,6 +58,11 @@ KEYWORDS = {
     "DELETE",
     "SET",
     "RETURNING",
+    "EXPLAIN",
+    "ANALYZE",
+    "VERBOSE",
+    "FORMAT",
+    "JSON",
 }
 
 CLAUSE_KEYWORDS = {"FROM", "WHERE", "ORDER", "LIMIT", "OFFSET"}
@@ -260,6 +265,14 @@ class DeleteStatement:
 
 
 @dataclass(frozen=True)
+class ExplainStatement:
+    statement: object
+    analyze: bool = False
+    verbose: bool = False
+    format: str = "text"
+
+
+@dataclass(frozen=True)
 class ShowStatement:
     name: str
 
@@ -333,6 +346,8 @@ class Parser:
             return self.parse_update()
         if token.kind == "KEYWORD" and token.value == "DELETE":
             return self.parse_delete()
+        if token.kind == "KEYWORD" and token.value == "EXPLAIN":
+            return self.parse_explain()
         if token.kind == "KEYWORD" and token.value == "SHOW":
             self.advance()
             name = self.parse_identifier()
@@ -354,6 +369,31 @@ class Parser:
             what = self.parse_identifier() if self.peek().kind != "EOF" else "ALL"
             return DiscardStatement(what)
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
+
+    def parse_explain(self) -> ExplainStatement:
+        self.expect_keyword("EXPLAIN")
+        analyze = self.match_keyword("ANALYZE")
+        verbose = self.match_keyword("VERBOSE")
+        output_format = "text"
+        if self.match("PUNCT", "("):
+            while True:
+                key = self.parse_identifier().lower()
+                if key == "analyze":
+                    analyze = True
+                elif key == "verbose":
+                    verbose = True
+                elif key == "format":
+                    value = self.parse_identifier().lower()
+                    if value not in ("json", "text"):
+                        raise SQLSyntaxError(f"unsupported EXPLAIN format: {value}")
+                    output_format = value
+                else:
+                    raise SQLSyntaxError(f"unsupported EXPLAIN option: {key}")
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+        statement = self._parse_statement()
+        return ExplainStatement(statement, analyze, verbose, output_format)
 
     def parse_insert(self) -> InsertStatement:
         self.expect_keyword("INSERT")

@@ -1,0 +1,317 @@
+"""Small, deterministic planner for the SQL slice.
+
+The planner has two strategies. A vector `ORDER BY ... <-> ...` with a `LIMIT`
+uses the index through ``MyceliumDB.search_with_budget``. Everything else scans
+the collection, pushing a supported SQL predicate into the payload index when
+possible. Unsupported predicates and non-L2 vector metrics fall back to an
+exact scan; the plan records why.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from .sql.parser import (
+    Binary,
+    ColumnRef,
+    Function,
+    ListExpr,
+    Literal,
+    Param,
+    SelectStatement,
+    TupleExpr,
+    Unary,
+)
+
+COMPARISONS = {
+    "=": "$eq",
+    "!=": "$ne",
+    "<>": "$ne",
+    "<": "$lt",
+    "<=": "$lte",
+    ">": "$gt",
+    ">=": "$gte",
+}
+
+
+@dataclass(frozen=True)
+class VectorOrder:
+    expression: object
+    metric: str
+    descending: bool
+
+
+@dataclass(frozen=True)
+class SelectPlan:
+    strategy: str
+    table: str | None
+    index: str | None
+    source: str | None
+    where: dict | None
+    where_pushdown: bool
+    vector_order: VectorOrder | None
+    k: int | None
+    limit: int | None
+    offset: int
+    estimated_candidates: int
+    budget: dict | None
+    fallback: str | None
+
+    def to_dict(self) -> dict:
+        return {
+            "version": 1,
+            "strategy": self.strategy,
+            "table": self.table,
+            "index": self.index,
+            "source": self.source,
+            "where": self.where,
+            "where_pushdown": self.where_pushdown,
+            "vector_order": (
+                {
+                    "metric": self.vector_order.metric,
+                    "descending": self.vector_order.descending,
+                }
+                if self.vector_order is not None
+                else None
+            ),
+            "k": self.k,
+            "limit": self.limit,
+            "offset": self.offset,
+            "estimated_candidates": self.estimated_candidates,
+            "budget": self.budget,
+            "fallback": self.fallback,
+        }
+
+
+def build_select_plan(
+    db,
+    statement: SelectStatement,
+    params,
+    table,
+    limit: int | None,
+    offset: int,
+    budget=None,
+) -> SelectPlan:
+    where = (
+        to_json_filter(statement.where, table, params)
+        if statement.where is not None
+        else None
+    )
+    vector_order = find_vector_order(statement, table.vector) if table else None
+    fallback = None
+    strategy = "scan"
+    k = None
+    if vector_order is not None:
+        if vector_order.descending:
+            fallback = "descending_vector_order"
+        elif vector_order.metric != "l2":
+            fallback = "metric_not_indexed"
+        elif limit is None:
+            fallback = "no_limit"
+        else:
+            strategy = "vector_search"
+            k = offset + limit
+    if statement.where is not None and where is None:
+        fallback = fallback or "where_not_pushable"
+        strategy = "scan"
+    if strategy == "vector_search" and k == 0:
+        strategy = "scan"
+        fallback = "zero_limit"
+    estimated = (
+        db._search_candidate_count(where)
+        if strategy == "vector_search"
+        else _scan_candidates(db, where)
+    )
+    return SelectPlan(
+        strategy=strategy,
+        table=statement.table,
+        index=db.store.index_name,
+        source=db.scanned,
+        where=where,
+        where_pushdown=where is not None,
+        vector_order=vector_order,
+        k=k,
+        limit=limit,
+        offset=offset,
+        estimated_candidates=estimated,
+        budget=budget.to_dict() if budget is not None else None,
+        fallback=fallback,
+    )
+
+
+def find_vector_order(statement: SelectStatement, vector_column: str):
+    if len(statement.order) != 1:
+        return None
+    item = statement.order[0]
+    expression = resolve_alias(statement, item.expression)
+    if isinstance(expression, Binary) and expression.op == "<->":
+        if _is_column(expression.left, vector_column):
+            return VectorOrder(expression.right, "l2", item.descending)
+        if _is_column(expression.right, vector_column):
+            return VectorOrder(expression.left, "l2", item.descending)
+    if isinstance(expression, Function):
+        name = expression.name.lower().split(".")[-1]
+        if name == "vector_distance" and len(expression.args) in (2, 3):
+            if _is_column(expression.args[0], vector_column):
+                metric = "l2"
+                if len(expression.args) == 3 and isinstance(expression.args[2], Literal):
+                    metric = str(expression.args[2].value).lower()
+                return VectorOrder(expression.args[1], metric, item.descending)
+    return None
+
+
+def resolve_alias(statement: SelectStatement, expression):
+    if not isinstance(expression, ColumnRef):
+        return expression
+    name = expression.name.split(".")[-1].lower()
+    for item in statement.items:
+        if item.alias and item.alias.lower() == name:
+            return item.expression
+    return expression
+
+
+def to_json_filter(expression, table, params):
+    if isinstance(expression, Binary):
+        if expression.op in ("AND", "OR"):
+            children = [
+                to_json_filter(expression.left, table, params),
+                to_json_filter(expression.right, table, params),
+            ]
+            if any(child is None for child in children):
+                return None
+            return {"$and" if expression.op == "AND" else "$or": children}
+        if expression.op in COMPARISONS:
+            field, value = _field_and_value(expression, table, params)
+            if field is None:
+                return None
+            operator = COMPARISONS[expression.op]
+            return {field: value} if operator == "$eq" else {field: {operator: value}}
+        if expression.op == "IN":
+            field = _payload_field(expression.left, table)
+            if field is None or not isinstance(expression.right, ListExpr):
+                return None
+            values = [_literal(value, params) for value in expression.right.values]
+            if any(value is _UNSUPPORTED for value in values):
+                return None
+            coerced = [_coerce(value, table, field) for value in values]
+            if any(value is _UNSUPPORTED for value in coerced):
+                return None
+            return {field: {"$in": coerced}}
+        if expression.op == "BETWEEN":
+            field = _payload_field(expression.left, table)
+            if field is None or not isinstance(expression.right, TupleExpr):
+                return None
+            low = _literal(expression.right.values[0], params)
+            high = _literal(expression.right.values[1], params)
+            if low is _UNSUPPORTED or high is _UNSUPPORTED:
+                return None
+            low = _coerce(low, table, field)
+            high = _coerce(high, table, field)
+            if low is _UNSUPPORTED or high is _UNSUPPORTED:
+                return None
+            return {field: {"$gte": low, "$lte": high}}
+    if isinstance(expression, Unary) and expression.op in ("IS NULL", "IS NOT NULL"):
+        field = _payload_field(expression.operand, table)
+        if field is None:
+            return None
+        return {field: None} if expression.op == "IS NULL" else {field: {"$ne": None}}
+    return None
+
+
+def _field_and_value(expression: Binary, table, params):
+    left_field = _payload_field(expression.left, table)
+    if left_field is not None:
+        value = _literal(expression.right, params)
+        if value is _UNSUPPORTED:
+            return None, None
+        value = _coerce(value, table, left_field)
+        if value is _UNSUPPORTED:
+            return None, None
+        return left_field, value
+    right_field = _payload_field(expression.right, table)
+    if right_field is not None:
+        value = _literal(expression.left, params)
+        if value is _UNSUPPORTED:
+            return None, None
+        value = _coerce(value, table, right_field)
+        if value is _UNSUPPORTED:
+            return None, None
+        return right_field, value
+    return None, None
+
+
+def _payload_field(expression, table) -> str | None:
+    if not isinstance(expression, ColumnRef):
+        return None
+    name = expression.name.split(".")[-1]
+    lowered = name.lower()
+    if lowered in (table.key.lower(), table.vector.lower()):
+        return None
+    try:
+        return table.column(name).name
+    except KeyError:
+        return None
+
+
+def _is_column(expression, name: str) -> bool:
+    return isinstance(expression, ColumnRef) and (
+        expression.name.split(".")[-1].lower() == name.lower()
+    )
+
+
+class _Unsupported:
+    pass
+
+
+_UNSUPPORTED = _Unsupported()
+
+
+def _literal(expression, params):
+    if isinstance(expression, Literal):
+        return expression.value
+    if isinstance(expression, Param):
+        if isinstance(expression.name, int):
+            if isinstance(params, dict) or params is None or expression.name - 1 >= len(params):
+                return _UNSUPPORTED
+            return params[expression.name - 1]
+        if not isinstance(params, dict) or expression.name not in params:
+            return _UNSUPPORTED
+        return params[expression.name]
+    return _UNSUPPORTED
+
+
+def _coerce(value, table, field: str):
+    try:
+        data_type = table.column(field).data_type.lower()
+    except KeyError:
+        return value
+    if value is None:
+        return None
+    try:
+        if data_type in ("bigint", "integer", "smallint"):
+            return int(float(value)) if isinstance(value, str) else int(value)
+        if data_type in ("double precision", "real", "numeric", "float"):
+            return float(value)
+        if data_type in ("boolean", "bool"):
+            if isinstance(value, bool):
+                return value
+            if str(value).lower() in ("t", "true", "1", "yes", "on"):
+                return True
+            if str(value).lower() in ("f", "false", "0", "no", "off"):
+                return False
+            return _UNSUPPORTED
+        if data_type == "json" and isinstance(value, str):
+            return json.loads(value)
+        if data_type == "text" and not isinstance(value, str):
+            return str(value)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return _UNSUPPORTED
+    return value
+
+
+def _scan_candidates(db, where) -> int:
+    if where is None:
+        return len(db)
+    candidate_keys = db.store.payload_candidates(where)
+    return len(db) if candidate_keys is None else len(candidate_keys)

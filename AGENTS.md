@@ -583,3 +583,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   the header/manifest and fetches one record's index/key/payload/code ranges.
   CLI: `remote-info`, `remote-record`. Docs: `docs/REMOTE.md`; tests:
   `tests/test_remote_snapshot.py`.
+- T101: `mycelium/planner.py` is the SQL planner. `build_select_plan()` chooses
+  `vector_search` for one L2 `<->` order with a limit, otherwise `scan`;
+  `to_json_filter()` translates supported SQL predicates for payload-index
+  pushdown. `Engine` executes `EXPLAIN`/`EXPLAIN ANALYZE` as a JSON `QUERY
+  PLAN` row and accepts `SearchBudget`. Docs: `docs/SQL.md`; tests:
+  `tests/test_sql_planner.py`.

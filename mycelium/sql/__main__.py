@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 
 from ..db import MyceliumDB
 from .catalog import Catalog
@@ -19,10 +20,14 @@ from .pgwire import PgServer
 
 
 def build_engine(
-    path, table: str, key: str, vector: str, *, readonly: bool = False
+    path, table: str, key: str, vector: str, *, readonly: bool = False, budget=None
 ) -> Engine:
     db = MyceliumDB.open(path, readonly=readonly)
-    return Engine(db, Catalog.from_store(db, table=table, key=key, vector=vector))
+    return Engine(
+        db,
+        Catalog.from_store(db, table=table, key=key, vector=vector),
+        budget=budget,
+    )
 
 
 def main(argv=None) -> int:
@@ -38,10 +43,22 @@ def main(argv=None) -> int:
         action="store_true",
         help="reject INSERT, UPDATE, and DELETE",
     )
+    parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
     args = parser.parse_args(argv)
 
+    budget = None
+    if args.budget:
+        try:
+            budget = json.loads(args.budget)
+        except json.JSONDecodeError as error:
+            parser.error(f"--budget must be JSON: {error.msg}")
     engine = build_engine(
-        args.db, args.table, args.key, args.vector, readonly=args.read_only
+        args.db,
+        args.table,
+        args.key,
+        args.vector,
+        readonly=args.read_only,
+        budget=budget,
     )
     server = PgServer(engine, args.host, args.port)
     print(f"mycelium sql: table {args.table} on {args.host}:{args.port}")
