@@ -2,6 +2,7 @@
 
 __version__ = "0.1.0"
 
+from .branches import BranchStore
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
@@ -17,6 +18,7 @@ from .store.receipt import FitSaturationError, FitSaturationWarning
 
 __all__ = [
     "MyceliumDB",
+    "BranchStore",
     "MyceliumKV",
     "BatchResult",
     "GetItem",

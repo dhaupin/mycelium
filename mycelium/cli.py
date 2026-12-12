@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .branches import BranchStore
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .portable_reader import load_portable
@@ -815,6 +816,61 @@ def cmd_search(args) -> dict:
         )
 
 
+def _branch_store(args) -> BranchStore:
+    root = args.root or Path(f"{args.path}.branches")
+    return BranchStore(root)
+
+
+def cmd_branch(args) -> dict:
+    db = MyceliumDB.open(args.path)
+    try:
+        entry = db.branch(args.name, args.message, root=args.root, parent=args.parent)
+    finally:
+        db.close()
+    return _result("branch", path=str(args.path), branch=entry)
+
+
+def cmd_branches(args) -> dict:
+    entries = _branch_store(args).list()
+    return _result(
+        "branches",
+        path=str(args.path),
+        head=_branch_store(args).head(),
+        count=len(entries),
+        branches=entries,
+    )
+
+
+def cmd_branch_log(args) -> dict:
+    entries = _branch_store(args).log(args.name)
+    return _result("branch-log", path=str(args.path), count=len(entries), branches=entries)
+
+
+def cmd_branch_checkout(args) -> dict:
+    store = _branch_store(args)
+    db = store.checkout(args.name, args.target, overwrite=args.overwrite)
+    try:
+        result = {
+            "branch": args.name,
+            "target": str(args.target),
+            "count": len(db),
+            "dim": db.dim,
+        }
+    finally:
+        db.close()
+    return _result("branch-checkout", path=str(args.path), **result)
+
+
+def cmd_branch_delete(args) -> dict:
+    entry = _branch_store(args).delete(args.name, force=args.force)
+    return _result("branch-delete", path=str(args.path), branch=entry)
+
+
+def cmd_branch_gc(args) -> dict:
+    result = _branch_store(args).gc(keep=args.keep)
+    return _result("branch-gc", path=str(args.path), **result)
+
+
 def _remote_headers(values) -> dict:
     headers = {}
     for item in values or ():
@@ -1261,6 +1317,48 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    branch = _command(subparsers, "branch", "create a named snapshot branch")
+    branch.add_argument("path")
+    branch.add_argument("name")
+    branch.add_argument("--message")
+    branch.add_argument("--parent")
+    branch.add_argument("--root")
+    branch.set_defaults(handler=cmd_branch)
+
+    branches = _command(subparsers, "branches", "list named snapshot branches")
+    branches.add_argument("path")
+    branches.add_argument("--root")
+    branches.set_defaults(handler=cmd_branches)
+
+    branch_log = _command(subparsers, "branch-log", "show branch ancestry")
+    branch_log.add_argument("path")
+    branch_log.add_argument("name", nargs="?")
+    branch_log.add_argument("--root")
+    branch_log.set_defaults(handler=cmd_branch_log)
+
+    branch_checkout = _command(
+        subparsers, "branch-checkout", "restore a branch into a new database"
+    )
+    branch_checkout.add_argument("path")
+    branch_checkout.add_argument("name")
+    branch_checkout.add_argument("target")
+    branch_checkout.add_argument("--overwrite", action="store_true")
+    branch_checkout.add_argument("--root")
+    branch_checkout.set_defaults(handler=cmd_branch_checkout)
+
+    branch_delete = _command(subparsers, "branch-delete", "delete a branch")
+    branch_delete.add_argument("path")
+    branch_delete.add_argument("name")
+    branch_delete.add_argument("--force", action="store_true")
+    branch_delete.add_argument("--root")
+    branch_delete.set_defaults(handler=cmd_branch_delete)
+
+    branch_gc = _command(subparsers, "branch-gc", "prune old branches")
+    branch_gc.add_argument("path")
+    branch_gc.add_argument("--keep", type=int, default=10)
+    branch_gc.add_argument("--root")
+    branch_gc.set_defaults(handler=cmd_branch_gc)
+
     remote_info = _command(
         subparsers, "remote-info", "read a remote MYCS4 manifest with HTTP ranges"
     )
@@ -1511,6 +1609,28 @@ def _human(data: dict) -> str:
         return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "delete-where":
         return f"deleted {data['deleted']} records ({data['count']} remain)"
+    if command == "branch":
+        branch = data["branch"]
+        return (
+            f"created branch {branch['name']} "
+            f"({branch['count']} records, parent={branch['parent']})"
+        )
+    if command == "branches":
+        return f"{data['count']} branch(es), head={data['head']}"
+    if command == "branch-log":
+        return " -> ".join(entry["name"] for entry in data["branches"])
+    if command == "branch-checkout":
+        return (
+            f"checked out {data['branch']} to {data['target']} "
+            f"({data['count']} records)"
+        )
+    if command == "branch-delete":
+        return f"deleted branch {data['branch']['name']}"
+    if command == "branch-gc":
+        return (
+            f"kept {len(data['kept'])} branch(es), "
+            f"removed {len(data['removed'])}"
+        )
     if command == "remote-info":
         return (
             f"remote {data['format']} count={data['count']} dim={data['dim']} "

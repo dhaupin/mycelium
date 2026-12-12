@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Snapshot branches and time travel.** `mycelium/branches.py` adds
+  `BranchStore`: immutable branch snapshots under `branches/<name>/`, parent
+  lineage, `HEAD`, SHA-256 verification, checkout into a new database, delete,
+  and retention GC. Python: `db.branch()`, `db.branch_store()`. CLI: `branch`,
+  `branches`, `branch-log`, `branch-checkout`, `branch-delete`, `branch-gc`.
 - **Browser/Node MYCS4 range reader.** `integrations/vant/lib/mycelium-range.js`
   adds `HttpRangeSource` and `RemoteMycs4` using `fetch`, `Uint8Array`, and
   `DataView`. It fetches the header, directory, manifest, and one record's

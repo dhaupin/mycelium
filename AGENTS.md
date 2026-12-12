@@ -594,3 +594,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   caches the header/directory/manifest and fetches one record's ranges. No Node
   `Buffer` in the parse path. Docs: `docs/REMOTE.md`; tests:
   `tests/mycelium_range_node.test.mjs`.
+- T103: `mycelium/branches.py` is the local branch store. Branches are
+  immutable `snapshot.myc` copies plus `branch.json` under
+  `<db>.branches/branches/<name>/`, with parent lineage and `HEAD`. Checkout
+  uses `MyceliumDB.restore` into a new path. Python: `db.branch()`,
+  `db.branch_store()`; CLI: `branch`, `branches`, `branch-log`,
+  `branch-checkout`, `branch-delete`, `branch-gc`. Docs: `docs/BRANCHES.md`;
+  tests: `tests/test_branches.py`.

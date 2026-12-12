@@ -982,6 +982,18 @@ class MyceliumDB:
             format=format,
         )
 
+    def branch_store(self, root=None):
+        from .branches import BranchStore
+
+        return BranchStore.for_db(self, root)
+
+    def branch(self, name: str, message: str | None = None, root=None, parent=None):
+        """Create an immutable named branch from the current flushed snapshot."""
+        return self.branch_store(root).create(name, message, parent=parent)
+
+    def branches(self, root=None):
+        return self.branch_store(root).list()
+
     def backup(self, destination) -> dict:
         """Write a consistent snapshot copy of the database to ``destination``.
 

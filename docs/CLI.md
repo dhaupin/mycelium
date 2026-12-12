@@ -58,6 +58,12 @@ lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
 remote-info URL [--header NAME=VALUE]
 remote-record URL INDEX [--header NAME=VALUE] [--verify]
+branch PATH NAME [--message TEXT] [--parent NAME] [--root DIR]
+branches PATH [--root DIR]
+branch-log PATH [NAME] [--root DIR]
+branch-checkout PATH NAME TARGET [--overwrite] [--root DIR]
+branch-delete PATH NAME [--force] [--root DIR]
+branch-gc PATH [--keep N] [--root DIR]
 ```
 
 `--json` works before or after the command name. Every command supports it.
@@ -90,6 +96,12 @@ remote-record URL INDEX [--header NAME=VALUE] [--verify]
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
 | `remote-info` | Read a remote `MYCS4` header and manifest through HTTP Range requests; reports requests, bytes read, count, dimension, and codec. |
 | `remote-record` | Read one remote `MYCS4` record by index through bounded HTTP Range requests. `--verify` re-reads and checks every section. |
+| `branch` | Flush the database and create an immutable named snapshot branch with parent, hash, count, dimension, and lane metadata. |
+| `branches` | List branch manifests and show `HEAD`. |
+| `branch-log` | Walk branch ancestry from `HEAD` or a named branch. |
+| `branch-checkout` | Restore a branch snapshot into a new writable database and move `HEAD` to it. |
+| `branch-delete` | Delete a branch. `HEAD` requires `--force`. |
+| `branch-gc` | Keep the newest `N` branches and always keep `HEAD`. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |
