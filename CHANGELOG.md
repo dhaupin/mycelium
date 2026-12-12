@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Opt-in change feed.** `ChangeFeed` records sequence-numbered put/delete
+  events for every public write path when `change_log=True` or a path is passed
+  to `MyceliumDB.open`. Exclusive `after` cursors, tail, stats, custom paths,
+  `MYCELIUM_CHANGE_LOG` CLI enablement, and `mycelium changes`. Docs:
+  `docs/CHANGEFEED.md`.
 - **HTTP atomic writes.** `POST /v1/collections/{name}/transaction` validates a
   bounded list of put/delete operations and applies it as one `write_batch`
   frame; read-only databases return `42501`.

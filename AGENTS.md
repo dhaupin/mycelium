@@ -647,3 +647,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   applies a bounded put/delete list through one `write_batch` frame. It
   validates all operations before writing and rejects read-only writes.
   Tests: `tests/test_http_api.py`; docs: `docs/HTTP_API.md`.
+- T112: `mycelium/changefeed.py` provides opt-in `ChangeFeed` JSONL
+  audit/tail logs. `MyceliumDB.open(change_log=True|path)` hooks public
+  put/delete/batch paths; reads use exclusive `seq > after` cursors. CLI
+  `changes`; env `MYCELIUM_CHANGE_LOG` enables writes from CLI commands. Docs:
+  `docs/CHANGEFEED.md`; tests: `tests/test_changefeed.py`.

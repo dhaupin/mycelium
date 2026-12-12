@@ -59,6 +59,7 @@ lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]
 vector-shard-route --spec FILE --vector JSON [--nprobe N]
+changes PATH [--feed FILE] [--after N] [--limit N]
 backup-snapshot PATH [--root DIR] [--name NAME] [--message TEXT]
 backups PATH [--root DIR]
 backup-show PATH NAME [--root DIR]
@@ -114,6 +115,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `lane-recommend` | Pick a measured Pareto lane for a dimension, bytes/recall/MSE constraints, and preference. The index is a heuristic unless `--index` overrides it. |
 | `vector-shard-train` | Fit deterministic k-means centroids from JSONL/JSON vectors and write a vector shard spec. |
 | `vector-shard-route` | Route one vector to its nearest shard and an `nprobe` list. |
+| `changes` | Read the opt-in local change feed with an exclusive sequence cursor. |
 | `backup-snapshot` | Create a checksummed named backup in a managed backup directory. |
 | `backups` | List backup manifests. |
 | `backup-show` / `backup-verify` | Show or verify one backup manifest. |

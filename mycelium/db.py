@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .changefeed import ChangeFeed
 from .filters import compile_where
 from .jsonutil import validate_payload
 from .payload_index import canonical
@@ -97,11 +98,18 @@ class MyceliumDB:
     """Open or create a persistent Mycelium database."""
 
     def __init__(
-        self, path, dim: int | None = None, readonly: bool = False, space=None, **options
+        self,
+        path,
+        dim: int | None = None,
+        readonly: bool = False,
+        space=None,
+        change_log=None,
+        **options,
     ):
         self.path = Path(path)
         self.readonly = readonly
         self._closed = False
+        self.change_feed = None
         if readonly and not self.path.exists():
             raise FileNotFoundError(f"database does not exist: {self.path}")
         self._lock = FileLock(Path(f"{self.path}.lock")).acquire(shared=readonly)
@@ -139,6 +147,13 @@ class MyceliumDB:
             self.space = self.store.space
             self._wal_repair = getattr(self.store, "wal_repair", None)
             self._repair_acknowledged = False
+            if change_log:
+                feed_path = (
+                    Path(change_log)
+                    if not isinstance(change_log, bool)
+                    else Path(f"{self.path}.changes")
+                )
+                self.change_feed = ChangeFeed(feed_path)
         except Exception:
             self._lock.release()
             raise
@@ -162,6 +177,7 @@ class MyceliumDB:
         database._lock = None
         database._wal_repair = None
         database._repair_acknowledged = False
+        database.change_feed = None
         return database
 
     @classmethod
@@ -356,20 +372,37 @@ class MyceliumDB:
 
         return BackupStore.for_db(self, root)
 
+    def _record_change(self, operations):
+        if self.change_feed is not None:
+            self.change_feed.append(operations)
+
     def put(self, key: str, vector, payload=None) -> "MyceliumDB":
         self._check_writable()
         self.store.put(key, vector, payload)
+        self._record_change([{"op": "put", "key": key, "vector": vector, "payload": payload}])
         return self
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumDB":
         self._check_writable()
+        keys = list(keys)
+        if not isinstance(vectors, np.ndarray):
+            vectors = list(vectors)
+        payloads = [None] * len(keys) if payloads is None else list(payloads)
         self.store.put_many(keys, vectors, payloads)
+        self._record_change(
+            [
+                {"op": "put", "key": key, "vector": vector, "payload": payload}
+                for key, vector, payload in zip(keys, vectors, payloads)
+            ]
+        )
         return self
 
     def write_batch(self, operations) -> BatchResult:
         """Apply put/delete operations as one atomic WAL frame."""
         self._check_writable()
+        operations = list(operations)
         result = self.store.write_batch(operations)
+        self._record_change(operations)
         return BatchResult(
             written=result["written"], deleted=result["deleted"], count=result["count"]
         )
@@ -515,11 +548,17 @@ class MyceliumDB:
     def delete(self, key: str) -> "MyceliumDB":
         self._check_writable()
         self.store.delete(key)
+        self._record_change([{"op": "delete", "key": key}])
         return self
 
     def delete_many(self, keys) -> int:
         self._check_writable()
-        return self.store.delete_many(keys)
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        keys = list(keys)
+        deleted = self.store.delete_many(keys)
+        self._record_change([{"op": "delete", "key": key} for key in keys])
+        return deleted
 
     def delete_prefix(self, prefix: str, *, limit: int | None = None) -> int:
         """Delete keys starting with ``prefix`` in key order."""

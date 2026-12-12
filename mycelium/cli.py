@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__
 from .backup import BackupStore
 from .branches import BranchStore
+from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .http_api import HttpApiServer
@@ -126,8 +127,14 @@ def _existing_db(value) -> Path:
 
 
 def _open_db(path: Path, *, readonly: bool) -> MyceliumDB:
+    options = {}
+    change_log = os.environ.get("MYCELIUM_CHANGE_LOG")
+    if change_log and change_log.lower() not in ("0", "false", "off"):
+        options["change_log"] = (
+            True if change_log.lower() in ("1", "true", "on") else change_log
+        )
     try:
-        return MyceliumDB.open(path, readonly=readonly)
+        return MyceliumDB.open(path, readonly=readonly, **options)
     except DatabaseLockedError:
         raise
     except FileNotFoundError as exc:
@@ -853,6 +860,19 @@ def _backup_store(args, db=None) -> BackupStore:
     return BackupStore(root, db)
 
 
+def cmd_changes(args) -> dict:
+    feed = ChangeFeed(args.feed or f"{args.path}.changes")
+    records = feed.read(args.after, args.limit)
+    return _result(
+        "changes",
+        path=str(args.path),
+        feed=str(feed.path),
+        after=args.after,
+        changes=records,
+        last_seq=records[-1]["seq"] if records else args.after,
+    )
+
+
 def cmd_backup_store(args) -> dict:
     db = MyceliumDB.open(args.path)
     try:
@@ -1551,6 +1571,13 @@ def build_parser() -> argparse.ArgumentParser:
     branch_log.add_argument("--root")
     branch_log.set_defaults(handler=cmd_branch_log)
 
+    changes = _command(subparsers, "changes", "read the local change feed")
+    changes.add_argument("path")
+    changes.add_argument("--feed")
+    changes.add_argument("--after", type=int, default=0)
+    changes.add_argument("--limit", type=int, default=100)
+    changes.set_defaults(handler=cmd_changes)
+
     backup = _command(
         subparsers, "backup-snapshot", "create a checksummed backup snapshot"
     )
@@ -1964,6 +1991,8 @@ def _human(data: dict) -> str:
         return f"{data['count']} branch(es), head={data['head']}"
     if command == "branch-log":
         return " -> ".join(entry["name"] for entry in data["branches"])
+    if command == "changes":
+        return f"{len(data['changes'])} changes, last_seq={data['last_seq']}"
     if command == "backup-snapshot":
         return f"created backup {data['backup']['name']} ({data['backup']['count']} records)"
     if command == "backups":

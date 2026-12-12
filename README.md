@@ -211,6 +211,7 @@ viewers are still public.
 | Copying a database forward | [docs/REPLICATION.md](docs/REPLICATION.md) — compare and incremental one-way replication |
 | Writing several changes atomically | [docs/TRANSACTIONS.md](docs/TRANSACTIONS.md) — staged puts/deletes, commit, rollback |
 | Keeping backup snapshots | [docs/BACKUPS.md](docs/BACKUPS.md) — named, checksummed backups, verify, restore, prune |
+| Tailing local writes | [docs/CHANGEFEED.md](docs/CHANGEFEED.md) — opt-in JSONL change feed and cursors |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |

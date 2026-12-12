@@ -4,6 +4,7 @@ __version__ = "0.1.0"
 
 from .backup import BackupStore
 from .branches import BranchStore
+from .changefeed import ChangeFeed
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
@@ -33,6 +34,7 @@ __all__ = [
     "MyceliumDB",
     "BackupStore",
     "BranchStore",
+    "ChangeFeed",
     "HttpApiServer",
     "Transaction",
     "MyceliumKV",
