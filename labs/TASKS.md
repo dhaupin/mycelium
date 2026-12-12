@@ -2339,6 +2339,22 @@ Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
 
+## 2026-12-12 - Session rehydration and brain refresh
+
+- A new Cloud Canvas session absorbed `staging` at `8f124eb` after the previous
+  workspace crashed. The environment was rebuilt with
+  `pip install -e ".[dev,experiments]"`, `npm ci`, and Debian's Rust 1.85.1.
+  Verified: 726 Python passed / 9 skipped, 237 Node passed, 18 Rust passed,
+  and `check_release`, `check_docs`, `check:package`, and `check_published`
+  all green.
+- Vant was installed from `dhaupin/vant` (`axolotl`) at
+  `/workspace/project/vant`; the Hypha brain was restored from the committed
+  stone and updated for T106-T114.
+- The horcrux was re-cut on 2026-12-12. `horcrux/README.md` carries the new
+  SHA-256 (`796d300f...`) and the 726 / 237 / 18 counts. Restore round-trip:
+  22/22 brain files landed, 0 refused.
+- No product code changed in this pass.
+
 ## 2026-12-12 - Community store and browser arena (C1/B1)
 
 - C1: `experiments/community_store.py` writes 25 community records to

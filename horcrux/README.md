@@ -16,11 +16,16 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-11. The brain describes 0.1.0 as the live, untagged registry
-bootstrap and 0.2.0 as the first tagged, provenance-bearing release. The
-pure-Python wall is 584 passed with 9 skipped; Node is 223 passed.
+Refreshed 2026-12-12 at repo `staging` `8f124eb`. The brain describes 0.1.0 as
+the live, untagged registry bootstrap and 0.2.0 as the first tagged,
+provenance-bearing release. It records the T106-T114 store/DB passes. The
+measured wall is 726 Python passed with 9 skipped, 237 Node passed, and 18 Rust
+tests.
 
-SHA-256: `8b9bc900c27b6b2ce64858ff2ff3db32fe2fd171807d1cda247314ca89fed9f6`
+SHA-256: `796d300ffe4cfd6187aeac0482cc6ce813b5956933afe8e3d904207b16542a78`
+
+This committed stone is the durable copy. The live brain lives in the Vant tree
+under `models/private/hypha` and is gitignored there.
 
 ## Refresh
 
