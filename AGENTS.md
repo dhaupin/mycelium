@@ -819,7 +819,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 863 Python, 242 Node; docs link check 140 files, 0
+- Tests after this batch: 865 Python, 242 Node; docs link check 140 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -864,25 +864,31 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `experiments/scale_gate.py` and `.github/workflows/scale-gate.yml` fail on
   recall, latency, QPS, RSS, bytes, or build regressions. Docs:
   `docs/COST.md`; report: `labs/reports/S6_COST_MODEL.md`. PR #65 and #66 are
-  merged on `staging`. Next scale slice is S4 (query-service concurrency/SLO).
+  merged on `staging`. S4a/S4b are in; next scale work is multi-process replicas,
+  a larger host, or a smaller candidate budget.
 - S4a: `HttpApiServer(max_concurrent=N)` and `serve-http --max-concurrent`
   cap in-flight requests; excess work gets `503`/`53300` with `Retry-After: 1`.
   `experiments/service_slo.py` records a 100k exact slice at ~46 QPS and a
   cap-2 overload drill (95/100 fast 503s). Docs: `docs/SERVICE.md`; report:
   `labs/reports/S4_SERVICE_SLO.md`. PR #67 is merged.
-- S4b: `experiments/query_slo.py` starts `HttpApiServer` on a read-only DB and
-  sends concurrent search requests. 1M SIFT1M, e8ivf nprobe 8, 1,000 requests:
-  concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
-  `HttpApiServer._search` serializes on `api.lock`; removing it alone will not
-  scale because the native scan already saturates four cores. Report:
-  `labs/reports/S4_QUERY_SLO.md`; receipt: `labs/data/s4_query_slo.json`.
+- S4b: read-only `HttpApiServer` instances now allow concurrent searches;
+  writable instances keep the process lock. 1M SIFT1M, e8ivf nprobe 8, 1,000
+  requests: concurrency 1/4/8 gives p99 21.15/98.13/193.48 ms and QPS
+  69.02/68.93/67.78, with zero errors. The 20 ms p99 gate still fails; the
+  native scan already saturates four cores, so more clients mostly add queueing.
+  Report: `labs/reports/S4_QUERY_SLO.md`; receipt:
+  `labs/data/s4_query_slo.json`. Tests: `tests/test_http_api.py`,
+  `tests/test_query_slo.py`.
 - S4c: `mycelium serve-http --read-only --workers N --warm-index` forks read-only
   servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
-  arrays copy-on-write; POSIX only; `--max-concurrent` is per worker.
-  `experiments/service_cluster.py` records a 100k exact slice: at concurrency 8,
-  1/2/4 workers reach 47.4/59.9/81.9 QPS and p50 166.79/125.51/84.10 ms. Four
-  workers give ~1.73x throughput and half the p50, but p99 rises from 175.91 to
-  234.68 ms. The 1M p99 gate remains open; next is a durable-host 1M forked run
-  plus cluster admission and request timeouts. Report:
+  arrays copy-on-write; POSIX only; `--max-concurrent` is per worker. Read-only
+  workers use the S4b concurrent read path.
+  `experiments/service_cluster.py` records a 100k exact read-only slice: one
+  process reaches 90.3 QPS at concurrency 4; four workers reach 94.2 QPS (+4%)
+  and 87.1 QPS at concurrency 8, effectively flat. Read-only concurrent searches
+  already use the four vCPUs, so worker mode is for process isolation, not a QPS
+  multiplier on this host. p99 stays 132-145 ms at concurrency 8, so the 1M p99
+  gate remains open; next is a durable-host 1M read-only run plus cluster
+  admission and request timeouts. Report:
   `labs/reports/S4_SERVICE_CLUSTER.md`; receipts:
   `labs/data/s4_service_cluster_{1,2,4}.json`. PR #68.

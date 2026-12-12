@@ -1,6 +1,9 @@
 import json
+import threading
+import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -73,6 +76,70 @@ def test_health_tables_and_query(server):
     assert body["tag"] == "SELECT 2"
     assert body["rows"] == [["a", "alpha"], ["b", "beta"]]
     assert [column["name"] for column in body["columns"]] == ["id", "title"]
+
+
+def _instrument_search(db):
+    state = {"active": 0, "max_active": 0, "lock": threading.Lock()}
+    original = db.search_with_budget
+
+    def wrapped(*args, **kwargs):
+        with state["lock"]:
+            state["active"] += 1
+            state["max_active"] = max(state["max_active"], state["active"])
+        try:
+            time.sleep(0.05)
+            return original(*args, **kwargs)
+        finally:
+            with state["lock"]:
+                state["active"] -= 1
+
+    db.search_with_budget = wrapped
+    return state
+
+
+def _two_searches(api):
+    def one(_):
+        return call(
+            api,
+            "POST",
+            "/v1/collections/documents/search",
+            {"vector": [1, 0, 0, 0], "k": 2},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return list(pool.map(one, range(2)))
+
+
+def test_readonly_searches_run_concurrently(tmp_path):
+    db = make_db(tmp_path, readonly=True)
+    state = _instrument_search(db)
+    api = HttpApiServer(db)
+    api.start()
+    try:
+        assert all(status == 200 for status, _ in _two_searches(api))
+        status, health = call(api, "GET", "/health")
+        assert status == 200
+        assert health["concurrent_reads"] is True
+    finally:
+        api.stop()
+        db.close()
+    assert state["max_active"] == 2
+
+
+def test_writable_searches_stay_serialized(tmp_path):
+    db = make_db(tmp_path)
+    state = _instrument_search(db)
+    api = HttpApiServer(db)
+    api.start()
+    try:
+        assert all(status == 200 for status, _ in _two_searches(api))
+        status, health = call(api, "GET", "/health")
+        assert status == 200
+        assert health["concurrent_reads"] is False
+    finally:
+        api.stop()
+        db.close()
+    assert state["max_active"] == 1
 
 
 def test_max_concurrent_health_and_503(tmp_path):

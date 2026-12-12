@@ -2,7 +2,7 @@
 
     python -m experiments.service_cluster \
       --count 100000 --dim 64 --queries 100 --k 10 \
-      --concurrency 1,2,4,8 --workers 4 --max-concurrent 8 \
+      --concurrency 1,2,4,8 --workers 4 --max-concurrent 16 \
       --out labs/data/s4_service_cluster.json
 
 The harness builds a synthetic collection, closes it, starts
@@ -204,7 +204,7 @@ def run_cluster_slo(
     k: int = 10,
     concurrency: list[int] | None = None,
     workers: int = 2,
-    max_concurrent: int = 8,
+    max_concurrent: int = 16,
     warmup: int = 3,
     seed: int = 7,
     db_path: Path | None = None,
@@ -256,7 +256,7 @@ def main(argv=None) -> int:
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--concurrency", default="1,2,4,8")
     parser.add_argument("--workers", type=int, default=2)
-    parser.add_argument("--max-concurrent", type=int, default=8)
+    parser.add_argument("--max-concurrent", type=int, default=16)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--db", type=Path)

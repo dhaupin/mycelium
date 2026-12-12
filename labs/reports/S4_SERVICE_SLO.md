@@ -56,9 +56,11 @@ throughput falls; `success_qps` and `error_rate` are the useful numbers.
 - One process, one database, one collection, and a global search lock.
 - No request timeout, connection cap, TLS, streaming, or compression.
 - The cap limits in-flight handling, not every socket or thread.
-- Forked read-only workers are now measured in
-  [S4_SERVICE_CLUSTER.md](./S4_SERVICE_CLUSTER.md): four workers reach 81.9 QPS
-  at concurrency 8, but p99 rises and the 1M gate remains open.
+- Forked read-only workers are measured in
+  [S4_SERVICE_CLUSTER.md](./S4_SERVICE_CLUSTER.md): one read-only process reaches
+  90.3 QPS at concurrency 4; four workers reach 94.2 QPS (+4%) and 87.1 QPS at
+  concurrency 8. Workers are for isolation, not a QPS multiplier here, and the
+  1M p99 gate remains open.
 - Next S4 work: a 1M forked-worker run with 4/8 clients, cluster-level
   admission, request timeouts, and connection/queue metrics.
 - S4 stays open until that evidence exists.

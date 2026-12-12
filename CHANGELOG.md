@@ -36,20 +36,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
   synthetic slice is stable at 46 QPS with zero errors under the cap; the cap-2
   overload drill rejects 95/100 requests quickly. Docs: `docs/SERVICE.md`;
   report: `labs/reports/S4_SERVICE_SLO.md`.
-- **1M query-service concurrency harness (S4b).** `experiments.query_slo` runs
-  the real JSON HTTP search endpoint on a read-only 1M SIFT1M collection and
-  records p50/p95/p99, QPS, errors, and a p99/QPS/error budget. At concurrency
-  1/4/8 the measured QPS stays near 61 while p99 grows from 23.7 ms to 90.4 ms
-  and 163.6 ms; the local 20 ms p99 gate still fails. Report:
-  `labs/reports/S4_QUERY_SLO.md`.
+- **Read-only concurrent HTTP search (S4b).** Read-only `HttpApiServer`
+  instances now allow concurrent searches; writable instances keep the process
+  lock. `experiments.query_slo` records a 1M SIFT1M run: concurrency 1/4/8
+  gives QPS 69.02/68.93/67.78 and p99 21.15/98.13/193.48 ms with zero errors.
+  The local 20 ms p99 gate still fails, and CPU contention raises p99 at higher
+  concurrency. Report: `labs/reports/S4_QUERY_SLO.md`.
 - **Forked read-only HTTP workers (S4c).** `mycelium serve-http --read-only
   --workers N --warm-index` forks `N` servers on one `SO_REUSEPORT` port. The
   parent warms the index; workers share read-only arrays copy-on-write. Worker
   mode requires POSIX and rejects writes. `experiments.service_cluster` measures
-  the cluster with the same service receipt. On a 100k exact slice at
-  concurrency 8, 1/2/4 workers reach 47.4/59.9/81.9 QPS and p50
-  166.79/125.51/84.10 ms; p99 rises with workers, and the 1M p99 gate remains
-  open. Docs: `docs/SERVICE.md`; report: `labs/reports/S4_SERVICE_CLUSTER.md`.
+  the cluster with the same service receipt. On a 100k exact read-only slice,
+  one process reaches 90.3 QPS at concurrency 4; four workers reach 94.2 QPS
+  (+4%) and do not improve concurrency 8. Read-only concurrent searches already
+  use the four vCPUs, so worker mode is for isolation, not a QPS multiplier on
+  this host. The 1M p99 gate remains open. Docs: `docs/SERVICE.md`; report:
+  `labs/reports/S4_SERVICE_CLUSTER.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

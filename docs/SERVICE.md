@@ -30,8 +30,9 @@ retry a `503` after the `Retry-After` delay.
 
 ## Forked read-only workers
 
-One HTTP process serializes searches under one lock. To use more cores, start
-several read-only workers on the same port:
+A writable HTTP process serializes searches under one lock; a read-only process
+allows concurrent searches. To add separate processes, start several read-only
+workers on the same port:
 
 ```bash
 mycelium serve-http /path/to/db.npz \
@@ -40,7 +41,7 @@ mycelium serve-http /path/to/db.npz \
   --warm-index \
   --host 127.0.0.1 \
   --port 8080 \
-  --max-concurrent 8
+  --max-concurrent 16
 ```
 
 Requirements and behavior:
@@ -55,7 +56,7 @@ Requirements and behavior:
 - Each worker gets `RAYON_NUM_THREADS=max(1, cores/workers)` to avoid
   oversubscribing the CPU with one Rayon pool per worker.
 - `--max-concurrent` applies per worker, not to the cluster. A four-worker
-  cluster with `--max-concurrent 8` can hold up to 32 in-flight requests. Size
+  cluster with `--max-concurrent 16` can hold up to 64 in-flight requests. Size
   the per-worker cap for the expected connection distribution.
 - `--warm-index` builds the index before serving. Worker mode always warms the
   parent index, even without the flag, because otherwise each worker would build
@@ -80,7 +81,7 @@ For forked workers, run the cluster harness:
 ```bash
 python -m experiments.service_cluster \
   --count 100000 --dim 64 --queries 100 --k 10 \
-  --concurrency 1,2,4,8 --workers 4 --max-concurrent 8 --warmup 3 \
+  --concurrency 1,2,4,8 --workers 4 --max-concurrent 16 --warmup 3 \
   --out labs/data/s4_service_cluster_4.json
 ```
 
@@ -119,25 +120,33 @@ Synthetic Gaussian, 100k x 64D, flat exact search, 100 queries, k=10. Report:
 | 4 | 8 | 1.0000 | 86.30 | 89.37 | 91.83 | 46.1 | 46.1 | 0 |
 | 8 | 8 | 1.0000 | 173.44 | 176.59 | 181.14 | 45.9 | 45.9 | 0 |
 
-The single HTTP process serializes database access under one lock. Throughput
-stays near 46 QPS and latency grows roughly linearly with concurrency; adding
-clients does not add parallel search capacity in this process.
+This 100k harness uses a writable database, so reads and writes share one
+process lock. Throughput stays near 46 QPS and latency grows roughly linearly
+with concurrency; adding clients does not add parallel search capacity in this
+configuration. A read-only server skips that lock for reads.
 
 ### Forked-worker scaling
 
-Same data, same 100 queries, `--max-concurrent 8` per worker. Report:
+Same data, same 100 queries, read-only concurrent searches,
+`--max-concurrent 16` per worker. Report:
 [S4_SERVICE_CLUSTER.md](../labs/reports/S4_SERVICE_CLUSTER.md).
 
 | Workers | Concurrency | p50 ms | p99 ms | QPS | Success QPS | Errors |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 8 | 166.79 | 175.91 | 47.4 | 47.4 | 0 |
-| 2 | 8 | 125.51 | 218.65 | 59.9 | 59.9 | 0 |
-| 4 | 8 | 84.10 | 234.68 | 81.9 | 81.9 | 0 |
+| 1 | 4 | 42.49 | 73.10 | 90.3 | 90.3 | 0 |
+| 1 | 8 | 91.73 | 132.29 | 86.5 | 86.5 | 0 |
+| 2 | 4 | 45.83 | 54.16 | 85.2 | 85.2 | 0 |
+| 2 | 8 | 89.39 | 144.90 | 88.1 | 88.1 | 0 |
+| 4 | 4 | 41.56 | 51.35 | 94.2 | 94.2 | 0 |
+| 4 | 8 | 89.47 | 134.75 | 87.1 | 87.1 | 0 |
 
-Four workers raise completed-query throughput by about 1.7x and halve p50 at
-concurrency 8. The gain is not linear because the host has two physical cores
-with SMT. Tail latency gets worse at high concurrency, so the 1M p99 gate is not
-closed by adding workers alone.
+Read-only concurrent searches make one process reach 90.3 QPS at concurrency 4.
+Forked workers do not add throughput on this four-vCPU, two-physical-core host:
+four workers reach 94.2 QPS at concurrency 4, about 4% above one process, and
+87.1 QPS at concurrency 8, effectively flat. An earlier 47 -> 82 QPS result was
+measured before the read-only concurrent path merged; with the process lock,
+extra processes helped. Worker mode remains useful for process isolation and
+hosts where one process cannot use all cores, not as a QPS multiplier here.
 
 ## Overload drill
 
@@ -156,11 +165,11 @@ queueing without bound.
 
 - This is a 100k local slice. It does not close the 1M p99 20 ms gate. A 1M
   E8-IVF service run is recorded in
-  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): p99 is 23.71 ms at
-  concurrency 1 and QPS stays near 61 as clients queue on the same lock.
-- One database and one collection per cluster. Each worker still serializes
-  searches under its own process lock; workers add parallel capacity, not a
-  lock-free store.
+  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): the read-only path reaches
+  69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
+- One database and one collection per cluster. Read-only searches are concurrent
+  inside a process and across forked workers; writable traffic still uses the
+  process lock. Workers add parallel capacity, not a lock-free store.
 - No TLS, request timeout, connection cap, streaming, or compression.
 - The cap protects in-flight work per process, not every socket or thread. It
   is not a cluster-wide admission limit.

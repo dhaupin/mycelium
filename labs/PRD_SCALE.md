@@ -287,10 +287,10 @@ Qdrant (1.14 ms) and 2.5-3x slower than pgvector (4.53-5.39 ms). The local p50
 
 `experiments/query_slo.py` measures the real JSON HTTP search endpoint on a
 read-only 1M SIFT1M collection, `e8ivf`, nprobe 8. With 1,000 requests per run,
-concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
-All runs have zero errors, but all fail the local 20 ms p99 target. The HTTP
-handler serializes searches on one process lock; removing that lock alone is
-not enough because the native scan already uses the four available cores.
+concurrency 1/4/8 gives p99 21.15/98.13/193.48 ms and QPS 69.02/68.93/67.78.
+All runs have zero errors, but all fail the local 20 ms p99 target. Read-only
+searches now skip the process lock; the native scan still uses the four
+available cores, so higher concurrency trades p50 for CPU contention.
 A separate 100k exact slice adds `max_concurrent` admission control and a
 fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
 cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
@@ -301,12 +301,13 @@ cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,
 
 `mycelium serve-http --read-only --workers N --warm-index` forks read-only
 servers on one `SO_REUSEPORT` port. The parent warms the index; workers share
-the arrays copy-on-write. On the 100k exact slice at concurrency 8, 1/2/4
-workers reach 47.4/59.9/81.9 QPS and p50 166.79/125.51/84.10 ms. Four workers
-raise throughput about 1.73x and halve p50, but p99 rises from 175.91 to 234.68
-ms. The host has four vCPUs on two physical cores with SMT, so scaling is not
-linear. The 1M p99 20 ms gate remains open; the next run needs a durable host
-and cluster-level admission. Report: `../labs/reports/S4_SERVICE_CLUSTER.md`;
+the arrays copy-on-write. Read-only concurrent searches already use the four
+vCPUs: on the 100k exact slice, one process reaches 90.3 QPS at concurrency 4;
+four workers reach 94.2 QPS (+4%) and 87.1 QPS at concurrency 8, effectively
+flat. Workers are for process isolation, not a QPS multiplier on this host. p99
+is 132-145 ms at concurrency 8, so the 1M p99 20 ms gate remains open; the next
+run needs a durable host and cluster-level admission. Report:
+`../labs/reports/S4_SERVICE_CLUSTER.md`;
 receipts: `../labs/data/s4_service_cluster_1.json`,
 `../labs/data/s4_service_cluster_2.json`,
 `../labs/data/s4_service_cluster_4.json`.

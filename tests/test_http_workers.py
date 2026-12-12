@@ -126,6 +126,49 @@ def test_forked_workers_serve_concurrent_searches(tmp_path):
     assert "Traceback" not in stderr
 
 
+@pytest.mark.skipif(not POSIX_REUSEPORT, reason="needs POSIX")
+def test_single_read_only_worker_handles_concurrent_connections(tmp_path):
+    path = tmp_path / "single.npz"
+    _make_db(path)
+    port = _free_port()
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "mycelium",
+            "serve-http",
+            str(path),
+            "--read-only",
+            "--workers",
+            "1",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--max-concurrent",
+            "32",
+            "--warm-index",
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    try:
+        _wait_ready(url, process)
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            results = list(
+                pool.map(lambda _: _post(url, [1, 0, 0, 0], 2), range(32))
+            )
+        assert all(status == 200 for status, _ in results)
+    finally:
+        _stop(process)
+    stderr = process.stderr.read() if process.stderr else ""
+    assert "Traceback" not in stderr
+
+
 @pytest.mark.skipif(not POSIX_REUSEPORT, reason="needs POSIX SO_REUSEPORT")
 def test_workers_require_read_only(tmp_path):
     path = tmp_path / "writable.npz"

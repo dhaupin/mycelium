@@ -31,7 +31,7 @@ For read-only parallel serving, use forked workers:
 ```bash
 mycelium serve-http /path/to/db.npz \
   --read-only --workers 4 --warm-index \
-  --host 127.0.0.1 --port 8080 --max-concurrent 8
+  --host 127.0.0.1 --port 8080 --max-concurrent 16
 ```
 
 Worker mode requires POSIX with `SO_REUSEPORT`. The parent warms the index and
@@ -42,7 +42,7 @@ applies per worker. See [SERVICE.md](./SERVICE.md#forked-read-only-workers).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `max_concurrent`. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
@@ -143,8 +143,9 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 - There is no TLS. Use a reverse proxy for transport encryption.
 - The server has no request timeout, streaming response, or compression.
 - One database and one collection are served per process.
-- Writes take the normal Mycelium writer lock; concurrent HTTP requests are
-  serialized inside the process.
+- Writes take the normal Mycelium writer lock. A writable database serializes
+  reads and writes inside the process. A read-only database allows concurrent
+  searches and record reads; `GET /health` reports `concurrent_reads: true`.
 - `--max-concurrent` caps in-flight request handling. A full server returns
   `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
 - `--workers N` forks `N` read-only servers on one port. It requires
