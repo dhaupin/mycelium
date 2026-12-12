@@ -1197,6 +1197,7 @@ def cmd_serve_http(args) -> dict:
                 cors=args.cors,
                 max_body=args.max_body,
                 max_concurrent=args.max_concurrent,
+                request_timeout=args.request_timeout,
                 table=args.table,
                 key=args.key,
                 vector=args.vector,
@@ -1227,6 +1228,7 @@ def cmd_serve_http(args) -> dict:
         cors=args.cors,
         max_body=args.max_body,
         max_concurrent=args.max_concurrent,
+        request_timeout=args.request_timeout,
     )
     try:
         print(
@@ -1952,6 +1954,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--max-concurrent", type=int)
+    serve_http.add_argument("--request-timeout", type=float)
     serve_http.add_argument("--workers", type=int, default=1)
     serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--read-only", action="store_true")

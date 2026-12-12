@@ -25,7 +25,8 @@ Content-Type: application/json
 runs first: an unauthorized request gets `401` even when the server is full.
 
 The cap limits active request handling, not the number of OS threads created by
-`ThreadingHTTPServer`, and there is still no request timeout. A client should
+`ThreadingHTTPServer`. `--request-timeout` bounds socket reads/writes and idle
+keep-alive connections; it is not a compute deadline. A client should
 retry a `503` after the `Retry-After` delay.
 
 ## Forked read-only workers
@@ -41,7 +42,8 @@ mycelium serve-http /path/to/db.npz \
   --warm-index \
   --host 127.0.0.1 \
   --port 8080 \
-  --max-concurrent 16
+  --max-concurrent 16 \
+  --request-timeout 30
 ```
 
 Requirements and behavior:
@@ -89,7 +91,7 @@ It builds the collection, closes it, starts `mycelium serve-http --read-only
 --workers N` as a subprocess, and records the same metrics plus
 `server.workers` and `server.mode`.
 
-Receipt metrics per level:
+The harness passes `--request-timeout 30`. Receipt metrics per level:
 
 - `p50_ms`, `p95_ms`, `p99_ms`, `max_ms`;
 - `qps` for all responses;
@@ -170,7 +172,10 @@ queueing without bound.
 - One database and one collection per cluster. Read-only searches are concurrent
   inside a process and across forked workers; writable traffic still uses the
   process lock. Workers add parallel capacity, not a lock-free store.
-- No TLS, request timeout, connection cap, streaming, or compression.
+- No TLS, connection cap, streaming, or compression. `--request-timeout`
+  bounds socket reads/writes and idle keep-alive, not a running search.
+- `/health` and `/v1/metrics` expose active/peak requests, active/peak
+  connections, rejections, and timeouts.
 - The cap protects in-flight work per process, not every socket or thread. It
   is not a cluster-wide admission limit.
 - A per-worker cap that is too small can reject requests when `SO_REUSEPORT`

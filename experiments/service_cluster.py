@@ -80,6 +80,7 @@ def _run_cluster_slo(
     concurrency: list[int],
     workers: int,
     max_concurrent: int,
+    request_timeout: float | None,
     warmup: int,
     seed: int,
     db_path: Path,
@@ -112,6 +113,8 @@ def _run_cluster_slo(
         str(port),
         "--max-concurrent",
         str(max_concurrent),
+        "--request-timeout",
+        str(request_timeout),
         "--warm-index",
     ]
     process = subprocess.Popen(
@@ -159,6 +162,7 @@ def _run_cluster_slo(
             "index": str(stats.get("index") or "flat"),
             "readonly": True,
             "max_concurrent": max_concurrent,
+            "request_timeout_s": request_timeout,
             "workers": workers,
             "mode": "forked-workers",
         },
@@ -171,6 +175,7 @@ def _run_cluster_slo(
             "dim": dim,
             "seed": seed,
             "workers": workers,
+            "request_timeout_s": request_timeout,
         },
         "hardware": {
             "cpu": _cpu_name(),
@@ -187,6 +192,7 @@ def _run_cluster_slo(
             "copy-on-write",
             "each worker uses RAYON_NUM_THREADS=max(1, cores/workers)",
             "each request opens a new HTTP connection",
+            "request_timeout_s bounds socket reads/writes, not a running search",
             "warmup requests are excluded",
             "this is a bounded local service slice, not a 1M or 10M claim",
         ],
@@ -205,6 +211,7 @@ def run_cluster_slo(
     concurrency: list[int] | None = None,
     workers: int = 2,
     max_concurrent: int = 16,
+    request_timeout: float | None = 30.0,
     warmup: int = 3,
     seed: int = 7,
     db_path: Path | None = None,
@@ -216,6 +223,8 @@ def run_cluster_slo(
         raise ValueError("workers must be positive")
     if max_concurrent < 1:
         raise ValueError("max_concurrent must be positive")
+    if request_timeout is not None and request_timeout <= 0:
+        raise ValueError("request_timeout must be positive or None")
     if not levels or any(level < 1 for level in levels):
         raise ValueError("concurrency must contain positive integers")
     if len(set(levels)) != len(levels):
@@ -230,6 +239,7 @@ def run_cluster_slo(
                 concurrency=levels,
                 workers=workers,
                 max_concurrent=max_concurrent,
+                request_timeout=request_timeout,
                 warmup=warmup,
                 seed=seed,
                 db_path=Path(directory) / "cluster.npz",
@@ -242,6 +252,7 @@ def run_cluster_slo(
         concurrency=levels,
         workers=workers,
         max_concurrent=max_concurrent,
+        request_timeout=request_timeout,
         warmup=warmup,
         seed=seed,
         db_path=Path(db_path),
@@ -257,6 +268,7 @@ def main(argv=None) -> int:
     parser.add_argument("--concurrency", default="1,2,4,8")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--max-concurrent", type=int, default=16)
+    parser.add_argument("--request-timeout", type=float, default=30.0)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--db", type=Path)
@@ -276,6 +288,7 @@ def main(argv=None) -> int:
             concurrency=concurrency,
             workers=args.workers,
             max_concurrent=args.max_concurrent,
+            request_timeout=args.request_timeout,
             warmup=args.warmup,
             seed=args.seed,
             db_path=args.db,

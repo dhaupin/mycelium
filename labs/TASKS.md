@@ -224,10 +224,11 @@ the engine gates; S1+ need the current release work to settle.
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
-| S4 | Query-service SLO and concurrency | in_progress | Admission control + read-only concurrent searches + 100k/1M harnesses + forked workers; 1M c1/c4/c8 p99 21.15/98.13/193.48 ms, QPS ~69; 100k 1-process c4 90.3 QPS, 4-worker c4 94.2 QPS; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/S4_SERVICE_CLUSTER.md` |
+| S4 | Query-service SLO and concurrency | in_progress | Admission control + read-only concurrent searches + 100k/1M harnesses + forked workers + request timeout/metrics; 1M c1/c4/c8 p99 21.15/98.13/193.48 ms, QPS ~69; 100k 1-process c4 90.3 QPS, 4-worker c4 94.2 QPS; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/S4_SERVICE_CLUSTER.md` |
 | S4a | HTTP admission control and 100k service slice | done | `HttpApiServer(max_concurrent=N)`, `serve-http --max-concurrent`, 503/53300 + `Retry-After`; `experiments/service_slo.py`, `docs/SERVICE.md`; PR #67 |
 | S4b | Read-only concurrent search + 1M budget harness | done | Read-only `read_lock` skips the process lock; writable path stays serialized; `experiments/query_slo.py`, `tests/test_http_api.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
 | S4c | Forked read-only HTTP workers | done | `serve-http --read-only --workers N --warm-index`; POSIX `SO_REUSEPORT`; parent warms then forks with COW; `experiments/service_cluster.py`; 100k read-only 1-process c4 90.3 QPS, 4-worker c4 94.2 QPS; `labs/reports/S4_SERVICE_CLUSTER.md`; PR #68 |
+| S4d | HTTP request timeout and service metrics | done | `serve-http --request-timeout`; `/health` `service` block; `/v1/metrics` request/response/active/peak/rejected/timeout counters; `tests/test_http_api.py`; PR #68 |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
@@ -2851,3 +2852,17 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - S4 remains in progress. The 1M p99 20 ms gate still needs a durable-host 1M
   forked-worker run plus cluster-level admission and request timeouts. The 10M
   and 24-hour gates still need a durable host.
+
+## 2026-12-12 - S4d: HTTP request timeout and service metrics
+
+- `HttpApiServer(request_timeout=...)` and `serve-http --request-timeout`
+  set a socket read/write and idle keep-alive timeout. A timed-out request gets
+  `408`/`57014` when the socket still accepts a response; the timeout does not
+  preempt a running native search.
+- `/health` now includes `request_timeout_s` and a `service` block. `/v1/metrics`
+  adds `mycelium_http_requests_total`, `mycelium_http_responses_total{status=...}`,
+  active/peak requests, active/peak connections, admission rejections, and
+  socket timeouts.
+- Tests: `tests/test_http_api.py` covers metrics presence, rejected counts, idle
+  timeout closure, and invalid timeout values. The 100k cluster harness passes
+  `--request-timeout 30`; receipts record `server.request_timeout_s`.

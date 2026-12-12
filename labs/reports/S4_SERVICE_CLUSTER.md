@@ -12,7 +12,8 @@ closes it, and starts:
 ```bash
 mycelium serve-http /tmp/cluster.npz \
   --read-only --workers N --warm-index \
-  --host 127.0.0.1 --port <free> --max-concurrent 16
+  --host 127.0.0.1 --port <free> --max-concurrent 16 \
+  --request-timeout 30
 ```
 
 The parent opens the read-only database and warms the index, then forks. Workers
@@ -23,8 +24,10 @@ do not take the writable-path process lock.
 
 The harness sends one fixed query set at concurrency 1, 2, 4, and 8. Each
 request opens a new HTTP connection. Three warmup requests are excluded. The
-receipts are `mycelium-service-slo@1` with `server.workers` and
-`server.mode=forked-workers`.
+receipts are `mycelium-service-slo@1` with `server.workers`,
+`server.mode=forked-workers`, and `server.request_timeout_s=30`. `/health` and
+`/v1/metrics` expose active/peak requests, active/peak connections, admission
+rejections, and socket timeouts.
 
 Reproduce:
 
@@ -33,7 +36,8 @@ for workers in 1 2 4; do
   python -m experiments.service_cluster \
     --count 100000 --dim 64 --queries 100 --k 10 \
     --concurrency 1,2,4,8 --workers "$workers" --max-concurrent 16 \
-    --warmup 3 --out "labs/data/s4_service_cluster_${workers}.json"
+    --request-timeout 30 --warmup 3 \
+    --out "labs/data/s4_service_cluster_${workers}.json"
 done
 ```
 
@@ -92,8 +96,9 @@ S4 remains open. The next measurement is a 1M read-only concurrent service run
 on a durable host, with cluster-level admission and request timeouts. The 10M
 and 24-hour gates still need a durable host.
 
-Limits: 100k synthetic data, one collection, no TLS, no writes, no request
-timeout, no cluster-wide queue, and a four-vCPU local sandbox with two physical
-cores. The 1M gate is not closed by this slice.
+Limits: 100k synthetic data, one collection, no TLS, no writes, no cluster-wide
+queue, and a four-vCPU local sandbox with two physical cores. `--request-timeout`
+bounds socket reads/writes and idle keep-alive, not a running search. The 1M gate
+is not closed by this slice.
 
 Docs: [SERVICE.md](../../docs/SERVICE.md).

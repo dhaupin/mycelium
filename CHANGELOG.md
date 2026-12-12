@@ -52,6 +52,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   use the four vCPUs, so worker mode is for isolation, not a QPS multiplier on
   this host. The 1M p99 gate remains open. Docs: `docs/SERVICE.md`; report:
   `labs/reports/S4_SERVICE_CLUSTER.md`.
+- **HTTP request timeout and service metrics (S4d).** `--request-timeout`
+  bounds socket reads, writes, and idle keep-alive connections. `/health` adds a
+  `service` block and `/v1/metrics` adds request, response, active/peak request,
+  active/peak connection, admission-rejection, and timeout counters. The timeout
+  does not preempt a running native search. Tests: `tests/test_http_api.py`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

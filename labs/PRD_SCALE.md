@@ -310,7 +310,10 @@ run needs a durable host and cluster-level admission. Report:
 `../labs/reports/S4_SERVICE_CLUSTER.md`;
 receipts: `../labs/data/s4_service_cluster_1.json`,
 `../labs/data/s4_service_cluster_2.json`,
-`../labs/data/s4_service_cluster_4.json`.
+`../labs/data/s4_service_cluster_4.json`. `--request-timeout` bounds socket
+reads/writes and idle keep-alive, not a running search. `/health` and
+`/v1/metrics` expose active/peak requests, active/peak connections, admission
+rejections, and timeouts.
 
 ### S3 first slice (2026-12-12)
 

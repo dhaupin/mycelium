@@ -17,6 +17,7 @@ mycelium serve-http ./corpus.npz \
   --host 127.0.0.1 \
   --port 8080 \
   --max-concurrent 8 \
+  --request-timeout 30 \
   --token "$MYCELIUM_HTTP_TOKEN"
 ```
 
@@ -24,14 +25,17 @@ mycelium serve-http ./corpus.npz \
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
 limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
-`Retry-After: 1`. See [SERVICE.md](./SERVICE.md).
+`Retry-After: 1`. `--request-timeout` bounds socket reads, writes, and idle
+keep-alive connections; it does not preempt a running native search. See
+[SERVICE.md](./SERVICE.md).
 
 For read-only parallel serving, use forked workers:
 
 ```bash
 mycelium serve-http /path/to/db.npz \
   --read-only --workers 4 --warm-index \
-  --host 127.0.0.1 --port 8080 --max-concurrent 16
+  --host 127.0.0.1 --port 8080 --max-concurrent 16 \
+  --request-timeout 30
 ```
 
 Worker mode requires POSIX with `SO_REUSEPORT`. The parent warms the index and
@@ -42,7 +46,8 @@ applies per worker. See [SERVICE.md](./SERVICE.md#forked-read-only-workers).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout_s`, and `service` counters. |
+| `GET` | `/v1/metrics` | Prometheus text: record/dimension gauges plus HTTP request, response, connection, rejection, and timeout counters. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
@@ -141,13 +146,17 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 - Authentication is optional bearer tokens with read/write/admin scopes.
   There are no users, sessions, per-row policies, or token expiry.
 - There is no TLS. Use a reverse proxy for transport encryption.
-- The server has no request timeout, streaming response, or compression.
+- The server has no streaming response or compression. `--request-timeout`
+  bounds socket reads/writes and idle keep-alive; it is not a compute deadline
+  for a running search.
 - One database and one collection are served per process.
 - Writes take the normal Mycelium writer lock. A writable database serializes
   reads and writes inside the process. A read-only database allows concurrent
   searches and record reads; `GET /health` reports `concurrent_reads: true`.
 - `--max-concurrent` caps in-flight request handling. A full server returns
   `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
+  `/health` and `/v1/metrics` expose active/peak requests, active/peak
+  connections, rejections, and timeouts.
 - `--workers N` forks `N` read-only servers on one port. It requires
   `--read-only` and POSIX `SO_REUSEPORT`; the per-worker cap is not a cluster
   cap. The default remains one process.

@@ -892,3 +892,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   admission and request timeouts. Report:
   `labs/reports/S4_SERVICE_CLUSTER.md`; receipts:
   `labs/data/s4_service_cluster_{1,2,4}.json`. PR #68.
+- S4d: `serve-http --request-timeout SECONDS` bounds socket reads/writes and
+  idle keep-alive; it does not preempt a running search. `/health` carries a
+  `service` block; `/v1/metrics` carries request/response, active/peak request,
+  active/peak connection, rejection, and timeout counters. Tests:
+  `tests/test_http_api.py`.
