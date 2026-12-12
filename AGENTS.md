@@ -225,7 +225,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-11)
+## Current notes (2026-12-12)
 
 - Version: `0.2.0`.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run

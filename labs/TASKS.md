@@ -1,23 +1,17 @@
 # TASKS
 
-Last updated: 2026-12-13
-Current focus: T82-T114 landed. The codec registry has a scalar-int8 pilot,
-the Hadamard transform gate now includes a text holdout, and the read-only
-PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
-macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
-place, and all four first uploads are live. 0.1.0 is an untagged bootstrap;
-0.2.0 is the first tagged, provenance-bearing release and the current work.
-Phase 4 is underway: Python, Node, and WASM read `packed-e8`, Node writes and
-mutates base-E8 `MYCS3` snapshots, and all readers reject a mismatched code
-width.
-Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
-R0 web cutover is complete. T42 real votes/sign-off and T52 roster collection
-are paused behind ADR-53/C1: the community layer must run on MyceliumDB before
-it opens. Engine/runtime/feature/compatibility/serverless PRDs are drafted. The
-runtime family now includes a site/operations profile, and the scale/benchmark
-contract is drafted in `labs/PRD_SCALE.md`; S0 is the next unblocked non-code
-task. The phone npm lane is done (`scripts/ship-from-download.cjs`), and
-`docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is now
+Last updated: 2026-12-12
+Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and the release dry run
+is green. Native PyPI and crates.io are live at 0.2.0. Pure PyPI returned `403`
+and npm returned `404`; T119 is blocked on the `mycelium-db` trusted publishers.
+Fix those, rerun run `48934572916 --failed`, and verify all four projects.
+0.1.0 remains the untagged bootstrap. T115-T118 are done. The codec registry has
+a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
+planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
+and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
+collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
+serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
+`docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
 
