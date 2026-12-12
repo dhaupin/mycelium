@@ -7,14 +7,18 @@ the historical import names used by the store and the golden fixtures.
 from __future__ import annotations
 
 from .codec_registry import (
+    DESCRIPTOR_VERSION,
     ENTRIES,
     CodecEntry,
+    codec_descriptor,
     codec_from_metadata,
+    codec_params,
     make_codec,
     register,
     registry_manifest,
     resolve,
     validate_codec,
+    validate_codec_descriptor,
 )
 from .packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 from .scalar import ScalarInt8Codec
@@ -28,12 +32,16 @@ CODECS = {
 
 __all__ = [
     "CODECS",
+    "DESCRIPTOR_VERSION",
     "ENTRIES",
     "CodecEntry",
+    "codec_descriptor",
     "codec_from_metadata",
+    "codec_params",
     "make_codec",
     "register",
     "registry_manifest",
     "resolve",
     "validate_codec",
+    "validate_codec_descriptor",
 ]

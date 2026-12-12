@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
 | T115 | Remote replication over HTTP | done | `HttpReplicationTarget` over the JSON API transaction endpoint; resumable key cursor, dry-run, keep-extra, scoped write token, space/count/fit guards; CLI `replicate --target-url`; 5 tests |
 | T114 | HTTP stats and metrics | done | JSON collection stats plus Prometheus text metrics for records, dimension, read-only, snapshot/WAL bytes, and fit generation |
@@ -2340,6 +2341,25 @@ publish lane without a long-lived registry token.
 Verification: `python scripts/check_release.py`, `python -m build` +
 `twine check`, and a local `maturin build` all pass. The workflow YAML parses;
 the registry publish itself is not exercised without the PyPI bootstrap.
+
+## 2026-12-12 - MYCS4 generic codec descriptor (T117)
+
+- `MYCS4` manifests now carry an optional `codec_descriptor`:
+  `{id, version, params, digest}`. `params` holds decode parameters without the
+  fit arrays; `digest` is SHA-256 over the same canonical JSON as
+  `content_hash`.
+- `codec_registry.codec_descriptor()` builds the object;
+  `validate_codec_descriptor()` rejects an unknown id, unsupported version, bad
+  digest, or a mismatch with `codec`, `dim`, `code_nbytes`, `n_blocks`, `bits`,
+  `base_bits`, or `residual_bits`.
+- `MYCS3` is unchanged. Legacy `MYCS4` files without the descriptor still read
+  through the string `codec` field.
+- Node `validateCodecDescriptor()` and `normalizeCodecId()` validate the same
+  shape; `parseMycs4()` and the browser range reader call them.
+- Tests: 7 new Python cases cover descriptor round-trips for all four codecs,
+  unknown id, digest mismatch, dim mismatch, scalar-int8 MYCS4, and the frozen
+  MYCS3 manifest; 1 new Node test covers the validation matrix.
+- Suite: 747 Python passed, 9 skipped; 238 Node passed.
 
 ## 2026-12-12 - Change-feed checkpoints and rotation (T116)
 

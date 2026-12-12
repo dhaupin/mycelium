@@ -113,6 +113,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `count` | integer | yes | record count |
 | `metric` | string | yes | `"l2"` today |
 | `codec` | string | yes | `"packed-d4"`, `"packed-e8"`, `"packed-residual-e8"`, or the pilot `"scalar-int8"` |
+| `codec_descriptor` | object | no | `MYCS4` only: `{id, version, params, digest}`; absent in `MYCS3` and legacy `MYCS4` |
 | `lane_visibility` | string | no | `"public"` (default) or `"private"` |
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
@@ -147,6 +148,12 @@ Validation rules:
 - `dim` must be a positive multiple of the codec block size. The `scalar-int8`
   pilot has a block size of one, so any positive `dim` is valid.
 - the codec-specific fields below must be present and consistent.
+- `codec_descriptor`, when present, must name a registered codec, use
+  descriptor version `1`, resolve to the same codec as the string `codec`, and
+  carry a SHA-256 digest of its canonical `params`. The params must agree with
+  `dim`, `code_nbytes`, and any `bits`, `base_bits`, `residual_bits`, or
+  `n_blocks` in the manifest. Readers reject an unknown id, an unsupported
+  version, a digest mismatch, or a descriptor/manifest disagreement.
 - `lane_visibility`, when present, must be `"public"` or `"private"`. A private
   lane is not exported by default; `--release-lane` (or `release_lane=True` in
   Python) writes `"public"` after the owner explicitly chooses to publish the
@@ -252,6 +259,37 @@ A reader can fetch the header and directory once, then one record's index
 entry, key, payload, and code with bounded ranges. Python exposes
 `mycelium.portable4.RangeSource`, `FileRangeSource`, `BytesRangeSource`, and
 `read_record()`. Node exposes `parseMycs4()` and `readMycs4Record()`.
+
+#### Codec descriptor
+
+A `MYCS4` writer adds a `codec_descriptor` object to the manifest:
+
+```json
+{
+  "id": "packed-residual-e8",
+  "version": 1,
+  "params": {
+    "dim": 64,
+    "base_bits": 6,
+    "residual_bits": 5,
+    "base_nbytes": 48,
+    "residual_nbytes": 40,
+    "code_nbytes": 93
+  },
+  "digest": "<sha256 of canonical params>"
+}
+```
+
+`params` holds the decode parameters, not the fit arrays; those stay in the
+existing `center`/`scale`/`base_center`/`base_scale` fields. The digest uses
+the same canonical JSON as `content_hash`, so Python and Node agree on the
+17-digit number form.
+
+The string `codec` stays the dispatch id. Readers resolve it and the descriptor
+id, require them to agree, and reject an unknown id. `MYCS3` never carries the
+descriptor; old `MYCS4` files without it remain readable through the string
+field. Python exposes `codec_descriptor()` and `validate_codec_descriptor()`;
+Node exposes `validateCodecDescriptor()` and `normalizeCodecId()`.
 
 `MYCS3` remains the default writer. `export_portable(..., format="mycs4")` and
 `mycelium export --format mycs4` opt in. A `MYCS3` reader rejects `MYCS4` with an

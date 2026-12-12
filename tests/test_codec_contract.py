@@ -14,10 +14,12 @@ import pytest
 
 from mycelium import MyceliumKV
 from mycelium.store.codec_registry import (
+    codec_descriptor,
     codec_from_metadata,
     make_codec,
     registry_manifest,
     validate_codec,
+    validate_codec_descriptor,
 )
 from mycelium.store.scalar import ScalarInt8Codec
 
@@ -47,6 +49,36 @@ def test_every_registered_codec_passes_the_contract(name, dim, bits, residual_bi
     assert report["codec"] == name
     assert report["code_nbytes"] == codec.nbytes
     assert report["roundtrip_mse"] >= 0
+
+
+@pytest.mark.parametrize(
+    "name,dim,bits,residual_bits",
+    [
+        ("packed-d4", 8, 6, 5),
+        ("packed-e8", 8, 6, 5),
+        ("packed-residual-e8", 8, 6, 5),
+        ("scalar-int8", 8, 6, 5),
+    ],
+)
+def test_codec_descriptor_round_trip(name, dim, bits, residual_bits):
+    codec = make_codec(name, dim, bits, residual_bits)
+    codec.fit(np.random.default_rng(23).normal(size=(16, dim)))
+    descriptor = codec_descriptor(codec, dim=dim)
+    meta = dict(codec.describe())
+    meta["codec"] = name
+    meta["dim"] = dim
+    meta["code_nbytes"] = codec.nbytes
+    if hasattr(codec, "base"):
+        meta["base_bits"] = codec.base_bits
+        meta["residual_bits"] = codec.residual_bits
+    elif hasattr(codec, "bits"):
+        meta["bits"] = codec.bits
+    validate_codec_descriptor(descriptor, meta)
+    assert descriptor["id"] == name
+    assert descriptor["version"] == 1
+    assert descriptor["params"]["dim"] == dim
+    assert descriptor["params"]["code_nbytes"] == codec.nbytes
+    assert len(descriptor["digest"]) == 64
 
 
 def test_codec_alias_still_resolves():

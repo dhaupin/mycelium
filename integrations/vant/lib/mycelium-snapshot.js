@@ -22,6 +22,13 @@ const DELTA_MAGIC_V2 = Buffer.from('MYCD2\n');
 const DELTA_MAGIC_V1 = Buffer.from('MYCD1\n');
 
 const LANE_VISIBILITIES = new Set(['public', 'private']);
+const CODEC_ALIASES = new Map([['e8_residual', 'packed-residual-e8']]);
+const CODEC_IDS = new Set([
+    'packed-residual-e8',
+    'packed-e8',
+    'packed-d4',
+    'scalar-int8'
+]);
 
 function normalizeLaneVisibility(value) {
     if (value === undefined || value === null) return 'public';
@@ -91,6 +98,76 @@ function mycs4ContentHash(manifest) {
         }
     }
     return crypto.createHash('sha256').update(canonicalJson(body), 'utf8').digest('hex');
+}
+
+function normalizeCodecId(value) {
+    if (typeof value !== 'string' || value.length === 0) {
+        throw new Error('mycelium codec id must be a non-empty string');
+    }
+    const id = CODEC_ALIASES.get(value) || value;
+    if (!CODEC_IDS.has(id)) {
+        throw new Error(`unknown mycelium codec: ${value}`);
+    }
+    return id;
+}
+
+function validateCodecDescriptor(manifest) {
+    const descriptor = manifest.codec_descriptor;
+    if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor)) {
+        throw new Error('codec descriptor must be an object');
+    }
+    for (const key of ['id', 'version', 'params', 'digest']) {
+        if (!(key in descriptor)) {
+            throw new Error(`codec descriptor is missing ${key}`);
+        }
+    }
+    const id = normalizeCodecId(descriptor.id);
+    if (descriptor.version !== 1) {
+        throw new Error(`unsupported codec descriptor version: ${descriptor.version}`);
+    }
+    const params = descriptor.params;
+    if (!params || typeof params !== 'object' || Array.isArray(params)) {
+        throw new Error('codec descriptor params must be an object');
+    }
+    if (
+        typeof descriptor.digest !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(descriptor.digest)
+    ) {
+        throw new Error(
+            'codec descriptor digest must be 64 lowercase hex characters'
+        );
+    }
+    const actual = crypto
+        .createHash('sha256')
+        .update(canonicalJson(params), 'utf8')
+        .digest('hex');
+    if (actual !== descriptor.digest) {
+        throw new Error('codec descriptor digest mismatch');
+    }
+    if (manifest.codec !== undefined && manifest.codec !== null) {
+        if (normalizeCodecId(manifest.codec) !== id) {
+            throw new Error('codec descriptor id disagrees with manifest codec');
+        }
+    }
+    for (const field of [
+        'dim',
+        'code_nbytes',
+        'n_blocks',
+        'bits',
+        'base_bits',
+        'residual_bits'
+    ]) {
+        if (
+            params[field] !== undefined &&
+            params[field] !== null &&
+            manifest[field] !== undefined &&
+            manifest[field] !== null &&
+            Number(params[field]) !== Number(manifest[field])
+        ) {
+            throw new Error(`codec descriptor ${field} disagrees with manifest`);
+        }
+    }
+    return descriptor;
 }
 
 function parseMycs4(raw) {
@@ -169,6 +246,12 @@ function parseMycs4(raw) {
     if (manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
     if (manifest.content_hash !== mycs4ContentHash(manifest)) {
         throw new Error('MYCS4 manifest content hash mismatch');
+    }
+    if (manifest.codec !== undefined && manifest.codec !== null) {
+        normalizeCodecId(manifest.codec);
+    }
+    if (manifest.codec_descriptor !== undefined) {
+        validateCodecDescriptor(manifest);
     }
     const count = Number(manifest.count);
     const indexBytes = section(2);
@@ -1268,6 +1351,8 @@ module.exports = {
     canonicalJson,
     canonicalNumber,
     mycs4ContentHash,
+    normalizeCodecId,
+    validateCodecDescriptor,
     parseMycs4,
     readMycs4Record,
     MyceliumSnapshot,

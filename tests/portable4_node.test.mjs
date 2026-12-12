@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,8 +12,11 @@ import { pythonCommand } from './python-command.mjs';
 const require = createRequire(import.meta.url);
 const {
   MyceliumSnapshot,
+  canonicalJson,
+  normalizeCodecId,
   parseMycs4,
-  readMycs4Record
+  readMycs4Record,
+  validateCodecDescriptor
 } = require('../integrations/vant/lib/mycelium-snapshot');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,4 +103,62 @@ test('Node rejects a mutated MYCS4 section', () => {
   const changed = Buffer.from(raw);
   changed[codes.offset] ^= 0x01;
   assert.throws(() => parseMycs4(changed), /section 5 checksum/);
+});
+
+test('Node validates and rejects codec descriptors', () => {
+  const params = {
+    dim: 8,
+    code_nbytes: 93,
+    base_bits: 6,
+    residual_bits: 5,
+    n_blocks: 1
+  };
+  const digest = crypto
+    .createHash('sha256')
+    .update(canonicalJson(params), 'utf8')
+    .digest('hex');
+  const manifest = {
+    codec: 'packed-residual-e8',
+    dim: 8,
+    code_nbytes: 93,
+    codec_descriptor: {
+      id: 'packed-residual-e8',
+      version: 1,
+      params,
+      digest
+    }
+  };
+  assert.equal(
+    validateCodecDescriptor(manifest).id,
+    'packed-residual-e8'
+  );
+  assert.equal(normalizeCodecId('e8_residual'), 'packed-residual-e8');
+  assert.throws(() => normalizeCodecId('nope'), /unknown mycelium codec/);
+  assert.throws(
+    () =>
+      validateCodecDescriptor({
+        ...manifest,
+        codec_descriptor: { ...manifest.codec_descriptor, id: 'nope' }
+      }),
+    /unknown mycelium codec/
+  );
+  assert.throws(
+    () =>
+      validateCodecDescriptor({
+        ...manifest,
+        codec_descriptor: {
+          ...manifest.codec_descriptor,
+          digest: '0'.repeat(64)
+        }
+      }),
+    /digest mismatch/
+  );
+  assert.throws(
+    () => validateCodecDescriptor({ ...manifest, codec: 'scalar-int8' }),
+    /disagrees/
+  );
+  assert.throws(
+    () => validateCodecDescriptor({ ...manifest, dim: 9 }),
+    /dim disagrees/
+  );
 });

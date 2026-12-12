@@ -8,15 +8,20 @@ instead of growing a chain of ``if name == ...`` branches.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
 
+from ..portable4 import canonical_json
 from .packed import PackedD4Codec, PackedE8Codec, PackedResidualE8Codec
 from .scalar import ScalarInt8Codec
 
 CodecFactory = Callable[[int, int, int], object]
+DESCRIPTOR_VERSION = 1
+_FIT_FIELDS = {"center", "scale", "base_center", "base_scale"}
 
 
 @dataclass(frozen=True)
@@ -94,8 +99,100 @@ def make_codec(
     return resolve(name).make(dim, base_bits, residual_bits)
 
 
+def codec_params(codec, *, dim: int | None = None) -> dict:
+    """Return the decode parameters without the fit arrays."""
+    described = codec.describe()
+    if not isinstance(described, dict):
+        raise ValueError("codec describe() must return an object")
+    params = {
+        key: value
+        for key, value in described.items()
+        if key != "codec" and key not in _FIT_FIELDS
+    }
+    params.setdefault(
+        "dim", int(dim if dim is not None else getattr(codec, "dim", 0))
+    )
+    if int(params["dim"]) <= 0:
+        raise ValueError("codec descriptor needs a positive dim")
+    return params
+
+
+def codec_descriptor(codec, *, dim: int | None = None) -> dict:
+    """Build the generic MYCS4 codec descriptor for a fitted codec."""
+    params = codec_params(codec, dim=dim)
+    digest = hashlib.sha256(canonical_json(params).encode("utf-8")).hexdigest()
+    return {
+        "id": codec.codec_id,
+        "version": DESCRIPTOR_VERSION,
+        "params": params,
+        "digest": digest,
+    }
+
+
+def validate_codec_descriptor(descriptor, meta: dict | None = None) -> dict:
+    """Fail closed on an unknown, malformed, or mismatched descriptor."""
+    if not isinstance(descriptor, dict):
+        raise ValueError("codec descriptor must be an object")
+    for key in ("id", "version", "params", "digest"):
+        if key not in descriptor:
+            raise ValueError(f"codec descriptor is missing {key}")
+    if not isinstance(descriptor["id"], str) or not descriptor["id"]:
+        raise ValueError("codec descriptor id must be a non-empty string")
+    entry = resolve(descriptor["id"])
+    version = descriptor["version"]
+    if (
+        isinstance(version, bool)
+        or not isinstance(version, int)
+        or version != DESCRIPTOR_VERSION
+    ):
+        raise ValueError(
+            f"unsupported codec descriptor version: {descriptor['version']!r}"
+        )
+    params = descriptor["params"]
+    if not isinstance(params, dict):
+        raise ValueError("codec descriptor params must be an object")
+    digest = descriptor["digest"]
+    if (
+        not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+    ):
+        raise ValueError("codec descriptor digest must be 64 lowercase hex characters")
+    actual = hashlib.sha256(canonical_json(params).encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(actual, digest):
+        raise ValueError("codec descriptor digest mismatch")
+    if meta is not None:
+        declared = meta.get("codec")
+        if declared is not None:
+            if not isinstance(declared, str):
+                raise ValueError("manifest codec must be a string")
+            if resolve(declared).codec_id != entry.codec_id:
+                raise ValueError(
+                    "codec descriptor id disagrees with manifest codec"
+                )
+        for field in (
+            "dim",
+            "code_nbytes",
+            "n_blocks",
+            "bits",
+            "base_bits",
+            "residual_bits",
+        ):
+            if field in params and meta.get(field) is not None:
+                if int(params[field]) != int(meta[field]):
+                    raise ValueError(
+                        f"codec descriptor {field} disagrees with manifest"
+                    )
+    return descriptor
+
+
 def codec_from_metadata(meta: dict):
-    name = meta.get("codec", "packed-residual-e8")
+    descriptor = meta.get("codec_descriptor")
+    if descriptor is not None:
+        validate_codec_descriptor(descriptor, meta)
+        name = descriptor["id"]
+    else:
+        name = meta.get("codec", "packed-residual-e8")
     codec = make_codec(
         name,
         int(meta["dim"]),

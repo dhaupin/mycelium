@@ -1,3 +1,4 @@
+import hashlib
 import struct
 
 import numpy as np
@@ -138,3 +139,103 @@ def test_mycs4_empty_snapshot(tmp_path):
     assert snapshot.codes == []
     with pytest.raises(IndexError):
         portable4.read_record(raw, 0)
+
+
+def test_mycs4_manifest_carries_codec_descriptor(tmp_path):
+    from mycelium.portable import read_snapshot
+
+    _, mycs3, mycs4, _ = _export(tmp_path)
+    manifest, _ = portable4.parse_snapshot(mycs4.read_bytes())
+    descriptor = manifest["codec_descriptor"]
+    assert descriptor["id"] == "packed-residual-e8"
+    assert descriptor["version"] == 1
+    assert descriptor["params"]["dim"] == manifest["dim"] == 8
+    assert descriptor["params"]["code_nbytes"] == manifest["code_nbytes"]
+    assert descriptor["params"]["base_bits"] == 6
+    assert descriptor["params"]["residual_bits"] == 5
+    assert descriptor["digest"] == hashlib.sha256(
+        portable4.canonical_json(descriptor["params"]).encode("utf-8")
+    ).hexdigest()
+
+    old_manifest, _, _ = read_snapshot(mycs3)
+    assert "codec_descriptor" not in old_manifest
+
+
+def _rebuild_with_descriptor(tmp_path, mycs4, mutate):
+    manifest, codes = portable4.parse_snapshot(mycs4.read_bytes())
+    keys = manifest["keys"]
+    payloads = manifest["payloads"]
+    code_nbytes = int(manifest["code_nbytes"])
+    manifest = dict(manifest)
+    manifest.pop("keys")
+    manifest.pop("payloads")
+    manifest.pop("content_hash")
+    descriptor = dict(manifest["codec_descriptor"])
+    descriptor["params"] = dict(descriptor["params"])
+    mutate(descriptor)
+    manifest["codec_descriptor"] = descriptor
+    raw = portable4.build_snapshot(
+        manifest,
+        keys,
+        payloads,
+        [
+            codes[index * code_nbytes : (index + 1) * code_nbytes]
+            for index in range(len(keys))
+        ],
+    )
+    output = tmp_path / "bad.mycs4"
+    output.write_bytes(raw)
+    return output
+
+
+def test_mycs4_rejects_bad_codec_descriptors(tmp_path):
+    _, _, mycs4, _ = _export(tmp_path)
+
+    def unknown(descriptor):
+        descriptor["id"] = "not-a-codec"
+
+    with pytest.raises(ValueError, match="unknown mycelium codec"):
+        load_portable(_rebuild_with_descriptor(tmp_path, mycs4, unknown))
+
+    def bad_digest(descriptor):
+        descriptor["digest"] = "0" * 64
+
+    with pytest.raises(ValueError, match="digest mismatch"):
+        load_portable(_rebuild_with_descriptor(tmp_path, mycs4, bad_digest))
+
+    def bad_dim(descriptor):
+        descriptor["params"]["dim"] = 9
+        descriptor["digest"] = hashlib.sha256(
+            portable4.canonical_json(descriptor["params"]).encode("utf-8")
+        ).hexdigest()
+
+    with pytest.raises(ValueError, match="dim disagrees"):
+        load_portable(_rebuild_with_descriptor(tmp_path, mycs4, bad_dim))
+
+
+def test_scalar_int8_mycs4_descriptor(tmp_path):
+    db_path = tmp_path / "scalar.myc"
+    rng = np.random.default_rng(17)
+    db = MyceliumDB.open(
+        db_path,
+        dim=5,
+        compact=True,
+        compact_codec="scalar-int8",
+        auto_flush=False,
+    )
+    for index in range(12):
+        db.put(f"k{index}", rng.normal(size=5), {"index": index})
+    db.close()
+
+    output = tmp_path / "scalar.mycs4"
+    with MyceliumDB.open(db_path, readonly=True) as reader:
+        reader.export_portable(output, format="mycs4")
+    manifest, _ = portable4.parse_snapshot(output.read_bytes())
+    descriptor = manifest["codec_descriptor"]
+    assert descriptor["id"] == "scalar-int8"
+    assert descriptor["params"]["packing"] == "byte-per-dimension"
+    assert descriptor["params"]["dim"] == 5
+    snapshot = load_portable(output)
+    assert snapshot.codec.codec_id == "scalar-int8"
+    assert snapshot.count == 12
+    assert snapshot.nearest(snapshot.vectors[0], 1)[0].key == "k0"

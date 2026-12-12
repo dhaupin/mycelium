@@ -109,6 +109,17 @@ The `manifest` section is canonical JSON:
 {
   "code_nbytes": 93,
   "codec": "packed-residual-e8",
+  "codec_descriptor": {
+    "digest": "<sha256 of canonical params>",
+    "id": "packed-residual-e8",
+    "params": {
+      "base_bits": 6,
+      "code_nbytes": 93,
+      "dim": 64,
+      "residual_bits": 5
+    },
+    "version": 1
+  },
   "content_hash": "<sha256>",
   "count": 128,
   "dim": 64,
@@ -120,6 +131,12 @@ The `manifest` section is canonical JSON:
 
 Codec-specific fields are the same as `MYCS3`; see
 [FORMAT.md](FORMAT.md#34-packed-residual-e8-manifest-fields).
+
+`codec_descriptor` is optional and additive. It names the codec id, descriptor
+version, decode params, and a SHA-256 digest of the canonical params. The
+`codec` string remains the dispatch id; readers resolve both and reject a
+mismatch or an unknown id. A legacy `MYCS4` file without the descriptor is still
+readable through `codec`.
 
 `content_hash` is `SHA-256(canonical_json(manifest_without_content_hash_and_volatile_fields))`.
 The volatile fields are `created` and `updated`. A conformance writer omits
@@ -138,7 +155,8 @@ large to verify in one pass. It is covered by `content_hash`.
 3. Read the directory.
 4. Validate ids, alignment, bounds, and overlap.
 5. Read each required section; verify its CRC.
-6. Parse the manifest; verify `content_hash` and count/code-width agreement.
+6. Parse the manifest; verify `content_hash`, count/code-width agreement, and
+   the codec descriptor when present.
 7. Decode codes through the codec named by the manifest.
 
 ### One-record read
@@ -158,6 +176,8 @@ with its storage API. A local reader can still memory-map the whole file.
 - A reader must reject an unknown `header_version`, an unknown required flag,
   a directory whose entries are unsorted or overlapping, a section offset that
   is not aligned, a section that exceeds `file_length`, and a CRC mismatch.
+- A reader must reject an unknown codec id, an unsupported descriptor version,
+  a descriptor digest mismatch, or a descriptor/manifest disagreement.
 - Flags are additive. Bit 0 is reserved for a compressed manifest; bit 1 for a
   compressed codes section. A v1 reader that does not understand a set bit must
   reject the file.

@@ -9,7 +9,9 @@
 const {
     MAGIC4,
     crc32,
-    mycs4ContentHash
+    mycs4ContentHash,
+    normalizeCodecId,
+    validateCodecDescriptor
 } = require('./mycelium-snapshot');
 
 const HEADER_SIZE = 64;
@@ -246,6 +248,12 @@ class RemoteMycs4 {
         if (this.manifest.version !== 4) throw new Error('MYCS4 manifest version is not 4');
         if (this.manifest.content_hash !== mycs4ContentHash(this.manifest)) {
             throw new Error('MYCS4 manifest content hash mismatch');
+        }
+        if (this.manifest.codec !== undefined && this.manifest.codec !== null) {
+            normalizeCodecId(this.manifest.codec);
+        }
+        if (this.manifest.codec_descriptor !== undefined) {
+            validateCodecDescriptor(this.manifest);
         }
         this.count = Number(this.manifest.count);
         this.dim = Number(this.manifest.dim);

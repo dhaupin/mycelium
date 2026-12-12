@@ -32,7 +32,7 @@ from .jsonutil import validate_payload
 from .store import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
 from .store.receipt import fit_digest, lane_block, saturation
-from .store.codecs import make_codec
+from .store.codecs import codec_descriptor, make_codec
 
 MAGIC = b"MYCS3\n"
 MAGIC_V2 = b"MYCS2\n"
@@ -160,6 +160,7 @@ def export_snapshot(
     manifest["reconstruction"] = getattr(store, "fit_reconstruction", None)
     if output_format == "mycs4":
         manifest["version"] = 4
+        manifest["codec_descriptor"] = codec_descriptor(codec, dim=store.dim)
         info = portable4.write_snapshot(
             output_path, manifest, keys, payloads, ordered_codes, fsync=fsync
         )
