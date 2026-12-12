@@ -24,6 +24,7 @@ from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
+from .replication import compare, replicate
 from .sql.catalog import Catalog
 from .sql.executor import Engine
 from .store.kv import MyceliumKV
@@ -950,6 +951,40 @@ def _read_vectors(path) -> list[list[float]]:
     return vectors
 
 
+def cmd_replicate(args) -> dict:
+    source = MyceliumDB.open(args.source, readonly=True)
+    try:
+        target = MyceliumDB.open(
+            args.target, **({"dim": args.dim} if args.dim else {})
+        )
+        try:
+            if args.dry_run:
+                result = compare(source, target).to_dict()
+                result.update(
+                    applied_writes=0,
+                    applied_deletes=0,
+                    batches=0,
+                    dry_run=True,
+                )
+            else:
+                result = replicate(
+                    source,
+                    target,
+                    delete_missing=not args.keep_extra,
+                    batch_size=args.batch_size,
+                )
+            return _result(
+                "replicate",
+                source=str(args.source),
+                target=str(args.target),
+                **result,
+            )
+        finally:
+            target.close()
+    finally:
+        source.close()
+
+
 def cmd_serve_http(args) -> dict:
     db = MyceliumDB.open(args.path, readonly=args.read_only)
     engine = Engine(
@@ -1521,6 +1556,17 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.add_argument("--verify", action="store_true")
     remote_record.set_defaults(handler=cmd_remote_record)
 
+    replicate = _command(
+        subparsers, "replicate", "incrementally copy one database into another"
+    )
+    replicate.add_argument("source")
+    replicate.add_argument("target")
+    replicate.add_argument("--keep-extra", action="store_true")
+    replicate.add_argument("--batch-size", type=int, default=500)
+    replicate.add_argument("--dim", type=int)
+    replicate.add_argument("--dry-run", action="store_true")
+    replicate.set_defaults(handler=cmd_replicate)
+
     serve_http = _command(subparsers, "serve-http", "serve the JSON HTTP API")
     serve_http.add_argument("path")
     serve_http.add_argument("--host", default="127.0.0.1")
@@ -1846,6 +1892,12 @@ def _human(data: dict) -> str:
         return (
             f"remote record {data['index']} key={data['key']} "
             f"bytes={data['stats']['bytes_read']}"
+        )
+    if command == "replicate":
+        return (
+            f"writes={data['applied_writes']} deletes={data['applied_deletes']} "
+            f"same={data['same']} batches={data['batches']}"
+            + (" (dry run)" if data["dry_run"] else "")
         )
     if command == "serve-http":
         return f"HTTP API stopped ({data['host']}:{data['port']})"

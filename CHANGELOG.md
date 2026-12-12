@@ -9,6 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Incremental replication.** `compare()` and `replicate()` in
+  `mycelium/replication.py` copy writes and deletes between local databases in
+  bounded `write_batch` frames, with dry-run, keep-extra, idempotence, and
+  dimension/path checks. CLI: `replicate`.
 - **Branch diff and three-way merge.** `BranchStore.diff()` reports added,
   removed, and changed keys between immutable snapshots. `BranchStore.merge()`
   performs a local three-way merge with conflict detection, `left`/`right`

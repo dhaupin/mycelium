@@ -207,7 +207,8 @@ viewers are still public.
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md) — JSON query, search, records, auth, CORS |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) — key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md) — vector-aware shards |
 | Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md) — Python and browser/Node bounded range readers |
-| Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md) — named snapshots, `HEAD`, checkout, GC |
+| Branching or time travel | [docs/BRANCHES.md](docs/BRANCHES.md) — named snapshots, diff, three-way merge, checkout, GC |
+| Copying a database forward | [docs/REPLICATION.md](docs/REPLICATION.md) — compare and incremental one-way replication |
 | Running the Vant sidecar | [integrations/vant/README.md](integrations/vant/README.md) |
 | Running the database from a shell | [docs/CLI.md](docs/CLI.md) — commands, JSON, exit codes |
 | Looking for lane promotion | [docs/PROMOTION.md](docs/PROMOTION.md) |

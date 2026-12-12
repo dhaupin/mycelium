@@ -626,3 +626,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `parent`, `parents`, `merged_from`, `strategy`, and conflict keys. CLI:
   `branch-diff`, `branch-merge`. Docs: `docs/BRANCHES.md`; tests:
   `tests/test_branches.py`.
+- T108: `mycelium/replication.py` is one-way local replication.
+  `compare(source, target)` returns a `ReplicationDiff`; `replicate()` applies
+  puts/deletes through bounded `write_batch` frames. Supports `delete_missing`,
+  `dry_run`, and `batch_size`; rejects dimension/path mismatches. CLI:
+  `replicate`. Docs: `docs/REPLICATION.md`; tests:
+  `tests/test_replication.py`.
