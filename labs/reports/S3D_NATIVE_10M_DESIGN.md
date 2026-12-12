@@ -114,18 +114,21 @@ The SIFT 10M corpus is not in the repository. It must be a 10M-row HDF5 with a
 `train` dataset of shape `(10000000, 128)`, a `test` dataset, and optionally
 `neighbors` for the exact ground truth.
 
-There is a labeling bug to fix before the gate: `experiments/stream_scale.py`
-hardcodes the corpus name to `sift1m` whenever `count == len(train)`. A 10M
+There was a labeling bug before the gate: `experiments/stream_scale.py`
+hardcoded the corpus name to `sift1m` whenever `count == len(train)`. A 10M
 HDF5 would therefore produce a receipt that says `sift1m`, which is false and
-would poison the scale contract. Add an explicit corpus choice or name:
+would poison the scale contract. Status: fixed by `S3F_CORPUS_LABEL.md`.
+
+The runner now accepts:
 
 ```text
 --corpus {synthetic,sift1m,sift10m}
 ```
 
-or a `--corpus-name` override, and set `corpus.name` from it. Keep
-`subset: true` when `count < full`. The receipt must carry the file SHA-256,
-the row count, the dimension, and the shard/index configuration.
+and sets `corpus.name` from it. Keep `subset: true` when `count < full`. The
+preflight checks the HDF5 `train`/`test` dimensions, query count, and
+`neighbors` shape before any shard is built. The receipt carries the file
+SHA-256, row count, dimension, and shard/index configuration.
 
 ## Host sizing
 

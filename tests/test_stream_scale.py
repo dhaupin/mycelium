@@ -41,6 +41,15 @@ def _args(tmp_path, **overrides):
     return Namespace(**values)
 
 
+def _write_hdf5(path, train, test, neighbors=None):
+    h5py = pytest.importorskip("h5py")
+    with h5py.File(path, "w") as handle:
+        handle.create_dataset("train", data=train)
+        handle.create_dataset("test", data=test)
+        if neighbors is not None:
+            handle.create_dataset("neighbors", data=neighbors)
+
+
 def _chunk_rows(count, dim, batch, seed):
     rows = {}
     for start, block in _synthetic_chunks(count, dim, batch, seed):
@@ -113,6 +122,96 @@ def test_hdf5_streaming_recomputes_truth_for_a_subset(tmp_path):
     assert receipt["corpus"]["subset"] is True
     assert receipt["metrics"]["recall_at_10"] == 1.0
     validate_result(receipt)
+
+
+def test_hdf5_corpus_name_is_explicit(tmp_path):
+    rng = np.random.default_rng(9)
+    path = tmp_path / "corpus.h5"
+    _write_hdf5(
+        path,
+        rng.normal(size=(200, 8)).astype("float32"),
+        rng.normal(size=(5, 8)).astype("float32"),
+    )
+    full = run(
+        _args(
+            tmp_path,
+            corpus="sift10m",
+            data_dir=str(path),
+            count=200,
+            shards=2,
+            batch=32,
+            compact=False,
+            root=str(tmp_path / "full"),
+            out=str(tmp_path / "full.json"),
+        )
+    )
+    assert full["corpus"]["name"] == "sift10m"
+    assert "subset" not in full["corpus"]
+
+    subset = run(
+        _args(
+            tmp_path,
+            corpus="sift10m",
+            data_dir=str(path),
+            count=100,
+            shards=2,
+            batch=32,
+            compact=False,
+            root=str(tmp_path / "subset"),
+            out=str(tmp_path / "subset.json"),
+        )
+    )
+    assert subset["corpus"]["name"] == "sift10m-subset"
+    assert subset["corpus"]["subset"] is True
+
+
+def test_hdf5_preflight_rejects_query_dim_mismatch(tmp_path):
+    rng = np.random.default_rng(10)
+    path = tmp_path / "corpus.h5"
+    _write_hdf5(
+        path,
+        rng.normal(size=(20, 8)).astype("float32"),
+        rng.normal(size=(5, 7)).astype("float32"),
+    )
+    with pytest.raises(SystemExit, match="test dim 7 does not match train dim 8"):
+        run(_args(tmp_path, corpus="sift10m", data_dir=str(path), count=20, shards=2))
+
+
+def test_hdf5_preflight_rejects_short_train(tmp_path):
+    rng = np.random.default_rng(11)
+    path = tmp_path / "corpus.h5"
+    _write_hdf5(
+        path,
+        rng.normal(size=(10, 8)).astype("float32"),
+        rng.normal(size=(5, 8)).astype("float32"),
+    )
+    with pytest.raises(SystemExit, match=r"--count 20 exceeds the corpus \(10\)"):
+        run(_args(tmp_path, corpus="sift10m", data_dir=str(path), count=20, shards=2))
+
+
+def test_hdf5_preflight_rejects_too_many_queries(tmp_path):
+    rng = np.random.default_rng(12)
+    path = tmp_path / "corpus.h5"
+    _write_hdf5(
+        path,
+        rng.normal(size=(20, 8)).astype("float32"),
+        rng.normal(size=(2, 8)).astype("float32"),
+    )
+    with pytest.raises(SystemExit, match=r"--queries 5 exceeds test rows \(2\)"):
+        run(_args(tmp_path, corpus="sift10m", data_dir=str(path), count=20, shards=2))
+
+
+def test_hdf5_preflight_rejects_short_neighbors(tmp_path):
+    rng = np.random.default_rng(13)
+    path = tmp_path / "corpus.h5"
+    _write_hdf5(
+        path,
+        rng.normal(size=(20, 8)).astype("float32"),
+        rng.normal(size=(5, 8)).astype("float32"),
+        rng.integers(0, 20, size=(2, 10)).astype("int64"),
+    )
+    with pytest.raises(SystemExit, match="neighbors shape does not cover"):
+        run(_args(tmp_path, corpus="sift10m", data_dir=str(path), count=20, shards=2))
 
 
 def test_resume_skips_completed_shards(tmp_path):
