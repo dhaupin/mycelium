@@ -31,14 +31,16 @@ delay. `--request-timeout SECONDS` bounds socket reads; a timed-out body returns
 
 ## Read-only replicas
 
-`mycelium serve-http DB --read-only --workers 4 --port 8080` starts four
-processes that open the same flushed snapshot read-only and share one
-`SO_REUSEPORT` port. `HttpReplicaCluster` is the programmatic form. Each worker
-has a `worker_id`, its own connection/request metrics, and no write path.
-Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an empty
-`DB.wal`; the parent stops all workers on shutdown. On a local 100k synthetic
-slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for one
-read-only server, with zero errors; see
+`mycelium serve-http DB --read-only --workers 4 --warm-index --port 8080`
+starts four processes over one flushed snapshot on one `SO_REUSEPORT` port.
+`HttpReplicaCluster` is the programmatic form. On POSIX, the parent opens and
+warms the snapshot before forking, so workers share the read-only arrays
+copy-on-write. `--no-preload` opens a separate database in each worker instead.
+Each worker has a `worker_id`, its own connection/request metrics, and no write
+path. Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an
+empty `DB.wal`; the parent stops all workers on shutdown. On a local 100k
+synthetic slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for
+one read-only server, with zero errors; see
 [S4_REPLICAS.md](../labs/reports/S4_REPLICAS.md).
 
 ## Metrics
@@ -67,6 +69,17 @@ The harness builds a deterministic synthetic collection, starts
 `HttpApiServer` in-process, sends one fixed query set at each concurrency level,
 and writes a `mycelium-service-slo@1` receipt. Each request opens a new HTTP
 connection; warmup requests are excluded.
+
+Replica memory harness:
+
+```bash
+python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
+```
+
+It records total PSS for preloaded and per-worker snapshots. The local 100k
+slice measured 286.4 MB preloaded versus 916.6 MB per-worker (630.2 MB, 68.8%
+saved) with four workers and a warmed index. This is Linux-local evidence, not
+a 1M RSS claim. Receipt: `labs/data/s4_replica_memory.json`.
 
 Receipt metrics per level:
 
@@ -125,7 +138,8 @@ queueing without bound.
   69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
 - One database and one collection per worker. Read-only searches are concurrent;
   writable traffic still uses the process lock. `--workers` adds read-only
-  process replicas.
+  process replicas. The default preload path shares the warmed snapshot
+  copy-on-write; `--no-preload` uses one snapshot per worker.
 - No TLS, connection cap, streaming, or compression. Request timeouts are
   socket-read timeouts, not server-side query cancellation.
 - The cap protects in-flight work, not every socket or thread.

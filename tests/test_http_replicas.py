@@ -55,6 +55,35 @@ def test_replicas_serve_one_readonly_snapshot(tmp_path):
         cluster.stop()
 
 
+def test_replicas_preload_the_snapshot_before_fork(tmp_path):
+    cluster = HttpReplicaCluster(
+        _snapshot(tmp_path), workers=2, port=0, preload=True
+    )
+    try:
+        cluster.start()
+        assert cluster.preloaded is True
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        assert json.loads(raw)["count"] == 3
+    finally:
+        cluster.stop()
+    assert cluster.preloaded is False
+
+
+def test_replicas_can_open_a_snapshot_per_worker(tmp_path):
+    cluster = HttpReplicaCluster(
+        _snapshot(tmp_path), workers=2, port=0, preload=False
+    )
+    try:
+        cluster.start()
+        assert cluster.preloaded is False
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        assert json.loads(raw)["count"] == 3
+    finally:
+        cluster.stop()
+
+
 def test_replicas_require_a_flushed_snapshot(tmp_path):
     path = _snapshot(tmp_path)
     wal = path.with_name(path.name + ".wal")

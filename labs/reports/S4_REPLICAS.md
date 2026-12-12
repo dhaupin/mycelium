@@ -47,13 +47,36 @@ top local result.
 
 Concurrency 1 is essentially flat: 154.7-165.7 QPS. Replica startup and
 per-worker index loading are the cost; the gain appears when clients overlap.
-Each worker loads its own read-only index, so RSS grows per worker. This slice
-does not measure 1M RSS or a durable-host service run.
+The default replica path now opens and warms one read-only snapshot in the
+parent, then forks, so workers share arrays copy-on-write. `preload=False` (or
+`--no-preload`) keeps the older per-worker load path. The 402 QPS result above
+was measured before that change and is unchanged as a query-capacity result.
+
+## Shared snapshot memory
+
+The preload path was measured separately with
+`python -m experiments.replica_memory --count 100000 --dim 64 --workers 4`.
+It builds one 100k x 64D synthetic snapshot, starts four warmed workers in each
+mode, and sums PSS across the parent and workers from
+`/proc/<pid>/smaps_rollup`:
+
+| Mode | Parent PSS | Worker PSS | Total PSS | Total RSS |
+| --- | ---: | ---: | ---: | ---: |
+| preload (COW) | 69.0 MB | 54.2-54.8 MB | 286.4 MB | 1131.6 MB |
+| per-worker | 80.3 MB | 208.9-209.6 MB | 916.6 MB | 1029.6 MB |
+
+The preloaded set saves 630.2 MB of PSS, or 68.8%, at the same worker count.
+RSS is not a useful comparison here because shared pages are counted in every
+process. This is a Linux-local 100k measurement, not a 1M RSS claim. Receipt:
+`labs/data/s4_replica_memory.json`.
+
+This slice does not measure 1M RSS or a durable-host service run.
 
 ## Limits
 
 - 100k synthetic corpus, not SIFT1M.
-- No admission cap; the harness measures raw capacity.
+- No admission cap; the harness measures raw capacity. The memory harness
+  reports PSS on Linux only.
 - No TLS, reverse proxy, or multi-host load balancer.
 - A replica set needs a flushed snapshot and rejects a non-empty WAL.
 - The next gate is a 1M durable-host replica run with recall, p99, QPS, and

@@ -220,6 +220,7 @@ python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 8
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
 python -m experiments.replica_slo --out labs/data/s4_replicas.json
+python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
 python -m experiments.sharded_db
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
@@ -888,3 +889,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   Local 100k replica slice: 4 workers reach 402 QPS at concurrency 8 versus
   102 QPS for one read-only server, zero errors; report:
   `labs/reports/S4_REPLICAS.md`, receipt: `labs/data/s4_replicas.json`.
+- S4e: `HttpReplicaCluster(preload=True)` opens and warms one read-only
+  snapshot in the parent, then forks, so workers share arrays copy-on-write.
+  `--no-preload` keeps the per-worker load path; `--warm-index` warms the parent
+  before fork. Four 100k x 64D workers use 286.4 MB total PSS preloaded versus
+  916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt
+  `labs/data/s4_replica_memory.json`. Tests: `tests/test_http_replicas.py`.

@@ -1,6 +1,8 @@
 """Multi-process read-only HTTP replicas over one Mycelium snapshot.
 
-Each worker opens the same database read-only and binds the same port with
+On POSIX, the parent opens and optionally warms one read-only database, then
+forks workers so they share the arrays copy-on-write. ``preload=False`` opens
+the snapshot separately in each worker. Workers bind the same port with
 ``SO_REUSEPORT``. The parent does not serve requests; it starts the workers,
 waits for them to bind, and forwards shutdown. Writes are deliberately not
 supported: a replica set reads one flushed snapshot.
@@ -38,17 +40,19 @@ def _worker_main(
     host: str,
     port: int,
     config: dict,
+    db,
     stop_event,
     ready_barrier,
 ) -> None:
-    db = None
     server = None
+    owns_db = db is None
     try:
-        db = MyceliumDB.open(
-            path,
-            readonly=True,
-            warm_index=config["warm_index"],
-        )
+        if db is None:
+            db = MyceliumDB.open(
+                path,
+                readonly=True,
+                warm_index=config["warm_index"],
+            )
         engine = Engine(
             db,
             Catalog.from_store(
@@ -89,12 +93,17 @@ def _worker_main(
     finally:
         if server is not None:
             server.stop()
-        if db is not None:
+        if owns_db and db is not None:
             db.close()
 
 
 class HttpReplicaCluster:
-    """A parent-managed set of read-only HTTP worker processes."""
+    """A parent-managed set of read-only HTTP worker processes.
+
+    ``preload=True`` uses ``fork`` when available to share a parent-opened,
+    optionally warmed database. Platforms without ``fork`` fall back to one
+    database per worker.
+    """
 
     def __init__(
         self,
@@ -113,6 +122,7 @@ class HttpReplicaCluster:
         max_concurrent: int | None = None,
         request_timeout: float | None = None,
         warm_index: bool = False,
+        preload: bool = True,
     ):
         if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
             raise ValueError("workers must be an integer of at least 2")
@@ -144,6 +154,9 @@ class HttpReplicaCluster:
             "request_timeout": request_timeout,
             "warm_index": warm_index,
         }
+        self.preload = bool(preload)
+        self.preloaded = False
+        self._db = None
         self._processes: list[mp.Process] = []
         self._stop_event = None
         self._ready = None
@@ -159,9 +172,17 @@ class HttpReplicaCluster:
             self._port = _free_port(self.host)
             self.port = self._port
         methods = mp.get_all_start_methods()
-        context = mp.get_context("fork" if "fork" in methods else "spawn")
+        use_fork = "fork" in methods
+        context = mp.get_context("fork" if use_fork else "spawn")
         self._stop_event = context.Event()
         self._ready = context.Barrier(self.workers + 1)
+        if self.preload and use_fork:
+            self._db = MyceliumDB.open(
+                self.path,
+                readonly=True,
+                warm_index=self.config["warm_index"],
+            )
+            self.preloaded = True
         for worker_id in range(self.workers):
             process = context.Process(
                 target=_worker_main,
@@ -171,6 +192,7 @@ class HttpReplicaCluster:
                     self.host,
                     self._port,
                     self.config,
+                    self._db,
                     self._stop_event,
                     self._ready,
                 ),
@@ -183,6 +205,9 @@ class HttpReplicaCluster:
         except threading.BrokenBarrierError as error:
             self.stop()
             raise ReplicaError("a replica worker failed to start") from error
+        except BaseException:
+            self.stop()
+            raise
         return self
 
     def serve_forever(self) -> None:
@@ -217,6 +242,10 @@ class HttpReplicaCluster:
                 process.terminate()
                 process.join(timeout=5)
         self._processes = []
+        if self._db is not None:
+            self._db.close()
+            self._db = None
+            self.preloaded = False
 
     def __enter__(self) -> "HttpReplicaCluster":
         return self.start()

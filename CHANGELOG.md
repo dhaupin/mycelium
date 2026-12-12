@@ -52,6 +52,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   reaches 402 QPS at four workers/concurrency 8 versus 102 QPS for one read-only
   server, zero errors. Docs: `docs/HTTP_API.md`, `docs/SERVICE.md`; report:
   `labs/reports/S4_REPLICAS.md`.
+- **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
+  and warms one read-only database in the parent, then forks, so workers share
+  the arrays copy-on-write. `--no-preload` keeps the per-worker load path.
+  Four 100k x 64D workers use 286.4 MB total PSS preloaded versus 916.6 MB
+  per-worker, a 68.8% reduction; `experiments/replica_memory.py` records the
+  receipt at `labs/data/s4_replica_memory.json`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

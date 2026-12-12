@@ -301,6 +301,11 @@ A 100k local replica slice reaches 402 QPS at four workers/concurrency 8 versus
 `../labs/reports/S4_QUERY_SLO.md`, `../labs/reports/S4_SERVICE_SLO.md`,
 `../labs/reports/S4_REPLICAS.md`; receipts: `../labs/data/s4_query_slo.json`,
 `../labs/data/s4_service_slo.json`, `../labs/data/s4_replicas.json`.
+`HttpReplicaCluster` now preloads and warms one read-only snapshot in the parent
+before forking, so workers share arrays copy-on-write. Four 100k x 64D workers
+use 286.4 MB total PSS versus 916.6 MB with per-worker loads (68.8% saved);
+`--no-preload` keeps the old path. Receipt:
+`../labs/data/s4_replica_memory.json`.
 
 ### S3 first slice (2026-12-12)
 

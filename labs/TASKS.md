@@ -226,6 +226,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4a | HTTP admission control and 100k service slice | done | `HttpApiServer(max_concurrent=N)`, `serve-http --max-concurrent`, 503/53300 + `Retry-After`; `experiments/service_slo.py`, `docs/SERVICE.md`; PR #67 |
 | S4b | Read-only concurrent search + 1M budget harness | done | Read-only `read_lock` skips the process lock; writable path stays serialized; `experiments/query_slo.py`, `tests/test_http_api.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
+| S4e | Shared replica snapshot preload | done | Parent opens/warms one read-only snapshot then forks; workers share arrays COW; `--no-preload` fallback; 100k x 64D, 4 workers: 286.4 MB total PSS vs 916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt `labs/data/s4_replica_memory.json`; `tests/test_http_replicas.py` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
@@ -2826,3 +2827,17 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   clean; `cargo test --workspace` pass; ARM CI run `49024576161` passed
   `native-python` and the aarch64 wheel.
 - No aarch64 latency claim yet. Report: `labs/reports/T125_AARCH64_NEON.md`.
+
+## 2026-12-12 - S4e: shared read-only replica snapshots
+
+- `HttpReplicaCluster(preload=True)` is the default on POSIX with `fork`: the
+  parent opens and optionally warms one read-only database, then forks workers
+  that inherit the arrays. `preload=False` / `--no-preload` keeps the older
+  per-worker open path. `--warm-index` warms the parent before fork.
+- Memory evidence: 100k x 64D, four workers, warmed index, total PSS 286.4 MB
+  preloaded versus 916.6 MB per-worker (630.2 MB, 68.8% saved). RSS is not used
+  because shared pages appear in every process. Receipt:
+  `labs/data/s4_replica_memory.json`; report: `labs/reports/S4_REPLICAS.md`.
+- Tests: `tests/test_http_replicas.py` covers preload and per-worker modes.
+  The preload path is POSIX/fork-only; other platforms fall back to per-worker
+  opens.

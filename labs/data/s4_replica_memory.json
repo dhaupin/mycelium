@@ -1,0 +1,70 @@
+{
+  "code_version": "0.2.0+9d970d3",
+  "config": {
+    "preload": true,
+    "warm_index": true,
+    "workers": 4
+  },
+  "corpus": {
+    "count": 100000,
+    "dim": 64,
+    "name": "synthetic-gaussian",
+    "seed": 7,
+    "synthetic": true
+  },
+  "created": "2026-12-12T22:52:07+00:00",
+  "delta": {
+    "pss_saved_mb": 630.2,
+    "pss_saved_pct": 68.8
+  },
+  "host": {
+    "cores": 4,
+    "cpu": "AMD EPYC 9B14",
+    "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41",
+    "python": "3.13.15",
+    "ram_gb": 15.6
+  },
+  "modes": [
+    {
+      "parent_pss_mb": 69.0390625,
+      "pids": [
+        36227,
+        36252,
+        36253,
+        36254,
+        36256
+      ],
+      "preload": true,
+      "preloaded": true,
+      "total_pss_mb": 286.4,
+      "total_rss_mb": 1131.6,
+      "worker_pss_mb": [
+        54.17578125,
+        54.1748046875,
+        54.8369140625,
+        54.154296875
+      ]
+    },
+    {
+      "parent_pss_mb": 80.30859375,
+      "pids": [
+        36227,
+        36263,
+        36264,
+        36265,
+        36266
+      ],
+      "preload": false,
+      "preloaded": false,
+      "total_pss_mb": 916.6,
+      "total_rss_mb": 1029.6,
+      "worker_pss_mb": [
+        208.9375,
+        209.6044921875,
+        208.900390625,
+        208.8935546875
+      ]
+    }
+  ],
+  "schema": "mycelium-replica-memory@1"
+}
