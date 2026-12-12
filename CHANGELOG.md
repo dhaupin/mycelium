@@ -5,6 +5,33 @@ All notable changes to Mycelium are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
+  `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
+  `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`
+  bearer scopes. `snapshot_acl` restricts a non-admin token to named snapshots.
+  `RemoteSnapshot.open(token=...)`, `remote-info`/`remote-record`
+  `--token-file`/`--token-env`, and the Node `token` option read through it.
+  `python -m experiments.remote_token_receipt` records a 1.57% read in 8
+  requests with `401`/`403`/`200` auth checks.
+- **10M synthetic native build (S3c).** `experiments.stream_scale` adds
+  `--isolate-shards` and `--resume`. With `mycelium-db-native==0.2.0`, 10M
+  synthetic 128D vectors, 8 shards, `flat`: 0.994 recall@10, p50 1005 ms,
+  4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. The SIFT1M
+  10M corpus and the 24-hour soak still need a durable host. Report:
+  `labs/reports/S3_10M_NATIVE.md`.
+- **Linux aarch64 wheel gap documented.** The published native wheels cover
+  Linux x86_64, macOS arm64, and Windows x86_64. Linux aarch64 (Oracle A1,
+  AWS Graviton) requires a source build; `docs/NATIVE.md` has the commands.
+- **Resumable long soak.** `experiments.reliability` adds `--soak-dir`,
+  `--resume`, `--checkpoint-interval`, `--segment-seconds`, and
+  `--retain-cycles`. A killed segment is recorded as `unclean`, a repaired WAL
+  is recorded and acknowledged, and the key space stays bounded. Runbook:
+  `docs/SOAK.md`.
+
 ## [0.2.0] - 2026-12-12
 
 First tagged, provenance-bearing release. It adds the SQL and HTTP surfaces,

@@ -20,6 +20,17 @@ const ENTRY_SIZE = 32;
 const REQUIRED = [1, 2, 3, 4, 5];
 const CONTENT_RANGE = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/;
 
+function requestHeaders(options = {}) {
+    const headers = { 'Accept-Encoding': 'identity', ...(options.headers || {}) };
+    const hasAuth = Object.keys(headers).some(
+        (name) => name.toLowerCase() === 'authorization'
+    );
+    if (options.token && !hasAuth) {
+        headers.Authorization = `Bearer ${options.token}`;
+    }
+    return headers;
+}
+
 function readUInt32LE(bytes, offset) {
     if (offset + 4 > bytes.length) throw new Error('truncated MYCS4 range');
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
@@ -47,7 +58,7 @@ class HttpRangeSource {
     constructor(url, options = {}) {
         if (!url) throw new Error('url is required');
         this.url = url;
-        this.headers = { 'Accept-Encoding': 'identity', ...(options.headers || {}) };
+        this.headers = requestHeaders(options);
         this.fetchImpl = options.fetchImpl || globalThis.fetch;
         if (typeof this.fetchImpl !== 'function') {
             throw new Error('fetch is not available; pass fetchImpl');
@@ -459,7 +470,7 @@ class VectorShardedRemote {
         }
         const base = String(baseUrl).replace(/\/+$/, '');
         const response = await fetchImpl(`${base}/manifest.json`, {
-            headers: { 'Accept-Encoding': 'identity' }
+            headers: requestHeaders(options)
         });
         if (!response.ok) {
             throw new Error(`vector shard manifest failed with status ${response.status}`);

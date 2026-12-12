@@ -10,6 +10,7 @@ from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
 from .http_api import HttpApiServer
+from .snapshot_server import SnapshotServer
 from .lane_catalog import LaneCatalog, LaneEntry
 from .lane_select import LaneChoice, LaneSelector, select_lane
 from .vector_shard import (
@@ -44,6 +45,7 @@ __all__ = [
     "BranchStore",
     "ChangeFeed",
     "HttpApiServer",
+    "SnapshotServer",
     "Transaction",
     "MyceliumKV",
     "BatchResult",

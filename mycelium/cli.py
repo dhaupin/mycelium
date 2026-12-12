@@ -22,6 +22,7 @@ from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
 from .http_api import HttpApiServer
+from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
@@ -1039,15 +1040,27 @@ def _remote_headers(values) -> dict:
     return headers
 
 
+def _remote_token(args):
+    if getattr(args, "token_file", None):
+        return Path(args.token_file).read_text(encoding="utf-8").strip() or None
+    env = getattr(args, "token_env", None)
+    if env:
+        return os.environ.get(env) or None
+    return None
+
+
+def _remote_source(args):
+    headers = _remote_headers(args.header)
+    return HttpRangeSource(args.url, headers=headers, token=_remote_token(args))
+
+
 def cmd_remote_info(args) -> dict:
-    source = HttpRangeSource(args.url, headers=_remote_headers(args.header))
-    snapshot = RemoteSnapshot(source)
+    snapshot = RemoteSnapshot(_remote_source(args))
     return _result("remote-info", url=args.url, **snapshot.stats())
 
 
 def cmd_remote_record(args) -> dict:
-    source = HttpRangeSource(args.url, headers=_remote_headers(args.header))
-    snapshot = RemoteSnapshot(source)
+    snapshot = RemoteSnapshot(_remote_source(args))
     key, payload, code = snapshot.record(args.index, verify=args.verify)
     return _result(
         "remote-record",
@@ -1182,6 +1195,65 @@ def cmd_serve_http(args) -> dict:
         server.stop()
         db.close()
     return _result("serve-http", host=server.host, port=server.port)
+
+
+def _parse_snapshots(values, directory) -> dict:
+    snapshots = {}
+    for value in values or []:
+        name, separator, path = value.partition("=")
+        if not separator or not name or not path:
+            raise ValidationError("--snapshot must be NAME=PATH")
+        snapshots[name] = path
+    if directory:
+        root = Path(directory)
+        if not root.is_dir():
+            raise ValidationError(f"--snapshot-dir is not a directory: {directory}")
+        for path in sorted(root.glob("*.mycs4")):
+            snapshots.setdefault(path.stem, str(path))
+    if not snapshots:
+        raise ValidationError(
+            "serve-snapshots needs at least one --snapshot or --snapshot-dir"
+        )
+    return snapshots
+
+
+def _parse_snapshot_acl(values) -> dict:
+    acl = {}
+    for value in values or []:
+        token, separator, names = value.partition("=")
+        if not separator or not token:
+            raise ValidationError("--snapshot-allow must be TOKEN=NAME[,NAME]")
+        acl[token] = {name for name in names.split(",") if name}
+    return acl
+
+
+def cmd_serve_snapshots(args) -> dict:
+    server = SnapshotServer(
+        _parse_snapshots(args.snapshot, args.snapshot_dir),
+        host=args.host,
+        port=args.port,
+        token=args.token,
+        api_keys=_parse_api_keys(args.api_key),
+        snapshot_acl=_parse_snapshot_acl(args.snapshot_allow),
+        cors=args.cors,
+    )
+    try:
+        print(
+            f"serving {len(server.snapshots)} MYCS4 snapshot(s) on "
+            f"http://{server.host}:{server.port}",
+            file=sys.stderr,
+        )
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop()
+    return _result(
+        "serve-snapshots",
+        host=server.host,
+        port=server.port,
+        snapshots=sorted(server.snapshots),
+    )
 
 
 def cmd_vector_shard_train(args) -> dict:
@@ -1782,6 +1854,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     remote_info.add_argument("url")
     remote_info.add_argument("--header", action="append", help="NAME=VALUE")
+    remote_info.add_argument("--token-file")
+    remote_info.add_argument("--token-env", default="MYCELIUM_REMOTE_TOKEN")
     remote_info.set_defaults(handler=cmd_remote_info)
 
     remote_record = _command(
@@ -1790,6 +1864,8 @@ def build_parser() -> argparse.ArgumentParser:
     remote_record.add_argument("url")
     remote_record.add_argument("index", type=int)
     remote_record.add_argument("--header", action="append", help="NAME=VALUE")
+    remote_record.add_argument("--token-file")
+    remote_record.add_argument("--token-env", default="MYCELIUM_REMOTE_TOKEN")
     remote_record.add_argument("--verify", action="store_true")
     remote_record.set_defaults(handler=cmd_remote_record)
 
@@ -1830,6 +1906,25 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--read-only", action="store_true")
     serve_http.set_defaults(handler=cmd_serve_http)
+
+    serve_snapshots = _command(
+        subparsers,
+        "serve-snapshots",
+        "serve MYCS4 snapshots with scoped bearer tokens and HTTP ranges",
+    )
+    serve_snapshots.add_argument(
+        "--snapshot", action="append", default=[], metavar="NAME=PATH"
+    )
+    serve_snapshots.add_argument("--snapshot-dir")
+    serve_snapshots.add_argument(
+        "--snapshot-allow", action="append", default=[], metavar="TOKEN=NAME[,NAME]"
+    )
+    serve_snapshots.add_argument("--host", default="127.0.0.1")
+    serve_snapshots.add_argument("--port", type=int, default=8080)
+    serve_snapshots.add_argument("--token")
+    serve_snapshots.add_argument("--api-key", action="append", default=[])
+    serve_snapshots.add_argument("--cors", default="*")
+    serve_snapshots.set_defaults(handler=cmd_serve_snapshots)
 
     vector_train = _command(
         subparsers, "vector-shard-train", "train vector-aware shard centroids"
@@ -2190,6 +2285,11 @@ def _human(data: dict) -> str:
         return text
     if command == "serve-http":
         return f"HTTP API stopped ({data['host']}:{data['port']})"
+    if command == "serve-snapshots":
+        return (
+            f"snapshot server stopped ({data['host']}:{data['port']}, "
+            f"{len(data['snapshots'])} snapshot(s))"
+        )
     if command == "vector-shard-train":
         spec = data["spec"]
         digest = VectorShardSpec.from_dict(spec).spec_hash()

@@ -157,3 +157,7 @@ The optional bearer token is configured with `--token` (admin scope). For
 scoped keys, pass `--api-key TOKEN:read|write|admin` one or more times. `read`
 allows GET/query/search; `write` and `admin` also allow puts, deletes, and
 transactions. Without any token or keys, the server is open and acts as admin.
+
+Portable `MYCS4` snapshots are served by a separate read-only server,
+`python -m mycelium serve-snapshots`, with the same token scopes plus an
+optional per-token snapshot allow list. See [REMOTE.md](./REMOTE.md).

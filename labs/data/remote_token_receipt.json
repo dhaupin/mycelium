@@ -1,0 +1,63 @@
+{
+  "schema": "mycelium-remote-token-receipt@1",
+  "count": 2000,
+  "dim": 16,
+  "record": 97,
+  "key": "record-0097",
+  "payload": {
+    "i": 97
+  },
+  "code_matches": true,
+  "key_matches": true,
+  "payload_matches": true,
+  "file_bytes": 128856,
+  "bytes_read": 2022,
+  "fraction": 0.015692,
+  "requests": 8,
+  "ranges": [
+    {
+      "offset": 0,
+      "length": 64
+    },
+    {
+      "offset": 64,
+      "length": 160
+    },
+    {
+      "offset": 224,
+      "length": 1720
+    },
+    {
+      "offset": 3496,
+      "length": 16
+    },
+    {
+      "offset": 3512,
+      "length": 16
+    },
+    {
+      "offset": 35027,
+      "length": 11
+    },
+    {
+      "offset": 56726,
+      "length": 8
+    },
+    {
+      "offset": 77475,
+      "length": 27
+    }
+  ],
+  "format": "MYCS4",
+  "codec": "packed-residual-e8",
+  "auth": {
+    "no_token": 401,
+    "unlisted_read_token": 403,
+    "admin_token": 200,
+    "scoped_token": 200
+  },
+  "notes": [
+    "The server refuses a missing token with 401 and an unlisted read token with 403 before any file read.",
+    "The scoped reader still fetches only the header, manifest, one record index pair, one key, one payload, and one code."
+  ]
+}

@@ -10,7 +10,7 @@ from mycelium.remote import RemoteSnapshot
 
 snapshot = RemoteSnapshot.open(
     "https://bucket.example.com/corpus.mycs4",
-    headers={"Authorization": "Bearer ..."},
+    token="...",  # or headers={"Authorization": "Bearer ..."}
 )
 print(snapshot.count, snapshot.dim, snapshot.manifest["codec"])
 key, payload, code = snapshot.record(42)
@@ -72,8 +72,53 @@ auth. The bucket must answer `Range` requests and expose `Content-Range` and
 `ETag`; that is normal R2 behavior.
 
 Browser reads need `Range` in the CORS allow-list and `Content-Range`/`ETag` in
-`Access-Control-Expose-Headers`. The browser path is not implemented yet; the
-Python source is the reference for the request rules.
+`Access-Control-Expose-Headers`. `integrations/vant/lib/mycelium-range.js` uses
+`fetch` and `Uint8Array`, so the same reader runs in a browser; the server below
+sets those headers.
+
+## Serving snapshots with scoped tokens
+
+`mycelium/snapshot_server.py` serves named `MYCS4` files directly, without a
+database. It answers `HEAD`, `GET`, and `Range` requests and requires a bearer
+token whose scope is `read`, `write`, or `admin`. Without a token or key the
+server is open and acts as `admin`, matching the JSON API.
+
+```bash
+python -m mycelium serve-snapshots \
+  --snapshot corpus=build/corpus.mycs4 \
+  --api-key reader-token:read \
+  --api-key writer-token:write \
+  --snapshot-allow reader-token=corpus \
+  --host 127.0.0.1 --port 8080
+```
+
+- `--snapshot NAME=PATH` is repeatable. `--snapshot-dir DIR` adds every
+  `*.mycs4` file in `DIR`, keyed by stem.
+- `--api-key TOKEN:read|write|admin` scopes a token. `--token` is a single
+  admin token.
+- `--snapshot-allow TOKEN=NAME[,NAME]` restricts a non-admin token to named
+  snapshots. If any allow rule is present, a non-admin token that is not listed
+  is refused with `403`; `admin` tokens bypass the allow list.
+- Routes are `GET /health`, `GET /v1/snapshots` (name, size, ETag), and
+  `GET`/`HEAD /v1/snapshots/{name}`.
+
+The response sets `Accept-Ranges: bytes`, `ETag`, and `Content-Range`, and
+exposes them through CORS so a browser range reader works. `If-Match` returns
+`412` on a stale ETag; an unsatisfiable range returns `416` with
+`Content-Range: bytes */SIZE`. Only a single byte range is accepted. A missing
+or forbidden snapshot returns `404` or `403`.
+
+Point the client at it with a token:
+
+```python
+snapshot = RemoteSnapshot.open(
+    "http://127.0.0.1:8080/v1/snapshots/corpus", token="reader-token"
+)
+```
+
+Node passes the same option: `RemoteMycs4.open(url, { token: 'reader-token' })`.
+An explicit `Authorization` header wins over `token`. `VectorShardedRemote.open`
+uses the token for the shard manifest and every shard read.
 
 ## CLI
 
@@ -85,6 +130,8 @@ python -m mycelium remote-record https://bucket.example.com/corpus.mycs4 42 --js
 `remote-info` reports `count`, `dim`, `codec`, `requests`, `bytes_read`, and
 `file_bytes`. `remote-record` returns the key, payload, code as hex, and the
 same stats. Add `--header NAME=VALUE` for auth; repeat it for multiple headers.
+`--token-file PATH` reads a bearer token from a file, and `--token-env NAME`
+reads it from an environment variable (default `MYCELIUM_REMOTE_TOKEN`).
 
 ## Tests
 
@@ -93,11 +140,16 @@ support, reads one record, asserts the bytes read are below the file size, and
 checks that ignored ranges and changed ETags fail closed.
 
 `tests/mycelium_range_node.test.mjs` runs the same checks against the JavaScript
-reader with a real Node HTTP server, including CORS headers, `If-Match`, and
-optional section verification.
+reader with a real Node HTTP server, including CORS headers, `If-Match`,
+bearer-token forwarding, and optional section verification.
+
+`tests/test_snapshot_server.py` starts `SnapshotServer` in-process and checks
+scoped tokens, per-token snapshot ACLs, `HEAD`, `Range`, `416`, `412`, unknown
+and traversal paths, the list endpoint, configuration validation, and the
+`remote-record` CLI with `--token-env` and `--token-file`.
 
 ```bash
-python -m pytest -q tests/test_remote_snapshot.py
+python -m pytest -q tests/test_remote_snapshot.py tests/test_snapshot_server.py
 node --test tests/mycelium_range_node.test.mjs
 ```
 
@@ -111,6 +163,12 @@ and reads one record through `RemoteSnapshot`. The measured receipt is
 The read fetches the header, manifest, one record-index pair, one key, one
 payload, and one code. `verify=True` re-reads whole sections and is the
 integrity path, not the normal record read.
+
+`python -m experiments.remote_token_receipt --count 2000` runs the same read
+through `SnapshotServer` with scoped tokens. It records the same 1.57% and
+8 requests, plus `401` without a token, `403` for an unlisted read token, and
+`200` for the admin and the allowed reader. Receipt:
+`labs/data/remote_token_receipt.json`.
 
 ## Vector-routed shard fanout
 

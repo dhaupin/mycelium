@@ -313,14 +313,20 @@ practical on the 4-core runtime: 8 isolated shards, `flat`, compact, 0.994
 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of shard
 build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M
 corpus and the 24-hour soak remain open; this is not a SIFT frontier claim.
+The published wheel covers Linux x86_64, macOS arm64, and Windows x86_64;
+Linux aarch64 needs a source build (`../docs/NATIVE.md`), so the 10M SIFT gate
+on an Arm host should not use the pure-Python path.
 Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
 `../labs/data/stream_10m.json`.
 
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops
-at `--max-rss-mb`. The bounded sandbox windows are evidence for the tooling, not
-for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
+at `--max-rss-mb`. It also checkpoints and resumes (`--soak-dir`, `--resume`),
+stops a CI segment cleanly (`--segment-seconds`), and bounds its key space
+(`--retain-cycles`). The bounded sandbox windows are evidence for the tooling,
+not for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
+Runbook: `../docs/SOAK.md`.
 The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
 became a validated zero field.
 
