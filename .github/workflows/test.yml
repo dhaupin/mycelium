@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev,experiments]"
+      - run: pip install -e ".[dev,experiments]" h5py
       - run: python -m pytest -q
       - run: python scripts/check_docs.py
       - run: python scripts/check_release.py
@@ -102,7 +102,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: rustup toolchain install stable --profile minimal
-      - run: pip install -e ".[dev,experiments]" "maturin>=1.7,<2"
+      - run: pip install -e ".[dev,experiments]" "maturin>=1.7,<2" h5py
       - run: python -m maturin build --release --manifest-path crates/mycelium-core/Cargo.toml --out dist
       - run: pip install dist/*.whl
       - run: MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py

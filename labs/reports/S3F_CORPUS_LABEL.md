@@ -51,6 +51,10 @@ The tests use small HDF5 files and do not need the SIFT10M corpus.
 - `python scripts/check_docs.py`
 - `git diff --check`
 
+CI installs `h5py` in the `python` and `native-python` jobs so the HDF5 tests
+run instead of skipping. The `experiments` extra does not include `h5py` yet;
+the integration lane can add it if the extra should cover the HDF5 runner.
+
 ## Next
 
 Obtain the SIFT10M HDF5, record its SHA-256 and license in
