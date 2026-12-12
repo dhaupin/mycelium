@@ -565,3 +565,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   standard command tags. `python -m mycelium.sql` is writable by default;
   `--read-only` opts out. Tests: `tests/test_sql_engine.py`,
   `tests/test_sql_pgwire.py`.
+- T98: Query budgets live in `mycelium/search_budget.py` and
+  `MyceliumDB.search_with_budget()`. The result pairs matches with a
+  `SearchExplain`; explicit budgets are requests, flat scans cannot honor
+  candidate caps, and approximate recall is `None`. CLI: `search --budget
+  JSON --source vectors|codes`. Docs: `docs/BUDGET.md`; tests:
+  `tests/test_search_budget.py`.

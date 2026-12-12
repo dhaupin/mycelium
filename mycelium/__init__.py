@@ -5,6 +5,7 @@ __version__ = "0.1.0"
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .jsonutil import PayloadNotJSONError
+from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC
@@ -27,6 +28,9 @@ __all__ = [
     "FitSaturationError",
     "FitSaturationWarning",
     "PayloadNotJSONError",
+    "SearchBudget",
+    "SearchExplain",
+    "BudgetedSearch",
     "Polytope",
     "duoprism",
     "polygon_vertices",

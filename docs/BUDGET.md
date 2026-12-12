@@ -1,0 +1,76 @@
+# Query budgets and explain
+
+`MyceliumDB.search_with_budget()` turns a search into an explicit contract. The
+caller asks for an outcome, and the result reports what the engine actually did.
+
+```python
+result = db.search_with_budget(
+    query,
+    k=10,
+    where={"tenant": "acme"},
+    budget={
+        "recall_target": 0.95,
+        "latency_budget_ms": 20,
+        "bytes_budget": 250_000,
+        "max_candidates": 300,
+        "nprobe": 8,
+        "source": "vectors",
+    },
+)
+for match in result.matches:
+    ...
+print(result.explain.to_dict())
+```
+
+The budget fields are all optional:
+
+| Field | Meaning |
+| --- | --- |
+| `recall_target` | Requested recall in `[0, 1]`. It is a target, never a guarantee. |
+| `latency_budget_ms` | Wall-clock limit for this call. |
+| `bytes_budget` | Estimated candidate bytes the planner may touch. |
+| `max_candidates` | Candidate cap for indexes that expose one. |
+| `nprobe` | IVF probe count for indexes that expose one. |
+| `source` | `vectors` or `codes`; defaults to what the handle scans. |
+
+`explain` contains `lane`, `index`, `source`, `candidates`, `nprobe`, `shards`,
+`bytes_read`, `bytes_estimated`, `latency_ms`, `recall_target`,
+`estimated_recall`, `recall_target_met`, `budget_met`, and `fallback`.
+
+## What the planner can and cannot do
+
+- A flat exact scan reports `estimated_recall=1.0` and `bytes_read` as
+  `candidates * dim * 8`. It cannot honor `max_candidates`; the result keeps the
+  full scan, sets `fallback="candidates_not_supported"`, and reports
+  `budget_met=false`.
+- An approximate index reports `estimated_recall=None` unless a calibration
+  exists. Do not read `None` as zero recall.
+- IVF/PQ indexes accept `nprobe` and candidate caps. When a byte budget is
+  smaller than the requested candidate set, the planner reduces candidates and
+  records `fallback="candidates_reduced"`.
+- A code-only search decodes every code, so `candidates` is the full collection
+  even when a payload filter is present. That keeps the byte report honest.
+- A filter that can use the payload index reduces `candidates` to the indexed
+  candidate set. A filter that cannot use the index still scans everything.
+- `latency_budget_ms` is checked after the call. If it is exceeded, the result
+  says so; the planner does not silently claim success.
+- `shards` is `1` for a single database. Sharded fanout will report the actual
+  shard count when the sharded search surface adopts the same record.
+
+## CLI
+
+```bash
+mycelium search ./vectors.npz \
+  --vector '[0.1, 0.2, 0.3, 0.4]' \
+  --budget '{"bytes_budget": 250000, "recall_target": 0.95}' \
+  --json
+```
+
+The output has a `budget` object with the same fields as `explain`. `--source
+codes` ranks decoded codes; it requires a compact database.
+
+## Tests
+
+```bash
+python -m pytest -q tests/test_search_budget.py tests/test_cli.py
+```

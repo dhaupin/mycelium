@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -22,6 +23,7 @@ from .jsonutil import validate_payload
 from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
+from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .store import Match, MyceliumKV
 from .store.l2 import nearest as _nearest_l2
 from .store.locking import FileLock
@@ -721,6 +723,122 @@ class MyceliumDB:
             # Unsupported predicates still need a full candidate scan.
             candidates = self.store.nearest(vector, k=len(self), **kwargs)
         return [match for match in candidates if predicate(match.payload)][:k]
+
+    def search_with_budget(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        """Search with explicit budgets and return the matches plus a plan record.
+
+        Explicit budgets are requests. The result says which ones were met and
+        whether the planner had to fall back to a full scan or a different
+        candidate count. Recall is ``None`` when the path is approximate and no
+        calibration is available.
+        """
+        self._check_open()
+        if k <= 0:
+            raise ValueError("k must be positive")
+        budget = SearchBudget.from_dict(budget) if budget is not None else SearchBudget()
+        source = budget.source or source or self.scanned
+        if source not in ("vectors", "codes"):
+            raise ValueError("source must be 'vectors', 'codes', or None")
+        index = self.store.index_name
+        keys_path = (
+            where is not None and self.store.payload_candidates(where) is not None
+        )
+        supports_candidates = (
+            index in {"d4pq", "e8pq", "ivf", "e8ivf"}
+            and not keys_path
+            and source != "codes"
+        )
+        supports_nprobe = (
+            index in {"ivf", "e8ivf"} and not keys_path and source != "codes"
+        )
+        candidates = (
+            len(self) if source == "codes" else self._search_candidate_count(where)
+        )
+        call_kwargs = dict(kwargs)
+        fallback = None
+        if budget.nprobe is not None:
+            if supports_nprobe:
+                call_kwargs["nprobe"] = budget.nprobe
+            else:
+                fallback = "nprobe_not_supported"
+        if budget.max_candidates is not None:
+            if supports_candidates:
+                candidates = min(candidates, budget.max_candidates)
+                call_kwargs["candidates"] = budget.max_candidates
+            else:
+                fallback = fallback or "candidates_not_supported"
+        per_candidate = self._search_bytes_per_candidate(source)
+        if budget.bytes_budget is not None and per_candidate:
+            max_by_bytes = budget.bytes_budget // per_candidate
+            if max_by_bytes < candidates:
+                if supports_candidates and max_by_bytes > 0:
+                    candidates = max_by_bytes
+                    call_kwargs["candidates"] = max_by_bytes
+                    fallback = "candidates_reduced"
+                else:
+                    fallback = fallback or "bytes_budget_exceeded"
+        start = time.perf_counter()
+        matches = self.search(vector, k=k, where=where, source=source, **call_kwargs)
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        bytes_read = candidates * per_candidate
+        bytes_ok = budget.bytes_budget is None or bytes_read <= budget.bytes_budget
+        latency_ok = (
+            budget.latency_budget_ms is None
+            or latency_ms <= budget.latency_budget_ms
+        )
+        if not bytes_ok:
+            fallback = fallback or "bytes_budget_exceeded"
+        if not latency_ok:
+            fallback = fallback or "latency_budget_exceeded"
+        estimated_recall = 1.0 if source == "vectors" and index == "flat" else None
+        recall_met = (
+            None
+            if budget.recall_target is None or estimated_recall is None
+            else estimated_recall >= budget.recall_target
+        )
+        budget_met = bytes_ok and latency_ok and recall_met is not False
+        if fallback in ("nprobe_not_supported", "candidates_not_supported"):
+            budget_met = False
+        lane = self.lane
+        explain = SearchExplain(
+            lane=lane["lane_id"] if lane else None,
+            index=index,
+            source=source,
+            candidates=candidates,
+            nprobe=budget.nprobe if supports_nprobe else None,
+            shards=1,
+            bytes_read=bytes_read,
+            bytes_estimated=True,
+            latency_ms=latency_ms,
+            recall_target=budget.recall_target,
+            estimated_recall=estimated_recall,
+            recall_target_met=recall_met,
+            budget_met=budget_met,
+            fallback=fallback,
+        )
+        return BudgetedSearch(tuple(matches), explain)
+
+    def _search_candidate_count(self, where) -> int:
+        if not len(self):
+            return 0
+        if where is None:
+            return len(self)
+        candidate_keys = self.store.payload_candidates(where)
+        return len(self) if candidate_keys is None else len(candidate_keys)
+
+    def _search_bytes_per_candidate(self, source: str) -> int:
+        if source == "codes":
+            codec = self.store._codec
+            return int(codec.nbytes) if codec is not None else 0
+        return self.dim * 8
 
     def _search_codes(self, vector, k: int, predicate) -> list[Match]:
         """Rank the decoded codes themselves, as a reader of the file would.

@@ -779,7 +779,20 @@ def cmd_search(args) -> dict:
     with _open_db(path, readonly=True) as db:
         query = _parse_vector(args.vector, db.dim)
         plan = db.plan_filter(where) if args.explain else None
-        matches = db.search(query, k=args.k, where=where)
+        budget_data = _loads(args.budget, "--budget") if args.budget is not None else None
+        budget_explain = None
+        if budget_data is not None:
+            result = db.search_with_budget(
+                query,
+                k=args.k,
+                where=where,
+                budget=budget_data,
+                source=args.source,
+            )
+            matches = result.matches
+            budget_explain = result.explain.to_dict()
+        else:
+            matches = db.search(query, k=args.k, where=where, source=args.source)
         return _result(
             "search",
             path=str(path),
@@ -787,6 +800,7 @@ def cmd_search(args) -> dict:
             dim=db.dim,
             where=where,
             plan=plan,
+            budget=budget_explain,
             results=[
                 {
                     "key": match.key,
@@ -1139,6 +1153,16 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--vector", required=True, help="JSON array")
     search.add_argument("-k", "--k", type=int, default=10)
     search.add_argument("--where", help="JSON payload predicate")
+    search.add_argument(
+        "--budget",
+        help="JSON query budget: recall_target, latency_budget_ms, bytes_budget, "
+        "max_candidates, nprobe, source",
+    )
+    search.add_argument(
+        "--source",
+        choices=("vectors", "codes"),
+        help="score stored vectors or decoded codes",
+    )
     search.add_argument(
         "--explain",
         action="store_true",

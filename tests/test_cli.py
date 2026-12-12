@@ -505,6 +505,18 @@ def test_cli_search_where_filters_and_validates(tmp_path):
         "indexed": True,
         "candidate_count": 3,
     }
+    budgeted = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--budget",
+        json.dumps({"bytes_budget": 1}),
+        cwd=tmp_path,
+    )
+    assert budgeted["budget"]["budget_met"] is False
+    assert budgeted["budget"]["fallback"] == "bytes_budget_exceeded"
+
     scanned = run_json(
         "search",
         db,
@@ -536,3 +548,30 @@ def test_cli_search_where_filters_and_validates(tmp_path):
         cwd=tmp_path,
     )
     assert "unknown" in invalid_operator["error"]["message"]
+
+
+def test_cli_export_mycs4(tmp_path):
+    db = tmp_path / "db.npz"
+    output = tmp_path / "db.mycs4"
+    run_json("init", db, "--dim", DIM, cwd=tmp_path)
+    run_json(
+        "put",
+        db,
+        "--key",
+        "a",
+        "--vector",
+        json.dumps(vector(0)),
+        "--payload",
+        json.dumps({"title": "alpha"}),
+        cwd=tmp_path,
+    )
+    exported = run_json(
+        "export", db, output, "--format", "mycs4", cwd=tmp_path
+    )
+    assert exported["format"] == "MYCS4"
+    assert output.read_bytes().startswith(b"MYCS4\n")
+    imported = tmp_path / "copy.npz"
+    assert run_json("import", output, imported, cwd=tmp_path)["count"] == 1
+    assert run_json("get", imported, "--key", "a", cwd=tmp_path)["payload"] == {
+        "title": "alpha"
+    }

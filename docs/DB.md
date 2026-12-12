@@ -74,7 +74,9 @@ database use and failure. The shared byte contract is in
   the top `k`; equality, membership, and ordered predicates use an in-memory
   payload index, while non-indexable operands fall back to a scan.
   `plan_filter(where)` and
-  `payload_index_stats()` expose the plan. See [FILTERS.md](FILTERS.md).
+  `payload_index_stats()` expose the plan. `search_with_budget()` returns the
+  matches plus a `SearchExplain` record for candidates, bytes, latency, recall
+  target, and fallback. See [FILTERS.md](FILTERS.md) and [BUDGET.md](BUDGET.md).
 - **Lane scope.** `stats()["lane_visibility"]` reports `public` or `private`.
   A private lane reads, writes, backs up, and restores locally, but
   `export_portable()` requires `release_lane=True`. Visibility is publication

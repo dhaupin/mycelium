@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Query budgets and explain.** `MyceliumDB.search_with_budget()` accepts
+  recall, latency, byte, candidate, probe, and source budgets and returns a
+  `SearchExplain` record with the lane, index, candidates, bytes, latency,
+  estimated recall, whether each budget was met, and any fallback. The CLI
+  gains `search --budget` and `--source`. Approximate paths report
+  `estimated_recall=None` instead of inventing a number.
 - **SQL L1 writes.** The PostgreSQL-wire slice now runs single-table
   `INSERT`, `UPDATE`, and `DELETE` with expressions and parameters. Values are
   coerced to the inferred column types, duplicate keys and primary-key updates

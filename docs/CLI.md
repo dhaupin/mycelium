@@ -37,7 +37,7 @@ clear    PATH
 compare-and-set PATH --key KEY --vector JSON [--payload JSON]
          [--expected-payload JSON] [--expected-vector JSON] [--create]
 delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
-search   PATH --vector JSON [-k N] [--where JSON] [--explain]
+search   PATH --vector JSON [-k N] [--where JSON] [--budget JSON] [--source vectors|codes] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
          [--before KEY] [--reverse] [--vectors]
 count    PATH [--where JSON] [--prefix P] [--after KEY] [--before KEY]
@@ -68,7 +68,7 @@ verify   PATH
 | `delete-many` | Delete existing keys from a JSON array. Missing keys are ignored and the command reports `deleted`. |
 | `compare-and-set` | Write only when the current payload and/or vector matches. `--create` creates a missing key. A mismatch returns `updated: false`, not an error. |
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
-| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md). |
+| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--budget` adds a query budget and explain record; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md) and [BUDGET.md](BUDGET.md). |
 | `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
 | `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
@@ -231,7 +231,9 @@ Command fields:
 `--where` accepts the JSON predicate documented in [FILTERS.md](FILTERS.md);
 invalid JSON or an invalid predicate exits 2. `--explain` adds a `plan` object
 with `mode` (`index` or `scan`), `indexed`, and `candidate_count`; without the
-flag `plan` is `null`. `scan --after` is an exclusive key cursor, not an
+flag `plan` is `null`. `--budget` accepts the JSON budget documented in
+[BUDGET.md](BUDGET.md) and adds a `budget` explain object; without it `budget`
+is `null`. `--source codes` ranks decoded codes instead of stored vectors. `scan --after` is an exclusive key cursor, not an
 offset; `next_after` is `null` when `has_more` is false. `stats.snapshot_bytes`
 is the on-disk snapshot size, not the WAL size.
 
@@ -258,6 +260,8 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2, "score": {"$gte": 0.5}}' --json
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
+python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
+  --budget '{"bytes_budget": 250000, "recall_target": 0.95}' --json
 python -m mycelium get-many demo.npz --keys '["doc-1","missing"]' --json
 python -m mycelium delete-prefix demo.npz --prefix scratch- --limit 100 --json
 python -m mycelium update demo.npz --key doc-1 \
