@@ -575,3 +575,41 @@ def test_cli_export_mycs4(tmp_path):
     assert run_json("get", imported, "--key", "a", cwd=tmp_path)["payload"] == {
         "title": "alpha"
     }
+
+
+def test_cli_lane_catalog_add_list_show_and_release(tmp_path):
+    root = tmp_path / "lanes"
+    spec = {
+        "kernel": "e8",
+        "dim": 8,
+        "base_bits": 6,
+        "residual_bits": 5,
+        "visibility": "private",
+    }
+    added = run_json(
+        "lane-add",
+        root,
+        "--spec",
+        json.dumps(spec),
+        "--metadata",
+        json.dumps({"owner": "me"}),
+        cwd=tmp_path,
+    )
+    lane_id = added["lane"]["lane_id"]
+    assert lane_id.endswith(".private")
+
+    listed = run_json("lane-list", root, cwd=tmp_path)
+    assert listed["count"] == 1
+    assert listed["lanes"][0]["metadata"] == {"owner": "me"}
+    shown = run_json("lane-show", root, lane_id, cwd=tmp_path)
+    assert shown["lane"]["lane_id"] == lane_id
+
+    released = run_json(
+        "lane-release", root, lane_id, "--metadata", json.dumps({"note": "ship"}), cwd=tmp_path
+    )
+    public_id = released["lane"]["lane_id"]
+    assert released["lane"]["visibility"] == "public"
+    assert released["lane"]["metadata"]["released_from"] == lane_id
+    assert run_json("lane-list", root, cwd=tmp_path)["lanes"][0]["lane_id"] == public_id
+    missing = run_json("lane-show", root, lane_id, expect=3, cwd=tmp_path)
+    assert missing["error"]["code"] == "not_found"

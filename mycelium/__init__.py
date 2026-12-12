@@ -5,6 +5,7 @@ __version__ = "0.1.0"
 from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
 from .geometry.duoprism import duoprism, polygon_vertices
 from .jsonutil import PayloadNotJSONError
+from .lane_catalog import LaneCatalog, LaneEntry
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
 from .geometry.polytope import Polytope
 from .store.kv import MyceliumKV
@@ -21,6 +22,8 @@ __all__ = [
     "ScanItem",
     "ScanPage",
     "LaneSpec",
+    "LaneCatalog",
+    "LaneEntry",
     "SearchSpec",
     "PUBLIC",
     "PRIVATE",

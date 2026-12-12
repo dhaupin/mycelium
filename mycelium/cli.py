@@ -17,8 +17,10 @@ from pathlib import Path
 
 from . import __version__
 from .db import MyceliumDB, _UNSET
+from .lane_catalog import LaneCatalog
 from .portable_reader import load_portable
 from .store.kv import MyceliumKV
+from .store.lane_spec import LaneSpec
 from .store.locking import DatabaseLockedError, FileLock
 
 SCHEMA = "mycelium-cli@1"
@@ -812,6 +814,61 @@ def cmd_search(args) -> dict:
         )
 
 
+def cmd_lane_add(args) -> dict:
+    spec_data = _loads(args.spec, "--spec")
+    if not isinstance(spec_data, dict):
+        raise ValidationError("--spec must be a JSON object")
+    try:
+        spec = LaneSpec.from_dict(spec_data)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValidationError(f"invalid lane spec: {exc}") from None
+    metadata = _loads(args.metadata, "--metadata") if args.metadata else None
+    try:
+        entry = LaneCatalog(args.root).add(spec, metadata, overwrite=args.overwrite)
+    except FileExistsError as exc:
+        raise ConflictError(str(exc)) from None
+    return _result(
+        "lane-add", root=str(args.root), lane=entry.to_dict()
+    )
+
+
+def cmd_lane_list(args) -> dict:
+    entries = LaneCatalog(args.root).list(args.visibility)
+    return _result(
+        "lane-list",
+        root=str(args.root),
+        visibility=args.visibility,
+        count=len(entries),
+        lanes=[entry.to_dict() for entry in entries],
+    )
+
+
+def cmd_lane_show(args) -> dict:
+    entry = LaneCatalog(args.root).get(args.lane_id)
+    if entry is None:
+        raise NotFoundError(f"lane does not exist: {args.lane_id}")
+    return _result("lane-show", root=str(args.root), lane=entry.to_dict())
+
+
+def cmd_lane_release(args) -> dict:
+    catalog = LaneCatalog(args.root)
+    metadata = _loads(args.metadata, "--metadata") if args.metadata else None
+    try:
+        entry = catalog.release(args.lane_id, metadata)
+    except KeyError:
+        raise NotFoundError(f"lane does not exist: {args.lane_id}") from None
+    except FileExistsError as exc:
+        raise ConflictError(str(exc)) from None
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(str(exc)) from None
+    return _result(
+        "lane-release",
+        root=str(args.root),
+        released_from=args.lane_id,
+        lane=entry.to_dict(),
+    )
+
+
 def cmd_scan(args) -> dict:
     path = _existing_db(args.path)
     if args.limit <= 0:
@@ -1170,6 +1227,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     search.set_defaults(handler=cmd_search)
 
+    lane_add = _command(
+        subparsers, "lane-add", "add a lane spec to a local catalog"
+    )
+    lane_add.add_argument("root")
+    lane_add.add_argument("--spec", required=True, help="LaneSpec JSON object")
+    lane_add.add_argument("--metadata", help="JSON metadata object")
+    lane_add.add_argument("--overwrite", action="store_true")
+    lane_add.set_defaults(handler=cmd_lane_add)
+
+    lane_list = _command(
+        subparsers, "lane-list", "list lanes from a local catalog"
+    )
+    lane_list.add_argument("root")
+    lane_list.add_argument("--visibility", choices=LANE_VISIBILITY_CHOICES)
+    lane_list.set_defaults(handler=cmd_lane_list)
+
+    lane_show = _command(
+        subparsers, "lane-show", "show one lane from a local catalog"
+    )
+    lane_show.add_argument("root")
+    lane_show.add_argument("lane_id")
+    lane_show.set_defaults(handler=cmd_lane_show)
+
+    lane_release = _command(
+        subparsers, "lane-release", "release a private lane to the public root"
+    )
+    lane_release.add_argument("root")
+    lane_release.add_argument("lane_id")
+    lane_release.add_argument("--metadata", help="JSON metadata object")
+    lane_release.set_defaults(handler=cmd_lane_release)
+
     update_range = _command(
         subparsers, "update-range", "update payloads for keys in [start, end)"
     )
@@ -1373,6 +1461,26 @@ def _human(data: dict) -> str:
         return f"deleted {data['deleted']} records ({data['count']} remain)"
     if command == "delete-where":
         return f"deleted {data['deleted']} records ({data['count']} remain)"
+    if command == "lane-add":
+        lane = data["lane"]
+        return (
+            f"added lane {lane['lane_id']} ({lane['visibility']}) "
+            f"at {lane['path']}"
+        )
+    if command == "lane-list":
+        return f"{data['count']} lane(s) under {data['root']}"
+    if command == "lane-show":
+        lane = data["lane"]
+        return (
+            f"{lane['lane_id']} {lane['visibility']} "
+            f"hash={lane['spec_hash'][:12]}"
+        )
+    if command == "lane-release":
+        lane = data["lane"]
+        return (
+            f"released {data['released_from']} as {lane['lane_id']} "
+            f"({lane['visibility']})"
+        )
     if command == "scan":
         lines = [
             f"scan: {len(data['results'])} records "

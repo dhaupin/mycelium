@@ -101,6 +101,43 @@ assert private.spec_hash() != public.spec_hash()
 The rule is deliberately local-first: no account, no license check, no paid
 private tier, and no server call. Publishing is the user's choice.
 
+## Local lane catalog
+
+`LaneCatalog` keeps lane specs in two directories, `private/` and `public/`.
+Each lane is one directory named by its lane id and holds a `lane.json` with the
+spec, its canonical hash, visibility, and optional metadata. Reads check
+`private/` first, then `public/`.
+
+```python
+from mycelium.lane_catalog import LaneCatalog
+from mycelium import LaneSpec
+
+catalog = LaneCatalog("./lanes")
+catalog.add(LaneSpec("e8", 64, 6, 5, visibility="private"), {"owner": "me"})
+catalog.list()          # private entries first, then public
+catalog.release("e8.v1.d64.b8.q6.r5.private", {"note": "ship"})
+```
+
+Release writes the public spec (no `.private` suffix, new hash) under
+`public/`, records `released_from` in metadata, and removes the private
+directory. It never opens a database, exports a snapshot, or mutates a source
+collection. A public entry is already released; releasing it again fails closed.
+Catalog records are data only and are verified against their stored hash on
+read.
+
+CLI:
+
+```bash
+mycelium lane-add ./lanes --spec '{"kernel":"e8","dim":64,"base_bits":6,"residual_bits":5,"visibility":"private"}'
+mycelium lane-list ./lanes --json
+mycelium lane-show ./lanes e8.v1.d64.b8.q6.r5.private --json
+mycelium lane-release ./lanes e8.v1.d64.b8.q6.r5.private --json
+```
+
+The catalog is a local index, not a registry. It does not upload, resolve
+remote lanes, or enforce a license. A future remote catalog can reuse the same
+record format, but it is not part of this slice.
+
 ## Changing models
 
 An embedding model defines the vector space. Swapping models means:

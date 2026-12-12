@@ -571,3 +571,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   candidate caps, and approximate recall is `None`. CLI: `search --budget
   JSON --source vectors|codes`. Docs: `docs/BUDGET.md`; tests:
   `tests/test_search_budget.py`.
+- T99: `mycelium/lane_catalog.py` is the local lane catalog. It stores
+  `private/<lane_id>/lane.json` and `public/<lane_id>/lane.json`, reads private
+  first, verifies stored spec hashes, and releases by writing the public spec
+  then removing the private directory. CLI: `lane-add`, `lane-list`,
+  `lane-show`, `lane-release`. Docs: `docs/LANES.md`; tests:
+  `tests/test_lane_catalog.py`.

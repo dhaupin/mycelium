@@ -52,6 +52,10 @@ import   SOURCE PATH
 backup   PATH OUTPUT
 restore  BACKUP PATH [--force]
 verify   PATH
+lane-add ROOT --spec JSON [--metadata JSON] [--overwrite]
+lane-list ROOT [--visibility public|private]
+lane-show ROOT LANE_ID
+lane-release ROOT LANE_ID [--metadata JSON]
 ```
 
 `--json` works before or after the command name. Every command supports it.
@@ -77,7 +81,11 @@ verify   PATH
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
 | `delete-where` | Delete every record matching a payload filter through one batch-delete frame. A missing filter is an error; use `clear` to delete all. |
 | `stats` | Show path, dimension, count, index, compact codec, lane visibility, WAL path, and snapshot size. |
-| `export` | Write a checksummed `MYCS3` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
+| `export` | Write a checksummed `MYCS3` or `MYCS4` portable snapshot from a local database. A private lane requires `--release-lane`; the flag publishes the codec recipe and `lane_visibility` in the exported manifest without changing the local database. `--sort-keys` writes records in key order and `--no-timestamps` omits `created` for a reproducible export. |
+| `lane-add` | Add a `LaneSpec` JSON object to a local catalog under `private/` or `public/` according to its visibility. `--metadata` stores an arbitrary JSON object. |
+| `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
+| `lane-show` | Show one catalog entry by lane id. |
+| `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
 | `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |

@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Local lane catalog.** `LaneCatalog` stores data-only `LaneSpec` records in
+  `private/` and `public/` roots, reads private first, verifies each record
+  against its canonical hash, and releases a private lane by writing the public
+  copy and removing the private directory. CLI: `lane-add`, `lane-list`,
+  `lane-show`, `lane-release`.
 - **Query budgets and explain.** `MyceliumDB.search_with_budget()` accepts
   recall, latency, byte, candidate, probe, and source budgets and returns a
   `SearchExplain` record with the lane, index, candidates, bytes, latency,
