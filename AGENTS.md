@@ -13,6 +13,7 @@ Read first:
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
 - [labs/PRD_SCALE.md](./labs/PRD_SCALE.md) - scale tiers, benchmarks, p99/QPS, reliability gates
+- [docs/SOAK.md](./docs/SOAK.md) - long soak checkpoint/resume, retention, 24h hosts
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
@@ -179,6 +180,8 @@ python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf
 python -m experiments.range_read_receipt --count 2000
 python -m experiments.remote_token_receipt --count 2000
 python -m experiments.reliability --soak-seconds 60 --rss-interval 5 --window-seconds 10
+python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100 --checkpoint-interval 60
+python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
 python -m experiments.sharded_db
@@ -710,10 +713,19 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   Report: `labs/reports/S3_SHARDS.md`.
 - S5: the soak runner samples RSS, emits window summaries, and stops at
   `--max-rss-mb`. 60 s slice: 546 cycles, 41,770 operations, `verify()` true,
-  RSS 46.4 -> 77.6 MB. MYCS4 fuzz is 200/200 rejected. The 24 h run is:
-  `python -m experiments.reliability --soak-seconds 86400 --rss-interval 30
-  --window-seconds 3600 --max-rss-mb 12000 --out labs/data/s5_soak_24h.json`.
-  Run it on a durable host, not this sandbox.
+  RSS 46.4 -> 77.6 MB. MYCS4 fuzz is 200/200 rejected.
+- S5b: the soak checkpoints and resumes. `--soak-dir` persists `soak.npz`,
+  `soak-state.json`, and `soak-latencies.npy`; `--resume` continues the
+  cumulative clock; `--segment-seconds` stops a CI segment cleanly;
+  `--retain-cycles N` bounds the key space (15 net keys per cycle). A killed
+  segment is recorded as `unclean`; a repaired WAL is recorded in
+  `wal_repairs` and acknowledged. 24 h run:
+  `python -m experiments.reliability --soak-only --soak-dir /tmp/soak
+  --soak-seconds 86400 --rss-interval 30 --window-seconds 3600
+  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60
+  --out labs/data/s5_soak_24h.json`. Run it on a 24+ GB durable host, not this
+  sandbox. GitHub-hosted jobs cap at 6 h; self-hosted caps at 5 days. Runbook:
+  `docs/SOAK.md`.
 - Range receipt: `python -m experiments.range_read_receipt --count 2000` reads
   2,022 of 128,856 bytes (1.57%) in 8 requests. `docs/REMOTE.md`.
 - S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
@@ -755,7 +767,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - The 10M run and the 24-hour soak still need a durable host. The measured 1M
   peak is 10.4 GB, so a phone is suitable only for the 60-second soak and small
   slices, not the gates. Use the native wheel for a practical 10M build.
-- Tests after this batch: 806 Python (10 skipped), 241 Node; docs link check 126
+- Tests after this batch: 812 Python (10 skipped), 241 Node; docs link check 127
   files, 0 missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and

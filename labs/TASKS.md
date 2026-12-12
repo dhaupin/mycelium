@@ -14,7 +14,9 @@ serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
 S3 now has a bounded-memory streaming loader and Python/Node MYCS4 vector
 fanout; the 10M run and 24-hour soak still need a durable host. T122 adds a
 read-only snapshot server (`serve-snapshots`) with scoped tokens and a
-per-token snapshot allow list.
+per-token snapshot allow list. S5b makes the soak checkpoint/resume,
+segmentable, and key-bounded; the 24-hour gate still needs a host. Runbook:
+`docs/SOAK.md`.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -174,7 +176,8 @@ the engine gates; S1+ need the current release work to settle.
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S4 | Query-service SLO and concurrency | todo | server mode; p99/QPS/error budget |
-| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
+| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
+| S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
 | S6 | Cost model and CI regression gates | todo | bytes/query, RSS/1M, cost/1M queries |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
@@ -2696,3 +2699,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   checks; `labs/data/remote_token_receipt.json`.
 - Limits: one range per request, no TLS/expiry/per-record ACLs, ETag is
   size+mtime not a content digest.
+
+## 2026-12-12 - Resumable long soak (S5b)
+
+- `experiments.reliability` adds `--soak-dir` (persistent `soak.npz`,
+  `soak-state.json`, `soak-latencies.npy`), `--resume`, `--checkpoint-interval`,
+  `--segment-seconds`, and `--retain-cycles`.
+- `--soak-seconds` is the cumulative active target; `cumulative_seconds` excludes
+  inter-segment gaps and `wall_seconds` includes them. A killed segment is
+  recorded as `unclean`; a torn WAL tail is recorded in `wal_repairs` and
+  acknowledged before the final verify.
+- `--retain-cycles N` deletes cycle `current - N - 1` after each cycle. The soak
+  adds 15 net keys per cycle, so an unbounded 24 h run would exhaust memory.
+  The 24 h command uses `--retain-cycles 100` (about 1,500 keys).
+- `--segment-seconds` stops one CI invocation cleanly with
+  `complete=false, reason=segment`; the next `--resume` continues.
+- Tests: `tests/test_reliability.py` now has 9 cases, including clean resume,
+  crash/unclean resume, segment stop, bounded retention, and the missing
+  `--soak-dir` error. Manual `kill -9` test: 83-cycle unclean segment + 157-cycle
+  resume, 0 errors, `verify_ok` true.
+- Runbook: `docs/SOAK.md`. Host facts: GitHub-hosted jobs cap at 6 h;
+  self-hosted jobs cap at 5 days. Free Oracle A1 is the Ampere Altra Arm shape
+  (up to 4 OCPU / 24 GB). Public-repo standard runners do not charge minutes.
+- Limits: a hard kill loses at most one checkpoint interval of active time; a
+  crash may leave no torn WAL, so `wal_repairs` can be empty. The 24 h gate
+  still needs a 24+ GB host; this sandbox is not it.

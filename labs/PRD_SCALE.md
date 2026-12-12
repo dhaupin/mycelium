@@ -309,8 +309,11 @@ build fast.
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops
-at `--max-rss-mb`. The bounded sandbox windows are evidence for the tooling, not
-for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
+at `--max-rss-mb`. It also checkpoints and resumes (`--soak-dir`, `--resume`),
+stops a CI segment cleanly (`--segment-seconds`), and bounds its key space
+(`--retain-cycles`). The bounded sandbox windows are evidence for the tooling,
+not for a 24-hour run; the 24-hour gate needs a server or laptop that stays up.
+Runbook: `../docs/SOAK.md`.
 The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
 became a validated zero field.
 
