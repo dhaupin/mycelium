@@ -13,6 +13,7 @@ Read first:
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
 - [labs/PRD_SCALE.md](./labs/PRD_SCALE.md) - scale tiers, benchmarks, p99/QPS, reliability gates
+- [docs/SOAK.md](./docs/SOAK.md) - long soak checkpoint/resume, retention, 24h hosts
 - [labs/TASKS.md](./labs/TASKS.md) - live task log and handoff
 - [CHANGELOG.md](./CHANGELOG.md) - release history
 - [labs/CODEC_SEARCH.md](./labs/CODEC_SEARCH.md) - lane/search framing
@@ -169,6 +170,7 @@ python -m experiments.package_vslice
 python -m experiments.db_vslice
 python -m experiments.filter_receipt
 python -m mycelium --help
+python -m mycelium serve-snapshots --help
 node integrations/vant/bin/mycelium-db.js --help
 python -m experiments.build_web
 python3 experiments/scale_contract.py manifest
@@ -176,7 +178,10 @@ python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --qu
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
 python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf --nprobe 8
 python -m experiments.range_read_receipt --count 2000
+python -m experiments.remote_token_receipt --count 2000
 python -m experiments.reliability --soak-seconds 60 --rss-interval 5 --window-seconds 10
+python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100 --checkpoint-interval 60
+python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
 python -m experiments.sharded_db
@@ -243,9 +248,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
   wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
-  dry-run dispatch builds and installs all three native wheels and skips every
-  publish job. Trusted Publishers are configured for npm, both PyPI projects,
-  and crates.io; the GitHub environments `npm`, `pypi`, and `crates-io` exist.
+  dry-run dispatch builds and installs all three native wheels (Linux x86_64,
+  macOS arm64, Windows x86_64) and skips every publish job. Linux aarch64 is
+  not published; build it from source (`docs/NATIVE.md`). Trusted Publishers
+  are configured for npm, both PyPI projects, and crates.io; the GitHub
+  environments `npm`, `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
@@ -266,7 +273,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   roster and votes are still empty, no real ballots exist, and `binding` is
   false. The lane leaderboard is live at `/lanes`; submissions are data-only
   through `experiments/lane_submit.py`. The native PyO3 bridge,
-  Linux/macOS/Windows wheel builds, base-E8 JS/WASM decoding, and the PyPI OIDC
+  Linux x86_64, macOS arm64, and Windows x86_64 wheel builds (Linux aarch64
+  needs a source build), base-E8 JS/WASM decoding, and the PyPI OIDC
   release workflow are in place.
 - Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
   canonical host. Google Search Console submission is still manual.
@@ -297,8 +305,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `NativeD4`/`NativeE8Base`/`NativeE8` when present and keep the Python path as
   fallback. Shadow mode compares bytes
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
-  `native-python` and `native-wheel-matrix` CI jobs build and install the abi3
-  `mycelium-db-native` wheel with maturin, then run the full suite. The PyO3 methods
+  `native-python` job builds and tests the Linux x86_64 wheel;
+  `native-wheel-matrix` builds Linux x86_64, macOS arm64, and Windows x86_64,
+  then runs the native bridge tests. Linux aarch64 (Oracle A1, Graviton) is not
+  published; build it from source (`docs/NATIVE.md`). The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
@@ -708,10 +718,19 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   Report: `labs/reports/S3_SHARDS.md`.
 - S5: the soak runner samples RSS, emits window summaries, and stops at
   `--max-rss-mb`. 60 s slice: 546 cycles, 41,770 operations, `verify()` true,
-  RSS 46.4 -> 77.6 MB. MYCS4 fuzz is 200/200 rejected. The 24 h run is:
-  `python -m experiments.reliability --soak-seconds 86400 --rss-interval 30
-  --window-seconds 3600 --max-rss-mb 12000 --out labs/data/s5_soak_24h.json`.
-  Run it on a durable host, not this sandbox.
+  RSS 46.4 -> 77.6 MB. MYCS4 fuzz is 200/200 rejected.
+- S5b: the soak checkpoints and resumes. `--soak-dir` persists `soak.npz`,
+  `soak-state.json`, and `soak-latencies.npy`; `--resume` continues the
+  cumulative clock; `--segment-seconds` stops a CI segment cleanly;
+  `--retain-cycles N` bounds the key space (15 net keys per cycle). A killed
+  segment is recorded as `unclean`; a repaired WAL is recorded in
+  `wal_repairs` and acknowledged. 24 h run:
+  `python -m experiments.reliability --soak-only --soak-dir /tmp/soak
+  --soak-seconds 86400 --rss-interval 30 --window-seconds 3600
+  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60
+  --out labs/data/s5_soak_24h.json`. Run it on a 24+ GB durable host, not this
+  sandbox. GitHub-hosted jobs cap at 6 h; self-hosted caps at 5 days. Runbook:
+  `docs/SOAK.md`.
 - Range receipt: `python -m experiments.range_read_receipt --count 2000` reads
   2,022 of 128,856 bytes (1.57%) in 8 requests. `docs/REMOTE.md`.
 - S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
@@ -761,5 +780,20 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 809 Python (1 skipped), 240 Node; docs link check 126
+- Tests after this batch: 814 Python (10 skipped), 241 Node; docs link check 129
   files, 0 missing.
+
+- T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
+  `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
+  `HEAD`, single `Range`, `ETag`/`If-Match`, `416`, and `read|write|admin`
+  bearer scopes. `snapshot_acl` (`--snapshot-allow TOKEN=NAME,...`) restricts a
+  non-admin token to named snapshots; an open server acts as admin.
+  `HttpRangeSource`/`RemoteSnapshot.open` accept `token=`; `remote-info`/
+  `remote-record` add `--token-file`/`--token-env` (default
+  `MYCELIUM_REMOTE_TOKEN`); Node `HttpRangeSource`, `RemoteMycs4`, and
+  `VectorShardedRemote` accept `token` and let an explicit header win. Tests:
+  `tests/test_snapshot_server.py` and a Node bearer-token case. Docs:
+  `docs/REMOTE.md`; report `labs/reports/T122_REMOTE_TOKENS.md`; receipt
+  `python -m experiments.remote_token_receipt` writes
+  `labs/data/remote_token_receipt.json` (2,022/128,856 bytes, 1.57%, 8
+  requests; 401/403/200 auth checks).

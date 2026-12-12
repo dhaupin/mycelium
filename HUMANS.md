@@ -47,7 +47,8 @@ primitive? It is a research preview, not a drop-in vector database.
   without research code; the 512x64D slice is 11.8 ms put, 0.086 ms search,
   40.1 ms export after the first 261.5 ms compact flush.
 - **Registries:** 0.2.0 is live on npm, PyPI, and crates.io; native PyPI is
-  live with all three wheels. npm and both PyPI projects carry provenance
+  live with all three wheels (Linux x86_64, macOS arm64, Windows x86_64; Linux
+  aarch64 is a source build). npm and both PyPI projects carry provenance
   attestations. 0.1.0 was the untagged bootstrap.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.

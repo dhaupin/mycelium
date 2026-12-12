@@ -123,7 +123,7 @@ MYCELIUM_NATIVE=on python -m experiments.stream_scale \
   --corpus synthetic --count 10000000 --dim 128 --queries 100 \
   --shards 8 --index flat --batch 5000 --compact \
   --max-rss-mb 6000 --isolate-shards --resume \
-  --root /tmp/stream-10m --out labs/data/stream_10m.json
+  --root /data/stream-10m --out labs/data/stream_10m.json
 ```
 
 `--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
@@ -133,5 +133,11 @@ result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
 832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
 is in `labs/reports/S3_STREAM.md`; the SIFT1M 10M corpus and a durable host are
 still needed for the SIFT gate. A phone can run the 60-second soak and small
-slices, but not the 10M gate: the measured 1M peak is 10.4 GB. Use a laptop or
-server with enough RAM and the native wheel for the gate.
+slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while the
+streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
+worker. Use a 16-24 GB host with the native wheel for the gate.
+
+The published native wheel covers Linux x86_64, macOS arm64, and Windows x86_64.
+Linux aarch64 (Oracle A1, AWS Graviton) is not published; build it from source
+(`docs/NATIVE.md`) before running the 10M gate on an Arm host. The pure-Python
+path is 13-16x slower on the build.
