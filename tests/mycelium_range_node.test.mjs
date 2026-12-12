@@ -81,7 +81,11 @@ function startServer(data) {
       return;
     }
     const range = request.headers.range;
-    state.requests.push({ range, ifMatch: request.headers['if-match'] });
+    state.requests.push({
+      range,
+      ifMatch: request.headers['if-match'],
+      authorization: request.headers.authorization
+    });
     if (!range || state.ignoreRange) {
       response.writeHead(200, { 'Content-Length': data.length });
       response.end(data);
@@ -148,6 +152,35 @@ test('browser/Node range reader fails closed on ignored ranges and ETag changes'
     await source.size();
     second.state.etag = '"v2"';
     await assert.rejects(() => source.read(0, 64), /ETag changed/);
+  } finally {
+    second.server.close();
+  }
+});
+
+test('browser/Node range reader sends a bearer token and keeps explicit headers', async () => {
+  const { data } = buildFixture();
+  const first = await startServer(data);
+  try {
+    const snapshot = await RemoteMycs4.open(first.url, { token: 'secret' });
+    await snapshot.record(0);
+    assert.ok(first.state.requests.length > 0);
+    assert.ok(
+      first.state.requests.every((item) => item.authorization === 'Bearer secret')
+    );
+  } finally {
+    first.server.close();
+  }
+
+  const second = await startServer(data);
+  try {
+    const snapshot = await RemoteMycs4.open(second.url, {
+      token: 'secret',
+      headers: { Authorization: 'Bearer explicit' }
+    });
+    await snapshot.record(0);
+    assert.ok(
+      second.state.requests.every((item) => item.authorization === 'Bearer explicit')
+    );
   } finally {
     second.server.close();
   }

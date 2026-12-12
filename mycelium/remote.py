@@ -72,11 +72,16 @@ class CountingRangeSource:
 
 
 class HttpRangeSource:
-    def __init__(self, url: str, headers=None, timeout: float = 30.0):
+    def __init__(
+        self, url: str, headers=None, timeout: float = 30.0, token: str | None = None
+    ):
         if not isinstance(url, str) or not url:
             raise ValueError("url must be a non-empty string")
         self.url = url
-        self.headers = {"Accept-Encoding": "identity", **dict(headers or {})}
+        merged = {"Accept-Encoding": "identity", **dict(headers or {})}
+        if token and not any(name.lower() == "authorization" for name in merged):
+            merged["Authorization"] = f"Bearer {token}"
+        self.headers = merged
         self.timeout = float(timeout)
         self._size: int | None = None
         self._etag: str | None = None
@@ -197,8 +202,16 @@ class RemoteSnapshot:
         self._codec = None
 
     @classmethod
-    def open(cls, url: str, headers=None, timeout: float = 30.0) -> "RemoteSnapshot":
-        return cls(HttpRangeSource(url, headers=headers, timeout=timeout))
+    def open(
+        cls,
+        url: str,
+        headers=None,
+        timeout: float = 30.0,
+        token: str | None = None,
+    ) -> "RemoteSnapshot":
+        return cls(
+            HttpRangeSource(url, headers=headers, timeout=timeout, token=token)
+        )
 
     def _offsets(self, index: int) -> tuple[int, int, int, int]:
         if index < 0 or index >= self.count:

@@ -5,6 +5,19 @@ All notable changes to Mycelium are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
+  `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
+  `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`
+  bearer scopes. `snapshot_acl` restricts a non-admin token to named snapshots.
+  `RemoteSnapshot.open(token=...)`, `remote-info`/`remote-record`
+  `--token-file`/`--token-env`, and the Node `token` option read through it.
+  `python -m experiments.remote_token_receipt` records a 1.57% read in 8
+  requests with `401`/`403`/`200` auth checks.
+
 ## [0.2.0] - 2026-12-12
 
 First tagged, provenance-bearing release. It adds the SQL and HTTP surfaces,

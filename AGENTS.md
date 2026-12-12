@@ -169,6 +169,7 @@ python -m experiments.package_vslice
 python -m experiments.db_vslice
 python -m experiments.filter_receipt
 python -m mycelium --help
+python -m mycelium serve-snapshots --help
 node integrations/vant/bin/mycelium-db.js --help
 python -m experiments.build_web
 python3 experiments/scale_contract.py manifest
@@ -176,6 +177,7 @@ python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --qu
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
 python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf --nprobe 8
 python -m experiments.range_read_receipt --count 2000
+python -m experiments.remote_token_receipt --count 2000
 python -m experiments.reliability --soak-seconds 60 --rss-interval 5 --window-seconds 10
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
@@ -763,3 +765,18 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   practical 10M build.
 - Tests after this batch: 809 Python (1 skipped), 240 Node; docs link check 126
   files, 0 missing.
+
+- T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
+  `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
+  `HEAD`, single `Range`, `ETag`/`If-Match`, `416`, and `read|write|admin`
+  bearer scopes. `snapshot_acl` (`--snapshot-allow TOKEN=NAME,...`) restricts a
+  non-admin token to named snapshots; an open server acts as admin.
+  `HttpRangeSource`/`RemoteSnapshot.open` accept `token=`; `remote-info`/
+  `remote-record` add `--token-file`/`--token-env` (default
+  `MYCELIUM_REMOTE_TOKEN`); Node `HttpRangeSource`, `RemoteMycs4`, and
+  `VectorShardedRemote` accept `token` and let an explicit header win. Tests:
+  `tests/test_snapshot_server.py` and a Node bearer-token case. Docs:
+  `docs/REMOTE.md`; report `labs/reports/T122_REMOTE_TOKENS.md`; receipt
+  `python -m experiments.remote_token_receipt` writes
+  `labs/data/remote_token_receipt.json` (2,022/128,856 bytes, 1.57%, 8
+  requests; 401/403/200 auth checks).

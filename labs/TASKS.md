@@ -13,7 +13,8 @@ collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
 S3 now has a bounded-memory streaming loader, Python/Node MYCS4 vector fanout,
 and a 10M synthetic native build; the SIFT1M 10M corpus and 24-hour soak still
-need a durable host.
+need a durable host. T122 adds a read-only snapshot server (`serve-snapshots`)
+with scoped tokens and a per-token snapshot allow list.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -126,6 +127,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T119 | Cut 0.2.0 | done | tag `v0.2.0` at `74b6e31`; dry run green; release run `48934572916` fully green; all four public projects publish 0.2.0; npm and both PyPI projects carry provenance. The first run failed pure PyPI and npm until their trusted publishers were fixed. Report: `labs/reports/T119_RELEASE.md` |
 | T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
 | T121 | 1M memory, reopen, and bounded S3/S5 evidence | done | 1M SIFT1M `e8ivf` warm/reopen: recall 0.99799, p50 87.87 ms, 9.98 QPS, 10.4 GB peak, 105.6 s reopen; bounded 200k 4-shard slice; 60 s soak and 200/200 MYCS4 fuzz; reports `labs/reports/T121_MEMORY.md`, `S3_SHARDS.md`, `S5_RELIABILITY.md` |
+| T122 | Token-scoped remote MYCS4 access | done | `SnapshotServer` + `serve-snapshots` serve named MYCS4 files with HEAD/Range/ETag and read/write/admin bearer scopes; optional per-token snapshot ACL; `RemoteSnapshot.open(token=...)`, `--token-file`/`--token-env`, Node `token` parity; report `labs/reports/T122_REMOTE_TOKENS.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2671,3 +2673,27 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - The 10M run still needs a host with enough RAM and a native wheel. The
   streaming path bounds the working set to one shard plus one batch; it does
   not make the 10M build fast without the native codec.
+
+## 2026-12-12 - Token-scoped remote MYCS4 access (T122)
+
+- Added `mycelium/snapshot_server.py`: `SnapshotServer` serves named `MYCS4`
+  files read-only with `HEAD`, single `Range`, `ETag`/`If-Match`, `416`, and
+  CORS `Content-Range`/`ETag`/`Accept-Ranges` exposure. No database is opened.
+- Auth reuses the JSON API model: `token` is admin; `api_keys` carry
+  `read|write|admin` scopes. `snapshot_acl` restricts a non-admin token to
+  named snapshots; an unlisted non-admin token gets `403`, admin bypasses. An
+  open server (no token/key) acts as admin.
+- Client: `HttpRangeSource`/`RemoteSnapshot.open` accept `token=`. CLI
+  `remote-info`/`remote-record` add `--token-file` and `--token-env`
+  (default `MYCELIUM_REMOTE_TOKEN`). Node `HttpRangeSource`, `RemoteMycs4`, and
+  `VectorShardedRemote` accept `token`; an explicit header wins.
+- CLI: `serve-snapshots --snapshot NAME=PATH [--snapshot-dir DIR]
+  [--snapshot-allow TOKEN=NAME,...] [--api-key TOKEN:scope] [--token ADMIN]`.
+- Tests: `tests/test_snapshot_server.py` (8 cases) plus a Node bearer-token
+  case in `tests/mycelium_range_node.test.mjs`. Docs: `docs/REMOTE.md` and a
+  pointer in `docs/HTTP_API.md`. Report: `labs/reports/T122_REMOTE_TOKENS.md`.
+- Receipt: `python -m experiments.remote_token_receipt --count 2000` reads
+  2,022 of 128,856 bytes (1.57%) in 8 requests with `401`/`403`/`200` auth
+  checks; `labs/data/remote_token_receipt.json`.
+- Limits: one range per request, no TLS/expiry/per-record ACLs, ETag is
+  size+mtime not a content digest.
