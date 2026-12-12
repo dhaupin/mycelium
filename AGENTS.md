@@ -704,4 +704,6 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   index; `stats()["index_ready"]` reports it. CLI `warm-index`;
   `scale_run --warm-index --reopen` records `index_warm_s`, `reopen_s`, and
   `reopen_first_search_ms`. 100k x 64D E8-IVF pure Python: warm 20.5 s, reopen
-  7.56 s, first search 3.97 ms, p50 3.63 ms. The SIFT1M warm run remains open.
+  7.56 s, first search 3.97 ms, p50 3.63 ms. The SIFT1M warm run remains open;
+  the prior attempt reached 9.0 GB RSS on a 15 GB host before the sandbox died,
+  so cap and sample it rather than running it unbounded.

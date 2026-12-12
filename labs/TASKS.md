@@ -2556,6 +2556,11 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   pgvector HNSW 0.9752 at 5.39 ms, Qdrant 1.20.3 0.9668 at 1.14 ms.
 - S5 was rerun: 11/11 scenarios, 600 fuzz cases, 546 cycles / 41,770
   operations, 0 errors.
+- The SIFT1M warm run that killed the prior sandbox was at 9.0 GB RSS on a
+  15 GB host when the session died; `/tmp` had 41 GB free at the time. Cause is
+  not confirmed, but memory pressure is the leading suspect, not disk. Treat
+  1M E8-IVF as memory-bound: cap the process, sample RSS, and run it outside
+  the agent sandbox.
 
 ## 2026-12-12 - Query path: persist the index and warm it at open
 
