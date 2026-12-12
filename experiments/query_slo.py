@@ -245,7 +245,8 @@ def run(args) -> dict:
             "server": {
                 "host": args.host,
                 "threading": "ThreadingHTTPServer",
-                "search_lock": True,
+                "concurrent_reads": db.readonly,
+                "search_lock": not db.readonly,
             },
             **result,
             "budget": budget,

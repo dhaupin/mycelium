@@ -30,7 +30,7 @@ request handling; excess requests get `503` with code `53300` and
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `max_concurrent`. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
@@ -131,8 +131,9 @@ read-only writes use `42501`; missing records use `02000`; unexpected errors use
 - There is no TLS. Use a reverse proxy for transport encryption.
 - The server has no request timeout, streaming response, or compression.
 - One database and one collection are served per process.
-- Writes take the normal Mycelium writer lock; concurrent HTTP requests are
-  serialized inside the process.
+- Writes take the normal Mycelium writer lock. A writable database serializes
+  reads and writes inside the process. A read-only database allows concurrent
+  searches and record reads; `GET /health` reports `concurrent_reads: true`.
 - `--max-concurrent` caps in-flight request handling. A full server returns
   `503` with code `53300` and `Retry-After: 1`; it does not queue without bound.
 - `--max-body` defaults to 1 MiB. A negative, non-integer, oversized, or

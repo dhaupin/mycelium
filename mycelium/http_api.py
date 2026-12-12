@@ -16,6 +16,7 @@ import hmac
 import json
 import math
 import threading
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -68,6 +69,7 @@ class HttpApiServer:
             raise ValueError("max_concurrent must be a positive integer or None")
         self.max_body = max_body
         self.max_concurrent = max_concurrent
+        self.concurrent_reads = db.readonly
         self.semaphore = (
             threading.BoundedSemaphore(max_concurrent)
             if max_concurrent is not None
@@ -78,6 +80,19 @@ class HttpApiServer:
         self.server.api = self
         self.server.daemon_threads = True
         self.thread = None
+
+    @contextmanager
+    def read_lock(self):
+        if self.concurrent_reads:
+            yield
+        else:
+            with self.lock:
+                yield
+
+    @contextmanager
+    def write_lock(self):
+        with self.lock:
+            yield
 
     @property
     def host(self) -> str:
@@ -198,6 +213,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "count": len(api.db),
                 "dim": api.db.dim,
                 "readonly": api.db.readonly,
+                "concurrent_reads": api.concurrent_reads,
                 "max_concurrent": api.max_concurrent,
                 "scope": getattr(self, "scope", "admin"),
             },
@@ -243,7 +259,7 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError(
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
-        with self.server.api.lock:
+        with self.server.api.read_lock():
             result = self.server.api.engine.execute(sql, params, max_rows)
         self._send(
             200,
@@ -297,7 +313,7 @@ class _Handler(BaseHTTPRequestHandler):
         if budget is not None and not isinstance(budget, dict):
             raise ValueError("budget must be an object")
         source = body.get("source")
-        with self.server.api.lock:
+        with self.server.api.read_lock():
             result = self.server.api.db.search_with_budget(
                 vector, k=k, where=where, budget=budget, source=source
             )
@@ -324,7 +340,7 @@ class _Handler(BaseHTTPRequestHandler):
         before = _str_param(query, "before")
         prefix = _str_param(query, "prefix")
         include_vectors = _bool_param(query, "vectors", False)
-        with self.server.api.lock:
+        with self.server.api.read_lock():
             page = self.server.api.db.scan(
                 prefix=prefix,
                 limit=limit,
@@ -354,7 +370,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _record(self, table, key):
         try:
-            with self.server.api.lock:
+            with self.server.api.read_lock():
                 vector, payload = self.server.api.db.get(key)
         except KeyError:
             return self._error(404, f"record not found: {key}", "02000")
@@ -370,7 +386,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(vector, list):
             raise ValueError("vector must be an array")
         payload = body.get("payload")
-        with self.server.api.lock:
+        with self.server.api.write_lock():
             self.server.api.db.put(key, vector, payload)
         self._send(200, {"key": key, "written": True})
 
@@ -391,7 +407,7 @@ class _Handler(BaseHTTPRequestHandler):
             keys.append(record["key"])
             vectors.append(record["vector"])
             payloads.append(record.get("payload"))
-        with self.server.api.lock:
+        with self.server.api.write_lock():
             self.server.api.db.put_many(keys, vectors, payloads)
         self._send(200, {"written": len(keys)})
 
@@ -455,7 +471,7 @@ class _Handler(BaseHTTPRequestHandler):
                 prepared.append({"op": "delete", "key": key})
             else:
                 raise ValueError(f"operation {position} has unknown op: {name!r}")
-        with self.server.api.lock:
+        with self.server.api.write_lock():
             result = self.server.api.db.write_batch(prepared)
         self._send(
             200,
@@ -468,7 +484,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _delete(self, table, key):
         self._writable()
-        with self.server.api.lock:
+        with self.server.api.write_lock():
             self.server.api.db.delete(key)
         self._send(200, {"key": key, "deleted": True})
 

@@ -287,10 +287,10 @@ Qdrant (1.14 ms) and 2.5-3x slower than pgvector (4.53-5.39 ms). The local p50
 
 `experiments/query_slo.py` measures the real JSON HTTP search endpoint on a
 read-only 1M SIFT1M collection, `e8ivf`, nprobe 8. With 1,000 requests per run,
-concurrency 1/4/8 gives p99 23.71/90.42/163.61 ms and QPS 61.31/60.90/60.58.
-All runs have zero errors, but all fail the local 20 ms p99 target. The HTTP
-handler serializes searches on one process lock; removing that lock alone is
-not enough because the native scan already uses the four available cores.
+concurrency 1/4/8 gives p99 21.15/98.13/193.48 ms and QPS 69.02/68.93/67.78.
+All runs have zero errors, but all fail the local 20 ms p99 target. Read-only
+searches now skip the process lock; the native scan still uses the four
+available cores, so higher concurrency trades p50 for CPU contention.
 A separate 100k exact slice adds `max_concurrent` admission control and a
 fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
 cap. Reports: `../labs/reports/S4_QUERY_SLO.md`,

@@ -10,6 +10,8 @@ collection, `e8ivf`, nprobe 8, k=10. This is not a production SLO claim.
 requests with 200 HDF5 test queries, and records successful request latency,
 wall-clock QPS, and typed errors. Each measured run sends 1,000 requests after
 50 sequential warmups. The budget is p99 <= 20 ms, QPS >= 50, error rate 0.
+Read-only servers now allow concurrent searches; writable servers still hold
+one process lock.
 
 Reproduce:
 
@@ -34,24 +36,27 @@ python experiments/scale_run.py --corpus sift1m \
 
 | Concurrency | Requests | p50 ms | p95 ms | p99 ms | QPS | Errors |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1,000 | 14.52 | 21.40 | 23.71 | 61.31 | 0 |
-| 4 | 1,000 | 66.02 | 80.20 | 90.42 | 60.90 | 0 |
-| 8 | 1,000 | 131.58 | 153.83 | 163.61 | 60.58 | 0 |
+| 1 | 1,000 | 12.76 | 19.25 | 21.15 | 69.02 | 0 |
+| 4 | 1,000 | 57.98 | 82.43 | 98.13 | 68.93 | 0 |
+| 8 | 1,000 | 114.96 | 168.80 | 193.48 | 67.78 | 0 |
 
-All three runs fail only the p99 budget. The single-query p99 is 23.71 ms, so
+All three runs fail only the p99 budget. The single-query p99 is 21.15 ms, so
 the local 20 ms gate remains open. The T123 store benchmark reported p50
-13.48 ms and p99 23.00 ms; HTTP adds about 1 ms to p50 here.
+13.48 ms and p99 23.00 ms; the HTTP p50 is now slightly lower because the
+read-only path no longer queues behind the process lock.
 
 ## Findings
 
-- `HttpApiServer._search` holds `api.lock` for the whole `search_with_budget`
-  call. That serializes searches, so QPS stays flat at about 61 while p50 and
-  p99 grow with concurrency. This is a queue, not a throughput gain.
-- Removing that lock alone would not make the 4-core sandbox scale linearly.
-  A direct concurrent `MyceliumDB.search` probe moved from 49 QPS at one thread
-  to about 69 QPS at four threads; the native f32 scan already uses Rayon over
-  the available cores. The next slice needs both a read-safe concurrent path
-  and a larger host or a smaller candidate budget.
+- Before this change, `HttpApiServer._search` held `api.lock` for the whole
+  `search_with_budget` call. That serialized searches: QPS stayed near 61 while
+  p50 and p99 grew with concurrency. The read-only path now skips that lock;
+  QPS rises to about 68-69. Writable servers still serialize reads and writes.
+- Removing the lock is not enough to close the p99 gate. A direct concurrent
+  `MyceliumDB.search` probe moved from 49 QPS at one thread to about 69 QPS at
+  four threads; the native f32 scan already uses Rayon over the available cores.
+  At concurrency 4/8, CPU contention raises p99 to 98/193 ms even though p50
+  improves. The next slice needs a larger host, a smaller candidate budget, or
+  multi-process replicas.
 - There were no HTTP errors, timeouts, or malformed responses in 3,000 measured
   requests. The endpoint's error handling is not the bottleneck.
 - The p99 target is a service target, not a store target. A local 1M result
@@ -59,7 +64,9 @@ the local 20 ms gate remains open. The T123 store benchmark reported p50
 
 ## Limits
 
-- The host is a 4-core x86_64 sandbox; the 1M build peaks near 9.6 GB.
+- The host is a 4-core x86_64 sandbox; the 1M build peaks near 9.6 GB. The
+  read-only concurrent path is measured here; writable traffic remains
+  serialized.
 - This is one collection, one process, no TLS, no proxy, and no write traffic.
 - The budget uses the PRD local p99 target. The result is a failed gate, not a
   production readiness claim.

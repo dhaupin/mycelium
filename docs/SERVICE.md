@@ -73,9 +73,10 @@ Synthetic Gaussian, 100k x 64D, flat exact search, 100 queries, k=10. Report:
 | 4 | 8 | 1.0000 | 85.99 | 92.21 | 95.04 | 46.0 | 46.0 | 0 |
 | 8 | 8 | 1.0000 | 171.36 | 178.51 | 191.43 | 46.0 | 46.0 | 0 |
 
-The HTTP server serializes database access under one process lock. Throughput
-stays near 46 QPS and latency grows roughly linearly with concurrency; adding
-clients does not add parallel search capacity in this process.
+This 100k harness uses a writable database, so reads and writes share one
+process lock. Throughput stays near 46 QPS and latency grows roughly linearly
+with concurrency; adding clients does not add parallel search capacity in this
+configuration. A read-only server skips that lock for reads.
 
 ## Overload drill
 
@@ -94,10 +95,11 @@ queueing without bound.
 
 - This is a 100k local slice. It does not close the 1M p99 20 ms gate. A 1M
   E8-IVF service run is recorded in
-  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): p99 is 23.71 ms at
-  concurrency 1 and QPS stays near 61 as clients queue on the same lock.
-- One process, one database, one collection. Search is serialized by the process
-  lock; the next step is a lock-free read path or multiple process replicas.
+  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): the read-only path reaches
+  69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
+- One process, one database, one collection. Read-only searches are concurrent;
+  writable traffic still uses the process lock. The next step is multiple
+  process replicas or a larger host.
 - No TLS, request timeout, connection cap, streaming, or compression.
 - The cap protects in-flight work, not every socket or thread.
 - S4 remains open until a durable-host 1M service run records recall, p99, QPS,

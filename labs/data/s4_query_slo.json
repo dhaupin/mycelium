@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-query-slo@1",
-  "generated_at": "2026-12-12T21:25:20.221491+00:00",
+  "generated_at": "2026-12-12T22:08:04.277419+00:00",
   "mycelium_version": "0.2.0",
   "corpus": "sift1m",
   "count": 1000000,
@@ -18,7 +18,7 @@
   "runs": [
     {
       "schema": "mycelium-query-slo@1",
-      "generated_at": "2026-12-12T21:25:20.221491+00:00",
+      "generated_at": "2026-12-12T22:08:04.277419+00:00",
       "mycelium_version": "0.2.0",
       "corpus": "sift1m",
       "count": 1000000,
@@ -30,18 +30,19 @@
       "server": {
         "host": "127.0.0.1",
         "threading": "ThreadingHTTPServer",
-        "search_lock": true
+        "concurrent_reads": true,
+        "search_lock": false
       },
       "requests": 1000,
       "concurrency": 1,
-      "elapsed_s": 16.311678,
-      "qps": 61.306,
+      "elapsed_s": 14.488529,
+      "qps": 69.02,
       "latency_ms": {
         "count": 1000,
-        "p50": 14.519,
-        "p95": 21.401,
-        "p99": 23.712,
-        "max": 29.282
+        "p50": 12.759,
+        "p95": 19.254,
+        "p99": 21.148,
+        "max": 26.609
       },
       "errors": {
         "count": 0,
@@ -59,12 +60,12 @@
       },
       "passed": false,
       "failures": [
-        "p99 23.712 > 20"
+        "p99 21.148 > 20"
       ]
     },
     {
       "schema": "mycelium-query-slo@1",
-      "generated_at": "2026-12-12T21:25:48.815980+00:00",
+      "generated_at": "2026-12-12T22:08:27.779657+00:00",
       "mycelium_version": "0.2.0",
       "corpus": "sift1m",
       "count": 1000000,
@@ -76,18 +77,19 @@
       "server": {
         "host": "127.0.0.1",
         "threading": "ThreadingHTTPServer",
-        "search_lock": true
+        "concurrent_reads": true,
+        "search_lock": false
       },
       "requests": 1000,
       "concurrency": 4,
-      "elapsed_s": 16.420614,
-      "qps": 60.899,
+      "elapsed_s": 14.506793,
+      "qps": 68.933,
       "latency_ms": {
         "count": 1000,
-        "p50": 66.015,
-        "p95": 80.199,
-        "p99": 90.424,
-        "max": 114.628
+        "p50": 57.984,
+        "p95": 82.43,
+        "p99": 98.134,
+        "max": 117.299
       },
       "errors": {
         "count": 0,
@@ -105,12 +107,12 @@
       },
       "passed": false,
       "failures": [
-        "p99 90.424 > 20"
+        "p99 98.134 > 20"
       ]
     },
     {
       "schema": "mycelium-query-slo@1",
-      "generated_at": "2026-12-12T21:26:17.907489+00:00",
+      "generated_at": "2026-12-12T22:08:50.862398+00:00",
       "mycelium_version": "0.2.0",
       "corpus": "sift1m",
       "count": 1000000,
@@ -122,18 +124,19 @@
       "server": {
         "host": "127.0.0.1",
         "threading": "ThreadingHTTPServer",
-        "search_lock": true
+        "concurrent_reads": true,
+        "search_lock": false
       },
       "requests": 1000,
       "concurrency": 8,
-      "elapsed_s": 16.508395,
-      "qps": 60.575,
+      "elapsed_s": 14.753774,
+      "qps": 67.779,
       "latency_ms": {
         "count": 1000,
-        "p50": 131.58,
-        "p95": 153.833,
-        "p99": 163.614,
-        "max": 194.932
+        "p50": 114.964,
+        "p95": 168.796,
+        "p99": 193.484,
+        "max": 231.412
       },
       "errors": {
         "count": 0,
@@ -151,9 +154,9 @@
       },
       "passed": false,
       "failures": [
-        "p99 163.614 > 20"
+        "p99 193.484 > 20"
       ]
     }
   ],
-  "finding": "HTTP search is serialized by HttpApiServer.lock; QPS stays near 61 while p50 grows with concurrency."
+  "finding": "Read-only searches run concurrently; QPS rises to ~68-69, but p99 remains above 20 ms and CPU contention raises p99 at higher concurrency."
 }

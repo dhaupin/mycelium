@@ -27,10 +27,11 @@ aarch64-wheel jobs. A nprobe 6 control reaches p99 22.31 ms but drops recall to
 #66 (S6 cost model and scale gate) are merged; `docs/COST.md` links are clean.
 S4 first slices add admission control (`max_concurrent`, fast `503`/`Retry-After`)
 and two harnesses: a 100k exact service slice at ~46 QPS and a 1M HTTP search
-slice at concurrency 1/4/8. The 1M run stays near 61 QPS while p99 rises from
-23.71 to 90.42 and 163.61 ms, so the 20 ms p99 gate still fails. Reports:
+slice at concurrency 1/4/8. Read-only searches now run concurrently; the 1M
+run reaches ~69 QPS but p99 is 21.15/98.13/193.48 ms, so the 20 ms p99 gate
+still fails. Reports:
 `labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. Next scale
-work is a read-safe concurrent search path or a larger host.
+work is multi-process replicas, a larger host, or a smaller candidate budget.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -218,9 +219,9 @@ the engine gates; S1+ need the current release work to settle.
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
-| S4 | Query-service SLO and concurrency | in_progress | Admission control + 100k and 1M harnesses; 1M c1/c4/c8 p99 23.71/90.42/163.61 ms, QPS ~61; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md` |
+| S4 | Query-service SLO and concurrency | in_progress | Admission control + read-only concurrent searches; 1M c1/c4/c8 p99 21.15/98.13/193.48 ms, QPS ~69; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md` |
 | S4a | HTTP admission control and 100k service slice | done | `HttpApiServer(max_concurrent=N)`, `serve-http --max-concurrent`, 503/53300 + `Retry-After`; `experiments/service_slo.py`, `docs/SERVICE.md`; PR #67 |
-| S4b | 1M HTTP concurrency and budget harness | done | `experiments/query_slo.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
+| S4b | Read-only concurrent search + 1M budget harness | done | Read-only `read_lock` skips the process lock; writable path stays serialized; `experiments/query_slo.py`, `tests/test_http_api.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
