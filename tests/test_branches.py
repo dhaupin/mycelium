@@ -108,3 +108,96 @@ def test_branch_cli(tmp_path):
     assert target.exists()
     deleted = run_json("branch-delete", db_path, "main", "--force", cwd=tmp_path)
     assert deleted["branch"]["name"] == "main"
+
+
+def test_branch_diff_and_merge(tmp_path):
+    db = open_db(tmp_path)
+    db.put("a", [1, 0, 0, 0], {"n": 1})
+    store = db.branch_store()
+    store.create("base")
+    db.put("b", [0, 1, 0, 0], {"n": 2})
+    store.create("left")
+    db.close()
+
+    right_db = store.checkout("base", tmp_path / "right-work.npz")
+    right_db.put("c", [0, 0, 1, 0], {"n": 3})
+    right_db.branch_store(root=store.root).create("right", parent="base")
+    right_db.close()
+
+    diff = store.diff("left", "right")
+    assert diff["added"] == ["c"]
+    assert diff["removed"] == ["b"]
+    assert diff["changed"] == []
+
+    merged = store.merge("base", "left", "right", "merged", message="combine")
+    assert merged["conflicts"] == []
+    assert merged["applied"] == 3
+    assert merged["branch"]["parents"] == ["left", "right"]
+
+    restored = store.checkout("merged", tmp_path / "merged-work.npz")
+    try:
+        assert restored.keys() == ["a", "b", "c"]
+        assert restored.get("c")[1] == {"n": 3}
+    finally:
+        restored.close()
+
+
+def test_branch_merge_conflicts_and_resolution(tmp_path):
+    db = open_db(tmp_path)
+    db.put("a", [1, 0, 0, 0], {"n": 1})
+    store = db.branch_store()
+    store.create("base")
+    db.close()
+
+    left = store.checkout("base", tmp_path / "left-work.npz")
+    left.put("a", [1, 0, 0, 0], {"n": 2})
+    left.branch_store(root=store.root).create("left", parent="base")
+    left.close()
+
+    right = store.checkout("base", tmp_path / "right-work.npz")
+    right.put("a", [1, 0, 0, 0], {"n": 3})
+    right.branch_store(root=store.root).create("right", parent="base")
+    right.close()
+
+    from mycelium.branches import MergeConflict
+
+    with pytest.raises(MergeConflict) as caught:
+        store.merge("base", "left", "right", "conflict")
+    assert caught.value.conflicts[0]["key"] == "a"
+
+    resolved = store.merge(
+        "base", "left", "right", "resolved", strategy="left"
+    )
+    assert resolved["conflicts"][0]["key"] == "a"
+    restored = store.checkout("resolved", tmp_path / "resolved-work.npz")
+    try:
+        assert restored.get("a")[1] == {"n": 2}
+    finally:
+        restored.close()
+
+
+def test_branch_diff_merge_cli(tmp_path):
+    from tests.test_cli import run_json
+
+    db_path = tmp_path / "cli-merge.npz"
+    db = MyceliumDB.open(
+        db_path, dim=4, compact=False, auto_flush=False, log=False, fsync=False
+    )
+    db.put("a", [1, 0, 0, 0], {"n": 1})
+    store = db.branch_store()
+    store.create("base")
+    db.put("b", [0, 1, 0, 0], {"n": 2})
+    store.create("left")
+    db.close()
+    right = store.checkout("base", tmp_path / "right.npz")
+    right.put("c", [0, 0, 1, 0], {"n": 3})
+    right.branch_store(root=store.root).create("right", parent="base")
+    right.close()
+
+    diff = run_json("branch-diff", db_path, "left", "right", cwd=tmp_path)
+    assert diff["counts"]["added"] == 1
+    merged = run_json(
+        "branch-merge", db_path, "base", "left", "right", "merged", cwd=tmp_path
+    )
+    assert merged["branch"]["name"] == "merged"
+    assert merged["applied"] == 3

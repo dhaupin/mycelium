@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T82-T106 landed. The codec registry has a scalar-int8 pilot,
+Current focus: T82-T107 landed. The codec registry has a scalar-int8 pilot,
 the Hadamard transform gate now includes a text holdout, and the read-only
 PostgreSQL-wire SQL slice is in `mycelium/sql/`. E1 Phase 3 is complete. The wheel build matrix covers Linux,
 macOS, and Windows; the E5/R5 PyPI OIDC release lane and version gate are in
@@ -126,6 +126,7 @@ Status values: `todo`, `in_progress`, `done`, `blocked`.
 | T97 | SQL L1 write slice | done | single-table INSERT/UPDATE/DELETE; expression and parameter values; type coercion; duplicate-key and primary-key-update rejection; pgwire command tags; writable server with `--read-only` opt-out |
 | T98 | Query budget and explain | done | `search_with_budget`; recall/latency/bytes/candidate/probe/source budgets; deterministic `SearchExplain`; honest `None` recall for approximate paths; CLI `search --budget`/`--source` |
 | T99 | Local lane catalog | done | `LaneCatalog` with `private/` then `public/` roots; data-only `LaneSpec` records verified against canonical hashes; release writes the public spec and removes the private entry; CLI `lane-add`/`lane-list`/`lane-show`/`lane-release` |
+| T107 | Branch diff and three-way merge | done | `BranchStore.diff()` added/removed/changed keys; `merge()` over `base`/`left`/`right` with conflict detection, `left`/`right` resolution, and a merge manifest with both parents; CLI `branch-diff`/`branch-merge` |
 | T106 | JSON HTTP API | done | `HttpApiServer` reuses SQL `Engine`/`Catalog`/`SearchBudget`; `/health`, `/v1/tables`, `/v1/query`, collection search, record CRUD, keyset pagination, bearer auth, CORS, read-only rejection, JSON error envelope; CLI `serve-http` |
 | T105 | Vector-aware sharding | done | deterministic k-means `VectorShardSpec`, `partition_records`, bounded `nprobe` search, `VectorShardedDB` with checksummed manifest and misplaced-key rejection; CLI `vector-shard-train`/`vector-shard-route` |
 | T104 | Adaptive lane selection | done | `LaneSelector`/`select_lane()` over measured Pareto rows; bytes/recall/MSE/kernel filters; bytes/recall/mse/balanced/latency preferences; index recommendation; CLI `lane-recommend` |

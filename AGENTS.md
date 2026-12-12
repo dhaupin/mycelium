@@ -620,3 +620,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `/v1/query`, `/v1/collections/{name}/search`, and record CRUD/pagination.
   Optional bearer token, CORS, read-only rejection. CLI: `serve-http`. Docs:
   `docs/HTTP_API.md`; tests: `tests/test_http_api.py`.
+- T107: `BranchStore.diff()` and `BranchStore.merge()` in
+  `mycelium/branches.py`. Merge is three-way over whole records; conflicts
+  raise `MergeConflict` unless `strategy=left|right`. The merge manifest has
+  `parent`, `parents`, `merged_from`, `strategy`, and conflict keys. CLI:
+  `branch-diff`, `branch-merge`. Docs: `docs/BRANCHES.md`; tests:
+  `tests/test_branches.py`.

@@ -9,6 +9,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Branch diff and three-way merge.** `BranchStore.diff()` reports added,
+  removed, and changed keys between immutable snapshots. `BranchStore.merge()`
+  performs a local three-way merge with conflict detection, `left`/`right`
+  resolution, and a merge branch manifest recording both parents. CLI:
+  `branch-diff`, `branch-merge`.
 - **JSON HTTP API.** `mycelium/http_api.py` serves `/health`, `/v1/tables`,
   `/v1/query`, collection search, record reads/writes, keyset pagination,
   optional bearer auth, CORS, read-only rejection, and one JSON error envelope.

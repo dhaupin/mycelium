@@ -5,8 +5,8 @@ a small manifest with its parent, creation time, SHA-256, record count,
 dimension, and lane. Branching does not change the source database, and a
 branch never shares mutable state with the working database.
 
-This is local time travel: one writer, no merge, no remote, no concurrent branch
-writer.
+This is local time travel: one writer, local three-way merge, no remote, and no
+concurrent branch writer.
 
 ## Python
 
@@ -39,6 +39,33 @@ The target must not exist unless `overwrite=True`.
 The branch root defaults to `<database path>.branches`. Pass `root=` to place
 it elsewhere.
 
+## Diff and merge
+
+```python
+diff = store.diff("left", "right")
+# {"added": [...], "removed": [...], "changed": [...], "counts": {...}}
+
+merged = store.merge(
+    "base", "left", "right", "merged",
+    message="combine",
+    strategy="fail",  # or "left" / "right"
+)
+```
+
+A merge is three-way over immutable snapshots. For each key:
+
+- both sides equal: keep the value;
+- left equals base: take right;
+- right equals base: take left;
+- otherwise it is a conflict.
+
+`strategy="fail"` raises `MergeConflict` with the conflicting keys and creates
+nothing. `strategy="left"` or `"right"` resolves conflicts to that side and
+records the resolved keys in the new branch manifest. The merge branch records
+`parent` (left), `parents` (left and right), `merged_from` (base), the strategy,
+and conflict keys. It is not a Git commit graph and has no automatic merge
+commit on a working branch.
+
 ## CLI
 
 ```bash
@@ -48,6 +75,8 @@ mycelium branch-log ./corpus.npz feature --json
 mycelium branch-checkout ./corpus.npz main ./corpus-main.npz
 mycelium branch-delete ./corpus.npz old --force
 mycelium branch-gc ./corpus.npz --keep 10
+mycelium branch-diff ./corpus.npz left right --json
+mycelium branch-merge ./corpus.npz base left right merged --strategy fail
 ```
 
 `branch-gc` keeps the newest `--keep` branches and always keeps `HEAD`. It
@@ -94,7 +123,9 @@ missing snapshot fails closed.
 - A read-only handle can branch only when its WAL is empty.
 - Branch snapshots are local `.myc` files, not portable `MYCS3`/`MYCS4`
   snapshots. Export the working database when you need a portable artifact.
-- There is no merge or automatic conflict resolution. Create a new database
-  from the branch you want and continue there.
+- Merge is three-way over whole records. There is no per-field merge, rename
+  detection, or automatic conflict resolution beyond `strategy=left|right`.
+- There is no remote, push, pull, or branch lock. Do not merge while another
+  writer is mutating the same branch root.
 - Branch retention is explicit. Nothing is deleted until `branch-delete` or
   `branch-gc`.

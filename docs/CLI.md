@@ -70,6 +70,9 @@ remote-record URL INDEX [--header NAME=VALUE] [--verify]
 branch PATH NAME [--message TEXT] [--parent NAME] [--root DIR]
 branches PATH [--root DIR]
 branch-log PATH [NAME] [--root DIR]
+branch-diff PATH LEFT RIGHT [--root DIR]
+branch-merge PATH BASE LEFT RIGHT TARGET [--strategy fail|left|right]
+             [--message TEXT] [--root DIR]
 branch-checkout PATH NAME TARGET [--overwrite] [--root DIR]
 branch-delete PATH NAME [--force] [--root DIR]
 branch-gc PATH [--keep N] [--root DIR]
@@ -112,6 +115,8 @@ branch-gc PATH [--keep N] [--root DIR]
 | `branch` | Flush the database and create an immutable named snapshot branch with parent, hash, count, dimension, and lane metadata. |
 | `branches` | List branch manifests and show `HEAD`. |
 | `branch-log` | Walk branch ancestry from `HEAD` or a named branch. |
+| `branch-diff` | Compare two branch snapshots: added, removed, and changed keys. |
+| `branch-merge` | Three-way merge `base`, `left`, and `right` into a new branch. `fail` stops on conflicts; `left`/`right` resolve them. |
 | `branch-checkout` | Restore a branch snapshot into a new writable database and move `HEAD` to it. |
 | `branch-delete` | Delete a branch. `HEAD` requires `--force`. |
 | `branch-gc` | Keep the newest `N` branches and always keep `HEAD`. |

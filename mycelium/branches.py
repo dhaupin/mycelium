@@ -5,8 +5,9 @@ its parent, creation time, hash, count, dimension, and lane. Branching never
 changes the source database. Checking out restores the branch snapshot into a
 new writable database and moves ``HEAD`` to that branch.
 
-This is local time travel, not a distributed version control system. There is
-no merge, remote, or concurrent branch writer.
+This is local time travel, not a distributed version control system. Merge is a
+three-way operation over immutable branch snapshots; there is no remote or
+concurrent branch writer.
 """
 
 from __future__ import annotations
@@ -21,6 +22,12 @@ from pathlib import Path
 
 FORMAT = "mycelium-branch@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class MergeConflict(ValueError):
+    def __init__(self, conflicts):
+        super().__init__(f"merge has {len(conflicts)} conflict(s)")
+        self.conflicts = conflicts
 
 
 class BranchStore:
@@ -124,6 +131,132 @@ class BranchStore:
             current = entry.get("parent")
         return entries
 
+    def diff(self, left: str, right: str):
+        left_map = self._records(left)
+        right_map = self._records(right)
+        added = sorted(set(right_map) - set(left_map))
+        removed = sorted(set(left_map) - set(right_map))
+        changed = []
+        for key in sorted(set(left_map) & set(right_map)):
+            left_vector, left_payload = left_map[key]
+            right_vector, right_payload = right_map[key]
+            if left_vector != right_vector or left_payload != right_payload:
+                changed.append(
+                    {
+                        "key": key,
+                        "vector_changed": left_vector != right_vector,
+                        "payload_changed": left_payload != right_payload,
+                    }
+                )
+        return {
+            "left": left,
+            "right": right,
+            "added": added,
+            "removed": removed,
+            "changed": changed,
+            "counts": {
+                "left": len(left_map),
+                "right": len(right_map),
+                "added": len(added),
+                "removed": len(removed),
+                "changed": len(changed),
+            },
+        }
+
+    def merge(
+        self,
+        base: str,
+        left: str,
+        right: str,
+        target: str,
+        *,
+        message: str | None = None,
+        strategy: str = "fail",
+    ):
+        if strategy not in ("fail", "left", "right"):
+            raise ValueError("strategy must be fail, left, or right")
+        self._check_name(target)
+        if (self.root / "branches" / target).exists():
+            raise FileExistsError(f"branch already exists: {target}")
+        base_entry = self.get(base)
+        left_entry = self.get(left)
+        right_entry = self.get(right)
+        if len({base_entry["dim"], left_entry["dim"], right_entry["dim"]}) != 1:
+            raise ValueError("cannot merge branches with different dimensions")
+        base_map = self._records(base)
+        left_map = self._records(left)
+        right_map = self._records(right)
+        merged = {}
+        conflicts = []
+        for key in sorted(set(base_map) | set(left_map) | set(right_map)):
+            original = base_map.get(key)
+            mine = left_map.get(key)
+            theirs = right_map.get(key)
+            if mine == theirs:
+                if mine is not None:
+                    merged[key] = mine
+            elif mine == original:
+                if theirs is not None:
+                    merged[key] = theirs
+            elif theirs == original:
+                if mine is not None:
+                    merged[key] = mine
+            else:
+                conflicts.append(
+                    {
+                        "key": key,
+                        "base": original is not None,
+                        "left": mine is not None,
+                        "right": theirs is not None,
+                    }
+                )
+                if strategy == "left" and mine is not None:
+                    merged[key] = mine
+                elif strategy == "right" and theirs is not None:
+                    merged[key] = theirs
+        if conflicts and strategy == "fail":
+            raise MergeConflict(conflicts)
+        base_snapshot = self.root / "branches" / base / base_entry["snapshot"]
+        from .db import MyceliumDB
+
+        temporary = self.root / "branches" / f".{target}.merge-{os.getpid()}"
+        shutil.rmtree(temporary, ignore_errors=True)
+        temporary.mkdir(parents=True)
+        merged_path = temporary / "merged.myc"
+        database = MyceliumDB.restore(
+            base_snapshot, merged_path, overwrite=True, dim=base_entry["dim"]
+        )
+        try:
+            for key in base_map:
+                if key not in merged:
+                    database.delete(key)
+            for key, (vector, payload) in merged.items():
+                if base_map.get(key) != (vector, payload):
+                    database.put(key, vector, payload)
+            database.close()
+            data = merged_path.read_bytes()
+        finally:
+            shutil.rmtree(temporary, ignore_errors=True)
+        manifest = {
+            "format": FORMAT,
+            "name": target,
+            "parent": left,
+            "parents": [left, right],
+            "merged_from": base,
+            "strategy": strategy,
+            "conflicts": [item["key"] for item in conflicts],
+            "created": datetime.now(timezone.utc).isoformat(),
+            "snapshot": "snapshot.myc",
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+            "count": len(merged),
+            "dim": base_entry["dim"],
+            "lane": base_entry.get("lane"),
+            "message": message,
+        }
+        self._publish(target, data, manifest)
+        return {"branch": manifest, "conflicts": conflicts, "applied": len(merged)}
+
     def checkout(self, name: str, target, overwrite: bool = False):
         from .db import MyceliumDB
 
@@ -159,6 +292,42 @@ class BranchStore:
             self.delete(entry["name"], force=True)
             removed.append(entry["name"])
         return {"kept": sorted(keep_names), "removed": sorted(removed)}
+
+    def _records(self, name: str):
+        from .db import MyceliumDB
+
+        entry = self.get(name)
+        path = self.root / "branches" / name / entry["snapshot"]
+        database = MyceliumDB.open(path, readonly=True)
+        try:
+            page = database.scan(
+                limit=max(1, len(database)), include_vectors=True
+            )
+            return {
+                item.key: (
+                    tuple(float(value) for value in item.vector),
+                    item.payload,
+                )
+                for item in page.items
+            }
+        finally:
+            database.close()
+
+    def _publish(self, name: str, data: bytes, manifest: dict):
+        directory = self.root / "branches" / name
+        temporary = self.root / "branches" / f".{name}.tmp-{os.getpid()}"
+        shutil.rmtree(temporary, ignore_errors=True)
+        temporary.mkdir(parents=True)
+        try:
+            _write_bytes(temporary / "snapshot.myc", data)
+            _write_json(temporary / "branch.json", manifest)
+            os.replace(temporary, directory)
+        except Exception:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
+        if self.head() is None:
+            self.set_head(name)
+        return manifest
 
     def _read(self, directory: Path):
         try:

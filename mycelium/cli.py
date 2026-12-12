@@ -846,6 +846,24 @@ def cmd_branches(args) -> dict:
     )
 
 
+def cmd_branch_diff(args) -> dict:
+    return _result(
+        "branch-diff", path=str(args.path), **(_branch_store(args).diff(args.left, args.right))
+    )
+
+
+def cmd_branch_merge(args) -> dict:
+    result = _branch_store(args).merge(
+        args.base,
+        args.left,
+        args.right,
+        args.target,
+        message=args.message,
+        strategy=args.strategy,
+    )
+    return _result("branch-merge", path=str(args.path), **result)
+
+
 def cmd_branch_log(args) -> dict:
     entries = _branch_store(args).log(args.name)
     return _result("branch-log", path=str(args.path), count=len(entries), branches=entries)
@@ -1442,6 +1460,28 @@ def build_parser() -> argparse.ArgumentParser:
     branch_log.add_argument("--root")
     branch_log.set_defaults(handler=cmd_branch_log)
 
+    branch_diff = _command(
+        subparsers, "branch-diff", "compare two branch snapshots"
+    )
+    branch_diff.add_argument("path")
+    branch_diff.add_argument("left")
+    branch_diff.add_argument("right")
+    branch_diff.add_argument("--root")
+    branch_diff.set_defaults(handler=cmd_branch_diff)
+
+    branch_merge = _command(
+        subparsers, "branch-merge", "three-way merge branch snapshots"
+    )
+    branch_merge.add_argument("path")
+    branch_merge.add_argument("base")
+    branch_merge.add_argument("left")
+    branch_merge.add_argument("right")
+    branch_merge.add_argument("target")
+    branch_merge.add_argument("--strategy", choices=("fail", "left", "right"), default="fail")
+    branch_merge.add_argument("--message")
+    branch_merge.add_argument("--root")
+    branch_merge.set_defaults(handler=cmd_branch_merge)
+
     branch_checkout = _command(
         subparsers, "branch-checkout", "restore a branch into a new database"
     )
@@ -1774,6 +1814,17 @@ def _human(data: dict) -> str:
         return f"{data['count']} branch(es), head={data['head']}"
     if command == "branch-log":
         return " -> ".join(entry["name"] for entry in data["branches"])
+    if command == "branch-diff":
+        counts = data["counts"]
+        return (
+            f"added={counts['added']} removed={counts['removed']} "
+            f"changed={counts['changed']}"
+        )
+    if command == "branch-merge":
+        return (
+            f"merged into {data['branch']['name']} "
+            f"({data['applied']} records, {len(data['conflicts'])} conflicts)"
+        )
     if command == "branch-checkout":
         return (
             f"checked out {data['branch']} to {data['target']} "
