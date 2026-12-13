@@ -1105,10 +1105,10 @@ class MyceliumKV:
                     fresh = codec.encode_batch([self._vectors[index] for index in missing])
                     for index, code in zip(missing, fresh):
                         self._codes[index] = code
-                encoded = [bytes(code) for code in self._codes]
-                arrays["codes"] = np.frombuffer(
-                    b"".join(encoded), dtype=np.uint8
-                ).reshape(len(encoded), codec.nbytes)
+                codes = np.empty((len(self._codes), codec.nbytes), dtype=np.uint8)
+                for index, code in enumerate(self._codes):
+                    codes[index] = np.frombuffer(code, dtype=np.uint8)
+                arrays["codes"] = codes
                 if hasattr(codec, "fit_arrays"):
                     center, scale = codec.fit_arrays()
                 elif hasattr(codec, "base"):
