@@ -31,8 +31,11 @@ Confirm the installed commands:
 
 ```bash
 mycelium --version
-mycelium-db --help
+npx mycelium-db --help
 ```
+
+`npx` finds the CLI in a project install. Use `npm install -g mycelium-db`
+when you want `mycelium-db` on your PATH.
 
 From a checkout, install the research extras and run the example:
 
@@ -84,8 +87,8 @@ const { MyceliumSnapshot } = require("mycelium-db");
 The Node CLI exposes the same reads with stable JSON:
 
 ```bash
-mycelium-db inspect notes.mycs --json
-mycelium-db search notes.mycs --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" --k 2 --json
+npx mycelium-db inspect notes.mycs --json
+npx mycelium-db search notes.mycs --vector "[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8]" --k 2 --json
 ```
 
 ## Command-line quickstart
