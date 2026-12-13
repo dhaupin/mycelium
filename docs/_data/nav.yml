@@ -12,6 +12,8 @@
     url: /package
   - title: Database contract
     url: /db
+  - title: Releases and registry status
+    url: /releases
 - title: Storage
   items:
   - title: Mycelium byte formats

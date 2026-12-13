@@ -335,6 +335,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
   doctor gates pass; current full suite is 948 Python and 247 Node; geometry
   tests 15/15.
+
+- T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
+  PyPI, native PyPI, and crates.io APIs by
+  `python scripts/generate_releases.py` into `web/src/data/releases.json`.
+  `npm run releases:sync` refreshes it; `npm run releases:check` fails when the
+  JSON no longer matches the changelog or local version. The build's prebuild
+  re-reads the changelog offline, so version bumps cannot leave the page
+  silently stale. Tests: `tests/test_releases.py`.
 - T151 polish (2026-12-12): home CTAs now go to `/hobbyist` and `/developer`;
   internal route links use `Link`; the suite launcher lists ten family apps;
   docs add `/install` (no trailing slash) with Python, Node, and CLI
@@ -382,7 +390,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
   decoding, and the PyPI OIDC release workflow are in place. The 0.2.0 release
   remains three wheels; the next release adds Linux aarch64.
-- Site discovery: `robots.txt` points at `sitemap.xml` (19 URLs) on the
+- Site discovery: `robots.txt` points at `sitemap.xml` (27 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
   `SearchSpec` + `visibility`; canonical JSON omits public visibility and the

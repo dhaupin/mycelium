@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODULE_PATH = ROOT / "scripts" / "generate_releases.py"
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("generate_releases", MODULE_PATH)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_changelog_parser_keeps_the_dated_releases():
+    module = _module()
+    releases, unreleased = module.parse_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    assert [release["version"] for release in releases] == ["0.2.0", "0.1.0"]
+    assert all(release["date"] for release in releases)
+    assert releases[0]["summary"].startswith("First tagged, provenance-bearing release.")
+    assert any(section["name"] == "Added" for section in releases[0]["sections"])
+    assert unreleased is not None
+    assert unreleased["sections"]
+
+
+def test_generated_release_data_matches_the_changelog():
+    module = _module()
+    data = json.loads((ROOT / "web" / "src" / "data" / "releases.json").read_text(encoding="utf-8"))
+    releases, _ = module.parse_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+
+    assert data["schema"] == module.SCHEMA
+    assert data["local_version"] == package["version"]
+    assert [release["version"] for release in data["releases"]] == [
+        release["version"] for release in releases
+    ]
+    assert data["warnings"] == []
+    assert {registry["id"] for registry in data["registries"]} == {
+        "npm",
+        "PyPI",
+        "Native PyPI",
+        "crates.io",
+    }
+
+
+def test_release_check_is_green():
+    module = _module()
+    assert module.main(["--check", "--quiet"]) == 0
+
+
+def test_live_sync_persists_a_changed_registry_snapshot(tmp_path, monkeypatch):
+    module = _module()
+    output = tmp_path / "releases.json"
+    monkeypatch.setattr(module, "OUTPUT", output)
+    output.write_text(json.dumps(module._payload({}, offline=True, timeout=0.1)), encoding="utf-8")
+
+    registry = {
+        "id": "npm",
+        "project": "mycelium-db",
+        "page": "https://www.npmjs.com/package/mycelium-db",
+        "version": "9.9.9",
+        "published_at": "2026-12-12T00:00:00Z",
+        "status": "ahead",
+        "stale": False,
+    }
+    monkeypatch.setattr(module, "registry_snapshot", lambda local, timeout, previous: ([registry], "live"))
+    assert module.main(["--quiet"]) == 0
+
+    data = json.loads(output.read_text(encoding="utf-8"))
+    assert data["registries"] == [registry]
+    assert data["registry_status"] == "live"

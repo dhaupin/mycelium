@@ -23,7 +23,11 @@ disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
 24-hour soak still needs a durable host. T140 freezes the formats and T145 adds
 `persist_index=False`; next is 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
 and fully
-published. T42/T52 collection remains paused behind ADR-53/C1. T150 is done: the
+published. T156 is the generated release ledger: `scripts/generate_releases.py`
+reads CHANGELOG.md and the four public registries into
+`web/src/data/releases.json`; `npm run releases:sync` refreshes it and
+`releases:check` gates staleness. T42/T52 collection remains paused behind
+ADR-53/C1. T150 is done: the
 coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
 docs. The codec registry has
@@ -3145,3 +3149,24 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Remaining: set the Cloudflare Pages dashboard build command to `npm run
   build`, run the first docs deploy at `docs.creadev.org/mycelium`, smoke
   production after the PR merges, and open the PR to `staging`.
+
+
+## 2026-12-12 - T154: site/docs fiction pass and release ledger
+
+- Theme: `site.config.js` and `docs/_config.yml` default to `light` +
+  `bestiary`; docs paint the scheme from static HTML before JS. The temporary
+  `web/public/theme-default.js` shim stays until coreforge's boot reads
+  `theme.defaultScheme`.
+- Releases: `scripts/generate_releases.py` writes
+  `web/src/data/releases.json` from `CHANGELOG.md` and the npm, both PyPI, and
+  crates.io APIs. `npm run releases:sync` refreshes; `npm run releases:check`
+  and CI/release workflows gate it. `/releases` and docs `/releases` render it.
+- Content: removed stale Python site-build commands, old committed-`web/dist`
+  descriptions, stale route/test counts, and the "no replication" claim.
+  Community data now copies to `web/public/data/community` in
+  `experiments.community_store`.
+- Verified: `npm run build` 28 baked pages, sitemap 27; `npm run doctor` 26
+  gates, 0 fails; `sync:check` PASS; `check_docs.py` 155 files, 0 missing;
+  `check_release.py` 0.2.0; Python 909 passed (23 skipped); Node 247 passed.
+- Next: cut a coreforge release that contains PR #184, consume it, and remove
+  `web/public/theme-default.js`.

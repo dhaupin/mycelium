@@ -42,6 +42,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
   and closed-state rules.
 - [Package vertical slice](/mycelium/package) for the clean public surface.
 - [Byte formats](/mycelium/format) for MYCS3, MYCD3, and the packed codes.
+- [Releases and registry status](/mycelium/releases) for the generated release
+  ledger and the registry checks behind it.
 
 ## Search and lanes
 

@@ -138,7 +138,8 @@ export default function Findings() {
 python -m experiments.duoprism_family_scan
 python -m experiments.penrose_tiling
 python -m experiments.regular_polytopes
-python -m experiments.build_web
+python -m experiments.build_web   # refresh web/public/data (legacy copier)
+npm run build
 python -m pytest -q`}</pre>
         </div>
       </section>

@@ -14,9 +14,8 @@ reads one generated, read-only `MYCS3` snapshot.
 ## Build
 
 ```bash
-python -m experiments.community_store
-python -m experiments.build_web   # refresh web/public/data
-npm run build                      # render web/dist
+python -m experiments.community_store   # labs/data + web/public/data
+npm run build                           # render web/dist
 ```
 
 The generator writes:
@@ -27,7 +26,7 @@ The generator writes:
 - `labs/data/community/community_receipt.json` - the round-trip, checksum,
   tamper, and stale-pointer receipt.
 
-`experiments.build_web` copies those three files to
+`experiments.community_store` writes the same three files to
 `web/public/data/community/`; `npm run build` renders `/community` from
 `web/src/pages/Community.jsx`.
 

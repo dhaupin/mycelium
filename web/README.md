@@ -1,63 +1,58 @@
 # web
 
-Cloudflare Pages project root for the mycelium site.
+Cloudflare Pages project root for the mycelium site. The site is a coreforge
+React shell; the source is `src/`, `public/`, `index.html`, and the root
+`site.config.js`. `dist/` is generated and ignored.
 
-- `dist/` is the legacy committed static output during the coreforge
-  migration: plain HTML/JS, no runtime dependencies. It is generated, not
-  hand-edited.
-- `public/js/` is the source of truth for browser code during the migration.
-  The legacy Python builder copies it into `dist/js/`.
-- `public/data/` holds the public reports, community snapshot, and geometry
-  payloads. The legacy builder generates it from `labs/data` and copies it
-  into `dist/data/`.
-- `public/_headers`, `_routes.json`, `_redirects`, `host-policy.json`, and
-  `task-manifest.json` are the static Pages contract.
-- `functions/` contains the bounded Pages Functions. It stays beside `dist/`,
-  not inside it, because Pages discovers Functions at the project root.
+## Build
 
-The active migration plan is in `../labs/COREFORGE_MIGRATION.md`.
+From the repository root:
+
+```bash
+npm ci
+npm ci --prefix web
+npm run build
+npm run doctor
+```
+
+`npm run build` renders every route into `web/dist`; `web/dist` is not
+committed. The Pages build runs the same `web` package build.
 
 ## Routes
 
 - `/` is the product home: promises, how it works, audience lanes, proof, and
-  the honest boundary between what ships and what does not.
-- `/hobbyist`, `/developer`, and `/agent` are the three marketing lanes. Each
-  has one job, one on-ramp, and links back to the shared proof.
-- `/research` is the hub for the geometry pages, findings, succession proof,
-  store proof, lane frontier, and browser lab.
-- `/d4-store`, `/lanes`, `/succession`, `/community`, `/lab`, and `/bench` stay
-  technical: they are the receipts, not the lander.
+  the boundary between what ships and what does not.
+- `/install`, `/hobbyist`, `/developer`, and `/agent` are the on-ramps.
+- `/research` is the geometry hub.
+- `/d4-store`, `/lanes`, `/succession`, `/community`, `/lab`, `/bench`, and
+  `/releases` are the technical receipts.
+- `/releases` reads `src/data/releases.json`, generated from `CHANGELOG.md`
+  and the public registry APIs by `python scripts/generate_releases.py`.
 
-`community.html` reads a public `MYCS3` snapshot through
-`public/js/community-reader.mjs` and fails closed on a stale pointer, a tampered byte,
-or a non-public lane.
+## Data
 
-`lab.html` is the local browser lane lab. It starts only after explicit consent,
-uses one Web Worker, and has no upload path.
+`public/data/` holds the public reports, community snapshot, and geometry
+payloads. `python -m experiments.community_store` refreshes the community
+snapshot in both `labs/data/community/` and `public/data/community/`.
+`public/js/codec-core.js` is a generated copy of `shared/codec-core.js`; the
+legacy Python data copier (`python -m experiments.build_web`) refreshes it.
 
-`bench.html` is the local browser benchmark arena. It runs fixed workloads in
-`public/js/bench-worker.mjs`, labels results `field`, and keeps aggregate reports
-local until the user explicitly copies one.
-
-## Rebuild
-
-```bash
-python -m experiments.build_web
-```
-
-This regenerates `dist/` from the geometry code. Do not hand-edit `dist/`.
+`public/_headers`, `_routes.json`, `_redirects`, `host-policy.json`, and
+`task-manifest.json` are the static Pages contract. `functions/` contains the
+bounded Pages Functions; it stays beside `dist/`, not inside it, because Pages
+discovers Functions at the project root.
 
 ## Cloudflare Pages
 
 | Setting | Value |
 | --- | --- |
 | Root directory | `web` |
-| Build command | `exit 0` |
+| Build command | `npm run build` |
 | Build output directory | `dist` |
 | Functions | `web/functions` auto-detected |
 
-The site is committed prebuilt, so Pages does not install Python or numpy. The
-`exit 0` command keeps the Functions path enabled without a real build step.
+The web package needs Node 20.19 or newer. It does not need Python, numpy, or
+the repository root.
 
 ## Local preview
 
@@ -67,7 +62,7 @@ From the repo root:
 npm run preview
 ```
 
-Or directly:
+Or from `web`, after the root dependencies are installed:
 
 ```bash
 cd web

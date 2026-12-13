@@ -198,3 +198,19 @@ def test_docs_links_resolve_to_a_docs_page():
             if slug not in permalinks:
                 broken.append((page_id(page), href))
     assert not broken, broken
+
+
+def test_releases_page_reads_the_generated_ledger():
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    html = (WEB / "releases" / "index.html").read_text(encoding="utf-8")
+    assert f"{package['version']} release ledger" in html
+    for project in ("mycelium-db", "mycelium-db-native"):
+        assert project in html
+    assert "Registry snapshot" in html
+    assert "changelog entries" in html
+    assert "SLSA provenance attestation" not in html
+
+
+def test_pages_load_the_default_scheme_fallback():
+    for page in PAGES:
+        assert "theme-default.js" in page.read_text(encoding="utf-8")

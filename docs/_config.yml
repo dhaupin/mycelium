@@ -55,7 +55,7 @@ docs_url: https://docs.creadev.org/mycelium
 theme_key: site-theme
 scheme_key: site-paint-scheme
 default_mode: light
-default_scheme: petrol
+default_scheme: bestiary
 
 markdown: kramdown
 highlighter: rouge

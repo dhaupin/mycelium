@@ -102,7 +102,7 @@ export default function Lanes() {
             </article>
             <article className="card">
               <h3>What is missing</h3>
-              <p>Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough. This ballot is synthetic; real maintainer, release, and community sign-off are missing.</p>
+              <p>Node 7+5 conformance is recorded at 101 B/code. This ballot is synthetic; real maintainer, release, and community sign-off are missing.</p>
             </article>
           </div>
           <p className="sub">

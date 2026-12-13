@@ -53,9 +53,10 @@ npm run smoke:edge
   pass.
 - **Portable by default.** A snapshot must survive a Python/Node boundary.
 - **Generated site output is not committed.** Edit `web/src`, `web/public`, or
-  `site.config.js`, then run `npm run build`. `web/dist/` is ignored. If you
-  changed community or lane data, run `python -m experiments.build_web` first
-  to refresh `web/public/data`, then rebuild.
+  `site.config.js`, then run `npm run build`. `web/dist/` is ignored. Community
+  data refreshes with `python -m experiments.community_store`. The legacy
+  Python data copier `python -m experiments.build_web` is only for
+  `web/public/data` and `web/public/js`; it also writes the ignored `web/dist`.
 - **No new dependency without a reason.** Prefer the standard library unless
   the dependency is measured and necessary.
 

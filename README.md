@@ -147,10 +147,16 @@ DB contract is in
 
 **Shipping today**
 
-- Python and Node read and write `MYCS3` snapshots.
+- Python and Node read and write `MYCS3` snapshots; `MYCS4` adds a section
+  directory and bounded range reads.
 - `MYCD3` deltas replay puts and tombstones with CRC32.
-- One-writer local DB with WAL, close-on-context, and checksums.
-- Payload filters, prefix/range reads, conditional writes, and bounded counts.
+- One-writer local DB with WAL, close-on-context, checksums, transactions,
+  branches, backups, and one-way local replication.
+- Payload filters, prefix/range reads, conditional writes, scans, and bounded
+  counts.
+- A read-only PostgreSQL-wire SQL subset and a JSON HTTP API with scoped auth.
+- Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
+  readers.
 - Local 4-shard fanout and a bounded browser lab.
 - Lane-level public/private scope with `--lane-visibility` and a per-export
   `--release-lane` gate.
@@ -162,10 +168,11 @@ DB contract is in
   replication and an HTTP target exist; they are not a distributed cluster.
 - Cross-shard transactions or online rebalancing.
 - A managed service or hosted control plane.
-- A `SearchSpec`-driven query planner. Search identity is in the lane spec and
-  hash today; the store still selects its index separately.
+- A general cost-based planner across every index. SQL vector search and
+  payload pushdown work for the supported subset; the store still selects its
+  index separately.
 - Universal ranking claims: the frontier is corpus-specific.
-- Real community voting and the roster. C1 now stores the roster, proposals,
+- Real community voting and the roster. C1 stores the roster, proposals,
   ballots, and receipts in MyceliumDB and exports a read-only `MYCS3` snapshot
   for `/community`, but the roster is empty and no ballots exist. Opening real
   collection is still a separate decision.
@@ -203,7 +210,9 @@ viewers are still public.
   both PyPI projects carry provenance attestations. 0.1.0 was the untagged
   bootstrap; its registry READMEs are frozen snapshots. The tag lane is the
   release path; evidence is in
-  [labs/reports/T119_RELEASE.md](labs/reports/T119_RELEASE.md).
+  [labs/reports/T119_RELEASE.md](labs/reports/T119_RELEASE.md). The public
+  [release ledger](https://mycelium.creadev.org/releases) is generated from
+  `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
   Next product work: open T42/T52 collection on the C1 store. Research forks
   T10/T11 continue in parallel.
 
@@ -243,6 +252,7 @@ viewers are still public.
 | Looking for the browser benchmark arena | [docs/BENCHMARK.md](docs/BENCHMARK.md#browser-field-arena-b1) — fixed workloads, field reports, `/bench` |
 | Looking for browser compute | [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) |
 | Looking for changes | [CHANGELOG.md](CHANGELOG.md) |
+| Checking releases or registry status | [docs/RELEASES.md](docs/RELEASES.md) — generated ledger, statuses, sync/check |
 | Contributing or reporting a vulnerability | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [GOVERNANCE.md](GOVERNANCE.md) |
 
 Site discovery: [sitemap.xml](https://mycelium.creadev.org/sitemap.xml) ·

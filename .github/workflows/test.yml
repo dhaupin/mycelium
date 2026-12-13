@@ -20,6 +20,7 @@ jobs:
       - run: python -m pytest -q
       - run: python scripts/check_docs.py
       - run: python scripts/check_release.py
+      - run: python scripts/generate_releases.py --check
 
   python-wheel:
     # Install the built wheel in a clean venv and use it from outside the
@@ -145,6 +146,7 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix web
       - run: npm run sync:check
+      - run: python scripts/generate_releases.py --check
       - run: npm run build
       - run: npm run doctor
       - run: npm run check:package

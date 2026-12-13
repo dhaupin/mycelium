@@ -40,6 +40,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   default packed-E8/D4 descriptor digests are pinned by
   `tests/test_format_freeze.py`. No magic or header changed. Report:
   `labs/reports/T140_FORMAT_FREEZE.md`.
+- **Bestiary light defaults.** The site and docs default to light mode with the
+  bestiary paint scheme. Coreforge 1.5.0 carries the docs static scheme and
+  scheme-list support, so the first paint needs no local shim.
+- **Generated release ledger (T156).** `scripts/generate_releases.py` parses
+  `CHANGELOG.md` and reads npm, PyPI, native PyPI, and crates.io into
+  `web/src/data/releases.json`. `/releases` renders the ledger, and
+  `npm run releases:sync`/`releases:check` keep it current. Docs:
+  `docs/RELEASES.md`; tests: `tests/test_releases.py`.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
   `web/src`, and `web/public` with coreforge 1.4.1. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.

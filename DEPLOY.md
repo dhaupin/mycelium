@@ -64,7 +64,8 @@ python -m http.server -d web/dist 8000
 ```
 
 `npm run build` is the coreforge wrapper around `prestruct build`; it renders
-all 27 routes into `web/dist`. `npm run doctor` runs the site doctor gates, including
+all 27 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
+doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. The Python contract test reads the built tree:
 
@@ -544,10 +545,14 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    python -m pytest -q tests/test_web_contract.py
    python scripts/check_release.py
    python scripts/check_published.py
+   npm run releases:sync
+   npm run releases:check
    ```
 
    `check_published.py` reads npm, both PyPI projects, and crates.io and exits
-   non-zero on a missing, mismatched, or unreachable registry.
+   non-zero on a missing, mismatched, or unreachable registry. `releases:sync`
+   refreshes the generated `/releases` data; `releases:check` proves the
+   committed JSON still matches `CHANGELOG.md` and the local version.
 
 2. Move the release notes out of `[Unreleased]` and bump every version surface
    in one commit.

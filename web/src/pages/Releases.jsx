@@ -1,89 +1,121 @@
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
-const registries = [
-  ['npm', 'mycelium-db@0.2.0', 'SLSA provenance attestation.', 'https://www.npmjs.com/package/mycelium-db/v/0.2.0'],
-  ['PyPI', 'mycelium-db==0.2.0', 'Wheel and sdist with integrity bundles.', 'https://pypi.org/project/mycelium-db/0.2.0/'],
-  ['Native PyPI', 'mycelium-db-native==0.2.0', 'Linux, macOS, and Windows wheels.', 'https://pypi.org/project/mycelium-db-native/0.2.0/'],
-  ['crates.io', 'mycelium-db 0.2.0', 'Published through trusted publishing.', 'https://crates.io/crates/mycelium-db/0.2.0'],
-]
+const statusCopy = {
+  current: 'Matches the local version.',
+  ahead: 'Ahead of the local version.',
+  behind: 'Behind the local version.',
+  unknown: 'No registry version recorded.',
+}
 
-const notes = [
-  'Remote replication over HTTP and a resumable key cursor.',
-  'Change-feed rotation, durable consumer checkpoints, and pruning.',
-  'MYCS4 codec descriptors and range-readable sections.',
-  'SQL planner, EXPLAIN, and writable PostgreSQL-wire stage 1.',
-  'Branches, three-way merge, transactions, backups, and vector shards.',
-  'Fail-closed hardening for MYCS3, MYCS4, and MYCD3.',
-]
+function dateLabel(value) {
+  if (!value) return 'date unknown'
+  return String(value).slice(0, 10)
+}
+
+function notesFor(release, limit = 6) {
+  return release.sections.flatMap((section) => section.notes).slice(0, limit)
+}
+
+function noteCount(release) {
+  return release.sections.reduce((total, section) => total + section.notes.length, 0)
+}
 
 export default function Releases() {
   const meta = routeMeta('/releases')
   usePageMeta({ siteUrl: site.url, path: '/releases', title: meta.title, description: meta.description })
+  const latest = releases.releases[0] || {}
+  const generated = dateLabel(releases.registry_checked_at || releases.generated_at)
   return (
     <>
       <section className="hero">
         <div className="wrap">
           <p className="eyebrow">Releases</p>
-          <h1>0.2.0 is the first tagged, provenance-bearing release.</h1>
+          <h1>{latest.version ? `${latest.version} release ledger.` : 'Release ledger.'}</h1>
           <p className="lede">
-            It is live on npm, PyPI, and crates.io, and the native PyPI wheel is live for Linux,
-            macOS, and Windows.
+            {latest.summary || 'Release entries are read from CHANGELOG.md and the public registries.'}
+          </p>
+          <p className="sub">
+            Local version <code>{releases.local_version}</code>. The page is generated from{' '}
+            <code>CHANGELOG.md</code> and the npm, both PyPI projects, and crates.io
+            APIs; it does not keep a second copy of the release story.
           </p>
         </div>
       </section>
 
       <section className="section">
         <div className="wrap">
+          <h2 className="section-title">Registry status</h2>
           <div className="grid">
-            {registries.map(([name, version, note, href]) => (
-              <article className="card" key={name}>
-                <h3>{name}</h3>
-                <p><a href={href}><code>{version}</code></a></p>
-                <p>{note}</p>
+            {releases.registries.map((registry) => (
+              <article className="card" key={registry.id}>
+                <h3>{registry.id}</h3>
+                <p>
+                  <a href={registry.version_page || registry.page}>
+                    <code>{registry.project}</code>{registry.version ? ` ${registry.version}` : ''}
+                  </a>
+                </p>
+                <p>{statusCopy[registry.status] || statusCopy.unknown}</p>
+                <p className="sub">
+                  {registry.published_at
+                    ? `Published ${dateLabel(registry.published_at)}.`
+                    : 'Publish time not reported.'}
+                  {registry.stale ? ' Cached; this build did not reach the registry.' : ''}
+                </p>
               </article>
             ))}
           </div>
+          <p className="sub">
+            Registry snapshot: <strong>{releases.registry_status}</strong> · checked {generated}.
+            {releases.registry_status === 'live'
+              ? ' Every public project answered.'
+              : ' Run npm run releases:sync to refresh the cached versions.'}
+          </p>
+          {releases.warnings.length > 0 && (
+            <ul>
+              {releases.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+          )}
         </div>
       </section>
 
-      <section className="section">
-        <div className="wrap">
-          <h2 className="section-title">0.2.0 · 2026-12-12</h2>
-          <p className="sub">
-            First tagged release. The tag is <code>v0.2.0</code>; do not move it.
-          </p>
-          <ul>
-            {notes.map((note) => <li key={note}>{note}</li>)}
-          </ul>
-          <p className="sub">
-            Full notes: <a href={`${site.repo}/blob/main/CHANGELOG.md`}>CHANGELOG.md</a> · release
-            evidence: <a href={`${site.repo}/blob/main/labs/reports/T119_RELEASE.md`}>T119_RELEASE.md</a>.
-          </p>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="wrap">
-          <h2 className="section-title">0.1.0 · bootstrap</h2>
-          <p className="sub">
-            The untagged first upload. It proved the package names and the install paths, but it
-            has no release tag and the npm upload has no provenance. Use 0.2.0.
-          </p>
-        </div>
-      </section>
+      {releases.releases.map((release) => {
+        const notes = notesFor(release)
+        const total = noteCount(release)
+        return (
+          <section className="section" key={release.version}>
+            <div className="wrap">
+              <h2 className="section-title">{release.version} · {release.date}</h2>
+              {release.summary && <p className="sub">{release.summary}</p>}
+              <ul>
+                {notes.map((note) => <li key={note}>{note}</li>)}
+              </ul>
+              <p className="sub">
+                Showing {notes.length} of {total} changelog entries.
+                {' '}<a href={release.url}>Read the full {release.version} entry</a>.
+              </p>
+            </div>
+          </section>
+        )
+      })}
 
       <section className="band band-cta">
         <div className="wrap">
           <h2>Verify a release</h2>
-          <pre className="code">{`pip install mycelium-db==0.2.0
-npm install mycelium-db@0.2.0
-cargo add mycelium-db@0.2.0
+          <pre className="code">{`pip install mycelium-db==${releases.local_version}
+npm install mycelium-db@${releases.local_version}
+cargo add mycelium-db@${releases.local_version}
 python scripts/check_published.py`}</pre>
           <p className="sub">
             The check compares all four public projects with the local version. The release lane
             is <code>.github/workflows/release.yml</code>; every publish job uses OIDC or trusted
             publishing, with no long-lived registry token.
+          </p>
+          <p className="sub">
+            To change this page, edit <code>CHANGELOG.md</code> and run
+            <code> npm run releases:sync</code>. The build only re-reads the changelog; it does not
+            invent a release note.
           </p>
         </div>
       </section>

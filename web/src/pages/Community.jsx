@@ -149,7 +149,7 @@ export default function Community() {
         <div className="wrap">
           <h2>Reproduce</h2>
           <pre className="code">{`python -m experiments.community_store
-python -m experiments.build_web
+npm run build
 python -m pytest -q tests/test_community_store.py tests/test_community_web.py`}</pre>
           <p className="sub">
             The snapshot is built from the lane vote packet, the lane submission, and the evidence

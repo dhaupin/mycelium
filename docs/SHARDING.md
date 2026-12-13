@@ -110,7 +110,7 @@ shard, and merges top-k with the shard id attached.
 On 512 x 64D, 4 compact shards: 93 B/code, 0.0506 MB, Node load 10.3 ms,
 Node search 8.8 ms for 24 queries. Top-1 is exact on all queries; recall@10 is
 0.9958 against the original-vector source because the portable reader searches
-decoded codes. No network shards.
+decoded codes. No network key-hash shards; vector-aware shards and remote `MYCS4` readers are separate contracts.
 
 ## Bounded counts (T73)
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
 const surfaces = [
   ['Python', 'pip install mycelium-db', 'Import mycelium. Optional native wheel: mycelium-db-native.'],
@@ -8,15 +9,28 @@ const surfaces = [
   ['Rust', 'cargo add mycelium-db', 'Library crate mycelium_core.'],
 ]
 
-const published = [
-  ['Python', '0.2.0', 'pip install mycelium-db'],
-  ['Node', '0.2.0', 'npm install mycelium-db'],
-  ['Rust', '0.2.0', 'cargo add mycelium-db'],
-  ['Native Python', '0.2.0', 'pip install mycelium-db-native'],
-]
+const registrySurface = {
+  npm: 'Node',
+  PyPI: 'Python',
+  'Native PyPI': 'Native Python',
+  'crates.io': 'Rust',
+}
+
+const installCommand = {
+  npm: 'npm install mycelium-db',
+  PyPI: 'pip install mycelium-db',
+  'Native PyPI': 'pip install mycelium-db-native',
+  'crates.io': 'cargo add mycelium-db',
+}
 
 export default function Install() {
   const meta = routeMeta('/install')
+  const latest = releases.releases[0] || {}
+  const published = releases.registries.map((registry) => [
+    registrySurface[registry.id] || registry.id,
+    registry.version || 'unpublished',
+    installCommand[registry.id] || registry.project,
+  ])
   usePageMeta({ siteUrl: site.url, path: '/install', title: meta.title, description: meta.description })
   return (
     <>
@@ -93,8 +107,8 @@ python -m examples.quickstart`}</pre>
             </table>
           </div>
           <p className="sub">
-            0.2.0 is the first tagged, provenance-bearing release. npm and both PyPI projects
-            carry attestations. 0.1.0 was the untagged bootstrap.
+            {latest.version} is the current release. {latest.summary} Publish dates and live
+            registry status are on <Link to="/releases">/releases</Link>.
           </p>
         </div>
       </section>

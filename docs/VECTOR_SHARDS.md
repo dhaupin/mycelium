@@ -126,6 +126,6 @@ it; use a MYCS4 range reader instead.
 - Centroids are static. Rebalancing or retraining is an explicit rebuild; there
   is no online migration.
 - Search is a bounded fanout over local shards, not a distributed query plan.
-- There is no replication, cross-shard transaction, or consistency protocol.
+- There is no cross-shard replication, transaction, or consistency protocol. One-way local database replication is a separate feature.
 - The default `nprobe=None` probes all shards. Use a measured recall target
   before lowering it in production.

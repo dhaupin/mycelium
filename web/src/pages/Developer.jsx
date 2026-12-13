@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
 const contract = [
   ['MYCS3', 'magic, compressed manifest, codes, and a SHA-256 checksum over the body'],
@@ -31,7 +32,8 @@ export default function Developer() {
 npm install mycelium-db       # Node
 cargo add mycelium-db         # Rust; library crate is mycelium_core`}</pre>
           <p className="sub">
-            0.2.0 ships on all three registries. From a checkout, use{' '}
+            {releases.local_version} is the current release; registry status is on{' '}
+            <Link to="/releases">/releases</Link>. From a checkout, use{' '}
             <code>pip install -e .</code> and the research tree stays available.
           </p>
         </div>

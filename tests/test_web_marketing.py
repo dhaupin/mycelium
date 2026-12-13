@@ -92,15 +92,15 @@ def test_marketing_pages_name_the_live_registries():
     assert "cargo add mycelium-db" in _text("Developer.jsx")
 
 
-def test_releases_page_names_the_tagged_release_and_is_linked():
+def test_releases_page_reads_the_generated_ledger():
     site = SITE.read_text(encoding="utf-8")
     releases = _text("Releases.jsx")
-    assert "href: '/releases'" in site
-    assert "0.2.0" in releases
-    assert "v0.2.0" in releases
-    assert "mycelium-db@0.2.0" in releases
-    assert "mycelium-db==0.2.0" in releases
-    assert "mycelium-db 0.2.0" in releases
+    assert "path: '/releases'" in site
+    assert "from '../data/releases.json'" in releases
+    assert "releases.local_version" in releases
+    assert "releases.registries" in releases
+    assert "release ledger" in releases
+    assert "changelog entries" in releases
 
 
 def test_home_keeps_unshipped_features_out_of_the_product_claims():

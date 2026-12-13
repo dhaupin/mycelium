@@ -31,9 +31,12 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Geometry:** duoprisms, intersections, Penrose tilings, regular 4-polytopes,
   projections, D4/E8 cell logic.
 - **Store:** `MyceliumKV` and `MyceliumDB` with flat, D4, D4-PQ, E8-PQ, IVF,
-  and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes.
-- **Portability:** `MYCS3` checksummed snapshots, `MYCD3` delta journals, Python
-  read/write, Node read/write.
+  and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes, transactions,
+  branches, backups, and one-way local replication.
+- **Portability:** `MYCS3` checksummed snapshots, `MYCS4` section directories
+  and range reads, `MYCD3` delta journals, Python read/write, Node read/write.
+- **Service surfaces:** a read-only PostgreSQL-wire SQL subset and a JSON HTTP
+  API with scoped bearer auth.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker.
@@ -51,7 +54,9 @@ primitive? It is a research preview, not a drop-in vector database.
   live with all three wheels (Linux x86_64, macOS arm64, Windows x86_64). CI
   now builds a fourth Linux aarch64 wheel for the next release; until then it
   remains a source build. npm and both PyPI projects carry provenance
-  attestations. 0.1.0 was the untagged bootstrap.
+  attestations. 0.1.0 was the untagged bootstrap. The site's
+  [`/releases`](https://mycelium.creadev.org/releases) page reads the current
+  versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 
@@ -156,85 +161,27 @@ Then serve the site:
 python -m http.server -d web/dist 8000
 ```
 
-## T36 bind-up checklist
+## Deploy the site
 
-T36 production bind-up is complete. The edge code and production KV binding are
-live; this checklist is the repeatable rebuild path. The full operator version
-is in [DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy).
+The public site is a coreforge 1.4.1 React build. Cloudflare Pages uses `web`
+as the project root, `npm run build` as the build command, and `dist` as the
+output directory. The docs deploy separately through
+`.github/workflows/docs-deploy.yml` to
+`https://docs.creadev.org/mycelium`.
 
-### What you need
+From a checkout:
 
-- Cloudflare account and the Pages project for this repo.
-- Project name, account ID, and a Pages/Workers API token for CLI work.
-- Permission to create and bind a KV namespace.
-- Dashboard access for rate limiting / Bot Fight Mode.
+```bash
+npm ci
+npm ci --prefix web
+npm run build
+npm run doctor
+python -m pytest -q tests/test_web_contract.py
+```
 
-Never commit the token. The automation environment has no `wrangler` install and
-no Cloudflare credentials, so the production binding is done manually in the
-dashboard.
-
-### Bind it
-
-1. Confirm the Pages project `mycelium-pub` (`mycelium-pub.pages.dev`) and
-   attach the custom domain `mycelium.creadev.org`:
-   - root directory `web`
-   - production branch `main`
-   - preview branch `staging`
-   - build output directory `dist` (relative to `web`)
-   - build command `npm run build`
-   - `web/functions/` present beside the generated `web/dist/`
-2. Create the KV namespace in the Pages project's account:
-   ```bash
-   npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
-   npx wrangler kv namespace list
-   ```
-3. Bind `MYCELIUM_LANE_EDGE_KV` under **Production** in the Pages dashboard:
-   ```text
-   Pages project -> Settings -> Bindings -> Add -> KV namespace
-     variable name: MYCELIUM_LANE_EDGE_KV
-     KV namespace:  MYCELIUM_LANE_EDGE_KV
-   ```
-   The namespace name and binding name are both `MYCELIUM_LANE_EDGE_KV`; the
-   old `LANE_EDGE_KV` name is still accepted as a fallback.
-   `web/wrangler.jsonc` is local-preview only and has no
-   `pages_build_output_dir`, so Cloudflare does not make these dashboard fields
-   read-only. Redeploy after adding the binding.
-   Preview is optional. If the UI exposes a Preview environment, bind the same
-   namespace there; otherwise `staging` reports `degraded` and stays
-   isolate-local. Production does not depend on it.
-4. Add a dashboard rate-limit rule for `/api/lanes/validate` (for example
-   10 requests/minute/IP), and enable Bot Fight Mode if the free plan exposes
-   it. Turnstile is optional.
-5. Preview and production checks:
-   ```bash
-   npm ci && npm run smoke:edge
-   npm run smoke:edge:prod
-   npm run preview
-   curl -i http://127.0.0.1:8788/api/lanes/validate
-   curl -i -X POST http://127.0.0.1:8788/api/lanes/validate \
-     -H 'content-type: application/json' \
-     --data @labs/data/lane_worker_submission.json
-   ```
-   `smoke:edge:prod` checks live readiness, a bounded write, idempotency,
-   readback, and a missing id. The `T44h` kill-switch drill passes for both
-   states: set `LANE_GRID_ENABLED=false`, redeploy, run
-   `npm run drill:edge:kill`, restore the variable, redeploy, and run
-   `EXPECT=enabled npm run drill:edge:kill`.
-6. Deploy: push `main` for a Git-integrated project, or from the repo root:
-   ```bash
-   npx wrangler pages deploy web --project-name <project-name>
-   ```
-7. Verify production:
-   - `/api/lanes/validate` GET → `200`, `status: ready`
-   - POST example → `200`, `status: measured`
-   - second POST within 60s → `429` with `Retry-After`
-   - body >64 KiB → `413`
-   - non-JSON → `415`
-   - `/lanes.html` still `200`
-
-The edge only validates. It never runs the worker and never stores a submission
-body. If the free-tier budget or abuse threshold is hit, disable the edge route
-rather than exhausting the project.
+The edge validator and KV binding are already live. The repeatable operator
+checklist, including the production smoke and kill-switch drill, is in
+[DEPLOY.md](DEPLOY.md#3-t36-preflight-and-deploy). Do not hand-edit `web/dist`.
 
 ## Why sharding is in the day-1 architecture
 
@@ -250,7 +197,8 @@ The first contract is intentionally local:
 - **Fanout:** every shard returns `k`; merge globally.
 
 See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
-`MYCS3` and a Node fanout reader; it does not add network shards.
+`MYCS3` and a Node fanout reader; it does not add network key-hash shards.
+Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Contributing
 

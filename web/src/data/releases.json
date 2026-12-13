@@ -1,0 +1,307 @@
+{
+  "schema": "mycelium-releases@1",
+  "local_version": "0.2.0",
+  "generated_at": "2026-12-13T05:57:11Z",
+  "registry_status": "live",
+  "registry_checked_at": "2026-12-13T05:57:11Z",
+  "registries": [
+    {
+      "id": "npm",
+      "project": "mycelium-db",
+      "page": "https://www.npmjs.com/package/mycelium-db",
+      "version": "0.2.0",
+      "published_at": "2026-12-12T05:21:05.719Z",
+      "status": "current",
+      "stale": false,
+      "version_page": "https://www.npmjs.com/package/mycelium-db/v/0.2.0"
+    },
+    {
+      "id": "PyPI",
+      "project": "mycelium-db",
+      "page": "https://pypi.org/project/mycelium-db/",
+      "version": "0.2.0",
+      "published_at": "2026-12-12T05:19:29.470446Z",
+      "status": "current",
+      "stale": false,
+      "version_page": "https://pypi.org/project/mycelium-db/0.2.0/"
+    },
+    {
+      "id": "Native PyPI",
+      "project": "mycelium-db-native",
+      "page": "https://pypi.org/project/mycelium-db-native/",
+      "version": "0.2.0",
+      "published_at": "2026-12-12T05:10:06.368860Z",
+      "status": "current",
+      "stale": false,
+      "version_page": "https://pypi.org/project/mycelium-db-native/0.2.0/"
+    },
+    {
+      "id": "crates.io",
+      "project": "mycelium-db",
+      "page": "https://crates.io/crates/mycelium-db",
+      "version": "0.2.0",
+      "published_at": "2026-12-12T05:08:47.375661Z",
+      "status": "current",
+      "stale": false,
+      "version_page": "https://crates.io/crates/mycelium-db/0.2.0"
+    }
+  ],
+  "releases": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-12",
+      "summary": "First tagged, provenance-bearing release. It adds the SQL and HTTP surfaces, MYCS4 snapshots, branch/backup/transaction/replication workflows, the change feed, a generic codec descriptor, and a fail-closed hardening pass over every portable format.",
+      "sections": [
+        {
+          "name": "Added",
+          "notes": [
+            "Remote replication over HTTP. HttpReplicationTarget drives the JSON API transaction endpoint, so replicate() can copy writes and deletes to a remote Mycelium server. It uses a resumable key cursor, supports dry-run and keep-extra, and rejects a target whose dimension, count, or fit receipt disagrees. CLI: replicate --target-url.",
+            "Change-feed rotation and checkpoints. ChangeFeed now rotates into checksummed segments with an atomic manifest, keeps durable per-consumer checkpoints, and exposes read_new, follow, verify, rebuild_manifest, and prune. CLI: changes --checkpoint/--follow/--verify/--prune-keep.",
+            "MYCS4 codec descriptor. MYCS4 manifests can carry codec_descriptor {id, version, params, digest}. MYCS3 stays frozen, and legacy MYCS4 files read through the string codec. Python and Node reject unknown ids, bad versions, digest mismatches, and manifest disagreement.",
+            "Format and API hardening. Portable readers now raise ValueError for malformed MYCS3/MYCS4/MYCD3 instead of leaking zlib, struct, UTF-8, or index errors. Manifests validate ranges, unique keys, payload lengths, and code width. The HTTP API rejects bad Content-Length, oversized bodies, limits above 1000, and unknown boolean query values. A negative corpus and seeded fuzz harness cover all three formats.",
+            "HTTP stats and metrics. GET /v1/collections/{name}/stats returns the full database stats object, and GET /v1/metrics exposes Prometheus text metrics for records, dimension, read-only state, snapshot/WAL bytes, and fit generation.",
+            "Scoped HTTP API keys. HttpApiServer(api_keys={...}) accepts read, write, and admin scopes with constant-time token comparison. serve-http --api-key TOKEN:SCOPE is repeatable; --token remains admin.",
+            "Opt-in change feed. ChangeFeed records sequence-numbered put/delete events for every public write path when change_log=True or a path is passed to MyceliumDB.open. Exclusive after cursors, tail, stats, custom paths, MYCELIUM_CHANGE_LOG CLI enablement, and mycelium changes. Docs: docs/CHANGEFEED.md.",
+            "HTTP atomic writes. POST /v1/collections/{name}/transaction validates a bounded list of put/delete operations and applies it as one write_batch frame; read-only databases return 42501.",
+            "Managed backup snapshots. BackupStore creates named checksummed snapshots with manifests, lists and verifies them, restores into a new database, deletes, and prunes. CLI: backup-snapshot, backups, backup-show, backup-verify, backup-restore, backup-delete, backup-prune. The existing single-file backup command is unchanged.",
+            "Explicit transactions. MyceliumDB.transaction() stages puts and deletes, exposes staged reads, commits one write_batch WAL frame, and rolls back on error. Context-manager support; read-only commit rejection. Docs: docs/TRANSACTIONS.md.",
+            "Incremental replication. compare() and replicate() in mycelium/replication.py copy writes and deletes between local databases in bounded write_batch frames, with dry-run, keep-extra, idempotence, and dimension/path checks. CLI: replicate.",
+            "Branch diff and three-way merge. BranchStore.diff() reports added, removed, and changed keys between immutable snapshots. BranchStore.merge() performs a local three-way merge with conflict detection, left/right resolution, and a merge branch manifest recording both parents. CLI: branch-diff, branch-merge.",
+            "JSON HTTP API. mycelium/http_api.py serves /health, /v1/tables, /v1/query, collection search, record reads/writes, keyset pagination, optional bearer auth, CORS, read-only rejection, and one JSON error envelope. It reuses the SQL Engine and SearchBudget; CLI serve-http.",
+            "Vector-aware sharding. mycelium/vector_shard.py adds deterministic k-means VectorShardSpec routing, partition_records(), search_vector_shards() with bounded nprobe fanout, and VectorShardedDB with a checksummed manifest, key-directory rebuild, misplaced-key rejection, and shard snapshots. CLI: vector-shard-train and vector-shard-route.",
+            "Adaptive lane selection. mycelium/lane_select.py adds LaneSelector, LaneChoice, and select_lane(). It filters measured Pareto rows by dimension, bytes, recall, MSE, and kernel, then chooses by bytes, recall, mse, balanced, or latency. CLI: lane-recommend.",
+            "Snapshot branches and time travel. mycelium/branches.py adds BranchStore: immutable branch snapshots under branches/<name>/, parent lineage, HEAD, SHA-256 verification, checkout into a new database, delete, and retention GC. Python: db.branch(), db.branch_store(). CLI: branch, branches, branch-log, branch-checkout, branch-delete, branch-gc.",
+            "Browser/Node MYCS4 range reader. integrations/vant/lib/mycelium-range.js adds HttpRangeSource and RemoteMycs4 using fetch, Uint8Array, and DataView. It fetches the header, directory, manifest, and one record's ranges, reports request/byte stats, sends If-Match, and fails closed on ignored ranges or ETag changes. The test server includes the CORS headers a browser needs.",
+            "SQL planner v1 and EXPLAIN. mycelium/planner.py chooses vector search or scan, translates supported SQL predicates into the payload filter language, and records fallbacks for unsupported metrics, descending order, or missing limits. SQL EXPLAIN/EXPLAIN ANALYZE returns a deterministic JSON plan with execution and search-budget stats. --budget configures the server's SearchBudget.",
+            "HTTP/R2 range reader. mycelium/remote.py adds HttpRangeSource and RemoteSnapshot for MYCS4. A reader fetches the header, directory, manifest, and only the index/key/payload/code ranges it needs; it reports request and byte counts and fails closed when a server ignores Range or an object changes mid-read. CLI: remote-info, remote-record.",
+            "Local lane catalog. LaneCatalog stores data-only LaneSpec records in private/ and public/ roots, reads private first, verifies each record against its canonical hash, and releases a private lane by writing the public copy and removing the private directory. CLI: lane-add, lane-list, lane-show, lane-release.",
+            "Query budgets and explain. MyceliumDB.search_with_budget() accepts recall, latency, byte, candidate, probe, and source budgets and returns a SearchExplain record with the lane, index, candidates, bytes, latency, estimated recall, whether each budget was met, and any fallback. The CLI gains search --budget and --source. Approximate paths report estimated_recall=None instead of inventing a number.",
+            "SQL L1 writes. The PostgreSQL-wire slice now runs single-table INSERT, UPDATE, and DELETE with expressions and parameters. Values are coerced to the inferred column types, duplicate keys and primary-key updates are rejected, and the wire returns INSERT 0 n, UPDATE n, and DELETE n command tags. python -m mycelium.sql opens writable by default and accepts --read-only.",
+            "MYCS4 section-directory snapshots. export_portable(format=\"mycs4\") and mycelium export --format mycs4 write a 64-byte header, a sorted section directory, per-section CRC-32, a manifest content hash, and indexed key, payload, and code sections. Python and Node can read the full file or one record without loading the rest; MYCS3 stays the default writer and remains readable.",
+            "Fit lifecycle and fit receipt. Compact stores now expose refit(), fit_generation, fit_sha256, fit_basis, saturation, and reconstruction. fit_policy (warn, refit, error, ignore) is checked before put, put_many, and write_batch encode, so a policy can refit before clipping instead of repairing afterward. MYCS3 and the native compact metadata carry the receipt; old snapshots read as generation 0.",
+            "Codec registry and scalar-int8 pilot. mycelium/store/codec_registry.py dispatches codec ids and validates the manifest contract. The per-dimension int8 pilot has Python and Node golden bytes, snapshot round-trip coverage, and a documented promotion bar in docs/CODECS.md. It is not a default lane.",
+            "Text holdout for the Hadamard transform. The gate now includes a 1,071-chunk LSA holdout from the repository's own prose. Text sits at the E8 recall ceiling and shows no promotion-level gain, so Hadamard stays opt-in. Report: labs/reports/T83_TEXT_TRANSFORM_GATE.md.",
+            "Read-only PostgreSQL-wire SQL slice. mycelium/sql/ provides a catalog, parser, executor, and pgwire v3 server for SELECT, payload predicates, vector <-> ordering, LIMIT/OFFSET, and information_schema. Trust auth only; no TLS, writes, joins, aggregates, or transactions. docs/SQL.md."
+          ]
+        },
+        {
+          "name": "Changed",
+          "notes": [
+            "Release runbook. DEPLOY.md section 5 is now the canonical release runbook: first-publish status for npm, PyPI, and crates.io; bootstrap commands; the automated job matrix; Trusted Publisher environments; and the tag procedure. scripts/check_published.py checks all four public projects against the local version before a tag.",
+            "Release status refresh. 0.1.0 is documented as an untagged bootstrap; 0.2.0 is the first tagged, provenance-bearing release. The 0.1.0 registry READMEs are frozen snapshots, and the install page says so.",
+            "Docs truth sweep. Lane visibility is now described consistently as a lane-level publication scope across the PRDs, glossary, user flows, migration, succession, CLI, package, and root docs. SearchSpec is documented as lane identity and validation metadata, not a shipped query planner; user-authored lanes default to public unless explicitly marked private. Stale test counts and task ranges were corrected.",
+            "Package names. mycelium-db is live on npm, PyPI, and crates.io, so the Cargo package now matches the product name. The optional native wheel is mycelium-db-native; the library crate remains mycelium_core. Package metadata lists Creadev.org as author and dhaupin as maintainer/contributor.",
+            "Local lab dogfood. The browser lab now states that it runs the same shared codec core that ships in mycelium-db. It is the codec path, not the full database; the browser benchmark arena (B1) is now the second local surface.",
+            "Community dogfood gate. ADR-53 paused T42 real votes and T52 roster collection until C1 stored the roster, proposals, ballots, and receipts in MyceliumDB and exported a read-only MYCS3 snapshot. C1 shipped that store; the roster and votes remain empty until collection is explicitly opened.",
+            "Lane visibility hardening. Reopening a database with a different lane_visibility now raises instead of silently re-scoping and rewriting the source, and ShardedDB normalizes visibility on create, reload, and portable load so a non-canonical value cannot make the directory unopenable.",
+            "Runtime and scale PRDs. The runtime family now includes a site/operations profile for on-prem, business-backend, factory-floor, and automation deployments, and a new PRD_SCALE.md defines scale tiers, external benchmarks, p99/QPS targets, cost metrics, and reliability gates. The product PRD, index, tasks, and agent docs link the new contracts. Nothing is claimed or built at million scale yet.",
+            "README and footer. The root README now follows the product home and lane copy, adds measured performance receipts, and states the not-yet boundary. The site footer carries a © Creadev.org line, and the README links the sitemap for search indexing.",
+            "Marketing site refresh. The generated site now opens on the product: compact E8/D4 codes, portable MYCS3 snapshots, the proof table, and an explicit \"what is real / what is not\" boundary. New routes give the three audience lanes their own on-ramps (hobbyist, developer, agent), and a research hub keeps the geometry pages reachable. The nav, visual system, footer, sitemap, and OG metadata were regenerated from the same builder.",
+            "R0 web cutover. Cloudflare Pages now uses web as the project root and dist as the output. The committed site moved to web/dist/; Pages Functions moved to web/functions/; wrangler.jsonc moved to web/wrangler.jsonc. _routes.json limits Functions to /api/*. Build, test, smoke, drift, and docs paths were updated in the same change.",
+            "Package metadata renamed. PyPI and the repo-root npm package are both mycelium-db; the Python import name stays mycelium. The npm package ships the Node library and CLI under integrations/vant/, not the site or tests.",
+            "T36 edge KV binding. MYCELIUM_LANE_EDGE_KV is the canonical Pages binding name for edge cooldowns and receipts; LANE_EDGE_KV remains a fallback. Pages bindings stay dashboard-managed; wrangler.jsonc is local-preview only and omits pages_build_output_dir so Settings -> Bindings remains editable. Production is bound and reports ready; the staging preview reports degraded because the project UI does not expose a Preview binding."
+          ]
+        },
+        {
+          "name": "Added",
+          "notes": [
+            "Lane-level visibility and search identity. LaneSpec now composes a SearchSpec (policy, candidate budget, nprobe, rerank) with the codec and carries visibility for the whole lane. lane_visibility replaces codec_visibility in local snapshots, MYCS3, readers, DB stats, sharding, and the CLI (--lane-visibility, export --release-lane). Public codec-only hashes and lane ids stay stable; non-default search adds .search-v1-<policy>-c<budget>-n<nprobe>-r<rerank>, and private lanes add .private. Python and the Pages edge canonicalizers agree on both.",
+            "Scale contract and S1 harness. docs/BENCHMARK.md defines the corpus, split, hardware, ground-truth, metric, and failure contract. experiments/corpora.json lists SIFT1M, GIST1M, 20 Newsgroups, digits, and a synthetic corpus; experiments/scale_contract.py validates every result; and experiments/scale_run.py measures exact recall, QPS, percentiles, RSS, and bytes on 100k synthetic and SIFT1M. The first validated results are in labs/data/ and labs/reports/T72_SCALE.md. Flat SIFT1M measured 0.998 recall@10 at 336.9 ms p50 on four cores; this is a baseline, not a product claim.",
+            "Vant connector maintenance surface. The connector now exposes healthAsync, verifyAsync, backupAsync, and flushAsync, forwards collection through the adapter, and keeps typed refusals for synchronous add, search, and delete. mycelium-db doctor accepts --collection, checks the sidecar contract, and reports each collection's dim, count, and store state.",
+            "Phone npm lane. scripts/ship-from-download.cjs auto-detects a nested or flat GitHub zip extraction, stages it inside the Termux home, installs runtime dependencies only, checks the package, and publishes mycelium-db. scripts/check-npm-package.cjs is the prepublishOnly gate. Tests cover refusals, token handling, staging, and cleanup.",
+            "Checkout npm bootstrap. scripts/npm-bootstrap.cjs is the first-publish lane for a normal checkout. It runs the package gate and npm pack --dry-run, writes a temporary ${NPM_TOKEN} userconfig, refuses an already-published version, publishes with public access, and verifies the version through npm view. The placeholder token is accepted only with --dry-run.",
+            "First registry uploads. mycelium-db@0.1.0 is live on npm, PyPI, and crates.io. PyPI mycelium-db published through OIDC; PyPI mycelium-db-native published manually with the Linux, macOS, and Windows abi3 wheels; crates.io mycelium-db published manually. The release lane now has an idempotent crate job that uses crates.io Trusted Publishing. The latest release dry run builds correctly named native wheels; older dry-run artifacts predate the mycelium-db-native rename and must not be uploaded.",
+            "Idempotent tag lane. The release workflow now passes skip-existing to PyPI, checks npm view before publishing npm, and checks the crates.io API before publishing the crate, so a version already uploaded manually does not fail the tag run.",
+            "Publishing guide. docs/PUBLISHING.md covers npm phone publishing, PyPI and crates account setup, token scopes, first uploads, and Trusted Publishers. mycelium-db is live on npm, PyPI, and crates.io; the Cargo package uses it too, while the library crate remains mycelium_core.",
+            "Community store (C1). experiments.community_store writes 25 community records to MyceliumDB, exports a public MYCS3 snapshot with a checksummed pointer and receipt, and generates /community. The browser reader fails closed on a stale pointer, a tampered byte, or a non-public lane. Roster and vote records are empty; no second database or writable edge is introduced.",
+            "Browser benchmark arena (B1). /bench runs six fixed workloads at 1k/10k/100k/1M rows in a Web Worker, reports p50/p95/p99, QPS, bytes per code, heap, and a coarse device class, and fails the 1M tier closed above a 512 MiB estimate. Results are labeled field; JSON export is local, and submit is an explicit copy plus normal GitHub issue form with no automatic upload. The committed example is labs/data/browser_bench_example.json.",
+            "Deterministic portable exports. export_snapshot and export_portable accept a created timestamp so regenerated fixtures and community snapshots are byte-stable.",
+            "Node lane visibility parity. The Node snapshot reader and CLI now report and preserve lane_visibility, including shard manifests, with Python parity fixtures.",
+            "E5/R5 release lane. scripts/check_release.py keeps pyproject.toml, mycelium/__init__.py, Cargo.toml, and package.json on one version and rejects a tag that disagrees. .github/workflows/release.yml builds the mycelium-db sdist/wheel and the mycelium-db-native abi3 wheels on Linux, macOS, and Windows, then publishes both through PyPI OIDC on a v* tag or a non-dry-run dispatch. The same release publishes mycelium-db to npm through OIDC with provenance. A dry-run dispatch now builds and installs the native wheels on Linux, macOS, and Windows and skips every publish job. The crate packages with cargo publish --dry-run under its current name, but crates.io mycelium-core is already taken; the Cargo package is now mycelium-db, and the native wheel is mycelium-db-native. The first registry uploads were the documented manual bootstrap in labs/reports/first-publish.md and docs/PUBLISHING.md.",
+            "OSS baseline. MIT LICENSE, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, GOVERNANCE.md, and issue/PR templates. Public package name is mycelium-db on PyPI, npm, and crates.io; Python import stays mycelium.",
+            "T44g/T44h: production receipt smoke and kill switch. npm run smoke:edge:prod checks the live Pages receipt store (readiness, write, idempotency, readback, 404). npm run drill:edge:kill verifies the LANE_GRID_ENABLED disabled and restored states.",
+            "T73: sharded bounded counts. ShardedDB.count applies the same bounds and filters across local shards; Node counts portable shard directories.",
+            "T72: bounded counts. count accepts prefix, exclusive after, and exclusive before bounds and composes them with payload filters.",
+            "T71: key-range payload updates. update_range replaces or merges payloads for [start, end) while preserving vectors.",
+            "T70: key-range reads and deletes. scan(before=...) adds an exclusive upper bound; delete_range removes [start, end) through one WAL frame.",
+            "T69: explicit compaction. MyceliumDB.compact and Python/Node compact flush pending WAL/delta state into the snapshot and report reclaimed bytes.",
+            "T68: Node snapshot creation. The Node CLI init creates a new packed-residual-e8 MYCS3 file, optionally seeded from a batch; Python can import and search the result.",
+            "T67: filtered payload updates. MyceliumDB.update_where replaces or shallow-merges payloads on matching records through one batch WAL frame; Python and Node CLIs add update-where.",
+            "T66: filtered counts and deletion. MyceliumDB.count(where=...) counts matches and delete_where(where) removes them through one batch-delete WAL frame; Python and Node CLIs add count and delete-where.",
+            "T65: atomic mixed write batches. MyceliumDB.write_batch applies ordered puts and deletes through one batch WAL frame; Python and Node CLIs add batch.",
+            "T64: batch reads. MyceliumDB.get_many preserves input order, duplicates, and misses; Python and Node CLIs add get-many, and Node adds get. See docs/READS.md; the receipt is labs/data/get_many_receipt.json.",
+            "T63: prefix deletion and clear. MyceliumDB.delete_prefix and clear remove keys in key order through one batch-delete WAL frame. Python and Node CLIs add delete-prefix and clear. See docs/PREFIX_DELETE.md; the receipt is labs/data/prefix_delete_receipt.json.",
+            "T62: partial updates and payload merges. MyceliumDB.update replaces the vector and/or payload or shallow-merges a payload object, with optional creation. The Python CLI adds update. See docs/UPDATES.md; the receipt is labs/data/update_receipt.json.",
+            "T61: Node write parity. The Node mycelium-db CLI now writes a single MYCS3 snapshot: put (create/replace), put-many, delete, delete-many, compare-and-set, and delete-if, each with a full durable save. E8 base packing now pads the final byte for dimensions whose base bit count is not byte-aligned. Sharded directories remain read-only. See integrations/vant/README.md.",
+            "T60: conditional writes and batch delete. compare_and_set writes only when the current payload and/or vector matches, delete_if deletes under the same check, and delete_many removes a batch in one WAL frame. The Python CLI exposes compare-and-set, delete-if, and delete-many. See docs/CONDITIONAL_WRITES.md.",
+            "T59: ordered and negative payload-index candidates. The Python payload index now handles $ne, $nin, and $gt/$gte/$lt/$lte on numbers and strings, in addition to equality, $in, and $exists. Ordered values use sorted per-field lists; non-indexable operands still fall back to a scan. Filtered search continues to rank the full candidate set before applying the predicate.",
+            "T58: keyspace scan and pagination. MyceliumDB.scan(...) returns key-ordered ScanPage records with an exclusive after cursor, prefix and payload filters, reverse order, and optional vectors. The Python CLI adds scan; the Node CLI adds scan FILE|DIR for MYCS3 snapshots and portable shards. See docs/SCAN.md.",
+            "T57: payload-index acceleration for filtered search. Equality, $eq, $in, $exists, and compatible $and/$or predicates now use an in-memory payload index to restrict the candidate set before ranking. The index is rebuilt lazily after writes or reopen and is not persisted. Unsupported operators keep the full-scan path. MyceliumDB.plan_filter() and payload_index_stats() expose the plan, and the Python CLI adds search --explain. The candidate set is ranked in full before the final predicate, so conservative plans cannot lose matches. The receipt is labs/data/filter_index_receipt.json, regenerated by python -m experiments.filter_index_receipt; edge notes are in labs/reports/T57_INDEX_EDGE.md.",
+            "T56: payload-filtered search across Python and Node. MyceliumDB.search( ..., where=...) filters payloads before the top-k result. The predicate supports scalar equality, $eq, $ne, $in, $nin, $gt, $gte, $lt, $lte, $exists, and top-level $and/$or. The Python CLI adds search --where JSON; the Node read-only CLI adds search FILE|DIR --where JSON for MYCS3 snapshots and portable shards. Filtering is a post-filter over the candidate set: flat search is exact, approximate indexes keep their own candidate order; T57 adds an equality-style payload index. The end-to-end receipt is labs/data/filter_receipt.json, regenerated by python -m experiments.filter_receipt; the break-hunt notes are in labs/reports/T56_FILTER_EDGE.md.",
+            "T55: the database vertical slice has an end-to-end receipt. python -m experiments.db_vslice exercises create, batch write, get, search, delete, portable export, portable import, backup, restore, verify, the Python CLI, and the Node read-only CLI on a 128x64D collection. The committed labs/data/db_vslice_report.json records every check and count, and tests/test_db_vslice_report.py keeps the receipt honest.",
+            "T55: the local database has a Python CLI vertical slice. python -m mycelium and the mycelium console script expose init, put, put-many, get, delete, search, stats, export, import, backup, restore, and verify with --json output and stable exit codes (0 ok, 2 validation, 3 not found, 4 locked/conflict, 5 integrity). The CLI uses MyceliumDB only, prefers lifecycle methods when present, and falls back to public operations otherwise. docs/CLI.md documents the commands, JSON schema, and exit codes.",
+            "T55: MyceliumDB has a full local lifecycle. backup(destination) flushes first and writes a consistent snapshot atomically, returning path, bytes, count, dim, and sha256. MyceliumDB.restore(backup, target, overwrite=False) validates the backup before replacing the target, refuses an existing target unless overwrite is set, removes the target's stale WAL, and returns a writable handle. MyceliumDB.import_portable(source, target, overwrite=False) rebuilds a writable database from a Python or Node MYCS3 snapshot while preserving keys, payloads, codes, and vectors, and fails closed on bad checksums or deltas. verify() checks count, dimension, key uniqueness, readable vectors and payloads, compact code widths, and the backing snapshot or portable checksum. Readonly handles can back up (with an empty WAL) and verify without mutation. Portable import also handles the packed-d4 lane; codec_from_metadata now reshapes the per-block D4 scale to match MyceliumKV.load. tests/test_db_lifecycle.py adds 16 tests, including a Node-written snapshot import and a subprocess crash after import.",
+            "A read-only Node DB CLI for portable snapshots and shards. integrations/vant/bin/mycelium-db.js adds inspect, search, verify, and inspect-shards over MYCS3 files and portable shard exports. Every command accepts --json; exit codes are 0 ok, 2 usage/validation, 3 missing/not found, and 5 integrity failure. inspect reports count, dim, codec, checksum, and bytes; search returns ranked key, distance, and payload; verify re-checks the SHA-256 and metadata; inspect-shards validates the shard manifest and per-shard checksums before fanout. The CLI is read-only, uses only Node built-ins and the existing local readers, and is covered by tests/db_cli_node.test.mjs. The Python package is unchanged.",
+            "T54 storage succession is proven across codecs, shards, and languages. mycelium/store/succession.py records generations, migrates between them, and rejects changed keys, payloads, declarations, corrupt shard manifests, portable truncation, and trailing bytes. The Python proof covers exact -> D4 -> E8 -> chained -> 4 shards -> portable plus rollback, mutation, empty corpora, and tamper rejection; a Node reader verifies the same fixtures. A real-corpus run on sklearn digits and 20 Newsgroups LSA reports proven, with E8 near-lossless and D4/sharding quality rejected by policy where appropriate. No default lane change.",
+            "Portable shard exports are readable and verified in Python. ShardedDB.load_portable checks the shard manifest, spec hash, per-shard checksums, lane, counts, dimensions, and key routing before exposing a read-only handle. The committed Node fixture and tampered manifests are covered by tests.",
+            "A real-vote packet for the 7+5 promotion. labs/data/lane_vote_packet.json and docs/VOTES.md define four voting roles (hobbyist, edge maintainer, release maintainer, accuracy reviewer), a mandatory conflict-of-interest declaration, a keep/promote/abstain ballot, quorum and tally rules, and the authority boundary. The packet is awaiting-votes with an empty roster and an empty votes list: no names, aliases, or generated voters. The promotion gate now reads real votes and sign-off from the packet; the T41 panel remains a labeled simulation. No default change.",
+            "The site ships a Pages contract. web/404.html, web/robots.txt, web/sitemap.xml, and web/_headers are generated with the pages. Unknown paths now return a real 404 instead of the home document at 200, and the output carries CSP, HSTS, frame denial, nosniff, and a permissions policy.",
+            "Every page carries the document contract: lang, viewport, a skip link to id=\"main\", one h1, an absolute canonical, a 70-165 character description, the Open Graph and Twitter text tags, and a JSON-LD node.",
+            "A real social card. web/og.png (1200x630) is rendered from the site's own Penrose tiling by experiments/og_image.py: no font, no image library, and deterministic bytes.",
+            "The benchmark is a committed receipt. labs/data/d4_store_bench.json holds the measured timings and the builder reads it, so two builds are byte-identical and git diff --exit-code -- web can pass. Refresh with python -m experiments.build_web --refresh-bench.",
+            ".github/workflows/test.yml: pytest, the node sidecar tests, and a drift gate that rebuilds the site and fails if web/ or labs/data differ from the commit. The repository had no CI at all, so nothing was checking either.",
+            "tests/test_web_contract.py (21 assertions): the contract above, the 404 noindex rule, sitemap coverage, the header baseline, the card's dimensions, and internal link resolution (pretty URLs included)."
+          ]
+        },
+        {
+          "name": "Fixed",
+          "notes": [
+            "Forbidden POST bodies corrupted keep-alive. The sidecar checked a token role before reading the request body, then answered 403 without draining that body. On a reused connection the next request parsed leftover JSON as an HTTP request line and returned an HTML error page. A pre-body 403 now closes the connection and sends Connection: close; the live token test covers a read-token refusal followed by a write-token request.",
+            "Corrupt compressed manifests leaked a zlib error. A MYCS3 manifest with a valid outer checksum but invalid zlib data raised zlib.error instead of a format ValueError. Readers now normalize it to mycelium portable snapshot manifest is not valid zlib.",
+            "Malformed HTTP framing could stall a handler. A negative or non-integer Content-Length, an oversized body, or an unknown boolean query value could reach the JSON parser or block a worker thread. These now return a bounded 400 before any read.",
+            "Collection health hid the damaged store. /health checked only the default collection for its error code, so a missing named snapshot produced HTTP 503 without a code or name. Health now walks every collection and names the damaged one while healthy collections keep answering.",
+            "Cross-runtime code width checks. Node and browser manifest builders now reject a code_nbytes, n_blocks, base_nbytes, or residual_nbytes that disagrees with the codec parameters, so a malformed packed-e8 MYCS3 file fails closed instead of decoding wrong vectors. Python and Rust already reject the same width and block-count mismatch.",
+            "The T44 local grid marked a receipt verified without binding it to the served task. A receipt computed on a different corpus, or carrying another task_id, was stored as a local-synthetic-56 result; best_bytes.bytes and corpus.runs were never checked; an omitted network was silently filled in; and an invalid or negative Content-Length could drop or stall a handler thread. The grid now rejects a mismatched task/corpus/run receipt with 400 and stores nothing, the verifier checks the cheapest lane's bytes and corpus.runs, and the receiver rejects non-object JSON and bad framing.",
+            "Unknown paths returned HTTP 200 with the home document, so /sitemap.xml and /robots.txt served HTML and every typo was a soft 404.",
+            "The 3D viewers' rotation sliders had no accessible label, and the viewer pages had no viewport meta.",
+            "Filenames in the lanes prose now read as code, and one filler word is gone.",
+            "web/d4-store.html was rebuilt: its vertical-slice numbers were one commit behind labs/data/vertical_slice_report.json (2e03517 refreshed the report without a site rebuild), which is exactly the drift a gate would catch."
+          ]
+        },
+        {
+          "name": "Added",
+          "notes": [
+            "LaneSpec plus fixed-corpus E8/D4 sweep, JSONL score cache, and Pareto report.",
+            "Static lane leaderboard, data-only submission schema/validator, and default lane/promotion policy.",
+            "Hobbyist, developer, and agent user-flow framing.",
+            "Root DEPLOY.md and AGENTS.md runbooks, with Pages Functions and coreforge guidance.",
+            "Fixed-corpus lane worker and bounded Pages Function edge validator.",
+            "Edge free-tier guards: 60s cooldown, failure denylist, optional MYCELIUM_LANE_EDGE_KV.",
+            "Local shard contract: SHA-256 key routing, per-shard snapshots, checksummed manifest, global top-k fanout.",
+            "Portable shard export: per-shard MYCS3 + Node ShardedSnapshot fanout.",
+            "HUMANS.md, with README as the lander/docs router.",
+            "Real-corpus lane sweep + holdout frontier on the generated leaderboard.",
+            "Promotion dry run: proposal, role panel, dissent, quorum, and advisory result.",
+            "Local browser lane lab: opt-in Web Worker, 56 lanes, 1-1000 runs, no upload path."
+          ]
+        }
+      ],
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#020---2026-12-12"
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-08",
+      "summary": "Research preview: geometry core, persistent KV, portable snapshots, Node connector, delta journal, and Python portable reader.",
+      "sections": [
+        {
+          "name": "Added",
+          "notes": [
+            "4D geometry core: duoprisms, intersections, Penrose/cut-and-project helpers, regular polytopes, quaternions, and projections.",
+            "D4 and E8 quantizers, D4 cell index, D4-PQ, E8-PQ, and IVF indexes.",
+            "Packed E8 residue and packed D4 codecs with a lane registry.",
+            "MyceliumKV with flat/PQ/IVF indexes, WAL replay, compact snapshots, and MyceliumDB facade.",
+            "MYCS3 checksummed, fsynced portable snapshots; MYCS1/MYCS2 remain readable.",
+            "Node/Vant connector: E8 read/write, batch add/delete, durable save, and static snapshot demos.",
+            "Delta journal MYCD3: puts, tombstones, CRC32, auto-compaction, and batched replay.",
+            "Python portable reader for MYCS3 + MYCD3; MyceliumKV.from_portable and MyceliumDB.open_portable.",
+            "Python MYCD3 writer: append_delta, PortableSnapshot.append/delete_bulk, and Node write/read/compact round-trip.",
+            "Labs: PRD, task log, laws, experiments, decisions, glossary, codec-search framework, and committed JSON reports.",
+            "Static Cloudflare Pages site built by python -m experiments.build_web."
+          ]
+        },
+        {
+          "name": "Changed",
+          "notes": [
+            "Node appends now write only delta records instead of rewriting the full snapshot; T27 reduced 100 appends to one small journal.",
+            "Codec dispatch is manifest-driven; unknown codecs fail closed.",
+            "Delta replay is batched in one rebuild (T30)."
+          ]
+        },
+        {
+          "name": "Fixed",
+          "notes": [
+            "Node E8 decoder residual bit offset: residuals started at bit 0 instead of base_nbytes * 8; fixed before T27 self-hit measurements.",
+            "Corrupt and truncated delta journals now fail with clear checksum/truncation errors."
+          ]
+        },
+        {
+          "name": "Security",
+          "notes": [
+            "Community codec submissions are data-only; no arbitrary decoder execution is planned.",
+            "Browser receipts now versioned; legacy first-device export accepted.",
+            "Package-first surface: MyceliumDB, MyceliumKV, LaneSpec; quickstart + vertical-slice benchmark.",
+            "DB contract: exclusive writer lock, context-managed close, iteration/items, closed-state errors.",
+            "Reusable project subagents: lane scout, break hunter, Vant bridge; own branch, staging PR.",
+            "Documented OpenHands Cloud Canvas agentic flow and human launch/review steps.",
+            "T42b second-corpus evidence: digits 1197/600, 168/168 pass, 24 Pareto; 7+5 +0.60 pt for +8 B.",
+            "Lane migration note with explicit no-rewrite, opt-in re-encode, verification, and rollback.",
+            "Promotion evidence evaluator records evidence_ready without binding; raw-pixel sensitivity documented.",
+            "Read-only shared readers for local DBs; writer/reader exclusion and read-only mutation rejection.",
+            "Shared readers open the lock sidecar read-only, so a read-only mount works without a writable lock file.",
+            "Node 7+5 conformance cleared at 101 B/code.",
+            "Reject mixed-lane portable shards in Vant fanout before search.",
+            "Trusted browser receipt recompute: reruns 56 lanes and rejects metric/byte/network/run tampering.",
+            "Local verified grid receiver: data-only task manifest, bounded receipt store, and trusted Node recompute.",
+            "Local receipt submission CLI: explicit POST to the local verified grid, no auto-upload.",
+            "Hosts: canonical mycelium.creadev.org; direct Cloudflare Pages origin mycelium-pub.pages.dev with no forced redirect, public /data/* CORS, and relative shard URLs.",
+            "Edge receipt store: bounded browser receipts in MYCELIUM_LANE_EDGE_KV, canonical id, 30-day TTL, 60s per-client write gate, CORS, idempotent, fail-closed.",
+            "Task manifest: versioned content-addressed web/task-manifest.json; local --disabled and edge LANE_GRID_ENABLED=false kill switches.",
+            "Storage succession: exact -> D4 -> E8 -> sharded -> portable proof, rollback, mutation, tamper rejection, and least-volatile policy."
+          ]
+        }
+      ],
+      "url": "https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md#010---2026-12-08"
+    }
+  ],
+  "unreleased": {
+    "version": "Unreleased",
+    "date": null,
+    "summary": "",
+    "sections": [
+      {
+        "name": "Added",
+        "notes": [
+          "Bestiary light defaults. The site and docs default to light mode with the bestiary paint scheme. The docs set data-scheme in static HTML so the first paint is correct. web/public/theme-default.js is a temporary pre-paint shim until coreforge's boot reads theme.defaultScheme (coreforge PR #184).",
+          "Generated release ledger. scripts/generate_releases.py parses CHANGELOG.md and reads npm, PyPI, native PyPI, and crates.io into web/src/data/releases.json. /releases renders the ledger, and npm run releases:sync/releases:check keep it current. Docs: docs/RELEASES.md; tests: tests/test_releases.py.",
+          "Coreforge site cutover. The public site now builds from site.config.js, web/src, and web/public with coreforge 1.4.1. npm run build renders all 27 routes; web/dist is generated, ignored, and no longer committed.",
+          "Docs and CI lanes. docs-deploy.yml builds and deploys the Jekyll docs through the pinned dhaupin/freestruct lane to https://docs.creadev.org/mycelium. staging-ff-sync.yml keeps staging a fast-forward mirror of main. The web CI job builds the site, runs coreforge doctor, and checks the baked document contract.",
+          "Shared geometry viewers. One Geometry4D canvas viewer serves D4, the 24-cell, the 600-cell, compare120, and the three duoprism variants; Penrose renders the 2D pentagrid. Geometry JSON loads on demand.",
+          "Legacy route redirects. web/public/_redirects sends every old .html route, /index.html, and /og.png to the new clean route.",
+          "Native f32 IVF query path (T123). nearest_l2_f32 and nearest_l2_subset_f32 scan probed decoded chunks without gather or upcast. On 1M SIFT1M E8-IVF, nprobe 8, p50 drops from 87.87 ms to 13.48 ms at recall 0.99849 and 65.7 QPS; p99 is 23.00 ms. Report: labs/reports/T123_QUERY_FAST_PATH.md.",
+          "AArch64 NEON distance kernel (T125). The native f32 scan selects a four-lane NEON kernel on aarch64, keeps AVX2/FMA on x86_64, and keeps the scalar fallback elsewhere. ARM CI builds the wheel and runs the f32 parity tests. Report: labs/reports/T125_AARCH64_NEON.md.",
+          "Deterministic E8 parity repair (T124). Clipped-coordinate ties now resolve to the lower index in Python, native, and Node, closing the shadow codec mismatch. Report: labs/reports/T123_QUERY_FAST_PATH.md.",
+          "Explicit 10M corpus labels (S3F). experiments.stream_scale accepts --corpus sift10m, names subset receipts sift10m-subset, and preflights HDF5 train/test/neighbors shapes before building a shard. Report: labs/reports/S3F_CORPUS_LABEL.md.",
+          "Cost model and scale gate (S6). experiments.cost_model normalizes receipts to 1M vectors or queries; experiments.scale_gate fails on recall, latency, QPS, RSS, bytes, or build regressions. The scale-gate workflow checks a fixed 20k receipt. Docs: docs/COST.md; report: labs/reports/S6_COST_MODEL.md.",
+          "HTTP admission control (S4a). HttpApiServer(max_concurrent=N) and mycelium serve-http --max-concurrent N cap in-flight requests; excess work gets 503/53300 with Retry-After: 1. /health reports the cap. A 100k synthetic slice is stable at 46 QPS with zero errors under the cap; the cap-2 overload drill rejects 95/100 requests quickly. Docs: docs/SERVICE.md; report: labs/reports/S4_SERVICE_SLO.md.",
+          "Read-only concurrent HTTP search (S4b). Read-only HttpApiServer instances now allow concurrent searches; writable instances keep the process lock. experiments.query_slo records a 1M SIFT1M run: concurrency 1/4/8 gives QPS 69.02/68.93/67.78 and p99 21.15/98.13/193.48 ms with zero errors. The local 20 ms p99 gate still fails, and CPU contention raises p99 at higher concurrency. Report: labs/reports/S4_QUERY_SLO.md.",
+          "Read-only HTTP replicas, timeouts, and queue metrics (S4c). HttpReplicaCluster and serve-http --workers N start N read-only processes over one flushed snapshot on a shared SO_REUSEPORT port. --request-timeout bounds socket reads and returns 408/57014 for a timed-out body. /health reports worker_id and request_timeout; /v1/metrics adds connection, in-flight, admission rejection, error, duration, and response-status counters. Replicas reject a non-empty WAL and remain POSIX-only. A local 100k slice reaches 402 QPS at four workers/concurrency 8 versus 102 QPS for one read-only server, zero errors. Docs: docs/HTTP_API.md, docs/SERVICE.md; report: labs/reports/S4_REPLICAS.md.",
+          "Int8 candidate scan and GIL-free concurrent search (T132). The IVF candidate scan reads a per-dimension int8 decoded view and reranks the top candidates with exact float32 vectors. nearest_l2_subset_i8_f32 adds an AVX2/FMA kernel with a scalar fallback, and native scans release the GIL. On 1M SIFT1M E8-IVF, nprobe 8, recall stays 0.998492 while p50/p99 fall from 13.48/23.00 ms to 4.91/7.81 ms and QPS rises from 65.7 to 182.2. HTTP 1M runs at c1/c4/c8, nprobe 8/2/1, reach p99 9.79/14.85/17.83 ms with zero errors, closing the local 20 ms p99 gate. Reports: labs/reports/T132_QUERY_FAST_PATH.md, labs/reports/S4_QUERY_SLO.md.",
+          "Native int8 quantizer (T133). quantize_i8_f32 builds the IVF int8 candidate view in two Rayon passes and writes the 128 MB output directly. On a 1M x 128 matrix it is 0.256 s / 122 MB transient RSS versus 0.323 s / 976 MB for NumPy, with byte-identical q8 output and scales. Report: labs/reports/T133_NATIVE_QUANTIZE.md.",
+          "SQL aggregates and grouping (T134). The single-table SQL slice now documents and tests count, sum, avg, min, max, DISTINCT aggregate arguments, GROUP BY, and HAVING with select aliases; version() reports the package version. Docs: docs/SQL.md.",
+          "SELECT DISTINCT (T135). Projected rows are deduplicated before LIMIT/OFFSET; vector ordering is rejected with 0A000. Docs: docs/SQL.md.",
+          "IVF decoded-matrix release (T136). After the q8 candidate view is built, the decoded float32 code matrix is dropped and rebuilt from stored codes on demand. Saves about 366 MiB steady RSS on the 1M x 128 database. Report: labs/reports/T136_DECODED_RELEASE.md.",
+          "IVF exact-vector sharing (T137). The index reranks from the store's existing vector rows instead of a second exact matrix. Saves about 976 MiB steady RSS on the 1M x 128 database. Report: labs/reports/T137_VECTOR_ROW_SHARING.md.",
+          "Automatic index profile (T138). New stores default to index=\"auto\": exact flat below 50,000 vectors, then e8ivf for 8-aligned dimensions or ivf for 4-aligned dimensions. The resolved index is persisted; existing snapshots keep their stored index. E8/D4 batch encoding cuts a 1M SIFT index build from about 295 s to 54.8 s. The 1M auto profile measures 0.971 recall@10 at 3.38 ms p50 / 5.96 ms p99 direct, and 19.47 ms p99 over HTTP at concurrency 4 with 2.26 GiB steady RSS. Report: labs/reports/T138_AUTO_PROFILE.md.",
+          "Shared read-only replica snapshots (S4e). HttpReplicaCluster now opens and warms one read-only database in the parent, then forks, so workers share the arrays copy-on-write. --no-preload keeps the per-worker load path. Four 100k x 64D workers use 286.4 MB total PSS preloaded versus 916.6 MB per-worker, a 68.8% reduction; experiments/replica_memory.py records the receipt at labs/data/s4_replica_memory.json.",
+          "Checksummed WAL frames (T126). The WAL moves to MYCW2 with a CRC-32 on every frame, so a mutated body or checksum field fails replay instead of silently applying damaged data. A writable reader truncates at the damaged frame and reports reason: \"checksum\" in the existing repair record. Legacy MYCW1 logs remain readable and are rewritten as MYCW2 on the next append. Docs: docs/FORMAT.md, docs/DB.md; tests: tests/test_wal.py; report: labs/reports/T126_WAL_CHECKSUMS.md.",
+          "Persisted payload index (T127). MyceliumDB.build_payload_index() and python -m mycelium build-payload-index store canonical payload postings in the snapshot. A valid index loads on open, so the first filtered query does not rebuild it. A SHA-256 of the snapshot keys and payloads makes a stale state fall back to a lazy rebuild. stats()[\"payload_index\"] reports the loaded index. Docs: docs/FILTERS.md, docs/DB.md; tests: tests/test_payload_index.py, tests/test_cli.py; report: labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md.",
+          "Incremental payload index maintenance (T128). A loaded payload index now applies per-key add, replace, and remove operations on puts, updates, deletes, batches, and WAL replay instead of being discarded. If no index is loaded, writes stay lazy. Ordered postings use bisect insertion and equal values are ordered by key, so duplicate values delete correctly. Tests: tests/test_payload_index.py, tests/test_filter_index_receipt.py; report: labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md.",
+          "Compact payload-index state (T129). Snapshots now store the payload index as a versioned MYPI binary columnar state with key indexes and canonical value encoding. Legacy JSON states remain readable; a digest mismatch falls back to a lazy rebuild. The 10,000-record receipt measures 101,465 bytes versus 619,379 bytes for JSON, an 83.62% reduction. Tests: tests/test_payload_index.py; receipt: labs/data/payload_index_state.json; report: labs/reports/T129_PAYLOAD_INDEX_STATE.md.",
+          "Node payload-index filtering (T130). The Node CLI builds a payload index for search, scan, count, update-where, and delete-where and ranks or filters only its conservative candidate set. The compiled predicate still runs before a result. Tests: tests/payload_index_node.test.mjs; report: labs/reports/T130_NODE_PAYLOAD_INDEX.md.",
+          "Snapshot-isolated scans (T131). MyceliumDB.scan_view() captures keys, payloads, and optional vectors so later puts, updates, deletes, and WAL replay do not change multi-page results. ScanView.page() keeps the scan cursor rules. Tests: tests/test_scan.py; report: labs/reports/T131_SCAN_SNAPSHOT.md.",
+          "Token-scoped remote MYCS4 access. SnapshotServer and python -m mycelium serve-snapshots serve named MYCS4 files read-only with HEAD, single-range GET, ETag/If-Match, 416, and read|write|admin bearer scopes. snapshot_acl restricts a non-admin token to named snapshots. RemoteSnapshot.open(token=...), remote-info/remote-record --token-file/--token-env, and the Node token option read through it. python -m experiments.remote_token_receipt records a 1.57% read in 8 requests with 401/403/200 auth checks.",
+          "10M synthetic native build (S3c). experiments.stream_scale adds --isolate-shards and --resume. With mycelium-db-native==0.2.0, 10M synthetic 128D vectors, 8 shards, flat: 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. The SIFT1M 10M corpus and the 24-hour soak still need a durable host. Report: labs/reports/S3_10M_NATIVE.md.",
+          "Linux aarch64 native wheel CI. The test and release matrices now include ubuntu-24.04-arm; a dry run uploaded four native artifacts and skipped every publish job. The 0.2.0 release remains Linux x86_64, macOS arm64, and Windows x86_64; the next release adds the aarch64 wheel. Until then, build it from source (docs/NATIVE.md). Report: labs/reports/S3E_AARCH64_WHEEL.md.",
+          "Resumable long soak. experiments.reliability adds --soak-dir, --resume, --checkpoint-interval, --segment-seconds, and --retain-cycles. A killed segment is recorded as unclean, a repaired WAL is recorded and acknowledged, and the key space stays bounded. Runbook: docs/SOAK.md."
+        ]
+      },
+      {
+        "name": "Changed",
+        "notes": [
+          "Site and docs fiction pass. Removed stale Python site-build commands, old committed-web/dist descriptions, stale route and test counts, and the claim that replication does not exist. Community data now writes web/public/data/community directly from experiments.community_store."
+        ]
+      }
+    ]
+  },
+  "warnings": []
+}

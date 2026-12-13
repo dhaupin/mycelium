@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from mycelium.portable_reader import load_portable
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "labs" / "data"
 DEFAULT_OUT = DATA / "community"
+PUBLIC_OUT = ROOT / "web" / "public" / "data" / "community"
 PACKET = DATA / "lane_vote_packet.json"
 SUBMISSION = DATA / "lane_worker_submission.json"
 GATE = DATA / "lane_gate.json"
@@ -283,6 +285,7 @@ def build_community(
     out_dir: Path = DEFAULT_OUT,
     *,
     write_receipt: bool = True,
+    public_dir: Path | None = None,
 ) -> dict:
     """Build the DB, export the public MYCS3, and verify the result."""
     root = Path(root)
@@ -416,6 +419,10 @@ def build_community(
         raise CommunityError("community snapshot failed a tamper or stale check")
     if write_receipt:
         _write_json(out_dir / RECEIPT_NAME, receipt)
+    if public_dir is not None:
+        public_dir.mkdir(parents=True, exist_ok=True)
+        for name in (SNAPSHOT_NAME, POINTER_NAME, RECEIPT_NAME):
+            shutil.copyfile(out_dir / name, public_dir / name)
     return receipt
 
 
@@ -424,7 +431,12 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--no-receipt", action="store_true")
     args = parser.parse_args()
-    receipt = build_community(out_dir=args.out, write_receipt=not args.no_receipt)
+    public_dir = PUBLIC_OUT if args.out == DEFAULT_OUT and not args.no_receipt else None
+    receipt = build_community(
+        out_dir=args.out,
+        write_receipt=not args.no_receipt,
+        public_dir=public_dir,
+    )
     print(json.dumps(receipt, indent=2, sort_keys=True))
 
 

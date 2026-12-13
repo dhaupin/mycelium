@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
 const lanes = [
   ['packed-d4 6-bit', '48 B', '92.9%', 'smallest code'],
@@ -130,7 +131,7 @@ export default function Home() {
           <div className="grid">
             <article className="card">
               <h3>Shipping today</h3>
-              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. Registry installs at 0.2.0.</p>
+              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. SQL, HTTP, replication, branches, and transactions are local surfaces. Registry installs at {releases.local_version}.</p>
             </article>
             <article className="card">
               <h3>Not yet</h3>

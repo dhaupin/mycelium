@@ -488,7 +488,7 @@ ranking: transform, layout, and permutation are not yet swept.
 
 ## Result 36: Data-only lane leaderboard
 
-The T33 frontier is published at `web/dist/lanes.html` with 15 Pareto lanes. A
+The T33 frontier is published at `/lanes` with 15 Pareto lanes. A
 data-only submission schema and validator were added; the reference frontier
 submission validates as `reproduced`, tampered metrics remain `measured`, and
 bad hashes or non-finite metrics are rejected. The validator never executes the
@@ -540,7 +540,7 @@ source-vector brute force, not self-hit. The corpus hash and all rows are in
 
 ## Result 42: Real-corpus leaderboard
 
-`web/dist/lanes.html` now renders both the synthetic T33 frontier and the real T39
+`/lanes` now renders both the synthetic T33 frontier and the real T39
 holdout, including source, fit/holdout counts, corpus hash, per-lane metrics,
 and links to the raw report and scores. The store page links the real holdout,
 so the synthetic table is no longer the only promotion evidence.
@@ -556,7 +556,7 @@ in `labs/data/lane_promotion_vote.json` and `docs/PROMOTION.md`.
 
 ## Result 44: Local browser lab
 
-`web/dist/lab.html` runs 56 E8/D4 lanes on a deterministic 192-vector local corpus in
+`/lab` runs 56 E8/D4 lanes on a deterministic 192-vector local corpus in
 394 ms and finds 20 Pareto lanes. A five-run job takes 1.85 s and yields 29
 aggregate Pareto appearances. Browser D4/E8 encoders match Python golden bytes.
 The worker starts only after consent, pauses when the tab is hidden, and has no
@@ -634,7 +634,8 @@ python -m experiments.penrose_tiling          # Penrose viewer + stats
 python -m experiments.regular_polytopes       # 600-cell / 24-cell viewers
 python -m experiments.d4_quantization         # D4 decoder, keys, ANN index
 python -m experiments.d4_store                # 4D index + D4-PQ benchmark
-python -m experiments.build_web               # static site in web/dist/
+python -m experiments.build_web               # refresh web/public/data (legacy copier)
+npm run build                                 # coreforge site in web/dist/
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200
 python -m pytest -q                           # geometry test suite

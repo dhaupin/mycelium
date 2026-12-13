@@ -77,7 +77,7 @@ export default {
     themeKey: 'site-theme',
     schemeKey: 'site-paint-scheme',
     defaultMode: 'light',
-    defaultScheme: 'petrol',
+    defaultScheme: 'bestiary',
   },
 
   // --- build lifecycle (the site's engine runs inside mycelium) ----------
@@ -214,7 +214,7 @@ export default {
       meta: {
         title: 'Releases | mycelium',
         description:
-          'The 0.2.0 release on npm, PyPI, native PyPI, and crates.io, with provenance and verification commands.',
+          'The release ledger generated from CHANGELOG.md, with current npm, PyPI, native PyPI, and crates.io versions and verification commands.',
       },
     },
     {

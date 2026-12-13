@@ -167,7 +167,7 @@ sign-off rules. Model output is not authority; the rules are.
 
 ```bash
 python -m experiments.lane_promotion --force
-python -m experiments.build_web   # refresh web/public/data
+python -m experiments.build_web   # refresh web/public/data (legacy copier)
 npm run build
 ```
 
