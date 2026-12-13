@@ -246,4 +246,4 @@ def test_committed_report_matches_live_run(report):
 
 def test_browser_probe_uses_the_committed_browser_codec():
     source = harness.BROWSER_PROBE.read_text(encoding="utf-8")
-    assert "web/dist/js/lane-codec.mjs" in source
+    assert "web/public/js/lane-codec.mjs" in source

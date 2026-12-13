@@ -3049,3 +3049,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - First safe slice: move source browser code out of `web/dist/js` to
   `web/public/js`, update tests and experiment imports, and keep the legacy
   builder working until cutover.
+- Done: `web/public/js` is now the source of truth; `experiments/build_web.py`
+  copies it into `web/dist/js`; `tests/test_public_js.py` guards the
+  transitional copy. Affected Python tests: 71 passed; affected Node tests:
+  65 passed.

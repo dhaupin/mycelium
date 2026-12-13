@@ -48,7 +48,7 @@ stored as synthetic evidence with no authority.
 
 ## Fail-closed path
 
-The browser reader (`web/dist/js/community-reader.mjs`) checks, in order:
+The browser reader (`web/public/js/community-reader.mjs`) checks, in order:
 
 1. the pointer schema and the snapshot SHA-256, byte count, and record count;
 2. the `MYCS3` magic and internal SHA-256 checksum;

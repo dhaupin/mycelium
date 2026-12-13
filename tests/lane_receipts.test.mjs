@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { laneId, laneSpecs } from "../web/dist/js/lane-codec.mjs";
+import { laneId, laneSpecs } from "../web/public/js/lane-codec.mjs";
 import {
   JOB_SCHEMA,
   KEY_PREFIX,

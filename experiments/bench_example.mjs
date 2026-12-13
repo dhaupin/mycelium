@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_SEED, WORKLOADS, runBench } from '../web/dist/js/bench-core.mjs';
+import { DEFAULT_SEED, WORKLOADS, runBench } from '../web/public/js/bench-core.mjs';
 
 const output = fileURLToPath(new URL('../labs/data/browser_bench_example.json', import.meta.url));
 const runs = [];

@@ -56,15 +56,17 @@ experiments/              generators, benchmarks, legacy builder only
 
 ### 1. Source assets and test decoupling
 
-- [ ] Move source browser code out of `web/dist/js`:
+- [x] Move source browser code out of `web/dist/js`:
   `lane-codec.mjs`, `lane-lab-worker.mjs`, `bench-core.mjs`,
   `bench-worker.mjs`, `community-reader.mjs`, and the generated
   `codec-core.js`.
-- [ ] Update Node tests, Python tests, `experiments/browser_verify.mjs`,
+- [x] Update Node tests, Python tests, `experiments/browser_verify.mjs`,
   `experiments/conformance/browser_probe.mjs`, and
   `experiments/bench_example.mjs`.
-- [ ] Keep the legacy Python builder working until cutover, or mark it legacy
-  and remove it with the old output.
+- [x] Keep the legacy Python builder working until cutover, or mark it legacy
+  and remove it with the old output. `experiments/build_web.py` now copies
+  `web/public/js` into `web/dist/js`; `tests/test_public_js.py` guards the
+  transitional copy.
 - [ ] Move site data to `web/public/data` (community snapshot, lane reports,
   bench example, s2 baselines).
 - [ ] Add `web/public/host-policy.json`, `task-manifest.json`,

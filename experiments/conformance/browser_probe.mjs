@@ -1,7 +1,7 @@
 /**
  * Browser side of the Phase 0 conformance harness.
  *
- * Runs the same corpus through `web/dist/js/lane-codec.mjs` (the module the browser
+ * Runs the same corpus through `web/public/js/lane-codec.mjs` (the module the browser
  * lane lab loads) and prints a canonical receipt. The MYCS3 framing is parsed
  * here only to recover the frozen manifest; the codec under test is the browser
  * module itself.
@@ -21,7 +21,7 @@ import {
   decodeD4,
   laneId,
   exactTopK,
-} from '../../web/dist/js/lane-codec.mjs';
+} from '../../web/public/js/lane-codec.mjs';
 
 const SNAPSHOT_MAGIC = Buffer.from('MYCS3\n');
 

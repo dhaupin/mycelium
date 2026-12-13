@@ -5,7 +5,7 @@ import test from 'node:test';
 import {
   CommunitySnapshotError,
   parseCommunitySnapshot,
-} from '../web/dist/js/community-reader.mjs';
+} from '../web/public/js/community-reader.mjs';
 
 const ROOT = new URL('../web/dist/data/community/', import.meta.url);
 const pointer = JSON.parse(await readFile(new URL('community.manifest.json', ROOT), 'utf8'));

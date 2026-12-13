@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web" / "dist"
+PUBLIC_JS = ROOT / "web" / "public" / "js"
 
 
 def test_bench_page_uses_the_local_worker_and_no_background_fetch():
@@ -18,7 +19,7 @@ def test_bench_page_uses_the_local_worker_and_no_background_fetch():
 
 
 def test_bench_core_has_the_typed_memory_gate():
-    core = (WEB / "js" / "bench-core.mjs").read_text(encoding="utf-8")
+    core = (PUBLIC_JS / "bench-core.mjs").read_text(encoding="utf-8")
     assert "memory_budget_exceeded" in core
     assert "estimateMemoryBytes" in core
     assert "WORKLOADS" in core

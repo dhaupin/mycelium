@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const shared = require('../shared/codec-core');
 const snapshot = require('../integrations/vant/lib/mycelium-snapshot');
-const lane = await import('../web/dist/js/lane-codec.mjs');
+const lane = await import('../web/public/js/lane-codec.mjs');
 
 function trainSet(dim, count = 32) {
   const train = [];
