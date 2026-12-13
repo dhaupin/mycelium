@@ -589,10 +589,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.3.2 (`8d1ca85`):
-  static landing/docs/CI rig; it explicitly has no server layer. See
-  [DEPLOY.md](./DEPLOY.md). Follow-ups: #146 (static-output profile), #147
-  (edge scaffold), and #148 (language-agnostic bridge/flow).
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.4.1: the React site
+  shell and Jekyll docs rig; it explicitly has no server layer. The cutover is
+  merged (T150); docs are live at `docs.creadev.org/mycelium`. The public site
+  waits on the `mycelium-pub` Pages dashboard build command (`npm run build`,
+  root `web`, output `dist`). See [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
   carries corpus hashes and licenses; `experiments/scale_contract.py validate`
