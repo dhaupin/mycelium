@@ -257,6 +257,16 @@ export default {
       },
     },
     {
+      path: '/bench',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Browser benchmark arena | mycelium',
+        description:
+          'Fixed browser workloads at 1k to 1M rows: p50/p95/p99, QPS, memory gates, and opt-in aggregate field reports with no raw vectors.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',

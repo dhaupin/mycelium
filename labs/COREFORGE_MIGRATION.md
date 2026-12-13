@@ -111,8 +111,8 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Port the home route with the shell primitives, the measured lane table,
   and the Python/Node promise copy.
 - [x] Port the install, hobbyist, developer, and agent routes.
-- [x] Port the succession, scale, releases, lanes, findings, d4-store, community, and lab routes.
-- [ ] Port the remaining 11 routes: research, bench, and nine geometry pages.
+- [x] Port the succession, scale, releases, lanes, findings, d4-store, community, lab, and bench routes.
+- [ ] Port the remaining 10 routes: research and nine geometry pages.
   findings, d4-store, lanes, succession, community, lab, bench, scale,
   releases, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
   compare120, terms, privacy, plus 404.
@@ -211,11 +211,12 @@ experiments/              generators, benchmarks, legacy builder only
   files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
   26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
   still open upstream.
-- Home, audience, proof, community, and lab routes: `npm run build` renders
-  16/16 routes; `npm run check` reports 26 gates, 0 fails. The community reader
-  was exercised in a local preview (25 records, verified public snapshot). The
-  lab worker ran one sweep in the preview: 56 lanes, 19 frontier, 349 ms. The
-  remaining routes are research, bench, and the nine geometry pages.
+- Home, audience, proof, community, lab, and bench routes: `npm run build`
+  renders 17/17 routes; `npm run check` reports 26 gates, 0 fails. The community
+  reader was exercised in a local preview (25 records, verified public snapshot).
+  The lab worker ran one sweep (56 lanes, 19 frontier, 349 ms) and the bench
+  worker ran a 1k build (27 ms, 49 B/code, 65 MiB estimate). The remaining
+  routes are research and the nine geometry pages.
 - Docs lane: `site.config.js` enables docs. All 43 pages (42 guides plus the
   index) pass `FRONTMATTER`, `DOCS LINKS`, and `DOCS STYLE`; `scripts/check_docs.py`
   reports 0 missing local links. Jekyll is not installed in this sandbox, so the

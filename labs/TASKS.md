@@ -3068,9 +3068,10 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   scale, releases, lanes, findings, and d4-store are ported with their
   measured tables. Community reads the public MYCS3 snapshot in the browser
   and was previewed with 25 verified records. Lab runs the 56-lane worker;
-  one preview sweep produced 19 frontier lanes in 349 ms. `npm run build`
-  renders 16/16 routes and `npm run doctor` stays at 0 fails. The other 11
-  routes remain: research, bench, and nine geometry pages.
+  one preview sweep produced 19 frontier lanes in 349 ms. Bench runs fixed
+  browser workloads; a preview 1k build finished in 27 ms at 49 B/code.
+  `npm run build` renders 17/17 routes and `npm run doctor` stays at 0 fails.
+  The other 10 routes remain: research and nine geometry pages.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to
