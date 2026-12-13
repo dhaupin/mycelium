@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import laneTables from '../data/lane_tables.json'
@@ -37,7 +38,7 @@ export default function Lanes() {
           </p>
           <p className="sub">
             For the 1M-vector SIFT1M result and the fair-tuned FAISS baselines, see{' '}
-            <a href="/scale">scale &amp; baselines</a>.
+            <Link to="/scale">scale &amp; baselines</Link>.
           </p>
         </div>
       </section>

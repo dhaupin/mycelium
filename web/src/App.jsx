@@ -1,7 +1,7 @@
 /**
  * src/App.jsx
  * ===========
- * TEMPLATE FILE -- wire your AppLayout here, keep BrowserRouter in this file only.
+ * Mounts the site shell inside the router.
  *
  * BrowserRouter must NOT be imported in AppLayout.jsx or any file it imports.
  * If it is, ssrLoadModule will initialize BrowserRouter against window.location

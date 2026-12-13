@@ -25,7 +25,7 @@ export default function Developer() {
           </p>
           <div className="cta-row">
             <Link className="btn btn-primary" to="/install">Install</Link>
-            <a className="btn btn-ghost" href={site.repo}>See the benchmarks</a>
+            <Link className="btn btn-ghost" to="/scale">See the benchmarks</Link>
           </div>
           <pre className="code">{`pip install mycelium-db       # Python
 npm install mycelium-db       # Node

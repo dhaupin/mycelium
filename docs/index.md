@@ -11,8 +11,31 @@ Mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
 Node reads and writes, and one checksummed snapshot moves between them without
 a service in the middle.
 
+## Quickstart
+
+```bash
+pip install mycelium-db
+```
+
+```python
+import numpy as np
+from mycelium import MyceliumDB
+
+vectors = np.array([[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]], dtype=np.float32)
+
+with MyceliumDB.open("notes.npz", dim=8, compact=True) as db:
+    db.put_many(["note-a"], vectors, [{"title": "Alpha"}])
+    print(db.search(vectors[0], k=1)[0].key)
+    db.export_portable("notes.mycs")
+```
+
+The exported `MYCS3` file is checksummed and readable from Node. See
+[Install and quickstart](/mycelium/install) for the Node and CLI paths.
+
 ## Start here
 
+- [Install and quickstart](/mycelium/install) for the npm, PyPI, and crates.io
+  packages, then one local write, search, and portable export.
 - [Command-line interface](/mycelium/cli) for the installed `mycelium` and
   `mycelium-db` commands.
 - [Database contract](/mycelium/db) for the one-writer lifecycle, WAL replay,

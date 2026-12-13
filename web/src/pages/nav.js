@@ -8,6 +8,11 @@
  *
  * Site-owned: `update` never overwrites this file.
  */
+import site from '../site.js'
+
 export const extraNav = []
-export const headerLinks = null
+// The header keeps the docs link; the package registry and GitHub text links
+// stay in the drawer and footer so the inline row does not duplicate the
+// GitHub icon or carry two outbound labels.
+export const headerLinks = site.nav.filter(item => !['npm', 'GitHub'].includes(item.label))
 export const sidebarSections = []

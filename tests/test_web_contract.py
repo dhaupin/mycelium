@@ -174,3 +174,27 @@ def test_internal_links_resolve():
             if not _resolves(page, href):
                 broken.append((page_id(page), href))
     assert not broken, broken
+
+
+def _docs_permalinks() -> set[str]:
+    permalinks = set()
+    for source in (ROOT / "docs").glob("*.md"):
+        match = re.search(r"^permalink:\s*(\S+)", source.read_text(encoding="utf-8"), re.M)
+        if match:
+            permalinks.add(match.group(1).strip("/"))
+    return permalinks
+
+
+def test_docs_links_resolve_to_a_docs_page():
+    permalinks = _docs_permalinks()
+    broken = []
+    for page in PAGES:
+        html = page.read_text(encoding="utf-8")
+        for href in re.findall(r'href=["\']([^"\']+)["\']', html):
+            parsed = urlsplit(href)
+            if parsed.netloc != "docs.creadev.org" or not parsed.path.startswith("/mycelium"):
+                continue
+            slug = parsed.path[len("/mycelium"):].strip("/")
+            if slug not in permalinks:
+                broken.append((page_id(page), href))
+    assert not broken, broken

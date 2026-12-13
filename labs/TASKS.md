@@ -1,15 +1,20 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T141/T144/T143/T142 are done. Compact storage preserves
-float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB (from 2.63
-GiB), snapshot 224 MB (from 243 MB), build peak 4.61 GiB (from 7.82 GiB), and
-recall is 0.973. Chunked fit/receipts and 100k index adds remove the build
-peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
+Current focus: T151 is the web/docs polish pass after the coreforge cutover.
+Home CTAs now point at the hobbyist and developer lanes, internal routes use
+client-side links, the suite launcher lists the ten family apps, and the docs
+gain an install/quickstart page. The `react-router-dom` build warning is fixed
+upstream in coreforge PR #183. T141/T144/T143/T142 are done. Compact storage
+preserves float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB
+(from 2.63 GiB), snapshot 224 MB (from 243 MB), build peak 4.61 GiB (from 7.82
+GiB), and recall is 0.973. Chunked fit/receipts and 100k index adds remove the
+build peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
 Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
 disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
-24-hour soak still needs a durable host. Next is T140 (format freeze) and
-0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully
+24-hour soak still needs a durable host. T140 freezes the formats and T145 adds
+`persist_index=False`; next is 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
+and fully
 published. T42/T52 collection remains paused behind ADR-53/C1. T150 is done: the
 coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
@@ -210,6 +215,7 @@ future hypha work must not reuse the branch name.
 | T145 | Snapshot compression and layout | done | `persist_index=False` drops 1M snapshot 224.0 MB -> 178.5 MB (-20.3%) and rebuilds on open; `snapshot_compresslevel` 0-9; receipt `labs/data/t145_snapshot_layout.json` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
 | T150 | Coreforge site migration | done | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; production Pages build green; 27/27 routes, 25 legacy redirects, 27 sitemap URLs, headers, docs, and the production receipt smoke pass. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
+| T151 | Web/docs polish pass | done | Home CTAs point at `/hobbyist` and `/developer`; internal route links use `Link`; the suite launcher lists ten family apps; docs add `/install` with Python, Node, and CLI quickstarts; `test_docs_links_resolve_to_a_docs_page` guards docs URLs; coreforge PR #183 fixes the `react-router-dom` build warning |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |

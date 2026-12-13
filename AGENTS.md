@@ -310,6 +310,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27, doctor 26
   gates 0 fails; Python 890 passed (23 skipped); geometry tests 15/15.
+- T151 polish (2026-12-12): home CTAs now go to `/hobbyist` and `/developer`;
+  internal route links use `Link`; the suite launcher lists ten family apps;
+  docs add `/install` (no trailing slash) with Python, Node, and CLI
+  quickstarts. `tests/test_web_contract.py` checks docs links against local
+  permalinks. The `react-router-dom` adopter warning is fixed upstream in
+  coreforge PR #183. Production web crawl 34 pages, docs crawl 44 pages, no
+  broken links; Python 903 passed (23 skipped), Node 247 passed.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
   `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and

@@ -24,7 +24,7 @@ export default function Agent() {
           </p>
           <div className="cta-row">
             <Link className="btn btn-primary" to="/install">Install</Link>
-            <a className="btn btn-ghost" href={`${site.repo}/blob/staging/AGENTS.md`}>Read AGENTS.md</a>
+            <a className="btn btn-ghost" href={`${site.repo}/blob/main/AGENTS.md`}>Read AGENTS.md</a>
           </div>
           <p className="sub">
             Install with <code>pip install mycelium-db</code> or{' '}

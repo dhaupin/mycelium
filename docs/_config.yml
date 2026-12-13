@@ -20,7 +20,37 @@ org_url: https://github.com/dhaupin
 site_url: https://mycelium.creadev.org
 # The suite launcher: docs/_includes/apps-menu.html reads this list; the web
 # header reads the same list straight from site.config.js.
-apps: []
+apps:
+  - name: Vant
+    url: https://vant.creadev.org
+    blurb: The agent OS that remembers its own work.
+  - name: Coreforge
+    url: https://coreforge.creadev.org
+    blurb: The site rig behind this landing and docs shell.
+  - name: Prestruct
+    url: https://prestruct.creadev.org
+    blurb: Build-time prerendering and structured data.
+  - name: Freestruct
+    url: https://freestruct.creadev.org
+    blurb: The after-build SEO layer for the baked tree.
+  - name: Railyard
+    url: https://github.com/dhaupin/railyard
+    blurb: The composer that declares and dispatches the suite.
+  - name: Crashtest
+    url: https://crashtest.creadev.org
+    blurb: Adversarial in-process QA with named verdicts.
+  - name: Poststruct
+    url: https://poststruct.creadev.org
+    blurb: "Audit what shipped: HTML, links, feeds, and prose."
+  - name: Eyestruct
+    url: https://eyestruct.creadev.org
+    blurb: Deterministic visual look and diff.
+  - name: Packstruct
+    url: https://packstruct.creadev.org
+    blurb: The shared pack spec and its lint CLI.
+  - name: Creadev.org
+    url: https://creadev.org
+    blurb: The shop and the home site.
 docs_url: https://docs.creadev.org/mycelium
 theme_key: site-theme
 scheme_key: site-paint-scheme
