@@ -57,9 +57,7 @@ export default {
   },
 
   docs: {
-    // The docs lane lands after the shell; keep the legacy docs tree out of
-    // the coreforge gates until its frontmatter migration is done.
-    enabled: false,
+    enabled: true,
     title: 'mycelium docs',
     url: 'https://docs.creadev.org/mycelium',
     host: 'https://docs.creadev.org',

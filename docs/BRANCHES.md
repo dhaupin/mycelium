@@ -1,3 +1,10 @@
+---
+permalink: branches
+layout: default
+title: "Branches and time travel"
+description: "A branch is a named, immutable copy of one flushed Mycelium snapshot, with parent lineage, HEAD, diff, and three-way merge."
+---
+
 # Branches and time travel
 
 A branch is a named, immutable copy of one flushed Mycelium snapshot. It carries

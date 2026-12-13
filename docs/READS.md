@@ -1,3 +1,10 @@
+---
+permalink: reads
+layout: default
+title: "Point and batch reads"
+description: "get(key) returns a plain (vector, payload) tuple and raises KeyError when the key is missing."
+---
+
 # Point and batch reads
 
 ## Single-key get

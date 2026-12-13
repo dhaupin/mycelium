@@ -1,3 +1,10 @@
+---
+permalink: prefix-delete
+layout: default
+title: "Prefix deletion and clear"
+description: "delete_prefix removes a contiguous group of keys without listing every key at the call site."
+---
+
 # Prefix deletion and clear
 
 `delete_prefix` removes a contiguous group of keys without listing every key
@@ -31,7 +38,7 @@ The selected keys are deleted through one `delete_many` WAL frame. No matches
 writes no frame.
 
 `scan` uses the same exclusive upper bound through its `before` argument; see
-[SCAN.md](SCAN.md).
+[SCAN.md](/mycelium/scan).
 
 ## CLI
 

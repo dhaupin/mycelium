@@ -1,3 +1,10 @@
+---
+permalink: transactions
+layout: default
+title: "Transactions"
+description: "MyceliumDB.transaction() stages puts and deletes, makes those changes visible to its own get, and commits them as one write_batch WAL frame."
+---
+
 # Transactions
 
 `MyceliumDB.transaction()` stages puts and deletes, makes those changes visible

@@ -1,3 +1,10 @@
+---
+permalink: sql
+layout: default
+title: "SQL surface (PostgreSQL wire, stage 1)"
+description: "The PostgreSQL-wire SQL surface: stage 1 SELECT plus a writable INSERT, UPDATE, and DELETE subset over one collection."
+---
+
 # SQL surface (PostgreSQL wire, stage 1)
 
 Status: L1 write slice, aggregates, and planner v1. The server speaks
@@ -5,7 +12,7 @@ PostgreSQL protocol v3 and executes a deliberately small single-table SELECT,
 INSERT, UPDATE, and DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
 claim PostgreSQL compatibility beyond the messages and queries listed here.
 
-The decision record is [labs/PRD_COMPATIBILITY.md](../labs/PRD_COMPATIBILITY.md):
+The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
 SQLite/D1 is a separate lane with no file-format compatibility claim.
 
@@ -144,12 +151,12 @@ yet.
 
 `mycelium/planner.py` chooses one of two strategies:
 
-- **vector_search** — a single `ORDER BY embedding <-> query LIMIT n` runs
+- **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
   through `MyceliumDB.search_with_budget()`, so the configured index, source
   (`vectors` or `codes`), candidate count, and budget are used. The SQL
   predicate is translated into the payload filter language and pushed into the
   search. A final SQL predicate pass guards the result.
-- **scan** — everything else uses `MyceliumDB.scan()`. A supported predicate is
+- **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
   the scan. Payload ordering and multi-key ordering stay on this path.
 

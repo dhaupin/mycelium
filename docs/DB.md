@@ -1,9 +1,16 @@
+---
+permalink: db
+layout: default
+title: "Database contract"
+description: "Mycelium is a local vector database, not a benchmark wrapper: one writer per path, WAL replay, and atomic snapshots."
+---
+
 # Database contract
 
 Mycelium is a local vector database, not a benchmark wrapper. The installed
 object is `MyceliumDB`; the public surface must behave predictably under normal
 database use and failure. The shared byte contract is in
-[FORMAT.md](FORMAT.md).
+[FORMAT.md](/mycelium/format).
 
 ## What is guaranteed now
 
@@ -26,34 +33,34 @@ database use and failure. The shared byte contract is in
   `items()`, and `__getitem__` are available on the package facade.
 - **Point and batch reads.** `get` returns a `(vector, payload)` tuple and
   raises `KeyError` on a miss; `get_many` returns `GetItem` objects in input
-  order and reports misses as `found=False`. See [READS.md](READS.md).
+  order and reports misses as `found=False`. See [READS.md](/mycelium/reads).
 - **Partial updates.** `update` replaces the vector or payload, or shallow-merges
-  a payload object. See [UPDATES.md](UPDATES.md).
+  a payload object. See [UPDATES.md](/mycelium/updates).
 - **Prefix deletion.** `delete_prefix` and `clear` remove a key range through
-  one batch-delete WAL frame. See [PREFIX_DELETE.md](PREFIX_DELETE.md).
+  one batch-delete WAL frame. See [PREFIX_DELETE.md](/mycelium/prefix-delete).
 - **Conditional writes.** `compare_and_set`, `delete_if`, and `delete_many`
   add compare-and-set, conditional delete, and one-frame batch delete. See
-  [CONDITIONAL_WRITES.md](CONDITIONAL_WRITES.md).
+  [CONDITIONAL_WRITES.md](/mycelium/conditional-writes).
 - **Atomic mixed batches.** `write_batch` applies ordered puts and deletes
-  through one `batch` WAL frame. See [BATCHES.md](BATCHES.md).
+  through one `batch` WAL frame. See [BATCHES.md](/mycelium/batches).
 - **Filtered counts and deletion.** `count(where=...)` and
   `delete_where(where)` reuse the payload planner; deletion is one
-  `delete_many` frame. See [FILTERS.md](FILTERS.md).
+  `delete_many` frame. See [FILTERS.md](/mycelium/filters).
 - **Filtered payload updates.** `update_where(where, payload=...)` or
   `merge_payload=...` updates matching payloads and preserves vectors. See
-  [UPDATES.md](UPDATES.md).
+  [UPDATES.md](/mycelium/updates).
 - **Explicit compaction.** `compact()` flushes pending WAL frames into the
-  snapshot and reports the WAL bytes consumed. See [CLI.md](CLI.md).
+  snapshot and reports the WAL bytes consumed. See [CLI.md](/mycelium/cli).
 - **Explicit refit.** `refit(vectors=None)` refits the compact codec,
   re-encodes every code, increments `fit_generation`, and saves atomically.
   `fit_policy="warn"` (default), `"refit"`, `"error"`, or `"ignore"` decides
   what happens when an incoming write would be clipped; `"refit"` runs before
   encoding so the new vectors are never lost. `stats()` and `verify()` report
   `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`, and
-  `reconstruction`. See [LANES.md](LANES.md#fit-lifecycle-t95).
+  `reconstruction`. See [LANES.md](/mycelium/lanes#fit-lifecycle-t95).
 - **Node-created snapshots.** The Node CLI `init` creates a new `MYCS3` file,
   optionally seeded from a batch, and Python can import it. See
-  [../integrations/vant/README.md](../integrations/vant/README.md).
+  [../integrations/vant/README.md](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).
 - **Durability.** Writes append to the `MYCW2` WAL with a CRC-32 on every frame
   and the configured fsync policy; flush uses a temporary snapshot and atomic
   replace; portable export is checksummed. Legacy `MYCW1` logs remain readable
@@ -71,7 +78,7 @@ database use and failure. The shared byte contract is in
   checksums and bad delta journals fail closed before the target changes.
 - **Keyspace scan.** `scan(prefix=None, where=None, limit=100, after=None,
   reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered
-  items, an exclusive cursor, and `has_more`. See [SCAN.md](SCAN.md).
+  items, an exclusive cursor, and `has_more`. See [SCAN.md](/mycelium/scan).
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
   the top `k`; equality, membership, and ordered predicates use a payload index,
   while non-indexable operands fall back to a scan. `build_payload_index()`
@@ -80,8 +87,8 @@ database use and failure. The shared byte contract is in
   `payload_index_stats()`, and
   `stats()["payload_index"]` expose the plan and size. `search_with_budget()`
   returns the matches plus a `SearchExplain` record for candidates, bytes,
-  latency, recall target, and fallback. See [FILTERS.md](FILTERS.md) and
-  [BUDGET.md](BUDGET.md).
+  latency, recall target, and fallback. See [FILTERS.md](/mycelium/filters) and
+  [BUDGET.md](/mycelium/budget).
 - **Lane scope.** `stats()["lane_visibility"]` reports `public` or `private`.
   A private lane reads, writes, backs up, and restores locally, but
   `export_portable()` requires `release_lane=True`. Visibility is publication
@@ -93,11 +100,11 @@ database use and failure. The shared byte contract is in
   orders records by key and omits `created`, so two stores with the same keys,
   payloads and codes export byte-identically. `export_portable(format="mycs4")`
   writes the section-directory container for ranged reads; the default is
-  `mycs3`. See [FORMAT.md](FORMAT.md).
+  `mycs3`. See [FORMAT.md](/mycelium/format).
 - **Delta conflicts.** A portable handle reports `stats()["delta"]` with
   `records`, `deletes`, `duplicates` and `duplicate_records`; replay is
   last-write-wins. `verify()["snapshot"]` repeats the counts. See
-  [GIT_DELTA.md](GIT_DELTA.md).
+  [GIT_DELTA.md](/mycelium/git-delta).
 - **Verify.** `verify()` checks count, dimension, key uniqueness, readable
   vectors and payloads, compact code widths, and the backing snapshot or
   portable checksum. Corrupt, truncated, and wrong-dimension backing data

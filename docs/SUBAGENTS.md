@@ -1,3 +1,10 @@
+---
+permalink: subagents
+layout: default
+title: "Parallel subagents"
+description: "Three reusable project-level agents live in .agents/agents/: lane scout, break hunter, and Vant bridge."
+---
+
 # Parallel subagents
 
 Three reusable, project-level agents live in `.agents/agents/`. They are

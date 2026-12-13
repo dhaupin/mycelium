@@ -1,3 +1,10 @@
+---
+permalink: service
+layout: default
+title: "Query-service SLO and admission control"
+description: "The S4 first slice for the JSON HTTP API: admission control, concurrency limits, and the service SLO gates."
+---
+
 # Query-service SLO and admission control
 
 This is the S4 first slice for the JSON HTTP API. It adds a bounded in-flight
@@ -41,7 +48,7 @@ path. Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an
 empty `DB.wal`; the parent stops all workers on shutdown. On a local 100k
 synthetic slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for
 one read-only server, with zero errors; see
-[S4_REPLICAS.md](../labs/reports/S4_REPLICAS.md).
+[S4_REPLICAS.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_REPLICAS.md).
 
 ## Metrics
 
@@ -103,7 +110,7 @@ python -m experiments.service_contract validate labs/data/s4_service_slo.json
 ## Measured 100k slice
 
 Synthetic Gaussian, 100k x 64D, flat exact search, 100 queries, k=10. Report:
-[S4_SERVICE_SLO.md](../labs/reports/S4_SERVICE_SLO.md).
+[S4_SERVICE_SLO.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_SERVICE_SLO.md).
 
 | Concurrency | Cap | Recall@10 | p50 ms | p95 ms | p99 ms | QPS | Success QPS | Errors |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -134,7 +141,7 @@ queueing without bound.
 
 - This is a 100k local slice. It does not close the 1M p99 20 ms gate. A 1M
   E8-IVF service run is recorded in
-  [S4_QUERY_SLO.md](../labs/reports/S4_QUERY_SLO.md): the read-only path reaches
+  [S4_QUERY_SLO.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_QUERY_SLO.md): the read-only path reaches
   69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
 - One database and one collection per worker. Read-only searches are concurrent;
   writable traffic still uses the process lock. `--workers` adds read-only

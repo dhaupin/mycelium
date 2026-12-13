@@ -145,15 +145,15 @@ experiments/              generators, benchmarks, legacy builder only
 
 ### 6. Docs
 
-- [ ] Add frontmatter to all 42 docs pages: `permalink`, `layout`, `title`,
+- [x] Add frontmatter to all 42 docs pages: `permalink`, `layout`, `title`,
   `description`; descriptions 70-165 characters.
-- [ ] Convert all 80 relative docs links to `/mycelium/<permalink>/`; convert
-  links outside `docs/` to GitHub URLs or copied docs.
-- [ ] Add `docs/_data/nav.yml`, `docs/index.md`, and a small section structure.
-- [ ] Fix 15 em/en dashes, code fences without languages, heading skips, tables,
-  and trailing whitespace.
+- [x] Convert all 80 relative docs links to `/mycelium/<permalink>`; convert
+  links outside `docs/` to GitHub URLs.
+- [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a five-group structure.
+- [x] Fix the 15 em/en dashes; `DOCS STYLE` passes with no fence, heading, or
+  whitespace findings.
 - [ ] Add `docs/CNAME` with `docs.creadev.org`.
-- [ ] Update `scripts/check_docs.py` for the docs baseurl.
+- [x] Update `scripts/check_docs.py` for the docs baseurl.
 - [ ] Verify Pagefind search under `/mycelium`.
 - [ ] Configure DNS `docs` -> `dhaupin.github.io`, Pages custom domain, HTTPS.
 
@@ -212,12 +212,17 @@ experiments/              generators, benchmarks, legacy builder only
   26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
   still open upstream.
 - Home, audience, and proof routes: `npm run build` renders 13/13 routes;
-  `npm run doctor` reports 21 gates, 0 fails. The remaining routes are the
+  `npm run check` reports 26 gates, 0 fails. The remaining routes are the
   community/geometry/interactive set.
+- Docs lane: `site.config.js` enables docs. All 43 pages (42 guides plus the
+  index) pass `FRONTMATTER`, `DOCS LINKS`, and `DOCS STYLE`; `scripts/check_docs.py`
+  reports 0 missing local links. Jekyll is not installed in this sandbox, so the
+  first real docs build is the `docs-deploy` workflow.
 - Shell integration: `npm run build` passes (4/4 scaffold routes);
   `npm run doctor` reports 21 gates run, 15 skipped, 0 fails. The docs lane
   is disabled in `site.config.js` until its frontmatter migration; the old
   `web/dist` is restored for the legacy contract tests.
 - Current site audit: `check-head` passes; `check-shipped` has 5 prose warnings.
-- Docs audit: 42 pages without frontmatter, 80 relative links, 15 em/en dashes.
+- Docs audit before migration: 42 pages without frontmatter, 80 relative links,
+  15 em/en dashes. After migration: 43 pages, 0 broken links, 0 style findings.
 - Source-asset audit: 6 Node tests and 4 Python tests reference `web/dist`.

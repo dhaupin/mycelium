@@ -1,3 +1,10 @@
+---
+permalink: lanes
+layout: default
+title: "Geometry lanes and model changes"
+description: "Mycelium is not locked to E8 as a system; a LaneSpec carries the codec, search policy, visibility, and fit lifecycle."
+---
+
 # Geometry lanes and model changes
 
 Mycelium is not locked to E8 as a system. The current Node snapshot writer is
@@ -10,7 +17,7 @@ embedding, index, codec, and snapshot layers.
 | --- | --- | --- |
 | embedding model | any model producing a fixed-dimension vector | outside the DB; caller supplies vectors |
 | vector index | `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf` | `index` in the `.npz` manifest |
-| compact codec | packed E8 residual (`base_bits`, `residual_bits`); packed D4 also exists; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](CODECS.md) |
+| compact codec | packed E8 residual (`base_bits`, `residual_bits`); packed D4 also exists; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
 | snapshot container | `MYCS3` (SHA-256), `MYCS2`, `MYCS1` | magic + manifest |
 
 `MyceliumKV` chooses the index and codec at creation time. `MyceliumDB` passes
@@ -20,16 +27,16 @@ those options through, so two databases can use different lanes today.
 
 A lane needs a codec object with a small, stable contract:
 
-- `fit(vectors)` — learn centers/scales or any lane parameters
-- `encode(vector) -> bytes` — fixed-width code
-- `decode(code) -> vector` — reconstruction
+- `fit(vectors)`: learn centers/scales or any lane parameters
+- `encode(vector) -> bytes`: fixed-width code
+- `decode(code) -> vector`: reconstruction
 - `nbytes`, `dim`, and a codec id plus parameters for the manifest
 
 The manifest should carry the codec id and every parameter needed to decode.
 The reader dispatches on that id through a registry. Unknown ids fail closed;
 they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
-bar are in [CODECS.md](CODECS.md); `scalar-int8` is the first pilot.
+bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
 
 The Node reader currently implements E8 only. A new lane can either be ported to
 Node or read through the Python sidecar. That is a deployment choice, not a
@@ -40,9 +47,9 @@ format lock-in.
 A lane is the whole recipe: codec plus search policy. Its publication scope is
 therefore lane-level too:
 
-- **public** — the codec recipe may travel in a portable manifest. Built-in
+- **public**: the codec recipe may travel in a portable manifest. Built-in
   lanes are public. `SearchSpec` is not in `MYCS3` yet.
-- **private** — the owner has not released the lane. Local reads, writes, and
+- **private**: the owner has not released the lane. Local reads, writes, and
   compaction work normally, but `export` refuses to write a portable snapshot
   until the owner explicitly releases the lane.
 
@@ -160,11 +167,11 @@ mycelium lane-recommend --dim 64 --kernel e8 --prefer latency
 
 Filters:
 
-- `max_bytes` — maximum `bytes_per_code`;
-- `min_recall` — minimum measured `recall_at_10` (or `self_hit` for the
+- `max_bytes`: maximum `bytes_per_code`;
+- `min_recall`: minimum measured `recall_at_10` (or `self_hit` for the
   synthetic sweep);
-- `max_mse` — maximum reconstruction error;
-- `kernel` — `d4` or `e8`.
+- `max_mse`: maximum reconstruction error;
+- `kernel`: `d4` or `e8`.
 
 Preferences: `bytes`, `recall`, `mse`, `balanced`, and `latency`. The index
 recommendation is a heuristic: `flat` for small dimensions, `d4pq`/`e8pq` for

@@ -1,3 +1,10 @@
+---
+permalink: native
+layout: default
+title: "Optional native codec"
+description: "mycelium can use the Rust core through a PyO3 extension, with auto, off, on, and shadow selection modes."
+---
+
 # Optional native codec
 
 `mycelium` can use the Rust core through a PyO3 extension. The extension is

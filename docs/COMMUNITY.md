@@ -1,3 +1,10 @@
+---
+permalink: community
+layout: default
+title: "Community store (C1)"
+description: "The community layer uses MyceliumDB as its source of truth and exports a read-only MYCS3 snapshot for the static page."
+---
+
 # Community store (C1)
 
 The community layer uses MyceliumDB as its source of truth. It does not use a

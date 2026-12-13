@@ -1,3 +1,10 @@
+---
+permalink: git-delta
+layout: default
+title: "Delta journals in git"
+description: "A MYCS3 snapshot is a binary base; MYCD3 journals merge across git branches and replay last-write-wins."
+---
+
 # Delta journals in git
 
 A `MYCS3` snapshot is a binary base. Its `MYCD3` sidecar is an append-only
@@ -60,5 +67,5 @@ both values, give them different keys before merging.
 A + B produces the same keys, codes and top-k order as one writer appending both
 sets. The duplicate test proves last-write-wins and the reported count.
 
-The journal format is in [FORMAT.md](FORMAT.md). The portable base and its delta
-are read by [DB.md](DB.md) and the Node reader.
+The journal format is in [FORMAT.md](/mycelium/format). The portable base and its delta
+are read by [DB.md](/mycelium/db) and the Node reader.

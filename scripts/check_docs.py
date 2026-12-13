@@ -34,8 +34,21 @@ def markdown_files() -> list[Path]:
     return [ROOT / name for name in names if name]
 
 
+def docs_permalinks() -> dict[str, Path]:
+    """Map the docs site's root-absolute links back to their source pages."""
+    mapping = {}
+    for path in (ROOT / "docs").rglob("*.md"):
+        match = re.search(r"^permalink:\s*(\S+)", path.read_text(encoding="utf-8", errors="replace"), re.M)
+        if not match:
+            continue
+        permalink = match.group(1).strip("/")
+        mapping[permalink] = path
+    return mapping
+
+
 def local_missing(files: list[Path]) -> list[tuple[str, str]]:
     missing = []
+    permalinks = docs_permalinks()
     for path in files:
         text = path.read_text(encoding="utf-8", errors="replace")
         for pattern in (LINK, IMAGE):
@@ -48,6 +61,12 @@ def local_missing(files: list[Path]) -> list[tuple[str, str]]:
                     continue
                 rel = unquote(parsed.path)
                 if not rel:
+                    continue
+                if rel == "/mycelium" or rel.startswith("/mycelium/"):
+                    permalink = rel[len("/mycelium"):].strip("/")
+                    candidate = permalinks.get(permalink)
+                    if candidate is None or not candidate.exists():
+                        missing.append((str(path.relative_to(ROOT)), target))
                     continue
                 candidate = ROOT / rel.lstrip("/") if rel.startswith("/") else (path.parent / rel).resolve()
                 if not candidate.exists():

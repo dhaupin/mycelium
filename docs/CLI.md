@@ -1,3 +1,10 @@
+---
+permalink: cli
+layout: default
+title: "Command-line interface"
+description: "python -m mycelium and the installed mycelium console script expose the local database without importing experiments/, web/, or web/functions/."
+---
+
 # Command-line interface
 
 `python -m mycelium` and the installed `mycelium` console script expose the
@@ -95,15 +102,15 @@ branch-gc PATH [--keep N] [--root DIR]
 | `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
-| `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](BATCHES.md). |
+| `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](/mycelium/batches). |
 | `update` | Replace the vector and/or payload, or shallow-merge a payload object. A missing key returns `updated: false` unless `--create` is given; creating requires `--vector`. |
 | `get` | Read one record and print its decoded vector and payload. |
 | `delete` | Delete one key. |
 | `delete-many` | Delete existing keys from a JSON array. Missing keys are ignored and the command reports `deleted`. |
 | `compare-and-set` | Write only when the current payload and/or vector matches. `--create` creates a missing key. A mismatch returns `updated: false`, not an error. |
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
-| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--budget` adds a query budget and explain record; `--explain` reports the filter plan. See [FILTERS.md](FILTERS.md) and [BUDGET.md](BUDGET.md). |
-| `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](SCAN.md). |
+| `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--budget` adds a query budget and explain record; `--explain` reports the filter plan. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
+| `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](/mycelium/scan). |
 | `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
@@ -287,11 +294,11 @@ Command fields:
 | `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks` |
 
 `search` distances are squared L2 distances, matching `MyceliumDB.search`.
-`--where` accepts the JSON predicate documented in [FILTERS.md](FILTERS.md);
+`--where` accepts the JSON predicate documented in [FILTERS.md](/mycelium/filters);
 invalid JSON or an invalid predicate exits 2. `--explain` adds a `plan` object
 with `mode` (`index` or `scan`), `indexed`, and `candidate_count`; without the
 flag `plan` is `null`. `--budget` accepts the JSON budget documented in
-[BUDGET.md](BUDGET.md) and adds a `budget` explain object; without it `budget`
+[BUDGET.md](/mycelium/budget) and adds a `budget` explain object; without it `budget`
 is `null`. `--source codes` ranks decoded codes instead of stored vectors. `scan --after` is an exclusive key cursor, not an
 offset; `next_after` is `null` when `has_more` is false. `stats.snapshot_bytes`
 is the on-disk snapshot size, not the WAL size.
@@ -372,4 +379,4 @@ even if a lifecycle restore refuses to.
 
 The CLI exposes one local writer plus shared local readers. It does not claim
 SQL, cross-process transactions, distributed writes, online rebalancing, or
-remote access. See [DB.md](DB.md) for the database contract.
+remote access. See [DB.md](/mycelium/db) for the database contract.

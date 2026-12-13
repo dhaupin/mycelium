@@ -1,3 +1,10 @@
+---
+permalink: conditional-writes
+layout: default
+title: "Conditional writes and batch delete"
+description: "MyceliumDB exposes compare-and-set and conditional delete without adding a separate version column."
+---
+
 # Conditional writes and batch delete
 
 `MyceliumDB` exposes compare-and-set and conditional delete without adding a

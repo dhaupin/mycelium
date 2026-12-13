@@ -1,3 +1,10 @@
+---
+permalink: remote
+layout: default
+title: "Remote MYCS4 reads over HTTP and R2"
+description: "MYCS4 is designed for bounded reads; the HTTP/R2 source fetches one record's ranges and checks the ETag."
+---
+
 # Remote `MYCS4` reads over HTTP and R2
 
 `MYCS4` is designed for bounded reads. Its header names a directory of

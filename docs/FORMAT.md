@@ -1,17 +1,24 @@
+---
+permalink: format
+layout: default
+title: "Mycelium byte formats"
+description: "Status: E1 Phase 0 frozen, 2026-12-10 Scope: the bytes shared by Python, Node, and the browser codec."
+---
+
 # Mycelium byte formats
 
 **Status:** E1 Phase 0 frozen, 2026-12-10
 **Scope:** the bytes shared by Python, Node, and the browser codec.
-**Related:** [DB.md](DB.md), [PACKAGE.md](PACKAGE.md),
-[SUCCESSION.md](SUCCESSION.md), [SHARDING.md](SHARDING.md),
-[BROWSER_COMPUTE.md](BROWSER_COMPUTE.md), [FORMAT_PLAN.md](FORMAT_PLAN.md),
-[../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md),
-[../experiments/conformance/README.md](../experiments/conformance/README.md),
-[../labs/reports/e1-format-boundary-audit.md](../labs/reports/e1-format-boundary-audit.md)
+**Related:** [DB.md](/mycelium/db), [PACKAGE.md](/mycelium/package),
+[SUCCESSION.md](/mycelium/succession), [SHARDING.md](/mycelium/sharding),
+[BROWSER_COMPUTE.md](/mycelium/browser-compute), [FORMAT_PLAN.md](/mycelium/format-plan),
+[../labs/PRD_ENGINE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_ENGINE.md),
+[../experiments/conformance/README.md](https://github.com/dhaupin/mycelium/blob/main/experiments/conformance/README.md),
+[../labs/reports/e1-format-boundary-audit.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/e1-format-boundary-audit.md)
 
 > **Naming note:** `MYCS3` here is **Mycelium Snapshot v3**, the portable
 > snapshot format. It is not NOAA's **Multi-Year CORS Solution 3** (also
-> abbreviated MYCS3), a geodetic product. See [LEGAL.md](../LEGAL.md).
+> abbreviated MYCS3), a geodetic product. See [LEGAL.md](https://github.com/dhaupin/mycelium/blob/main/LEGAL.md).
 
 This document is the contract the conformance harness checks. If the code and
 this document disagree, the code is wrong until the format is deliberately
@@ -70,7 +77,7 @@ across runtimes; see section 8.
 
 `MYCS4` is implemented in `mycelium/portable4.py` and read by the Python and
 Node readers. A bounded HTTP reader is in `mycelium/remote.py`; see
-[REMOTE.md](REMOTE.md). The detailed layout is in [FORMAT_PLAN.md](FORMAT_PLAN.md).
+[REMOTE.md](/mycelium/remote). The detailed layout is in [FORMAT_PLAN.md](/mycelium/format-plan).
 
 ## 3. `MYCS3` portable snapshot
 
@@ -119,7 +126,7 @@ The manifest is a JSON object. The current writer emits these fields:
 | `keys` | array of strings | yes | one key per record, in record order |
 | `payloads` | array | yes | one JSON value per record, in record order |
 | `code_nbytes` | integer | yes | bytes per packed code |
-| `lane` | object | no | the lane that made these codes: `spec`, `kernel`, `dim`, `block`, `base_bits`, `residual_bits`, `fit`, `packing`, `codec`, `lane_id`, `spec_hash` ([LANE_RECEIPT.md](LANE_RECEIPT.md)) |
+| `lane` | object | no | the lane that made these codes: `spec`, `kernel`, `dim`, `block`, `base_bits`, `residual_bits`, `fit`, `packing`, `codec`, `lane_id`, `spec_hash` ([LANE_RECEIPT.md](/mycelium/lane-receipt)) |
 | `space` | string or null | no | opaque caller-supplied vector-space id; absent means unrecorded, never "matches" |
 | `fit_generation` | integer | no | monotonic refit counter; absent means generation 0 |
 | `fit_sha256` | string | no | SHA-256 of the float32 center/scale arrays that encoded these codes |
@@ -134,7 +141,7 @@ The receipt rows above (`lane`, `space`, `fit_generation`, `fit_sha256`,
 `fit_basis`, `saturation`, `reconstruction`) are OPTIONAL and additive: a
 producer may write them, a reader that does not know them ignores them, and
 nothing about decoding changes. They carry the lane receipt
-([LANE_RECEIPT.md](LANE_RECEIPT.md)). The conformance harness compares every
+([LANE_RECEIPT.md](/mycelium/lane-receipt)). The conformance harness compares every
 golden field and accepts only these names as additions;
 any other extra key is drift.
 
@@ -217,7 +224,7 @@ The four trailing bytes are the residual scale as a little-endian float32.
 | `scale` | array of numbers | length `dim` |
 
 The codec is a registry pilot, not a default lane. See
-[CODECS.md](CODECS.md). It uses the same `MYCS3` compact code slot; a reader
+[CODECS.md](/mycelium/codecs). It uses the same `MYCS3` compact code slot; a reader
 dispatches on `codec` and validates `code_nbytes == dim`.
 
 ### 3.7 `MYCS4` section-directory snapshot
@@ -225,9 +232,9 @@ dispatches on `codec` and validates `code_nbytes == dim`.
 `MYCS4` keeps the same manifest fields and packed code bytes as `MYCS3`, but
 replaces the two length-prefixed blobs with a fixed header and a directory of
 independently checksummed sections. The detailed layout is in
-[FORMAT_PLAN.md](FORMAT_PLAN.md). The section directory is what makes bounded
+[FORMAT_PLAN.md](/mycelium/format-plan). The section directory is what makes bounded
 HTTP reads possible: a reader fetches the header, directory, manifest, and only
-the index/key/payload/code ranges it needs. See [REMOTE.md](REMOTE.md).
+the index/key/payload/code ranges it needs. See [REMOTE.md](/mycelium/remote).
 
 ```text
 0       6    magic "MYCS4\n"
@@ -551,7 +558,7 @@ snapshot, a truncated record, an unknown operation, or a CRC mismatch.
 A journal may repeat a key. Replay keeps the last operation, and readers report
 `duplicates` (distinct repeated keys) and `duplicate_records` (extra records).
 The append-only layout is mergeable across git branches with the driver in
-[GIT_DELTA.md](GIT_DELTA.md).
+[GIT_DELTA.md](/mycelium/git-delta).
 
 ## 6. Native snapshots and WAL (host-owned)
 

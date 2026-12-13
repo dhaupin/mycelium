@@ -1,3 +1,10 @@
+---
+permalink: sharding
+layout: default
+title: "Sharding contract (T37)"
+description: "The first shard design is deliberately local and boring: route by a stable key hash, keep one normal MyceliumKV per shard, fan out a query, merge top-k."
+---
+
 # Sharding contract (T37)
 
 The first shard design is deliberately local and boring: route by a stable key

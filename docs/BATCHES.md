@@ -1,3 +1,10 @@
+---
+permalink: batches
+layout: default
+title: "Atomic write batches"
+description: "write_batch applies several puts and deletes as one durable WAL frame, with ordered operations and one replay unit."
+---
+
 # Atomic write batches
 
 `write_batch` applies several puts and deletes as one durable write. It is for

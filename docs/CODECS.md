@@ -1,3 +1,10 @@
+---
+permalink: codecs
+layout: default
+title: "Codec contract and registry"
+description: "The codec registry contract, the scalar-int8 pilot, and the promotion bar a lane must clear before it becomes a default."
+---
+
 # Codec contract and registry
 
 Status: proposed contract with one pilot codec. The D4/E8 codecs remain the
@@ -150,5 +157,5 @@ are a multiple of 4 but not 8. A future `packed-d4-residual` would be a new
 codec id with its own lane and Node decoder, not a silent change to `packed-d4`.
 
 The fit receipt (`fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
-`reconstruction`) is described in [LANES.md](LANES.md) and
-[LANE_RECEIPT.md](LANE_RECEIPT.md).
+`reconstruction`) is described in [LANES.md](/mycelium/lanes) and
+[LANE_RECEIPT.md](/mycelium/lane-receipt).

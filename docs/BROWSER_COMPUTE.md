@@ -1,3 +1,10 @@
+---
+permalink: browser-compute
+layout: default
+title: "Browser compute"
+description: "The browser lab is opt-in volunteer compute: it runs a fixed lane sweep in one Web Worker and never uploads vectors."
+---
+
 # Browser compute
 
 The browser lab is volunteer compute. It is opt-in, local-first, and deliberately
@@ -43,7 +50,7 @@ that divides the dimension, so d72 uses eight-wide FWHT blocks and d384 uses
 
 - one run: 56 lanes in **394 ms**, **20 Pareto**
 - five runs: **1,849 ms**, **29 aggregate Pareto** appearances
-- runs are selectable 1–1000; each run uses a new deterministic seed
+- runs are selectable 1-1000; each run uses a new deterministic seed
 - 100 runs = 5,600 lane evaluations
 - D4 16..64 B; E8 37..133 B
 - session badges: first sweep, pareto hunter, byte forager, full grid

@@ -1,3 +1,10 @@
+---
+permalink: filters
+layout: default
+title: "Payload filters"
+description: "MyceliumDB.search(..., where=...) ranks only records whose payload matches a small JSON predicate."
+---
+
 # Payload filters
 
 `MyceliumDB.search(..., where=...)` ranks only records whose payload matches a
@@ -72,7 +79,7 @@ for single `MYCS3` snapshots.
 `update_where(where, payload=...)` or `update_where(where,
 merge_payload=...)` changes payloads on matching records while preserving their
 vectors. The Python path commits one `batch` WAL frame; Node replaces payloads
-in place and saves one snapshot. See [UPDATES.md](UPDATES.md).
+in place and saves one snapshot. See [UPDATES.md](/mycelium/updates).
 
 ## Search semantics
 

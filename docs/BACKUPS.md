@@ -1,3 +1,10 @@
+---
+permalink: backups
+layout: default
+title: "Backup snapshots"
+description: "BackupStore keeps checksummed, named snapshots of a flushed Mycelium database."
+---
+
 # Backup snapshots
 
 `BackupStore` keeps checksummed, named snapshots of a flushed Mycelium

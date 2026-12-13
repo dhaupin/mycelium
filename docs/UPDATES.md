@@ -1,3 +1,10 @@
+---
+permalink: updates
+layout: default
+title: "Partial updates"
+description: "MyceliumDB.update changes part of a record without requiring a full read-modify-write in the caller."
+---
+
 # Partial updates
 
 `MyceliumDB.update` changes part of a record without requiring a full

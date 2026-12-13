@@ -1,3 +1,10 @@
+---
+permalink: hosts
+layout: default
+title: "Hosts and fallback"
+description: "Mycelium has one canonical name and one direct Cloudflare Pages origin."
+---
+
 # Hosts and fallback
 
 Mycelium has one canonical name and one direct Cloudflare Pages origin. Both

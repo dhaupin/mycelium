@@ -1,17 +1,98 @@
-# Starter docs nav (freestruct menu layer format).
-# URLs are BASEURL-RELATIVE: the layout prefixes site.baseurl, so the same
-# nav.yml works on any deploy path without editing.
-#
-# Replace this starter nav with your own groups as your pages land.
+# Mycelium docs navigation. URLs are baseurl-relative.
 
-- title: Getting Started
+- title: Start here
   items:
   - title: Overview
     url: /
-  - title: CLI
-    url: /cli/
-
-- title: Reference
+  - title: Command-line interface
+    url: /cli
+  - title: Package vertical slice
+    url: /package
+  - title: Database contract
+    url: /db
+- title: Storage
   items:
-  - title: Release Posts
-    url: /discussions/
+  - title: Mycelium byte formats
+    url: /format
+  - title: Point and batch reads
+    url: /reads
+  - title: Partial updates
+    url: /updates
+  - title: Atomic write batches
+    url: /batches
+  - title: Conditional writes and batch delete
+    url: /conditional-writes
+  - title: Transactions
+    url: /transactions
+  - title: Branches and time travel
+    url: /branches
+  - title: Backup snapshots
+    url: /backups
+  - title: Keyspace scan
+    url: /scan
+  - title: Prefix deletion and clear
+    url: /prefix-delete
+- title: Search and lanes
+  items:
+  - title: Payload filters
+    url: /filters
+  - title: Query budgets and explain
+    url: /budget
+  - title: Geometry lanes and model changes
+    url: /lanes
+  - title: Codec contract and registry
+    url: /codecs
+  - title: Lane receipt v1
+    url: /lane-receipt
+  - title: Lane promotion
+    url: /promotion
+  - title: Lane migration note
+    url: /migration
+  - title: Vector-aware sharding
+    url: /vector-shards
+  - title: Sharding contract (T37)
+    url: /sharding
+- title: Operations
+  items:
+  - title: Incremental replication
+    url: /replication
+  - title: Change feed
+    url: /changefeed
+  - title: Remote MYCS4 reads over HTTP and R2
+    url: /remote
+  - title: JSON HTTP API (stage 2)
+    url: /http-api
+  - title: SQL surface (PostgreSQL wire, stage 1)
+    url: /sql
+  - title: Query-service SLO and admission control
+    url: /service
+  - title: Long soak runbook
+    url: /soak
+  - title: Cost model and scale regression gate
+    url: /cost
+  - title: Benchmark contract (S0)
+    url: /benchmark
+  - title: Hosts and fallback
+    url: /hosts
+  - title: Publishing
+    url: /publishing
+  - title: Optional native codec
+    url: /native
+  - title: Delta journals in git
+    url: /git-delta
+  - title: Browser compute
+    url: /browser-compute
+- title: Research
+  items:
+  - title: Storage succession
+    url: /succession
+  - title: Community store (C1)
+    url: /community
+  - title: Lane vote packet
+    url: /votes
+  - title: Parallel subagents
+    url: /subagents
+  - title: Findings: intersecting 4D duoprisms
+    url: /findings
+  - title: MYCS4 section-directory plan
+    url: /format-plan
