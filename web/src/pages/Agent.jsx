@@ -1,0 +1,102 @@
+import { Link } from 'react-router-dom'
+import usePageMeta from '../hooks/usePageMeta.js'
+import site, { routeMeta } from '../site.js'
+
+const exitCodes = [
+  ['0', 'success'],
+  ['2', 'usage or validation error'],
+  ['3', 'missing path or key'],
+  ['5', 'integrity or verification failure'],
+]
+
+export default function Agent() {
+  const meta = routeMeta('/agent')
+  usePageMeta({ siteUrl: site.url, path: '/agent', title: meta.title, description: meta.description })
+  return (
+    <>
+      <section className="hero">
+        <div className="wrap">
+          <p className="eyebrow">Agent lane</p>
+          <h1>Machine-readable by default.</h1>
+          <p className="lede">
+            Every local operation has a stable JSON form and an explicit exit code. No prompts, no
+            scraping, and no hidden network calls.
+          </p>
+          <div className="cta-row">
+            <Link className="btn btn-primary" to="/install">Install</Link>
+            <a className="btn btn-ghost" href={`${site.repo}/blob/staging/AGENTS.md`}>Read AGENTS.md</a>
+          </div>
+          <p className="sub">
+            Install with <code>pip install mycelium-db</code> or{' '}
+            <code>npm install mycelium-db</code>. Registry links are on the install page.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Plan, execute, verify</h2>
+          <pre className="code">{`mycelium init demo.npz --dim 64 --json
+mycelium put-many demo.npz --file batch.jsonl --json
+mycelium search demo.npz --vector "$QUERY" -k 5 --where '{"bucket": 2}' --json
+mycelium verify demo.npz --json
+mycelium export demo.npz demo.mycs
+mycelium-db inspect demo.mycs --json`}</pre>
+          <p className="sub">
+            Writes are explicit. Reads are deterministic. A verification step exists before a
+            result is reported.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Exit codes</h2>
+          <div className="table-wrap">
+            <table className="attacks">
+              <thead><tr><th>code</th><th>meaning</th></tr></thead>
+              <tbody>
+                {exitCodes.map(([code, meaning]) => (
+                  <tr key={code}><td className="mod">{code}</td><td>{meaning}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="sub">
+            Errors are machine-readable and include a remediation hint where the command can offer
+            one. A missing key is not a crash.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <div className="grid">
+            <article className="card">
+              <h3>Stable identifiers</h3>
+              <p>String keys are preserved exactly; duplicate keys in one batch are rejected. LaneSpec has a canonical hash used by reports and receipts.</p>
+            </article>
+            <article className="card">
+              <h3>No hidden side effects</h3>
+              <p>No interactive prompts in the installed CLI. No network access in the local DB path. One writer per path; a second writer fails closed.</p>
+            </article>
+            <article className="card">
+              <h3>Checksums at the boundary</h3>
+              <p>MYCS3 carries a SHA-256 checksum over the compressed body. Portable shard manifests carry per-shard SHA-256 and relative filenames.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Agent-friendly surfaces</h2>
+          <pre className="code">{`mycelium --json stats demo.npz
+mycelium --json search demo.npz --vector "[0.1, 0.2, ...]" -k 5
+mycelium-db --json inspect demo.mycs
+mycelium-db --json scan demo.mycs --prefix note- --limit 20`}</pre>
+        </div>
+      </section>
+    </>
+  )
+}

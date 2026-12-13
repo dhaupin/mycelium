@@ -102,6 +102,9 @@ export default {
   // renders the text link).
   nav: [
     { label: 'Home', to: '/', end: true, group: 'site' },
+    { label: 'Install', to: '/install', group: 'site' },
+    { label: 'Developer', to: '/developer', group: 'site' },
+    { label: 'Agent', to: '/agent', group: 'site' },
     { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
     { label: 'GitHub', href: 'https://github.com/dhaupin/mycelium', group: 'out' },
@@ -131,6 +134,46 @@ export default {
         title: 'mycelium - compact vector codes for Python and Node',
         description:
           'A local vector database that stores decodable E8 and D4 codes, with portable MYCS3 snapshots shared by Python and Node.',
+      },
+    },
+    {
+      path: '/install',
+      priority: '0.9',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Install mycelium-db | Python, Node, Rust',
+        description:
+          'Install mycelium-db from npm, PyPI, or crates.io, or clone the repository for the examples, experiments, and browser lab.',
+      },
+    },
+    {
+      path: '/hobbyist',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Search your notes in ten minutes | mycelium',
+        description:
+          'One install, one default E8 lane, and one portable MYCS3 snapshot. A local vector search on-ramp with no server or account.',
+      },
+    },
+    {
+      path: '/developer',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Choose a lane, prove it, ship it | mycelium',
+        description:
+          'The MyceliumDB and MyceliumKV API, MYCS3 and MYCD3 formats, codec lanes, and the benchmark harness for Python and Node.',
+      },
+    },
+    {
+      path: '/agent',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Machine-readable local vector DB | mycelium',
+        description:
+          'Stable JSON commands, explicit exit codes, and no prompts or hidden network calls in the Mycelium CLI.',
       },
     },
     {
