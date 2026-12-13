@@ -3059,5 +3059,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   guards CORS/CORP, redirects, and the social card.
 - Done: `web/public/data` and `web/public/task-manifest.json` are generated
   from `labs/data`; `tests/test_public_data.py` checks the manifest hash,
-  community pointer, receipts, and the transitional dist copy. Remaining
-  source-asset work: geometry JSON and its drift check.
+  community pointer, receipts, and the transitional dist copy.
+- Done: geometry payloads are in `web/public/data/geometry`; `penrose_data` and
+  `viewer_data` are shared with the standalone viewers, and
+  `tests/test_public_geometry.py` checks vertex/rhombus counts. Source-asset
+  work is complete; next safe step is the coreforge Vite scaffold once PR #173
+  is recut.

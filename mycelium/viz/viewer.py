@@ -282,20 +282,9 @@ def _as_list(arr) -> list:
     return np.asarray(arr, dtype=float).tolist()
 
 
-def render_html(
-    groups: list[dict],
-    points: list[dict] | None = None,
-    title: str = "4D viewer",
-    canonical: str = "",
-    description: str = "",
-) -> str:
-    """Render a viewer for one or more polytopes.
-
-    Each group is a dict with ``name``, ``color``, ``vertices`` (n,4) and
-    ``edges`` (list of [i, j]). Each point group is ``name``, ``color``,
-    ``vertices`` (n,4) drawn as highlighted dots.
-    """
-    data = {
+def viewer_data(groups: list[dict], points: list[dict] | None = None) -> dict:
+    """Return the JSON payload shared by the standalone viewer and the site."""
+    return {
         "groups": [
             {
                 "name": g.get("name", "group"),
@@ -316,7 +305,22 @@ def render_html(
             for p in (points or [])
         ],
     }
-    return _fill(_TEMPLATE, title, data, canonical, description)
+
+
+def render_html(
+    groups: list[dict],
+    points: list[dict] | None = None,
+    title: str = "4D viewer",
+    canonical: str = "",
+    description: str = "",
+) -> str:
+    """Render a viewer for one or more polytopes.
+
+    Each group is a dict with ``name``, ``color``, ``vertices`` (n,4) and
+    ``edges`` (list of [i, j]). Each point group is ``name``, ``color``,
+    ``vertices`` (n,4) drawn as highlighted dots.
+    """
+    return _fill(_TEMPLATE, title, viewer_data(groups, points), canonical, description)
 
 
 def save_html(path: str | Path, *args, **kwargs) -> Path:

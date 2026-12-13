@@ -73,7 +73,10 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Add `web/public/_headers` and `web/public/_redirects`; the legacy
   builder now copies the public contract files into `web/dist`.
 - [x] Add `web/public/task-manifest.json` and transitional tests for generated
-  public assets. The full geometry drift check is still open.
+  public assets.
+- [x] Extract the geometry payloads to `web/public/data/geometry`
+  (`penrose`, `d4`, `600cell`, `24cell`, `compare120`, and three duoprisms).
+  The standalone viewers and the JSON share `penrose_data`/`viewer_data`.
 
 ### 2. Build and deploy
 

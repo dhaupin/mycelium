@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from mycelium.lattice import d4
-from mycelium.viz import save_html
+from mycelium.viz import save_html, viewer_data as build_viewer_data
 
 OUT = Path(__file__).resolve().parent / "out"
 
@@ -31,13 +31,12 @@ def _edges(vertices: np.ndarray) -> list[tuple[int, int]]:
     ]
 
 
-def build_viewer(path: str | Path) -> None:
-    """Write the D4 Voronoi-cell viewer (also used by the site builder)."""
+def viewer_data() -> dict:
+    """Return the D4 viewer payload shared by the standalone page and the site."""
     vertices = d4.voronoi_vertices()
     rng = np.random.default_rng(11)
     sample = d4.quantize_batch(rng.uniform(-2, 2, (160, 4))).astype(float)
-    save_html(
-        path,
+    return build_viewer_data(
         groups=[
             {
                 "name": "24-cell Voronoi cell",
@@ -55,6 +54,14 @@ def build_viewer(path: str | Path) -> None:
             },
             {"name": "D4 points (sample)", "color": "#4aa3ff", "vertices": sample},
         ],
+    )
+
+
+def build_viewer(path: str | Path) -> None:
+    """Write the D4 Voronoi-cell viewer (also used by the site builder)."""
+    save_html(
+        path,
+        **viewer_data(),
         title="D4 quantizer: 24-cell Voronoi cell + 24 kissing vectors",
     )
 

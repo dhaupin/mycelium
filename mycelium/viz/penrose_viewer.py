@@ -209,12 +209,8 @@ window.addEventListener('resize', draw);
 """
 
 
-def render_penrose_html(
-    tiling: PenroseTiling,
-    title: str = "Penrose tiling",
-    canonical: str = "",
-    description: str = "",
-) -> str:
+def penrose_data(tiling: PenroseTiling) -> dict:
+    """Return the JSON payload shared by the standalone viewer and the site."""
     thick_thin = []
     for a, b, c, d in tiling.rhombi:
         u = tiling.vertices[b] - tiling.vertices[a]
@@ -225,7 +221,7 @@ def render_penrose_html(
 
     xi = pentagrid_vectors()
     gamma = default_gamma()
-    data = {
+    return {
         "vertices": np.asarray(tiling.vertices).round(6).tolist(),
         "rhombi": [list(map(int, r)) + [int(t)] for r, t in zip(tiling.rhombi, thick_thin)],
         "ratio": float(tiling.thick_thin_ratio()),
@@ -235,6 +231,14 @@ def render_penrose_html(
             "colors": ["#ff5d8f", "#ffd166", "#7cc7ff", "#8affc1", "#c792ff"],
         },
     }
+
+
+def render_penrose_html(
+    tiling: PenroseTiling,
+    title: str = "Penrose tiling",
+    canonical: str = "",
+    description: str = "",
+) -> str:
     desc = description or f"{title} - an interactive geometry viewer from mycelium's 4D polytope experiments."
     ld = json.dumps(
         {
@@ -250,7 +254,7 @@ def render_penrose_html(
         .replace("__DESC__", desc.replace('"', "&quot;"))
         .replace("__CANONICAL__", canonical)
         .replace("__JSONLD__", ld)
-        .replace("__DATA__", json.dumps(data))
+        .replace("__DATA__", json.dumps(penrose_data(tiling)))
     )
 
 

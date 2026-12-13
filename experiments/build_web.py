@@ -22,10 +22,12 @@ from mycelium.geometry.intersection import hull_edges
 from mycelium.geometry.penrose import PHI, penrose_tiling
 from mycelium.geometry.regular_polytopes import cell24, cell600
 from mycelium.geometry.rotation import isoclinic
-from mycelium.viz import save_html, save_penrose_html
+from mycelium.viz import penrose_data, save_html, save_penrose_html, viewer_data
 from experiments.d4_quantization import build_viewer as build_d4_viewer
+from experiments.d4_quantization import viewer_data as d4_viewer_data
 from experiments.d4_store import run_benchmark as d4_store_benchmark
 from experiments.duoprism_intersection import analyze, rot_xy_zw, viewer as duoprism_viewer
+from experiments.duoprism_intersection import viewer_data as duoprism_viewer_data
 from experiments.og_image import render_og_png
 from experiments.task_manifest import build_task_manifest
 from experiments.web_marketing import (
@@ -2270,8 +2272,15 @@ def main() -> None:
     _copy_shared_codec()
     _copy_public_js()
 
+    geometry_dir = PUBLIC / "data" / "geometry"
+    geometry_dir.mkdir(parents=True, exist_ok=True)
+
     # Penrose
     tiling = penrose_tiling(radius=34.0)
+    penrose = penrose_data(tiling)
+    (geometry_dir / "penrose.json").write_text(
+        json.dumps(penrose, separators=(",", ":")), encoding="utf-8"
+    )
     save_penrose_html(WEB / "penrose.html", tiling, "Penrose tiling (pentagrid)")
 
     # Duoprism viewers
@@ -2285,37 +2294,63 @@ def main() -> None:
     for slug, R in cases.items():
         rep, B, iv, metrics = analyze(slug, A, R)
         intersections[slug] = iv
+        data = duoprism_viewer_data(A, B, iv)
+        (geometry_dir / f"duoprism-{slug}.json").write_text(
+            json.dumps(data, separators=(",", ":")), encoding="utf-8"
+        )
         duoprism_viewer(WEB / f"duoprism-{slug}.html", f"{{5}}x{{12}} - {slug}", A, B, iv)
 
     # D4 quantizer viewer
+    d4_data = d4_viewer_data()
+    (geometry_dir / "d4.json").write_text(
+        json.dumps(d4_data, separators=(",", ":")), encoding="utf-8"
+    )
     build_d4_viewer(WEB / "d4.html")
 
     # 600-cell and 24-cell
     p600 = cell600()
+    p600_data = viewer_data(
+        groups=[{"name": "600-cell", "color": "#c792ff", "alpha": 0.5,
+                 "vertices": p600.vertices, "edges": p600.edges}]
+    )
+    (geometry_dir / "600cell.json").write_text(
+        json.dumps(p600_data, separators=(",", ":")), encoding="utf-8"
+    )
     save_html(
         WEB / "600cell.html",
-        groups=[{"name": "600-cell", "color": "#c792ff", "alpha": 0.5,
-                 "vertices": p600.vertices, "edges": p600.edges}],
+        **p600_data,
         title="600-cell (120 vertices = unit quaternions)",
     )
     p24 = cell24()
+    p24_data = viewer_data(
+        groups=[{"name": "24-cell (D4 roots)", "color": "#8affc1", "alpha": 0.7,
+                 "vertices": p24.vertices, "edges": p24.edges}]
+    )
+    (geometry_dir / "24cell.json").write_text(
+        json.dumps(p24_data, separators=(",", ":")), encoding="utf-8"
+    )
     save_html(
         WEB / "24cell.html",
-        groups=[{"name": "24-cell (D4 roots)", "color": "#8affc1", "alpha": 0.7,
-                 "vertices": p24.vertices, "edges": p24.edges}],
+        **p24_data,
         title="24-cell (D4 lattice cell)",
     )
 
     # 120 vs 120 comparison
     iv = intersections["halfstep-p"]
-    save_html(
-        WEB / "compare120.html",
+    compare_data = viewer_data(
         groups=[
             {"name": "600-cell (closed under quaternions)", "color": "#c792ff",
              "alpha": 0.35, "vertices": p600.vertices, "edges": p600.edges},
             {"name": "duoprism intersection (not a group)", "color": "#ffb347",
              "alpha": 0.45, "vertices": iv, "edges": hull_edges(iv)},
-        ],
+        ]
+    )
+    (geometry_dir / "compare120.json").write_text(
+        json.dumps(compare_data, separators=(",", ":")), encoding="utf-8"
+    )
+    save_html(
+        WEB / "compare120.html",
+        **compare_data,
         title="120 vertices: 600-cell vs duoprism intersection",
     )
 
