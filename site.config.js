@@ -105,6 +105,7 @@ export default {
     { label: 'Install', to: '/install', group: 'site' },
     { label: 'Developer', to: '/developer', group: 'site' },
     { label: 'Agent', to: '/agent', group: 'site' },
+    { label: 'Lanes', to: '/lanes', group: 'site' },
     { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
     { label: 'GitHub', href: 'https://github.com/dhaupin/mycelium', group: 'out' },
@@ -205,6 +206,16 @@ export default {
         title: 'Releases | mycelium',
         description:
           'The 0.2.0 release on npm, PyPI, native PyPI, and crates.io, with provenance and verification commands.',
+      },
+    },
+    {
+      path: '/lanes',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Lane leaderboard | mycelium',
+        description:
+          'The fixed synthetic lane frontier and the real 20 Newsgroups LSA holdout, with the promotion dry run and status ladder.',
       },
     },
     {

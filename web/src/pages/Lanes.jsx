@@ -1,0 +1,147 @@
+import usePageMeta from '../hooks/usePageMeta.js'
+import site, { routeMeta } from '../site.js'
+import laneTables from '../data/lane_tables.json'
+
+function LaneTable({ table, highlight }) {
+  return (
+    <div className="table-wrap">
+      <table className="attacks">
+        <thead>
+          <tr>{table.header.map((cell) => <th key={cell}>{cell}</th>)}</tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row) => (
+            <tr key={row[0]} className={row[0] === highlight ? 'pareto' : undefined}>
+              {row.map((cell, i) => <td key={i} className={i === 0 ? 'mod' : undefined}>{cell}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export default function Lanes() {
+  const meta = routeMeta('/lanes')
+  usePageMeta({ siteUrl: site.url, path: '/lanes', title: meta.title, description: meta.description })
+  return (
+    <>
+      <section className="hero">
+        <div className="wrap">
+          <p className="eyebrow">Lane leaderboard</p>
+          <h1>Two frontiers, neither universal.</h1>
+          <p className="lede">
+            The fixed synthetic corpus used by the community worker, and a real 20 Newsgroups LSA
+            holdout. A lane enters only after conformance passes; promotion to the default
+            requires review, a holdout check, and a release.
+          </p>
+          <p className="sub">
+            For the 1M-vector SIFT1M result and the fair-tuned FAISS baselines, see{' '}
+            <a href="/scale">scale &amp; baselines</a>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Synthetic fixed corpus (T33)</h2>
+          <p className="sub">
+            corpus e2c290bab8c926e6 · dim 64 · samples 128 · measured with code 0.1.0 · passed
+            56/56
+          </p>
+          <LaneTable table={laneTables.synthetic} highlight="e8.v1.d64.b8.q6.r5" />
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Real-corpus holdout</h2>
+          <p className="sub">
+            20 Newsgroups LSA, 2000 fit vectors and 300 held-out queries. This is the honest check
+            that the synthetic self-hit table cannot provide. The metric is recall@10 against exact
+            brute force on the source vectors.
+          </p>
+          <p className="sub">
+            source 20newsgroups-lsa · dim 64 · train 2000 · queries 300 · pareto 22/56 · corpus
+            3ce3c1fe703ff6a8
+          </p>
+          <LaneTable table={laneTables.real} highlight="e8.v1.d64.b8.q6.r5" />
+          <p className="sub">
+            Full real-corpus scores: <a href="/data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
+            Raw report: <a href="/data/lane_real_report.json">lane_real_report.json</a>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Promotion dry run</h2>
+          <p className="sub">
+            Simulated role panel, not a community vote. This exercises the proposal, evidence,
+            ballot, dissent, and quorum mechanics. It is advisory and cannot change the default.
+          </p>
+          <div className="chips">
+            <span className="chip">proposal e8.v1.d64.b8.q6.r5 → e8.v1.d64.b8.q7.r5</span>
+            <span className="chip">simulated voters 24</span>
+            <span className="chip">keep 13</span>
+            <span className="chip">promote 11</span>
+            <span className="chip">abstain 0</span>
+            <span className="chip">recommendation keep-e8.v1.d64.b8.q6.r5</span>
+            <span className="chip">binding false</span>
+          </div>
+          <p className="sub">
+            The split is the useful part: storage/migration roles kept 6+5; accuracy and agent
+            roles promoted 7+5. The real holdout gain is +0.6 recall points for +8 B/code. The
+            default remains packed-residual-e8 6+5.
+          </p>
+          <div className="grid">
+            <article className="card">
+              <h3>Why the default stays</h3>
+              <p>Holdout is 300 queries from one text corpus; add a second real corpus before binding. The challenger adds 8 B/code (+8.6%) and changes the new-collection default.</p>
+            </article>
+            <article className="card">
+              <h3>What is missing</h3>
+              <p>Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough. This ballot is synthetic; real maintainer, release, and community sign-off are missing.</p>
+            </article>
+          </div>
+          <p className="sub">
+            Raw vote: <a href="/data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+            Mechanism: <a href={`${site.repo}/blob/main/docs/PROMOTION.md`}>docs/PROMOTION.md</a>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Status ladder</h2>
+          <p className="sub">
+            proposed → measured → reproduced → vetted → accepted → default → deprecated.
+            Measured means a schema-valid data submission. Reproduced means the fixed-corpus
+            metrics match a known score row. Vetted requires review, a real-corpus holdout, and
+            conformance in Python and Node. Accepted and default require a release, never a silent
+            rewrite of existing collections.
+          </p>
+        </div>
+      </section>
+
+      <section className="band band-cta">
+        <div className="wrap">
+          <h2>Submit a result</h2>
+          <p className="sub">Submit data, not code. The validator never executes the command.</p>
+          <pre className="code">python -m experiments.lane_submit --result path/to/submission.json</pre>
+          <p className="sub">
+            Reference payload: <a href="/data/lane_submission_example.json">lane_submission_example.json</a>.
+            Full scores: <a href="/data/lane_scores.jsonl">lane_scores.jsonl</a>.
+            Raw report: <a href="/data/lane_sweep_report.json">lane_sweep_report.json</a>.
+            Schema: <a href="/data/lane_submission.schema.json">lane_submission.schema.json</a>.
+          </p>
+          <p className="sub">
+            Current default: packed-residual-e8, base 6 + residual 5. See{' '}
+            <a href={`${site.repo}/blob/main/labs/LANE_DEFAULT.md`}>labs/LANE_DEFAULT.md</a> for
+            the promotion checklist.
+          </p>
+        </div>
+      </section>
+    </>
+  )
+}

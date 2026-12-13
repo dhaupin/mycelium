@@ -15,6 +15,7 @@ import Agent from './Agent.jsx'
 import Succession from './Succession.jsx'
 import Scale from './Scale.jsx'
 import Releases from './Releases.jsx'
+import Lanes from './Lanes.jsx'
 import Terms from './Terms.jsx'
 import Privacy from './Privacy.jsx'
 import Kit from './Kit.jsx'
@@ -28,6 +29,7 @@ export const routes = [
   { path: '/succession', element: <Succession /> },
   { path: '/scale', element: <Scale /> },
   { path: '/releases', element: <Releases /> },
+  { path: '/lanes', element: <Lanes /> },
   { path: '/terms', element: <Terms /> },
   { path: '/privacy', element: <Privacy /> },
   { path: '/kit', element: <Kit /> },
