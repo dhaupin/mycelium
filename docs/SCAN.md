@@ -34,8 +34,28 @@ if page.has_more:
   copy of the decoded vector.
 
 The cursor is a key, not an offset. A key inserted before the cursor is not
-seen by later pages; a key inserted after the cursor is seen. Scan is not a
-consistent snapshot and is not a transaction.
+seen by later pages; a key inserted after the cursor is seen. Live `scan` is
+not a consistent snapshot and is not a transaction.
+
+## Snapshot-isolated scans
+
+Use `scan_view()` when a multi-page scan must not observe later writes:
+
+```python
+view = db.scan_view(prefix="doc-", where={"bucket": 2})
+page = view.page(limit=50)
+while page.has_more:
+    page = view.page(limit=50, after=page.next_after)
+```
+
+`scan_view(prefix=None, where=None, reverse=False, include_vectors=False)`
+captures keys, payloads, and optional vectors at creation. Prefix and predicate
+filtering also happen at creation. Later puts, updates, deletes, and WAL replay
+do not change the view. `view.keys` lists the selected keys; `view.page(...)`
+accepts `limit`, `after`, and `before` with the same cursor rules as `scan`.
+Each page returns fresh payload and vector copies, so mutating a result cannot
+change the view. The view is in memory, so its cost is proportional to the
+selected payloads (and vectors when requested).
 
 ## CLI
 
@@ -66,5 +86,6 @@ are reported once. Sharded results also carry `shard`.
 ## Cost
 
 Scan is a full key enumeration plus predicate evaluation. The payload index can
-reduce predicate work for supported equality filters, but it does not make
-scan sublinear. Use `search` for nearest-neighbour queries.
+reduce predicate work for supported filters, but it does not make scan
+sublinear. `scan_view` also copies the selected records. Use `search` for
+nearest-neighbour queries.

@@ -293,7 +293,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   environments `npm`, `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 11 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 13 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -821,7 +821,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 880 Python, 242 Node; docs link check 143 files, 0
+- Tests after this batch: 888 Python, 246 Node; docs link check 144 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -916,3 +916,18 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   deletion is exact. Tests: `tests/test_payload_index.py`,
   `tests/test_filter_index_receipt.py`; report:
   `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md`.
+- T129: snapshots write the payload index as a `MYPI` binary columnar state
+  with varints, key indexes, and canonical value tags. `to_binary`/
+  `from_binary` are the new path; legacy JSON states still load. The 10k
+  receipt is 101,465 bytes versus 619,379 JSON bytes (83.62% smaller). Tests:
+  `tests/test_payload_index.py`; report:
+  `labs/reports/T129_PAYLOAD_INDEX_STATE.md`.
+- T130: `integrations/vant/lib/payload-index.js` builds a Node payload index
+  for search, scan, count, update-where, and delete-where. Candidate keys narrow
+  `MyceliumSnapshot.search` rows; the compiled predicate still runs. Tests:
+  `tests/payload_index_node.test.mjs`; report:
+  `labs/reports/T130_NODE_PAYLOAD_INDEX.md`.
+- T131: `MyceliumDB.scan_view()` captures keys, deep-copied payloads, and
+  optional vectors for snapshot-isolated multi-page scans. `ScanView.page()`
+  keeps the `scan` cursor rules. Live `scan()` remains non-isolated. Tests:
+  `tests/test_scan.py`; report: `labs/reports/T131_SCAN_SNAPSHOT.md`.

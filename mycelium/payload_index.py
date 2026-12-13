@@ -10,12 +10,15 @@ the common scalar cases.
 from __future__ import annotations
 
 import math
+import struct
 from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
 Canonical = tuple
 STATE_SCHEMA = "mycelium-payload-index@1"
+BINARY_MAGIC = b"MYPI"
+BINARY_VERSION = 1
 
 
 def _canonical_to_state(value: Any) -> Any:
@@ -67,6 +70,143 @@ def canonical(value: Any) -> Canonical:
             ),
         )
     return ("other", repr(value))
+
+
+def _write_varint(buffer: bytearray, value: int) -> None:
+    if value < 0:
+        raise ValueError("payload index varint must be non-negative")
+    while value >= 0x80:
+        buffer.append((value & 0x7F) | 0x80)
+        value >>= 7
+    buffer.append(value)
+
+
+def _read_varint(data: bytes, offset: int) -> tuple[int, int]:
+    result = 0
+    shift = 0
+    while offset < len(data):
+        byte = data[offset]
+        offset += 1
+        result |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return result, offset
+        shift += 7
+        if shift > 4096:
+            break
+    raise ValueError("truncated payload index varint")
+
+
+def _write_text(buffer: bytearray, value: str) -> None:
+    encoded = value.encode("utf-8")
+    _write_varint(buffer, len(encoded))
+    buffer.extend(encoded)
+
+
+def _read_text(data: bytes, offset: int) -> tuple[str, int]:
+    length, offset = _read_varint(data, offset)
+    end = offset + length
+    if end > len(data):
+        raise ValueError("truncated payload index text")
+    try:
+        return data[offset:end].decode("utf-8"), end
+    except UnicodeDecodeError as error:
+        raise ValueError("payload index text is not UTF-8") from error
+
+
+def _write_canonical(buffer: bytearray, value: Canonical) -> None:
+    if not isinstance(value, tuple) or not value:
+        raise ValueError("payload index value is not canonical")
+    kind = value[0]
+    if kind == "null":
+        buffer.append(0)
+    elif kind == "bool":
+        buffer.append(1 if value[1] else 2)
+    elif kind == "number":
+        operand = value[1]
+        if isinstance(operand, bool):
+            raise ValueError("boolean is not a canonical number")
+        if isinstance(operand, int):
+            buffer.append(3)
+            _write_varint(
+                buffer, operand * 2 if operand >= 0 else -operand * 2 - 1
+            )
+        elif isinstance(operand, float):
+            buffer.append(4)
+            buffer.extend(struct.pack("<d", operand))
+        elif isinstance(operand, str):
+            buffer.append(5)
+            _write_text(buffer, operand)
+        else:
+            raise ValueError("unsupported canonical number")
+    elif kind == "string":
+        buffer.append(6)
+        _write_text(buffer, value[1])
+    elif kind == "list":
+        buffer.append(7)
+        _write_varint(buffer, len(value[1]))
+        for item in value[1]:
+            _write_canonical(buffer, item)
+    elif kind == "object":
+        buffer.append(8)
+        _write_varint(buffer, len(value[1]))
+        for key, item in value[1]:
+            _write_text(buffer, key)
+            _write_canonical(buffer, item)
+    elif kind == "other":
+        buffer.append(9)
+        _write_text(buffer, value[1])
+    else:
+        raise ValueError(f"unsupported canonical value kind: {kind}")
+
+
+def _read_canonical(data: bytes, offset: int) -> tuple[Canonical, int]:
+    if offset >= len(data):
+        raise ValueError("truncated payload index value")
+    kind = data[offset]
+    offset += 1
+    if kind == 0:
+        return ("null",), offset
+    if kind == 1:
+        return ("bool", False), offset
+    if kind == 2:
+        return ("bool", True), offset
+    if kind == 3:
+        encoded, offset = _read_varint(data, offset)
+        return ("number", (encoded >> 1) ^ -(encoded & 1)), offset
+    if kind == 4:
+        end = offset + 8
+        if end > len(data):
+            raise ValueError("truncated payload index float")
+        return ("number", struct.unpack("<d", data[offset:end])[0]), end
+    if kind == 5:
+        text, offset = _read_text(data, offset)
+        return ("number", text), offset
+    if kind == 6:
+        text, offset = _read_text(data, offset)
+        return ("string", text), offset
+    if kind == 7:
+        count, offset = _read_varint(data, offset)
+        if count > len(data):
+            raise ValueError("payload index list is too large")
+        items = []
+        for _ in range(count):
+            item, offset = _read_canonical(data, offset)
+            items.append(item)
+        return ("list", tuple(items)), offset
+    if kind == 8:
+        count, offset = _read_varint(data, offset)
+        if count > len(data):
+            raise ValueError("payload index object is too large")
+        items = []
+        for _ in range(count):
+            key, offset = _read_text(data, offset)
+            item, offset = _read_canonical(data, offset)
+            items.append((key, item))
+        return ("object", tuple(items)), offset
+    if kind == 9:
+        text, offset = _read_text(data, offset)
+        return ("other", text), offset
+    raise ValueError(f"unknown payload index value kind: {kind}")
 
 
 class PayloadIndex:
@@ -155,6 +295,13 @@ class PayloadIndex:
                     raise ValueError("duplicate payload index value")
                 values[value] = set(posting)
                 exists.update(posting)
+        index._rebuild_ordered()
+        return index
+
+    def _rebuild_ordered(self) -> None:
+        self._ordered = {}
+        for field, values in self._values.items():
+            for value, keys in values.items():
                 if value and value[0] == "number" and len(value) == 2:
                     operand = value[1]
                     if isinstance(operand, bool) or not isinstance(
@@ -167,12 +314,115 @@ class PayloadIndex:
                     kind = "string"
                 else:
                     continue
-                index._ordered.setdefault(field, {}).setdefault(kind, []).extend(
-                    (operand, key) for key in posting
+                self._ordered.setdefault(field, {}).setdefault(kind, []).extend(
+                    (operand, key) for key in keys
                 )
-        for kinds in index._ordered.values():
+        for kinds in self._ordered.values():
             for entries in kinds.values():
                 entries.sort(key=lambda entry: (entry[0], entry[1]))
+
+    def to_binary(self, keys, payload_sha256: str) -> bytes:
+        """Encode postings with key indexes and canonical values."""
+        key_list = list(keys)
+        if len(set(key_list)) != len(key_list):
+            raise ValueError("payload index keys must be unique")
+        key_to_index = {key: index for index, key in enumerate(key_list)}
+        if (
+            not isinstance(payload_sha256, str)
+            or len(payload_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in payload_sha256)
+        ):
+            raise ValueError("payload index digest must be 64 lowercase hex")
+        buffer = bytearray(BINARY_MAGIC)
+        buffer.append(BINARY_VERSION)
+        buffer.extend(bytes.fromhex(payload_sha256))
+        fields = sorted(self._values)
+        _write_varint(buffer, len(fields))
+        for field in fields:
+            _write_text(buffer, field)
+            entries = sorted(
+                self._values[field].items(), key=lambda item: repr(item[0])
+            )
+            _write_varint(buffer, len(entries))
+            for value, posting in entries:
+                _write_canonical(buffer, value)
+                keys_sorted = sorted(posting)
+                _write_varint(buffer, len(keys_sorted))
+                for key in keys_sorted:
+                    try:
+                        key_index = key_to_index[key]
+                    except KeyError:
+                        raise ValueError(
+                            f"payload index names an unknown key: {key!r}"
+                        ) from None
+                    _write_varint(buffer, key_index)
+        return bytes(buffer)
+
+    @classmethod
+    def from_binary(cls, keys, data: bytes, payload_sha256: str | None = None):
+        """Decode a binary posting state and rebuild ordered views."""
+        if not isinstance(data, (bytes, bytearray)):
+            raise ValueError("payload index binary state must be bytes")
+        key_list = list(keys)
+        key_set = set(key_list)
+        if len(key_set) != len(key_list):
+            raise ValueError("payload index keys must be unique")
+        if not data.startswith(BINARY_MAGIC):
+            raise ValueError("not a binary payload index state")
+        offset = len(BINARY_MAGIC)
+        if offset >= len(data):
+            raise ValueError("truncated payload index version")
+        version = data[offset]
+        offset += 1
+        if version != BINARY_VERSION:
+            raise ValueError(f"unsupported payload index version: {version}")
+        digest_end = offset + 32
+        if digest_end > len(data):
+            raise ValueError("truncated payload index digest")
+        stored_digest = data[offset:digest_end].hex()
+        offset = digest_end
+        if payload_sha256 is not None and stored_digest != payload_sha256:
+            raise ValueError("payload index digest mismatch")
+        field_count, offset = _read_varint(data, offset)
+        if field_count > len(data):
+            raise ValueError("payload index field count is too large")
+        index = cls.__new__(cls)
+        index._keys = set(key_set)
+        index._values = {}
+        index._exists = {}
+        index._ordered = {}
+        for _ in range(field_count):
+            field, offset = _read_text(data, offset)
+            if field in index._values:
+                raise ValueError("duplicate payload index field")
+            value_count, offset = _read_varint(data, offset)
+            if value_count > len(data):
+                raise ValueError("payload index value count is too large")
+            values = {}
+            exists = set()
+            for _ in range(value_count):
+                value, offset = _read_canonical(data, offset)
+                key_count, offset = _read_varint(data, offset)
+                if key_count > len(data):
+                    raise ValueError("payload index key count is too large")
+                posting = set()
+                for _ in range(key_count):
+                    key_index, offset = _read_varint(data, offset)
+                    if key_index >= len(key_list):
+                        raise ValueError("payload index key index is out of range")
+                    posting.add(key_list[key_index])
+                if not posting:
+                    continue
+                if value in values:
+                    raise ValueError("duplicate payload index value")
+                values[value] = posting
+                exists.update(posting)
+            if values:
+                index._values[field] = values
+                index._exists[field] = exists
+        if offset != len(data):
+            raise ValueError("payload index has trailing bytes")
+        index._rebuild_ordered()
         return index
 
     def _add_payload(self, key: str, payload) -> None:

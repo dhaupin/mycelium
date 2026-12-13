@@ -164,3 +164,51 @@ def test_scan_cli_rejects_bad_where_and_limit(tmp_path):
         text=True,
     )
     assert bad_limit.returncode == 2
+
+
+def test_scan_view_is_snapshot_isolated(tmp_path):
+    with _open(tmp_path) as db:
+        _fill(db)
+        view = db.scan_view()
+        first = view.page(limit=2)
+        assert [item.key for item in first.items] == ["a", "aa"]
+
+        db.put("0", [9, 9], {"g": 9})
+        db.delete("aa")
+        db.update("a", payload={"g": 9})
+        db.put("d", [8, 8], {"g": 1})
+
+        second = view.page(limit=2, after=first.next_after)
+        assert [item.key for item in second.items] == ["ab", "b"]
+        assert [item.payload for item in first.items] == [{"g": 2}, {"g": 2}]
+        first.items[0].payload["g"] = 99
+        assert view.page(limit=1).items[0].payload == {"g": 2}
+        assert view.keys == ["a", "aa", "ab", "b", "c"]
+
+        live = db.scan(limit=10)
+        assert [item.key for item in live.items] == ["0", "a", "ab", "b", "c", "d"]
+        assert live.items[1].payload == {"g": 9}
+
+
+def test_scan_view_applies_where_and_prefix_at_creation(tmp_path):
+    with _open(tmp_path) as db:
+        _fill(db)
+        view = db.scan_view(prefix="a", where={"g": 1})
+        db.put("ad", [7, 7], {"g": 1})
+        assert view.keys == ["ab"]
+        page = view.page(limit=10)
+        assert [item.key for item in page.items] == ["ab"]
+
+
+def test_scan_view_reverse_pagination_and_vector_copies(tmp_path):
+    with _open(tmp_path) as db:
+        _fill(db)
+        view = db.scan_view(reverse=True, include_vectors=True)
+        first = view.page(limit=2)
+        assert [item.key for item in first.items] == ["c", "b"]
+        assert first.items[0].vector.tolist() == [2.0, 0.0]
+        first.items[0].vector[0] = 99.0
+        second = view.page(limit=2, after=first.next_after)
+        assert [item.key for item in second.items] == ["ab", "aa"]
+        assert second.items[0].vector.tolist() == [4.0, 0.0]
+        assert view.page(limit=2, after=second.next_after).items[0].key == "a"

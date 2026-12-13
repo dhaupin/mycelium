@@ -8,6 +8,7 @@ through to ``MyceliumKV``, so D4/E8/IVF lanes can be selected per database.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -44,6 +45,61 @@ class ScanPage(NamedTuple):
     items: list[ScanItem]
     next_after: str | None
     has_more: bool
+
+
+class ScanView:
+    """Immutable key/payload view for paginated, snapshot-isolated scans."""
+
+    def __init__(self, keys, payloads, vectors, reverse=False):
+        self._keys = list(keys)
+        self._payloads = payloads
+        self._vectors = vectors
+        self._reverse = reverse
+
+    @property
+    def keys(self) -> list[str]:
+        return list(self._keys)
+
+    def page(
+        self,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+    ) -> ScanPage:
+        if limit <= 0:
+            raise ValueError("limit must be positive")
+        if after is not None and not isinstance(after, str):
+            raise ValueError("after must be a string or None")
+        if before is not None and not isinstance(before, str):
+            raise ValueError("before must be a string or None")
+        keys = self._keys
+        if after is not None:
+            keys = [
+                key
+                for key in keys
+                if (key < after if self._reverse else key > after)
+            ]
+        if before is not None:
+            keys = [key for key in keys if key < before]
+        page_keys = keys[:limit]
+        has_more = len(keys) > limit
+        items = [
+            ScanItem(
+                key=key,
+                payload=copy.deepcopy(self._payloads[key]),
+                vector=(
+                    self._vectors[key].copy()
+                    if self._vectors is not None
+                    else None
+                ),
+            )
+            for key in page_keys
+        ]
+        return ScanPage(
+            items=items,
+            next_after=page_keys[-1] if has_more and page_keys else None,
+            has_more=has_more,
+        )
 
 
 class GetItem(NamedTuple):
@@ -963,6 +1019,43 @@ class MyceliumDB:
             if len(hits) >= k:
                 break
         return hits
+
+    def scan_view(
+        self,
+        prefix: str | None = None,
+        where=None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+    ) -> ScanView:
+        """Capture an immutable view for consistent multi-page scans.
+
+        The view copies keys and payloads at creation, so later writes do not
+        change its pages. Use ``view.page(limit=..., after=...)`` to paginate.
+        """
+        self._check_open()
+        if prefix is not None and not isinstance(prefix, str):
+            raise ValueError("prefix must be a string or None")
+        predicate = compile_where(where)
+        keys = sorted(self.store.keys(), reverse=reverse)
+        if prefix is not None:
+            keys = [key for key in keys if key.startswith(prefix)]
+        candidate_keys = (
+            self.store.payload_candidates(where) if predicate is not None else None
+        )
+        if candidate_keys is not None:
+            keys = [key for key in keys if key in candidate_keys]
+        selected = []
+        payloads = {}
+        vectors = {} if include_vectors else None
+        for key in keys:
+            vector, payload = self.store.get(key)
+            if predicate is not None and not predicate(payload):
+                continue
+            selected.append(key)
+            payloads[key] = copy.deepcopy(payload)
+            if vectors is not None:
+                vectors[key] = np.asarray(vector, dtype=float).copy()
+        return ScanView(selected, payloads, vectors, reverse=reverse)
 
     def scan(
         self,

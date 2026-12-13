@@ -1307,9 +1307,11 @@ class MyceliumSnapshot {
         };
     }
 
-    search(vector, topK = 5) {
+    search(vector, topK = 5, indices = null) {
         const limit = Math.max(0, Math.min(Math.floor(Number(topK) || 5), this.count));
         if (limit === 0) return [];
+        const rows = indices === null ? null : Array.from(indices);
+        if (rows !== null && rows.length === 0) return [];
         if (!vector || vector.length !== this.dim) {
             throw new Error(
                 `query must be ${this.dim}D, got ${vector ? vector.length : 0}D`
@@ -1323,7 +1325,12 @@ class MyceliumSnapshot {
         queryNorm = Math.sqrt(queryNorm);
 
         const best = [];
-        for (let index = 0; index < this.count; index += 1) {
+        const rowCount = rows === null ? this.count : rows.length;
+        for (let position = 0; position < rowCount; position += 1) {
+            const index = rows === null ? position : rows[position];
+            if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+                throw new Error(`search row is out of range: ${index}`);
+            }
             const base = index * this.dim;
             let distance = 0;
             for (let coord = 0; coord < this.dim; coord += 1) {

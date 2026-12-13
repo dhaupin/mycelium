@@ -50,6 +50,7 @@ const path = require('path');
 const { MyceliumSnapshot, writableCodec } = require('../lib/mycelium-snapshot');
 const { ShardedSnapshot } = require('../lib/sharded-snapshot');
 const { compileWhere, deepEqual } = require('../lib/payload-filter');
+const { PayloadIndex, candidateKeys } = require('../lib/payload-index');
 
 const EXIT_OK = 0;
 const EXIT_USAGE = 2;
@@ -456,6 +457,21 @@ async function inspectFile(file) {
     return snapshotSummary(snapshot, file);
 }
 
+function payloadCandidates(snapshot, where) {
+    if (!where.spec) return null;
+    const index = new PayloadIndex(snapshot.keys, snapshot.payloads);
+    return candidateKeys(where.spec, index);
+}
+
+function candidateIndices(snapshot, where) {
+    const candidates = payloadCandidates(snapshot, where);
+    if (candidates === null) return null;
+    const positions = new Map(snapshot.keys.map((key, position) => [key, position]));
+    return [...candidates]
+        .map((key) => positions.get(key))
+        .filter((position) => position !== undefined);
+}
+
 async function searchFile(file, vector, k, where = { spec: null, predicate: null }) {
     let stat;
     try {
@@ -470,7 +486,12 @@ async function searchFile(file, vector, k, where = { spec: null, predicate: null
     if (vector.length !== snapshot.dim) {
         throw usageError(`--vector must be ${snapshot.dim}D, got ${vector.length}D`);
     }
-    const candidates = snapshot.search(vector, where.predicate ? snapshot.count : k);
+    const subset = candidateIndices(snapshot, where);
+    const candidates = snapshot.search(
+        vector,
+        subset === null ? (where.predicate ? snapshot.count : k) : k,
+        subset
+    );
     const results = candidates
         .map((hit) => ({
             ...hit,
@@ -503,7 +524,12 @@ async function searchShards(directory, vector, k, where = { spec: null, predicat
     }
     const matches = [];
     sharded.snapshots.forEach((snapshot, shard) => {
-        const candidates = snapshot.search(vector, where.predicate ? snapshot.count : k);
+        const subset = candidateIndices(snapshot, where);
+        const candidates = snapshot.search(
+            vector,
+            subset === null ? (where.predicate ? snapshot.count : k) : k,
+            subset
+        );
         for (const hit of candidates) {
             const payload = snapshot.payloads[hit.index] || {
                 text: hit.text,
@@ -614,7 +640,11 @@ async function scanFile(file, options) {
     }
     const snapshot = await loadSnapshot(file);
     validateSnapshotMetadata(snapshot, file);
-    return scanResult(snapshotScanItems(snapshot), options, snapshot, file, 'single');
+    const candidates = payloadCandidates(snapshot, options.where);
+    const items = snapshotScanItems(snapshot).filter(
+        (item) => candidates === null || candidates.has(item.key)
+    );
+    return scanResult(items, options, snapshot, file, 'single');
 }
 
 async function scanShards(directory, options) {
@@ -623,7 +653,9 @@ async function scanShards(directory, options) {
     const items = [];
     const seen = new Set();
     sharded.snapshots.forEach((snapshot, shard) => {
+        const candidates = payloadCandidates(snapshot, options.where);
         for (const item of snapshotScanItems(snapshot, shard)) {
+            if (candidates !== null && !candidates.has(item.key)) continue;
             if (seen.has(item.key)) continue;
             seen.add(item.key);
             items.push(item);
@@ -1071,8 +1103,10 @@ async function deletePrefixFile(file, prefix, limit) {
 
 async function updateWhereFile(file, where, changes) {
     return writeSnapshot(file, (snapshot) => {
+        const candidates = payloadCandidates(snapshot, where);
         const indices = [];
         for (let index = 0; index < snapshot.count; index += 1) {
+            if (candidates !== null && !candidates.has(snapshot.keys[index])) continue;
             if (where.predicate(snapshot.payloads[index])) indices.push(index);
         }
         if (changes.mergePayload !== undefined) {
@@ -1142,8 +1176,10 @@ async function countShards(directory, where, bounds = {}) {
     const sharded = await ShardedSnapshot.load(directory);
     let count = 0;
     for (const snapshot of sharded.snapshots) {
+        const candidates = payloadCandidates(snapshot, where);
         for (let index = 0; index < snapshot.count; index += 1) {
             const key = snapshot.keys[index];
+            if (candidates !== null && !candidates.has(key)) continue;
             if (
                 (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
                 (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
@@ -1172,9 +1208,11 @@ async function countFile(file, where, bounds = {}) {
         return countShards(file, where, bounds);
     }
     const snapshot = await loadSnapshot(file);
+    const candidates = payloadCandidates(snapshot, where);
     const indices = [];
     for (let index = 0; index < snapshot.count; index += 1) {
         const key = snapshot.keys[index];
+        if (candidates !== null && !candidates.has(key)) continue;
         if (
             (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
             (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
@@ -1218,8 +1256,11 @@ async function deleteRangeFile(file, start, end) {
 
 async function deleteWhereFile(file, where) {
     return writeSnapshot(file, (snapshot) => {
-        const keys = snapshot.keys.filter((key, index) =>
-            where.predicate(snapshot.payloads[index])
+        const candidates = payloadCandidates(snapshot, where);
+        const keys = snapshot.keys.filter(
+            (key, index) =>
+                (candidates === null || candidates.has(key)) &&
+                where.predicate(snapshot.payloads[index])
         );
         const deleted = snapshot.deleteMany(keys).length;
         return {

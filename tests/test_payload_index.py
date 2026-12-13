@@ -9,6 +9,7 @@ from mycelium import MyceliumDB
 from mycelium.filters import matches
 from mycelium.payload_index import PayloadIndex, canonical, candidate_keys
 from mycelium.store import MyceliumKV
+from mycelium.store.kv import _payload_digest
 
 
 PAYLOADS = [
@@ -217,6 +218,74 @@ def test_index_tracks_put_delete_and_reopen(tmp_path):
         ]
 
 
+def test_payload_index_binary_state_round_trip_and_size():
+    index = make_index()
+    digest = "a" * 64
+    blob = index.to_binary(KEYS, digest)
+    assert blob.startswith(b"MYPI")
+    restored = PayloadIndex.from_binary(KEYS, blob, payload_sha256=digest)
+    assert restored.stats() == index.stats()
+    for where in (
+        {"bucket": 1},
+        {"bucket": {"$ne": 1}},
+        {"i": {"$gte": 2}},
+        {"source": {"$gte": "b"}},
+        {"$or": [{"bucket": 0}, {"i": {"$gt": 3}}]},
+    ):
+        assert candidate_keys(where, restored) == candidate_keys(where, index)
+
+    keys = [f"k{number:05d}" for number in range(2_000)]
+    payloads = [
+        {"bucket": number % 8, "source": "even" if number % 2 == 0 else "odd", "i": number}
+        for number in range(2_000)
+    ]
+    large = PayloadIndex(keys, payloads)
+    state = large.to_state()
+    state["payload_sha256"] = digest
+    encoded = json.dumps(state, separators=(",", ":")).encode("utf-8")
+    binary = large.to_binary(keys, digest)
+    assert len(binary) < len(encoded) // 2
+
+
+def test_snapshot_stores_binary_payload_index_state(tmp_path):
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
+        db.put_many(
+            ["a", "b", "c"],
+            [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]],
+            [{"bucket": 1}, {"bucket": 2}, {"bucket": 1}],
+        )
+        db.build_payload_index()
+    with np.load(path, allow_pickle=False) as data:
+        raw = data["payload_index"]
+        assert raw.dtype == np.uint8
+        assert raw.tobytes().startswith(b"MYPI")
+    with MyceliumDB.open(path, dim=4, readonly=True) as db:
+        assert db.payload_index_stats()["built"] is True
+        assert db.plan_filter({"bucket": 1})["candidate_count"] == 2
+
+
+def test_payload_index_reads_legacy_json_snapshot_state(tmp_path):
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
+        db.put_many(
+            ["a", "b", "c"],
+            [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]],
+            [{"bucket": 1}, {"bucket": 2}, {"bucket": 1}],
+        )
+        db.build_payload_index()
+    with np.load(path, allow_pickle=False) as data:
+        arrays = {key: data[key] for key in data.files}
+    meta = json.loads(str(arrays["meta"]))
+    state = PayloadIndex(meta["keys"], meta["payloads"]).to_state()
+    state["payload_sha256"] = _payload_digest(meta["keys"], meta["payloads"])
+    arrays["payload_index"] = np.array(json.dumps(state))
+    np.savez_compressed(path, **arrays)
+    with MyceliumDB.open(path, dim=4, readonly=True) as db:
+        assert db.payload_index_stats()["built"] is True
+        assert db.plan_filter({"bucket": 1})["candidate_count"] == 2
+
+
 def test_payload_index_updates_incrementally_on_writes(tmp_path):
     path = tmp_path / "db.npz"
     with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
@@ -370,3 +439,16 @@ def test_empty_database_and_empty_candidate_set(tmp_path):
         db.put("a", [0.0, 0.0], {"bucket": 1})
         assert db.plan_filter({"bucket": {"$gt": True}})["mode"] == "scan"
         assert db.payload_index_stats() == {"built": False}
+
+
+def test_binary_state_rejects_corruption():
+    keys = ["a", "b"]
+    payloads = [{"x": 1}, {"x": 2}]
+    index = PayloadIndex(keys, payloads)
+    digest = _payload_digest(keys, payloads)
+    state = index.to_binary(keys, digest)
+    for bad in (state[:-1], state + b"x", b"NOPE" + state[4:]):
+        with pytest.raises(ValueError):
+            PayloadIndex.from_binary(keys, bad, payload_sha256=digest)
+    with pytest.raises(ValueError):
+        PayloadIndex.from_binary(keys, state, payload_sha256="0" * 64)

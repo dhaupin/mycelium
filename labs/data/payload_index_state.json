@@ -1,0 +1,32 @@
+{
+  "schema": "mycelium-payload-index-state@1",
+  "generated": "2026-12-13T01:03:15.741431+00:00",
+  "count": 10000,
+  "where": {
+    "$and": [
+      {
+        "bucket": 1
+      },
+      {
+        "i": {
+          "$gte": 5000
+        }
+      }
+    ]
+  },
+  "json_bytes": 619379,
+  "binary_bytes": 101465,
+  "saved_bytes": 517914,
+  "saved_percent": 83.62,
+  "stats": {
+    "keys": 10000,
+    "fields": 3,
+    "values": 10010,
+    "postings": 30000
+  },
+  "checks": {
+    "round_trip": true,
+    "candidates_match": true,
+    "binary_smaller": true
+  }
+}

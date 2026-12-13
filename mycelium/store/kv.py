@@ -1033,12 +1033,11 @@ class MyceliumKV:
                         index_meta[key] = value
         payload_index_arrays = {}
         if self._payload_index is not None:
-            payload_state = self._payload_index.to_state()
-            payload_state["payload_sha256"] = _payload_digest(
-                self._keys, self._payloads
-            )
-            payload_index_arrays["payload_index"] = np.array(
-                json.dumps(payload_state, allow_nan=False)
+            payload_index_arrays["payload_index"] = np.frombuffer(
+                self._payload_index.to_binary(
+                    self._keys, _payload_digest(self._keys, self._payloads)
+                ),
+                dtype=np.uint8,
             )
         temporary = target.parent / (target.name + ".tmp")
         with open(temporary, "wb") as handle:
@@ -1130,10 +1129,10 @@ class MyceliumKV:
                 for key in data.files
                 if key.startswith("idx_")
             }
-            payload_index_meta = (
-                json.loads(str(data["payload_index"]))
+            payload_index_raw = (
+                data["payload_index"].copy()
                 if "payload_index" in data.files
-                else {}
+                else None
             )
         if meta.get("version") != SNAPSHOT_VERSION:
             raise ValueError("unsupported snapshot version")
@@ -1171,14 +1170,28 @@ class MyceliumKV:
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
-        if payload_index_meta:
+        if payload_index_raw is not None:
             try:
-                if payload_index_meta.get("payload_sha256") == _payload_digest(
-                    store._keys, store._payloads
+                payload_digest = _payload_digest(store._keys, store._payloads)
+                if (
+                    isinstance(payload_index_raw, np.ndarray)
+                    and payload_index_raw.dtype == np.uint8
                 ):
-                    store._payload_index = PayloadIndex.from_state(
-                        store._keys, payload_index_meta
+                    store._payload_index = PayloadIndex.from_binary(
+                        store._keys,
+                        payload_index_raw.tobytes(),
+                        payload_sha256=payload_digest,
                     )
+                else:
+                    payload_index_meta = json.loads(str(payload_index_raw))
+                    if (
+                        isinstance(payload_index_meta, Mapping)
+                        and payload_index_meta.get("payload_sha256")
+                        == payload_digest
+                    ):
+                        store._payload_index = PayloadIndex.from_state(
+                            store._keys, payload_index_meta
+                        )
             except (ValueError, TypeError, KeyError):
                 store._payload_index = None
         store._codec = compact_codec

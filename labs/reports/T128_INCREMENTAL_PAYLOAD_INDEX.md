@@ -49,5 +49,5 @@ of an invalidation check.
 - There is still one writer per path; incremental updates are not concurrent.
 - Ordered postings are lists, so insertion cost grows with the number of
   distinct values in a field.
-- The persisted state is still JSON; T128 does not address its size.
-- The index remains Python-only.
+- T128 keeps the JSON state; T129 replaces it with a binary format.
+- T128 is Python-only; T130 adds a Node index for read and write filters.

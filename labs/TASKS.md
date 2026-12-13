@@ -35,8 +35,9 @@ metrics. Reports:
 `labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. T126
 moves the WAL to `MYCW2` with a CRC-32 per frame and upgrades legacy `MYCW1`
 logs on their next append. T127 persists the payload index in the snapshot and
-loads it on open; T128 updates a loaded index in place on writes, updates,
-deletes, batches, and WAL replay. Next scale work is a durable-host 1M replica
+loads it on open; T128 updates a loaded index in place; T129 makes the stored
+state binary and 83.62% smaller; T130 adds the Node read-only index; T131 adds
+snapshot-isolated `scan_view`. Next scale work is a durable-host 1M replica
 run, a larger host, or a smaller candidate budget.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
@@ -180,6 +181,9 @@ future hypha work must not reuse the branch name.
 | T126 | WAL frame checksums | done | `MYCW2` frames carry CRC-32; mutation fails replay and reports `reason: "checksum"`; `MYCW1` remains readable and is rewritten as `MYCW2` on append. Tests: `tests/test_wal.py`; report `labs/reports/T126_WAL_CHECKSUMS.md`; docs: `docs/FORMAT.md`, `docs/DB.md` |
 | T127 | Persisted payload index | done | Snapshot stores canonical postings plus payload SHA-256; `build_payload_index()`/`build-payload-index` persist; valid state loads on open; stale state falls back to lazy rebuild. Tests: `tests/test_payload_index.py`, `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md` |
 | T128 | Incremental payload index maintenance | done | Loaded indexes apply per-key `add`/`replace`/`remove` on puts, updates, deletes, batches, and WAL replay; no full invalidation; ordered duplicate values are key-sorted for exact removal; receipt now checks `mutation_updates_index`. Tests: `tests/test_payload_index.py`, `tests/test_filter_index_receipt.py`; report: `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md` |
+| T129 | Compact payload-index state | done | Snapshot writes `MYPI` binary columnar postings with varints, key indexes, canonical value tags, and digest; legacy JSON still loads; 10k state 101,465 B vs 619,379 B JSON (83.62% saved). Tests: `tests/test_payload_index.py`; receipt: `labs/data/payload_index_state.json`; report: `labs/reports/T129_PAYLOAD_INDEX_STATE.md` |
+| T130 | Node payload index | done | `payload-index.js` mirrors Python candidates; Node search, scan, count, update-where, and delete-where use candidates; `MyceliumSnapshot.search` accepts a row subset; compiled predicate still applies. Tests: `tests/payload_index_node.test.mjs`; report: `labs/reports/T130_NODE_PAYLOAD_INDEX.md` |
+| T131 | Snapshot-isolated scans | done | `MyceliumDB.scan_view()` captures sorted keys, deep-copied payloads, optional vectors, prefix and predicate; `ScanView.page()` keeps cursor semantics; live `scan()` stays non-isolated. Tests: `tests/test_scan.py`; report: `labs/reports/T131_SCAN_SNAPSHOT.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -1835,11 +1839,11 @@ Acceptance:
   predicate, so an unsupported sibling condition cannot hide a match.
 - Tests cover planner supersets, index/scan parity, mutation invalidation,
   reopen, empty matches, approximate-index databases, and the CLI plan.
-- Docs state that the index is in-memory, Python-only, and not a persisted
-  secondary index.
+- At T57 the index was in-memory and Python-only. T127/T128 added persisted,
+  incrementally maintained state; T129 added the binary state and T130 the
+  Node index.
 
-Do not claim persistent index storage, SQL, full-text search, or distributed
-execution.
+Do not claim SQL, full-text search, or distributed execution.
 
 Delivery (2026-12-10): `mycelium/payload_index.py` builds the in-memory index
 and conservative planner. `MyceliumKV.payload_candidates`, `nearest(keys=...)`,
@@ -2881,8 +2885,8 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_payload_index.py` (round-trip, nested values, reopen,
   incremental maintenance, stale digest), `tests/test_cli.py` (build, search,
   stats).
-- Limits: JSON state grows with distinct values and postings; Node remains
-  full-scan.
+- Limits at T127: JSON state grows with distinct values and postings; Node
+  remained full-scan. T129 replaces the JSON state; T130 adds the Node index.
 
 ## 2026-12-12 - T128: incremental payload index maintenance
 - `PayloadIndex.add`, `replace`, and `remove` update canonical postings,
@@ -2896,5 +2900,25 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   and `mutation_candidates`; receipt regenerated.
 - Tests: incremental-vs-rebuild checks after put, delete, update, write_batch,
   and reopen; WAL replay with put and delete.
-- Limits: one writer; list insertion cost grows with distinct ordered values;
-  JSON state size and Python-only Node gap remain.
+- Limits: one writer; list insertion cost grows with distinct ordered values.
+  T129 addresses JSON state size; T130 adds the Node index.
+
+## 2026-12-12 - T129-T131: index state, Node filters, scan views
+- T129: `PayloadIndex.to_binary`/`from_binary` use `MYPI` version 1 with
+  varints, snapshot key indexes, canonical value tags, and a 32-byte payload
+  digest. `MyceliumKV` writes `uint8` state and reads both binary and legacy
+  JSON. Receipt `labs/data/payload_index_state.json`: 101,465 B binary versus
+  619,379 B JSON on 10k records (83.62% saved before compression).
+- T130: `integrations/vant/lib/payload-index.js` mirrors the Python candidate
+  planner. Node `search`, `scan`, and `count` use candidate keys; the compiled
+  predicate remains the final filter. `MyceliumSnapshot.search` accepts an
+  optional row subset. The Node index is rebuilt per CLI invocation and is not
+  persisted.
+- T131: `MyceliumDB.scan_view()` captures sorted keys, deep-copied payloads,
+  optional vectors, prefix, and `where` at creation. `ScanView.page()` accepts
+  `limit`/`after`/`before` with the live `scan` cursor rules. Live `scan()`
+  remains a current-store cursor.
+- Verification: 888 Python, 246 Node, 144 docs. Reports:
+  `labs/reports/T129_PAYLOAD_INDEX_STATE.md`,
+  `labs/reports/T130_NODE_PAYLOAD_INDEX.md`,
+  `labs/reports/T131_SCAN_SNAPSHOT.md`.

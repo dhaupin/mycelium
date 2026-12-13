@@ -87,8 +87,9 @@ as the underlying index.
 ## Payload index
 
 A local payload index accelerates scalar filters. It is built lazily from the
-current records, kept in memory, and discarded on close. It is not stored in
-the snapshot.
+current records and kept in memory. `build_payload_index()` persists the
+postings in the snapshot, and a later open loads them before the first filtered
+query.
 
 The index can produce candidates for literal equality, `$eq`, `$in`, `$exists`,
 `$ne`, `$nin`, ordered comparisons on numbers or strings, and `$and`/`$or`
@@ -122,8 +123,9 @@ a conservative plan cannot lose a matching record outside the first `k`. For a
 supported predicate the index path uses exact decoded vectors and is exact even
 when the database's normal search index is approximate. Ordered candidates use
 the same JSON ordering as the predicate: numbers compare with numbers and
-strings with strings. The index is Python-only; the Node CLI keeps
-its full-scan filter path.
+strings with strings. Python updates a loaded index in place on writes; the
+Node CLI builds an equivalent in-memory index for `search`, `scan`, `count`,
+`update-where`, and `delete-where`. Node never persists the index.
 
 `MyceliumDB.payload_index_stats()` reports the built index size:
 
@@ -141,12 +143,15 @@ flush with a built index stores the current postings, and a flush without one
 omits them. A payload digest in the snapshot causes a stale index to be
 ignored rather than trusted.
 
-The index state is a conservative posting list, not a second copy of the
-payloads. It grows with the number of distinct `(field, value)` pairs and
-postings, so it is best for selective fields. Building it is explicit because
-it can be much larger than the payloads themselves.
+The state uses a versioned binary columnar layout (`MYPI`), key indexes rather
+than repeated key strings, and canonical value encoding. The T129 receipt
+measures 101,465 bytes versus 619,379 bytes for the equivalent JSON state on
+10,000 records, an 83.62% reduction before snapshot compression. Legacy JSON
+states remain readable. The state is still a conservative posting list, not a
+second copy of the payloads; it grows with distinct `(field, value)` pairs and
+postings, so it is best for selective fields.
 
-## Node read-only CLI
+## Node CLI
 
 The same predicate is available without Python:
 
@@ -161,5 +166,8 @@ node integrations/vant/bin/mycelium-db.js search shards/ \
 ```
 
 A directory target uses the portable shard manifest and scans every shard's
-candidates before the global top-k. The Node module uses strict equality and
-only compares numbers with numbers or strings with strings.
+candidates before the global top-k. The Node module builds a read-only payload
+index from the snapshot payloads and uses its candidate set before the compiled
+predicate; it uses strict equality and only compares numbers with numbers or
+strings with strings. The index is not persisted and is rebuilt for each CLI
+invocation.

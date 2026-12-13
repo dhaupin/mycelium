@@ -149,7 +149,8 @@ undone, so a bad tail cannot block later appends.
 
 - Multi-writer concurrency or network read replicas.
 - Cross-process transactions or rollback of a committed batch.
-- Snapshot-isolated scans or offset pagination.
+- Offset pagination. Live `scan()` is not isolated; use `scan_view()` for a
+  consistent multi-page view.
 - Range queries, general secondary indexes beyond the payload index, or SQL.
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale

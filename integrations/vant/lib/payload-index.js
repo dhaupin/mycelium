@@ -1,0 +1,262 @@
+'use strict';
+
+/**
+ * Read-only payload index for Node filter searches.
+ *
+ * Mirrors `mycelium/payload_index.py` for the scalar and ordered operators the
+ * Node CLI accepts. The index only supplies a conservative candidate set; the
+ * compiled predicate still runs before a result is returned.
+ */
+
+const COMPARISONS = new Set(['$gt', '$gte', '$lt', '$lte']);
+
+function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function canonical(value) {
+    if (value === null) return 'n';
+    if (typeof value === 'boolean') return value ? 'b:1' : 'b:0';
+    if (typeof value === 'number') {
+        if (Object.is(value, -0)) return 'd:0';
+        return `d:${String(value)}`;
+    }
+    if (typeof value === 'string') return `s:${JSON.stringify(value)}`;
+    if (Array.isArray(value)) {
+        return `l:[${value.map((item) => canonical(item)).join(',')}]`;
+    }
+    if (isObject(value)) {
+        return `o:{${Object.keys(value)
+            .sort()
+            .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+            .join(',')}}`;
+    }
+    return `x:${String(value)}`;
+}
+
+function compareEntries(left, right) {
+    if (left[0] < right[0]) return -1;
+    if (left[0] > right[0]) return 1;
+    return left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0;
+}
+
+function lowerBound(values, operand) {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (values[middle] < operand) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+
+function upperBound(values, operand) {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (values[middle] <= operand) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+
+function orderedKind(value) {
+    if (typeof value === 'number') return 'number';
+    if (typeof value === 'string') return 'string';
+    return null;
+}
+
+class PayloadIndex {
+    constructor(keys, payloads) {
+        this.keys = new Set(keys);
+        this.values = new Map();
+        this.existsFields = new Map();
+        this.orderedFields = new Map();
+        keys.forEach((key, index) => {
+            const payload = payloads[index];
+            if (!isObject(payload)) return;
+            for (const [field, value] of Object.entries(payload)) {
+                if (!this.values.has(field)) this.values.set(field, new Map());
+                const postings = this.values.get(field);
+                const encoded = canonical(value);
+                if (!postings.has(encoded)) postings.set(encoded, new Set());
+                postings.get(encoded).add(key);
+                if (!this.existsFields.has(field)) this.existsFields.set(field, new Set());
+                this.existsFields.get(field).add(key);
+                const kind = orderedKind(value);
+                if (kind === null) continue;
+                if (!this.orderedFields.has(field)) this.orderedFields.set(field, new Map());
+                const kinds = this.orderedFields.get(field);
+                if (!kinds.has(kind)) kinds.set(kind, []);
+                kinds.get(kind).push([value, key]);
+            }
+        });
+        for (const kinds of this.orderedFields.values()) {
+            for (const entries of kinds.values()) entries.sort(compareEntries);
+        }
+    }
+
+    allKeys() {
+        return new Set(this.keys);
+    }
+
+    lookup(field, value) {
+        const postings = this.values.get(field);
+        return new Set(postings ? postings.get(canonical(value)) || [] : []);
+    }
+
+    exists(field) {
+        return new Set(this.existsFields.get(field) || []);
+    }
+
+    ordered(field, operator, operand) {
+        if (
+            typeof operand === 'boolean' ||
+            (typeof operand !== 'number' && typeof operand !== 'string')
+        ) {
+            return null;
+        }
+        if (typeof operand === 'number' && !Number.isFinite(operand)) return null;
+        const kind = orderedKind(operand);
+        const kinds = this.orderedFields.get(field);
+        const entries = kinds ? kinds.get(kind) || [] : [];
+        const values = entries.map((entry) => entry[0]);
+        let start;
+        let end;
+        if (operator === '$gt') {
+            start = upperBound(values, operand);
+            end = values.length;
+        } else if (operator === '$gte') {
+            start = lowerBound(values, operand);
+            end = values.length;
+        } else if (operator === '$lt') {
+            start = 0;
+            end = lowerBound(values, operand);
+        } else if (operator === '$lte') {
+            start = 0;
+            end = upperBound(values, operand);
+        } else {
+            return null;
+        }
+        return new Set(entries.slice(start, end).map((entry) => entry[1]));
+    }
+
+    stats() {
+        let values = 0;
+        let postings = 0;
+        for (const field of this.values.values()) {
+            values += field.size;
+            for (const posting of field.values()) postings += posting.size;
+        }
+        return {
+            keys: this.keys.size,
+            fields: this.values.size,
+            values,
+            postings
+        };
+    }
+}
+
+function intersect(sets) {
+    if (!sets.length) return null;
+    let result = new Set(sets[0]);
+    for (let index = 1; index < sets.length; index += 1) {
+        result = new Set([...result].filter((key) => sets[index].has(key)));
+    }
+    return result;
+}
+
+function fieldCandidates(index, field, expected) {
+    if (isObject(expected)) {
+        const operators = Object.keys(expected).filter((key) => key.startsWith('$'));
+        if (operators.length) {
+            const checks = [];
+            for (const [operator, operand] of Object.entries(expected)) {
+                if (operator === '$eq') {
+                    checks.push(index.lookup(field, operand));
+                } else if (operator === '$in') {
+                    if (!Array.isArray(operand)) return null;
+                    const union = new Set();
+                    for (const item of operand) {
+                        for (const key of index.lookup(field, item)) union.add(key);
+                    }
+                    checks.push(union);
+                } else if (operator === '$exists') {
+                    if (typeof operand !== 'boolean') return null;
+                    checks.push(
+                        operand
+                            ? index.exists(field)
+                            : new Set([...index.allKeys()].filter((key) => !index.exists(field).has(key)))
+                    );
+                } else if (operator === '$ne') {
+                    checks.push(
+                        new Set([...index.exists(field)].filter((key) => !index.lookup(field, operand).has(key)))
+                    );
+                } else if (operator === '$nin') {
+                    if (!Array.isArray(operand)) return null;
+                    const excluded = new Set();
+                    for (const item of operand) {
+                        for (const key of index.lookup(field, item)) excluded.add(key);
+                    }
+                    checks.push(
+                        new Set([...index.exists(field)].filter((key) => !excluded.has(key)))
+                    );
+                } else if (COMPARISONS.has(operator)) {
+                    const candidates = index.ordered(field, operator, operand);
+                    if (candidates === null) return null;
+                    checks.push(candidates);
+                } else {
+                    return null;
+                }
+            }
+            return intersect(checks);
+        }
+    }
+    return index.lookup(field, expected);
+}
+
+function nodeCandidates(index, where) {
+    const checks = [];
+    for (const [key, value] of Object.entries(where)) {
+        if (key === '$and') {
+            if (!Array.isArray(value)) return null;
+            let candidates = index.allKeys();
+            let restricted = false;
+            for (const child of value) {
+                if (!isObject(child)) return null;
+                const childCandidates = nodeCandidates(index, child);
+                if (childCandidates !== null) {
+                    candidates = new Set([...candidates].filter((item) => childCandidates.has(item)));
+                    restricted = true;
+                }
+            }
+            if (!restricted) return null;
+            checks.push(candidates);
+        } else if (key === '$or') {
+            if (!Array.isArray(value)) return null;
+            const union = new Set();
+            for (const child of value) {
+                if (!isObject(child)) return null;
+                const childCandidates = nodeCandidates(index, child);
+                if (childCandidates === null) return null;
+                for (const item of childCandidates) union.add(item);
+            }
+            checks.push(union);
+        } else if (!key.startsWith('$')) {
+            const candidates = fieldCandidates(index, key, value);
+            if (candidates !== null) checks.push(candidates);
+        } else {
+            return null;
+        }
+    }
+    return intersect(checks);
+}
+
+function candidateKeys(where, index) {
+    if (!isObject(where)) return null;
+    return nodeCandidates(index, where);
+}
+
+module.exports = { PayloadIndex, candidateKeys, canonical };

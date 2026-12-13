@@ -80,6 +80,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
   values are ordered by key, so duplicate values delete correctly. Tests:
   `tests/test_payload_index.py`, `tests/test_filter_index_receipt.py`; report:
   `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md`.
+- **Compact payload-index state (T129).** Snapshots now store the payload
+  index as a versioned `MYPI` binary columnar state with key indexes and
+  canonical value encoding. Legacy JSON states remain readable; a digest
+  mismatch falls back to a lazy rebuild. The 10,000-record receipt measures
+  101,465 bytes versus 619,379 bytes for JSON, an 83.62% reduction. Tests:
+  `tests/test_payload_index.py`; receipt:
+  `labs/data/payload_index_state.json`; report:
+  `labs/reports/T129_PAYLOAD_INDEX_STATE.md`.
+- **Node payload-index filtering (T130).** The Node CLI builds a payload index
+  for `search`, `scan`, `count`, `update-where`, and `delete-where` and ranks
+  or filters only its conservative candidate set. The compiled predicate still runs before a
+  result. Tests: `tests/payload_index_node.test.mjs`; report:
+  `labs/reports/T130_NODE_PAYLOAD_INDEX.md`.
+- **Snapshot-isolated scans (T131).** `MyceliumDB.scan_view()` captures keys,
+  payloads, and optional vectors so later puts, updates, deletes, and WAL
+  replay do not change multi-page results. `ScanView.page()` keeps the
+  `scan` cursor rules. Tests: `tests/test_scan.py`; report:
+  `labs/reports/T131_SCAN_SNAPSHOT.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

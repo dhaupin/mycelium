@@ -5,7 +5,7 @@ __version__ = "0.2.0"
 from .backup import BackupStore
 from .branches import BranchStore
 from .changefeed import ChangeFeed
-from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage
+from .db import BatchResult, GetItem, MyceliumDB, ScanItem, ScanPage, ScanView
 from .geometry.duoprism import duoprism, polygon_vertices
 from .geometry.polytope import Polytope
 from .jsonutil import PayloadNotJSONError
@@ -55,6 +55,7 @@ __all__ = [
     "GetItem",
     "ScanItem",
     "ScanPage",
+    "ScanView",
     "LaneSpec",
     "LaneCatalog",
     "LaneEntry",

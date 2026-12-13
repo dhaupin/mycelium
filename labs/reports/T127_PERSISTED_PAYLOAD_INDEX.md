@@ -65,9 +65,10 @@ from the payloads instead of trusting a mismatched index.
 
 ## Limits
 
-- The state is JSON inside the compressed `.npz` snapshot, so a very large
-  posting set increases snapshot size and open/load time.
-- The index is Python-only. Node keeps its full-scan filter path.
+- The state was JSON inside the compressed `.npz` snapshot at T127; T129
+  replaces it with a binary state that is 83.62% smaller on the 10k receipt.
+- The index was Python-only at T127; T130 adds a Node index for read and write
+  filters.
 - The digest detects a stale index, not a deliberate attacker who rewrites both
   the payloads and the index state.
 

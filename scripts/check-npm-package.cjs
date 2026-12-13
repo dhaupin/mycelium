@@ -17,6 +17,7 @@ const REQUIRED_FILES = [
   'integrations/vant/lib/connectors/mycelium.js',
   'integrations/vant/lib/connectors/mycelium-snapshot.js',
   'integrations/vant/lib/adapters/mycelium.js',
+  'integrations/vant/lib/payload-index.js',
   'integrations/vant/bin/mycelium-db.js',
   'shared/codec-core.js',
 ]
