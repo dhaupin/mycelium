@@ -73,12 +73,14 @@ database use and failure. The shared byte contract is in
   reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered
   items, an exclusive cursor, and `has_more`. See [SCAN.md](SCAN.md).
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
-  the top `k`; equality, membership, and ordered predicates use an in-memory
-  payload index, while non-indexable operands fall back to a scan.
-  `plan_filter(where)` and
-  `payload_index_stats()` expose the plan. `search_with_budget()` returns the
-  matches plus a `SearchExplain` record for candidates, bytes, latency, recall
-  target, and fallback. See [FILTERS.md](FILTERS.md) and [BUDGET.md](BUDGET.md).
+  the top `k`; equality, membership, and ordered predicates use a payload index,
+  while non-indexable operands fall back to a scan. `build_payload_index()`
+  persists the posting state in the next snapshot; a later open loads it.
+  `plan_filter(where)`, `payload_index_stats()`, and
+  `stats()["payload_index"]` expose the plan and size. `search_with_budget()`
+  returns the matches plus a `SearchExplain` record for candidates, bytes,
+  latency, recall target, and fallback. See [FILTERS.md](FILTERS.md) and
+  [BUDGET.md](BUDGET.md).
 - **Lane scope.** `stats()["lane_visibility"]` reports `public` or `private`.
   A private lane reads, writes, backs up, and restores locally, but
   `export_portable()` requires `release_lane=True`. Visibility is publication
@@ -146,10 +148,10 @@ undone, so a bad tail cannot block later appends.
 
 - Multi-writer concurrency or network read replicas.
 - Cross-process transactions or rollback of a committed batch.
-- A persisted payload index; the index is rebuilt in memory after writes or
-  reopen.
+- Incremental payload-index maintenance; writes invalidate the index and the
+  next build or filtered query rebuilds it from the current payloads.
 - Snapshot-isolated scans or offset pagination.
-- Range queries, persistent secondary indexes, or SQL.
+- Range queries, general secondary indexes beyond the payload index, or SQL.
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale
   `.lock` file is harmless but remains on disk.

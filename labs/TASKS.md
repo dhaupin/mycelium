@@ -34,8 +34,9 @@ socket request timeouts (`408`/`57014`), and per-process queue/connection
 metrics. Reports:
 `labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. T126
 moves the WAL to `MYCW2` with a CRC-32 per frame and upgrades legacy `MYCW1`
-logs on their next append. Next scale work is a durable-host 1M replica run, a
-larger host, or a smaller candidate budget.
+logs on their next append. T127 persists the payload index in the snapshot and
+loads it on open. Next scale work is a durable-host 1M replica run, a larger
+host, or a smaller candidate budget.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -176,6 +177,7 @@ future hypha work must not reuse the branch name.
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
 | T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
 | T126 | WAL frame checksums | done | `MYCW2` frames carry CRC-32; mutation fails replay and reports `reason: "checksum"`; `MYCW1` remains readable and is rewritten as `MYCW2` on append. Tests: `tests/test_wal.py`; report `labs/reports/T126_WAL_CHECKSUMS.md`; docs: `docs/FORMAT.md`, `docs/DB.md` |
+| T127 | Persisted payload index | done | Snapshot stores canonical postings plus payload SHA-256; `build_payload_index()`/`build-payload-index` persist; valid state loads on open; writes/WAL replay invalidate; stale state falls back to lazy rebuild. Tests: `tests/test_payload_index.py`, `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2859,3 +2861,21 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   frames now include four checksum bytes each (`wal_bytes_before` 169).
 - Limits: CRC-32 detects corruption, not malicious forgery. A legacy `MYCW1`
   log is vulnerable until its next append or flush.
+
+## 2026-12-12 - T127: persisted payload index
+
+- `PayloadIndex.to_state()` / `from_state()` serialize canonical postings and
+  rebuild existence and ordered views on load.
+- `MyceliumKV.build_payload_index()` and `MyceliumDB.build_payload_index()` build
+  the index; the DB method flushes it when writable.
+- The snapshot stores an optional `payload_index` JSON array with a SHA-256 of
+  the snapshot keys and payloads. A stale digest ignores the state and falls
+  back to lazy rebuild.
+- `stats()["payload_index"]` exposes the loaded or built index. CLI:
+  `build-payload-index`.
+- Writes, deletes, and WAL replay invalidate the index; a flush without a built
+  index omits the stored state.
+- Tests: `tests/test_payload_index.py` (round-trip, nested values, reopen, WAL
+  invalidation, stale digest), `tests/test_cli.py` (build, search, stats).
+- Limits: no incremental posting update; JSON state grows with distinct values
+  and postings; Node remains full-scan.

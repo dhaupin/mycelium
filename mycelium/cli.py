@@ -1453,6 +1453,13 @@ def cmd_warm_index(args) -> dict:
     return _result("warm-index", **info)
 
 
+def cmd_build_payload_index(args) -> dict:
+    path = _existing_db(args.path)
+    with _open_db(path, readonly=False) as db:
+        info = db.build_payload_index()
+    return _result("build-payload-index", **info)
+
+
 def cmd_compact(args) -> dict:
     path = _existing_db(args.path)
     with _open_db(path, readonly=False) as db:
@@ -2103,6 +2110,14 @@ def build_parser() -> argparse.ArgumentParser:
     warm_index.add_argument("path")
     warm_index.set_defaults(handler=cmd_warm_index)
 
+    payload_index = _command(
+        subparsers,
+        "build-payload-index",
+        "build and persist the payload index",
+    )
+    payload_index.add_argument("path")
+    payload_index.set_defaults(handler=cmd_build_payload_index)
+
     compact = _command(subparsers, "compact", "flush the WAL into the snapshot")
     compact.add_argument("path")
     compact.set_defaults(handler=cmd_compact)
@@ -2394,6 +2409,12 @@ def _human(data: dict) -> str:
         return (
             f"warmed {data['index']} index for {data['path']} "
             f"({data['count']} records, {data['snapshot_bytes']} bytes)"
+        )
+    if command == "build-payload-index":
+        return (
+            f"built payload index for {data['path']} "
+            f"({data['fields']} fields, {data['values']} values, "
+            f"{data['postings']} postings, persisted={str(data['persisted']).lower()})"
         )
     if command == "compact":
         return (

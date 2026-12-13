@@ -65,6 +65,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   Legacy `MYCW1` logs remain readable and are rewritten as `MYCW2` on the next
   append. Docs: `docs/FORMAT.md`, `docs/DB.md`; tests: `tests/test_wal.py`; report:
   `labs/reports/T126_WAL_CHECKSUMS.md`.
+- **Persisted payload index (T127).** `MyceliumDB.build_payload_index()` and
+  `python -m mycelium build-payload-index` store canonical payload postings in
+  the snapshot. A valid index loads on open, so the first filtered query does
+  not rebuild it; writes, deletes, and WAL replay invalidate it. A SHA-256 of
+  the snapshot keys and payloads makes a stale state fall back to a lazy
+  rebuild. `stats()["payload_index"]` reports the loaded index. Docs:
+  `docs/FILTERS.md`, `docs/DB.md`; tests: `tests/test_payload_index.py`,
+  `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

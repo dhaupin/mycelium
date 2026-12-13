@@ -1,11 +1,14 @@
 """T57: payload-index candidate planning and index-assisted search."""
 
+import json
+
 import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
 from mycelium.filters import matches
 from mycelium.payload_index import PayloadIndex, canonical, candidate_keys
+from mycelium.store import MyceliumKV
 
 
 PAYLOADS = [
@@ -46,6 +49,37 @@ def test_payload_index_lookup_exists_and_stats():
         "values": 10,
         "postings": 15,
     }
+
+
+def test_payload_index_state_round_trip():
+    index = make_index()
+    state = index.to_state()
+    assert state["schema"] == "mycelium-payload-index@1"
+    assert state["fields"]["bucket"][0] == {"value": ["number", 0], "keys": ["k1"]}
+    restored = PayloadIndex.from_state(KEYS, state)
+    assert restored.stats() == index.stats()
+    for where in (
+        {"bucket": 1},
+        {"bucket": {"$ne": 1}},
+        {"i": {"$gte": 2}},
+        {"source": {"$gte": "b"}},
+        {"$or": [{"bucket": 0}, {"i": {"$gt": 3}}]},
+    ):
+        assert candidate_keys(where, restored) == candidate_keys(where, index)
+
+
+def test_payload_index_state_round_trip_nested_values():
+    payloads = [
+        {"tags": ["x", 1], "meta": {"z": True}, "none": None},
+        {"tags": ["x", 1], "meta": {"z": False}, "none": None},
+        {"tags": ["y", 2], "meta": {"z": True}, "none": None},
+    ]
+    index = PayloadIndex(["a", "b", "c"], payloads)
+    restored = PayloadIndex.from_state(["a", "b", "c"], index.to_state())
+    assert restored.stats() == index.stats()
+    assert candidate_keys({"tags": ["x", 1]}, restored) == {"a", "b"}
+    assert candidate_keys({"meta": {"z": True}}, restored) == {"a", "c"}
+    assert candidate_keys({"none": None}, restored) == {"a", "b", "c"}
 
 
 def test_candidate_planner_supported_operators():
@@ -155,7 +189,11 @@ def test_index_invalidates_on_put_delete_and_reopen(tmp_path):
         db.put_many(
             ["a", "b", "c"],
             [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]],
-            [{"bucket": 1}, {"bucket": 2}, {"bucket": 1}],
+            [
+                {"bucket": 1, "i": 0},
+                {"bucket": 2, "i": 1},
+                {"bucket": 1, "i": 2},
+            ],
         )
         assert [hit.key for hit in db.search([0, 0, 0, 0], k=3, where={"bucket": 1})] == [
             "a",
@@ -177,6 +215,69 @@ def test_index_invalidates_on_put_delete_and_reopen(tmp_path):
             "b",
             "c",
         ]
+
+
+def test_payload_index_persists_across_reopen(tmp_path):
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
+        db.put_many(
+            ["a", "b", "c"],
+            [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]],
+            [
+                {"bucket": 1, "i": 0},
+                {"bucket": 2, "i": 1},
+                {"bucket": 1, "i": 2},
+            ],
+        )
+        built = db.build_payload_index()
+        assert built["built"] is True
+        assert built["persisted"] is True
+        assert built["fields"] == 2
+        assert built["postings"] == 6
+    with MyceliumDB.open(path, dim=4, readonly=True) as db:
+        assert db.payload_index_stats() == {
+            "built": True,
+            "keys": 3,
+            "fields": 2,
+            "values": 5,
+            "postings": 6,
+        }
+        assert db.plan_filter({"bucket": 1})["mode"] == "index"
+        assert db.plan_filter({"i": {"$gte": 2}})["candidate_count"] == 1
+        assert [hit.key for hit in db.search([0, 0, 0, 0], k=3, where={"bucket": 1})] == [
+            "a",
+            "c",
+        ]
+
+
+def test_payload_index_snapshot_state_is_dropped_on_wal_replay(tmp_path):
+    path = tmp_path / "db.npz"
+    store = MyceliumKV(4, path=path, auto_flush=False, fsync=False)
+    store.put("a", [0, 0, 0, 0], {"bucket": 1})
+    store.build_payload_index()
+    store.flush()
+    store.put("b", [1, 1, 1, 1], {"bucket": 1})
+    loaded = MyceliumKV.load(path, auto_flush=False, fsync=False)
+    assert loaded.payload_index_stats() == {"built": False}
+    assert loaded.payload_candidates({"bucket": 1}) == {"a", "b"}
+
+
+def test_payload_index_state_is_ignored_when_payloads_change(tmp_path):
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=2, auto_flush=False) as db:
+        db.put("a", [0, 0], {"bucket": 1})
+        db.put("b", [1, 1], {"bucket": 2})
+        db.build_payload_index()
+    with np.load(path, allow_pickle=False) as data:
+        arrays = {key: data[key] for key in data.files}
+    meta = json.loads(str(arrays["meta"]))
+    meta["payloads"][0]["bucket"] = 2
+    arrays["meta"] = np.array(json.dumps(meta, allow_nan=False))
+    np.savez_compressed(path, **arrays)
+    with MyceliumDB.open(path, dim=2, readonly=True) as db:
+        assert db.payload_index_stats() == {"built": False}
+        assert db.plan_filter({"bucket": 1})["candidate_count"] == 0
+        assert [hit.key for hit in db.search([0, 0], k=2, where={"bucket": 1})] == []
 
 
 def test_index_assisted_approximate_search_is_exact_for_candidates(tmp_path):

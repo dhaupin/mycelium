@@ -768,6 +768,22 @@ class MyceliumDB:
             "candidate_count": len(candidate_keys),
         }
 
+    def build_payload_index(self) -> dict:
+        """Build the payload index and persist it when writable."""
+        self._check_open()
+        info = self.store.build_payload_index()
+        persisted = not self.readonly and not getattr(self, "portable", False)
+        if persisted:
+            self.flush()
+        return {
+            "path": str(self.path),
+            **info,
+            "persisted": persisted,
+            "snapshot_bytes": self.path.stat().st_size
+            if self.path.exists()
+            else 0,
+        }
+
     def payload_index_stats(self) -> dict:
         self._check_open()
         return self.store.payload_index_stats()
@@ -1268,6 +1284,7 @@ class MyceliumDB:
                 self.store.fit_reconstruction if self.store.compact else None
             ),
             "wal": self._wal_state(),
+            "payload_index": self.store.payload_index_stats(),
         }
         if getattr(self, "portable", False):
             stats["delta"] = {

@@ -15,6 +15,25 @@ from collections.abc import Mapping
 from typing import Any
 
 Canonical = tuple
+STATE_SCHEMA = "mycelium-payload-index@1"
+
+
+def _canonical_to_state(value: Any) -> Any:
+    if isinstance(value, tuple):
+        return [_canonical_to_state(item) for item in value]
+    return value
+
+
+def _state_item(value: Any) -> Any:
+    if isinstance(value, list):
+        return tuple(_state_item(item) for item in value)
+    return value
+
+
+def _canonical_from_state(value: Any) -> Canonical:
+    if not isinstance(value, list):
+        raise ValueError("payload index value must be a JSON list")
+    return tuple(_state_item(item) for item in value)
 
 
 def canonical(value: Any) -> Canonical:
@@ -84,6 +103,77 @@ class PayloadIndex:
         for kinds in self._ordered.values():
             for entries in kinds.values():
                 entries.sort(key=lambda entry: entry[0])
+
+    def to_state(self) -> dict:
+        """Return a JSON-compatible posting state for snapshot persistence."""
+        fields = {}
+        for field in sorted(self._values):
+            entries = []
+            for value, keys in sorted(
+                self._values[field].items(), key=lambda item: repr(item[0])
+            ):
+                entries.append(
+                    {"value": _canonical_to_state(value), "keys": sorted(keys)}
+                )
+            fields[field] = entries
+        return {"schema": STATE_SCHEMA, "fields": fields}
+
+    @classmethod
+    def from_state(cls, keys, state: dict) -> "PayloadIndex":
+        """Restore a posting state and rebuild existence and ordered views."""
+        if not isinstance(state, Mapping) or state.get("schema") != STATE_SCHEMA:
+            raise ValueError("unsupported payload index state")
+        key_set = set(keys)
+        fields = state.get("fields")
+        if not isinstance(fields, Mapping):
+            raise ValueError("payload index fields must be an object")
+        index = cls.__new__(cls)
+        index._keys = key_set
+        index._values = {}
+        index._exists = {}
+        index._ordered = {}
+        for field, entries in fields.items():
+            if not isinstance(field, str) or not isinstance(entries, list):
+                raise ValueError("invalid payload index field")
+            values = index._values.setdefault(field, {})
+            exists = index._exists.setdefault(field, set())
+            for entry in entries:
+                if not isinstance(entry, Mapping):
+                    raise ValueError("invalid payload index entry")
+                value = _canonical_from_state(entry.get("value"))
+                posting = entry.get("keys")
+                if not isinstance(posting, list):
+                    raise ValueError("payload index keys must be a list")
+                if any(
+                    not isinstance(key, str) or key not in key_set
+                    for key in posting
+                ):
+                    raise ValueError("payload index names an unknown key")
+                if not posting:
+                    continue
+                if value in values:
+                    raise ValueError("duplicate payload index value")
+                values[value] = set(posting)
+                exists.update(posting)
+                if value and value[0] == "number" and len(value) == 2:
+                    operand = value[1]
+                    if isinstance(operand, bool) or not isinstance(
+                        operand, (int, float)
+                    ):
+                        continue
+                    kind = "number"
+                elif value and value[0] == "string" and len(value) == 2:
+                    operand = value[1]
+                    kind = "string"
+                else:
+                    continue
+                index._ordered.setdefault(field, {}).setdefault(kind, []).extend(
+                    (operand, key) for key in posting
+                )
+        for kinds in index._ordered.values():
+            for entries in kinds.values():
+                entries.sort(key=lambda entry: entry[0])
+        return index
 
     @property
     def all_keys(self) -> set[str]:

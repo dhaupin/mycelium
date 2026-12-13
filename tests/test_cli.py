@@ -638,3 +638,46 @@ def test_cli_warm_index_persists_compact_index(tmp_path):
     assert warmed["built"] is True
     stats = run_json("stats", db, cwd=tmp_path)
     assert stats["index_ready"] is True
+
+
+def test_cli_builds_and_reopens_persisted_payload_index(tmp_path):
+    db = tmp_path / "db.npz"
+    run_json("init", db, "--dim", DIM, cwd=tmp_path)
+    batch = tmp_path / "payload-batch.jsonl"
+    batch.write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "key": f"k{index}",
+                    "vector": vector(index),
+                    "payload": {"bucket": index % 2},
+                }
+            )
+            for index in range(8)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    run_json("put-many", db, "--file", batch, cwd=tmp_path)
+    built = run_json("build-payload-index", db, cwd=tmp_path)
+    assert built["built"] is True
+    assert built["persisted"] is True
+    assert built["fields"] == 1
+    assert built["postings"] == 8
+    plan = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "-k",
+        8,
+        "--where",
+        json.dumps({"bucket": 1}),
+        "--explain",
+        cwd=tmp_path,
+    )
+    assert plan["plan"]["mode"] == "index"
+    assert len(plan["results"]) == 4
+    stats = run_json("stats", db, cwd=tmp_path)
+    assert stats["payload_index"]["built"] is True
+    assert stats["payload_index"]["postings"] == 8

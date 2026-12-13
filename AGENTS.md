@@ -820,7 +820,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 873 Python, 242 Node; docs link check 142 files, 0
+- Tests after this batch: 879 Python, 242 Node; docs link check 143 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -902,3 +902,10 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   readable and are rewritten as `MYCW2` on the next append, so old records gain
   checksums without a manual migration. Tests: `tests/test_wal.py`; docs:
   `docs/FORMAT.md`, `docs/DB.md`; report: `labs/reports/T126_WAL_CHECKSUMS.md`.
+- T127: the payload index persists in the snapshot as canonical postings plus
+  a payload SHA-256. `MyceliumDB.build_payload_index()` and
+  `python -m mycelium build-payload-index PATH` build and flush it; a valid
+  state loads on open, while writes, deletes, and WAL replay invalidate it.
+  `stats()["payload_index"]` reports the loaded index. Tests:
+  `tests/test_payload_index.py`, `tests/test_cli.py`; report:
+  `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md`.

@@ -11,6 +11,7 @@ JSON manifest (keys, payloads, index configuration).
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import warnings
@@ -42,6 +43,16 @@ from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
 SNAPSHOT_VERSION = 1
+
+
+def _payload_digest(keys, payloads) -> str:
+    encoded = json.dumps(
+        {"keys": list(keys), "payloads": list(payloads)},
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 @contextmanager
@@ -856,6 +867,11 @@ class MyceliumKV:
             self._maybe_flush()
         return self
 
+    def build_payload_index(self) -> dict:
+        """Build the in-memory index; the next flush persists it."""
+        self._payload_index = PayloadIndex(self._keys, self._payloads)
+        return self.payload_index_stats()
+
     def payload_candidates(self, where):
         """Return an index candidate set, or ``None`` when a scan is needed."""
         if not is_plannable(where):
@@ -1006,6 +1022,15 @@ class MyceliumKV:
                         index_arrays[f"idx_{key}"] = value
                     else:
                         index_meta[key] = value
+        payload_index_arrays = {}
+        if self._payload_index is not None:
+            payload_state = self._payload_index.to_state()
+            payload_state["payload_sha256"] = _payload_digest(
+                self._keys, self._payloads
+            )
+            payload_index_arrays["payload_index"] = np.array(
+                json.dumps(payload_state, allow_nan=False)
+            )
         temporary = target.parent / (target.name + ".tmp")
         with open(temporary, "wb") as handle:
             np.savez_compressed(
@@ -1014,6 +1039,7 @@ class MyceliumKV:
                 index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
                 **arrays,
                 **index_arrays,
+                **payload_index_arrays,
             )
             handle.flush()
             if self.fsync:
@@ -1095,6 +1121,11 @@ class MyceliumKV:
                 for key in data.files
                 if key.startswith("idx_")
             }
+            payload_index_meta = (
+                json.loads(str(data["payload_index"]))
+                if "payload_index" in data.files
+                else {}
+            )
         if meta.get("version") != SNAPSHOT_VERSION:
             raise ValueError("unsupported snapshot version")
         if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
@@ -1131,6 +1162,16 @@ class MyceliumKV:
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store._payloads = list(meta["payloads"])
+        if payload_index_meta:
+            try:
+                if payload_index_meta.get("payload_sha256") == _payload_digest(
+                    store._keys, store._payloads
+                ):
+                    store._payload_index = PayloadIndex.from_state(
+                        store._keys, payload_index_meta
+                    )
+            except (ValueError, TypeError, KeyError):
+                store._payload_index = None
         store._codec = compact_codec
         store._vector_basis = (
             ["decoded"] * len(store._vectors)

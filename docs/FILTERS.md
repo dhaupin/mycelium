@@ -131,8 +131,18 @@ its full-scan filter path.
 {"built": True, "keys": 128, "fields": 3, "values": 12, "postings": 384}
 ```
 
-Puts, deletes, WAL replay, and reopen invalidate the index; the next filtered
-search or plan rebuilds it.
+The index can be built explicitly with `MyceliumDB.build_payload_index()` or
+`python -m mycelium build-payload-index PATH`. The next flush stores the
+posting state in the snapshot, and a later open loads it before serving the
+first filtered query. `stats()["payload_index"]` reports the loaded or built
+index. Puts, deletes, and WAL replay invalidate it; a later flush removes the
+stored copy until the index is built again. A payload digest in the snapshot
+causes a stale index to be ignored rather than trusted.
+
+The index state is a conservative posting list, not a second copy of the
+payloads. It grows with the number of distinct `(field, value)` pairs and
+postings, so it is best for selective fields. Building it is explicit because
+it can be much larger than the payloads themselves.
 
 ## Node read-only CLI
 
