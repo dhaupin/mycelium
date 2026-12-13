@@ -259,4 +259,164 @@ function candidateKeys(where, index) {
     return nodeCandidates(index, where);
 }
 
-module.exports = { PayloadIndex, candidateKeys, canonical };
+
+function readVarint(data, offset) {
+    let value = 0;
+    let shift = 0;
+    while (offset < data.length) {
+        const byte = data[offset];
+        offset += 1;
+        value += (byte & 0x7f) * 2 ** shift;
+        if (!(byte & 0x80)) return [value, offset];
+        shift += 7;
+        if (shift > 49) break;
+    }
+    throw new Error('truncated payload index varint');
+}
+
+function readText(data, offset) {
+    let length;
+    [length, offset] = readVarint(data, offset);
+    const end = offset + length;
+    if (end > data.length) throw new Error('truncated payload index text');
+    return [data.subarray(offset, end).toString('utf8'), end];
+}
+
+function decodeCanonical(data, offset) {
+    if (offset >= data.length) throw new Error('truncated payload index value');
+    const kind = data[offset];
+    offset += 1;
+    if (kind === 0) return [null, offset];
+    if (kind === 1) return [false, offset];
+    if (kind === 2) return [true, offset];
+    if (kind === 3) {
+        let encoded;
+        [encoded, offset] = readVarint(data, offset);
+        return [(encoded >> 1) ^ -(encoded & 1), offset];
+    }
+    if (kind === 4) {
+        const end = offset + 8;
+        if (end > data.length) throw new Error('truncated payload index float');
+        const value = data.readDoubleLE ? data.readDoubleLE(offset) : new DataView(
+            data.buffer, data.byteOffset + offset, 8
+        ).getFloat64(0, true);
+        return [value, end];
+    }
+    if (kind === 5) {
+        let text;
+        [text, offset] = readText(data, offset);
+        const value = Number(text);
+        return [Number.isFinite(value) ? value : text, offset];
+    }
+    if (kind === 6) {
+        let text;
+        [text, offset] = readText(data, offset);
+        return [text, offset];
+    }
+    if (kind === 7) {
+        let count;
+        [count, offset] = readVarint(data, offset);
+        if (count > data.length) throw new Error('payload index list is too large');
+        const values = [];
+        for (let index = 0; index < count; index += 1) {
+            let value;
+            [value, offset] = decodeCanonical(data, offset);
+            values.push(value);
+        }
+        return [values, offset];
+    }
+    if (kind === 8) {
+        let count;
+        [count, offset] = readVarint(data, offset);
+        if (count > data.length) throw new Error('payload index object is too large');
+        const value = {};
+        for (let index = 0; index < count; index += 1) {
+            let key;
+            [key, offset] = readText(data, offset);
+            let item;
+            [item, offset] = decodeCanonical(data, offset);
+            value[key] = item;
+        }
+        return [value, offset];
+    }
+    if (kind === 9) {
+        let text;
+        [text, offset] = readText(data, offset);
+        return [text, offset];
+    }
+    throw new Error(`unknown payload index value kind: ${kind}`);
+}
+
+PayloadIndex.fromBinary = function fromBinary(keys, data) {
+    if (!Buffer.isBuffer(data)) data = Buffer.from(data);
+    if (data.subarray(0, 4).toString('utf8') !== 'MYPI') {
+        throw new Error('not a binary payload index state');
+    }
+    let offset = 4;
+    if (offset >= data.length) throw new Error('truncated payload index version');
+    if (data[offset] !== 1) {
+        throw new Error(`unsupported payload index version: ${data[offset]}`);
+    }
+    offset += 1;
+    if (offset + 32 > data.length) throw new Error('truncated payload index digest');
+    offset += 32;
+    let fieldCount;
+    [fieldCount, offset] = readVarint(data, offset);
+    if (fieldCount > data.length) throw new Error('payload index field count is too large');
+    const index = new PayloadIndex(keys, []);
+    for (let fieldIndex = 0; fieldIndex < fieldCount; fieldIndex += 1) {
+        let field;
+        [field, offset] = readText(data, offset);
+        let valueCount;
+        [valueCount, offset] = readVarint(data, offset);
+        if (valueCount > data.length) throw new Error('payload index value count is too large');
+        for (let valueIndex = 0; valueIndex < valueCount; valueIndex += 1) {
+            let value;
+            [value, offset] = decodeCanonical(data, offset);
+            let keyCount;
+            [keyCount, offset] = readVarint(data, offset);
+            if (keyCount > data.length) throw new Error('payload index key count is too large');
+            const posting = new Set();
+            for (let keyIndex = 0; keyIndex < keyCount; keyIndex += 1) {
+                let position;
+                [position, offset] = readVarint(data, offset);
+                if (position >= keys.length) {
+                    throw new Error('payload index key index is out of range');
+                }
+                posting.add(keys[position]);
+            }
+            if (!posting.size) continue;
+            if (typeof value === 'string' && value.length === 0) continue;
+            index._insert(field, value, posting);
+        }
+    }
+    if (offset !== data.length) throw new Error('payload index has trailing bytes');
+    for (const kinds of index.orderedFields.values()) {
+        for (const entries of kinds.values()) entries.sort(compareEntries);
+    }
+    return index;
+};
+
+PayloadIndex.prototype._insert = function insert(field, value, posting) {
+    if (!this.values.has(field)) this.values.set(field, new Map());
+    const values = this.values.get(field);
+    const encoded = canonical(value);
+    if (!values.has(encoded)) values.set(encoded, new Set());
+    const target = values.get(encoded);
+    for (const key of posting) target.add(key);
+    if (!this.existsFields.has(field)) this.existsFields.set(field, new Set());
+    const exists = this.existsFields.get(field);
+    for (const key of posting) exists.add(key);
+    const kind = orderedKind(value);
+    if (kind === null) return;
+    if (!this.orderedFields.has(field)) this.orderedFields.set(field, new Map());
+    const kinds = this.orderedFields.get(field);
+    if (!kinds.has(kind)) kinds.set(kind, []);
+    for (const key of posting) kinds.get(kind).push([value, key]);
+};
+
+module.exports = {
+    PayloadIndex,
+    candidateKeys,
+    canonical
+};

@@ -1,0 +1,44 @@
+{
+  "schema": "mycelium-query-slo@1",
+  "generated_at": "2026-12-13T02:21:20.918497+00:00",
+  "mycelium_version": "0.2.0",
+  "corpus": "sift1m",
+  "count": 1000000,
+  "dim": 128,
+  "index": "e8ivf",
+  "nprobe": 2,
+  "candidates": 300,
+  "k": 10,
+  "warmup": 50,
+  "server": {
+    "host": "127.0.0.1",
+    "threading": "ThreadingHTTPServer",
+    "workers": 1,
+    "preload": true,
+    "concurrent_reads": true,
+    "search_lock": false
+  },
+  "requests": 1000,
+  "concurrency": 4,
+  "elapsed_s": 1.938985,
+  "qps": 515.734,
+  "latency_ms": {
+    "count": 1000,
+    "p50": 7.225,
+    "p95": 11.633,
+    "p99": 14.847,
+    "max": 22.28
+  },
+  "errors": {
+    "count": 0,
+    "rate": 0.0,
+    "by_status": {},
+    "by_error": {}
+  },
+  "matches": [
+    10
+  ],
+  "budget": null,
+  "passed": true,
+  "failures": []
+}

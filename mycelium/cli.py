@@ -751,7 +751,12 @@ def cmd_count(args) -> dict:
     where = _loads(args.where, "--where") if args.where is not None else None
     with _open_db(path, readonly=True) as db:
         count = db.count(
-            where, prefix=args.prefix, after=args.after, before=args.before
+            where,
+            prefix=args.prefix,
+            after=args.after,
+            before=args.before,
+            start=args.start,
+            end=args.end,
         )
     return _result(
         "count",
@@ -760,6 +765,8 @@ def cmd_count(args) -> dict:
         prefix=args.prefix,
         after=args.after,
         before=args.before,
+        start=args.start,
+        end=args.end,
         count=count,
     )
 
@@ -1424,6 +1431,8 @@ def cmd_scan(args) -> dict:
             before=args.before,
             reverse=args.reverse,
             include_vectors=args.vectors,
+            start=args.start,
+            end=args.end,
         )
         results = []
         for item in page.items:
@@ -1439,6 +1448,8 @@ def cmd_scan(args) -> dict:
             limit=args.limit,
             after=args.after,
             before=args.before,
+            start=args.start,
+            end=args.end,
             reverse=args.reverse,
             has_more=page.has_more,
             next_after=page.next_after,
@@ -2076,7 +2087,9 @@ def build_parser() -> argparse.ArgumentParser:
     count.add_argument("path")
     count.add_argument("--where", help="JSON payload filter")
     count.add_argument("--prefix", help="only keys with this prefix")
-    count.add_argument("--after", help="exclusive lower key bound")
+    count.add_argument("--start", help="inclusive lower key bound")
+    count.add_argument("--end", help="exclusive upper key bound")
+    count.add_argument("--after", help="exclusive lower key cursor")
     count.add_argument("--before", help="exclusive upper key bound")
     count.set_defaults(handler=cmd_count)
 
@@ -2098,6 +2111,8 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("--prefix", help="only keys with this prefix")
     scan.add_argument("--where", help="JSON payload predicate")
     scan.add_argument("--limit", type=int, default=100)
+    scan.add_argument("--start", help="inclusive lower key bound")
+    scan.add_argument("--end", help="exclusive upper key bound")
     scan.add_argument("--after", help="exclusive key cursor")
     scan.add_argument("--before", help="exclusive upper key bound")
     scan.add_argument("--reverse", action="store_true")

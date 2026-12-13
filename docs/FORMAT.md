@@ -246,8 +246,10 @@ the index/key/payload/code ranges it needs. See [REMOTE.md](REMOTE.md).
 Each 32-byte directory entry is `<section_id u32, flags u32, offset u64,
 length u64, crc32 u32, reserved u32>`. Entries are sorted by id and sections
 may not overlap. Required sections are `manifest` (1), `record_index` (2),
-`key_blob` (3), `payload_blob` (4), and `codes` (5); `lane_spec` (6) is
-optional.
+`key_blob` (3), `payload_blob` (4), and `codes` (5); `lane_spec` (6) and
+`payload_index` (256) are optional. Section 256 carries the binary `MYPI`
+payload index described in [FILTERS.md](FILTERS.md); readers that
+do not need it ignore the section.
 
 `record_index` stores `(count + 1)` pairs of `u64 key_offset` and
 `u64 payload_offset`, relative to their blobs. A record's code is at

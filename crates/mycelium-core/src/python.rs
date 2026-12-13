@@ -61,6 +61,7 @@ fn decode_e8(manifest_json: &str, code: &[u8]) -> PyResult<Vec<f64>> {
 
 #[pyfunction]
 fn nearest_l2(
+    py: Python<'_>,
     matrix: PyReadonlyArray2<f64>,
     query: PyReadonlyArray1<f64>,
     k: usize,
@@ -78,30 +79,36 @@ fn nearest_l2(
     let data = rows
         .as_slice()
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
-    let mut scored = Vec::with_capacity(rows.shape()[0]);
-    for (index, row) in data.chunks_exact(query.len()).enumerate() {
-        let mut distance = 0.0;
-        for (left, right) in row.iter().zip(query.iter()) {
-            let delta = left - right;
-            distance += delta * delta;
+    let result = py.allow_threads(|| {
+        let mut scored = Vec::with_capacity(rows.shape()[0]);
+        for (index, row) in data.chunks_exact(query.len()).enumerate() {
+            let mut distance = 0.0;
+            for (left, right) in row.iter().zip(query.iter()) {
+                let delta = left - right;
+                distance += delta * delta;
+            }
+            scored.push((distance, index));
         }
-        scored.push((distance, index));
-    }
-    let compare = |left: &(f64, usize), right: &(f64, usize)| {
-        left.0
-            .partial_cmp(&right.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(left.1.cmp(&right.1))
-    };
-    if limit < scored.len() {
-        scored.select_nth_unstable_by(limit, compare);
-        scored.truncate(limit);
-    }
-    scored.sort_unstable_by(compare);
-    Ok((
-        scored.iter().map(|(_, index)| *index).collect(),
-        scored.iter().map(|(distance, _)| *distance).collect(),
-    ))
+        let compare = |left: &(f64, usize), right: &(f64, usize)| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.1.cmp(&right.1))
+        };
+        if limit < scored.len() {
+            scored.select_nth_unstable_by(limit, compare);
+            scored.truncate(limit);
+        }
+        scored.sort_unstable_by(compare);
+        (
+            scored.iter().map(|(_, index)| *index).collect::<Vec<_>>(),
+            scored
+                .iter()
+                .map(|(distance, _)| *distance)
+                .collect::<Vec<_>>(),
+        )
+    });
+    Ok(result)
 }
 
 #[cfg(not(target_arch = "aarch64"))]
@@ -119,8 +126,31 @@ fn l2_f32_scalar(row: &[f32], query: &[f32]) -> f32 {
 #[target_feature(enable = "avx2,fma")]
 unsafe fn l2_f32_avx2(row: &[f32], query: &[f32]) -> f32 {
     use std::arch::x86_64::*;
-    let mut sum = _mm256_setzero_ps();
+    let mut sum0 = _mm256_setzero_ps();
+    let mut sum1 = _mm256_setzero_ps();
+    let mut sum2 = _mm256_setzero_ps();
+    let mut sum3 = _mm256_setzero_ps();
     let mut offset = 0;
+    while offset + 32 <= row.len() {
+        let left0 = _mm256_loadu_ps(row.as_ptr().add(offset));
+        let left1 = _mm256_loadu_ps(row.as_ptr().add(offset + 8));
+        let left2 = _mm256_loadu_ps(row.as_ptr().add(offset + 16));
+        let left3 = _mm256_loadu_ps(row.as_ptr().add(offset + 24));
+        let right0 = _mm256_loadu_ps(query.as_ptr().add(offset));
+        let right1 = _mm256_loadu_ps(query.as_ptr().add(offset + 8));
+        let right2 = _mm256_loadu_ps(query.as_ptr().add(offset + 16));
+        let right3 = _mm256_loadu_ps(query.as_ptr().add(offset + 24));
+        let delta0 = _mm256_sub_ps(left0, right0);
+        let delta1 = _mm256_sub_ps(left1, right1);
+        let delta2 = _mm256_sub_ps(left2, right2);
+        let delta3 = _mm256_sub_ps(left3, right3);
+        sum0 = _mm256_fmadd_ps(delta0, delta0, sum0);
+        sum1 = _mm256_fmadd_ps(delta1, delta1, sum1);
+        sum2 = _mm256_fmadd_ps(delta2, delta2, sum2);
+        sum3 = _mm256_fmadd_ps(delta3, delta3, sum3);
+        offset += 32;
+    }
+    let mut sum = _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3));
     while offset + 8 <= row.len() {
         let left = _mm256_loadu_ps(row.as_ptr().add(offset));
         let right = _mm256_loadu_ps(query.as_ptr().add(offset));
@@ -143,8 +173,31 @@ unsafe fn l2_f32_avx2(row: &[f32], query: &[f32]) -> f32 {
 #[target_feature(enable = "neon")]
 unsafe fn l2_f32_neon(row: &[f32], query: &[f32]) -> f32 {
     use std::arch::aarch64::*;
-    let mut sum = vdupq_n_f32(0.0);
+    let mut sum0 = vdupq_n_f32(0.0);
+    let mut sum1 = vdupq_n_f32(0.0);
+    let mut sum2 = vdupq_n_f32(0.0);
+    let mut sum3 = vdupq_n_f32(0.0);
     let mut offset = 0;
+    while offset + 16 <= row.len() {
+        let left0 = vld1q_f32(row.as_ptr().add(offset));
+        let left1 = vld1q_f32(row.as_ptr().add(offset + 4));
+        let left2 = vld1q_f32(row.as_ptr().add(offset + 8));
+        let left3 = vld1q_f32(row.as_ptr().add(offset + 12));
+        let right0 = vld1q_f32(query.as_ptr().add(offset));
+        let right1 = vld1q_f32(query.as_ptr().add(offset + 4));
+        let right2 = vld1q_f32(query.as_ptr().add(offset + 8));
+        let right3 = vld1q_f32(query.as_ptr().add(offset + 12));
+        let delta0 = vsubq_f32(left0, right0);
+        let delta1 = vsubq_f32(left1, right1);
+        let delta2 = vsubq_f32(left2, right2);
+        let delta3 = vsubq_f32(left3, right3);
+        sum0 = vmlaq_f32(sum0, delta0, delta0);
+        sum1 = vmlaq_f32(sum1, delta1, delta1);
+        sum2 = vmlaq_f32(sum2, delta2, delta2);
+        sum3 = vmlaq_f32(sum3, delta3, delta3);
+        offset += 16;
+    }
+    let mut sum = vaddq_f32(vaddq_f32(sum0, sum1), vaddq_f32(sum2, sum3));
     while offset + 4 <= row.len() {
         let left = vld1q_f32(row.as_ptr().add(offset));
         let right = vld1q_f32(query.as_ptr().add(offset));
@@ -182,6 +235,7 @@ fn l2_kernel() -> L2Kernel {
 
 #[pyfunction]
 fn nearest_l2_f32(
+    py: Python<'_>,
     matrix: PyReadonlyArray2<f32>,
     query: PyReadonlyArray1<f32>,
     k: usize,
@@ -201,32 +255,189 @@ fn nearest_l2_f32(
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
     let dim = query.len();
     let kernel = l2_kernel();
-    let mut scored: Vec<(f64, usize)> = (0..rows.shape()[0])
-        .into_par_iter()
-        .map(|index| {
-            let row = &data[index * dim..(index + 1) * dim];
-            (kernel(row, query) as f64, index)
-        })
-        .collect();
-    let compare = |left: &(f64, usize), right: &(f64, usize)| {
-        left.0
-            .partial_cmp(&right.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(left.1.cmp(&right.1))
-    };
-    if limit < scored.len() {
-        scored.select_nth_unstable_by(limit, compare);
-        scored.truncate(limit);
+    let result = py.allow_threads(|| {
+        let mut scored: Vec<(f64, usize)> = (0..rows.shape()[0])
+            .into_par_iter()
+            .map(|index| {
+                let row = &data[index * dim..(index + 1) * dim];
+                (kernel(row, query) as f64, index)
+            })
+            .collect();
+        let compare = |left: &(f64, usize), right: &(f64, usize)| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.1.cmp(&right.1))
+        };
+        if limit < scored.len() {
+            scored.select_nth_unstable_by(limit, compare);
+            scored.truncate(limit);
+        }
+        scored.sort_unstable_by(compare);
+        (
+            scored.iter().map(|(_, index)| *index).collect::<Vec<_>>(),
+            scored
+                .iter()
+                .map(|(distance, _)| *distance)
+                .collect::<Vec<_>>(),
+        )
+    });
+    Ok(result)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn l2_i8_avx2(row: &[i8], scales: &[f32], query: &[f32]) -> f32 {
+    use std::arch::x86_64::*;
+    let mut sum0 = _mm256_setzero_ps();
+    let mut sum1 = _mm256_setzero_ps();
+    let mut sum2 = _mm256_setzero_ps();
+    let mut sum3 = _mm256_setzero_ps();
+    let mut offset = 0;
+    while offset + 32 <= row.len() {
+        let r0 = _mm256_cvtepi8_epi32(_mm_loadl_epi64(row.as_ptr().add(offset) as *const __m128i));
+        let r1 = _mm256_cvtepi8_epi32(_mm_loadl_epi64(
+            row.as_ptr().add(offset + 8) as *const __m128i
+        ));
+        let r2 = _mm256_cvtepi8_epi32(_mm_loadl_epi64(
+            row.as_ptr().add(offset + 16) as *const __m128i
+        ));
+        let r3 = _mm256_cvtepi8_epi32(_mm_loadl_epi64(
+            row.as_ptr().add(offset + 24) as *const __m128i
+        ));
+        let s0 = _mm256_loadu_ps(scales.as_ptr().add(offset));
+        let s1 = _mm256_loadu_ps(scales.as_ptr().add(offset + 8));
+        let s2 = _mm256_loadu_ps(scales.as_ptr().add(offset + 16));
+        let s3 = _mm256_loadu_ps(scales.as_ptr().add(offset + 24));
+        let q0 = _mm256_loadu_ps(query.as_ptr().add(offset));
+        let q1 = _mm256_loadu_ps(query.as_ptr().add(offset + 8));
+        let q2 = _mm256_loadu_ps(query.as_ptr().add(offset + 16));
+        let q3 = _mm256_loadu_ps(query.as_ptr().add(offset + 24));
+        let d0 = _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(r0), s0), q0);
+        let d1 = _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(r1), s1), q1);
+        let d2 = _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(r2), s2), q2);
+        let d3 = _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(r3), s3), q3);
+        sum0 = _mm256_fmadd_ps(d0, d0, sum0);
+        sum1 = _mm256_fmadd_ps(d1, d1, sum1);
+        sum2 = _mm256_fmadd_ps(d2, d2, sum2);
+        sum3 = _mm256_fmadd_ps(d3, d3, sum3);
+        offset += 32;
     }
-    scored.sort_unstable_by(compare);
-    Ok((
-        scored.iter().map(|(_, index)| *index).collect(),
-        scored.iter().map(|(distance, _)| *distance).collect(),
-    ))
+    let mut sum = _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3));
+    while offset + 8 <= row.len() {
+        let r = _mm256_cvtepi8_epi32(_mm_loadl_epi64(row.as_ptr().add(offset) as *const __m128i));
+        let s = _mm256_loadu_ps(scales.as_ptr().add(offset));
+        let q = _mm256_loadu_ps(query.as_ptr().add(offset));
+        let d = _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(r), s), q);
+        sum = _mm256_fmadd_ps(d, d, sum);
+        offset += 8;
+    }
+    let mut lanes = [0.0f32; 8];
+    _mm256_storeu_ps(lanes.as_mut_ptr(), sum);
+    let mut total = lanes.iter().sum::<f32>();
+    while offset < row.len() {
+        let d = row[offset] as f32 * scales[offset] - query[offset];
+        total += d * d;
+        offset += 1;
+    }
+    total
+}
+
+fn l2_i8_kernel() -> L2I8Kernel {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            return |row, scales, query| unsafe { l2_i8_avx2(row, scales, query) };
+        }
+    }
+    l2_i8_scalar
+}
+
+fn l2_i8_scalar(row: &[i8], scales: &[f32], query: &[f32]) -> f32 {
+    let mut total = 0.0f32;
+    for offset in 0..row.len() {
+        let d = row[offset] as f32 * scales[offset] - query[offset];
+        total += d * d;
+    }
+    total
+}
+
+type L2I8Kernel = fn(&[i8], &[f32], &[f32]) -> f32;
+
+#[pyfunction]
+fn nearest_l2_subset_i8_f32(
+    py: Python<'_>,
+    matrix: PyReadonlyArray2<i8>,
+    scales: PyReadonlyArray1<f32>,
+    ids: PyReadonlyArray1<i64>,
+    query: PyReadonlyArray1<f32>,
+    k: usize,
+) -> PyResult<(Vec<usize>, Vec<f64>)> {
+    let rows = matrix.as_array();
+    let query = query
+        .as_slice()
+        .map_err(|_| PyValueError::new_err("query must be contiguous"))?;
+    let scales = scales
+        .as_slice()
+        .map_err(|_| PyValueError::new_err("scales must be contiguous"))?;
+    if rows.shape()[1] != query.len() || rows.shape()[1] != scales.len() {
+        return Err(PyValueError::new_err(
+            "query/scales width does not match the matrix",
+        ));
+    }
+    let ids = ids
+        .as_slice()
+        .map_err(|_| PyValueError::new_err("ids must be contiguous"))?;
+    let data = rows
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
+    if ids
+        .iter()
+        .any(|id| *id < 0 || *id as usize >= rows.shape()[0])
+    {
+        return Err(PyValueError::new_err("id is outside the matrix"));
+    }
+    let dim = query.len();
+    let limit = k.min(ids.len());
+    let kernel = l2_i8_kernel();
+    let result = py.allow_threads(|| {
+        let mut scored: Vec<(f64, usize)> = ids
+            .par_iter()
+            .enumerate()
+            .map(|(position, id)| {
+                let start = *id as usize * dim;
+                let row = &data[start..start + dim];
+                (kernel(row, scales, query) as f64, position)
+            })
+            .collect();
+        let compare = |left: &(f64, usize), right: &(f64, usize)| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.1.cmp(&right.1))
+        };
+        if limit < scored.len() {
+            scored.select_nth_unstable_by(limit, compare);
+            scored.truncate(limit);
+        }
+        scored.sort_unstable_by(compare);
+        (
+            scored
+                .iter()
+                .map(|(_, position)| *position)
+                .collect::<Vec<_>>(),
+            scored
+                .iter()
+                .map(|(distance, _)| *distance)
+                .collect::<Vec<_>>(),
+        )
+    });
+    Ok(result)
 }
 
 #[pyfunction]
 fn nearest_l2_subset_f32(
+    py: Python<'_>,
     matrix: PyReadonlyArray2<f32>,
     ids: PyReadonlyArray1<i64>,
     query: PyReadonlyArray1<f32>,
@@ -247,36 +458,48 @@ fn nearest_l2_subset_f32(
     let data = rows
         .as_slice()
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
+    if ids
+        .iter()
+        .any(|id| *id < 0 || *id as usize >= rows.shape()[0])
+    {
+        return Err(PyValueError::new_err("id is outside the matrix"));
+    }
     let dim = query.len();
     let limit = k.min(ids.len());
     let kernel = l2_kernel();
-    let mut scored: Vec<(f64, usize)> = ids
-        .par_iter()
-        .enumerate()
-        .map(|(position, id)| {
-            if *id < 0 || *id as usize >= rows.shape()[0] {
-                return Err(PyValueError::new_err("id is outside the matrix"));
-            }
-            let start = *id as usize * dim;
-            let row = &data[start..start + dim];
-            Ok((kernel(row, query) as f64, position))
-        })
-        .collect::<PyResult<Vec<_>>>()?;
-    let compare = |left: &(f64, usize), right: &(f64, usize)| {
-        left.0
-            .partial_cmp(&right.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(left.1.cmp(&right.1))
-    };
-    if limit < scored.len() {
-        scored.select_nth_unstable_by(limit, compare);
-        scored.truncate(limit);
-    }
-    scored.sort_unstable_by(compare);
-    Ok((
-        scored.iter().map(|(_, position)| *position).collect(),
-        scored.iter().map(|(distance, _)| *distance).collect(),
-    ))
+    let result = py.allow_threads(|| {
+        let mut scored: Vec<(f64, usize)> = ids
+            .par_iter()
+            .enumerate()
+            .map(|(position, id)| {
+                let start = *id as usize * dim;
+                let row = &data[start..start + dim];
+                (kernel(row, query) as f64, position)
+            })
+            .collect();
+        let compare = |left: &(f64, usize), right: &(f64, usize)| {
+            left.0
+                .partial_cmp(&right.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(left.1.cmp(&right.1))
+        };
+        if limit < scored.len() {
+            scored.select_nth_unstable_by(limit, compare);
+            scored.truncate(limit);
+        }
+        scored.sort_unstable_by(compare);
+        (
+            scored
+                .iter()
+                .map(|(_, position)| *position)
+                .collect::<Vec<_>>(),
+            scored
+                .iter()
+                .map(|(distance, _)| *distance)
+                .collect::<Vec<_>>(),
+        )
+    });
+    Ok(result)
 }
 
 #[pyfunction]
@@ -538,6 +761,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(nearest_l2, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_f32, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_subset_f32, module)?)?;
+    module.add_function(wrap_pyfunction!(nearest_l2_subset_i8_f32, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_manifest, module)?)?;
     module.add_function(wrap_pyfunction!(read_snapshot_codes, module)?)?;
     module.add_function(wrap_pyfunction!(snapshot_code_nbytes, module)?)?;

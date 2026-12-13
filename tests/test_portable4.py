@@ -18,6 +18,7 @@ def _build_db(path, count=32, dim=8):
             rng.normal(size=dim),
             {"index": index, "label": f"row {index}", "nested": {"ok": True}},
         )
+    db.build_payload_index()
     db.close()
     return path
 
@@ -45,6 +46,10 @@ def test_mycs4_round_trip_matches_mycs3(tmp_path):
     assert info["format"] == "MYCS4"
     assert info["checksum"] == "crc32+sha256"
     assert mycs4.read_bytes().startswith(b"MYCS4\n")
+    from mycelium import portable4
+
+    header = portable4.read_header(portable4.FileRangeSource(mycs4))
+    assert portable4.SECTION_PAYLOAD_INDEX in header.sections
 
     old = load_portable(mycs3)
     new = load_portable(mycs4)
@@ -62,8 +67,8 @@ def test_mycs4_one_record_read_matches_full_read(tmp_path):
     _, _, mycs4, _ = _export(tmp_path)
     raw = mycs4.read_bytes()
     header = portable4.read_header(raw)
-    assert header.section_count == 5
-    assert sorted(header.sections) == [1, 2, 3, 4, 5]
+    assert header.section_count == 6
+    assert sorted(header.sections) == [1, 2, 3, 4, 5, 256]
     assert header.file_length == len(raw)
 
     snapshot = load_portable(mycs4)
@@ -122,7 +127,9 @@ def test_mycs4_rejects_bad_directory(tmp_path):
         portable4.parse_snapshot(bytes(unaligned))
 
     past_end = bytearray(raw)
-    struct.pack_into("<Q", past_end, entry + 8, len(raw) + 8)
+    struct.pack_into(
+        "<Q", past_end, entry + 8, ((len(raw) + 15) // 8) * 8
+    )
     with pytest.raises(ValueError, match="past the end"):
         portable4.parse_snapshot(bytes(past_end))
 

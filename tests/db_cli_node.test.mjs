@@ -361,6 +361,22 @@ test('scan prefix, filter, and after cursor compose', () => {
   assert.deepEqual(second.body.results.map((item) => item.key), expected.slice(1));
 });
 
+test('scan explicit half-open key range composes with count', () => {
+  const expected = [...fixture.single.keys].sort();
+  const start = expected[2];
+  const end = expected[5];
+  const { status, body } = runJson('scan', singlePath, '--start', start, '--end', end);
+  assert.equal(status, 0);
+  assert.equal(body.start, start);
+  assert.equal(body.end, end);
+  assert.deepEqual(body.results.map((item) => item.key), expected.slice(2, 5));
+  const counted = runJson('count', singlePath, '--start', start, '--end', end);
+  assert.equal(counted.status, 0);
+  assert.equal(counted.body.count, 3);
+  assert.equal(counted.body.start, start);
+  assert.equal(counted.body.end, end);
+});
+
 test('scan reverse and vectors work', () => {
   const expected = [...fixture.single.keys].sort().reverse();
   const { status, body } = runJson('scan', singlePath, '--limit', '2', '--reverse', '--vectors');

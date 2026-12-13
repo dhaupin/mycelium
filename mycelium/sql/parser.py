@@ -26,7 +26,9 @@ KEYWORDS = {
     "FROM",
     "WHERE",
     "ORDER",
+    "GROUP",
     "BY",
+    "HAVING",
     "LIMIT",
     "OFFSET",
     "AS",
@@ -65,7 +67,15 @@ KEYWORDS = {
     "JSON",
 }
 
-CLAUSE_KEYWORDS = {"FROM", "WHERE", "ORDER", "LIMIT", "OFFSET"}
+CLAUSE_KEYWORDS = {
+    "FROM",
+    "WHERE",
+    "GROUP",
+    "HAVING",
+    "ORDER",
+    "LIMIT",
+    "OFFSET",
+}
 
 
 def tokenize(sql: str) -> list[Token]:
@@ -242,6 +252,8 @@ class SelectStatement:
     order: tuple[OrderItem, ...] = ()
     limit: object | None = None
     offset: object | None = None
+    group_by: tuple[object, ...] = ()
+    having: object | None = None
 
 
 @dataclass(frozen=True)
@@ -476,6 +488,16 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
+        group_by: list[object] = []
+        if self.match_keyword("GROUP"):
+            self.expect_keyword("BY")
+            while True:
+                group_by.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+        having = None
+        if self.match_keyword("HAVING"):
+            having = self.parse_expression()
         order: list[OrderItem] = []
         if self.match_keyword("ORDER"):
             self.expect_keyword("BY")
@@ -496,7 +518,16 @@ class Parser:
         if self.match_keyword("OFFSET"):
             offset = self.parse_expression()
         self.match("PUNCT", ";")
-        return SelectStatement(table, tuple(items), where, tuple(order), limit, offset)
+        return SelectStatement(
+            table,
+            tuple(items),
+            where,
+            tuple(order),
+            limit,
+            offset,
+            tuple(group_by),
+            having,
+        )
 
     def parse_select_items(self) -> list[SelectItem]:
         if self.match("PUNCT", "*"):

@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from . import l2
+from . import l2, native
 from .d4_index import D4ProductQuantizer
 
 
@@ -59,6 +59,9 @@ def kmeans(
     return centers
 
 
+Q8_MIN_ROWS = 4096
+
+
 class D4IVFPQIndex:
     """D4-PQ with a k-means inverted-file coarse quantizer."""
 
@@ -88,6 +91,11 @@ class D4IVFPQIndex:
         self.centroids: np.ndarray | None = None
         self._lists: list[list[int]] = []
         self._list_arrays: list[np.ndarray | None] = []
+        self._list_offsets: np.ndarray | None = None
+        self._list_ids: np.ndarray | None = None
+        self._decoded_order: np.ndarray | None = None
+        self._decoded_q8: np.ndarray | None = None
+        self._decoded_scale: np.ndarray | None = None
         self._labels: list[int] = []
         self._vector_chunks: list[np.ndarray] = []
         self._decoded_chunks: list[np.ndarray] = []
@@ -120,6 +128,11 @@ class D4IVFPQIndex:
         self.pq.fit(sample - self.centroids[labels])
         self._lists = [[] for _ in range(self.nlist)]
         self._list_arrays = [None] * self.nlist
+        self._list_offsets = None
+        self._list_ids = None
+        self._decoded_order = None
+        self._decoded_q8 = None
+        self._decoded_scale = None
         self._labels = []
         return self
 
@@ -159,6 +172,11 @@ class D4IVFPQIndex:
         self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
         self._list_arrays = [None] * self.nlist
+        self._list_offsets = None
+        self._list_ids = None
+        self._decoded_order = None
+        self._decoded_q8 = None
+        self._decoded_scale = None
         self._length += len(vector_chunk)
         self._matrix = None
         self._decoded_matrix = None
@@ -181,21 +199,109 @@ class D4IVFPQIndex:
             )
         return codes
 
-    def _cell_ids(self, cells) -> np.ndarray:
-        arrays = []
-        for cell in cells:
-            cell = int(cell)
-            if self._list_arrays[cell] is None:
-                self._list_arrays[cell] = np.asarray(self._lists[cell], dtype=np.int64)
-            arrays.append(self._list_arrays[cell])
-        if not arrays:
-            return np.empty(0, dtype=np.int64)
-        return np.concatenate(arrays)
+    def _ensure_list_csr(self) -> None:
+        """Build the CSR posting lists once; this is the portable index state."""
+        if self._list_offsets is not None and self._list_ids is not None:
+            return
+        labels = np.asarray(self._labels, dtype=np.int64)
+        if len(labels) != self._length:
+            raise RuntimeError("IVF labels do not match the index length")
+        counts = np.bincount(labels, minlength=self.nlist)
+        offsets = np.empty(self.nlist + 1, dtype=np.int64)
+        offsets[0] = 0
+        np.cumsum(counts, out=offsets[1:])
+        self._list_offsets = offsets
+        self._list_ids = np.argsort(labels, kind="stable").astype(np.int64, copy=False)
+
+    @staticmethod
+    def _validate_list_csr(offsets, ids, nlist: int, length: int) -> tuple[np.ndarray, np.ndarray]:
+        offsets = np.asarray(offsets, dtype=np.int64)
+        ids = np.asarray(ids, dtype=np.int64)
+        if offsets.shape != (nlist + 1,) or ids.shape != (length,):
+            raise ValueError("IVF list CSR shape mismatch")
+        if offsets[0] != 0 or offsets[-1] != length:
+            raise ValueError("IVF list CSR bounds mismatch")
+        if np.any(np.diff(offsets) < 0):
+            raise ValueError("IVF list CSR offsets must be monotonic")
+        if length and (ids.min() < 0 or ids.max() >= length):
+            raise ValueError("IVF list CSR id is outside the index")
+        if len(np.unique(ids)) != length:
+            raise ValueError("IVF list CSR ids must be a permutation")
+        return offsets, ids
+
+    def _ensure_decoded_order(self) -> None:
+        """Reorder decoded rows by cell so selected cells are contiguous."""
+        self._ensure_list_csr()
+        if self._decoded_order is not None:
+            return
+        assert self._list_ids is not None
+        if not self._decoded_chunks:
+            self._decoded_order = np.empty(0, dtype=np.int64)
+            return
+        matrix = (
+            self._decoded_chunks[0]
+            if len(self._decoded_chunks) == 1
+            else np.concatenate(self._decoded_chunks, axis=0)
+        )
+        self._decoded_chunks = [matrix[self._list_ids]]
+        self._decoded_order = self._list_ids
+        self._decoded_q8 = None
+        self._decoded_scale = None
+
+    def _ensure_q8(self) -> None:
+        """Quantize the decoded matrix once; rerank still uses exact vectors."""
+        if (
+            self._decoded_q8 is not None
+            or len(self) < Q8_MIN_ROWS
+            or not native.supports_i8_subset()
+        ):
+            return
+        self._ensure_decoded_order()
+        matrix = self._decoded_chunks[0]
+        scale = np.abs(matrix).max(axis=0).astype(np.float32) / 127.0
+        scale[scale == 0] = 1.0
+        self._decoded_q8 = np.clip(
+            np.rint(matrix / scale), -127, 127
+        ).astype(np.int8)
+        self._decoded_scale = scale
+
+    def warm(self) -> None:
+        self._ensure_decoded_order()
+        self._ensure_q8()
+
+    def _cell_positions(self, cells) -> list[tuple[int, int]]:
+        self._ensure_list_csr()
+        assert self._list_offsets is not None
+        return [
+            (
+                int(self._list_offsets[int(cell)]),
+                int(self._list_offsets[int(cell) + 1]),
+            )
+            for cell in cells
+        ]
+
+    @staticmethod
+    def _scan_sorted(matrix, ranges, query, limit: int, q8=None, scale=None):
+        ids = (
+            np.concatenate(
+                [np.arange(start, end, dtype=np.int64) for start, end in ranges]
+            )
+            if ranges
+            else np.empty(0, dtype=np.int64)
+        )
+        if q8 is not None and scale is not None:
+            positions, distances = l2.nearest_subset_i8(q8, scale, ids, query, limit)
+        else:
+            positions, distances = l2.nearest_subset(matrix, ids, query, limit)
+        return [int(ids[position]) for position in positions], distances
 
     @staticmethod
     def _scan_chunks(chunks, ids, query, limit: int):
         """Scan selected rows chunk by chunk, returning global candidate ids."""
         wanted = np.asarray(ids, dtype=np.int64)
+        if len(chunks) == 1:
+            positions, found = l2.nearest_subset(chunks[0], wanted, query, limit)
+            return [int(wanted[position]) for position in positions], found
         candidates: list[int] = []
         distances: list[float] = []
         offset = 0
@@ -262,17 +368,26 @@ class D4IVFPQIndex:
             (self.centroids - query_array) ** 2, axis=1
         )
         cells = np.argsort(centroid_distances)[:probes]
-        ids = self._cell_ids(cells)
-        self.last_scanned = len(ids)
-        if len(ids) == 0:
+        self._ensure_decoded_order()
+        self._ensure_q8()
+        ranges = self._cell_positions(cells)
+        self.last_scanned = sum(end - start for start, end in ranges)
+        if self.last_scanned == 0:
             self.last_candidate_count = 0
             self.last_timing = {"total_ms": (time.perf_counter() - started) * 1000}
             return [], []
 
         scan_started = time.perf_counter()
-        candidate_ids, _ = self._scan_chunks(
-            self._decoded_chunks, ids, query_array, limit
+        positions, _ = self._scan_sorted(
+            self._decoded_chunks[0],
+            ranges,
+            query_array,
+            limit,
+            self._decoded_q8,
+            self._decoded_scale,
         )
+        assert self._decoded_order is not None
+        candidate_ids = [int(self._decoded_order[position]) for position in positions]
         scan_ms = (time.perf_counter() - scan_started) * 1000
         self.last_candidate_count = len(candidate_ids)
         rerank_started = time.perf_counter()
@@ -305,6 +420,7 @@ class D4IVFPQIndex:
             if len(self._code_chunks) == 1
             else np.concatenate(self._code_chunks, axis=0)
         )
+        self._ensure_list_csr()
         state = {
             "type": self._kind,
             "nlist": self.nlist,
@@ -315,6 +431,8 @@ class D4IVFPQIndex:
             "centroids": self.centroids,
             "codes": codes,
             "labels": np.asarray(self._labels, dtype=np.int32),
+            "list_offsets": self._list_offsets,
+            "list_ids": self._list_ids,
         }
         if self.pq.center is not None:
             state["center"] = self.pq.center
@@ -350,6 +468,21 @@ class D4IVFPQIndex:
         for index, label in enumerate(self._labels):
             self._lists[label].append(index)
         self._list_arrays = [None] * self.nlist
+        self._list_offsets = None
+        self._list_ids = None
+        self._decoded_order = None
+        self._decoded_q8 = None
+        self._decoded_scale = None
+        if "list_offsets" in arrays and "list_ids" in arrays:
+            try:
+                self._list_offsets, self._list_ids = self._validate_list_csr(
+                    arrays["list_offsets"], arrays["list_ids"], self.nlist, self._length
+                )
+            except (TypeError, ValueError):
+                # The CSR is an acceleration hint, not the source of truth.
+                # Rebuild it from labels when a legacy or damaged state is seen.
+                self._list_offsets = None
+                self._list_ids = None
         self._matrix = None
         self._decoded_matrix = None
         return self

@@ -1,8 +1,9 @@
 """Tests for the IVF coarse quantizer."""
 
 import numpy as np
+import pytest
 
-from mycelium.store import D4IVFPQIndex, kmeans
+from mycelium.store import D4IVFPQIndex, kmeans, native
 
 
 def _blobs(seed=0, n=300):
@@ -102,9 +103,62 @@ def test_ivf_chunked_add_matches_one_shot_and_reloads():
         assert found_chunked == found_one_shot
 
     state = chunked.state_dict()
+    assert state["list_offsets"][0] == 0
+    assert state["list_offsets"][-1] == len(data)
+    assert len(set(state["list_ids"].tolist())) == len(data)
     reloaded = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
     reloaded.load_state(state, state, data, [None] * len(data))
     assert len(reloaded) == len(data)
+    assert np.array_equal(reloaded._list_offsets, state["list_offsets"])
+    assert np.array_equal(reloaded._list_ids, state["list_ids"])
     for query in data[:10]:
         found, _ = reloaded.search(query, k=1)
         assert found == chunked.search(query, k=1)[0]
+
+
+def test_ivf_damaged_csr_falls_back_to_labels():
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    index.fit(data).add(data)
+    state = index.state_dict()
+    damaged = dict(state)
+    damaged["list_offsets"] = np.zeros(len(data) + 1, dtype=np.int64)
+    reloaded = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    reloaded.load_state(damaged, damaged, data, [None] * len(data))
+    assert reloaded._list_offsets is None
+    found, _ = reloaded.search(data[0], k=1)
+    truth = int(np.argmin(np.sum((data - data[0]) ** 2, axis=1)))
+    assert found[0] == truth
+
+
+@pytest.mark.skipif(
+    not native.supports_i8_subset(), reason="native int8 subset scan not built"
+)
+def test_ivf_q8_candidate_scan_matches_float32_rerank():
+    rng = np.random.default_rng(21)
+    data = rng.normal(size=(5000, 8))
+    index = D4IVFPQIndex(8, nlist=8, nprobe=4, candidates=100, affine=True)
+    index.fit(data).add(data)
+    query = data[7]
+    found_q8, _ = index.search(query, k=10)
+    assert index._decoded_q8 is not None
+    assert index._decoded_q8.dtype == np.int8
+    index._decoded_q8 = None
+    index._decoded_scale = None
+    found_f32, _ = index.search(query, k=10)
+    assert found_q8 == found_f32
+
+
+@pytest.mark.skipif(
+    not native.supports_i8_subset(), reason="native int8 subset scan not built"
+)
+def test_ivf_warm_builds_q8_and_is_idempotent():
+    rng = np.random.default_rng(22)
+    data = rng.normal(size=(4200, 8))
+    index = D4IVFPQIndex(8, nlist=4, nprobe=2, candidates=50, affine=True)
+    index.fit(data).add(data)
+    index.warm()
+    q8 = index._decoded_q8
+    assert q8 is not None
+    index.warm()
+    assert index._decoded_q8 is q8

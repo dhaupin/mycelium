@@ -99,10 +99,33 @@ def test_show_and_version(engine):
     assert "MyceliumDB" in engine.execute("SELECT version()").rows[0][0]
 
 
-def test_insert_update_delete_and_aggregates(engine):
+def test_aggregates_and_grouping(engine):
+    assert engine.execute("SELECT count(*) FROM documents").rows == ((3,),)
+    assert engine.execute(
+        "SELECT count(tag), sum(price), avg(price), min(price), max(price) "
+        "FROM documents"
+    ).rows == ((2, 60, 20.0, 10, 30),)
+    assert engine.execute(
+        "SELECT tenant, count(*) AS n, sum(price) AS total "
+        "FROM documents GROUP BY tenant ORDER BY tenant"
+    ).rows == (("t1", 2, 30), ("t2", 1, 30))
+    assert engine.execute(
+        "SELECT tenant, count(*) AS n FROM documents "
+        "GROUP BY tenant HAVING count(*) > 1"
+    ).rows == (("t1", 2),)
+    assert engine.execute(
+        "SELECT tenant, count(*) AS n FROM documents GROUP BY tenant ORDER BY n DESC"
+    ).rows == (("t1", 2), ("t2", 1))
+    assert engine.execute(
+        "SELECT price + 1, count(*) FROM documents GROUP BY price ORDER BY price"
+    ).rows == ((11, 1), (21, 1), (31, 1))
+    with pytest.raises(SQLError, match="GROUP BY"):
+        engine.execute("SELECT tenant, count(*) FROM documents")
     with pytest.raises(SQLError, match="aggregate"):
-        engine.execute("SELECT count(*) FROM documents")
+        engine.execute("SELECT * FROM documents GROUP BY tenant")
 
+
+def test_insert_update_delete(engine):
     inserted = engine.execute(
         "INSERT INTO documents (id, embedding, tenant, title, price, tag) "
         "VALUES ('d', $1, 't2', 'delta', 40, 'z'), ('e', $2, 't2', 'epsilon', 50, NULL)",

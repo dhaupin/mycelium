@@ -52,6 +52,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   reaches 402 QPS at four workers/concurrency 8 versus 102 QPS for one read-only
   server, zero errors. Docs: `docs/HTTP_API.md`, `docs/SERVICE.md`; report:
   `labs/reports/S4_REPLICAS.md`.
+- **Int8 candidate scan and GIL-free concurrent search (T132).** The IVF
+  candidate scan reads a per-dimension int8 decoded view and reranks the top
+  candidates with exact float32 vectors. `nearest_l2_subset_i8_f32` adds an
+  AVX2/FMA kernel with a scalar fallback, and native scans release the GIL.
+  On 1M SIFT1M E8-IVF, nprobe 8, recall stays 0.998492 while p50/p99 fall from
+  13.48/23.00 ms to 4.91/7.81 ms and QPS rises from 65.7 to 182.2. HTTP
+  1M runs at c1/c4/c8, nprobe 8/2/1, reach p99 9.79/14.85/17.83 ms with
+  zero errors, closing the local 20 ms p99 gate. Reports:
+  `labs/reports/T132_QUERY_FAST_PATH.md`, `labs/reports/S4_QUERY_SLO.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

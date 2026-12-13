@@ -24,6 +24,19 @@ def nearest(matrix, query, k: int):
     )
 
 
+def nearest_subset_i8(matrix, scales, ids, query, k: int):
+    """Return positions into ``ids`` for quantized rows without dequantizing all."""
+    result = _native.nearest_l2_subset_i8(matrix, scales, ids, query, k)
+    if result is not None:
+        return (
+            [int(index) for index in result[0]],
+            [float(value) for value in result[1]],
+        )
+    matrix = np.asarray(matrix)[np.asarray(ids, dtype=np.int64)].astype(np.float32)
+    matrix *= np.asarray(scales, dtype=np.float32)[None, :]
+    return nearest(matrix, query, k)
+
+
 def nearest_subset(matrix, ids, query, k: int):
     """Return positions into ``ids`` for the nearest rows without gathering."""
     result = _native.nearest_l2_subset(matrix, ids, query, k)

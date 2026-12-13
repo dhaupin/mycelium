@@ -27,12 +27,15 @@ aarch64-wheel jobs. A nprobe 6 control reaches p99 22.31 ms but drops recall to
 #66 (S6 cost model and scale gate) are merged; `docs/COST.md` links are clean.
 S4 first slices add admission control (`max_concurrent`, fast `503`/`Retry-After`)
 and two harnesses: a 100k exact service slice at ~46 QPS and a 1M HTTP search
-slice at concurrency 1/4/8. Read-only searches now run concurrently; the 1M
-run reaches ~69 QPS but p99 is 21.15/98.13/193.48 ms, so the 20 ms p99 gate
-still fails. S4c adds read-only `SO_REUSEPORT` replicas (`serve-http --workers`),
-socket request timeouts (`408`/`57014`), and per-process queue/connection
-metrics. Reports:
-`labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. T126
+slice at concurrency 1/4/8. S4c adds read-only `SO_REUSEPORT` replicas
+(`serve-http --workers`), socket request timeouts (`408`/`57014`), and
+per-process queue/connection metrics. T132 closes the local 1M p99 gate:
+the IVF candidate scan reads a per-dimension int8 view (exact f32 rerank), and
+native scans release the GIL. At nprobe 8/2/1, c1/c4/c8 p99 is
+9.79/14.85/17.83 ms with QPS 151/516/393 and zero errors; the 1M store run is
+recall 0.998492, p50 4.91 / p99 7.81 ms, 182.2 QPS. Reports:
+`labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, and
+`labs/reports/T132_QUERY_FAST_PATH.md`. T126
 moves the WAL to `MYCW2` with a CRC-32 per frame and upgrades legacy `MYCW1`
 logs on their next append. T127 persists the payload index in the snapshot and
 loads it on open; T128 updates a loaded index in place; T129 makes the stored
@@ -184,6 +187,7 @@ future hypha work must not reuse the branch name.
 | T129 | Compact payload-index state | done | Snapshot writes `MYPI` binary columnar postings with varints, key indexes, canonical value tags, and digest; legacy JSON still loads; 10k state 101,465 B vs 619,379 B JSON (83.62% saved). Tests: `tests/test_payload_index.py`; receipt: `labs/data/payload_index_state.json`; report: `labs/reports/T129_PAYLOAD_INDEX_STATE.md` |
 | T130 | Node payload index | done | `payload-index.js` mirrors Python candidates; Node search, scan, count, update-where, and delete-where use candidates; `MyceliumSnapshot.search` accepts a row subset; compiled predicate still applies. Tests: `tests/payload_index_node.test.mjs`; report: `labs/reports/T130_NODE_PAYLOAD_INDEX.md` |
 | T131 | Snapshot-isolated scans | done | `MyceliumDB.scan_view()` captures sorted keys, deep-copied payloads, optional vectors, prefix and predicate; `ScanView.page()` keeps cursor semantics; live `scan()` stays non-isolated. Tests: `tests/test_scan.py`; report: `labs/reports/T131_SCAN_SNAPSHOT.md` |
+| T132 | Int8 candidate scan and GIL-free concurrent search | done | IVF builds a per-dimension int8 decoded view and scans it with `nearest_l2_subset_i8_f32` (AVX2/FMA, scalar elsewhere); exact f32 rerank keeps neighbors. Native scans release the GIL. 1M SIFT E8-IVF nprobe 8: recall 0.998492, p50 4.91 / p99 7.81 ms, 182.2 QPS, RSS 9,734 MB. HTTP c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393. Reports: `labs/reports/T132_QUERY_FAST_PATH.md`, `labs/reports/S4_QUERY_SLO.md`; receipts `labs/data/t132_q8.json`, `labs/data/s4_q8_*.json` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -232,7 +236,7 @@ the engine gates; S1+ need the current release work to settle.
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; `labs/reports/S3_10M_NATIVE.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
-| S4 | Query-service SLO and concurrency | in_progress | Admission control, read-only concurrent searches, read-only replicas, request timeouts, and queue/connection metrics; 1M c1/c4/c8 p99 21.15/98.13/193.48 ms, QPS ~69; p99 20 ms gate open; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md` |
+| S4 | Query-service SLO and concurrency | done | Admission control, read-only concurrent searches, read-only replicas, request timeouts, and queue/connection metrics; T132 int8 scan + GIL release closes the local 1M p99 gate: c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393, zero errors; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/T132_QUERY_FAST_PATH.md` |
 | S4a | HTTP admission control and 100k service slice | done | `HttpApiServer(max_concurrent=N)`, `serve-http --max-concurrent`, 503/53300 + `Retry-After`; `experiments/service_slo.py`, `docs/SERVICE.md`; PR #67 |
 | S4b | Read-only concurrent search + 1M budget harness | done | Read-only `read_lock` skips the process lock; writable path stays serialized; `experiments/query_slo.py`, `tests/test_http_api.py`, `tests/test_query_slo.py`, `labs/data/s4_query_slo.json`, `labs/reports/S4_QUERY_SLO.md` |
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
@@ -2852,6 +2856,41 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_http_replicas.py` covers preload and per-worker modes.
   The preload path is POSIX/fork-only; other platforms fall back to per-worker
   opens.
+## 2026-12-12 - T132: int8 candidate scan and GIL-free concurrent search
+
+- `D4IVFPQIndex` builds a per-dimension int8 view (`_decoded_q8`,
+  `_decoded_scale`) after the decoded rows are ordered by cell. The candidate
+  scan reads 1 byte per coordinate; the exact float32 vectors still rerank the
+  top `candidates` rows. The view is built by `warm()` / `warm_index()` and
+  lazily on a cold read-only search; it is not persisted.
+- `nearest_l2_subset_i8_f32` is the native subset scan. x86_64 uses AVX2/FMA;
+  other targets use the scalar fallback. The q8 path is enabled only when the
+  native kernel is available and the index has at least 4,096 rows.
+- `nearest_l2`, `nearest_l2_f32`, `nearest_l2_subset_f32`, and the int8 subset
+  scan now run under `Python::allow_threads`. Concurrent HTTP searches no
+  longer serialize on the GIL inside the extension.
+- `experiments/query_slo.py` adds `--nprobe`, `--workers`, `--rayon-threads`,
+  `--max-concurrent`, and `--request-timeout`, and freezes the GC after warmup.
+- 1M SIFT1M, `e8ivf`, nprobe 8, compact, warm/reopen, 200 queries: recall@10
+  0.998492, p50 4.91 ms, p95 7.55 ms, p99 7.81 ms, 182.2 QPS, 9,734 MB peak.
+  T123 was recall 0.998492, p50 13.48 ms, p99 23.00 ms, 65.7 QPS.
+- HTTP 1M, 1,000 requests, 50 warmups: c1/nprobe 8 p99 9.79 ms (151 QPS),
+  c4/nprobe 2 p99 14.85 ms (516 QPS), c8/nprobe 1 p99 17.83 ms (393 QPS);
+  zero errors. The nprobe 8 control at c4 is p99 27.35 ms, so the service
+  setting is explicit. Local 1,000-query recall is 1.0000 at nprobe 2 and
+  0.9993 at nprobe 1.
+- Reproduce: `python experiments/scale_run.py --corpus sift1m
+  --data-dir /workspace/data/sift-128-euclidean.hdf5 --queries 200 --index
+  e8ivf --nprobe 8 --compact --warm-index --reopen --path /tmp/t132_q8.db
+  --out labs/data/t132_q8.json`; service runs use
+  `python experiments/query_slo.py --path /tmp/t132_q8.db ...`.
+- Tests: q8-vs-f32 and warm-idempotence in `tests/test_ivf.py`; int8 native
+  parity in `tests/test_native_bridge.py`. Full suite: 894 passed native on;
+  892 passed and 2 skipped native off. Node 247 passed; Rust workspace passed.
+- Limits: int8 is a candidate filter, not a final distance; the view is not
+  persisted, so a cold reopen pays a one-time 467 ms quantization cost; aarch64
+  int8 is scalar. The concurrency-8 tail is host-sensitive.
+
 ## 2026-12-12 - T126: WAL frame checksums
 
 - `mycelium/store/wal.py` writes `MYCW2` frames:

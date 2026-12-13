@@ -77,13 +77,17 @@ uses a native squared-L2 top-k scan for every index. T123 adds `float32` full
 and subset scans: the subset form returns positions into `ids`, so IVF reads
 only probed decoded chunks. The x86_64 kernel uses AVX2/FMA when available,
 AArch64 uses NEON, and other targets use a scalar fallback. Rayon parallelizes
-rows. On 1M SIFT1M `e8ivf`
-(`nprobe=8`) this cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and
-65.7 QPS. Flat nearest is about 2x faster; flat ADC over E8-PQ codes is about
-1.7x faster. The binding reads contiguous NumPy buffers directly; earlier list
-conversion cost is gone. Shadow mode compares bytes; E8 parity repair uses a
-stable coordinate order so Python, native, and Node resolve clipped-coordinate
-ties the same way.
+rows. T132 adds `nearest_l2_subset_i8_f32`: IVF keeps a per-dimension int8
+decoded view, scans it with AVX2/FMA (scalar on other targets), and reranks the
+top candidates with exact float32 vectors. On 1M SIFT1M `e8ivf` (`nprobe=8`)
+T123 cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and 65.7 QPS; T132
+cuts p50/p99 to 4.91/7.81 ms and reaches 182.2 QPS at the same recall. The
+native scans also run under `Python::allow_threads`, so concurrent HTTP
+searches no longer serialize on the GIL. Flat nearest is about 2x faster; flat
+ADC over E8-PQ codes is about 1.7x faster. The binding reads contiguous NumPy
+buffers directly; earlier list conversion cost is gone. Shadow mode compares
+bytes; E8 parity repair uses a stable coordinate order so Python, native, and
+Node resolve clipped-coordinate ties the same way.
 
 ANN search, 1000 x 64 vectors, 50 queries, k=10:
 

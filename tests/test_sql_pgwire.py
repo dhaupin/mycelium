@@ -133,16 +133,22 @@ async def scenario(tmp_path):
         assert b"C" in kinds
         assert rows == [("a", "alpha")]
 
-        error_query = b"SELECT count(*) FROM documents\x00"
-        writer.write(b"Q" + struct.pack("!i", len(error_query) + 4) + error_query)
+        aggregate_query = b"SELECT count(*) FROM documents\x00"
+        writer.write(
+            b"Q" + struct.pack("!i", len(aggregate_query) + 4) + aggregate_query
+        )
         await writer.drain()
         kinds = []
+        rows = []
         while True:
             kind, body = await read_message(reader)
             kinds.append(kind)
+            if kind == b"D":
+                rows.append(data_row(body))
             if kind == b"Z":
                 break
-        assert kinds[0] == b"E"
+        assert b"C" in kinds
+        assert rows == [("3",)]
 
         insert = (
             b"INSERT INTO documents (id, embedding, tenant, title, price) "

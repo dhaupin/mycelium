@@ -65,14 +65,24 @@ class ScanView:
         limit: int = 100,
         after: str | None = None,
         before: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
     ) -> ScanPage:
         if limit <= 0:
             raise ValueError("limit must be positive")
-        if after is not None and not isinstance(after, str):
-            raise ValueError("after must be a string or None")
-        if before is not None and not isinstance(before, str):
-            raise ValueError("before must be a string or None")
+        for name, value in (
+            ("after", after),
+            ("before", before),
+            ("start", start),
+            ("end", end),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{name} must be a string or None")
         keys = self._keys
+        if start is not None:
+            keys = [key for key in keys if key >= start]
+        if end is not None:
+            keys = [key for key in keys if key < end]
         if after is not None:
             keys = [
                 key
@@ -234,6 +244,9 @@ class MyceliumDB:
         """
         self._check_open()
         self.store._ensure_index()
+        index = getattr(self.store, "_index", None)
+        if index is not None and hasattr(index, "warm"):
+            index.warm()
         if not self.readonly and not getattr(self, "portable", False):
             self.flush()
         return {
@@ -661,17 +674,31 @@ class MyceliumDB:
     def clear(self) -> int:
         return self.delete_prefix("")
 
-    def count(self, where=None, *, prefix=None, after=None, before=None) -> int:
+    def count(
+        self,
+        where=None,
+        *,
+        prefix=None,
+        after=None,
+        before=None,
+        start=None,
+        end=None,
+    ) -> int:
         """Count records, optionally within a key range and/or payload filter."""
         self._check_open()
-        if prefix is not None and not isinstance(prefix, str):
-            raise ValueError("prefix must be a string or None")
-        if after is not None and not isinstance(after, str):
-            raise ValueError("after must be a string or None")
-        if before is not None and not isinstance(before, str):
-            raise ValueError("before must be a string or None")
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+            ("start", start),
+            ("end", end),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
-        bounded = prefix is not None or after is not None or before is not None
+        bounded = any(
+            value is not None for value in (prefix, after, before, start, end)
+        )
         if not bounded:
             if predicate is None:
                 return len(self)
@@ -686,6 +713,10 @@ class MyceliumDB:
         keys = self.store.keys()
         if prefix is not None:
             keys = [key for key in keys if key.startswith(prefix)]
+        if start is not None:
+            keys = [key for key in keys if key >= start]
+        if end is not None:
+            keys = [key for key in keys if key < end]
         if after is not None:
             keys = [key for key in keys if key > after]
         if before is not None:
@@ -1066,21 +1097,34 @@ class MyceliumDB:
         before: str | None = None,
         reverse: bool = False,
         include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
     ) -> ScanPage:
-        """Return a key-ordered page, with an exclusive ``after`` cursor."""
+        """Return a key-ordered page, with an exclusive ``after`` cursor.
+
+        ``start`` is inclusive and ``end`` is exclusive, independent of
+        ``reverse``. ``after``/``before`` remain cursor bounds.
+        """
         self._check_open()
         if limit <= 0:
             raise ValueError("limit must be positive")
-        if prefix is not None and not isinstance(prefix, str):
-            raise ValueError("prefix must be a string or None")
-        if after is not None and not isinstance(after, str):
-            raise ValueError("after must be a string or None")
-        if before is not None and not isinstance(before, str):
-            raise ValueError("before must be a string or None")
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+            ("start", start),
+            ("end", end),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{name} must be a string or None")
         predicate = compile_where(where)
         keys = sorted(self.store.keys(), reverse=reverse)
         if prefix is not None:
             keys = [key for key in keys if key.startswith(prefix)]
+        if start is not None:
+            keys = [key for key in keys if key >= start]
+        if end is not None:
+            keys = [key for key in keys if key < end]
         if after is not None:
             keys = [key for key in keys if key < after] if reverse else [
                 key for key in keys if key > after

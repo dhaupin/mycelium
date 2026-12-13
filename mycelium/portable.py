@@ -29,7 +29,9 @@ import numpy as np
 
 from . import portable4
 from .jsonutil import validate_payload
+from .payload_index import PayloadIndex
 from .store import MyceliumKV
+from .store.kv import _payload_digest
 from .store.lane_scope import PRIVATE, PUBLIC, normalize_visibility
 from .store.receipt import fit_digest, lane_block, saturation
 from .store.codecs import codec_descriptor, make_codec
@@ -161,8 +163,22 @@ def export_snapshot(
     if output_format == "mycs4":
         manifest["version"] = 4
         manifest["codec_descriptor"] = codec_descriptor(codec, dim=store.dim)
+        payload_index_bytes = None
+        if store._payload_index is not None:
+            index = store._payload_index
+            if sort_keys:
+                index = PayloadIndex(keys, payloads)
+            payload_index_bytes = index.to_binary(
+                keys, _payload_digest(keys, payloads)
+            )
         info = portable4.write_snapshot(
-            output_path, manifest, keys, payloads, ordered_codes, fsync=fsync
+            output_path,
+            manifest,
+            keys,
+            payloads,
+            ordered_codes,
+            fsync=fsync,
+            payload_index=payload_index_bytes,
         )
         info.update(
             {

@@ -204,6 +204,29 @@ def test_native_l2_subset_matches_numpy(monkeypatch):
     assert np.allclose(distances, expected[order], rtol=1e-5, atol=1e-5)
 
 
+@pytest.mark.skipif(
+    not native.available() or not hasattr(native._core, "nearest_l2_subset_i8_f32"),
+    reason="native int8 subset scan not built",
+)
+def test_native_l2_subset_i8_matches_numpy(monkeypatch):
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    rng = np.random.default_rng(19)
+    matrix = rng.integers(-127, 127, size=(100, 8), dtype=np.int8)
+    scales = (rng.random(8).astype(np.float32) + 0.01)
+    query = rng.normal(size=8).astype(np.float32)
+    subset = np.array([3, 17, 42, 99], dtype=np.int64)
+    positions, distances = native.nearest_l2_subset_i8(
+        matrix, scales, subset, query, 2
+    )
+    expected = np.sum(
+        (matrix[subset].astype(np.float64) * scales.astype(np.float64) - query) ** 2,
+        axis=1,
+    )
+    order = np.argsort(expected)[:2]
+    assert positions == order.tolist()
+    assert np.allclose(distances, expected[order], rtol=1e-5, atol=1e-5)
+
+
 def test_native_l2_subset_respects_mode(monkeypatch):
     monkeypatch.setenv("MYCELIUM_NATIVE", "off")
     assert native.nearest_l2_subset(np.zeros((2, 4), dtype=np.float32), [0], np.zeros(4), 1) is None

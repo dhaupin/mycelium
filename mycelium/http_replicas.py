@@ -11,6 +11,7 @@ supported: a replica set reads one flushed snapshot.
 from __future__ import annotations
 
 import multiprocessing as mp
+import os
 import signal
 import socket
 import threading
@@ -47,12 +48,17 @@ def _worker_main(
     server = None
     owns_db = db is None
     try:
+        if config["rayon_threads"]:
+            os.environ["RAYON_NUM_THREADS"] = str(config["rayon_threads"])
         if db is None:
             db = MyceliumDB.open(
                 path,
                 readonly=True,
                 warm_index=config["warm_index"],
             )
+        if config["nprobe"] is not None:
+            db.store._ensure_index()
+            db.store._index.nprobe = config["nprobe"]
         engine = Engine(
             db,
             Catalog.from_store(
@@ -121,6 +127,8 @@ class HttpReplicaCluster:
         max_body: int = MAX_BODY,
         max_concurrent: int | None = None,
         request_timeout: float | None = None,
+        nprobe: int | None = None,
+        rayon_threads: int | None = None,
         warm_index: bool = False,
         preload: bool = True,
     ):
@@ -152,6 +160,8 @@ class HttpReplicaCluster:
             "max_body": max_body,
             "max_concurrent": max_concurrent,
             "request_timeout": request_timeout,
+            "nprobe": nprobe,
+            "rayon_threads": rayon_threads,
             "warm_index": warm_index,
         }
         self.preload = bool(preload)
@@ -182,6 +192,9 @@ class HttpReplicaCluster:
                 readonly=True,
                 warm_index=self.config["warm_index"],
             )
+            if self.config["nprobe"] is not None:
+                self._db.store._ensure_index()
+                self._db.store._index.nprobe = self.config["nprobe"]
             self.preloaded = True
         for worker_id in range(self.workers):
             process = context.Process(

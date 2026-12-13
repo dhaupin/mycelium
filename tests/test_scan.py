@@ -64,6 +64,22 @@ def test_scan_prefix_and_filter(tmp_path):
         assert page.has_more is False
 
 
+def test_scan_explicit_half_open_key_range(tmp_path):
+    with _open(tmp_path) as db:
+        _fill(db)
+        page = db.scan(start="aa", end="c")
+        assert [item.key for item in page.items] == ["aa", "ab", "b"]
+        assert db.count(start="aa", end="c") == 3
+        reverse = db.scan(start="aa", end="c", reverse=True)
+        assert [item.key for item in reverse.items] == ["b", "ab", "aa"]
+        view = db.scan_view()
+        assert [item.key for item in view.page(start="aa", end="c").items] == [
+            "aa",
+            "ab",
+            "b",
+        ]
+
+
 def test_scan_vectors_are_optional(tmp_path):
     with _open(tmp_path) as db:
         _fill(db)
@@ -134,6 +150,29 @@ def test_scan_cli_json_and_human(tmp_path):
     assert data["next_after"] == "aa"
     assert [item["key"] for item in data["results"]] == ["a", "aa"]
     assert data["results"][0]["vector"] == [1.0, 0.0]
+
+    ranged = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mycelium",
+            "scan",
+            str(path),
+            "--start",
+            "aa",
+            "--end",
+            "c",
+            "--json",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert ranged.returncode == 0, ranged.stderr
+    ranged_data = json.loads(ranged.stdout)
+    assert ranged_data["start"] == "aa"
+    assert ranged_data["end"] == "c"
+    assert [item["key"] for item in ranged_data["results"]] == ["aa", "ab", "b"]
 
     human = subprocess.run(
         [sys.executable, "-m", "mycelium", "scan", str(path), "--limit", "1"],

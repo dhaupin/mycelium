@@ -17,7 +17,8 @@ if page.has_more:
 ## Contract
 
 - `scan(prefix=None, where=None, limit=100, after=None, before=None,
-  reverse=False, include_vectors=False)` returns a `ScanPage`.
+  reverse=False, include_vectors=False, start=None, end=None)` returns a
+  `ScanPage`.
 - `items` is a list of `ScanItem(key, payload, vector)`, sorted by key.
 - `after` is exclusive. The next page starts strictly after that key. With
   `reverse=True`, the order is descending and the next page starts strictly
@@ -25,6 +26,9 @@ if page.has_more:
 - `before` is an exclusive upper bound: only keys `< before` are returned, in
   either direction. Use `after` and `before` together for a `(after, before)`
   range.
+- `start` and `end` are an explicit half-open range: `start <= key < end`.
+  They are absolute bounds, so they do not change with `reverse`. `after` and
+  `before` remain cursor bounds and compose with `start`/`end`.
 - `prefix` is a string prefix. `where` is the payload predicate documented in
   [FILTERS.md](FILTERS.md); supported equality predicates use the payload index
   to narrow the candidate set, then apply the full predicate.
@@ -52,7 +56,8 @@ while page.has_more:
 captures keys, payloads, and optional vectors at creation. Prefix and predicate
 filtering also happen at creation. Later puts, updates, deletes, and WAL replay
 do not change the view. `view.keys` lists the selected keys; `view.page(...)`
-accepts `limit`, `after`, and `before` with the same cursor rules as `scan`.
+accepts `limit`, `after`, `before`, `start`, and `end` with the same cursor
+rules as `scan`.
 Each page returns fresh payload and vector copies, so mutating a result cannot
 change the view. The view is in memory, so its cost is proportional to the
 selected payloads (and vectors when requested).
@@ -63,6 +68,7 @@ selected payloads (and vectors when requested).
 python -m mycelium scan demo.npz --limit 50
 python -m mycelium scan demo.npz --prefix doc- --where '{"bucket": 2}' --json
 python -m mycelium scan demo.npz --limit 50 --after doc-0049
+python -m mycelium scan demo.npz --start doc-0050 --end doc-0100
 python -m mycelium scan demo.npz --after doc-0049 --before doc-0100
 python -m mycelium scan demo.npz --limit 50 --reverse --vectors
 ```
@@ -77,6 +83,7 @@ The Node CLI uses the same cursor semantics:
 ```bash
 node integrations/vant/bin/mycelium-db.js scan demo.mycs --prefix doc- --limit 50
 node integrations/vant/bin/mycelium-db.js scan shards/ --where '{"bucket": 2}' --json
+node integrations/vant/bin/mycelium-db.js scan demo.mycs --start doc-0050 --end doc-0100 --json
 node integrations/vant/bin/mycelium-db.js scan demo.mycs --after doc-0049 --before doc-0100 --json
 ```
 

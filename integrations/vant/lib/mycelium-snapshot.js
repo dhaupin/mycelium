@@ -301,7 +301,8 @@ function parseMycs4(raw) {
     }
     manifest.keys = keys;
     manifest.payloads = payloads;
-    return { manifest, codes, sections };
+    const payloadIndex = sections.has(256) ? section(256) : null;
+    return { manifest, codes, sections, payloadIndex };
 }
 
 function readMycs4Record(raw, index) {
@@ -632,9 +633,10 @@ function decodeInto(code, out, offset, manifest) {
 }
 
 class MyceliumSnapshot {
-    constructor(buffer, manifest, codes, compressed = false) {
+    constructor(buffer, manifest, codes, compressed = false, payloadIndex = null) {
         this.manifest = manifest;
         this.compressed = compressed;
+        this.payload_index_bytes = payloadIndex;
         this.keys = [...manifest.keys];
         this.payloads = [...(manifest.payloads || [])];
         this.dim = manifest.dim;
@@ -768,7 +770,13 @@ class MyceliumSnapshot {
         const raw = fs.readFileSync(file);
         if (raw.length >= MAGIC4.length && raw.subarray(0, MAGIC4.length).equals(MAGIC4)) {
             const parsed = parseMycs4(raw);
-            const snapshot = new MyceliumSnapshot(raw, parsed.manifest, parsed.codes, false);
+            const snapshot = new MyceliumSnapshot(
+                raw,
+                parsed.manifest,
+                parsed.codes,
+                false,
+                parsed.payloadIndex
+            );
             snapshot.format = 'MYCS4';
             snapshot.checksum = 'crc32+sha256';
             return MyceliumSnapshot._finishLoad(snapshot, file, start);
@@ -846,6 +854,7 @@ class MyceliumSnapshot {
             snapshot.delta_duplicates = records.duplicates;
             snapshot.delta_duplicate_records = records.duplicate_records;
             snapshot.delta_version = records.version;
+            snapshot.payload_index_bytes = null;
         }
         snapshot.load_ms = Number(
             ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start).toFixed(1)
@@ -862,6 +871,7 @@ class MyceliumSnapshot {
     }
 
     _installState(state, order) {
+        this.payload_index_bytes = null;
         const nextCount = order.length;
         const nextCodes = Buffer.alloc(nextCount * this.codeNbytes);
         const nextMatrix = new Float32Array(nextCount * this.dim);

@@ -25,6 +25,8 @@ def test_compact_ivf_index_is_persisted_and_loaded(tmp_path):
         with np.load(path) as after:
             assert "idx_codes" in after.files
             assert "idx_centroids" in after.files
+            assert "idx_list_offsets" in after.files
+            assert "idx_list_ids" in after.files
     finally:
         db.close()
 

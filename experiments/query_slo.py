@@ -9,6 +9,7 @@ production SLO claim; the host, corpus, and concurrency are always recorded.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import math
 import threading
@@ -76,7 +77,7 @@ def load_queries(args) -> tuple[list[list[float]], str]:
 
 def _search(port: int, collection: str, vector, k: int, token: str | None, timeout: float):
     body = json.dumps({"vector": vector, "k": k}).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "Connection": "close"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
@@ -142,6 +143,8 @@ def run_load(
 
     for index in range(min(warmup, requests)):
         one(index)
+    gc.collect()
+    gc.freeze()
 
     per_worker = [requests // concurrency] * concurrency
     for index in range(requests % concurrency):
@@ -211,15 +214,57 @@ def evaluate_budget(result: dict, budget: dict | None) -> tuple[bool, list[str]]
 
 def run(args) -> dict:
     queries, corpus = load_queries(args)
-    db = MyceliumDB(args.path, readonly=True)
-    if len(queries[0]) != db.dim:
-        db.close()
-        raise ValueError(f"query dimension {len(queries[0])} does not match database {db.dim}")
-    server = HttpApiServer(db, host=args.host, port=args.port)
+    metadata = MyceliumDB(args.path, readonly=True)
+    if len(queries[0]) != metadata.dim:
+        metadata.close()
+        raise ValueError(
+            f"query dimension {len(queries[0])} does not match database {metadata.dim}"
+        )
+    count = len(metadata)
+    dim = metadata.dim
+    index_name = metadata.store.index_name
+    index = getattr(metadata.store, "_index", None)
+    nprobe = getattr(index, "nprobe", None)
+    candidates = getattr(index, "candidates", None)
+    metadata.close()
+
+    workers = int(getattr(args, "workers", 1) or 1)
+    server = None
+    cluster = None
     try:
-        server.start()
+        if workers > 1:
+            from mycelium.http_replicas import HttpReplicaCluster
+
+            cluster = HttpReplicaCluster(
+                args.path,
+                workers=workers,
+                host=args.host,
+                port=args.port,
+                max_concurrent=args.max_concurrent,
+                request_timeout=args.request_timeout,
+                nprobe=args.nprobe,
+                rayon_threads=args.rayon_threads,
+                warm_index=True,
+                preload=getattr(args, "preload", True),
+            )
+            cluster.start()
+            port = cluster.port
+        else:
+            db = MyceliumDB(args.path, readonly=True)
+            if args.nprobe is not None:
+                db.store._ensure_index()
+                db.store._index.nprobe = args.nprobe
+            server = HttpApiServer(
+                db,
+                host=args.host,
+                port=args.port,
+                max_concurrent=args.max_concurrent,
+                request_timeout=args.request_timeout,
+            )
+            server.start()
+            port = server.port
         result = run_load(
-            port=server.port,
+            port=port,
             collection=args.collection,
             queries=queries,
             requests=args.requests,
@@ -236,18 +281,20 @@ def run(args) -> dict:
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "mycelium_version": __version__,
             "corpus": corpus,
-            "count": len(db),
-            "dim": db.dim,
-            "index": db.store.index_name,
-            "nprobe": getattr(getattr(db.store, "_index", None), "nprobe", None),
-            "candidates": getattr(getattr(db.store, "_index", None), "candidates", None),
+            "count": count,
+            "dim": dim,
+            "index": index_name,
+            "nprobe": args.nprobe if args.nprobe is not None else nprobe,
+            "candidates": candidates,
             "k": args.k,
             "warmup": args.warmup,
             "server": {
                 "host": args.host,
                 "threading": "ThreadingHTTPServer",
-                "concurrent_reads": db.readonly,
-                "search_lock": not db.readonly,
+                "workers": workers,
+                "preload": bool(getattr(args, "preload", True)),
+                "concurrent_reads": True,
+                "search_lock": False,
             },
             **result,
             "budget": budget,
@@ -255,8 +302,11 @@ def run(args) -> dict:
             "failures": failures,
         }
     finally:
-        server.stop()
-        db.close()
+        if server is not None:
+            server.stop()
+            db.close()
+        if cluster is not None:
+            cluster.stop()
     if args.out:
         Path(args.out).write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
@@ -273,6 +323,17 @@ def main(argv=None) -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--requests", type=int, default=200)
     parser.add_argument("--concurrency", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--rayon-threads", type=int)
+    parser.add_argument(
+        "--preload",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="share one preloaded snapshot across replica workers",
+    )
+    parser.add_argument("--max-concurrent", type=int)
+    parser.add_argument("--request-timeout", type=float)
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--warmup", type=int, default=20)
     parser.add_argument("--timeout", type=float, default=30.0)

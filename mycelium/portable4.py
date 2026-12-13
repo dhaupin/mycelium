@@ -33,6 +33,7 @@ SECTION_KEY_BLOB = 3
 SECTION_PAYLOAD_BLOB = 4
 SECTION_CODES = 5
 SECTION_LANE_SPEC = 6
+SECTION_PAYLOAD_INDEX = 256
 REQUIRED_SECTIONS = (
     SECTION_MANIFEST,
     SECTION_RECORD_INDEX,
@@ -177,6 +178,7 @@ def build_snapshot(
     keys,
     payloads,
     codes,
+    payload_index: bytes | None = None,
 ) -> bytes:
     """Build a complete ``MYCS4`` file from already-encoded records."""
     keys = [str(key) for key in keys]
@@ -236,6 +238,8 @@ def build_snapshot(
             allow_nan=False,
         ).encode("utf-8")
         sections.append((SECTION_LANE_SPEC, lane_bytes))
+    if payload_index is not None:
+        sections.append((SECTION_PAYLOAD_INDEX, bytes(payload_index)))
 
     sections.sort(key=lambda item: item[0])
     directory_length = len(sections) * ENTRY_SIZE
@@ -468,8 +472,16 @@ def read_record(source, index: int, verify_sections: bool = False):
     return key, payload, code
 
 
-def write_snapshot(path, manifest: dict, keys, payloads, codes, fsync: bool = True) -> dict:
-    data = build_snapshot(manifest, keys, payloads, codes)
+def write_snapshot(
+    path,
+    manifest: dict,
+    keys,
+    payloads,
+    codes,
+    fsync: bool = True,
+    payload_index: bytes | None = None,
+) -> dict:
+    data = build_snapshot(manifest, keys, payloads, codes, payload_index=payload_index)
     from .portable import _atomic_write
 
     _atomic_write(Path(path), data, fsync)

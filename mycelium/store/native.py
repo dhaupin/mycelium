@@ -43,6 +43,14 @@ def available() -> bool:
     return _core is not None
 
 
+def supports_i8_subset() -> bool:
+    return (
+        mode() != "off"
+        and _core is not None
+        and hasattr(_core, "nearest_l2_subset_i8_f32")
+    )
+
+
 def is_shadow() -> bool:
     return mode() == "shadow"
 
@@ -170,6 +178,41 @@ def nearest_l2_subset(matrix, ids, query, k: int):
                 f"nearest_l2_subset native/Python mismatch "
                 f"(native={len(result[0])}, python={len(expected[0])}, max_diff={diff})"
             )
+        return None
+    return result
+
+
+def _python_nearest_l2_subset_i8(matrix, scales, ids, query, k: int):
+    subset = np.asarray(matrix)[np.asarray(ids, dtype=np.int64)].astype(np.float32)
+    subset *= np.asarray(scales, dtype=np.float32)[None, :]
+    return _python_nearest_l2_f32(subset, query, k)
+
+
+def nearest_l2_subset_i8(matrix, scales, ids, query, k: int):
+    """Scan quantized int8 rows, returning positions into ``ids``, or ``None``."""
+    current = mode()
+    if current == "off":
+        return None
+    core = _core
+    if core is None:
+        if current == "on":
+            raise RuntimeError("MYCELIUM_NATIVE=on but mycelium_core is not installed")
+        return None
+    if not hasattr(core, "nearest_l2_subset_i8_f32"):
+        return None
+    result = core.nearest_l2_subset_i8_f32(
+        np.ascontiguousarray(matrix, dtype=np.int8),
+        np.ascontiguousarray(scales, dtype=np.float32),
+        np.ascontiguousarray(ids, dtype=np.int64),
+        np.ascontiguousarray(query, dtype=np.float32),
+        int(k),
+    )
+    if current == "shadow":
+        expected = _python_nearest_l2_subset_i8(matrix, scales, ids, query, k)
+        if len(result[0]) != len(expected[0]) or not np.allclose(
+            result[1], expected[1], rtol=1e-5, atol=1e-6
+        ):
+            raise RuntimeError("nearest_l2_subset_i8 native/Python mismatch")
         return None
     return result
 

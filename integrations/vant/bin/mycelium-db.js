@@ -13,9 +13,10 @@
  *   mycelium-db get-many FILE --keys JSON [--json]
  *   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
  *   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
- *       [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
+ *       [--start KEY] [--end KEY] [--after KEY] [--before KEY]
+ *       [--reverse] [--vectors] [--json]
  *   mycelium-db count FILE [--where JSON] [--prefix P]
- *       [--after KEY] [--before KEY] [--json]
+ *       [--start KEY] [--end KEY] [--after KEY] [--before KEY] [--json]
  *   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
  *       [--json]
  *   mycelium-db update-range FILE [--start KEY] [--end KEY]
@@ -66,9 +67,10 @@ const USAGE = `usage:
   mycelium-db get-many FILE --keys JSON [--json]
   mycelium-db search FILE|DIR --vector JSON --k N [--where JSON] [--json]
   mycelium-db scan FILE|DIR [--prefix P] [--where JSON] [--limit N]
-      [--after KEY] [--before KEY] [--reverse] [--vectors] [--json]
+      [--start KEY] [--end KEY] [--after KEY] [--before KEY]
+      [--reverse] [--vectors] [--json]
   mycelium-db count FILE [--where JSON] [--prefix P]
-      [--after KEY] [--before KEY] [--json]
+      [--start KEY] [--end KEY] [--after KEY] [--before KEY] [--json]
   mycelium-db update-where FILE --where JSON (--payload JSON | --merge-payload JSON)
       [--json]
   mycelium-db update-range FILE [--start KEY] [--end KEY]
@@ -271,6 +273,8 @@ function scanOptions(options) {
         limit: parseLimit(options.limit),
         after: options.after,
         before: options.before,
+        start: options.start,
+        end: options.end,
         reverse: Boolean(options.reverse),
         vectors: Boolean(options.vectors)
     };
@@ -459,8 +463,12 @@ async function inspectFile(file) {
 
 function payloadCandidates(snapshot, where) {
     if (!where.spec) return null;
-    const index = new PayloadIndex(snapshot.keys, snapshot.payloads);
-    return candidateKeys(where.spec, index);
+    if (!snapshot.payloadIndex) {
+        snapshot.payloadIndex = snapshot.payload_index_bytes
+            ? PayloadIndex.fromBinary(snapshot.keys, snapshot.payload_index_bytes)
+            : new PayloadIndex(snapshot.keys, snapshot.payloads);
+    }
+    return candidateKeys(where.spec, snapshot.payloadIndex);
 }
 
 function candidateIndices(snapshot, where) {
@@ -576,6 +584,12 @@ function applyScanWindow(items, options) {
     if (options.prefix !== undefined) {
         selected = selected.filter((item) => item.key.startsWith(options.prefix));
     }
+    if (options.start !== undefined) {
+        selected = selected.filter((item) => compareKeys(item.key, options.start) >= 0);
+    }
+    if (options.end !== undefined) {
+        selected = selected.filter((item) => compareKeys(item.key, options.end) < 0);
+    }
     if (options.after !== undefined) {
         selected = selected.filter((item) =>
             options.reverse ? compareKeys(item.key, options.after) < 0 : compareKeys(item.key, options.after) > 0
@@ -613,6 +627,8 @@ function scanResult(items, options, snapshot, pathValue, kind, shardCount) {
         limit: options.limit,
         after: options.after === undefined ? null : options.after,
         before: options.before === undefined ? null : options.before,
+        start: options.start === undefined ? null : options.start,
+        end: options.end === undefined ? null : options.end,
         reverse: options.reverse,
         has_more: window.has_more,
         next_after: window.next_after,
@@ -1182,6 +1198,8 @@ async function countShards(directory, where, bounds = {}) {
             if (candidates !== null && !candidates.has(key)) continue;
             if (
                 (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
+                (bounds.start === undefined || compareKeys(key, bounds.start) >= 0) &&
+                (bounds.end === undefined || compareKeys(key, bounds.end) < 0) &&
                 (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
                 (bounds.before === undefined || compareKeys(key, bounds.before) < 0) &&
                 (!where.predicate || where.predicate(snapshot.payloads[index]))
@@ -1198,6 +1216,8 @@ async function countShards(directory, where, bounds = {}) {
         shard_count: sharded.shard_count,
         where: where.spec,
         prefix: bounds.prefix === undefined ? null : bounds.prefix,
+        start: bounds.start === undefined ? null : bounds.start,
+        end: bounds.end === undefined ? null : bounds.end,
         after: bounds.after === undefined ? null : bounds.after,
         before: bounds.before === undefined ? null : bounds.before
     };
@@ -1215,6 +1235,8 @@ async function countFile(file, where, bounds = {}) {
         if (candidates !== null && !candidates.has(key)) continue;
         if (
             (bounds.prefix === undefined || key.startsWith(bounds.prefix)) &&
+            (bounds.start === undefined || compareKeys(key, bounds.start) >= 0) &&
+            (bounds.end === undefined || compareKeys(key, bounds.end) < 0) &&
             (bounds.after === undefined || compareKeys(key, bounds.after) > 0) &&
             (bounds.before === undefined || compareKeys(key, bounds.before) < 0) &&
             (!where.predicate || where.predicate(snapshot.payloads[index]))
@@ -1229,6 +1251,8 @@ async function countFile(file, where, bounds = {}) {
         dim: snapshot.dim,
         where: where.spec,
         prefix: bounds.prefix === undefined ? null : bounds.prefix,
+        start: bounds.start === undefined ? null : bounds.start,
+        end: bounds.end === undefined ? null : bounds.end,
         after: bounds.after === undefined ? null : bounds.after,
         before: bounds.before === undefined ? null : bounds.before
     };
@@ -1914,7 +1938,9 @@ async function run(argv, io = process) {
             result = await countFile(target, parseWhere(options.where), {
                 prefix: options.prefix,
                 after: options.after,
-                before: options.before
+                before: options.before,
+                start: options.start,
+                end: options.end
             });
         } else if (command === 'update-where') {
             if (options.where === undefined) {

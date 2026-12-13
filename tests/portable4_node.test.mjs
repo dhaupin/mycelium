@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { pythonCommand } from './python-command.mjs';
 
 const require = createRequire(import.meta.url);
+const { PayloadIndex } = require('../integrations/vant/lib/payload-index');
 const {
   MyceliumSnapshot,
   canonicalJson,
@@ -40,6 +41,7 @@ for index in range(16):
         rng.normal(size=8),
         {"index": index, "label": f"row {index}"},
     )
+db.build_payload_index()
 db.close()
 with MyceliumDB.open(db_path, readonly=True) as reader:
     reader.export_portable(output, format="mycs4")
@@ -84,6 +86,13 @@ test('Node reads a Python MYCS4 snapshot and one record', async () => {
   const parsed = parseMycs4(fs.readFileSync(output));
   assert.equal(parsed.manifest.version, 4);
   assert.equal(parsed.manifest.content_hash.length, 64);
+  assert.ok(parsed.payloadIndex);
+  const index = PayloadIndex.fromBinary(snapshot.keys, parsed.payloadIndex);
+  assert.deepEqual([...index.lookup('label', 'row 3')], ['key-003']);
+  assert.deepEqual([...index.ordered('index', '$gte', 14)].sort(), [
+    'key-014',
+    'key-015'
+  ]);
 });
 
 test('Node rejects a mutated MYCS4 section', () => {

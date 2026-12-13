@@ -47,6 +47,8 @@ OID_TEXT = 25
 OID_JSON = 114
 OID_FLOAT8 = 701
 
+AGGREGATES = {"count", "sum", "avg", "min", "max"}
+
 TYPE_SIZES = {
     OID_BOOL: 1,
     OID_INT8: 8,
@@ -108,6 +110,44 @@ def _name_of(expression) -> str:
     if isinstance(expression, Function):
         return expression.name.split(".")[-1]
     return "?column?"
+
+
+def _is_aggregate(expression) -> bool:
+    if isinstance(expression, Function):
+        if expression.name.lower().split(".")[-1] in AGGREGATES:
+            return True
+        return any(_is_aggregate(argument) for argument in expression.args)
+    if isinstance(expression, Binary):
+        return _is_aggregate(expression.left) or _is_aggregate(expression.right)
+    if isinstance(expression, Unary):
+        return _is_aggregate(expression.operand)
+    if isinstance(expression, (ListExpr, TupleExpr)):
+        return any(_is_aggregate(value) for value in expression.values)
+    return False
+
+
+def _columns_outside_aggregate(expression) -> list[str]:
+    if isinstance(expression, Function):
+        if expression.name.lower().split(".")[-1] in AGGREGATES:
+            return []
+        names = []
+        for argument in expression.args:
+            names.extend(_columns_outside_aggregate(argument))
+        return names
+    if isinstance(expression, ColumnRef):
+        return [expression.name.split(".")[-1]]
+    if isinstance(expression, Binary):
+        return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
+            expression.right
+        )
+    if isinstance(expression, Unary):
+        return _columns_outside_aggregate(expression.operand)
+    if isinstance(expression, (ListExpr, TupleExpr)):
+        names = []
+        for value in expression.values:
+            names.extend(_columns_outside_aggregate(value))
+        return names
+    return []
 
 
 def _as_vector(value, dim: int) -> np.ndarray:
@@ -434,7 +474,9 @@ class Engine:
                 return OID_FLOAT8
         if isinstance(expression, Function):
             name = expression.name.lower().split(".")[-1]
-            if name in ("vector_distance",):
+            if name == "count":
+                return OID_INT8
+            if name in ("sum", "avg", "min", "max", "vector_distance"):
                 return OID_FLOAT8
             if name in ("length", "pg_backend_pid"):
                 return OID_INT8
@@ -516,6 +558,63 @@ class Engine:
                 for row in rows
                 if self._truth(self._eval(statement.where, row, params))
             ]
+        aggregate = (
+            any(_is_aggregate(item.expression) for item in statement.items)
+            or _is_aggregate(statement.having)
+            or any(_is_aggregate(item.expression) for item in statement.order)
+        ) or bool(statement.group_by)
+        if aggregate:
+            if plan is not None and plan.strategy == "vector_search":
+                raise SQLError(
+                    "aggregate queries cannot use vector ordering", "0A000"
+                )
+            self._validate_grouping(statement)
+            groups = self._groups(rows, statement.group_by, params)
+            if statement.having is not None:
+                groups = [
+                    (key, group)
+                    for key, group in groups
+                    if self._truth(
+                        self._eval(
+                            statement.having,
+                            group[0] if group else {},
+                            params,
+                            group_rows=group,
+                        )
+                    )
+                ]
+            if statement.order:
+                groups = self._ordered_groups(
+                    groups, statement.order, params, statement
+                )
+            if offset:
+                groups = groups[offset:]
+            if limit is not None:
+                groups = groups[:limit]
+            if max_rows is not None:
+                groups = groups[:max_rows]
+            columns = self._projection_columns(statement, source_names, column_types)
+            projected = []
+            for _, group in groups:
+                first = group[0] if group else {}
+                values = []
+                for item in statement.items:
+                    if isinstance(item.expression, Star):
+                        raise SQLError(
+                            "* is not valid in an aggregate select list", "42601"
+                        )
+                    values.append(
+                        self._eval(
+                            item.expression,
+                            first,
+                            params,
+                            group_rows=group,
+                        )
+                    )
+                projected.append(tuple(values))
+            self._apply_result_oids(columns, projected)
+            return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
                 rows = self._ordered(rows, statement.order, params, statement)
@@ -536,14 +635,79 @@ class Engine:
                 else:
                     values.append(self._eval(item.expression, row, params))
             projected.append(tuple(values))
-        if projected:
-            for index, column in enumerate(columns):
-                for row in projected:
-                    if row[index] is not None:
-                        oid = _oid_for_value(row[index])
-                        columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
-                        break
+        self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    @staticmethod
+    def _apply_result_oids(columns, projected) -> None:
+        if not projected:
+            return
+        for index, column in enumerate(columns):
+            for row in projected:
+                if row[index] is not None:
+                    oid = _oid_for_value(row[index])
+                    columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
+                    break
+
+    def _validate_grouping(self, statement: SelectStatement) -> None:
+        if not statement.group_by and not any(
+            _is_aggregate(item.expression) for item in statement.items
+        ):
+            return
+        grouped = {
+            expression.name.split(".")[-1].lower()
+            for expression in statement.group_by
+            if isinstance(expression, ColumnRef)
+        }
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                raise SQLError("* is not valid in an aggregate select list", "42601")
+            for name in _columns_outside_aggregate(item.expression):
+                if name.lower() not in grouped:
+                    raise SQLError(
+                        f"column {name!r} must appear in GROUP BY or be used in an aggregate",
+                        "42803",
+                    )
+
+    def _groups(self, rows, expressions, params):
+        if not expressions:
+            return [((), list(rows))]
+        groups: dict[tuple, list[dict]] = {}
+        for row in rows:
+            key = tuple(self._eval(expression, row, params) for expression in expressions)
+            groups.setdefault(key, []).append(row)
+        return list(groups.items())
+
+    def _ordered_groups(self, groups, order, params, statement) -> list:
+        for item in reversed(order):
+            def key(group):
+                _, group_rows = group
+                first = group_rows[0] if group_rows else {}
+                aliases = {
+                    select_item.alias: self._eval(
+                        select_item.expression,
+                        first,
+                        params,
+                        group_rows=group_rows,
+                    )
+                    for select_item in statement.items
+                    if select_item.alias is not None
+                }
+                value = self._eval(
+                    item.expression,
+                    first,
+                    params,
+                    aliases,
+                    group_rows=group_rows,
+                )
+                if value is None:
+                    return (1, 0)
+                if isinstance(value, (int, float, bool)):
+                    return (0, value)
+                return (0, str(value))
+
+            groups = sorted(groups, key=key, reverse=item.descending)
+        return groups
 
     def _scan_rows(self, table: Table, plan, scan_all: bool) -> list[dict]:
         if scan_all or plan.where is None:
@@ -678,7 +842,14 @@ class Engine:
     def _truth(self, value) -> bool:
         return bool(value) if value is not None else False
 
-    def _eval(self, expression, row: dict, params, aliases: dict | None = None):
+    def _eval(
+        self,
+        expression,
+        row: dict,
+        params,
+        aliases: dict | None = None,
+        group_rows=None,
+    ):
         aliases = aliases or {}
         if isinstance(expression, Literal):
             return expression.value
@@ -698,7 +869,7 @@ class Engine:
         if isinstance(expression, Star):
             raise SQLError("* is only valid in a select list", "42601")
         if isinstance(expression, Unary):
-            value = self._eval(expression.operand, row, params, aliases)
+            value = self._eval(expression.operand, row, params, aliases, group_rows)
             if expression.op == "NOT":
                 return not self._truth(value)
             if expression.op == "-":
@@ -710,21 +881,25 @@ class Engine:
             raise SQLError(f"unsupported unary operator: {expression.op}", "42883")
         if isinstance(expression, Binary):
             if expression.op in ("AND", "OR"):
-                left = self._truth(self._eval(expression.left, row, params, aliases))
+                left = self._truth(
+                    self._eval(expression.left, row, params, aliases, group_rows)
+                )
                 if expression.op == "AND" and not left:
                     return False
                 if expression.op == "OR" and left:
                     return True
-                return self._truth(self._eval(expression.right, row, params, aliases))
+                return self._truth(
+                    self._eval(expression.right, row, params, aliases, group_rows)
+                )
             if expression.op == "<->":
-                left = self._eval(expression.left, row, params, aliases)
-                right = self._eval(expression.right, row, params, aliases)
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
                 left_array = np.asarray(left, dtype=float)
                 if isinstance(right, (str, list, tuple, np.ndarray)):
                     right = _as_vector(right, len(left_array))
                 return _distance(left_array, right, "l2")
-            left = self._eval(expression.left, row, params, aliases)
-            right = self._eval(expression.right, row, params, aliases)
+            left = self._eval(expression.left, row, params, aliases, group_rows)
+            right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
                 if left is None or right is None:
                     return False
@@ -743,10 +918,17 @@ class Engine:
             if expression.op == "LIKE":
                 return _like(left, right)
             if expression.op == "IN":
-                return left in [self._eval(value, row, params, aliases) for value in expression.right.values]
+                return left in [
+                    self._eval(value, row, params, aliases, group_rows)
+                    for value in expression.right.values
+                ]
             if expression.op == "BETWEEN":
-                low = self._eval(expression.right.values[0], row, params, aliases)
-                high = self._eval(expression.right.values[1], row, params, aliases)
+                low = self._eval(
+                    expression.right.values[0], row, params, aliases, group_rows
+                )
+                high = self._eval(
+                    expression.right.values[1], row, params, aliases, group_rows
+                )
                 return low <= left <= high
             if expression.op == "+":
                 return left + right
@@ -758,18 +940,60 @@ class Engine:
                 return left / right
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
         if isinstance(expression, ListExpr):
-            return [self._eval(value, row, params, aliases) for value in expression.values]
+            return [
+                self._eval(value, row, params, aliases, group_rows)
+                for value in expression.values
+            ]
         if isinstance(expression, TupleExpr):
-            return tuple(self._eval(value, row, params, aliases) for value in expression.values)
+            return tuple(
+                self._eval(value, row, params, aliases, group_rows)
+                for value in expression.values
+            )
         if isinstance(expression, Function):
-            return self._function(expression, row, params, aliases)
+            return self._function(expression, row, params, aliases, group_rows)
         raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
 
-    def _function(self, expression: Function, row: dict, params, aliases):
+    def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
+        if group_rows is None:
+            raise SQLError(
+                f"aggregate function {name} used outside an aggregate query", "42803"
+            )
+        if len(expression.args) != 1:
+            raise SQLError(f"{name} takes exactly one argument", "42883")
+        argument = expression.args[0]
+        if isinstance(argument, Star):
+            if name != "count":
+                raise SQLError(f"{name}(*) is not valid", "42883")
+            return len(group_rows)
+        if _is_aggregate(argument):
+            raise SQLError("aggregate functions cannot be nested", "42803")
+        values = [
+            self._eval(argument, row, params, aliases, group_rows)
+            for row in group_rows
+        ]
+        present = [value for value in values if value is not None]
+        if name == "count":
+            return len(present)
+        if not present:
+            return None
+        if name == "sum":
+            return sum(present)
+        if name == "avg":
+            return sum(float(value) for value in present) / len(present)
+        if name == "min":
+            return min(present)
+        if name == "max":
+            return max(present)
+        raise SQLError(f"aggregate function does not exist: {name}", "42883")
+
+    def _function(self, expression: Function, row: dict, params, aliases, group_rows=None):
         name = expression.name.lower().split(".")[-1]
-        if name in ("count", "sum", "avg", "min", "max"):
-            raise SQLError(f"aggregate functions are not supported yet: {name}", "42883")
-        args = [self._eval(value, row, params, aliases) for value in expression.args]
+        if name in AGGREGATES:
+            return self._aggregate(expression, name, params, aliases, group_rows)
+        args = [
+            self._eval(value, row, params, aliases, group_rows)
+            for value in expression.args
+        ]
         if name in ("version", "pg_version"):
             return "MyceliumDB 0.1.0 on PostgreSQL-compatible wire 3.0"
         if name == "current_schema":
