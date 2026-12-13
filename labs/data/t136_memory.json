@@ -1,0 +1,19 @@
+{
+  "task": "T136",
+  "measured_at": "2026-12-12",
+  "database": "/tmp/t133_q8.db",
+  "shape": [1000000, 128],
+  "mode": "e8ivf compact, nprobe=8, readonly",
+  "native": "on",
+  "rss_kb": {
+    "after_open": 3691568,
+    "after_warm": 3316708,
+    "after_search": 3316996
+  },
+  "rss_saved_kb": 374860,
+  "decoded_chunks_after_warm": 0,
+  "q8_shape": [1000000, 128],
+  "warm_seconds": 0.405,
+  "search_ms": 6.06,
+  "notes": "The decoded float32 code matrix is rebuilt from stored codes when source='codes' or a pre-q8 fallback needs it."
+}

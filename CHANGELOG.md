@@ -73,6 +73,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **`SELECT DISTINCT` (T135).** Projected rows are deduplicated before
   `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Docs:
   `docs/SQL.md`.
+- **IVF decoded-matrix release (T136).** After the q8 candidate view is built,
+  the decoded float32 code matrix is dropped and rebuilt from stored codes on
+  demand. Saves about 366 MiB steady RSS on the 1M x 128 database. Report:
+  `labs/reports/T136_DECODED_RELEASE.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

@@ -96,6 +96,7 @@ class D4IVFPQIndex:
         self._decoded_order: np.ndarray | None = None
         self._decoded_q8: np.ndarray | None = None
         self._decoded_scale: np.ndarray | None = None
+        self._decoded_released = False
         self._labels: list[int] = []
         self._vector_chunks: list[np.ndarray] = []
         self._decoded_chunks: list[np.ndarray] = []
@@ -133,6 +134,7 @@ class D4IVFPQIndex:
         self._decoded_order = None
         self._decoded_q8 = None
         self._decoded_scale = None
+        self._decoded_released = False
         self._labels = []
         return self
 
@@ -156,6 +158,9 @@ class D4IVFPQIndex:
             raise ValueError("payloads must match the number of vectors")
         if not len(array):
             return self
+        if self._decoded_released:
+            self._decoded_order = None
+            self._ensure_decoded_chunks()
         labels = self._assign(array)
         vector_chunk = np.array(array, dtype=float, copy=_copy)
         codes_chunk = self._encode_chunk(vector_chunk, labels)
@@ -177,6 +182,7 @@ class D4IVFPQIndex:
         self._decoded_order = None
         self._decoded_q8 = None
         self._decoded_scale = None
+        self._decoded_released = False
         self._length += len(vector_chunk)
         self._matrix = None
         self._decoded_matrix = None
@@ -229,13 +235,43 @@ class D4IVFPQIndex:
             raise ValueError("IVF list CSR ids must be a permutation")
         return offsets, ids
 
+    def _ensure_decoded_chunks(self) -> None:
+        if self._decoded_chunks:
+            return
+        if not self._length:
+            self._decoded_chunks = [np.empty((0, self.dim), dtype=np.float32)]
+            return
+        codes = (
+            self._code_chunks[0]
+            if len(self._code_chunks) == 1
+            else np.concatenate(self._code_chunks, axis=0)
+        )
+        labels = np.asarray(self._labels, dtype=np.int64)
+        assert self.centroids is not None
+        decoded = self.centroids[labels].astype(np.float32) + self.pq.decode_batch(
+            codes
+        )
+        if self._decoded_order is not None:
+            decoded = decoded[self._decoded_order]
+        self._decoded_chunks = [decoded]
+        self._decoded_matrix = decoded
+        self._decoded_released = False
+
+    def _release_decoded(self) -> None:
+        if self._decoded_q8 is None or not self._decoded_chunks:
+            return
+        self._decoded_chunks = []
+        self._decoded_matrix = None
+        self._decoded_released = True
+
     def _ensure_decoded_order(self) -> None:
         """Reorder decoded rows by cell so selected cells are contiguous."""
         self._ensure_list_csr()
         if self._decoded_order is not None:
             return
         assert self._list_ids is not None
-        if not self._decoded_chunks:
+        self._ensure_decoded_chunks()
+        if not self._decoded_chunks or not len(self._decoded_chunks[0]):
             self._decoded_order = np.empty(0, dtype=np.int64)
             return
         matrix = (
@@ -244,9 +280,11 @@ class D4IVFPQIndex:
             else np.concatenate(self._decoded_chunks, axis=0)
         )
         self._decoded_chunks = [matrix[self._list_ids]]
+        self._decoded_matrix = self._decoded_chunks[0]
         self._decoded_order = self._list_ids
         self._decoded_q8 = None
         self._decoded_scale = None
+        self._decoded_released = False
 
     def _ensure_q8(self) -> None:
         """Quantize the decoded matrix once; rerank still uses exact vectors."""
@@ -257,10 +295,12 @@ class D4IVFPQIndex:
         ):
             return
         self._ensure_decoded_order()
+        self._ensure_decoded_chunks()
         matrix = self._decoded_chunks[0]
         quantized = native.quantize_i8(matrix) if native.supports_i8_quantize() else None
         if quantized is not None:
             self._decoded_q8, self._decoded_scale = quantized
+            self._release_decoded()
             return
         scale = np.abs(matrix).max(axis=0).astype(np.float32) / 127.0
         scale[scale == 0] = 1.0
@@ -268,6 +308,7 @@ class D4IVFPQIndex:
             np.rint(matrix / scale), -127, 127
         ).astype(np.int8)
         self._decoded_scale = scale
+        self._release_decoded()
 
     def warm(self) -> None:
         self._ensure_decoded_order()
@@ -351,6 +392,7 @@ class D4IVFPQIndex:
         return self._matrix
 
     def _decoded_array(self) -> np.ndarray:
+        self._ensure_decoded_chunks()
         if self._decoded_matrix is None:
             self._decoded_matrix = (
                 self._decoded_chunks[0]
@@ -383,7 +425,7 @@ class D4IVFPQIndex:
 
         scan_started = time.perf_counter()
         positions, _ = self._scan_sorted(
-            self._decoded_chunks[0],
+            self._decoded_chunks[0] if self._decoded_chunks else None,
             ranges,
             query_array,
             limit,
@@ -477,6 +519,7 @@ class D4IVFPQIndex:
         self._decoded_order = None
         self._decoded_q8 = None
         self._decoded_scale = None
+        self._decoded_released = False
         if "list_offsets" in arrays and "list_ids" in arrays:
             try:
                 self._list_offsets, self._list_ids = self._validate_list_csr(

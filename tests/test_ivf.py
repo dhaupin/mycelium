@@ -162,3 +162,22 @@ def test_ivf_warm_builds_q8_and_is_idempotent():
     assert q8 is not None
     index.warm()
     assert index._decoded_q8 is q8
+
+
+@pytest.mark.skipif(
+    not native.supports_i8_subset(), reason="native int8 subset scan not built"
+)
+def test_ivf_q8_release_rebuilds_before_add():
+    rng = np.random.default_rng(23)
+    data = rng.normal(size=(4200, 8))
+    index = D4IVFPQIndex(8, nlist=4, nprobe=4, candidates=len(data), affine=True)
+    index.fit(data).add(data)
+    index.search(data[0], k=5)
+    assert index._decoded_q8 is not None
+    assert index._decoded_chunks == []
+    index.add(data[:100])
+    truth = int(np.argmin(np.sum((data - data[0]) ** 2, axis=1)))
+    found, _ = index.search(data[0], k=1)
+    assert len(index) == len(data) + 100
+    assert found[0] == truth
+    assert index._decoded_chunks == []

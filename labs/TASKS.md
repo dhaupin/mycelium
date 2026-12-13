@@ -191,6 +191,7 @@ future hypha work must not reuse the branch name.
 | T133 | Native int8 quantizer | done | `quantize_i8_f32` builds the IVF q8 view in two Rayon passes; byte-identical to NumPy. 1M x 128: 0.256 s / 122 MB transient RSS versus 0.323 s / 976 MB; cold reopen first search 392 ms versus 467 ms. Report: `labs/reports/T133_NATIVE_QUANTIZE.md`; receipts `labs/data/t133_q8.json`, `labs/data/t133_quantize_*.json` |
 | T134 | SQL aggregates and grouping surface | done | Single-table `count`/`sum`/`avg`/`min`/`max`, `DISTINCT` aggregate arguments, `GROUP BY`, `HAVING` with aliases, alias ordering, empty-input semantics, and SQLSTATE `42803` grouping checks are documented and tested; `version()` reports 0.2.0. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
+| T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2895,6 +2896,16 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_sql_engine.py` covers grouping, HAVING, alias ordering,
   empty-input aggregates, and grouping errors; `tests/test_sql_pgwire.py`
   covers the wire path.
+
+## 2026-12-12 - T136: release the decoded IVF matrix after q8
+
+- After the q8 candidate matrix is built, the index drops the decoded float32
+  code matrix and rebuilds it from stored codes on demand. Steady RSS on the
+  1M x 128 database falls from 3,691,568 KiB to 3,316,708 KiB (about 366 MiB).
+- `source='codes'` and the pre-q8 fallback rebuild correctly; adding rows after
+  a release rebuilds the old decoded matrix in original order before appending.
+- Evidence: `labs/data/t136_memory.json`,
+  `labs/reports/T136_DECODED_RELEASE.md`; full suite `897 passed`.
 
 ## 2026-12-12 - T135: SELECT DISTINCT
 
