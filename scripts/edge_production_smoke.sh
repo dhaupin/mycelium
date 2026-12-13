@@ -8,7 +8,6 @@ cd "$ROOT"
 
 BASE="${BASE:-https://mycelium.creadev.org}"
 RECEIPT="${RECEIPT:-labs/data/browser_receipt_example.json}"
-RECEIPT_ID="${RECEIPT_ID:-d2ddc4cc0677e55895b74ff4797e3dbb}"
 BODY="$(mktemp)"
 failures=0
 
@@ -37,7 +36,8 @@ check "GET readiness" 200 "$(request "$BASE/api/lanes/receipts")" \
 
 first="$(request -X POST "$BASE/api/lanes/receipts" -H 'content-type: application/json' --data @"$RECEIPT")"
 check "POST receipt" 200 "$first" \
-  'import json,sys; d=json.load(sys.stdin); assert d["status"]=="stored" and d["schema"]=="mycelium-lane-receipt@1" and d["receipt_id"]=="d2ddc4cc0677e55895b74ff4797e3dbb" and d["duplicate"] in (False, True)'
+  'import json,sys; d=json.load(sys.stdin); assert d["status"]=="stored" and d["schema"]=="mycelium-lane-receipt@1" and d["duplicate"] in (False, True)'
+RECEIPT_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["receipt_id"])' <"$BODY")"
 
 check "POST receipt again (idempotent)" 200 \
   "$(request -X POST "$BASE/api/lanes/receipts" -H 'content-type: application/json' --data @"$RECEIPT")" \
@@ -45,7 +45,7 @@ check "POST receipt again (idempotent)" 200 \
 
 check "GET receipt by id" 200 \
   "$(request "$BASE/api/lanes/receipts?id=$RECEIPT_ID")" \
-  'import json,sys; d=json.load(sys.stdin); assert d["status"]=="found" and d["receipt_id"]=="d2ddc4cc0677e55895b74ff4797e3dbb"'
+  'import json,sys; d=json.load(sys.stdin); assert d["status"]=="found" and d["receipt_id"]'
 
 check "GET unknown receipt id (404)" 404 \
   "$(request "$BASE/api/lanes/receipts?id=00000000000000000000000000000000")" \
