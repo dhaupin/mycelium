@@ -231,6 +231,12 @@ experiments/              generators, benchmarks, legacy builder only
 - Geometry preview: D4 and a duoprism variant rendered through `Geometry4D`;
   Penrose rendered 4,293 rhombi. Geometry JSON is fetched on demand, so
   Penrose stays out of the initial bundle.
-- Remaining operator steps: set the Cloudflare Pages dashboard build command
-  to `npm run build` and output to `dist`; merge the PR to `staging`, then
-  fast-forward `main`; verify the first docs deployment and production smoke.
+- Cutover status (2026-12-13): PR #70 is merged as `0f12f8d` on `staging` and
+  fast-forwarded to `main`. The docs deploy is green; `https://docs.creadev.org/mycelium/`
+  and the `/format`, `/filters`, and `/db` pages return 200.
+- Remaining operator step: the Cloudflare Pages build still fails for the new
+  site. Set the `mycelium-pub` project root to `web`, build command to
+  `npm run build`, output to `dist`, and Node 22 (the repo now carries
+  `.nvmrc`). Production still serves the old Python-generated site until that
+  dashboard change lands and the next `main` build succeeds. Then run the
+  production smoke and the legacy redirect checks.
