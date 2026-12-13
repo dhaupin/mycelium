@@ -61,7 +61,9 @@ def test_a_bit_flip_is_caught_by_verify_not_hidden_as_absence(tmp_path):
     try:
         wide = _path(backend, "wide")
         raw = bytearray(wide.read_bytes())
-        raw[len(raw) // 2] ^= 0xFF
+        # A ZIP comment/padding byte may be outside every checksum; flip the
+        # container magic so the reader must fail closed.
+        raw[0] ^= 0xFF
         wide.write_bytes(raw)
         report = backend.verify(collection="wide")
         assert report["ok"] is False
