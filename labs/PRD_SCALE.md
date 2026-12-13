@@ -292,6 +292,13 @@ errors. Default nprobe 8 at concurrency 4 is still p99 27.35 ms, so the
 service setting is explicit and lower nprobe must stay above the recall floor.
 Report: `../labs/reports/T132_QUERY_FAST_PATH.md`.
 
+T137 (2026-12-12) re-ran the service after the IVF memory work. On the same
+1M SIFT1M `e8ivf` store, HTTP concurrency 4 at the default nprobe 4 gives p99
+19.78 ms, 337 QPS, zero errors, and recall@10 0.968, so the default setting
+meets both the local 20 ms p99 and 0.95 recall targets. nprobe 6/8 at the same
+concurrency give p99 24.25/28.76 ms and recall 0.986/0.994; the higher-recall
+settings trade latency. Receipt: `../labs/data/t137_service.json`.
+
 ### S4 first slice (2026-12-12)
 
 `experiments/query_slo.py` measures the real JSON HTTP search endpoint on a

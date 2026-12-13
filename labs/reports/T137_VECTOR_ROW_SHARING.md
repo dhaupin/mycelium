@@ -33,6 +33,10 @@ the cell-order and q8 caches are invalidated as before.
 - `labs/data/t137_memory.json`
 - `labs/data/t137_latency.json`: 200 SIFT queries, nprobe 4/6/8; nprobe 8 is
   p50 5.24 ms, p99 8.64 ms, 173.5 QPS.
+- `labs/data/t137_service.json`: HTTP search at concurrency 4; nprobe 4 is
+  p99 19.78 ms at 337 QPS and recall@10 0.968, meeting the local 20 ms and
+  0.95 recall targets. nprobe 6/8 give p99 24.25/28.76 ms and recall
+  0.986/0.994.
 - `tests/test_kv.py::test_e8ivf_shares_store_vectors_and_incremental_add`
 - `tests/test_ivf_memory.py`
 - full suite: `898 passed`

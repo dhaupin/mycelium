@@ -1,0 +1,19 @@
+{
+  "task": "T137",
+  "measured_at": "2026-12-12",
+  "endpoint": "POST /v1/collections/documents/search",
+  "database": "/tmp/t133_q8.db",
+  "corpus": "sift-128-euclidean",
+  "queries": 200,
+  "requests": 200,
+  "k": 10,
+  "warmup": 20,
+  "runs": [
+    {"concurrency": 1, "nprobe": 8, "p50_ms": 6.261, "p95_ms": 8.899, "p99_ms": 9.776, "qps": 146.534, "errors": 0},
+    {"concurrency": 4, "nprobe": 4, "p50_ms": 11.753, "p95_ms": 17.312, "p99_ms": 19.779, "qps": 337.032, "errors": 0},
+    {"concurrency": 4, "nprobe": 6, "p50_ms": 15.021, "p95_ms": 20.901, "p99_ms": 24.245, "qps": 257.605, "errors": 0},
+    {"concurrency": 4, "nprobe": 8, "p50_ms": 18.047, "p95_ms": 25.758, "p99_ms": 28.756, "qps": 219.66, "errors": 0}
+  ],
+  "recall_at_10": {"4": 0.968, "6": 0.986, "8": 0.994},
+  "notes": "The default nprobe 4 at concurrency 4 meets the local 20 ms p99 and 0.95 recall targets. nprobe 6/8 trade latency for recall."
+}
