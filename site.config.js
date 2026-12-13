@@ -247,6 +247,16 @@ export default {
       },
     },
     {
+      path: '/lab',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Browser lab | mycelium',
+        description:
+          'Run a local-only E8/D4 lane sweep in a Web Worker: 56 reviewed lanes, exact recall, bytes, MSE, and no upload path.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',
