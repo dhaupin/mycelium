@@ -79,6 +79,26 @@ def test_in_like_between_and_null(engine):
     assert [row[0] for row in engine.execute("SELECT id FROM documents WHERE tag IS NOT NULL").rows] == ["b", "c"]
 
 
+def test_select_distinct(engine):
+    assert engine.execute(
+        "SELECT DISTINCT tenant FROM documents ORDER BY tenant"
+    ).rows == (("t1",), ("t2",))
+    assert engine.execute(
+        "SELECT DISTINCT tenant FROM documents ORDER BY tenant LIMIT 1"
+    ).rows == (("t1",),)
+    assert engine.execute("SELECT DISTINCT tag FROM documents ORDER BY tag").rows == (
+        ("x",),
+        ("y",),
+        (None,),
+    )
+    assert len(engine.execute("SELECT DISTINCT * FROM documents").rows) == 3
+    with pytest.raises(SQLError, match="DISTINCT"):
+        engine.execute(
+            "SELECT DISTINCT id FROM documents ORDER BY embedding <-> $1 LIMIT 1",
+            [[1, 0, 0, 0]],
+        )
+
+
 def test_offset_and_constant_select(engine):
     result = engine.execute("SELECT id FROM documents ORDER BY id LIMIT 2 OFFSET 1")
     assert [row[0] for row in result.rows] == ["b", "c"]

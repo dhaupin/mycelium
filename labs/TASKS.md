@@ -190,6 +190,7 @@ future hypha work must not reuse the branch name.
 | T132 | Int8 candidate scan and GIL-free concurrent search | done | IVF builds a per-dimension int8 decoded view and scans it with `nearest_l2_subset_i8_f32` (AVX2/FMA, scalar elsewhere); exact f32 rerank keeps neighbors. Native scans release the GIL. 1M SIFT E8-IVF nprobe 8: recall 0.998492, p50 4.91 / p99 7.81 ms, 182.2 QPS, RSS 9,734 MB. HTTP c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393. Reports: `labs/reports/T132_QUERY_FAST_PATH.md`, `labs/reports/S4_QUERY_SLO.md`; receipts `labs/data/t132_q8.json`, `labs/data/s4_q8_*.json` |
 | T133 | Native int8 quantizer | done | `quantize_i8_f32` builds the IVF q8 view in two Rayon passes; byte-identical to NumPy. 1M x 128: 0.256 s / 122 MB transient RSS versus 0.323 s / 976 MB; cold reopen first search 392 ms versus 467 ms. Report: `labs/reports/T133_NATIVE_QUANTIZE.md`; receipts `labs/data/t133_q8.json`, `labs/data/t133_quantize_*.json` |
 | T134 | SQL aggregates and grouping surface | done | Single-table `count`/`sum`/`avg`/`min`/`max`, `DISTINCT` aggregate arguments, `GROUP BY`, `HAVING` with aliases, alias ordering, empty-input semantics, and SQLSTATE `42803` grouping checks are documented and tested; `version()` reports 0.2.0. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
+| T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2894,6 +2895,17 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_sql_engine.py` covers grouping, HAVING, alias ordering,
   empty-input aggregates, and grouping errors; `tests/test_sql_pgwire.py`
   covers the wire path.
+
+## 2026-12-12 - T135: SELECT DISTINCT
+
+- The parser records a `distinct` flag instead of rejecting `SELECT DISTINCT`.
+  The executor projects rows, deduplicates with type-aware keys (including
+  ndarray and JSON values), then applies `OFFSET`/`LIMIT`, so a duplicate does
+  not consume a limit slot.
+- `SELECT DISTINCT` with a vector `ORDER BY ... LIMIT` plan is rejected with
+  SQLSTATE `0A000`; the vector path already returns a bounded candidate set.
+- Tests: ordered distinct, distinct plus `LIMIT`, `NULL` ordering,
+  `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`.
 
 ## 2026-12-12 - T132: int8 candidate scan and GIL-free concurrent search
 

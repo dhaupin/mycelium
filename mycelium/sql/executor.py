@@ -128,19 +128,39 @@ def _is_aggregate(expression) -> bool:
     return False
 
 
+def _value_key(value):
+    if isinstance(value, np.ndarray):
+        return ("ndarray", value.dtype.str, value.shape, value.tobytes())
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True)
+    try:
+        hash(value)
+    except TypeError:
+        return (type(value).__name__, repr(value))
+    return (type(value).__name__, value)
+
+
 def _unique_values(values):
     seen = set()
     unique = []
     for value in values:
-        key = (
-            json.dumps(value, sort_keys=True)
-            if isinstance(value, (dict, list))
-            else (type(value).__name__, value)
-        )
+        key = _value_key(value)
         if key in seen:
             continue
         seen.add(key)
         unique.append(value)
+    return unique
+
+
+def _unique_rows(rows):
+    seen = set()
+    unique = []
+    for row in rows:
+        key = tuple(_value_key(value) for value in row)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(row)
     return unique
 
 
@@ -581,6 +601,8 @@ class Engine:
             or _is_aggregate(statement.having)
             or any(_is_aggregate(item.expression) for item in statement.order)
         ) or bool(statement.group_by)
+        if statement.distinct and plan is not None and plan.strategy == "vector_search":
+            raise SQLError("SELECT DISTINCT cannot use vector ordering", "0A000")
         if aggregate:
             if plan is not None and plan.strategy == "vector_search":
                 raise SQLError(
@@ -642,12 +664,36 @@ class Engine:
                         )
                     )
                 projected.append(tuple(values))
+            if statement.distinct:
+                projected = _unique_rows(projected)
             self._apply_result_oids(columns, projected)
             return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
                 rows = self._ordered(rows, statement.order, params, statement)
+        columns = self._projection_columns(statement, source_names, column_types)
+        if statement.distinct:
+            projected = []
+            seen = set()
+            for row in rows:
+                values = self._project_row(statement, row, source_names, params)
+                key = tuple(_value_key(value) for value in values)
+                if key in seen:
+                    continue
+                seen.add(key)
+                projected.append(values)
+            if offset:
+                projected = projected[offset:]
+            if limit is not None:
+                projected = projected[:limit]
+            if max_rows is not None:
+                projected = projected[:max_rows]
+            self._apply_result_oids(columns, projected)
+            return Result(
+                tuple(columns), tuple(projected), f"SELECT {len(projected)}"
+            )
+
         if offset:
             rows = rows[offset:]
         if limit is not None:
@@ -655,18 +701,20 @@ class Engine:
         if max_rows is not None:
             rows = rows[:max_rows]
 
-        columns = self._projection_columns(statement, source_names, column_types)
-        projected = []
-        for row in rows:
-            values = []
-            for item in statement.items:
-                if isinstance(item.expression, Star):
-                    values.extend(row.get(name) for name in source_names)
-                else:
-                    values.append(self._eval(item.expression, row, params))
-            projected.append(tuple(values))
+        projected = [
+            self._project_row(statement, row, source_names, params) for row in rows
+        ]
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    def _project_row(self, statement, row, source_names, params):
+        values = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                values.extend(row.get(name) for name in source_names)
+            else:
+                values.append(self._eval(item.expression, row, params))
+        return tuple(values)
 
     @staticmethod
     def _apply_result_oids(columns, projected) -> None:

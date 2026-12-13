@@ -70,6 +70,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   documents and tests `count`, `sum`, `avg`, `min`, `max`, `DISTINCT`
   aggregate arguments, `GROUP BY`, and `HAVING` with select aliases;
   `version()` reports the package version. Docs: `docs/SQL.md`.
+- **`SELECT DISTINCT` (T135).** Projected rows are deduplicated before
+  `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Docs:
+  `docs/SQL.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

@@ -48,7 +48,9 @@ send the same JSON text through `$1`.
 
 ## Supported grammar
 
-- `SELECT` from one table, with `*` or a column/expression list.
+- `SELECT [DISTINCT]` from one table, with `*` or a column/expression
+  list. `DISTINCT` deduplicates projected rows before `LIMIT`/`OFFSET`; it is
+  rejected with vector ordering.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
 - `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
@@ -79,9 +81,8 @@ send the same JSON text through `$1`.
   latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. There are no joins,
-subqueries, `SELECT DISTINCT`, CTEs, DDL, `RETURNING`, or transactions with
-effects. Writes autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
-`SELECT DISTINCT` is not supported yet.
+subqueries, CTEs, DDL, `RETURNING`, or transactions with effects. Writes
+autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
 
 Grouped example:
 

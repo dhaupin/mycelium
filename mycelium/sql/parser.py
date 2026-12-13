@@ -249,6 +249,7 @@ class OrderItem:
 class SelectStatement:
     table: str | None
     items: tuple[SelectItem, ...]
+    distinct: bool = False
     where: object | None = None
     order: tuple[OrderItem, ...] = ()
     limit: object | None = None
@@ -474,8 +475,7 @@ class Parser:
 
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")
-        if self.match_keyword("DISTINCT"):
-            raise SQLSyntaxError("SELECT DISTINCT is not supported yet")
+        distinct = self.match_keyword("DISTINCT")
         if self.match_keyword("ALL"):
             pass
         items = self.parse_select_items()
@@ -522,6 +522,7 @@ class Parser:
         return SelectStatement(
             table,
             tuple(items),
+            distinct,
             where,
             tuple(order),
             limit,

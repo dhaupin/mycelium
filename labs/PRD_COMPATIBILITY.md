@@ -53,7 +53,7 @@ SQL is the first door.
 | Level | Surface | Status |
 | --- | --- | --- |
 | L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
-| L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by | done for the single-table SQL slice; online schema migration remains |
+| L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
 | L3 | transactions and savepoints within one shard | later |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire later | after L1 |
