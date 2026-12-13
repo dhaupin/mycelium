@@ -931,3 +931,26 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   optional vectors for snapshot-isolated multi-page scans. `ScanView.page()`
   keeps the `scan` cursor rules. Live `scan()` remains non-isolated. Tests:
   `tests/test_scan.py`; report: `labs/reports/T131_SCAN_SNAPSHOT.md`.
+- T132: `PackedE8IVFIndex` scans int8 candidate codes and releases the GIL
+  around native scans, so concurrent searches overlap. `tests/test_native_bridge.py`,
+  `tests/test_search_budget.py`; report: `labs/reports/T132_QUERY_FAST_PATH.md`.
+- T133: native `quantize_i8_f32` computes per-dimension scales in parallel and
+  writes int8 directly. On 1M x 128 it takes 0.256 s and adds 122.2 MB
+  transient RSS versus NumPy's 0.323 s and 976.3 MB; q8 output is
+  byte-identical. Cold reopen first search fell from 467 ms to 392 ms.
+  SIFT1M `e8ivf` compact, nprobe 8, 200 queries: recall@10 0.9985, p50 5.14 ms,
+  p99 9.23 ms, 179.2 QPS. Reports: `labs/reports/T133_NATIVE_QUANTIZE.md`,
+  `labs/data/t133_q8.json`.
+- T134/T135: SQL aggregates support `DISTINCT` arguments and `HAVING` select
+  aliases; `SELECT DISTINCT` deduplicates projected rows before
+  `LIMIT`/`OFFSET` and rejects vector ordering with `0A000`. Docs:
+  `docs/SQL.md`; tests: `tests/test_sql_engine.py`.
+- T136: after the q8 candidate view is built, the IVF index drops the decoded
+  float32 code matrix and rebuilds it from stored codes on demand. Steady RSS
+  on 1M x 128 falls by about 366 MiB. Report:
+  `labs/reports/T136_DECODED_RELEASE.md`.
+- T137: the IVF index reranks from the store's existing vector row list instead
+  of a second exact float64 matrix. Combined with T136, steady RSS on the
+  1M x 128 database is 2,316,744 KiB versus 3,691,568 KiB before, about 1.34 GiB
+  saved; search stays about 6.6 ms at nprobe 8. Report:
+  `labs/reports/T137_VECTOR_ROW_SHARING.md`.
