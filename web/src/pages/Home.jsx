@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 
@@ -24,8 +25,8 @@ export default function Home() {
             in the middle.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href={`${site.docs.url}/install/`}>Start in ten minutes</a>
-            <a className="btn btn-ghost" href={site.repo}>Build with the API</a>
+            <Link className="btn btn-primary" to="/hobbyist">Start in ten minutes</Link>
+            <Link className="btn btn-ghost" to="/developer">Build with the API</Link>
           </div>
           <p className="sub">
             Package <code>mycelium-db</code> on npm, PyPI, and crates.io · Python{' '}
@@ -132,7 +133,7 @@ export default function Home() {
             contact with benchmarks. The geometry notes and viewers are still public.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href="/research">Explore the geometry lab</a>
+            <Link className="btn btn-primary" to="/research">Explore the geometry lab</Link>
             <a className="btn btn-ghost" href={site.repo}>Read the source</a>
             <a className="btn btn-ghost" href={`${site.docs.url}/`}>Read the docs</a>
           </div>

@@ -118,8 +118,19 @@ export default {
 
   // --- suite launcher -----------------------------------------------------
   // One list feeds both headers; the launcher sits LEFT of the burger.
-  // A site with no suite ships an empty list and renders nothing.
-  apps: [],
+  // The struct family members that carry this site's build, docs, and QA.
+  apps: [
+    { order: 10, id: 'vant', name: 'Vant', url: 'https://vant.creadev.org', blurb: 'The agent OS that remembers its own work.' },
+    { order: 20, id: 'coreforge', name: 'Coreforge', url: 'https://coreforge.creadev.org', blurb: 'The site rig behind this landing and docs shell.' },
+    { order: 30, id: 'prestruct', name: 'Prestruct', url: 'https://prestruct.creadev.org', blurb: 'Build-time prerendering and structured data.' },
+    { order: 40, id: 'freestruct', name: 'Freestruct', url: 'https://freestruct.creadev.org', blurb: 'The after-build SEO layer for the baked tree.' },
+    { order: 50, id: 'railyard', name: 'Railyard', url: 'https://github.com/dhaupin/railyard', blurb: 'The composer that declares and dispatches the suite.' },
+    { order: 60, id: 'crashtest', name: 'Crashtest', url: 'https://crashtest.creadev.org', blurb: 'Adversarial in-process QA with named verdicts.' },
+    { order: 70, id: 'poststruct', name: 'Poststruct', url: 'https://poststruct.creadev.org', blurb: 'Audit what shipped: HTML, links, feeds, and prose.' },
+    { order: 80, id: 'eyestruct', name: 'Eyestruct', url: 'https://eyestruct.creadev.org', blurb: 'Deterministic visual look and diff.' },
+    { order: 90, id: 'packstruct', name: 'Packstruct', url: 'https://packstruct.creadev.org', blurb: 'The shared pack spec and its lint CLI.' },
+    { order: 100, id: 'creadev', name: 'Creadev.org', url: 'https://creadev.org', blurb: 'The shop and the home site.' },
+  ],
 
   // --- routes -------------------------------------------------------------
   // One entry per Route in web/src/AppLayout.jsx; drives the sitemap, the

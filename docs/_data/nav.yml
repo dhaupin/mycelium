@@ -4,6 +4,8 @@
   items:
   - title: Overview
     url: /
+  - title: Install and quickstart
+    url: /install
   - title: Command-line interface
     url: /cli
   - title: Package vertical slice

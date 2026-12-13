@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 
@@ -34,11 +35,11 @@ export default function Research() {
         <div className="wrap">
           <div className="grid">
             {cards.map((card) => (
-              <a className="card" href={card.href} key={card.href}>
+              <Link className="card" to={card.href} key={card.href}>
                 <div className="bar" style={{ background: card.color }} />
                 <h3>{card.title}</h3>
                 <p>{card.text}</p>
-              </a>
+              </Link>
             ))}
           </div>
         </div>
@@ -68,8 +69,8 @@ export default function Research() {
             value. The geometry lab is where those choices were tested.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href="/d4-store">Read the store proof</a>
-            <a className="btn btn-ghost" href="/findings">Read the findings</a>
+            <Link className="btn btn-primary" to="/d4-store">Read the store proof</Link>
+            <Link className="btn btn-ghost" to="/findings">Read the findings</Link>
           </div>
         </div>
       </section>

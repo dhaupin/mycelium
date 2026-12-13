@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
 import tables from '../data/d4_tables.json'
@@ -278,8 +279,8 @@ store.save("data/mycelium.npz")`}</pre>
             are separate pages, with their raw reports committed.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href="/lanes">Open the lane leaderboard</a>
-            <a className="btn btn-ghost" href="/succession">Read the succession proof</a>
+            <Link className="btn btn-primary" to="/lanes">Open the lane leaderboard</Link>
+            <Link className="btn btn-ghost" to="/succession">Read the succession proof</Link>
           </div>
         </div>
       </section>

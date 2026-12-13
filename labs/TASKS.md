@@ -1,7 +1,11 @@
 # TASKS
 
-Last updated: 2026-12-13
-Current focus: T138 is done at `479eb56`. New stores default to
+Last updated: 2026-12-12
+Current focus: T151 is the web/docs polish pass after the coreforge cutover.
+Home CTAs now point at the hobbyist and developer lanes, internal routes use
+client-side links, the suite launcher lists the ten family apps, and the docs
+gain an install/quickstart page. The `react-router-dom` build warning is fixed
+upstream in coreforge PR #183. T138 is done at `479eb56`. New stores default to
 `index="auto"`: exact below 50k vectors, then `e8ivf`/`ivf` at scale. The 1M
 SIFT auto profile gives 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4
 p99 19.47 ms, and 2.26 GiB steady RSS; build peak is 7.8 GiB. Next is T139
@@ -200,6 +204,7 @@ future hypha work must not reuse the branch name.
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
 | T150 | Coreforge site migration | done | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; production Pages build green; 27/27 routes, 25 legacy redirects, 27 sitemap URLs, headers, docs, and the production receipt smoke pass. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
+| T151 | Web/docs polish pass | done | Home CTAs point at `/hobbyist` and `/developer`; internal route links use `Link`; the suite launcher lists ten family apps; docs add `/install` with Python, Node, and CLI quickstarts; `test_docs_links_resolve_to_a_docs_page` guards docs URLs; coreforge PR #183 fixes the `react-router-dom` build warning |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
