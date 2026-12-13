@@ -96,13 +96,15 @@ mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
           <h2 className="section-title">Prove a lane</h2>
           <pre className="code">{`python -m experiments.lane_sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json`}</pre>
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+python scripts/ops/audit.py solve --jobs 20`}</pre>
           <p className="sub">
             Each lane is a data-only spec: codec, bits, transform, search policy, and visibility.
             A private lane stays local until <code>mycelium export ... --release-lane</code>{' '}
             publishes the codec recipe for one portable file. The output is bytes per code, MSE,
             recall, and latency.
           </p>
+          <a className="btn btn-ghost" href={`${site.docs.url}/audit`}>Run a community audit</a>
         </div>
       </section>
 

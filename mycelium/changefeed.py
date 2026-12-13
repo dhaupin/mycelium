@@ -392,6 +392,17 @@ class ChangeFeed:
         segments = data.get("segments")
         if not isinstance(segments, list):
             raise ValueError("change feed manifest segments must be a list")
+        for segment in segments:
+            if not isinstance(segment, dict):
+                raise ValueError("change feed manifest segment must be an object")
+            name = segment.get("name")
+            if (
+                not isinstance(name, str)
+                or Path(name).name != name
+                or not name.startswith(self.path.name + ".")
+                or not _SEGMENT_RE.search(name)
+            ):
+                raise ValueError(f"unsafe change feed segment name: {name!r}")
         segments.sort(key=lambda segment: segment.get("index", 0))
         return data
 

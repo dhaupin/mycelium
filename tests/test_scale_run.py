@@ -70,3 +70,42 @@ def test_the_cli_writes_a_valid_result(tmp_path):
     assert code == 0
     data = json.loads(Path(out).read_text(encoding="utf-8"))
     assert validate_result(data)["schema"] == "mycelium-scale-run@1"
+
+
+def _write_fvecs(path, array):
+    width = np.int32(array.shape[1])
+    with path.open("wb") as handle:
+        for row in array.astype(np.float32):
+            handle.write(width.tobytes())
+            handle.write(row.tobytes())
+
+
+def test_sift_subset_recomputes_truth_and_names_the_subset(tmp_path):
+    rng = np.random.default_rng(11)
+    base = rng.normal(size=(20, 8)).astype(np.float32)
+    query = rng.normal(size=(4, 8)).astype(np.float32)
+    _write_fvecs(tmp_path / "sift_base.fvecs", base)
+    _write_fvecs(tmp_path / "sift_query.fvecs", query)
+    args = Namespace(
+        corpus="sift1m",
+        data_dir=str(tmp_path),
+        limit=7,
+        count=100000,
+        dim=64,
+        queries=4,
+        k=3,
+        seed=7,
+        index="flat",
+        nprobe=None,
+        batch=100,
+        exact_chunk=64,
+        compact=False,
+        path=str(tmp_path / "db.npz"),
+        disk="test",
+        out=str(tmp_path / "run.json"),
+    )
+    result = run(args)
+    assert result["corpus"]["name"] == "sift1m-subset"
+    assert result["corpus"]["count"] == 7
+    assert result["corpus"]["subset"] is True
+    assert result["metrics"]["recall_at_10"] == 1.0

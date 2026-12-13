@@ -169,3 +169,9 @@ def test_cli_remote_info_and_record(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_http_range_source_rejects_non_http_schemes():
+    for url in ("file:///etc/passwd", "ftp://example.invalid/snapshot"):
+        with pytest.raises(ValueError, match="http:// or https://"):
+            HttpRangeSource(url)

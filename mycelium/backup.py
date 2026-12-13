@@ -147,7 +147,10 @@ class BackupStore:
             raise ValueError(f"backup {directory.name} has an unknown format")
         if manifest.get("name") != directory.name:
             raise ValueError(f"backup {directory.name} has a mismatched name")
-        snapshot = directory / manifest.get("snapshot", "")
+        snapshot_name = manifest.get("snapshot", "")
+        if not isinstance(snapshot_name, str) or not NAME_PATTERN.fullmatch(snapshot_name):
+            raise ValueError(f"backup {directory.name} has an unsafe snapshot path")
+        snapshot = directory / snapshot_name
         if not snapshot.is_file():
             raise ValueError(f"backup {directory.name} is missing its snapshot")
         actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()

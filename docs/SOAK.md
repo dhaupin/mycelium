@@ -11,6 +11,10 @@ The S5 soak is the bounded put/get/search/delete loop in
 `experiments/reliability.py`. The short slice is a smoke test. The 24-hour gate
 needs a persistent directory, checkpoints, and bounded key retention.
 
+For a community-facing ladder, use `scripts/ops/audit.py`; see
+[Community audit ladder](/mycelium/audit). It writes to a durable directory by
+default and adds a host envelope to the raw soak receipt.
+
 ## Why checkpoint and resume
 
 A 24-hour process can be interrupted by a reboot, a preempted VM, a CI job

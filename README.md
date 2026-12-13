@@ -207,6 +207,7 @@ viewers are still public.
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md) — SIFT1M FAISS table and negative results |
+| Looking for a community audit | [docs/AUDIT.md](docs/AUDIT.md) — run a 60 s smoke, 24 h soak, or SIFT 100k/1M profile on your own hardware |
 | Looking for the work queue | [labs/TASKS.md](labs/TASKS.md) |
 | Looking for evidence | [docs/FINDINGS.md](docs/FINDINGS.md), [labs/LAWS.md](labs/LAWS.md) |
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |

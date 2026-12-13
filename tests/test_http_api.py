@@ -619,3 +619,21 @@ def test_search_batch_returns_one_result_list_per_vector(server):
         {"vectors": []},
     )
     assert status == 400
+
+
+def test_query_defaults_to_the_row_cap(server, monkeypatch):
+    api, _ = server
+    seen = {}
+    original = api.engine.execute
+
+    def wrapped(sql, params=None, max_rows=None):
+        seen["max_rows"] = max_rows
+        return original(sql, params, max_rows)
+
+    monkeypatch.setattr(api.engine, "execute", wrapped)
+    assert call(api, "POST", "/v1/query", {"sql": "SELECT 1"})[0] == 200
+    assert seen["max_rows"] == 1000
+    assert call(
+        api, "POST", "/v1/query", {"sql": "SELECT 1", "max_rows": None}
+    )[0] == 200
+    assert seen["max_rows"] == 1000

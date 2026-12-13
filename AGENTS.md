@@ -184,6 +184,7 @@ mycelium/                 Python package
   portable_reader.py      Python reader for Node snapshots + deltas
   db.py                   MyceliumDB facade
 experiments/              reproducible benchmarks + legacy site builder
+scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
 site.config.js            site identity, routes, theme, docs URL
 web/src/                  React pages and shell components
@@ -216,6 +217,12 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python scripts/ops/audit.py doctor
+python scripts/ops/audit.py soak --level smoke
+python scripts/ops/audit.py soak --level 24h --resume
+python scripts/ops/audit.py scale --profile sift100k --data-dir /data/sift.hdf5
+python scripts/ops/audit.py scale --profile sift1m --data-dir /data/sift.hdf5
+python scripts/ops/audit.py solve --jobs 20
 python -m experiments.query_slo --help
 python3 experiments/scale_shards.py --corpus sift1m --count 200000 --index e8ivf --nprobe 8
 python -m experiments.range_read_receipt --count 2000
@@ -284,6 +291,23 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-13)
 
+- Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
+  soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
+  receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
+  100,000 base vectors and recomputes exact truth; `sift1m` and `--level 24h`
+  are opt-in, never init defaults. Wrappers: `scripts/ops/soak-24h.sh`,
+  `scripts/ops/scale-sift-100k.sh`, `scripts/ops/scale-sift-1m.sh`. Docs:
+  `docs/AUDIT.md`.
+- Opt-in lane solves: `audit.py solve --jobs N` and `soak --solve-jobs N` run
+  the existing data-only `lane_worker` after the soak target. The receipt
+  reports measured solves/hour, a day estimate, and a parallel upper bound from
+  CPU count. Nothing uploads; no submitted command executes.
+- Hardening: backup, branch, and changefeed manifests reject unsafe paths;
+  remote range reads require http(s) and reject scheme-changing redirects;
+  `POST /v1/query` defaults to the 1000-row cap and a null `max_rows` cannot
+  bypass it. Tests: `tests/test_backup.py`, `tests/test_branches.py`,
+  `tests/test_changefeed.py`, `tests/test_remote_snapshot.py`,
+  `tests/test_http_api.py`, `tests/test_ops_audit.py`.
 - T141/T144: vector rows preserve `float32`; E8 IVF codes choose `int8` when
   they fit and promote to `int16`/`int32`/`int64` otherwise. On 1M SIFT steady
   RSS is 1.41 GB (from 2.63 GB), snapshot 224 MB (from 243 MB), build peak

@@ -118,6 +118,25 @@ TCP/HTTP overhead. S5 adds a bounded reliability slice in
 `labs/reports/S5_RELIABILITY.md`; it is fault injection, fuzz, and a 60 s soak,
 not the 24 h gate. B1 field reports are separate and never a scale claim.
 
+## Official ops profiles
+
+`scripts/ops/audit.py` owns the repeatable scale profiles. The 100k profile uses
+the first 100,000 SIFT base vectors and recomputes exact truth; the 1M profile
+uses the full SIFT1M file. Both are opt-in and neither changes the default
+`mycelium init` path.
+
+```bash
+python scripts/ops/audit.py scale --profile sift100k --data-dir /data/sift.hdf5
+python scripts/ops/audit.py scale --profile sift1m --data-dir /data/sift.hdf5
+python scripts/ops/audit.py scale --profile synthetic100k
+```
+
+Each run writes a `mycelium-scale-run@1` receipt and a `mycelium-audit@1` host
+envelope. The reference receipts are in `labs/data/audit/`: SIFT 100k measured
+0.998492 recall@10 at p50 1.00 ms / p99 1.30 ms, and SIFT 1M measured 0.998995
+at p50 5.85 ms / p99 8.15 ms on a 4-core reference host. The community ladder
+is in [Community audit ladder](/mycelium/audit).
+
 ## Streaming 10M runner (S3)
 
 `experiments/stream_scale.py` is the bounded-memory path for the 10M gate. It

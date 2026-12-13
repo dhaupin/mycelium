@@ -201,3 +201,21 @@ def test_branch_diff_merge_cli(tmp_path):
     )
     assert merged["branch"]["name"] == "merged"
     assert merged["applied"] == 3
+
+
+def test_branch_rejects_unsafe_parent_and_snapshot_paths(tmp_path):
+    db = open_db(tmp_path)
+    try:
+        db.put("a", [1, 0, 0, 0], {"n": 1})
+        store = db.branch_store()
+        store.create("main")
+        with pytest.raises(ValueError, match="invalid branch name"):
+            store.create("child", parent="../escape")
+        manifest_path = store.root / "branches" / "main" / "branch.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["snapshot"] = "../../outside.myc"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with pytest.raises(ValueError, match="unsafe snapshot path"):
+            store.get("main")
+    finally:
+        db.close()

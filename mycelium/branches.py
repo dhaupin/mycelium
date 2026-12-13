@@ -57,6 +57,8 @@ class BranchStore:
         if directory.exists():
             raise FileExistsError(f"branch already exists: {name}")
         parent_name = parent if parent is not None else self.head()
+        if parent_name is not None:
+            self._check_name(parent_name)
         if parent_name is not None and not (self.root / "branches" / parent_name).is_dir():
             raise KeyError(f"parent branch does not exist: {parent_name}")
         data = Path(self.db.path).read_bytes()
@@ -338,7 +340,10 @@ class BranchStore:
             raise ValueError(f"branch {directory.name} has an unknown format")
         if manifest.get("name") != directory.name:
             raise ValueError(f"branch {directory.name} has a mismatched name")
-        snapshot = directory / manifest.get("snapshot", "")
+        snapshot_name = manifest.get("snapshot", "")
+        if not isinstance(snapshot_name, str) or not NAME_PATTERN.fullmatch(snapshot_name):
+            raise ValueError(f"branch {directory.name} has an unsafe snapshot path")
+        snapshot = directory / snapshot_name
         if not snapshot.is_file():
             raise ValueError(f"branch {directory.name} is missing its snapshot")
         actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()

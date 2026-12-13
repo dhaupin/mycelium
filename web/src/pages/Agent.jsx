@@ -41,7 +41,8 @@ mycelium put-many demo.npz --file batch.jsonl --json
 mycelium search demo.npz --vector "$QUERY" -k 5 --where '{"bucket": 2}' --json
 mycelium verify demo.npz --json
 mycelium export demo.npz demo.mycs
-mycelium-db inspect demo.mycs --json`}</pre>
+mycelium-db inspect demo.mycs --json
+python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           <p className="sub">
             Writes are explicit. Reads are deterministic. A verification step exists before a
             result is reported.
@@ -91,6 +92,11 @@ mycelium-db inspect demo.mycs --json`}</pre>
       <section className="section">
         <div className="wrap">
           <h2 className="section-title">Agent-friendly surfaces</h2>
+          <p className="sub">
+            The opt-in audit runner follows the same rule: no background upload, no network in
+            the local path, and a receipt for every run.{' '}
+            <a href={`${site.docs.url}/audit`}>Run a community audit</a>.
+          </p>
           <pre className="code">{`mycelium --json stats demo.npz
 mycelium --json search demo.npz --vector "[0.1, 0.2, ...]" -k 5
 mycelium-db --json inspect demo.mycs

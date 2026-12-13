@@ -110,6 +110,20 @@ export default function Home() {
 
       <section className="section">
         <div className="wrap">
+          <h2 className="section-title">Run it on your hardware</h2>
+          <p className="sub">
+            A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile uses one command and a
+            durable receipt. Opt in to data-only lane solves while you test if you want to
+            contribute to the frontier.
+          </p>
+          <div className="cta-row">
+            <a className="btn btn-primary" href={`${site.docs.url}/audit`}>Open the community audit ladder</a>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
           <h2 className="section-title">What is real</h2>
           <div className="grid">
             <article className="card">

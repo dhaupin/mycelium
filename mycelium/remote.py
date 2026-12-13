@@ -18,6 +18,7 @@ import struct
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -77,6 +78,8 @@ class HttpRangeSource:
     ):
         if not isinstance(url, str) or not url:
             raise ValueError("url must be a non-empty string")
+        if urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError("url must use http:// or https://")
         self.url = url
         merged = {"Accept-Encoding": "identity", **dict(headers or {})}
         if token and not any(name.lower() == "authorization" for name in merged):
@@ -171,7 +174,11 @@ class HttpRangeSource:
             self.url, method=method, headers={**self.headers, **headers}
         )
         try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
+            response = urllib.request.urlopen(request, timeout=self.timeout)
+            if urlsplit(response.geturl()).scheme not in ("http", "https"):
+                response.close()
+                raise ValueError("HTTP redirect left http(s)")
+            return response
         except urllib.error.HTTPError as error:
             if error.code == 416:
                 raise ValueError("requested range is not satisfiable") from error

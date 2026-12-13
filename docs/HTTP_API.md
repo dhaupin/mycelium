@@ -58,7 +58,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | --- | --- | --- |
 | `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`. |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
-| `POST` | `/v1/query` | Execute one SQL statement with parameters. |
+| `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
 | `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
 | `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |

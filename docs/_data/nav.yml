@@ -68,6 +68,8 @@
     url: /sql
   - title: Query-service SLO and admission control
     url: /service
+  - title: Community audit ladder
+    url: /audit
   - title: Long soak runbook
     url: /soak
   - title: Cost model and scale regression gate

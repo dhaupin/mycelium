@@ -91,3 +91,19 @@ def test_backup_cli(tmp_path):
     deleted = run_json("backup-delete", db.path, "snap", cwd=tmp_path)
     assert deleted["name"] == "snap"
     assert run_json("backups", db.path, cwd=tmp_path)["backups"] == []
+
+
+def test_backup_manifest_cannot_escape_its_directory(tmp_path):
+    db = open_db(tmp_path / "source.npz")
+    try:
+        db.put("a", [1, 0, 0, 0], {"v": 1})
+        store = db.backup_store()
+        store.create("good")
+        manifest_path = store.root / "backups" / "good" / "backup.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["snapshot"] = "../../outside.myc"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with pytest.raises(ValueError, match="unsafe snapshot path"):
+            store.get("good")
+    finally:
+        db.close()

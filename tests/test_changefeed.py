@@ -342,3 +342,16 @@ def test_changes_cli_checkpoint_follow_verify(tmp_path, monkeypatch):
 
     pruned = run_json("changes", db, "--prune-keep", "0", cwd=tmp_path)
     assert pruned["prune"]["removed"] == []
+
+
+def test_feed_rejects_an_unsafe_manifest_segment_name(tmp_path):
+    import json
+
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False, rotate_records=1)
+    feed.append([{"op": "put", "key": "a", "vector": [1, 0, 0, 0]}])
+    feed.append([{"op": "put", "key": "b", "vector": [0, 1, 0, 0]}])
+    manifest = json.loads(feed.manifest_path.read_text(encoding="utf-8"))
+    manifest["segments"][0]["name"] = "../../outside.jsonl"
+    feed.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="unsafe change feed segment name"):
+        feed.read()

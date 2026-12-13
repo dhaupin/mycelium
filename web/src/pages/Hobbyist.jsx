@@ -81,6 +81,17 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
         </div>
       </section>
 
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Help test it while you use it</h2>
+          <p className="sub">
+            Run the 60-second soak on your laptop, or opt in to a few data-only lane solves.
+            Nothing uploads automatically, and the commands work offline.
+          </p>
+          <a className="btn btn-ghost" href={`${site.docs.url}/audit`}>Run a community audit</a>
+        </div>
+      </section>
+
       <section className="band band-cta">
         <div className="wrap">
           <h2>When you outgrow the default</h2>

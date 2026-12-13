@@ -119,6 +119,12 @@ the vocabulary, defaults, and on-ramp do.</p>
   </a>
 </div>
 
+<h2>Run it on your hardware</h2>
+<p class="lead">A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile
+all use one command and a durable receipt. Opt in to data-only lane solves
+while you test if you want to contribute to the frontier.</p>
+<p><a class="btn" href="/audit">Open the community audit ladder</a></p>
+
 <h2>Proof, not vibes</h2>
 <p class="lead">The public holdout is 20 Newsgroups LSA. Recall is against exact
 brute force, not a synthetic self-hit.</p>
@@ -287,6 +293,11 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
   <li>Checksummed saves and exports; corrupt files are rejected.</li>
 </ul>
 
+<h2>Help test it while you use it</h2>
+<p>Run the 60-second soak on your laptop, or opt in to a few data-only lane
+solves. Nothing uploads automatically, and the commands work offline.</p>
+<p><a class="btn ghost" href="/audit">Run a community audit</a></p>
+
 <h2>When you outgrow the default</h2>
 <p>The developer lane exposes the codec registry, the <code>MYCS3</code> and
 <code>MYCD3</code> formats, and the lane benchmark harness. You can swap search
@@ -355,13 +366,15 @@ are errors, not silent fallbacks.</p>
 <p>The research tree ships the sweep and submission harness:</p>
 <pre><code>python -m experiments.lane_sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
-python -m experiments.lane_submit --result labs/data/lane_worker_submission.json</code></pre>
+python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
+python scripts/ops/audit.py solve --jobs 20</code></pre>
 <p>Each lane is a data-only spec: codec, bits, transform, search policy, and
 visibility. A private lane stays local until <code>mycelium export ...
 --release-lane</code> publishes the codec recipe for one portable file. The
 output is bytes per code, MSE, recall, and latency. The public leaderboard keeps
 the Pareto frontier and the negative results.</p>
-<p><a class="btn" href="/lanes">Open the lane leaderboard</a></p>
+<p><a class="btn" href="/lanes">Open the lane leaderboard</a>
+<a class="btn ghost" href="/audit">Run a community audit</a></p>
 
 <h2>What can change without rewriting bytes</h2>
 <ul>
@@ -402,7 +415,8 @@ mycelium put-many demo.npz --file batch.jsonl --json
 mycelium search demo.npz --vector "$QUERY" -k 5 --where '{"bucket": 2}' --json
 mycelium verify demo.npz --json
 mycelium export demo.npz demo.mycs
-mycelium-db inspect demo.mycs --json</code></pre>
+mycelium-db inspect demo.mycs --json
+python scripts/ops/audit.py soak --level smoke --solve-jobs 5</code></pre>
 <p>Writes are explicit. Reads are deterministic. A verification step exists
 before a result is reported.</p>
 
@@ -436,6 +450,9 @@ command can offer one. A missing key is not a crash.</p>
   <li>Close flushes pending WAL; reopen replays it.</li>
   <li>Exports are checksummed and verified before success is reported.</li>
 </ul>
+<p>The opt-in audit runner follows the same rule: no background upload, no
+network in the local path, and a receipt for every run.</p>
+<p><a class="btn ghost" href="/audit">Run a community audit</a></p>
 
 <h2>Agent-friendly surfaces</h2>
 <pre><code>mycelium --json stats demo.npz

@@ -366,6 +366,8 @@ class _Handler(BaseHTTPRequestHandler):
         if params is not None and not isinstance(params, list):
             raise ValueError("params must be an array")
         max_rows = body.get("max_rows")
+        if max_rows is None:
+            max_rows = MAX_LIMIT
         if max_rows is not None and (
             not isinstance(max_rows, int)
             or isinstance(max_rows, bool)

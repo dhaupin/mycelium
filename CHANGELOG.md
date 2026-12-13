@@ -9,6 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Community audit ladder (T152/T154).** `scripts/ops/audit.py` wraps the S0
+  scale and S5 soak harnesses with durable work directories and
+  `mycelium-audit@1` host envelopes. Profiles cover a 60-second smoke, 1 h,
+  6 h, and 24 h soak, plus SIFT 100k/1M; 1M and 24 h stay opt-in and never
+  become `mycelium init` defaults. `solve --jobs` and `soak --solve-jobs` run
+  the existing data-only `lane_worker` after the soak and report measured
+  solves/hour, a day estimate, and a parallel upper bound. Docs:
+  `docs/AUDIT.md`; wrappers: `scripts/ops/*.sh`.
 - **Compact storage and chunked build (T141/T144).** Vector rows preserve
   `float32` instead of upcasting to `float64`, and E8 IVF codes use the
   smallest safe integer width (`int8` on SIFT1M). The 1M SIFT steady RSS drops
@@ -196,6 +204,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `--retain-cycles`. A killed segment is recorded as `unclean`, a repaired WAL
   is recorded and acknowledged, and the key space stays bounded. Runbook:
   `docs/SOAK.md`.
+
+### Fixed
+
+- **Manifest and HTTP hardening (T153).** Backup, branch, and changefeed
+  readers reject manifest paths that escape their directory; remote range reads
+  require `http(s)` and reject a redirect that changes scheme. `POST /v1/query`
+  now defaults to the 1000-row cap, and a null `max_rows` can no longer bypass
+  it. Tests cover each path.
 
 ## [0.2.0] - 2026-12-12
 

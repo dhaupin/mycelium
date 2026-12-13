@@ -61,6 +61,9 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Publishing](/mycelium/publishing) for the release lane and registry flow.
 - [Benchmark contract](/mycelium/benchmark) and [cost model](/mycelium/cost)
   for the measured gates.
+- [Community audit ladder](/mycelium/audit) for a 60-second smoke, a 24-hour
+  soak, or a SIFT 100k/1M run on your own hardware, with optional data-only
+  lane solves.
 
 ## Research
 

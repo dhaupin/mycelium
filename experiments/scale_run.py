@@ -104,7 +104,7 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _sift(data_dir: Path, queries: int | None, k: int):
+def _sift(data_dir: Path, queries: int | None, k: int, limit: int = 0):
     if data_dir.is_file():
         import h5py
 
@@ -112,27 +112,47 @@ def _sift(data_dir: Path, queries: int | None, k: int):
             base = handle["train"][:]
             query = handle["test"][:]
             neighbors = handle["neighbors"][:, :k]
+        full_count = len(base)
+        if limit:
+            if limit < 1 or limit > full_count:
+                raise ValueError(f"--limit must be between 1 and {full_count}")
+            base = base[:limit]
+            # Stored neighbors describe the full base set, so a subset must
+            # recompute exact truth instead of using them.
+            neighbors = None
         if queries:
             query = query[:queries]
-            neighbors = neighbors[:queries]
+            neighbors = neighbors[: len(query)] if neighbors is not None else None
         sha256 = os.environ.get("MYCELIUM_SIFT_SHA256") or _file_sha256(data_dir)
     else:
         base = _read_fvecs(data_dir / "sift_base.fvecs")
+        full_count = len(base)
+        if limit:
+            if limit < 1 or limit > full_count:
+                raise ValueError(f"--limit must be between 1 and {full_count}")
+            base = base[:limit]
         query = _read_fvecs(data_dir / "sift_query.fvecs")
         if queries:
             query = query[:queries]
         neighbors = None
         neighbor_path = data_dir / "sift_groundtruth.ivecs"
-        if neighbor_path.exists():
+        if neighbor_path.exists() and not limit:
             neighbors = _read_ivecs(neighbor_path)[: len(query), :k]
-        sha256 = os.environ.get("MYCELIUM_SIFT_SHA256") or None
-    return base, query, neighbors, {
-        "name": "sift1m",
+        sha256 = (
+            os.environ.get("MYCELIUM_SIFT_SHA256")
+            or _file_sha256(data_dir / "sift_base.fvecs")
+        )
+    name = "sift1m" if not limit or limit == full_count else "sift1m-subset"
+    corpus = {
+        "name": name,
         "dim": int(base.shape[1]),
         "count": int(len(base)),
         "synthetic": False,
         "sha256": sha256,
     }
+    if limit and limit != full_count:
+        corpus["subset"] = True
+    return base, query, neighbors, corpus
 
 
 def exact_top_k(base: np.ndarray, query: np.ndarray, k: int, chunk: int = 50000):
@@ -175,7 +195,7 @@ def run(args) -> dict:
         truth = None
     else:
         base, query, truth, corpus = _sift(
-            Path(args.data_dir), args.queries, args.k
+            Path(args.data_dir), args.queries, args.k, args.limit
         )
     truth_started = time.perf_counter()
     if truth is None:
@@ -339,6 +359,7 @@ def run(args) -> dict:
             "warmup": warmup,
             "measured_queries": len(latencies),
             "batch": args.batch,
+            "limit": getattr(args, "limit", 0),
             "nprobe": args.nprobe,
             "compact": bool(args.compact),
             "warm_index": bool(getattr(args, "warm_index", False)),
@@ -360,6 +381,12 @@ def main(argv=None) -> int:
         help="fvecs directory or one ann-benchmarks HDF5 file",
     )
     parser.add_argument("--count", type=int, default=100000)
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help="use the first N SIFT base vectors (0 uses the whole file)",
+    )
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=100)
     parser.add_argument("--warmup", type=int, default=1)
