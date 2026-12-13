@@ -951,6 +951,6 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `labs/reports/T136_DECODED_RELEASE.md`.
 - T137: the IVF index reranks from the store's existing vector row list instead
   of a second exact float64 matrix. Combined with T136, steady RSS on the
-  1M x 128 database is 2,316,744 KiB versus 3,691,568 KiB before, about 1.34 GiB
+  1M x 128 database is 2,316,744 KiB versus 3,691,568 KiB before, about 1.31 GiB
   saved; search stays about 6.6 ms at nprobe 8. Report:
   `labs/reports/T137_VECTOR_ROW_SHARING.md`.
