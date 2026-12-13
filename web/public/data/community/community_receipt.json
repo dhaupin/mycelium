@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "pointer": true,
+    "snapshot_checksum": true,
+    "stale_rejected": true,
+    "tamper_rejected": true
+  },
+  "command": "python -m experiments.community_store",
+  "generated": "2026-12-09",
+  "schema": "mycelium-community-receipt@1",
+  "snapshot": {
+    "bytes": 5063,
+    "lane_visibility": "public",
+    "path": "labs/data/community/community.mycs",
+    "record_count": 25,
+    "sha256": "0273b15de22124326b45f63c7e7af2b566de2705c908d96e4dee8e221a565cc0"
+  },
+  "source": "labs/data/lane_vote_packet.json",
+  "store": {
+    "count": 25,
+    "dim": 8,
+    "round_trip": {
+      "count": 25,
+      "keys_match": true
+    },
+    "verify": {
+      "codec": "packed-residual-e8",
+      "codes_ok": true,
+      "compact": true,
+      "count": 25,
+      "degraded": false,
+      "dim": 8,
+      "index": "flat",
+      "keys_ok": true,
+      "ok": true,
+      "payloads_ok": true,
+      "vectors_ok": true
+    }
+  }
+}

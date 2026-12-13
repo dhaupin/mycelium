@@ -2336,8 +2336,8 @@ def main() -> None:
     (WEB / "lab.html").write_text(build_lab(), encoding="utf-8")
     (WEB / "bench.html").write_text(build_bench_page(), encoding="utf-8")
 
-    data_dir = WEB / "data"
-    data_dir.mkdir(exist_ok=True)
+    data_dir = PUBLIC / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
     for name in ("lane_sweep_report.json", "lane_scores.jsonl", "lane_submission_example.json", "lane_submission.schema.json", "lane_real_report.json", "lane_real_scores.jsonl", "lane_promotion_vote.json", "succession_report.json", "browser_bench_example.json", "s2_baselines.json"):
         source = Path(__file__).resolve().parent.parent / "labs/data" / name
         if source.exists():
@@ -2351,6 +2351,7 @@ def main() -> None:
             source = community_dir / name
             if source.exists():
                 (target / name).write_bytes(source.read_bytes())
+    shutil.copytree(data_dir, WEB / "data", dirs_exist_ok=True)
 
     # The Pages contract. Without a 404.html, Pages answers every unknown path
     # with the home document at 200 - which is what made /sitemap.xml and
@@ -2381,10 +2382,9 @@ def main() -> None:
     )
     for name in ("_headers", "_routes.json", "host-policy.json"):
         shutil.copyfile(PUBLIC / name, WEB / name)
-    (WEB / "task-manifest.json").write_text(
-        json.dumps(build_task_manifest(), indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    task_manifest = json.dumps(build_task_manifest(), indent=2, sort_keys=True) + "\n"
+    (PUBLIC / "task-manifest.json").write_text(task_manifest, encoding="utf-8")
+    (WEB / "task-manifest.json").write_text(task_manifest, encoding="utf-8")
 
     print(f"built static site in {WEB}")
     for path in sorted(WEB.glob("*.html")):

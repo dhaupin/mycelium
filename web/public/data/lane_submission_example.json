@@ -1,0 +1,30 @@
+{
+  "schema": "mycelium-lane-submission@1",
+  "submitter": "mycelium-labs",
+  "spec": {
+    "base_bits": 2,
+    "block": 4,
+    "dim": 64,
+    "fit": "per-block-center-scale",
+    "kernel": "d4",
+    "packing": "little-endian-contiguous",
+    "residual_bits": 0,
+    "spec": 1
+  },
+  "spec_hash": "c7de4e5989714d1d7902cabc09fbc2d018fc7ecd01ad3e508565b8c81a10afd5",
+  "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+  "code_version": "0.1.0",
+  "harness_version": "1",
+  "metrics": {
+    "bytes_per_code": 16,
+    "compression_ratio": 16.0,
+    "decode_ms": 5.62,
+    "encode_ms": 24.78,
+    "fit_ms": 0.11,
+    "mse": 44.3190152,
+    "search_ms": 0.41,
+    "self_hit": 1.0
+  },
+  "command": "python -m experiments.lane_sweep --force",
+  "notes": "Reference submission from the T33 frontier; data only, no code executed."
+}

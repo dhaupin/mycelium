@@ -1,0 +1,469 @@
+{
+  "generated_at": "2026-12-08T23:02:47.639794+00:00",
+  "harness_version": "1",
+  "code_version": "0.1.0",
+  "corpus": {
+    "hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+    "dim": 64,
+    "samples": 128,
+    "clusters": 8,
+    "seed": 33
+  },
+  "candidates": 56,
+  "passed": 56,
+  "failed": 0,
+  "cached": 56,
+  "pareto_count": 15,
+  "pareto": [
+    {
+      "cache_key": "c7de4e5989714d1d7902cabc09fbc2d018fc7ecd01ad3e508565b8c81a10afd5|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q2",
+      "metrics": {
+        "bytes_per_code": 16,
+        "compression_ratio": 16.0,
+        "decode_ms": 5.62,
+        "encode_ms": 24.78,
+        "fit_ms": 0.11,
+        "mse": 44.3190152,
+        "search_ms": 0.41,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 2,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "c7de4e5989714d1d7902cabc09fbc2d018fc7ecd01ad3e508565b8c81a10afd5",
+      "status": "ok"
+    },
+    {
+      "cache_key": "0c2a7f3cdd818a9a4facd84bf28675f89ec1948966e83c5bcdb822d8c68b4a28|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q3",
+      "metrics": {
+        "bytes_per_code": 24,
+        "compression_ratio": 10.666666666666666,
+        "decode_ms": 5.87,
+        "encode_ms": 25.55,
+        "fit_ms": 0.11,
+        "mse": 5.43156264,
+        "search_ms": 0.42,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 3,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "0c2a7f3cdd818a9a4facd84bf28675f89ec1948966e83c5bcdb822d8c68b4a28",
+      "status": "ok"
+    },
+    {
+      "cache_key": "d2edcf67c7a85b9dd21532d19ee3973dc06309a5267af540aaffdf6d0c6a2083|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q4",
+      "metrics": {
+        "bytes_per_code": 32,
+        "compression_ratio": 8.0,
+        "decode_ms": 5.68,
+        "encode_ms": 24.88,
+        "fit_ms": 0.11,
+        "mse": 0.99649914,
+        "search_ms": 0.42,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 4,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "d2edcf67c7a85b9dd21532d19ee3973dc06309a5267af540aaffdf6d0c6a2083",
+      "status": "ok"
+    },
+    {
+      "cache_key": "45ea82c22e842d25ea3139ec9c392f5cb7fa18c73d83e76fe5fa0e7b33d6952c|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q5",
+      "metrics": {
+        "bytes_per_code": 40,
+        "compression_ratio": 6.4,
+        "decode_ms": 5.99,
+        "encode_ms": 26.16,
+        "fit_ms": 0.11,
+        "mse": 0.2168392,
+        "search_ms": 0.47,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 5,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "45ea82c22e842d25ea3139ec9c392f5cb7fa18c73d83e76fe5fa0e7b33d6952c",
+      "status": "ok"
+    },
+    {
+      "cache_key": "36fe72f121eed284bfe90c02e0a0b82de7855e4c47a92b923089dbb7abcaaec9|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q6",
+      "metrics": {
+        "bytes_per_code": 48,
+        "compression_ratio": 5.333333333333333,
+        "decode_ms": 5.87,
+        "encode_ms": 25.57,
+        "fit_ms": 0.1,
+        "mse": 0.05064255,
+        "search_ms": 0.35,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 6,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "36fe72f121eed284bfe90c02e0a0b82de7855e4c47a92b923089dbb7abcaaec9",
+      "status": "ok"
+    },
+    {
+      "cache_key": "4aae89e0fb75ab6d19a7618db7f58a834b130a662bcf9e6a720bfcd936e4873f|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q7",
+      "metrics": {
+        "bytes_per_code": 56,
+        "compression_ratio": 4.571428571428571,
+        "decode_ms": 5.94,
+        "encode_ms": 34.92,
+        "fit_ms": 0.11,
+        "mse": 0.01239375,
+        "search_ms": 0.41,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 7,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "4aae89e0fb75ab6d19a7618db7f58a834b130a662bcf9e6a720bfcd936e4873f",
+      "status": "ok"
+    },
+    {
+      "cache_key": "2cc18dcac2c7da11fd8c5415772fada5c334282b738fc66f7f0b1728483a70b2|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "d4.v1.d64.b4.q8",
+      "metrics": {
+        "bytes_per_code": 64,
+        "compression_ratio": 4.0,
+        "decode_ms": 6.21,
+        "encode_ms": 25.75,
+        "fit_ms": 0.11,
+        "mse": 0.00301211,
+        "search_ms": 0.36,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 8,
+        "block": 4,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "d4",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 0,
+        "spec": 1
+      },
+      "spec_hash": "2cc18dcac2c7da11fd8c5415772fada5c334282b738fc66f7f0b1728483a70b2",
+      "status": "ok"
+    },
+    {
+      "cache_key": "052eca185f4648f9a1a16da44105abcc8dda3a0ddd3ac1ce8a44d6fbbd597702|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q4.r5",
+      "metrics": {
+        "bytes_per_code": 77,
+        "compression_ratio": 3.324675324675325,
+        "decode_ms": 6.39,
+        "encode_ms": 67.75,
+        "fit_ms": 0.08,
+        "mse": 0.00156944,
+        "search_ms": 1.75,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 4,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 5,
+        "spec": 1
+      },
+      "spec_hash": "052eca185f4648f9a1a16da44105abcc8dda3a0ddd3ac1ce8a44d6fbbd597702",
+      "status": "ok"
+    },
+    {
+      "cache_key": "1ed5094ba7e82e33471272e408b343313f1227967033f8d688a66c199090695f|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q5.r5",
+      "metrics": {
+        "bytes_per_code": 85,
+        "compression_ratio": 3.011764705882353,
+        "decode_ms": 6.37,
+        "encode_ms": 63.92,
+        "fit_ms": 0.07,
+        "mse": 0.00035187,
+        "search_ms": 0.43,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 5,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 5,
+        "spec": 1
+      },
+      "spec_hash": "1ed5094ba7e82e33471272e408b343313f1227967033f8d688a66c199090695f",
+      "status": "ok"
+    },
+    {
+      "cache_key": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q6.r5",
+      "metrics": {
+        "bytes_per_code": 93,
+        "compression_ratio": 2.752688172043011,
+        "decode_ms": 7.43,
+        "encode_ms": 92.57,
+        "fit_ms": 0.07,
+        "mse": 8.066e-05,
+        "search_ms": 0.45,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 6,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 5,
+        "spec": 1
+      },
+      "spec_hash": "b39cb4f08f02e462f4c38455750e3bfb5323805eae2677e4fcc59a9814edb574",
+      "status": "ok"
+    },
+    {
+      "cache_key": "0e2ca05448e400a949b76352991a03654485a32242464a315d25d2d449b653b8|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q6.r6",
+      "metrics": {
+        "bytes_per_code": 101,
+        "compression_ratio": 2.5346534653465347,
+        "decode_ms": 6.7,
+        "encode_ms": 64.43,
+        "fit_ms": 0.08,
+        "mse": 1.869e-05,
+        "search_ms": 0.42,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 6,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 6,
+        "spec": 1
+      },
+      "spec_hash": "0e2ca05448e400a949b76352991a03654485a32242464a315d25d2d449b653b8",
+      "status": "ok"
+    },
+    {
+      "cache_key": "c1348205813cd2715e231347947183004995effecacd9dcf3c87d99abc19d86a|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q6.r7",
+      "metrics": {
+        "bytes_per_code": 109,
+        "compression_ratio": 2.3486238532110093,
+        "decode_ms": 6.66,
+        "encode_ms": 61.74,
+        "fit_ms": 0.08,
+        "mse": 4.5e-06,
+        "search_ms": 0.43,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 6,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 7,
+        "spec": 1
+      },
+      "spec_hash": "c1348205813cd2715e231347947183004995effecacd9dcf3c87d99abc19d86a",
+      "status": "ok"
+    },
+    {
+      "cache_key": "5f46effdd100c0eb536e7e2d2af6dac942856a4da5254d4a4c3b7efb537e117a|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q8.r6",
+      "metrics": {
+        "bytes_per_code": 117,
+        "compression_ratio": 2.1880341880341883,
+        "decode_ms": 7.4,
+        "encode_ms": 60.86,
+        "fit_ms": 0.07,
+        "mse": 1.11e-06,
+        "search_ms": 0.5,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 8,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 6,
+        "spec": 1
+      },
+      "spec_hash": "5f46effdd100c0eb536e7e2d2af6dac942856a4da5254d4a4c3b7efb537e117a",
+      "status": "ok"
+    },
+    {
+      "cache_key": "b46d4572a468a3a3f65adf4bfc5f59029a53f5d8e537eab6597ebd5cd6e76c83|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q8.r7",
+      "metrics": {
+        "bytes_per_code": 125,
+        "compression_ratio": 2.048,
+        "decode_ms": 6.98,
+        "encode_ms": 63.35,
+        "fit_ms": 0.07,
+        "mse": 2.7e-07,
+        "search_ms": 0.43,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 8,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 7,
+        "spec": 1
+      },
+      "spec_hash": "b46d4572a468a3a3f65adf4bfc5f59029a53f5d8e537eab6597ebd5cd6e76c83",
+      "status": "ok"
+    },
+    {
+      "cache_key": "c91c6252c8119c246f5ddd8dd947c37dfff180885ccc535bad8891b40e2dcb37|e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a|0.1.0|1",
+      "cached": true,
+      "code_version": "0.1.0",
+      "corpus_hash": "e2c290bab8c926e62540a9a5734882c9d851dbcf4b3d824d8e445c9852653a4a",
+      "harness_version": "1",
+      "lane_id": "e8.v1.d64.b8.q8.r8",
+      "metrics": {
+        "bytes_per_code": 133,
+        "compression_ratio": 1.9248120300751879,
+        "decode_ms": 6.74,
+        "encode_ms": 64.22,
+        "fit_ms": 0.07,
+        "mse": 7e-08,
+        "search_ms": 0.43,
+        "self_hit": 1.0
+      },
+      "spec": {
+        "base_bits": 8,
+        "block": 8,
+        "dim": 64,
+        "fit": "per-block-center-scale",
+        "kernel": "e8",
+        "packing": "little-endian-contiguous",
+        "residual_bits": 8,
+        "spec": 1
+      },
+      "spec_hash": "c91c6252c8119c246f5ddd8dd947c37dfff180885ccc535bad8891b40e2dcb37",
+      "status": "ok"
+    }
+  ]
+}

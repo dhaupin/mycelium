@@ -3057,3 +3057,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `host-policy.json`, and `og-image.png` are the new static contract. The
   legacy builder copies them into `web/dist`; `tests/test_public_site_contract.py`
   guards CORS/CORP, redirects, and the social card.
+- Done: `web/public/data` and `web/public/task-manifest.json` are generated
+  from `labs/data`; `tests/test_public_data.py` checks the manifest hash,
+  community pointer, receipts, and the transitional dist copy. Remaining
+  source-asset work: geometry JSON and its drift check.

@@ -67,13 +67,13 @@ experiments/              generators, benchmarks, legacy builder only
   and remove it with the old output. `experiments/build_web.py` now copies
   `web/public/js` into `web/dist/js`; `tests/test_public_js.py` guards the
   transitional copy.
-- [ ] Move site data to `web/public/data` (community snapshot, lane reports,
+- [x] Move site data to `web/public/data` (community snapshot, lane reports,
   bench example, s2 baselines).
 - [x] Add `web/public/host-policy.json`, `og-image.png`, and `_routes.json`.
 - [x] Add `web/public/_headers` and `web/public/_redirects`; the legacy
   builder now copies the public contract files into `web/dist`.
-- [ ] Add `web/public/task-manifest.json` and a Python or Node drift check for
-  generated public assets.
+- [x] Add `web/public/task-manifest.json` and transitional tests for generated
+  public assets. The full geometry drift check is still open.
 
 ### 2. Build and deploy
 

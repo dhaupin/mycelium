@@ -7,6 +7,10 @@ Cloudflare Pages project root for the mycelium site.
   hand-edited.
 - `public/js/` is the source of truth for browser code during the migration.
   The legacy Python builder copies it into `dist/js/`.
+- `public/data/` holds the public reports and community snapshot. The legacy
+  builder generates it from `labs/data` and copies it into `dist/data/`.
+- `public/_headers`, `_routes.json`, `_redirects`, `host-policy.json`, and
+  `task-manifest.json` are the static Pages contract.
 - `functions/` contains the bounded Pages Functions. It stays beside `dist/`,
   not inside it, because Pages discovers Functions at the project root.
 

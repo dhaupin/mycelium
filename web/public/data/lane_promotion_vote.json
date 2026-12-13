@@ -1,0 +1,417 @@
+{
+  "schema": "mycelium-lane-promotion-vote@1",
+  "generated_at": "2026-12-09T00:30:07.588357+00:00",
+  "simulation": true,
+  "binding": false,
+  "classifier": "deterministic-local-panel-v1",
+  "jev": {
+    "available": false,
+    "used": false,
+    "note": "No JEV_API_KEY/typesafe-sdk in this environment; this is a Jev-shaped local choice simulation."
+  },
+  "proposal": {
+    "id": "lane-default-e8-6-5-to-7-5",
+    "from": "e8.v1.d64.b8.q6.r5",
+    "to": "e8.v1.d64.b8.q7.r5",
+    "scope": "new collections only; existing collections stay readable",
+    "byte_delta": 8,
+    "byte_delta_pct": 8.6,
+    "recall_delta": 0.006,
+    "mse_delta": -3.89e-06,
+    "evidence": [
+      "labs/data/lane_real_report.json",
+      "labs/data/lane_sweep_report.json",
+      "docs/PROMOTION.md"
+    ]
+  },
+  "evidence": {
+    "synthetic": {
+      "default": {
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "bytes": 93,
+        "mse": 8.066e-05,
+        "recall": 1.0,
+        "synthetic_self_hit": 1.0
+      },
+      "challenger": {
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "bytes": 101,
+        "mse": 2.096e-05,
+        "recall": 1.0,
+        "synthetic_self_hit": 1.0
+      }
+    },
+    "real": {
+      "default": {
+        "lane_id": "e8.v1.d64.b8.q6.r5",
+        "bytes": 93,
+        "mse": 5.13e-06,
+        "recall": 0.967667,
+        "synthetic_self_hit": null
+      },
+      "challenger": {
+        "lane_id": "e8.v1.d64.b8.q7.r5",
+        "bytes": 101,
+        "mse": 1.24e-06,
+        "recall": 0.973667,
+        "synthetic_self_hit": null
+      }
+    }
+  },
+  "ballot": {
+    "voters": 24,
+    "voter_source": "synthetic role panel; not real community members",
+    "options": [
+      "keep-e8.v1.d64.b8.q6.r5",
+      "promote-e8.v1.d64.b8.q7.r5",
+      "abstain"
+    ]
+  },
+  "votes": [
+    {
+      "voter": "hobbyist-01",
+      "role": "hobbyist",
+      "voice": "local laptop and small archive",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.894,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7878,
+        "challenger": 0.3938
+      }
+    },
+    {
+      "voter": "hobbyist-02",
+      "role": "hobbyist",
+      "voice": "local laptop and small archive",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.841,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.74,
+        "challenger": 0.3993
+      }
+    },
+    {
+      "voter": "hobbyist-03",
+      "role": "hobbyist",
+      "voice": "local laptop and small archive",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.854,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7504,
+        "challenger": 0.3968
+      }
+    },
+    {
+      "voter": "hobbyist-04",
+      "role": "hobbyist",
+      "voice": "local laptop and small archive",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.931,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7778,
+        "challenger": 0.3466
+      }
+    },
+    {
+      "voter": "edge-maintainer-01",
+      "role": "edge-maintainer",
+      "voice": "free-tier and cache budget",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.99,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.8206,
+        "challenger": 0.3288
+      }
+    },
+    {
+      "voter": "edge-maintainer-02",
+      "role": "edge-maintainer",
+      "voice": "free-tier and cache budget",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.902,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.796,
+        "challenger": 0.3937
+      }
+    },
+    {
+      "voter": "edge-maintainer-03",
+      "role": "edge-maintainer",
+      "voice": "free-tier and cache budget",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.99,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.8236,
+        "challenger": 0.3263
+      }
+    },
+    {
+      "voter": "edge-maintainer-04",
+      "role": "edge-maintainer",
+      "voice": "free-tier and cache budget",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.915,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.802,
+        "challenger": 0.387
+      }
+    },
+    {
+      "voter": "release-maintainer-01",
+      "role": "release-maintainer",
+      "voice": "default migration and support burden",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.707,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7468,
+        "challenger": 0.5402
+      }
+    },
+    {
+      "voter": "release-maintainer-02",
+      "role": "release-maintainer",
+      "voice": "default migration and support burden",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.758,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7908,
+        "challenger": 0.5328
+      }
+    },
+    {
+      "voter": "release-maintainer-03",
+      "role": "release-maintainer",
+      "voice": "default migration and support burden",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.777,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7947,
+        "challenger": 0.518
+      }
+    },
+    {
+      "voter": "release-maintainer-04",
+      "role": "release-maintainer",
+      "voice": "default migration and support burden",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.675,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.7341,
+        "challenger": 0.5591
+      }
+    },
+    {
+      "voter": "accuracy-reviewer-01",
+      "role": "accuracy-reviewer",
+      "voice": "retrieval quality on the holdout",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.99,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.2033,
+        "challenger": 0.8571
+      }
+    },
+    {
+      "voter": "accuracy-reviewer-02",
+      "role": "accuracy-reviewer",
+      "voice": "retrieval quality on the holdout",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.99,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.2027,
+        "challenger": 0.8533
+      }
+    },
+    {
+      "voter": "accuracy-reviewer-03",
+      "role": "accuracy-reviewer",
+      "voice": "retrieval quality on the holdout",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.99,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.2141,
+        "challenger": 0.831
+      }
+    },
+    {
+      "voter": "accuracy-reviewer-04",
+      "role": "accuracy-reviewer",
+      "voice": "retrieval quality on the holdout",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.99,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.1666,
+        "challenger": 0.8829
+      }
+    },
+    {
+      "voter": "agent-developer-01",
+      "role": "agent-developer",
+      "voice": "agent workflows and nested search",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.777,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.4247,
+        "challenger": 0.7022
+      }
+    },
+    {
+      "voter": "agent-developer-02",
+      "role": "agent-developer",
+      "voice": "agent workflows and nested search",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.818,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.3865,
+        "challenger": 0.7045
+      }
+    },
+    {
+      "voter": "agent-developer-03",
+      "role": "agent-developer",
+      "voice": "agent workflows and nested search",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.757,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.4189,
+        "challenger": 0.6758
+      }
+    },
+    {
+      "voter": "agent-developer-04",
+      "role": "agent-developer",
+      "voice": "agent workflows and nested search",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.774,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.4108,
+        "challenger": 0.685
+      }
+    },
+    {
+      "voter": "community-reviewer-01",
+      "role": "community-reviewer",
+      "voice": "reproducibility and public evidence",
+      "choice": "keep-e8.v1.d64.b8.q6.r5",
+      "confidence": 0.544,
+      "reason": "+8 B (+8.6%) and a default migration are not justified by a small recall gain",
+      "utility": {
+        "default": 0.5755,
+        "challenger": 0.5314
+      }
+    },
+    {
+      "voter": "community-reviewer-02",
+      "role": "community-reviewer",
+      "voice": "reproducibility and public evidence",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.623,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.4978,
+        "challenger": 0.6208
+      }
+    },
+    {
+      "voter": "community-reviewer-03",
+      "role": "community-reviewer",
+      "voice": "reproducibility and public evidence",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.669,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.4672,
+        "challenger": 0.636
+      }
+    },
+    {
+      "voter": "community-reviewer-04",
+      "role": "community-reviewer",
+      "voice": "reproducibility and public evidence",
+      "choice": "promote-e8.v1.d64.b8.q7.r5",
+      "confidence": 0.567,
+      "reason": "real holdout recall +0.6%, MSE 1.24e-06 vs 5.13e-06, for +8 B",
+      "utility": {
+        "default": 0.5177,
+        "challenger": 0.5846
+      }
+    }
+  ],
+  "tally": {
+    "total": 24,
+    "counts": {
+      "keep": 13,
+      "promote": 11,
+      "abstain": 0
+    },
+    "by_role": {
+      "hobbyist": {
+        "keep": 4,
+        "promote": 0,
+        "abstain": 0
+      },
+      "edge-maintainer": {
+        "keep": 4,
+        "promote": 0,
+        "abstain": 0
+      },
+      "release-maintainer": {
+        "keep": 4,
+        "promote": 0,
+        "abstain": 0
+      },
+      "accuracy-reviewer": {
+        "keep": 0,
+        "promote": 4,
+        "abstain": 0
+      },
+      "agent-developer": {
+        "keep": 0,
+        "promote": 4,
+        "abstain": 0
+      },
+      "community-reviewer": {
+        "keep": 1,
+        "promote": 3,
+        "abstain": 0
+      }
+    },
+    "quorum": 0.75,
+    "quorum_met": true,
+    "weighted_result": "keep"
+  },
+  "recommendation": "keep-e8.v1.d64.b8.q6.r5",
+  "authority": "advisory; not a default change",
+  "objections": [
+    "Holdout is 300 queries from one text corpus; add a second real corpus before binding.",
+    "The challenger adds 8 B/code (+8.6%) and changes the new-collection default.",
+    "Node conformance for 7+5 is not yet recorded; Python conformance alone is not enough.",
+    "This ballot is synthetic; real maintainer, release, and community sign-off are missing."
+  ],
+  "next_gates": [
+    "Run 7+5 through Python and Node conformance.",
+    "Add a second real corpus and a larger held-out query set.",
+    "Collect real role votes with conflict-of-interest disclosure.",
+    "Write the migration note and release decision; keep old lanes readable."
+  ]
+}
