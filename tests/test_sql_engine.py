@@ -95,8 +95,10 @@ def test_information_schema(engine):
 
 
 def test_show_and_version(engine):
+    from mycelium import __version__
+
     assert engine.execute("SHOW server_version").rows == (("16.0",),)
-    assert "MyceliumDB" in engine.execute("SELECT version()").rows[0][0]
+    assert f"MyceliumDB {__version__}" in engine.execute("SELECT version()").rows[0][0]
 
 
 def test_aggregates_and_grouping(engine):
@@ -123,6 +125,10 @@ def test_aggregates_and_grouping(engine):
         engine.execute("SELECT tenant, count(*) FROM documents")
     with pytest.raises(SQLError, match="aggregate"):
         engine.execute("SELECT * FROM documents GROUP BY tenant")
+    assert engine.execute(
+        "SELECT count(*), sum(price), avg(price), min(price), max(price) "
+        "FROM documents WHERE tenant = 'missing'"
+    ).rows == ((0, None, None, None, None),)
 
 
 def test_insert_update_delete(engine):

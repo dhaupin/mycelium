@@ -258,6 +258,10 @@ class D4IVFPQIndex:
             return
         self._ensure_decoded_order()
         matrix = self._decoded_chunks[0]
+        quantized = native.quantize_i8(matrix) if native.supports_i8_quantize() else None
+        if quantized is not None:
+            self._decoded_q8, self._decoded_scale = quantized
+            return
         scale = np.abs(matrix).max(axis=0).astype(np.float32) / 127.0
         scale[scale == 0] = 1.0
         self._decoded_q8 = np.clip(

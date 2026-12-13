@@ -83,7 +83,9 @@ top candidates with exact float32 vectors. On 1M SIFT1M `e8ivf` (`nprobe=8`)
 T123 cut p50 from 87.87 ms to 13.48 ms at 0.99849 recall and 65.7 QPS; T132
 cuts p50/p99 to 4.91/7.81 ms and reaches 182.2 QPS at the same recall. The
 native scans also run under `Python::allow_threads`, so concurrent HTTP
-searches no longer serialize on the GIL. Flat nearest is about 2x faster; flat
+searches no longer serialize on the GIL. T133 adds `quantize_i8_f32`, a
+parallel native builder for that view: 0.256 s and 122 MB transient RSS versus
+0.323 s and 976 MB for NumPy on a 1M x 128 matrix. Flat nearest is about 2x faster; flat
 ADC over E8-PQ codes is about 1.7x faster. The binding reads contiguous NumPy
 buffers directly; earlier list conversion cost is gone. Shadow mode compares
 bytes; E8 parity repair uses a stable coordinate order so Python, native, and

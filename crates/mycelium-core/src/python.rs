@@ -1,5 +1,6 @@
 //! Optional PyO3 binding. Build with `--features python`.
 
+use numpy::ndarray::{Array1, Array2};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -57,6 +58,67 @@ fn decode_e8(manifest_json: &str, code: &[u8]) -> PyResult<Vec<f64>> {
     E8Codec::from_manifest(&manifest)
         .and_then(|codec| codec.decode(code))
         .map_err(py_error)
+}
+
+#[pyfunction]
+fn quantize_i8_f32(
+    py: Python<'_>,
+    matrix: PyReadonlyArray2<f32>,
+) -> PyResult<(Py<PyArray2<i8>>, Py<PyArray1<f32>>)> {
+    let rows = matrix.as_array();
+    let data = rows
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
+    let count = rows.shape()[0];
+    let dim = rows.shape()[1];
+    let (quantized, scale) = py.allow_threads(|| {
+        let mut maxima = data
+            .par_chunks(dim)
+            .fold(
+                || vec![0.0f32; dim],
+                |mut acc, row| {
+                    for (index, value) in row.iter().enumerate() {
+                        acc[index] = acc[index].max(value.abs());
+                    }
+                    acc
+                },
+            )
+            .reduce(
+                || vec![0.0f32; dim],
+                |mut left, right| {
+                    for (index, value) in right.iter().enumerate() {
+                        left[index] = left[index].max(*value);
+                    }
+                    left
+                },
+            );
+        for value in &mut maxima {
+            *value /= 127.0;
+            if *value == 0.0 {
+                *value = 1.0;
+            }
+        }
+        let mut quantized = vec![0i8; count * dim];
+        quantized
+            .par_chunks_mut(dim)
+            .enumerate()
+            .for_each(|(row_index, output)| {
+                let row = &data[row_index * dim..(row_index + 1) * dim];
+                for (index, value) in row.iter().enumerate() {
+                    output[index] = (value / maxima[index])
+                        .round_ties_even()
+                        .clamp(-127.0, 127.0) as i8;
+                }
+            });
+        (quantized, maxima)
+    });
+    let quantized = Array2::from_shape_vec((count, dim), quantized)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let scale = Array1::from_vec(scale);
+    Ok((
+        quantized.into_pyarray(py).unbind(),
+        scale.into_pyarray(py).unbind(),
+    ))
 }
 
 #[pyfunction]
@@ -758,6 +820,7 @@ fn mycelium_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(decode_d4, module)?)?;
     module.add_function(wrap_pyfunction!(encode_e8, module)?)?;
     module.add_function(wrap_pyfunction!(decode_e8, module)?)?;
+    module.add_function(wrap_pyfunction!(quantize_i8_f32, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_f32, module)?)?;
     module.add_function(wrap_pyfunction!(nearest_l2_subset_f32, module)?)?;

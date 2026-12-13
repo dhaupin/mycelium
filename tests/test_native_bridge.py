@@ -260,3 +260,22 @@ def test_check_rejects_encode_drift():
 def test_check_rejects_float_bit_drift():
     with pytest.raises(RuntimeError, match="decode mismatch"):
         native.check("decode", [1.0], [np.nextafter(1.0, 2.0)])
+
+
+@pytest.mark.skipif(not native.available(), reason="native extension not built")
+def test_native_quantize_i8_matches_python(monkeypatch):
+    rng = np.random.default_rng(21)
+    matrix = rng.normal(size=(257, 128)).astype(np.float32)
+    matrix[:, 0] = 0.0
+    expected_q8, expected_scale = native._python_quantize_i8(matrix)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "on")
+    q8, scale = native.quantize_i8(matrix)
+    assert q8.dtype == np.int8
+    assert np.array_equal(q8, expected_q8)
+    assert np.allclose(scale, expected_scale, rtol=1e-6, atol=1e-8)
+
+    monkeypatch.setenv("MYCELIUM_NATIVE", "shadow")
+    assert native.quantize_i8(matrix) is None
+    monkeypatch.setenv("MYCELIUM_NATIVE", "off")
+    assert native.quantize_i8(matrix) is None

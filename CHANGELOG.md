@@ -61,6 +61,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   1M runs at c1/c4/c8, nprobe 8/2/1, reach p99 9.79/14.85/17.83 ms with
   zero errors, closing the local 20 ms p99 gate. Reports:
   `labs/reports/T132_QUERY_FAST_PATH.md`, `labs/reports/S4_QUERY_SLO.md`.
+- **Native int8 quantizer (T133).** `quantize_i8_f32` builds the IVF int8
+  candidate view in two Rayon passes and writes the 128 MB output directly.
+  On a 1M x 128 matrix it is 0.256 s / 122 MB transient RSS versus 0.323 s /
+  976 MB for NumPy, with byte-identical q8 output and scales. Report:
+  `labs/reports/T133_NATIVE_QUANTIZE.md`.
+- **SQL aggregates and grouping (T134).** The single-table SQL slice now
+  documents and tests `count`, `sum`, `avg`, `min`, `max`, `GROUP BY`, and
+  `HAVING`; `version()` reports the package version. Docs: `docs/SQL.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

@@ -51,6 +51,40 @@ def supports_i8_subset() -> bool:
     )
 
 
+def supports_i8_quantize() -> bool:
+    return (
+        mode() != "off"
+        and _core is not None
+        and hasattr(_core, "quantize_i8_f32")
+    )
+
+
+def _python_quantize_i8(matrix):
+    matrix = np.asarray(matrix, dtype=np.float32)
+    scale = np.abs(matrix).max(axis=0).astype(np.float32) / 127.0
+    scale[scale == 0] = 1.0
+    quantized = np.clip(np.rint(matrix / scale), -127, 127).astype(np.int8)
+    return quantized, scale
+
+
+def quantize_i8(matrix):
+    """Quantize a float32 matrix, returning ``(int8 matrix, scale)`` or ``None``."""
+    current = mode()
+    if current == "off" or _core is None or not hasattr(_core, "quantize_i8_f32"):
+        return None
+    quantized, scale = _core.quantize_i8_f32(
+        np.ascontiguousarray(matrix, dtype=np.float32)
+    )
+    if current == "shadow":
+        expected_q8, expected_scale = _python_quantize_i8(matrix)
+        if not np.array_equal(quantized, expected_q8) or not np.allclose(
+            scale, expected_scale, rtol=1e-6, atol=1e-8
+        ):
+            raise RuntimeError("quantize_i8 native/Python mismatch")
+        return None
+    return quantized, scale
+
+
 def is_shadow() -> bool:
     return mode() == "shadow"
 

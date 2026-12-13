@@ -1,8 +1,8 @@
 # SQL surface (PostgreSQL wire, stage 1)
 
-Status: L1 write slice plus planner v1. The server speaks PostgreSQL protocol
-v3 and executes a deliberately small single-table SELECT, INSERT, UPDATE, and
-DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
+Status: L1 write slice, aggregates, and planner v1. The server speaks
+PostgreSQL protocol v3 and executes a deliberately small single-table SELECT,
+INSERT, UPDATE, and DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
 claim PostgreSQL compatibility beyond the messages and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](../labs/PRD_COMPATIBILITY.md):
@@ -51,7 +51,11 @@ send the same JSON text through `$1`.
 - `SELECT` from one table, with `*` or a column/expression list.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
-- `ORDER BY` one or more expressions, `ASC`/`DESC`.
+- `GROUP BY` one or more expressions and `HAVING` over grouped rows.
+- Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
+  Aggregate queries cannot use vector ordering.
+- `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
+  in `ORDER BY`.
 - Vector order: `ORDER BY embedding <-> $1` or
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
@@ -72,8 +76,24 @@ send the same JSON text through `$1`.
   latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. There are no joins,
-aggregates, subqueries, `GROUP BY`, DDL, `RETURNING`, or transactions with
+subqueries, `SELECT DISTINCT`, CTEs, DDL, `RETURNING`, or transactions with
 effects. Writes autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
+`SELECT DISTINCT` and `COUNT(DISTINCT ...)` are not supported yet.
+
+Grouped example:
+
+```sql
+SELECT tenant, count(*) AS n, sum(price) AS total
+FROM documents
+WHERE price >= 10
+GROUP BY tenant
+HAVING count(*) > 1
+ORDER BY n DESC;
+```
+
+A grouped select must put every non-aggregate column in `GROUP BY`; otherwise
+the query fails with SQLSTATE `42803`. An empty aggregate input returns
+`count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
 
 ## Wire behavior
 

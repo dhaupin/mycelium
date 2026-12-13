@@ -281,16 +281,29 @@ T123 (2026-12-12) moved that target: native `float32` full/subset scans plus
 AVX2/FMA and per-cell scans cut 1M SIFT E8-IVF p50 to 13.48 ms at 0.99849
 recall and 65.7 QPS. Against the S2 numbers that is about 11.8x slower than
 Qdrant (1.14 ms) and 2.5-3x slower than pgvector (4.53-5.39 ms). The local p50
-20 ms target is met; the local p99 20 ms target is 23.00 ms and remains open.
+20 ms target is met.
+
+T132 (2026-12-12) adds a per-dimension int8 candidate view and releases the
+GIL during native scans. The 1M SIFT E8-IVF store run is now recall 0.99849,
+p50 4.91 ms, p99 7.81 ms, 182.2 QPS, and 9,734 MB peak RSS. The local p99
+20 ms gate closes at the measured service settings: HTTP concurrency 1/4/8 at
+nprobe 8/2/1 gives p99 9.79/14.85/17.83 ms and QPS 151/516/393 with zero
+errors. Default nprobe 8 at concurrency 4 is still p99 27.35 ms, so the
+service setting is explicit and lower nprobe must stay above the recall floor.
+Report: `../labs/reports/T132_QUERY_FAST_PATH.md`.
 
 ### S4 first slice (2026-12-12)
 
 `experiments/query_slo.py` measures the real JSON HTTP search endpoint on a
-read-only 1M SIFT1M collection, `e8ivf`, nprobe 8. With 1,000 requests per run,
-concurrency 1/4/8 gives p99 21.15/98.13/193.48 ms and QPS 69.02/68.93/67.78.
-All runs have zero errors, but all fail the local 20 ms p99 target. Read-only
-searches now skip the process lock; the native scan still uses the four
-available cores, so higher concurrency trades p50 for CPU contention.
+read-only 1M SIFT1M collection, `e8ivf`, nprobe 8. The first S4b slice gave
+p99 21.15/98.13/193.48 ms and QPS 69.02/68.93/67.78 at concurrency 1/4/8.
+All runs had zero errors but failed the local 20 ms p99 target. T132 closes
+that gate: an int8 candidate scan reads 4x fewer bytes, exact float32 rerank
+keeps recall, and native scans release the GIL. At nprobe 8/2/1, concurrency
+1/4/8 now gives p99 9.79/14.85/17.83 ms and QPS 151/516/393 with zero errors.
+The nprobe 8 control at concurrency 4 is p99 27.35 ms, so the lower probe
+counts are an explicit service setting. Local 1,000-query recall is 1.0000 at
+nprobe 2 and 0.9993 at nprobe 1.
 A separate 100k exact slice adds `max_concurrent` admission control and a
 fail-closed `503`/`Retry-After` path; it holds ~46 QPS with no errors under the
 cap. `HttpReplicaCluster` / `serve-http --workers N` add read-only process

@@ -188,6 +188,8 @@ future hypha work must not reuse the branch name.
 | T130 | Node payload index | done | `payload-index.js` mirrors Python candidates; Node search, scan, count, update-where, and delete-where use candidates; `MyceliumSnapshot.search` accepts a row subset; compiled predicate still applies. Tests: `tests/payload_index_node.test.mjs`; report: `labs/reports/T130_NODE_PAYLOAD_INDEX.md` |
 | T131 | Snapshot-isolated scans | done | `MyceliumDB.scan_view()` captures sorted keys, deep-copied payloads, optional vectors, prefix and predicate; `ScanView.page()` keeps cursor semantics; live `scan()` stays non-isolated. Tests: `tests/test_scan.py`; report: `labs/reports/T131_SCAN_SNAPSHOT.md` |
 | T132 | Int8 candidate scan and GIL-free concurrent search | done | IVF builds a per-dimension int8 decoded view and scans it with `nearest_l2_subset_i8_f32` (AVX2/FMA, scalar elsewhere); exact f32 rerank keeps neighbors. Native scans release the GIL. 1M SIFT E8-IVF nprobe 8: recall 0.998492, p50 4.91 / p99 7.81 ms, 182.2 QPS, RSS 9,734 MB. HTTP c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393. Reports: `labs/reports/T132_QUERY_FAST_PATH.md`, `labs/reports/S4_QUERY_SLO.md`; receipts `labs/data/t132_q8.json`, `labs/data/s4_q8_*.json` |
+| T133 | Native int8 quantizer | done | `quantize_i8_f32` builds the IVF q8 view in two Rayon passes; byte-identical to NumPy. 1M x 128: 0.256 s / 122 MB transient RSS versus 0.323 s / 976 MB; cold reopen first search 392 ms versus 467 ms. Report: `labs/reports/T133_NATIVE_QUANTIZE.md`; receipts `labs/data/t133_q8.json`, `labs/data/t133_quantize_*.json` |
+| T134 | SQL aggregates and grouping surface | done | Single-table `count`/`sum`/`avg`/`min`/`max`, `GROUP BY`, `HAVING`, alias ordering, empty-input semantics, and SQLSTATE `42803` grouping checks are documented and tested; `version()` reports 0.2.0. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2856,6 +2858,43 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_http_replicas.py` covers preload and per-worker modes.
   The preload path is POSIX/fork-only; other platforms fall back to per-worker
   opens.
+## 2026-12-12 - T133: native int8 quantizer
+
+- `quantize_i8_f32` in `crates/mycelium-core/src/python.rs` computes the
+  per-dimension max in a Rayon reduction and quantizes in a second parallel
+  pass. It writes the int8 output directly and uses round-ties-to-even, so the
+  bytes and scales match `np.rint`.
+- `native.supports_i8_quantize()` / `native.quantize_i8()` expose the kernel;
+  `shadow` compares q8 bytes and scales, `off` falls back to NumPy.
+  `D4IVFPQIndex._ensure_q8()` uses it when present.
+- 1M x 128: native 0.256 s / 122.2 MB transient RSS; NumPy 0.323 s / 976.4 MB.
+  `reopen_first_search_ms` falls from 466.9 ms to 392.0 ms. The full run stays
+  at recall 0.998492, p50 5.14 ms, p99 9.23 ms, 179.2 QPS, 9,734 MB peak RSS.
+- Reproduce: `python experiments/q8_quantize.py --path /tmp/t133_q8.db
+  --mode native --out labs/data/t133_quantize_native.json` and the same with
+  `--mode numpy`.
+- Tests: `tests/test_native_bridge.py` checks exact q8/scale parity, a zero
+  column, and mode behavior; `tests/test_ivf.py` keeps the q8-vs-f32 scan test.
+- Limit: the q8 view is still derived and not persisted; a cold reopen pays the
+  build. Persisting it adds 128 MB to the snapshot and needs a format decision.
+
+## 2026-12-12 - T134: SQL aggregates and grouping surface
+
+- The recovered single-table SQL executor supports `count`, `sum`, `avg`,
+  `min`, `max`, `count(*)`, `GROUP BY`, and `HAVING`. Non-aggregate columns
+  must appear in `GROUP BY` (SQLSTATE `42803`); aggregate queries cannot use
+  vector ordering; empty input gives `count = 0` and `NULL` for the other
+  aggregates.
+- `docs/SQL.md` now lists the grammar and grouped example instead of claiming
+  aggregates are unsupported. `labs/PRD_COMPATIBILITY.md` marks the L1
+  aggregate/group-by slice done for the single-table surface; online schema
+  migration remains.
+- `version()` now reports `MyceliumDB 0.2.0` from the package version instead
+  of the stale 0.1.0 string.
+- Tests: `tests/test_sql_engine.py` covers grouping, HAVING, alias ordering,
+  empty-input aggregates, and grouping errors; `tests/test_sql_pgwire.py`
+  covers the wire path.
+
 ## 2026-12-12 - T132: int8 candidate scan and GIL-free concurrent search
 
 - `D4IVFPQIndex` builds a per-dimension int8 view (`_decoded_q8`,

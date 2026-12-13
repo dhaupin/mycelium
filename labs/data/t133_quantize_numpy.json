@@ -1,0 +1,16 @@
+{
+  "schema": "mycelium-q8-quantize@1",
+  "code_version": "0.2.0",
+  "path": "/tmp/t133_q8.db",
+  "mode": "numpy",
+  "shape": [
+    1000000,
+    128
+  ],
+  "seconds": 0.322836,
+  "base_rss_mb": 3605.1,
+  "peak_rss_mb": 4581.5,
+  "transient_rss_mb": 976.4,
+  "q8_bytes": 128000000,
+  "scale_bytes": 512
+}

@@ -1,10 +1,11 @@
 """SQL execution over a Mycelium collection.
 
 The read slice supports one table, SELECT with payload predicates, one vector
-ordering expression, LIMIT/OFFSET, and a small catalog. The L1 write slice adds
-single-table INSERT, UPDATE, and DELETE with the same predicate evaluator. It
-still does not support joins, aggregates, DDL, or multi-statement transactions;
-those fail with a clear error rather than being approximated.
+ordering expression, LIMIT/OFFSET, aggregates, GROUP BY/HAVING, and a small
+catalog. The L1 write slice adds single-table INSERT, UPDATE, and DELETE with
+the same predicate evaluator. It still does not support joins, subqueries,
+SELECT DISTINCT, DDL, or multi-statement transactions; those fail with a clear
+error rather than being approximated.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import __version__
 from ..db import MyceliumDB
 from ..planner import build_select_plan
 from ..search_budget import SearchBudget
@@ -995,7 +997,7 @@ class Engine:
             for value in expression.args
         ]
         if name in ("version", "pg_version"):
-            return "MyceliumDB 0.1.0 on PostgreSQL-compatible wire 3.0"
+            return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
         if name == "current_schema":
             return "public"
         if name == "current_database":

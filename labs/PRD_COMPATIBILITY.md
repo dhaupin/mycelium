@@ -53,7 +53,7 @@ SQL is the first door.
 | Level | Surface | Status |
 | --- | --- | --- |
 | L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
-| L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by | next |
+| L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by | done for the single-table SQL slice; online schema migration remains |
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
 | L3 | transactions and savepoints within one shard | later |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire later | after L1 |
@@ -79,7 +79,8 @@ The sequence matters:
 2. Writes, filters, vector search, and `EXPLAIN`.
 3. `pgwire`, `pg_catalog`, and `information_schema`; this is the gate for
    claiming native RDS/Supabase-direct compatibility.
-4. Joins, aggregates, subqueries, and transactions for the Postgres subset.
+4. Joins, subqueries, and transactions for the Postgres subset. Aggregates and
+   `GROUP BY`/`HAVING` are in the single-table slice.
 5. Supabase-style HTTP stage 2, after the Postgres door is credible.
 6. Additional Postgres-family surfaces and dialects.
 
