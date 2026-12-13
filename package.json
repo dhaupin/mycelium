@@ -65,7 +65,8 @@
     "lint:packs": "coreforge lint-packs",
     "update": "coreforge update",
     "update:check": "coreforge update --check",
-    "doctor": "coreforge doctor"
+    "doctor": "coreforge doctor",
+    "prebuild": "npm ci --prefix web --include=dev --no-audit --no-fund"
   },
   "devDependencies": {
     "wrangler": "4.172.1",
