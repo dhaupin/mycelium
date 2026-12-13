@@ -15,7 +15,8 @@ account, or network hop in the local read path.
 
 - **Python:** 3.11 or newer, plus numpy.
 - **Node:** 20 or newer.
-- **Rust:** optional, only for the library crate or the native wheel.
+- **Rust:** 1.85 or newer, optional; only for the library crate or the
+  native wheel.
 - **Storage:** one writer per database path. Readers use a shared lock.
 
 ## Install
