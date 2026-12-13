@@ -591,9 +591,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   packet is awaiting a real roster; default remains 6+5.
 - [Coreforge](https://github.com/dhaupin/coreforge) is 1.4.1: the React site
   shell and Jekyll docs rig; it explicitly has no server layer. The cutover is
-  merged (T150); docs are live at `docs.creadev.org/mycelium`. The public site
-  waits on the `mycelium-pub` Pages dashboard build command (`npm run build`,
-  root `web`, output `dist`). See [DEPLOY.md](./DEPLOY.md).
+  live (T150): the public site and `docs.creadev.org/mycelium` both serve the
+  new build. See [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
   carries corpus hashes and licenses; `experiments/scale_contract.py validate`

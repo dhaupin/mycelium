@@ -234,9 +234,9 @@ experiments/              generators, benchmarks, legacy builder only
 - Cutover status (2026-12-13): PR #70 is merged as `0f12f8d` on `staging` and
   fast-forwarded to `main`. The docs deploy is green; `https://docs.creadev.org/mycelium/`
   and the `/format`, `/filters`, and `/db` pages return 200.
-- Remaining operator step: the Cloudflare Pages build still fails for the new
-  site. Set the `mycelium-pub` project root to `web`, build command to
-  `npm run build`, output to `dist`, and Node 22 (the repo now carries
-  `.nvmrc`). Production still serves the old Python-generated site until that
-  dashboard change lands and the next `main` build succeeds. Then run the
-  production smoke and the legacy redirect checks.
+- Production cutover (2026-12-13): the `mycelium-pub` Pages build is green with
+  root `web`, command `npm run build`, output `dist`, and Node 22. The deployed
+  site renders 27/27 routes; all extensionless routes return 200 after the
+  trailing-slash redirect; 25 legacy redirects resolve; the sitemap has 27
+  canonical URLs; robots.txt points at it; CSP/HSTS/X-Frame/Referrer headers
+  are present; and the production receipt smoke passes.

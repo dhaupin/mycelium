@@ -34,8 +34,10 @@ npm ci
 ```bash
 python -m pytest -q
 npm run test:edge
-python -m experiments.build_web
-git diff --exit-code -- web/dist labs/data
+npm run build
+npm run doctor
+python -m pytest -q tests/test_web_contract.py
+git diff --exit-code -- labs/data
 ```
 
 For Pages Functions changes, also run:
@@ -50,8 +52,10 @@ npm run smoke:edge
 - **One writer per database path.** Do not add a second writer to make a test
   pass.
 - **Portable by default.** A snapshot must survive a Python/Node boundary.
-- **Generated output is committed.** Edit `experiments/build_web.py`, not
-  `web/dist/`. The drift gate is `git diff --exit-code -- web/dist labs/data`.
+- **Generated site output is not committed.** Edit `web/src`, `web/public`, or
+  `site.config.js`, then run `npm run build`. `web/dist/` is ignored. If you
+  changed community or lane data, run `python -m experiments.build_web` first
+  to refresh `web/public/data`, then rebuild.
 - **No new dependency without a reason.** Prefer the standard library unless
   the dependency is measured and necessary.
 

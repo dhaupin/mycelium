@@ -7,11 +7,10 @@ SIFT auto profile gives 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4
 p99 19.47 ms, and 2.26 GiB steady RSS; build peak is 7.8 GiB. Next is T139
 (24-hour soak and crash matrix), which still needs a durable host, then T140
 (format freeze) and 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully
-published. T42/T52 collection remains paused behind ADR-53/C1. T150 is the active coreforge site migration; all 27
-routes build, the docs and staging workflows are in place, and `web/dist` is
-no longer committed. Its checklist is in `labs/COREFORGE_MIGRATION.md`; the
-remaining operator steps are the Pages dashboard build command, the first docs
-deploy, production smoke, and the PR. The codec registry has
+published. T42/T52 collection remains paused behind ADR-53/C1. T150 is done: the
+coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
+a green production smoke, and `docs.creadev.org/mycelium` serving the new
+docs. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
 planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
@@ -200,7 +199,7 @@ future hypha work must not reuse the branch name.
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
-| T150 | Coreforge site migration | in_progress | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; docs live and green; 27 routes, workflows, redirects, and built contract test pass. Blocked on the Cloudflare Pages dashboard build command (`npm run build`, root `web`, output `dist`, Node 22); production still serves the old site. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
+| T150 | Coreforge site migration | done | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; production Pages build green; 27/27 routes, 25 legacy redirects, 27 sitemap URLs, headers, docs, and the production receipt smoke pass. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
