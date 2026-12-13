@@ -9,6 +9,29 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Compact storage and chunked build (T141/T144).** Vector rows preserve
+  `float32` instead of upcasting to `float64`, and E8 IVF codes use the
+  smallest safe integer width (`int8` on SIFT1M). The 1M SIFT steady RSS drops
+  from 2,628.6 MB to 1,406.1 MB, snapshot from 243 MB to 224 MB, and build peak
+  from 7.8 GB to 4.6 GB. Report: `labs/reports/T141_COMPACT_STORAGE.md`.
+- **Adaptive nprobe and batch search (T143).** `adaptive_nprobe` probes extra
+  cells when centroid margins are close; `search_batch` and
+  `POST /v1/collections/{name}/search-batch` share one warmed index. On 1M
+  SIFT, adaptive 1.4 raises recall from 0.969 to 0.985 at nprobe 4/150
+  candidates. Report: `labs/reports/T141_COMPACT_STORAGE.md`.
+- **Fork-safe COW replicas (T142).** Four forked 1M workers share 1.33 GB PSS.
+  Workers disable the native Rayon pool after fork by default; `--native-in-workers`
+  opts back in only when the caller has verified it is safe.
+- **Bounded 1M crash drill (T139).** `experiments/durability_drill.py` runs
+  SIGKILL, WAL replay, verify, search, and a read-only reader; three 1M cycles
+  pass. The 24-hour soak still needs a durable host.
+- **Snapshot layout controls (T145).** `persist_index=False` drops the 1M
+  snapshot from 224.0 MB to 178.5 MB (-20.3%) and rebuilds the index on open;
+  `snapshot_compresslevel` accepts 0-9. Defaults are unchanged.
+- **Format freeze (T140).** MYCS1/2/3/4, MYCD1/2/3, snapshot meta v1, and the
+  default packed-E8/D4 descriptor digests are pinned by
+  `tests/test_format_freeze.py`. No magic or header changed. Report:
+  `labs/reports/T140_FORMAT_FREEZE.md`.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
   `web/src`, and `web/public` with coreforge 1.4.1. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.

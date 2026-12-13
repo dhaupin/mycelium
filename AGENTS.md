@@ -282,8 +282,27 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-12)
+## Current notes (2026-12-13)
 
+- T141/T144: vector rows preserve `float32`; E8 IVF codes choose `int8` when
+  they fit and promote to `int16`/`int32`/`int64` otherwise. On 1M SIFT steady
+  RSS is 1.41 GB (from 2.63 GB), snapshot 224 MB (from 243 MB), build peak
+  4.61 GB (from 7.82 GB), recall 0.973. Reports:
+  `labs/reports/T141_COMPACT_STORAGE.md`,
+  `labs/data/t141_compact_storage.json`.
+- T143: `adaptive_nprobe`/`adaptive_extra` and `search_batch()`; HTTP
+  `/v1/collections/{name}/search-batch`. Adaptive 1.4 raises 1M SIFT recall
+  from 0.969 to 0.985 at fixed nprobe 4 / 150 candidates. Default stays fixed.
+- T142: forked `HttpReplicaCluster` workers share arrays COW but must not use
+  the parent's native Rayon pool. Workers disable native by default;
+  `--native-in-workers` opts in. Four 1M workers share ~1.33 GB PSS.
+- T139: `experiments/durability_drill.py` passes three 1M SIGKILL/replay/
+  reader cycles. The 24-hour soak still needs a durable host.
+- T140: `tests/test_format_freeze.py` pins MYCS1/2/3/4, MYCD1/2/3, snapshot
+  meta v1, and the default packed-E8/D4 descriptor digests. Report:
+  `labs/reports/T140_FORMAT_FREEZE.md`.
+- T145: `persist_index=False` drops the 1M snapshot from 224.0 MB to 178.5 MB
+  (-20.3%) and rebuilds on open; `snapshot_compresslevel` accepts 0-9.
 - Version: `0.2.0`.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is

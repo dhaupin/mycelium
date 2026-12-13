@@ -1,0 +1,20 @@
+{
+  "adaptive_1_4": {
+    "p50_ms": 3.246,
+    "p99_ms": 5.252,
+    "qps": 289.6,
+    "recall_at_10": 0.985
+  },
+  "batch": {
+    "note": "batch preserves per-query latency; it removes repeated API setup, not scan work."
+  },
+  "candidates": 150,
+  "corpus": "sift1m",
+  "fixed_nprobe4": {
+    "p50_ms": 2.916,
+    "p99_ms": 4.255,
+    "qps": 336.4,
+    "recall_at_10": 0.969
+  },
+  "queries": 200
+}

@@ -50,6 +50,10 @@ def _worker_main(
     try:
         if config["rayon_threads"]:
             os.environ["RAYON_NUM_THREADS"] = str(config["rayon_threads"])
+        if db is not None and not config.get("native_in_workers"):
+            # A forked child cannot safely use the parent's native Rayon pool.
+            # Keep the shared arrays, but use the Python scan path in workers.
+            os.environ["MYCELIUM_NATIVE"] = "off"
         if db is None:
             db = MyceliumDB.open(
                 path,
@@ -131,6 +135,7 @@ class HttpReplicaCluster:
         rayon_threads: int | None = None,
         warm_index: bool = False,
         preload: bool = True,
+        native_in_workers: bool = False,
     ):
         if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
             raise ValueError("workers must be an integer of at least 2")
@@ -163,6 +168,7 @@ class HttpReplicaCluster:
             "nprobe": nprobe,
             "rayon_threads": rayon_threads,
             "warm_index": warm_index,
+            "native_in_workers": bool(native_in_workers),
         }
         self.preload = bool(preload)
         self.preloaded = False

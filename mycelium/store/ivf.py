@@ -67,6 +67,29 @@ class D4IVFPQIndex:
 
     code_dtype = np.int64
 
+    @staticmethod
+    def _smallest_int_dtype(max_abs: int) -> np.dtype:
+        for dtype in (np.int8, np.int16, np.int32, np.int64):
+            if max_abs <= int(np.iinfo(dtype).max):
+                return np.dtype(dtype)
+        return np.dtype(np.int64)
+
+    def _ensure_code_dtype(self, target) -> None:
+        target = np.dtype(target)
+        if target.itemsize > np.dtype(self.code_dtype).itemsize:
+            self._code_chunks = [chunk.astype(target) for chunk in self._code_chunks]
+            self.code_dtype = target
+
+    def _promote_codes(self, codes: np.ndarray) -> np.ndarray:
+        if not codes.size:
+            return codes
+        max_abs = int(np.max(np.abs(codes.astype(np.int64))))
+        target = self._smallest_int_dtype(max_abs)
+        self._ensure_code_dtype(target)
+        if codes.dtype != np.dtype(self.code_dtype):
+            codes = codes.astype(self.code_dtype)
+        return codes
+
     def __init__(
         self,
         dim: int,
@@ -76,6 +99,8 @@ class D4IVFPQIndex:
         affine: bool = True,
         seed: int = 0,
         train_sample: int = 10000,
+        adaptive_nprobe: float | None = None,
+        adaptive_extra: int = 2,
         quantizer=None,
     ):
         self.pq = (
@@ -88,6 +113,10 @@ class D4IVFPQIndex:
         self.candidates = candidates
         self.seed = seed
         self.train_sample = train_sample
+        if adaptive_nprobe is not None and float(adaptive_nprobe) <= 0:
+            raise ValueError("adaptive_nprobe must be positive or None")
+        self.adaptive_nprobe = adaptive_nprobe
+        self.adaptive_extra = max(1, int(adaptive_extra))
         self.centroids: np.ndarray | None = None
         self._lists: list[list[int]] = []
         self._list_arrays: list[np.ndarray | None] = []
@@ -208,18 +237,29 @@ class D4IVFPQIndex:
                 codes[offset] = self.pq.encode(
                     vectors[offset] - self.centroids[int(labels[offset])]
                 )
-            return codes
+            return self._promote_codes(codes)
         batch_size = 8192
-        first = encode_batch(
-            vectors[:1] - self.centroids[labels[:1]]
-        )
-        codes = np.empty((len(vectors), *first.shape[1:]), dtype=self.code_dtype)
-        codes[0] = first[0]
-        for start in range(1, len(vectors), batch_size):
+        codes = None
+        for start in range(0, len(vectors), batch_size):
             end = min(start + batch_size, len(vectors))
             shifted = vectors[start:end] - self.centroids[labels[start:end]]
-            codes[start:end] = encode_batch(shifted)
-        return codes
+            batch = encode_batch(shifted)
+            max_abs = (
+                int(np.max(np.abs(batch.astype(np.int64)))) if batch.size else 0
+            )
+            self._ensure_code_dtype(self._smallest_int_dtype(max_abs))
+            if codes is None:
+                codes = np.empty(
+                    (len(vectors), *batch.shape[1:]), dtype=self.code_dtype
+                )
+            elif codes.dtype != np.dtype(self.code_dtype):
+                widened = np.empty(
+                    (len(vectors), *batch.shape[1:]), dtype=self.code_dtype
+                )
+                widened[:start] = codes[:start]
+                codes = widened
+            codes[start:end] = batch
+        return self._promote_codes(codes)
 
     def _ensure_list_csr(self) -> None:
         """Build the CSR posting lists once; this is the portable index state."""
@@ -439,7 +479,17 @@ class D4IVFPQIndex:
         centroid_distances = np.sum(
             (self.centroids - query_array) ** 2, axis=1
         )
-        cells = np.argsort(centroid_distances)[:probes]
+        order = np.argsort(centroid_distances)
+        if (
+            nprobe is None
+            and self.adaptive_nprobe is not None
+            and len(order) > probes
+        ):
+            near = max(float(centroid_distances[order[0]]), 1e-12)
+            edge = float(centroid_distances[order[probes]])
+            if edge <= near * float(self.adaptive_nprobe):
+                probes = min(self.nlist, probes + self.adaptive_extra)
+        cells = order[:probes]
         self._ensure_decoded_order()
         self._ensure_q8()
         ranges = self._cell_positions(cells)
@@ -473,6 +523,13 @@ class D4IVFPQIndex:
         }
         return [int(candidate_ids[i]) for i in positions], distances
 
+    def search_batch(self, queries, k: int = 1, nprobe=None, candidates=None):
+        """Search a batch while sharing one warmed index and centroid table."""
+        return [
+            self.search(query, k=k, nprobe=nprobe, candidates=candidates)
+            for query in queries
+        ]
+
     def payload(self, index: int):
         return self._payloads[index]
 
@@ -498,6 +555,8 @@ class D4IVFPQIndex:
             "nlist": self.nlist,
             "nprobe": self.nprobe,
             "candidates": self.candidates,
+            "adaptive_nprobe": self.adaptive_nprobe,
+            "adaptive_extra": self.adaptive_extra,
             "affine": self.pq.affine,
             "cell_scale": self.pq.cell_scale,
             "centroids": self.centroids,
@@ -515,6 +574,8 @@ class D4IVFPQIndex:
         self.nlist = meta["nlist"]
         self.nprobe = meta["nprobe"]
         self.candidates = meta["candidates"]
+        self.adaptive_nprobe = meta.get("adaptive_nprobe")
+        self.adaptive_extra = int(meta.get("adaptive_extra", 2))
         self.pq.affine = meta["affine"]
         self.pq.cell_scale = meta["cell_scale"]
         if self.pq.affine:
@@ -522,11 +583,15 @@ class D4IVFPQIndex:
             self.pq.scale = np.asarray(arrays["scale"], dtype=float)
         self.centroids = np.asarray(arrays["centroids"], dtype=float)
         codes = np.asarray(arrays["codes"])
-        if codes.dtype != self.code_dtype:
+        if codes.dtype.kind == "i" and codes.dtype.itemsize <= 8:
+            self.code_dtype = codes.dtype
+        elif codes.dtype != self.code_dtype:
             codes = codes.astype(self.code_dtype)
         self._code_chunks = [codes]
         self._labels = [int(value) for value in arrays["labels"]]
-        vector_chunk = np.asarray(vectors, dtype=float)
+        vector_chunk = np.asarray(vectors)
+        if vector_chunk.dtype.kind != "f":
+            vector_chunk = vector_chunk.astype(np.float64)
         labels_array = np.asarray(self._labels, dtype=np.int64)
         decoded_chunk = (
             self.centroids[labels_array].astype(np.float32)

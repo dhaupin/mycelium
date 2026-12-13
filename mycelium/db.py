@@ -903,6 +903,13 @@ class MyceliumDB:
             candidates = self.store.nearest(vector, k=len(self), **kwargs)
         return [match for match in candidates if predicate(match.payload)][:k]
 
+    def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
+        """Search several vectors against the same warmed index."""
+        self._check_open()
+        if k <= 0:
+            raise ValueError("k must be positive")
+        return [self.search(vector, k=k, **kwargs) for vector in vectors]
+
     def search_with_budget(
         self,
         vector,

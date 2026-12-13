@@ -15,8 +15,8 @@ def test_e8_codes_are_narrow_and_decoded_chunks_are_float32():
     index.fit(data).add(data)
 
     state = index.state_dict()
-    assert state["codes"].dtype == np.int32
-    assert index._code_chunks[0].dtype == np.int32
+    assert state["codes"].dtype == np.int8
+    assert index._code_chunks[0].dtype == np.int8
     assert index._decoded_chunks[0].dtype == np.float32
 
 
@@ -65,3 +65,26 @@ def test_empty_add_is_a_noop_after_fit():
     index.fit(data)
     assert index.add(np.empty((0, 8))) is index
     assert len(index) == 0
+
+
+def test_e8_codes_promote_when_coordinates_exceed_int8():
+    data = np.random.default_rng(7).normal(size=(100, 8)) * 1000.0
+    index = E8IVFPQIndex(
+        8, nlist=2, nprobe=1, candidates=20, affine=True, cell_scale=1e-6
+    )
+    index.fit(data).add(data)
+    assert index.code_dtype.itemsize > 1
+    assert index._code_chunks[0].dtype == index.code_dtype
+
+
+def test_e8_code_dtype_survives_state_round_trip():
+    data = _data()
+    index = E8IVFPQIndex(8, nlist=4, nprobe=2, candidates=50, affine=True)
+    index.fit(data).add(data)
+    state = index.state_dict()
+    meta = {key: value for key, value in state.items() if not isinstance(value, np.ndarray)}
+    arrays = {key: value for key, value in state.items() if isinstance(value, np.ndarray)}
+    loaded = E8IVFPQIndex(8, nlist=4, nprobe=2, candidates=50, affine=True)
+    loaded.load_state(meta, arrays, data, [None] * len(data))
+    assert loaded.code_dtype == np.int8
+    assert loaded._code_chunks[0].dtype == np.int8

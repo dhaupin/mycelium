@@ -1195,6 +1195,7 @@ def cmd_serve_http(args) -> dict:
             request_timeout=args.request_timeout,
             warm_index=args.warm_index,
             preload=args.preload,
+            native_in_workers=args.native_in_workers,
         )
         try:
             cluster.start()
@@ -1970,6 +1971,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--api-key", action="append", default=[])
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
+    serve_http.add_argument("--native-in-workers", action="store_true")
     serve_http.add_argument("--max-concurrent", type=int)
     serve_http.add_argument("--request-timeout", type=float)
     serve_http.add_argument("--workers", type=int, default=1)

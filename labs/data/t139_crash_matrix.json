@@ -1,0 +1,60 @@
+{
+  "base": "/tmp/t144b_1m.db",
+  "cycles": [
+    {
+      "count": 1000045,
+      "killed_after_s": 2.064,
+      "reader_returncode": 0,
+      "reader_stderr": "",
+      "ready": "ready",
+      "search_hits": 5,
+      "target": "/tmp/mycelium-t139-ptas6nc1/cycle-0.db",
+      "verify_ok": true,
+      "wal": {
+        "acknowledged": false,
+        "path": "/tmp/mycelium-t139-ptas6nc1/cycle-0.db.wal",
+        "pending": true,
+        "repaired": null
+      },
+      "wal_repaired": null,
+      "writer_stderr": ""
+    },
+    {
+      "count": 1000041,
+      "killed_after_s": 2.069,
+      "reader_returncode": 0,
+      "reader_stderr": "",
+      "ready": "ready",
+      "search_hits": 5,
+      "target": "/tmp/mycelium-t139-ptas6nc1/cycle-1.db",
+      "verify_ok": true,
+      "wal": {
+        "acknowledged": false,
+        "path": "/tmp/mycelium-t139-ptas6nc1/cycle-1.db.wal",
+        "pending": true,
+        "repaired": null
+      },
+      "wal_repaired": null,
+      "writer_stderr": ""
+    },
+    {
+      "count": 1000033,
+      "killed_after_s": 2.069,
+      "reader_returncode": 0,
+      "reader_stderr": "",
+      "ready": "ready",
+      "search_hits": 5,
+      "target": "/tmp/mycelium-t139-ptas6nc1/cycle-2.db",
+      "verify_ok": true,
+      "wal": {
+        "acknowledged": false,
+        "path": "/tmp/mycelium-t139-ptas6nc1/cycle-2.db.wal",
+        "pending": true,
+        "repaired": null
+      },
+      "wal_repaired": null,
+      "writer_stderr": ""
+    }
+  ],
+  "ok": true
+}

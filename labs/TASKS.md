@@ -1,12 +1,15 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T138 is done at `479eb56`. New stores default to
-`index="auto"`: exact below 50k vectors, then `e8ivf`/`ivf` at scale. The 1M
-SIFT auto profile gives 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4
-p99 19.47 ms, and 2.26 GiB steady RSS; build peak is 7.8 GiB. Next is T139
-(24-hour soak and crash matrix), which still needs a durable host, then T140
-(format freeze) and 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully
+Current focus: T141/T144/T143/T142 are done. Compact storage preserves
+float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB (from 2.63
+GiB), snapshot 224 MB (from 243 MB), build peak 4.61 GiB (from 7.82 GiB), and
+recall is 0.973. Chunked fit/receipts and 100k index adds remove the build
+peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
+Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
+disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
+24-hour soak still needs a durable host. Next is T140 (format freeze) and
+0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully
 published. T42/T52 collection remains paused behind ADR-53/C1. T150 is done: the
 coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
@@ -198,6 +201,13 @@ future hypha work must not reuse the branch name.
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
+| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak still needs a durable host. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
+| T140 | Format freeze for 0.3.0 | done | Frozen magic/header versions, default descriptor digests, snapshot meta v1; `tests/test_format_freeze.py`; report `labs/reports/T140_FORMAT_FREEZE.md`. 0.3.0 tag/publish remains |
+| T141 | Compact vector and code storage | done | float32 vector rows, int8 E8 codes with promotion, 1.41 GiB steady RSS, 224 MB snapshot; report `labs/reports/T141_COMPACT_STORAGE.md` |
+| T142 | Copy-on-write replica memory | done | Four forked 1M workers share 1.33 GiB PSS; native Rayon disabled after fork by default; `--native-in-workers` opt-in |
+| T143 | Adaptive nprobe and batch search | done | `adaptive_nprobe`/`adaptive_extra`, `search_batch()`, HTTP search-batch; 1M recall 0.969 -> 0.985 at adaptive 1.4 |
+| T144 | Chunked index build and receipts | done | 10k fit sample, 100k adds, 50k receipt chunks; build peak 4.61 GiB |
+| T145 | Snapshot compression and layout | done | `persist_index=False` drops 1M snapshot 224.0 MB -> 178.5 MB (-20.3%) and rebuilds on open; `snapshot_compresslevel` 0-9; receipt `labs/data/t145_snapshot_layout.json` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
 | T150 | Coreforge site migration | done | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; production Pages build green; 27/27 routes, 25 legacy redirects, 27 sitemap URLs, headers, docs, and the production receipt smoke pass. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

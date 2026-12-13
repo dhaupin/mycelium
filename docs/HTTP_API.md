@@ -46,7 +46,10 @@ timed-out request body gets `408` with code `57014`. See
 requires `--read-only` and a flushed snapshot; writes are not supported in a
 replica set. On POSIX, the parent opens and warms the snapshot before forking,
 so workers share the read-only arrays copy-on-write. `--no-preload` opens a
-separate database per worker instead. Each worker has its own metrics and
+separate database per worker instead. Forked workers disable the native Rayon
+pool by default because it is not fork-safe; `--native-in-workers` opts back in
+only when the caller has verified it is safe. A four-worker 1M SIFT set shares
+about 1.33 GB PSS. Each worker has its own metrics and
 reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 
 ## Endpoints
@@ -57,6 +60,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
+| `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
 | `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
 | `GET` | `/v1/collections/{name}/records/{key}` | One record. |
 | `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |

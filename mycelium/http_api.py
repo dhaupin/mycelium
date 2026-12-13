@@ -397,6 +397,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._error(404, f"collection not found: {name}", "42P01")
         if rest == ["search"] and method == "POST":
             return self._search(table)
+        if rest == ["search-batch"] and method == "POST":
+            return self._search_batch(table)
         if rest == ["records"] and method == "GET":
             return self._records(table, query)
         if rest == ["records"] and method == "POST":
@@ -445,6 +447,42 @@ class _Handler(BaseHTTPRequestHandler):
                     for match in result.matches
                 ],
                 "explain": result.explain.to_dict(),
+            },
+        )
+
+    def _search_batch(self, table):
+        body = self._body()
+        vectors = body.get("vectors")
+        if not isinstance(vectors, list) or not vectors:
+            raise ValueError("vectors must be a non-empty array")
+        if len(vectors) > 64:
+            raise ValueError("at most 64 vectors are allowed per batch")
+        if any(not isinstance(vector, list) for vector in vectors):
+            raise ValueError("each vector must be an array")
+        k = body.get("k", 10)
+        if not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
+            raise ValueError(f"k must be between 1 and {MAX_LIMIT}")
+        where = body.get("where")
+        if where is not None and not isinstance(where, dict):
+            raise ValueError("where must be an object")
+        with self.server.api.read_lock():
+            results = self.server.api.db.search_batch(
+                vectors, k=k, where=where
+            )
+        self._send(
+            200,
+            {
+                "results": [
+                    [
+                        {
+                            "key": match.key,
+                            "distance": float(match.distance),
+                            "payload": match.payload,
+                        }
+                        for match in matches
+                    ]
+                    for matches in results
+                ]
             },
         )
 

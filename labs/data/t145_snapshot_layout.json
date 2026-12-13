@@ -1,0 +1,10 @@
+{
+  "compresslevel": 6,
+  "corpus": "sift1m",
+  "count": 1000000,
+  "note": "persist_index=False removes the saved index state; reopen rebuilds it from codes.",
+  "saved_bytes": 45558784,
+  "saved_percent": 20.3,
+  "with_index_bytes": 224017542,
+  "without_index_bytes": 178458758
+}

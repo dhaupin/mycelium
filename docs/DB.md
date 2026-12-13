@@ -28,6 +28,16 @@ database use and failure. The shared byte contract is in
   4-aligned dimensions. The resolved index is persisted; existing snapshots
   keep their stored index. Pass `index=` to choose a different profile. See
   [LANES.md](/mycelium/lanes).
+- **Compact storage.** Vector rows keep their input `float32` or `float64`
+  width; compact snapshots record `vector_dtype` and restore that width. E8 IVF
+  codes use the smallest safe integer dtype (`int8`, `int16`, `int32`, or
+  `int64`) and promote automatically if a later chunk needs more range. On 1M
+  SIFT this keeps steady RSS at 1.4 GB and the snapshot at 224 MB. Index build
+  fits a 10k sample and adds 100k chunks.
+- **Adaptive search.** `E8IVFPQIndex`/`D4IVFPQIndex` accept
+  `adaptive_nprobe` and `adaptive_extra`; a query probes extra cells when the
+  next centroid is close to the nearest one. The default remains fixed nprobe.
+  `search_batch()` shares one warmed index across a batch.
 - **Read-only means read-only.** A readonly handle supports reads, search,
   `backup` (when its WAL is empty), `verify`, and `export_portable`; `put`,
   `put_many`, `delete`, and `flush` raise `PermissionError`.

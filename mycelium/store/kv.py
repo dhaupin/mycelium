@@ -163,6 +163,8 @@ class MyceliumKV:
         space: str | None = None,
         fit_policy: str = "warn",
         fit_saturation_threshold: float = 0.01,
+        persist_index: bool = True,
+        snapshot_compresslevel: int = 6,
         **index_kwargs,
     ):
         if dim <= 0:
@@ -181,6 +183,14 @@ class MyceliumKV:
             raise ValueError("fit_saturation_threshold must be between 0 and 1")
         self.fit_policy = policy
         self.fit_saturation_threshold = threshold
+        self.persist_index = bool(persist_index)
+        if not isinstance(snapshot_compresslevel, int) or isinstance(
+            snapshot_compresslevel, bool
+        ):
+            raise ValueError("snapshot_compresslevel must be an integer")
+        if not 0 <= snapshot_compresslevel <= 9:
+            raise ValueError("snapshot_compresslevel must be between 0 and 9")
+        self.snapshot_compresslevel = snapshot_compresslevel
         self.fit_generation = 0
         self.fit_sha256: str | None = None
         self.fit_basis: str | None = None
@@ -215,6 +225,7 @@ class MyceliumKV:
                 ) from error
         self.index_mode = index
         self.index_name = index
+        self.vector_dtype: np.dtype | None = None
         self.metric = metric
         self.compact = compact
         self.compact_codec = compact_codec or "packed-residual-e8"
@@ -291,11 +302,20 @@ class MyceliumKV:
         )
 
     def _vector(self, vector) -> np.ndarray:
-        array = np.asarray(vector, dtype=float).reshape(-1)
+        array = np.asarray(vector)
+        if array.dtype.kind != "f":
+            array = array.astype(np.float64)
+        elif array.dtype not in (np.float32, np.float64):
+            array = array.astype(np.float32)
+        array = array.reshape(-1)
         if array.shape != (self.dim,):
             raise ValueError(f"expected a {self.dim}-vector")
         if not np.all(np.isfinite(array)):
             raise ValueError("vector must contain finite values")
+        if self.vector_dtype is None:
+            self.vector_dtype = array.dtype
+        elif array.dtype != self.vector_dtype:
+            array = array.astype(self.vector_dtype)
         return array
 
     def _ensure_index(self) -> None:
@@ -306,12 +326,18 @@ class MyceliumKV:
             self.index_name = resolved
         self._index = self._make_index()
         if self._vectors:
-            matrix = np.asarray(self._vectors)
-            add_matrix = getattr(self._index, "add_matrix", None)
-            if add_matrix is not None:
-                add_matrix(matrix, list(self._keys))
-            else:
-                self._index.add(matrix, list(self._keys))
+            count = len(self._vectors)
+            fit = getattr(self._index, "fit", None)
+            if fit is not None:
+                step = max(1, count // 10_000)
+                fit(np.asarray(self._vectors[::step]))
+            batch_size = 100_000
+            for start in range(0, count, batch_size):
+                end = min(start + batch_size, count)
+                self._index.add(
+                    np.asarray(self._vectors[start:end]),
+                    list(self._keys[start:end]),
+                )
             set_rows = getattr(self._index, "set_vector_rows", None)
             if set_rows is not None:
                 set_rows(self._vectors)
@@ -340,6 +366,53 @@ class MyceliumKV:
             return "decoded"
         return "mixed"
 
+    def _chunked_saturation(self, codec, batch_size: int = 50_000) -> dict:
+        coordinates = vectors = total = 0
+        worst = 0.0
+        limit = 0
+        for start in range(0, len(self._vectors), batch_size):
+            report = saturation(codec, self._vectors[start : start + batch_size])
+            coordinates += report["coordinates"]
+            vectors += report["vectors"]
+            total += report["total_coordinates"]
+            worst = max(worst, report["worst_scale_ratio"])
+            limit = report["limit"]
+        return {
+            "coordinates": coordinates,
+            "vectors": vectors,
+            "total_coordinates": total,
+            "limit": limit,
+            "worst_scale_ratio": worst,
+        }
+
+    def _chunked_reconstruction(self, codec, raw, batch_size: int = 50_000) -> dict | None:
+        count = 0
+        squared = 0.0
+        relative = 0.0
+        max_abs = 0.0
+        for start in range(0, len(raw), batch_size):
+            indices = raw[start : start + batch_size]
+            report = reconstruction(
+                codec,
+                [self._vectors[index] for index in indices],
+                [self._codes[index] for index in indices],
+            )
+            if report is None:
+                continue
+            size = report["vectors"]
+            count += size
+            squared += report["rmse"] ** 2 * size
+            relative += report["mean_relative_l2"] * size
+            max_abs = max(max_abs, report["max_abs"])
+        if not count:
+            return None
+        return {
+            "vectors": count,
+            "rmse": round(float(np.sqrt(squared / count)), 6),
+            "mean_relative_l2": round(float(relative / count), 6),
+            "max_abs": round(float(max_abs), 6),
+        }
+
     def fit_report(self) -> dict:
         """Return the fit receipt for the current in-memory corpus."""
         codec = self._codec
@@ -361,24 +434,24 @@ class MyceliumKV:
             measured = self.fit_saturation
             reconstructed = self.fit_reconstruction
         else:
-            measured = saturation(codec, self._vectors) if self._vectors else {
-                "coordinates": 0,
-                "vectors": 0,
-                "total_coordinates": 0,
-                "limit": 0,
-                "worst_scale_ratio": 0.0,
-            }
+            measured = (
+                self._chunked_saturation(codec)
+                if self._vectors
+                else {
+                    "coordinates": 0,
+                    "vectors": 0,
+                    "total_coordinates": 0,
+                    "limit": 0,
+                    "worst_scale_ratio": 0.0,
+                }
+            )
             raw = [
                 index
                 for index, source in enumerate(self._vector_basis)
                 if source == "original"
             ]
             if raw and self._codes:
-                reconstructed = reconstruction(
-                    codec,
-                    [self._vectors[index] for index in raw],
-                    [self._codes[index] for index in raw],
-                )
+                reconstructed = self._chunked_reconstruction(codec, raw)
             else:
                 reconstructed = None if basis == "decoded" else self.fit_reconstruction
         try:
@@ -425,11 +498,14 @@ class MyceliumKV:
         if not self.compact:
             raise ValueError("refit requires a compact store")
         if vectors is not None:
-            array = np.asarray(vectors, dtype=float)
+            array = np.asarray(vectors)
+            if array.dtype.kind != "f":
+                array = array.astype(np.float64)
             if array.shape != (len(self), self.dim):
                 raise ValueError(
                     f"refit vectors must have shape ({len(self)}, {self.dim})"
                 )
+            self.vector_dtype = array.dtype
             self._vectors = [array[index].copy() for index in range(len(array))]
             self._vector_basis = ["original"] * len(array)
         before = self.fit_report()
@@ -691,7 +767,11 @@ class MyceliumKV:
 
     def put_many(self, keys, vectors, payloads=None) -> "MyceliumKV":
         key_list = list(keys)
-        array = np.asarray(vectors, dtype=float)
+        array = np.asarray(vectors)
+        if array.dtype.kind != "f":
+            array = array.astype(np.float64)
+        elif array.dtype not in (np.float32, np.float64):
+            array = array.astype(np.float32)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
         if len(key_list) != len(array):
@@ -995,6 +1075,8 @@ class MyceliumKV:
             "index_resolved": self.index_name,
             "index_kwargs": self.index_kwargs,
             "count": len(self._keys),
+            "vector_dtype": str(self.vector_dtype or np.dtype(np.float32)),
+            "persist_index": self.persist_index,
             "keys": self._keys,
             "payloads": self._payloads,
             "lane_visibility": self.lane_visibility,
@@ -1057,14 +1139,15 @@ class MyceliumKV:
                 "reconstruction": self.fit_reconstruction,
             }
         else:
+            vector_dtype = self.vector_dtype or np.dtype(np.float32)
             arrays["vectors"] = (
-                np.asarray(self._vectors, dtype=np.float32)
+                np.asarray(self._vectors, dtype=vector_dtype)
                 if self._vectors
-                else np.empty((0, self.dim), dtype=np.float32)
+                else np.empty((0, self.dim), dtype=vector_dtype)
             )
         index_meta: dict = {}
         index_arrays: dict = {}
-        if not self._dirty and self._index is not None:
+        if self.persist_index and not self._dirty and self._index is not None:
             state = self._index.state_dict()
             if state:
                 for key, value in state.items():
@@ -1084,6 +1167,7 @@ class MyceliumKV:
         with open(temporary, "wb") as handle:
             np.savez_compressed(
                 handle,
+                compresslevel=self.snapshot_compresslevel,
                 meta=np.array(json.dumps(meta, allow_nan=False)),
                 index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
                 **arrays,
@@ -1159,7 +1243,14 @@ class MyceliumKV:
                     compact_codes = []
                     vectors = np.empty((0, meta["dim"]), dtype=float)
             else:
-                vectors = np.asarray(data["vectors"], dtype=float)
+                vectors = np.asarray(data["vectors"])
+                if vectors.dtype.kind != "f":
+                    vectors = vectors.astype(np.float64)
+                elif vectors.dtype not in (np.float32, np.float64):
+                    vectors = vectors.astype(np.float32)
+            declared_dtype = meta.get("vector_dtype")
+            if declared_dtype in ("float32", "float64"):
+                vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
             index_meta = (
                 json.loads(str(data["index_meta"]))
                 if "index_meta" in data.files
@@ -1209,6 +1300,7 @@ class MyceliumKV:
         store = cls(**options)
         store._keys = list(meta["keys"])
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
+        store.vector_dtype = vectors.dtype
         store._vectors = [vectors[index] for index in range(len(vectors))]
         store.index_name = meta.get("index_resolved") or store._resolved_index_name()
         if (
@@ -1269,6 +1361,7 @@ class MyceliumKV:
         else:
             store._codes = None
         store._dirty = True
+        store.persist_index = bool(meta.get("persist_index", True))
         if index_meta.get("type"):
             store._index = store._make_index()
             store._index.load_state(

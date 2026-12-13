@@ -1,0 +1,37 @@
+{
+  "after": {
+    "build_peak_rss_mb": 6962.5,
+    "snapshot_bytes": 223947557,
+    "steady_rss_mb": 1406.1
+  },
+  "before": {
+    "build_peak_rss_mb": 7820.3,
+    "snapshot_bytes": 243473407,
+    "steady_rss_mb": 2628.6
+  },
+  "chunked_build": {
+    "build_peak_rss_mb": 4610.1,
+    "snapshot_bytes": 224017538,
+    "steady_rss_mb": 1415.5,
+    "total_s": 99.85
+  },
+  "code_dtype": "int8",
+  "corpus": "sift1m",
+  "count": 1000000,
+  "dim": 128,
+  "q8_dtype": "int8",
+  "search": {
+    "p50_ms": 3.087,
+    "p99_ms": 4.369,
+    "qps": 318.1,
+    "recall_at_10": 0.973
+  },
+  "service": {
+    "errors": 0,
+    "p50_ms": 10.715,
+    "p95_ms": 16.914,
+    "p99_ms": 19.453,
+    "qps": 343.951
+  },
+  "vector_dtype": "float32"
+}

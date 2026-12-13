@@ -600,3 +600,22 @@ def test_constructor_rejects_bad_limits(tmp_path):
             HttpApiServer(db, worker_id=-1)
     finally:
         db.close()
+
+
+def test_search_batch_returns_one_result_list_per_vector(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/v1/collections/documents/search-batch",
+        {"vectors": [[1, 0, 0, 0], [0, 1, 0, 0]], "k": 1},
+    )
+    assert status == 200
+    assert [row[0]["key"] for row in body["results"]] == ["a", "b"]
+    status, body = call(
+        api,
+        "POST",
+        "/v1/collections/documents/search-batch",
+        {"vectors": []},
+    )
+    assert status == 400

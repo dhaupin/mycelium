@@ -172,3 +172,51 @@ def test_validation():
     with pytest.raises(ValueError):
         store.nearest([0, 0, 0, 0], k=0)
     assert store.nearest([0, 0, 0, 0]) == []
+
+
+def test_persist_index_false_rebuilds_on_open_and_compresslevel(tmp_path):
+    data = _data(200, 8)
+    keys = _keys(200)
+    with_store = MyceliumKV(
+        8,
+        index="e8ivf",
+        path=tmp_path / "with.db",
+        compact=True,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+        nlist=4,
+    )
+    with_store.put_many(keys, data)
+    with_store._ensure_index()
+    with_store._index.warm()
+    with_store.flush()
+    with_size = (tmp_path / "with.db").stat().st_size
+
+    without = MyceliumKV(
+        8,
+        index="e8ivf",
+        path=tmp_path / "without.db",
+        compact=True,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+        nlist=4,
+        persist_index=False,
+        snapshot_compresslevel=1,
+    )
+    without.put_many(keys, data)
+    without._ensure_index()
+    without._index.warm()
+    without.flush()
+    without_size = (tmp_path / "without.db").stat().st_size
+    assert without_size < with_size
+
+    reopened = MyceliumKV.load(
+        tmp_path / "without.db", index="e8ivf", compact=True, log=False
+    )
+    assert reopened.persist_index is False
+    assert reopened._dirty is True
+    assert len(reopened._index) == 0
+    reopened._ensure_index()
+    assert reopened.nearest(data[3], k=3)

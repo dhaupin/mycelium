@@ -62,7 +62,10 @@ class E8ProductQuantizer:
         prepared = self._prepare(blocks)
         points = e8.quantize_batch(prepared.reshape(-1, 8))
         points = points.reshape(len(array), self.n_blocks, 8)
-        return np.rint(2.0 * points).astype(np.int32)
+        values = np.rint(2.0 * points)
+        if values.size and float(np.max(np.abs(values))) > np.iinfo(np.int32).max:
+            return values.astype(np.int64)
+        return values.astype(np.int32)
 
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
@@ -208,3 +211,16 @@ class E8IVFPQIndex(D4IVFPQIndex):
         quantizer = E8ProductQuantizer(dim, affine=affine, cell_scale=cell_scale)
         super().__init__(dim, quantizer=quantizer, affine=affine, **kwargs)
         self._kind = "e8ivf"
+
+    def fit(self, vectors) -> "E8IVFPQIndex":
+        super().fit(vectors)
+        array = np.asarray(vectors, dtype=float)
+        sample = self._sample(array)
+        if len(sample):
+            labels = self._assign(sample)
+            codes = self.pq.encode_batch(sample - self.centroids[labels])
+            max_abs = (
+                int(np.max(np.abs(codes.astype(np.int64)))) if codes.size else 0
+            )
+            self.code_dtype = self._smallest_int_dtype(max_abs)
+        return self

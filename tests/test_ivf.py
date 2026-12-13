@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from mycelium.store import D4IVFPQIndex, kmeans, native
+from mycelium.store import D4IVFPQIndex, E8IVFPQIndex, kmeans, native
 
 
 def _blobs(seed=0, n=300):
@@ -181,3 +181,25 @@ def test_ivf_q8_release_rebuilds_before_add():
     assert len(index) == len(data) + 100
     assert found[0] == truth
     assert index._decoded_chunks == []
+
+
+def test_adaptive_nprobe_expands_and_batch_matches_single():
+    data = np.random.default_rng(11).normal(size=(2000, 8))
+    index = E8IVFPQIndex(
+        8,
+        nlist=16,
+        nprobe=2,
+        candidates=50,
+        adaptive_nprobe=10.0,
+        adaptive_extra=2,
+    )
+    index.fit(data).add(data)
+    query = data[7]
+    index.search(query, k=5)
+    adaptive_scanned = index.last_scanned
+    index.search(query, k=5, nprobe=2)
+    fixed_scanned = index.last_scanned
+    assert adaptive_scanned >= fixed_scanned
+    batch = index.search_batch([query, data[8]], k=5, nprobe=2)
+    single = [index.search(query, k=5, nprobe=2), index.search(data[8], k=5, nprobe=2)]
+    assert batch == single
