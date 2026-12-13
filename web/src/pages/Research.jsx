@@ -58,7 +58,7 @@ export default function Research() {
           <ul className="sub">
             <li>The 3D/4D cut-and-project code runs, but has not been validated against known icosahedral diffraction data.</li>
             <li>Generic duoprism intersections are not duoprisms; the 120-vertex case is not the 600-cell.</li>
-            <li>Network shards, replication, consensus, and cross-shard transactions are outside the current contract.</li>
+            <li>Network shards, multi-writer replication, consensus, and cross-shard transactions are outside the current contract. Local one-way replication and an HTTP target exist.</li>
             <li>Synthetic 100% recall is not a real-corpus claim.</li>
           </ul>
           <h2 className="section-title">Why a store cares</h2>

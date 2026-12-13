@@ -15,8 +15,8 @@ def _text(name: str) -> str:
 
 def test_home_names_the_product_and_the_three_audience_routes():
     home = _text("Home.jsx")
-    assert "Three promises" in home
-    assert "Proof, not vibes" in home
+    assert "Three properties" in home
+    assert "Measured holdout" in home
     assert "What is real" in home
     assert "Not yet" in home
     site = SITE.read_text(encoding="utf-8")
@@ -118,3 +118,57 @@ def test_scale_page_publishes_the_s2_table_and_its_caveats():
     assert "competitor-parity claim" in scale
     assert "cold" in scale
     assert "1.0 s for flat" in scale
+
+
+def test_marketing_copy_drops_unqualified_time_and_tracking_claims():
+    home = _text("Home.jsx")
+    site = SITE.read_text(encoding="utf-8")
+    assert "ten minutes" not in home
+    assert "918-document" not in home
+    assert "no tracking" not in site
+    assert "nothing hidden" not in site
+    assert "replication, or consensus" not in home
+
+
+def test_legal_pages_are_filled_and_describe_real_handling():
+    privacy = _text("Privacy.jsx")
+    terms = _text("Terms.jsx")
+    assert "legal placeholder" not in privacy
+    assert "legal placeholder" not in terms
+    assert "localStorage" in privacy
+    assert "Cloudflare" in privacy
+    assert "30-day" in privacy
+    assert "MIT" in terms
+    assert "not an offer" in terms
+    assert "availability guarantee" in terms
+
+
+def test_root_and_docs_do_not_reintroduce_stale_claims():
+    paths = [
+        ROOT / "README.md",
+        ROOT / "HUMANS.md",
+        ROOT / "LEGAL.md",
+        ROOT / "SECURITY.md",
+        ROOT / "DEPLOY.md",
+        ROOT / "AGENTS.md",
+        ROOT / "site.config.js",
+        ROOT / "docs" / "index.md",
+        ROOT / "docs" / "AUDIT.md",
+        ROOT / "docs" / "BENCHMARK.md",
+        ROOT / "experiments" / "web_marketing.py",
+    ]
+    stale = (
+        "890 Python",
+        "23 skipped",
+        "ready to promote",
+        "918-document",
+        "Not real yet: network shards, replication",
+        "0.1.x",
+        "nothing hidden",
+        "no tracking",
+        "ten minutes",
+    )
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        for phrase in stale:
+            assert phrase not in text, f"{path.name}: {phrase}"

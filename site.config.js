@@ -120,7 +120,7 @@ export default {
   // One list feeds both headers; the launcher sits LEFT of the burger.
   // The struct family members that carry this site's build, docs, and QA.
   apps: [
-    { order: 10, id: 'vant', name: 'Vant', url: 'https://vant.creadev.org', blurb: 'The agent OS that remembers its own work.' },
+    { order: 10, id: 'vant', name: 'Vant', url: 'https://vant.creadev.org', blurb: 'A separate agent-memory project.' },
     { order: 20, id: 'coreforge', name: 'Coreforge', url: 'https://coreforge.creadev.org', blurb: 'The site rig behind this landing and docs shell.' },
     { order: 30, id: 'prestruct', name: 'Prestruct', url: 'https://prestruct.creadev.org', blurb: 'Build-time prerendering and structured data.' },
     { order: 40, id: 'freestruct', name: 'Freestruct', url: 'https://freestruct.creadev.org', blurb: 'The after-build SEO layer for the baked tree.' },
@@ -162,7 +162,7 @@ export default {
       priority: '0.8',
       changefreq: 'monthly',
       meta: {
-        title: 'Search your notes in ten minutes | mycelium',
+        title: 'Search your own notes locally | mycelium',
         description:
           'One install, one default E8 lane, and one portable MYCS3 snapshot. A local vector search on-ramp with no server or account.',
       },
@@ -354,7 +354,7 @@ export default {
       meta: {
         title: '24-cell | mycelium',
         description:
-          'The 24-cell: the D4 lattice Voronoi cell, the densest 4D packing, and the geometry behind the D4 quantizer.',
+          'The 24-cell: the Voronoi cell of the D4 lattice, the densest 4D lattice packing, and the geometry behind the D4 quantizer.',
       },
     },
     {
@@ -393,7 +393,7 @@ export default {
       changefreq: 'yearly',
       meta: {
         title: 'Terms | mycelium',
-        description: 'Terms of use for the mycelium shell and this site: what you may build with it, and the warranty it does not carry.',
+        description: 'Terms for this informational site, the MIT software license, acceptable use, and the absence of a service warranty.',
       },
     },
     {
@@ -402,7 +402,7 @@ export default {
       changefreq: 'yearly',
       meta: {
         title: 'Privacy | mycelium',
-        description: 'What this site collects: nothing hidden, no tracking states to find, and no third-party script reading your page.',
+        description: 'What this site stores locally, what the host may log, and how the browser lab and lane receipts handle data.',
       },
     },
   ],

@@ -175,9 +175,9 @@ failure receipt instead of letting the OOM killer end the run. The 10M synthetic
 result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
 832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
 is in `labs/reports/S3_STREAM.md`; the SIFT1M 10M corpus and a durable host are
-still needed for the SIFT gate. A phone can run the 60-second soak and small
-slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while the
-streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
+still needed for the SIFT gate. A laptop or small VM can run the 60-second soak and
+small slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while
+the streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
 worker. Use a 16-24 GB host with the native wheel for the gate.
 
 The 0.2.0 native wheel covers Linux x86_64, macOS arm64, and Windows x86_64.

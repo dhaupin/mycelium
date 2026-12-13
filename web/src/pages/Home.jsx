@@ -21,11 +21,11 @@ export default function Home() {
           <h1>A database engine for geometric vector codes.</h1>
           <p className="lede">
             Mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes, Node
-            reads and writes, and one checksummed snapshot moves between them without a service
-            in the middle.
+            reads and writes, and one checksummed portable <code>MYCS3</code> snapshot moves
+            between them without a service in the middle.
           </p>
           <div className="cta-row">
-            <Link className="btn btn-primary" to="/hobbyist">Start in ten minutes</Link>
+            <Link className="btn btn-primary" to="/hobbyist">Start locally</Link>
             <Link className="btn btn-ghost" to="/developer">Build with the API</Link>
           </div>
           <p className="sub">
@@ -42,32 +42,33 @@ export default function Home() {
           </pre>
           <div className="chips">
             <span className="chip">93 B per 64D E8 code</span>
-            <span className="chip">0.953 MB compact snapshot</span>
-            <span className="chip">99.0% recall@10</span>
-            <span className="chip">21.5 ms Node load</span>
+            <span className="chip">10k x 64D: 0.953 MB compact</span>
+            <span className="chip">10k x 64D: 99.0% recall@10</span>
+            <span className="chip">918-chunk Vant slice: 21.5 ms load</span>
           </div>
           <p className="sub">
-            Measured on the committed fixed corpus and the 918-document Vant slice. Timings are
-            one local core; they are receipts, not promises.
+            These are historical receipts from the named harnesses, not a claim about your corpus.
+            The compact figures are the 10k x 64D receipt; the Node load is the 918-chunk Vant
+            slice. Timings are one local core; results vary by host.
           </p>
         </div>
       </section>
 
       <section className="section">
         <div className="wrap">
-          <h2 className="section-title">Three promises</h2>
-          <p className="sub">What the storage layer guarantees, before any benchmark claims.</p>
+          <h2 className="section-title">Three properties</h2>
+          <p className="sub">What the storage layer is tested for, before any benchmark claims.</p>
           <div className="grid">
             <article className="card">
               <h3><span className="glyph">◆</span> Codes you can decode</h3>
-              <p>Every stored vector has an exact decoder and a known error budget. No opaque embedding blob and no vendor-only index format.</p>
+              <p>Every stored vector has a deterministic decoder and a measured error budget. Compact lanes are lossy: you get the quantized vector back, not the original input. No opaque embedding blob and no vendor-only index format.</p>
             </article>
             <article className="card">
               <h3><span className="glyph">◆</span> Portable by default</h3>
               <p>A checksummed MYCS3 snapshot is the interchange format. Python and Node read the same bytes, with the same keys and payloads.</p>
             </article>
             <article className="card">
-              <h3><span className="glyph">◆</span> A frontier, not magic</h3>
+              <h3><span className="glyph">◆</span> A measured frontier</h3>
               <p>E8, D4, residual, and packed lanes are measured on bytes, MSE, recall, and latency. The default lane is explicit and replaceable.</p>
             </article>
           </div>
@@ -79,19 +80,20 @@ export default function Home() {
           <h2 className="section-title">How it works</h2>
           <p className="sub">Encode once, move bytes, decode the candidates that matter.</p>
           <div className="pipeline">
-            <div className="pipe-step"><span className="pipe-n">1</span><div><strong>Encode</strong><span> A vector is quantized to a compact E8 or D4 code with an exact decoder.</span></div></div>
+            <div className="pipe-step"><span className="pipe-n">1</span><div><strong>Encode</strong><span> A vector is quantized to a compact E8 or D4 code with a deterministic decoder.</span></div></div>
             <div className="pipe-step"><span className="pipe-n">2</span><div><strong>Snapshot</strong><span> The code, manifest, and fitted parameters become one checksummed MYCS3 file. Deltas append to a MYCD3 journal.</span></div></div>
-            <div className="pipe-step"><span className="pipe-n">3</span><div><strong>Search</strong><span> A query is encoded the same way, candidates come from the code or an index, and the decoded vector reranks them exactly.</span></div></div>
+            <div className="pipe-step"><span className="pipe-n">3</span><div><strong>Search</strong><span> A query is encoded the same way, candidates come from the code or an index, and the decoded candidates are reranked with exact float32 distance. That is not exact original-vector recall.</span></div></div>
           </div>
         </div>
       </section>
 
       <section className="section">
         <div className="wrap">
-          <h2 className="section-title">Proof, not vibes</h2>
+          <h2 className="section-title">Measured holdout</h2>
           <p className="sub">
             The public holdout is 20 Newsgroups LSA. Recall is against exact brute force, not a
-            synthetic self-hit.
+            synthetic self-hit. These are lane receipts on one corpus, not universal ranking
+            claims.
           </p>
           <div className="table-wrap">
             <table className="attacks">

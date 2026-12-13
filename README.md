@@ -11,8 +11,8 @@
 **0.2.0 research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
 
 mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
-Node reads and writes, and one checksummed snapshot moves between them without a
-service in the middle.
+Node reads and writes, and one checksummed portable `MYCS3` snapshot moves
+between them without a service in the middle.
 
 Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/mycelium-db),
 [PyPI](https://pypi.org/project/mycelium-db/), and
@@ -20,19 +20,21 @@ Public package: **`mycelium-db`** on [npm](https://www.npmjs.com/package/myceliu
 Node CLI: **`mycelium-db`**. Optional native Python wheel:
 **`mycelium-db-native`**.
 
-**[Start in ten minutes](https://mycelium.creadev.org/hobbyist)** ·
+**[Start locally](https://mycelium.creadev.org/hobbyist)** ·
 **[Build with the API](https://mycelium.creadev.org/developer)** ·
-**[See the proof](https://mycelium.creadev.org/d4-store)**
+**[See the receipts](https://mycelium.creadev.org/d4-store)**
 
-## Three promises
+## Three properties
 
-- **Codes you can decode.** Every stored vector has an exact decoder and a known
-  error budget. No opaque embedding blob and no vendor-only index format.
+- **Codes you can decode.** Every stored vector has a deterministic decoder and
+  a measured error budget. Compact lanes are lossy: the decoder returns the
+  quantized vector, not the original float32 input. No opaque embedding blob and
+  no vendor-only index format.
 - **Portable by default.** A checksummed `MYCS3` snapshot is the interchange
   format. Python and Node read the same bytes, with the same keys and payloads.
-- **A frontier, not a magic index.** E8, D4, residual, and packed lanes are
-  measured on bytes, MSE, recall, and latency. The default lane is explicit and
-  can be replaced.
+- **A measured frontier, not a magic index.** E8, D4, residual, and packed lanes
+  are measured on bytes, MSE, recall, and latency. The default lane is explicit
+  and can be replaced.
 
 ## Pick your lane
 
@@ -47,17 +49,19 @@ defaults, and on-ramp do.
 
 ## How it works
 
-1. **Encode.** A vector is quantized to a compact E8 or D4 code. The code has an
-   exact decoder and a measured error budget.
+1. **Encode.** A vector is quantized to a compact E8 or D4 code. The code has a
+   deterministic decoder and a measured error budget.
 2. **Snapshot.** The code, manifest, and fitted parameters become one
    checksummed `MYCS3` file. Deltas append to a `MYCD3` journal.
 3. **Search.** A query is encoded the same way, candidates come from the code or
-   an index, and the decoded vector reranks them exactly.
+   an index, and the decoded candidates are reranked with exact float32
+   distance. That is not exact original-vector recall.
 
-## Proof, not vibes
+## Measured holdout
 
 The public holdout is 20 Newsgroups LSA. Recall is against exact brute force,
-not a synthetic self-hit.
+not a synthetic self-hit. These are lane receipts on one corpus, not universal
+ranking claims.
 
 | lane | bytes / 64D vector | real holdout recall@10 | role |
 | --- | ---: | ---: | --- |
@@ -70,6 +74,9 @@ not a synthetic self-hit.
 
 ## Performance receipts
 
+These are historical receipts from the named harnesses, not current promises.
+The benchmark gate is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+
 On a 512 × 64D package slice: open 0.35 ms, 512-vector batch put 12 ms, warm
 search 0.09 ms, export 37 ms. A cold import takes about 121 ms and the first
 compact flush about 266 ms; the flush includes fitting and encoding every
@@ -77,16 +84,18 @@ vector.
 
 On synthetic 64D clustered data, the D4 IVF index reaches **99.85% recall@10 at
 0.30 ms/query** at 10k vectors, versus 1.14 ms for brute force. At 40k vectors
-it holds **98.8% at 0.71 ms**, versus 5.64 ms for brute force. One local core,
-receipts not promises.
+it holds **98.8% at 0.71 ms**, versus 5.64 ms for brute force. These are one
+local core's receipts; results vary by host and corpus.
 
 We are not yet claiming a win against mature ANN systems at million-vector
 scale. The S2 first slice adds fair-tuned FAISS, pgvector, and Qdrant baselines
-on SIFT1M. FAISS flat is 6.7x faster than the current Python flat path at the
-same recall; Mycelium's snapshot is 3.4x smaller. Qdrant reaches 0.967 recall
-at 1.14 ms p50 and pgvector 0.973-0.975 at 4.53-5.39 ms. The default
-`auto` profile now selects E8-IVF at 1M: 0.971 recall at 3.38 ms p50 and
+on SIFT1M. FAISS flat is 6.7x faster than the S2 Python flat path at the same
+recall; Mycelium's snapshot is 3.4x smaller. Qdrant reaches 0.967 recall at
+1.14 ms p50 and pgvector 0.973-0.975 at 4.53-5.39 ms. T138's `auto` profile
+selected E8-IVF at 1M: 0.971 recall at 3.38 ms p50 and
 5.96 ms p99 direct, or 19.47 ms p99 through the HTTP service at concurrency 4.
+Later T141-T145 receipts are in `labs/data/`; they do not turn this into a
+universal claim.
 See [scale & baselines](https://mycelium.creadev.org/scale) and
 [labs/reports/S2_BASELINES.md](labs/reports/S2_BASELINES.md).
 
@@ -149,7 +158,8 @@ DB contract is in
 
 **Not yet**
 
-- Network shards, replication, or consensus.
+- Network shards, multi-writer replication, or consensus. Local one-way
+  replication and an HTTP target exist; they are not a distributed cluster.
 - Cross-shard transactions or online rebalancing.
 - A managed service or hosted control plane.
 - A `SearchSpec`-driven query planner. Search identity is in the lane spec and
@@ -172,18 +182,20 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T84, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T154, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
-  browser lab, browser benchmark arena, release lane, and marketing site are
-  wired end to end. Research forks T10/T11 remain open.
+  browser lab, browser benchmark arena, community audit ladder, release lane,
+  and marketing site are wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge cutover builds 27 routes and is ready to promote; docs are at
+  coreforge 1.4.1 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 890 Python (23 skipped), 247 Node, plus native wheels on Linux
-  x86_64, Linux aarch64, macOS arm64, and Windows x86_64. CI also installs the
-  packed npm tarball and the built Python wheel in clean environments.
+- **Tests:** 948 Python tests passed, 247 Node tests passed. CI builds and
+  tests native wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows
+  x86_64. The 0.2.0 PyPI native release carries Linux x86_64, macOS arm64, and
+  Windows x86_64; CI builds Linux aarch64 for the next release. CI also installs
+  the packed npm tarball and the built Python wheel in clean environments.
 - **Release:** 0.2.0 is tagged and live on npm, PyPI, and crates.io;
   `mycelium-db-native` 0.2.0 is live on PyPI with all three wheels (Linux
   x86_64, macOS arm64, Windows x86_64). CI now builds a fourth Linux aarch64

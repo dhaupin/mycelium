@@ -4,8 +4,8 @@
 > document records naming facts and operational disclosures. It does not grant
 > or narrow rights on its own, and it is not legal advice.
 
-> **Version 1.0** | **mycelium-db 0.1.0 research preview** | Last reviewed
-> 2026-12-11
+> **Version 1.1** | **mycelium-db 0.2.0 research preview** | Last reviewed
+> 2026-12-13
 
 ## License
 
@@ -99,7 +99,7 @@ Requested for trademark hygiene, not as a license condition:
 If this project contributes to research:
 
 ```text
-mycelium-db (Version 0.1.0). Compact portable vector and key-value storage on
+mycelium-db (Version 0.2.0). Compact portable vector and key-value storage on
 D4/E8 lattices. https://github.com/dhaupin/mycelium
 ```
 
@@ -107,7 +107,7 @@ D4/E8 lattices. https://github.com/dhaupin/mycelium
 
 ### Research preview
 
-`mycelium-db` 0.1.0 is a research preview. APIs, file formats, defaults, and
+`mycelium-db` 0.2.0 is a research preview. APIs, file formats, defaults, and
 performance characteristics may change. Do not assume production stability,
 backward compatibility, or data durability without your own validation.
 
@@ -148,9 +148,20 @@ Unknown codecs and unknown container versions fail closed by design.
 
 ### Benchmarks and receipts
 
-Benchmark numbers in the repository are local receipts produced by the recorded
-commands and hardware. They are not universal performance claims, SLAs, or
-guarantees for your workload.
+Benchmark numbers in the repository and on the site are local receipts produced
+by the recorded commands and hardware. They are not universal performance
+claims, SLAs, or guarantees for your workload. A lane or index result is tied to
+its corpus, split, seed, and configuration; do not transplant it to another
+workload without measuring.
+
+### Website content
+
+The public site is informational. Marketing copy, benchmark tables, diagrams,
+and roadmap statements are not an offer, a service commitment, or a warranty.
+The MIT license in [LICENSE](LICENSE) governs use of the software; this document
+does not add restrictions to that license. The site's privacy page describes
+the current data handling, and third-party hosts and registries have their own
+terms.
 
 ### External services and AI providers
 
@@ -190,7 +201,7 @@ responsible for auditing your dependency tree and complying with those licenses.
 | --- | --- |
 | Type | Embedded vector and key-value storage library |
 | License | MIT ([LICENSE](LICENSE)) |
-| Status | 0.1.0 research preview |
+| Status | 0.2.0 research preview |
 | Commercial use | Allowed under MIT |
 | Target users | Developers building local, edge, browser, or serverless storage |
 | Production ready | No; validate your own durability and security requirements |

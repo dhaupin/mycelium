@@ -1,12 +1,15 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: T152 is the community audit ladder. `scripts/ops/audit.py` wraps
-the S0 scale and S5 soak harnesses with durable work directories and audit
-envelopes; `sift100k`/`sift1m` and the 24-hour soak stay opt-in, never init
-defaults. T153 hardens manifest paths and the HTTP query row cap; T154 adds the
-opt-in data-only lane solve loop and the marketing/docs links. T151 is the
-web/docs polish pass after the coreforge cutover.
+Current focus: T155 is the content truth pass after the T152/T154 audit
+ladder. It removes stale version/test/status copy, qualifies benchmark and
+decoder claims, replaces the privacy and terms placeholders with real site
+copy, and adds source-contract tests for the corrected marketing claims.
+T152 is the community audit ladder; `scripts/ops/audit.py` wraps the S0 scale
+and S5 soak harnesses with durable work directories and audit envelopes;
+`sift100k`/`sift1m` and the 24-hour soak stay opt-in, never init defaults. T153
+hardens manifest paths and the HTTP query row cap; T154 adds the opt-in
+data-only lane solve loop and the marketing/docs links.
 Home CTAs now point at the hobbyist and developer lanes, internal routes use
 client-side links, the suite launcher lists the ten family apps, and the docs
 gain an install/quickstart page. The `react-router-dom` build warning is fixed
@@ -224,6 +227,7 @@ future hypha work must not reuse the branch name.
 | T152 | Community audit ladder and durable ops profiles | done | `scripts/ops/audit.py` + wrappers; durable `~/.local/share/mycelium/audit`; smoke/1h/6h/24h and SIFT 100k/1M; audit envelope; 100k recomputes exact truth; 1M and 24h are opt-in, never init defaults; `docs/AUDIT.md`, nav, README, marketing lanes |
 | T153 | Manifest and HTTP hardening | done | Backup/branch/changefeed reject unsafe manifest paths; remote reader rejects non-http(s) schemes and redirects; HTTP `/v1/query` defaults to the 1000-row cap and rejects a null bypass; tests cover each |
 | T154 | Opt-in community lane solves | done | `audit.py solve` and `soak --solve-jobs` run the existing data-only `lane_worker`; receipts report measured solves/hour and a parallel upper bound; no upload; docs explain the estimate and marginal cost |
+| T155 | Content truth pass for marketing | done | Refreshed README/HUMANS/LEGAL/SECURITY/AGENTS; replaced privacy/terms placeholders with real data-handling and site terms; qualified decoder, recall, snapshot, and historical-receipt claims; corrected replication/status/test counts; added `test_web_marketing` guards for the removed fiction |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |

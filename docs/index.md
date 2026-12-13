@@ -7,9 +7,9 @@ description: "The local vector database, byte formats, codec lanes, and operatio
 
 # Mycelium docs
 
-Mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
-Node reads and writes, and one checksummed snapshot moves between them without
-a service in the middle.
+Mycelium is a 0.2.0 research preview. It stores vectors as compact, decodable E8
+and D4 codes. Python writes, Node reads and writes, and one checksummed portable
+`MYCS3` snapshot moves between them without a service in the middle.
 
 ## Quickstart
 

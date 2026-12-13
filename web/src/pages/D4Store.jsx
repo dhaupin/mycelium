@@ -30,8 +30,9 @@ export default function D4Store() {
           <p className="eyebrow">The store proof</p>
           <h1>The codes have to survive real data.</h1>
           <p className="lede">
-            These are the receipts: recall against exact brute force, candidate fractions,
-            snapshot size, and Python/Node parity. Two indexes are built on D4 cells: a direct 4D
+            These are historical receipts: recall against exact brute force, candidate fractions,
+            snapshot size, and Python/Node parity. They were recorded with the named corpora and
+            code versions; they are not current defaults or universal claims. Two indexes are built on D4 cells: a direct 4D
             index with exact reranking, and a product-quantized index for higher dimensions.
             Synthetic clustered data comes first, then real text embeddings. Timings are pure
             Python/numpy on one core.
@@ -181,9 +182,9 @@ export default function D4Store() {
         <div className="wrap">
           <h2 className="section-title">Persistent KV store</h2>
           <p className="sub">
-            MyceliumKV supports put, get, delete, nearest, and bulk put_many. Snapshots are one
-            compressed .npz: float32 vectors plus a JSON manifest. 10,000 vectors, 64D, 200
-            queries.
+            MyceliumKV supports put, get, delete, nearest, and bulk put_many. The KV snapshot is
+            one compressed .npz with float32 vectors plus a JSON manifest; portable exports are a
+            separate MYCS3 file. 10,000 vectors, 64D, 200 queries.
           </p>
           <pre className="code">{`store = MyceliumKV(64, index="e8ivf", nlist=128, nprobe=8)
 store.put("doc-1", vector, {"title": "..."})
@@ -237,8 +238,9 @@ store.save("data/mycelium.npz")`}</pre>
           <p className="sub">
             Vant's VectorStorage connector boundary ran a real workload: 120 Markdown files became
             918 chunks at 384D. Batch index 287 ms, compact snapshot 0.746 MB, exact-chunk
-            self-hit True, average search 26.6 ms. Vant's per-document addBulk path took 19.9 s
-            for the same corpus.
+            self-hit True, average search 26.6 ms. In the same historical local harness, a
+            per-document addBulk path took 19.9 s for the same corpus; this is not a general Vant
+            benchmark.
           </p>
           <DataTable table={tables[15]} />
           <p className="sub">

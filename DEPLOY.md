@@ -64,7 +64,7 @@ python -m http.server -d web/dist 8000
 ```
 
 `npm run build` is the coreforge wrapper around `prestruct build`; it renders
-all 27 routes into `web/dist`. `npm run doctor` runs the 26 tree gates, including
+all 27 routes into `web/dist`. `npm run doctor` runs the site doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. The Python contract test reads the built tree:
 

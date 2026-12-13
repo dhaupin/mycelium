@@ -2,13 +2,13 @@
 permalink: promotion
 layout: default
 title: "Lane promotion"
-description: "A lane is a versioned codec plus its search identity and publication scope, and \"default\" is a compatibility promise."
+description: "A lane is a versioned codec plus its search identity and publication scope, and \"default\" is a compatibility commitment."
 ---
 
 # Lane promotion
 
 A lane is a versioned codec plus its search identity and publication scope, and
-"default" is a compatibility promise. Promotion is a reviewed decision, not a
+"default" is a compatibility commitment. Promotion is a reviewed decision, not a
 popularity contest and not an automatic metric winner.
 
 ## Current dry run (T41)

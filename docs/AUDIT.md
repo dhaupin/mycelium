@@ -20,7 +20,7 @@ opt-in runs, never the default `mycelium init` behavior.
 
 | Level | Command | Active target | Best for |
 | --- | --- | --- | --- |
-| Smoke | `audit.py soak --level smoke` | 60 s | A laptop, a phone, or a first contribution |
+| Smoke | `audit.py soak --level smoke` | 60 s | A laptop, a small VM, or a first contribution |
 | Short | `audit.py soak --level 1h` | 1 h | A normal workstation or small VM |
 | Standard | `audit.py soak --level 6h` | 6 h | A CI segment or a self-hosted runner |
 | Full | `audit.py soak --level 24h` | 24 h | A durable host with checkpoint/resume |
@@ -188,7 +188,8 @@ host, not universal performance claims.
 ## Host notes
 
 - The soak is small: 16-D vectors and a bounded key space. A laptop, a small
-  Arm VM, or a free-tier instance is enough.
+  Arm VM, or a free-tier instance is enough. Do not assume phone support for the
+  Python soak; the browser lab has separate device caveats.
 - The SIFT 100k profile is the friendly real-corpus run.
 - The SIFT 1M profile wants roughly 8-16 GB RAM for the Python path. Use a
   16 GB host or the native wheel; set `--max-rss-mb` below the host limit so a

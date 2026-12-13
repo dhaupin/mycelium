@@ -51,7 +51,7 @@ export default function Releases() {
         <div className="wrap">
           <h2 className="section-title">0.2.0 · 2026-12-12</h2>
           <p className="sub">
-            First tagged release. The tag is <code>v0.2.0</code>; it is immutable.
+            First tagged release. The tag is <code>v0.2.0</code>; do not move it.
           </p>
           <ul>
             {notes.map((note) => <li key={note}>{note}</li>)}

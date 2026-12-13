@@ -44,8 +44,9 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Browser lab:** local opt-in D4/E8 sweep in a Web Worker; 56 lanes, 1–1000
   runs, no upload path. Synthetic 100% is not a real-corpus result.
 - **Package:** `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` import
-  without research code; the 512x64D slice is 11.8 ms put, 0.086 ms search,
-  40.1 ms export after the first 261.5 ms compact flush.
+  without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
+  put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
+  flush includes fitting and encoding every vector.
 - **Registries:** 0.2.0 is live on npm, PyPI, and crates.io; native PyPI is
   live with all three wheels (Linux x86_64, macOS arm64, Windows x86_64). CI
   now builds a fourth Linux aarch64 wheel for the next release; until then it
@@ -54,8 +55,9 @@ primitive? It is a research preview, not a drop-in vector database.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 
-Not real yet: network shards, replication, consensus, cross-shard transactions,
-and online rebalancing.
+Not real yet: network shards, multi-writer replication, consensus, cross-shard
+transactions, and online rebalancing. Local one-way replication and an HTTP
+target exist; they are not a distributed cluster.
 
 ## Run parallel agents on OpenHands Cloud Canvas
 
@@ -143,7 +145,7 @@ python -m experiments.lane_sweep          # E8/D4 Pareto sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
 npm ci && npm ci --prefix web && npm run build   # static site in web/dist/
-npm run doctor                            # 26 site gates
+npm run doctor                            # site doctor gates
 python -m pytest -q
 node --test tests/lane_edge.test.mjs
 ```
@@ -281,20 +283,20 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 | `docs/` | findings, lanes, sharding |
 | `labs/` | PRD, tasks, laws, decisions, reports, lane program |
 
-## Next
+## Current status
 
-T38 is done: Python exports a top-level shard manifest plus per-shard `MYCS3`;
-Node verifies the manifest, loads every shard, and merges top-k. T39/T40 added a
-real 20 Newsgroups holdout frontier and integrated it into the lane leaderboard.
-T43 added the local browser lab; T41 remains an advisory promotion dry run.
-T44's local verifier and receipt store are done, and the production edge
-receipt store is live with `MYCELIUM_LANE_EDGE_KV`; the staging preview is
-degraded because the Pages UI exposes no Preview binding. Canonical host and
-direct-origin fallback are documented in [docs/HOSTS.md](docs/HOSTS.md).
+T152/T154 are the current handoff: the community audit ladder wraps the S0
+scale and S5 soak harnesses, and `solve --jobs` runs the existing data-only lane
+worker. The 24-hour soak and SIFT 1M profile are opt-in; they are not init
+defaults. Reference SIFT 100k/1M receipts are in `labs/data/audit/`.
 
-The runtime family now includes a site/operations profile for on-prem,
-business-backend, factory-floor, and automation deployments. The scale contract
-is drafted in [labs/PRD_SCALE.md](labs/PRD_SCALE.md); S0 is the next unblocked
-non-code task. The community layer is paused behind ADR-53/C1: it must run on
-MyceliumDB before T42/T52 open. Next: S0/S1 benchmark evidence and C1, then the
-community votes.
+The earlier work is also live: S0/S1 scale receipts, T39/T40 real holdout
+frontier, T43 browser lab, T44/T44h production edge and kill-switch drill,
+T54 succession proof, C1 community store, and T141-T145 storage/query work.
+T42/T52 still need a real roster and real ballots; the default lane remains
+packed-residual-e8 6+5.
+
+The runtime family includes a site/operations profile for on-prem,
+business-backend, factory-floor, and automation deployments. It is a profile
+over the same engine, not a second database. No million-scale or
+safety-certification claim is allowed before the scale evidence exists.

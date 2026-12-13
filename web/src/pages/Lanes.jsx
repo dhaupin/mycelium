@@ -47,8 +47,8 @@ export default function Lanes() {
         <div className="wrap">
           <h2 className="section-title">Synthetic fixed corpus (T33)</h2>
           <p className="sub">
-            corpus e2c290bab8c926e6 · dim 64 · samples 128 · measured with code 0.1.0 · passed
-            56/56
+            corpus e2c290bab8c926e6 · dim 64 · samples 128 · recorded with code 0.1.0
+            (historical receipt) · passed 56/56
           </p>
           <LaneTable table={laneTables.synthetic} highlight="e8.v1.d64.b8.q6.r5" />
         </div>

@@ -10,7 +10,7 @@ export default function Hobbyist() {
       <section className="hero">
         <div className="wrap">
           <p className="eyebrow">Hobbyist lane</p>
-          <h1>Search your own notes in ten minutes.</h1>
+          <h1>Search your own notes locally.</h1>
           <p className="lede">
             One install, one default lane, one portable file. You do not need to know what E8
             means to use it.
@@ -27,8 +27,9 @@ export default function Hobbyist() {
           <h2 className="section-title">1. Install</h2>
           <pre className="code">pip install mycelium-db</pre>
           <p className="sub">
-            Python 3.11+ and numpy. No server, no account, no network calls at query time. From a
-            checkout, use <code>git clone https://github.com/dhaupin/mycelium.git</code> and{' '}
+            Python 3.11+ and numpy. No server, no account, and the local DB path makes no network
+            calls at query time. From a checkout, use{' '}
+            <code>git clone https://github.com/dhaupin/mycelium.git</code> and{' '}
             <code>pip install -e .</code>.
           </p>
         </div>
@@ -71,7 +72,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
           <div className="grid">
             <article className="card">
               <h3>What you get</h3>
-              <p>Compact code-only snapshots, exact-enough reranking, one checksummed file across Python and Node, and local reads with no network hop.</p>
+              <p>Compact code-only snapshots, reranking on decoded vectors, one checksummed file across Python and Node, and local reads with no network hop.</p>
             </article>
             <article className="card">
               <h3>What stays out of your way</h3>
@@ -97,8 +98,8 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
           <h2>When you outgrow the default</h2>
           <p className="sub">
             The developer lane exposes the codec registry, the MYCS3 and MYCD3 formats, and the
-            lane benchmark harness. You can swap search policy without changing the bytes already
-            on disk.
+            lane benchmark harness. Search-policy changes do not rewrite stored codes; private
+            lane visibility is publication control, not encryption.
           </p>
           <Link className="btn btn-primary" to="/developer">Open the developer lane</Link>
         </div>

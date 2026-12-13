@@ -332,15 +332,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
-  Preview: D4, duoprism, Penrose, and research render; build 27/27, doctor 26
-  gates 0 fails; Python 890 passed (23 skipped); geometry tests 15/15.
+  Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
+  doctor gates pass; current full suite is 948 Python and 247 Node; geometry
+  tests 15/15.
 - T151 polish (2026-12-12): home CTAs now go to `/hobbyist` and `/developer`;
   internal route links use `Link`; the suite launcher lists ten family apps;
   docs add `/install` (no trailing slash) with Python, Node, and CLI
   quickstarts. `tests/test_web_contract.py` checks docs links against local
   permalinks. The `react-router-dom` adopter warning is fixed upstream in
   coreforge PR #183. Production web crawl 34 pages, docs crawl 44 pages, no
-  broken links; Python 903 passed (23 skipped), Node 247 passed.
+  broken links; Python 948 passed, Node 247 passed.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
   `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and
@@ -370,14 +371,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next: build 0.2.0 as the first tagged, provenance-bearing release. 0.1.0
-  stays an untagged bootstrap; its registry READMEs are frozen snapshots. Then
-  open T42/T52 collection on the C1 store. The release dry run and non-tag lane
-  are green. C1 now writes roster, proposals, ballots, and receipts to
-  MyceliumDB and exports a read-only `MYCS3` snapshot for `/community`. The
-  roster and votes are still empty, no real ballots exist, and `binding` is
-  false. The lane leaderboard is live at `/lanes`; submissions are data-only
-  through `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
+- Next product work: open T42/T52 collection on the C1 store. 0.2.0 is already
+  tagged and live; 0.1.0 stays an untagged bootstrap and its registry READMEs
+  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
+  writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
+  read-only `MYCS3` snapshot for `/community`. The roster and votes are still
+  empty, no real ballots exist, and `binding` is false. The lane leaderboard is
+  live at `/lanes`; submissions are data-only through
+  `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
   Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
   decoding, and the PyPI OIDC release workflow are in place. The 0.2.0 release
   remains three wheels; the next release adds Linux aarch64.
@@ -430,12 +431,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   outlier corpus, and a 1,071-chunk LSA text holdout. Text sits at the E8 recall
   ceiling and shows no gain, so Hadamard stays opt-in. Report:
   `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
-- SQL stage 1: `python -m mycelium.sql` serves a read-only PostgreSQL-wire
-  subset (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog).
-  Trust auth only; no TLS, writes, joins, or aggregates. `docs/SQL.md`.
-- Tests: 831 Python, 242 Node; conformance 123/123; T62-T84 plus
-  C1/B1 merged on `staging`; CI green with the npm-pack and python-wheel smoke
-  jobs.
+- SQL stage 1: `python -m mycelium.sql` serves a PostgreSQL-wire subset
+  (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog). T97
+  adds `INSERT`/`UPDATE`; `--read-only` opts out. Trust auth only; no TLS,
+  joins, or aggregates. `docs/SQL.md`.
+- Current suite: 948 Python, 247 Node; conformance 123/123; CI green with the
+  npm-pack and python-wheel smoke jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/dist/community.html` reads it through `community-reader.mjs`; stale
@@ -631,8 +632,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   reads actual on-disk metadata, so a wrong codec/bits/shard label fails.
 - T44f: `web/dist/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
-  stop writes with `503`. Production receipt store is live; the real production
-  kill-switch drill remains.
+  stop writes with `503`. Production receipt store is live; the T44h production
+  kill-switch drill passes.
 - T42/T52: evidence gates are clear and C1 now supplies the MyceliumDB store,
   but real votes and a real roster are still not collected. Opening collection
   is an explicit decision. The default remains 6+5.

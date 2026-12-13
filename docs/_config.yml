@@ -23,7 +23,7 @@ site_url: https://mycelium.creadev.org
 apps:
   - name: Vant
     url: https://vant.creadev.org
-    blurb: The agent OS that remembers its own work.
+    blurb: A separate agent-memory project.
   - name: Coreforge
     url: https://coreforge.creadev.org
     blurb: The site rig behind this landing and docs shell.

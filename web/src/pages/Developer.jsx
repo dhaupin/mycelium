@@ -72,13 +72,13 @@ mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
 
       <section className="section">
         <div className="wrap">
-          <h2 className="section-title">The file is the contract</h2>
+          <h2 className="section-title">The file boundary is the contract</h2>
           <div className="table-wrap">
             <table className="attacks">
-              <thead><tr><th>surface</th><th>what it guarantees</th></tr></thead>
+              <thead><tr><th>surface</th><th>what it validates</th></tr></thead>
               <tbody>
-                {contract.map(([surface, guarantee]) => (
-                  <tr key={surface}><td className="mod">{surface}</td><td>{guarantee}</td></tr>
+                {contract.map(([surface, validates]) => (
+                  <tr key={surface}><td className="mod">{surface}</td><td>{validates}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -101,8 +101,8 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
           <p className="sub">
             Each lane is a data-only spec: codec, bits, transform, search policy, and visibility.
             A private lane stays local until <code>mycelium export ... --release-lane</code>{' '}
-            publishes the codec recipe for one portable file. The output is bytes per code, MSE,
-            recall, and latency.
+            publishes the codec recipe for one portable file. Private visibility is publication
+            control, not encryption. The output is bytes per code, MSE, recall, and latency.
           </p>
           <a className="btn btn-ghost" href={`${site.docs.url}/audit`}>Run a community audit</a>
         </div>

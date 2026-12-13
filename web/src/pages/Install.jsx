@@ -64,7 +64,7 @@ python -m examples.quickstart`}</pre>
           <h2 className="section-title">Pick a lane</h2>
           <div className="grid">
             <article className="card">
-              <h3><Link to="/hobbyist">Start in ten minutes</Link></h3>
+              <h3><Link to="/hobbyist">Start locally</Link></h3>
               <p>Install, index your notes, search locally, and export one portable snapshot.</p>
             </article>
             <article className="card">

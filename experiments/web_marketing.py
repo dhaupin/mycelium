@@ -18,7 +18,7 @@ def home_body() -> str:
     codes. Python writes, Node reads and writes, and one checksummed snapshot
     moves between them without a service in the middle.</p>
     <div class="cta">
-      <a class="btn primary" href="/hobbyist">Start in ten minutes</a>
+      <a class="btn primary" href="/hobbyist">Start locally</a>
       <a class="btn" href="/developer">Build with the API</a>
       <a class="btn ghost" href="/d4-store">See the proof</a>
     </div>
@@ -52,17 +52,19 @@ PY</code></pre>
   <div class="stat"><b>99.0%</b><span>recall@10</span></div>
   <div class="stat"><b>21.5 ms</b><span>Node load</span></div>
 </div>
-<p class="small stats-note">Measured on the committed fixed corpus and the
-918-document Vant slice. Timings are one local core; they are receipts, not
-promises.</p>
+<p class="small stats-note">Historical receipts from the named harnesses. The
+compact figures are the 10k x 64D receipt; the Node load is the 918-chunk Vant
+slice. Timings are one local core; results vary by host and corpus.</p>
 
-<h2>Three promises</h2>
+<h2>Three properties</h2>
 <div class="grid">
   <article class="card">
     <div class="bar" style="background:#ffbf69"></div>
     <h3>Codes you can decode</h3>
-    <p>Every stored vector has an exact decoder and a known error budget. No
-    opaque embedding blob and no vendor-only index format.</p>
+    <p>Every stored vector has a deterministic decoder and a measured error
+    budget. Compact lanes are lossy: the decoder returns the quantized vector,
+    not the original input. No opaque embedding blob and no vendor-only index
+    format.</p>
   </article>
   <article class="card">
     <div class="bar" style="background:#6ab7ff"></div>
@@ -72,7 +74,7 @@ promises.</p>
   </article>
   <article class="card">
     <div class="bar" style="background:#7ef0b2"></div>
-    <h3>A frontier, not a magic index</h3>
+    <h3>A measured frontier</h3>
     <p>E8, D4, residual, and packed lanes are measured on bytes, MSE, recall,
     and latency. The default lane is explicit and can be replaced.</p>
   </article>
@@ -82,14 +84,15 @@ promises.</p>
 <div class="grid">
   <article class="card"><div class="bar" style="background:#ffbf69"></div>
     <h3>1. Encode</h3><p>A vector is quantized to a compact E8 or D4 code.
-    The code has an exact decoder and a measured error budget.</p></article>
+    The code has a deterministic decoder and a measured error budget.</p></article>
   <article class="card"><div class="bar" style="background:#6ab7ff"></div>
     <h3>2. Snapshot</h3><p>The code, manifest, and fitted parameters become one
     checksummed <code>MYCS3</code> file. Deltas append to a <code>MYCD3</code>
     journal.</p></article>
   <article class="card"><div class="bar" style="background:#7ef0b2"></div>
     <h3>3. Search</h3><p>A query is encoded the same way, candidates come from
-    the code or an index, and the decoded vector reranks them exactly.</p></article>
+    the code or an index, and the decoded candidates are reranked with exact
+    float32 distance. That is not exact original-vector recall.</p></article>
 </div>
 
 <h2>Pick your lane</h2>
@@ -155,10 +158,11 @@ brute force, not a synthetic self-hit.</p>
   <div class="panel">
     <h3>Not yet</h3>
     <ul>
-      <li>Multi-writer consensus or cross-shard transactions.</li>
+      <li>Multi-writer consensus or cross-shard transactions. Local one-way
+      replication and an HTTP target exist, but they are not a cluster.</li>
       <li>Online shard rebalancing and a managed control plane.</li>
-      <li>Million-scale or competitor-parity claims before the S2/S5 evidence.</li>
-      <li>Universal ranking claims: the frontier is corpus-specific.</li>
+      <li>Universal ranking or competitor-parity claims beyond the recorded
+      S2/S5 slices. The frontier is corpus-specific.</li>
     </ul>
   </div>
 </div>
@@ -213,7 +217,7 @@ python -m examples.quickstart</code></pre>
 <h2>Pick a lane</h2>
 <div class="grid">
   <a class="card" href="/hobbyist"><div class="bar" style="background:#7ef0b2"></div>
-    <h3>Start in ten minutes</h3><p>Install, index your notes, search locally,
+    <h3>Start locally</h3><p>Install, index your notes, search locally,
     and export one portable snapshot.</p></a>
   <a class="card" href="/developer"><div class="bar" style="background:#6ab7ff"></div>
     <h3>Build with the API</h3><p>Choose a codec lane, prove it on your corpus,
@@ -238,7 +242,7 @@ and both PyPI projects carry attestations. 0.1.0 was the untagged bootstrap.</p>
 
 def hobbyist_body() -> str:
     return """
-<h1>Search your own notes in ten minutes.</h1>
+<h1>Search your own notes locally.</h1>
 <p class="lead">One install, one default lane, one portable file. You do not
 need to know what E8 means to use it.</p>
 <div class="cta">
@@ -348,7 +352,7 @@ mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json</code></pre
 
 <h2>The file is the contract</h2>
 <table>
-<tr><th>surface</th><th>what it guarantees</th></tr>
+<tr><th>surface</th><th>what it validates</th></tr>
 <tr><td><code>MYCS3</code></td><td>magic, compressed manifest, codes, and a
 SHA-256 checksum over the body.</td></tr>
 <tr><td><code>MYCD3</code></td><td>append-only puts and tombstones with a CRC32
@@ -512,8 +516,9 @@ record.</p>
   known icosahedral diffraction data.</li>
   <li>Generic duoprism intersections are not duoprisms; the 120-vertex case is
   not the 600-cell.</li>
-  <li>Network shards, replication, consensus, and cross-shard transactions are
-  outside the current contract.</li>
+  <li>Network shards, multi-writer replication, consensus, and cross-shard
+  transactions are outside the current contract. Local one-way replication and
+  an HTTP target exist.</li>
   <li>Synthetic 100% recall is not a real-corpus claim.</li>
 </ul>
 

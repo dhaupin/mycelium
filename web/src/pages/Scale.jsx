@@ -41,9 +41,11 @@ export default function Scale() {
 
       <section className="section">
         <div className="wrap">
-          <h2 className="section-title">Measured table</h2>
+          <h2 className="section-title">Recorded S2 table</h2>
           <p className="sub">
             AMD EPYC 9B14, 4 threads, 15.6 GB RAM. Ground truth: ann-benchmarks exact neighbors.
+            These are the S2 first-slice rows; later T141/T143/T145 receipts may supersede
+            latency or memory, not the baseline comparison.
           </p>
           <div className="table-wrap">
             <table className="attacks">
@@ -58,7 +60,10 @@ export default function Scale() {
           <p className="sub">
             Both harnesses warm one query before timing. Mycelium's cold first query is recorded
             separately: 1.0 s for flat and 224 s for E8-IVF, which is a full lazy index build. Use
-            p50/p95/p99 and warm QPS for the comparison.
+            p50/p95/p99 and warm QPS for the comparison. Later storage/query receipts are in the
+            repository: <a href={`${site.repo}/blob/main/labs/reports/T141_COMPACT_STORAGE.md`}>T141</a>,{' '}
+            <a href={`${site.repo}/blob/main/labs/data/t143_search.json`}>T143 data</a>, and{' '}
+            <a href={`${site.repo}/blob/main/labs/data/t145_snapshot_layout.json`}>T145 data</a>.
           </p>
         </div>
       </section>

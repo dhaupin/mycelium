@@ -194,9 +194,10 @@ export default function Bench() {
           <p className="eyebrow">Browser benchmark arena</p>
           <h1>Fixed workloads on your own machine.</h1>
           <p className="lede">
-            The work runs in one Web Worker and stays in this tab. There is no network call after
-            load, no upload unless you explicitly copy a report and paste it into a GitHub issue,
-            and no raw vectors, keys, payloads, identifiers, IPs, or full user agent in a report.
+            The work runs in one Web Worker and stays in this tab. There is no background network
+            call after load. The only network action is the explicit Submit report button, which
+            opens a GitHub issue form; nothing is sent automatically. Reports contain no raw
+            vectors, keys, payloads, identifiers, IPs, or full user agent.
           </p>
         </div>
       </section>
