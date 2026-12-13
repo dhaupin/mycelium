@@ -393,7 +393,7 @@ export default {
       changefreq: 'yearly',
       meta: {
         title: 'Terms | mycelium',
-        description: 'Terms for this informational site, the MIT software license, acceptable use, and the absence of a service warranty.',
+        description: 'Terms for this independent site, the MIT software license, acceptable use, public receipts, and the absence of a service warranty.',
       },
     },
     {
@@ -402,7 +402,7 @@ export default {
       changefreq: 'yearly',
       meta: {
         title: 'Privacy | mycelium',
-        description: 'What this site stores locally, what the host may log, and how the browser lab and lane receipts handle data.',
+        description: 'What the mycelium site stores locally, how Cloudflare Zaraz and Google Analytics 4 process usage data, and how lane receipts work.',
       },
     },
   ],

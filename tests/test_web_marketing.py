@@ -136,9 +136,15 @@ def test_legal_pages_are_filled_and_describe_real_handling():
     assert "legal placeholder" not in privacy
     assert "legal placeholder" not in terms
     assert "localStorage" in privacy
-    assert "Cloudflare" in privacy
+    assert "Cloudflare Zaraz" in privacy
+    assert "Google Analytics 4" in privacy
+    assert "GA4" in privacy
     assert "30-day" in privacy
+    assert "cookie-consent" in privacy
     assert "MIT" in terms
+    assert "Mycelium Network" in terms
+    assert "MyceliumDB" in terms
+    assert "NOAA" in terms
     assert "not an offer" in terms
     assert "availability guarantee" in terms
 
