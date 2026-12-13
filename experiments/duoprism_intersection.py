@@ -15,7 +15,7 @@ import numpy as np
 from mycelium.geometry.duoprism import duoprism
 from mycelium.geometry.intersection import hull_edges, intersect_polytopes
 from mycelium.geometry.rotation import isoclinic, plane_rotation
-from mycelium.viz import save_html
+from mycelium.viz import save_html, viewer_data as build_viewer_data
 
 OUT = Path(__file__).resolve().parent / "out"
 P, Q = 5, 12
@@ -44,10 +44,9 @@ def analyze(name: str, A, R: np.ndarray):
     return rep, B, iv, metrics
 
 
-def viewer(path: Path, title: str, A, B, iv) -> None:
+def viewer_data(A, B, iv) -> dict:
     inter_edges = hull_edges(iv) if len(iv) >= 5 else []
-    save_html(
-        path,
+    return build_viewer_data(
         groups=[
             {"name": "copy A", "color": "#4aa3ff", "alpha": 0.22, "width": 0.9,
              "vertices": A.vertices, "edges": A.edges},
@@ -56,8 +55,11 @@ def viewer(path: Path, title: str, A, B, iv) -> None:
             {"name": "intersection", "color": "#ffd166", "alpha": 0.95, "width": 1.4,
              "vertices": iv, "edges": inter_edges},
         ],
-        title=title,
     )
+
+
+def viewer(path: Path, title: str, A, B, iv) -> None:
+    save_html(path, **viewer_data(A, B, iv), title=title)
 
 
 def main() -> None:

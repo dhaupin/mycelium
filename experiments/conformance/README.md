@@ -106,7 +106,7 @@ the global top-k spans more than one shard.
 ## Browser module path
 
 After the R0 cutover the browser codec is committed at
-`web/dist/js/lane-codec.mjs`; `web/js/` no longer exists. `browser_probe.mjs`
+`web/public/js/lane-codec.mjs`; `web/js/` no longer exists. `browser_probe.mjs`
 imports that built module directly and never writes to `web/dist`. If the
 browser bundle moves again, update the import and the guard in
 `tests/test_conformance.py` together.

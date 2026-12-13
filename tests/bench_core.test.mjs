@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BenchError, runBench } from '../web/dist/js/bench-core.mjs';
+import { BenchError, runBench } from '../web/public/js/bench-core.mjs';
 
 test('fixed seed produces the same fixed workload shape', async () => {
   const options = { workload: 'build', tier: 1_000, seed: 20261212, dim: 32, queries: 16, k: 10 };

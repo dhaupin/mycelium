@@ -1,3 +1,10 @@
+---
+permalink: publishing
+layout: default
+title: "Publishing"
+description: "How to create the registry projects and ship mycelium-db through the OIDC and trusted-publishing release lane."
+---
+
 # Publishing
 
 How to create the registry projects and ship `mycelium-db`. All first uploads
@@ -6,7 +13,7 @@ are live: npm, PyPI `mycelium-db`, PyPI `mycelium-db-native`, and crates.io
 `.github/workflows/release.yml`.
 
 The canonical release runbook, including the full first-publish and automated
-flow tables, is [DEPLOY.md section 5](../DEPLOY.md#5-release).
+flow tables, is [DEPLOY.md section 5](https://github.com/dhaupin/mycelium/blob/main/DEPLOY.md#5-release).
 
 ## What we need from you
 
@@ -212,7 +219,7 @@ failed pure PyPI (`403`) and npm (`404`) because their trusted publishers were
 not active. After the `mycelium-db` settings were fixed, rerunning the failed
 jobs published both. npm and both PyPI projects carry provenance attestations;
 `mycelium-db-native` has all three wheels. Evidence:
-[labs/reports/T119_RELEASE.md](../labs/reports/T119_RELEASE.md).
+[labs/reports/T119_RELEASE.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/T119_RELEASE.md).
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the

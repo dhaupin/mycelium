@@ -1,10 +1,17 @@
+---
+permalink: format-plan
+layout: default
+title: "MYCS4 section-directory plan"
+description: "The MYCS4 section-directory plan: ranged reads, per-section CRC-32, codec descriptors, and why MYCS3 stays the default writer."
+---
+
 # `MYCS4` section-directory plan
 
 **Status:** implemented in Python and Node for full read and one-record range; HTTP/R2 sources next, 2026-12-13
 **Decision:** `MYCS3` stays the default writer; `MYCS4` is opt-in for ranged
 reads and per-section integrity.
-**Related:** [FORMAT.md](FORMAT.md), [../labs/PRD_ENGINE.md](../labs/PRD_ENGINE.md),
-[../labs/PRD_FEATURES.md](../labs/PRD_FEATURES.md)
+**Related:** [FORMAT.md](/mycelium/format), [../labs/PRD_ENGINE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_ENGINE.md),
+[../labs/PRD_FEATURES.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_FEATURES.md)
 
 ## 1. Why a new container
 
@@ -130,7 +137,7 @@ The `manifest` section is canonical JSON:
 ```
 
 Codec-specific fields are the same as `MYCS3`; see
-[FORMAT.md](FORMAT.md#34-packed-residual-e8-manifest-fields).
+[FORMAT.md](/mycelium/format#34-packed-residual-e8-manifest-fields).
 
 `codec_descriptor` is optional and additive. It names the codec id, descriptor
 version, decode params, and a SHA-256 digest of the canonical params. The

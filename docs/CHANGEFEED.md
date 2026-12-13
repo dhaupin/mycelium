@@ -1,3 +1,10 @@
+---
+permalink: changefeed
+layout: default
+title: "Change feed"
+description: "The change feed is an opt-in, append-only JSONL log of local writes with rotation, checkpoints, and replay cursors."
+---
+
 # Change feed
 
 The change feed is an opt-in, append-only JSONL log of local writes. Open a

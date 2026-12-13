@@ -9,6 +9,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Coreforge site cutover.** The public site now builds from `site.config.js`,
+  `web/src`, and `web/public` with coreforge 1.4.1. `npm run build` renders all
+  27 routes; `web/dist` is generated, ignored, and no longer committed.
+- **Docs and CI lanes.** `docs-deploy.yml` builds and deploys the Jekyll docs
+  through the pinned `dhaupin/freestruct` lane to
+  `https://docs.creadev.org/mycelium`. `staging-ff-sync.yml` keeps `staging` a
+  fast-forward mirror of `main`. The `web` CI job builds the site, runs
+  `coreforge doctor`, and checks the baked document contract.
+- **Shared geometry viewers.** One `Geometry4D` canvas viewer serves D4, the
+  24-cell, the 600-cell, compare120, and the three duoprism variants; `Penrose`
+  renders the 2D pentagrid. Geometry JSON loads on demand.
+- **Legacy route redirects.** `web/public/_redirects` sends every old `.html`
+  route, `/index.html`, and `/og.png` to the new clean route.
+
 - **Native f32 IVF query path (T123).** `nearest_l2_f32` and
   `nearest_l2_subset_f32` scan probed decoded chunks without gather or upcast.
   On 1M SIFT1M E8-IVF, nprobe 8, p50 drops from 87.87 ms to 13.48 ms at recall

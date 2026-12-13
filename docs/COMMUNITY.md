@@ -1,3 +1,10 @@
+---
+permalink: community
+layout: default
+title: "Community store (C1)"
+description: "The community layer uses MyceliumDB as its source of truth and exports a read-only MYCS3 snapshot for the static page."
+---
+
 # Community store (C1)
 
 The community layer uses MyceliumDB as its source of truth. It does not use a
@@ -8,7 +15,8 @@ reads one generated, read-only `MYCS3` snapshot.
 
 ```bash
 python -m experiments.community_store
-python -m experiments.build_web
+python -m experiments.build_web   # refresh web/public/data
+npm run build                      # render web/dist
 ```
 
 The generator writes:
@@ -20,7 +28,8 @@ The generator writes:
   tamper, and stale-pointer receipt.
 
 `experiments.build_web` copies those three files to
-`web/dist/data/community/` and generates `/community`.
+`web/public/data/community/`; `npm run build` renders `/community` from
+`web/src/pages/Community.jsx`.
 
 ## Records
 
@@ -48,7 +57,7 @@ stored as synthetic evidence with no authority.
 
 ## Fail-closed path
 
-The browser reader (`web/dist/js/community-reader.mjs`) checks, in order:
+The browser reader (`web/public/js/community-reader.mjs`) checks, in order:
 
 1. the pointer schema and the snapshot SHA-256, byte count, and record count;
 2. the `MYCS3` magic and internal SHA-256 checksum;

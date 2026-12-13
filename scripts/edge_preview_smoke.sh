@@ -76,7 +76,7 @@ python3 -c "open('$BIG','w').write('{\"x\":\"' + 'a'*70000 + '\"}')"
 python3 -c "open('$TOOBIG','w').write('{\"x\":\"' + 'a'*300000 + '\"}')"
 
 check "static / (web/dist/index.html)" 200 "$(request "$BASE/")"
-check "static /lanes" 200 "$(request "$BASE/lanes")"
+check "static /lanes" 200 "$(request -L "$BASE/lanes")"
 check "GET /api/lanes/validate" 200 "$(request "$ROUTE")" '"status":"ready"'
 check "POST valid submission" 200 \
   "$(request -X POST "$ROUTE" -H 'content-type: application/json' \

@@ -4,21 +4,22 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = ROOT / "web" / "dist"
+PAGES = ROOT / "web" / "src" / "pages"
+PUBLIC = ROOT / "web" / "public"
 
 
 def test_bench_page_uses_the_local_worker_and_no_background_fetch():
-    html = (WEB / "bench.html").read_text(encoding="utf-8")
-    assert "bench-worker.mjs" in html
-    assert "memoryBudgetMb: 512" in html
-    assert "field" in html
-    assert "Submit report" in html
-    assert "fetch(" not in html
-    assert "navigator.sendBeacon" not in html
+    source = (PAGES / "Bench.jsx").read_text(encoding="utf-8")
+    assert "bench-worker.mjs" in source
+    assert "memoryBudgetMb: 512" in source
+    assert "field" in source
+    assert "Submit report" in source
+    assert "fetch(" not in source
+    assert "navigator.sendBeacon" not in source
 
 
 def test_bench_core_has_the_typed_memory_gate():
-    core = (WEB / "js" / "bench-core.mjs").read_text(encoding="utf-8")
+    core = (PUBLIC / "js" / "bench-core.mjs").read_text(encoding="utf-8")
     assert "memory_budget_exceeded" in core
     assert "estimateMemoryBytes" in core
     assert "WORKLOADS" in core
@@ -45,4 +46,4 @@ def test_committed_example_is_field_only_and_aggregate():
 
 
 def test_example_is_copied_to_the_site():
-    assert (WEB / "data" / "browser_bench_example.json").is_file()
+    assert (PUBLIC / "data" / "browser_bench_example.json").is_file()

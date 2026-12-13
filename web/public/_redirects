@@ -1,0 +1,27 @@
+# Legacy Python-generated routes. Cloudflare Pages serves the new
+# extensionless routes; these keep old links and social cards working.
+/index.html / 301
+/og.png /og-image.png 301
+/install.html /install 301
+/hobbyist.html /hobbyist 301
+/developer.html /developer 301
+/agent.html /agent 301
+/research.html /research 301
+/findings.html /findings 301
+/d4-store.html /d4-store 301
+/lanes.html /lanes 301
+/succession.html /succession 301
+/community.html /community 301
+/lab.html /lab 301
+/bench.html /bench 301
+/scale.html /scale 301
+/releases.html /releases 301
+/penrose.html /penrose 301
+/duoprism.html /duoprism 301
+/duoprism-generic-6deg.html /duoprism-generic-6deg 301
+/duoprism-halfstep-both.html /duoprism-halfstep-both 301
+/duoprism-halfstep-p.html /duoprism-halfstep-p 301
+/600cell.html /600cell 301
+/24cell.html /24cell 301
+/d4.html /d4 301
+/compare120.html /compare120 301

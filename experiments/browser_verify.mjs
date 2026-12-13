@@ -19,7 +19,7 @@ import {
   laneSpecs,
   pareto,
   transformVectors,
-} from '../web/dist/js/lane-codec.mjs';
+} from '../web/public/js/lane-codec.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SCHEMA = 'mycelium-browser-verification@1';

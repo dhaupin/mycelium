@@ -1,3 +1,10 @@
+---
+permalink: votes
+layout: default
+title: "Lane vote packet"
+description: "The real-vote packet for the 7+5 lane proposal, with roster, conflict-of-interest, quorum, and authority rules."
+---
+
 # Lane vote packet
 
 This is the real-vote packet for the 7+5 lane proposal. It defines who may vote,
@@ -15,7 +22,7 @@ packet remains valid; only the collection window is blocked.
 
 The T41 role panel was a **simulation**. It is calibration for this packet, not
 community input, and it carries no authority. See
-[PROMOTION.md](PROMOTION.md).
+[PROMOTION.md](/mycelium/promotion).
 
 ## What is being decided
 
@@ -27,7 +34,7 @@ community input, and it carries no authority. See
 | size | +8 B/code (+8.6%) |
 | recall | first holdout +0.60 pt; second standardized +0.60 pt (raw +0.02) |
 | MSE | 5.13e-06 to 1.24e-06 on the first holdout |
-| migration | [MIGRATION.md](MIGRATION.md), not authorized |
+| migration | [MIGRATION.md](/mycelium/migration), not authorized |
 
 This packet asks whether 7+5 should become the default for **new** collections
 in a future release. It does not rewrite an existing collection.
@@ -183,8 +190,8 @@ a release.
 | second real corpus | `labs/data/lane_second_corpus.json` (digits 64D, 1,197 fit / 600 holdout, seeds 7/11/23, 168/168 pass) |
 | Node conformance | `labs/data/lane_node_conformance.json` (101 B/code, top-1 match) |
 | fixed-corpus sweep | `labs/data/lane_sweep_report.json` |
-| migration note | [MIGRATION.md](MIGRATION.md) |
-| policy | [PROMOTION.md](PROMOTION.md) |
+| migration note | [MIGRATION.md](/mycelium/migration) |
+| policy | [PROMOTION.md](/mycelium/promotion) |
 | T41 simulation (not votes) | `labs/data/lane_promotion_vote.json` |
 
 The digits result is image-pixel modality, not text. A raw-pixel sensitivity

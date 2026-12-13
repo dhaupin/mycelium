@@ -1,3 +1,10 @@
+---
+permalink: budget
+layout: default
+title: "Query budgets and explain"
+description: "MyceliumDB.search_with_budget() turns a search into an explicit contract."
+---
+
 # Query budgets and explain
 
 `MyceliumDB.search_with_budget()` turns a search into an explicit contract. The

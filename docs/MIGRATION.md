@@ -1,3 +1,10 @@
+---
+permalink: migration
+layout: default
+title: "Lane migration note"
+description: "The lane migration note: a plan for moving collections between codecs without silently rewriting the default."
+---
+
 # Lane migration note
 
 This is a plan, not an executed default change. The default remains
@@ -67,4 +74,4 @@ rewritten, so rollback is a pointer change, not a reverse migration.
 ## Not authorized
 
 This note does not change the default, migrate an existing collection, or
-authorize a binding vote. See [PROMOTION.md](PROMOTION.md) for the gate.
+authorize a binding vote. See [PROMOTION.md](/mycelium/promotion) for the gate.

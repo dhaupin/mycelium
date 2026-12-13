@@ -9,7 +9,7 @@ import {
   laneId,
   laneSpecs,
   pareto,
-} from '../web/dist/js/lane-codec.mjs';
+} from '../web/public/js/lane-codec.mjs';
 import { verifyReceipt } from '../experiments/browser_verify.mjs';
 
 const example = JSON.parse(

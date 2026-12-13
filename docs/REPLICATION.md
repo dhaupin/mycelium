@@ -1,3 +1,10 @@
+---
+permalink: replication
+layout: default
+title: "Incremental replication"
+description: "mycelium/replication.py copies the difference between two open databases."
+---
+
 # Incremental replication
 
 `mycelium/replication.py` copies the difference between two open databases. It

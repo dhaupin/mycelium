@@ -1,3 +1,10 @@
+---
+permalink: soak
+layout: default
+title: "Long soak runbook"
+description: "The S5 soak is the bounded put/get/search/delete loop in experiments/reliability.py."
+---
+
 # Long soak runbook
 
 The S5 soak is the bounded put/get/search/delete loop in

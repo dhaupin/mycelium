@@ -1,3 +1,10 @@
+---
+permalink: http-api
+layout: default
+title: "JSON HTTP API (stage 2)"
+description: "mycelium/http_api.py is the stage-2 HTTP surface from the SQL decision record."
+---
+
 # JSON HTTP API (stage 2)
 
 `mycelium/http_api.py` is the stage-2 HTTP surface from the SQL decision record.
@@ -33,7 +40,7 @@ limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
 `Retry-After: 1`. `--request-timeout` bounds one request's socket reads; a
 timed-out request body gets `408` with code `57014`. See
-[SERVICE.md](./SERVICE.md).
+[SERVICE.md](/mycelium/service).
 
 `--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
 requires `--read-only` and a flushed snapshot; writes are not supported in a
@@ -193,4 +200,4 @@ transactions. Without any token or keys, the server is open and acts as admin.
 
 Portable `MYCS4` snapshots are served by a separate read-only server,
 `python -m mycelium serve-snapshots`, with the same token scopes plus an
-optional per-token snapshot allow list. See [REMOTE.md](./REMOTE.md).
+optional per-token snapshot allow list. See [REMOTE.md](/mycelium/remote).

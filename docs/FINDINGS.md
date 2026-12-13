@@ -1,3 +1,10 @@
+---
+permalink: findings
+layout: default
+title: "Findings: intersecting 4D duoprisms"
+description: "Exploratory results from intersecting two {5}x{12} duoprisms (\"pitwadips\") in R^4, plus a scan across {p}x{q}."
+---
+
 # Findings: intersecting 4D duoprisms
 
 Exploratory results from intersecting two `{5}x{12}` duoprisms ("pitwadips")

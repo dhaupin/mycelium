@@ -14,7 +14,7 @@ import {
   laneId,
   laneSpecs,
   pareto,
-} from '../web/dist/js/lane-codec.mjs';
+} from '../web/public/js/lane-codec.mjs';
 
 const train = Array.from({ length: 8 }, (_, i) =>
   Float64Array.from({ length: 16 }, (_, j) => Math.sin(i * 0.7 + j * 0.31) + 0.1 * j)
@@ -68,7 +68,7 @@ test('browser worker emits a device calibration object', async () => {
   const messages = [];
   globalThis.self = { postMessage: (message) => messages.push(message) };
   try {
-    await import(`../web/dist/js/lane-lab-worker.mjs?calibration=${Date.now()}`);
+    await import(`../web/public/js/lane-lab-worker.mjs?calibration=${Date.now()}`);
     globalThis.self.onmessage({ data: { type: 'run', dim: 8, train: 8, queries: 2, runs: 1 } });
     const done = messages.find((message) => message.type === 'done');
     assert.ok(done, 'worker posted a done message');

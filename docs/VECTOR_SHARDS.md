@@ -1,3 +1,10 @@
+---
+permalink: vector-shards
+layout: default
+title: "Vector-aware sharding"
+description: "mycelium/vector_shard.py partitions records by vector space instead of by key hash."
+---
+
 # Vector-aware sharding
 
 `mycelium/vector_shard.py` partitions records by vector space instead of by key

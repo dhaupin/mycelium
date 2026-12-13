@@ -142,7 +142,8 @@ python -m experiments.sharded_portable    # Python export + Node fanout
 python -m experiments.lane_sweep          # E8/D4 Pareto sweep
 python -m experiments.lane_worker --lane e8.v1.d64.b8.q6.r5
 python -m experiments.lane_submit --result labs/data/lane_worker_submission.json
-python -m experiments.build_web           # static site in web/dist/
+npm ci && npm ci --prefix web && npm run build   # static site in web/dist/
+npm run doctor                            # 26 site gates
 python -m pytest -q
 node --test tests/lane_edge.test.mjs
 ```
@@ -178,8 +179,8 @@ dashboard.
    - production branch `main`
    - preview branch `staging`
    - build output directory `dist` (relative to `web`)
-   - build command `exit 0`
-   - `web/functions/` present beside `web/dist/`
+   - build command `npm run build`
+   - `web/functions/` present beside the generated `web/dist/`
 2. Create the KV namespace in the Pages project's account:
    ```bash
    npx wrangler kv namespace create MYCELIUM_LANE_EDGE_KV
@@ -271,7 +272,10 @@ See [docs/SHARDING.md](docs/SHARDING.md). T38 exports portable per-shard
 | `mycelium/store/` | codecs, indexes, WAL/deltas, LaneSpec, sharding |
 | `mycelium/viz/` | self-contained 2D/4D viewers |
 | `experiments/` | reproducible benchmarks and static site builder |
-| `web/dist/` | committed static site |
+| `site.config.js` | site identity and route table |
+| `web/src/` | React pages and shell components |
+| `web/public/` | static inputs, data, headers, redirects |
+| `web/dist/` | generated site output; ignored |
 | `web/functions/` | bounded Pages Function edge validator |
 | `tests/` | Python and Node tests |
 | `docs/` | findings, lanes, sharding |

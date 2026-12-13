@@ -1,10 +1,17 @@
+---
+permalink: lane-receipt
+layout: default
+title: "Lane receipt v1"
+description: "Lane receipt v1 binds a lane id, space, fit metadata, and conformance evidence to one portable snapshot."
+---
+
 # Lane receipt v1
 
 **Status:** draft, implemented in Python 2026-12-11.
 **Scope:** any vector store that keeps a compact or approximate index -- not only
 Mycelium. A receipt makes a geometry decision travel with the data it produced.
-**Related:** [FORMAT.md](FORMAT.md) section 3.2, [LANES.md](LANES.md),
-[DB.md](DB.md), [../labs/CODEC_SEARCH.md](../labs/CODEC_SEARCH.md).
+**Related:** [FORMAT.md](/mycelium/format) section 3.2, [LANES.md](/mycelium/lanes),
+[DB.md](/mycelium/db), [../labs/CODEC_SEARCH.md](https://github.com/dhaupin/mycelium/blob/main/labs/CODEC_SEARCH.md).
 
 ## The problem
 

@@ -175,9 +175,11 @@ viewers are still public.
   browser lab, browser benchmark arena, release lane, and marketing site are
   wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
-  Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. See
-  [docs/HOSTS.md](docs/HOSTS.md).
-- **Tests:** 814 Python (10 skipped), 241 Node, plus native wheels on Linux
+  Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
+  coreforge cutover builds 27 routes and is ready to promote; docs are at
+  [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
+  [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
+- **Tests:** 890 Python (23 skipped), 247 Node, plus native wheels on Linux
   x86_64, Linux aarch64, macOS arm64, and Windows x86_64. CI also installs the
   packed npm tarball and the built Python wheel in clean environments.
 - **Release:** 0.2.0 is tagged and live on npm, PyPI, and crates.io;
@@ -241,7 +243,10 @@ mycelium/store/      codecs, indexes, WAL/deltas, LaneSpec, sharding
 mycelium/viz/        self-contained 2D/4D viewers
 examples/            installed-package quickstart
 experiments/         reproducible benchmarks + static site builder
-web/dist/            committed static site (Cloudflare Pages ready)
+site.config.js       site identity and route table
+web/src/             React pages and shell components
+web/public/          static inputs, data, headers, redirects
+web/dist/            generated site output; ignored, never committed
 web/functions/       bounded Pages Function edge validator
 tests/               Python + Node tests
 docs/                findings, lanes, sharding, DB/package/subagent contracts

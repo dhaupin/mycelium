@@ -1,15 +1,22 @@
+---
+permalink: benchmark
+layout: default
+title: "Benchmark contract (S0)"
+description: "The S0 benchmark contract every scale result must satisfy, from corpus hashes and schema validation to recall and latency."
+---
+
 # Benchmark contract (S0)
 
 This page is the contract every scale result must satisfy. It exists so a
 number cannot become a claim without its corpus, split, hardware, ground truth,
 configuration, and failures attached.
 
-The plan and tiers are in [labs/PRD_SCALE.md](../labs/PRD_SCALE.md). The
+The plan and tiers are in [labs/PRD_SCALE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_SCALE.md). The
 machine-readable files are:
 
-- `experiments/corpora.json` — corpus manifest;
-- `experiments/scale-run.schema.json` — result schema;
-- `experiments/scale_contract.py` — validator.
+- `experiments/corpora.json`: corpus manifest;
+- `experiments/scale-run.schema.json`: result schema;
+- `experiments/scale_contract.py`: validator.
 
 ## Run a validation
 

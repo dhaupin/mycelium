@@ -1,0 +1,97 @@
+import { Link } from 'react-router-dom'
+import usePageMeta from '../hooks/usePageMeta.js'
+import site, { routeMeta } from '../site.js'
+
+export default function Hobbyist() {
+  const meta = routeMeta('/hobbyist')
+  usePageMeta({ siteUrl: site.url, path: '/hobbyist', title: meta.title, description: meta.description })
+  return (
+    <>
+      <section className="hero">
+        <div className="wrap">
+          <p className="eyebrow">Hobbyist lane</p>
+          <h1>Search your own notes in ten minutes.</h1>
+          <p className="lede">
+            One install, one default lane, one portable file. You do not need to know what E8
+            means to use it.
+          </p>
+          <div className="cta-row">
+            <Link className="btn btn-primary" to="/install">Install</Link>
+            <Link className="btn btn-ghost" to="/developer">I need the API</Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">1. Install</h2>
+          <pre className="code">pip install mycelium-db</pre>
+          <p className="sub">
+            Python 3.11+ and numpy. No server, no account, no network calls at query time. From a
+            checkout, use <code>git clone https://github.com/dhaupin/mycelium.git</code> and{' '}
+            <code>pip install -e .</code>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">2. Index and search</h2>
+          <pre className="code">{`from mycelium import MyceliumDB
+
+with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
+    db.put_many(
+        ["note-1", "note-2"],
+        [vector_a, vector_b],
+        [{"title": "First note"}, {"title": "Second note"}],
+    )
+    hits = db.search(query, k=5)
+    for hit in hits:
+        print(hit.key, hit.distance, hit.payload)
+    db.export_portable("notes.mycs")`}</pre>
+          <p className="sub">
+            The default lane is <code>packed-residual-e8 6+5</code>: 93 bytes per 64D vector,
+            with a decoded vector for exact reranking.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">3. Read it anywhere</h2>
+          <pre className="code">{`mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
+          <p className="sub">
+            Node reads the same file. There is no Python sidecar and no conversion step.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <div className="grid">
+            <article className="card">
+              <h3>What you get</h3>
+              <p>Compact code-only snapshots, exact-enough reranking, one checksummed file across Python and Node, and local reads with no network hop.</p>
+            </article>
+            <article className="card">
+              <h3>What stays out of your way</h3>
+              <p>No codec tuning, lane sweeps, or benchmark setup. No service and no account. One writer per path, with checksummed saves and fail-closed corruption checks.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="band band-cta">
+        <div className="wrap">
+          <h2>When you outgrow the default</h2>
+          <p className="sub">
+            The developer lane exposes the codec registry, the MYCS3 and MYCD3 formats, and the
+            lane benchmark harness. You can swap search policy without changing the bytes already
+            on disk.
+          </p>
+          <Link className="btn btn-primary" to="/developer">Open the developer lane</Link>
+        </div>
+      </section>
+    </>
+  )
+}

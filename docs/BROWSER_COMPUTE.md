@@ -1,3 +1,10 @@
+---
+permalink: browser-compute
+layout: default
+title: "Browser compute"
+description: "The browser lab is opt-in volunteer compute: it runs a fixed lane sweep in one Web Worker and never uploads vectors."
+---
+
 # Browser compute
 
 The browser lab is volunteer compute. It is opt-in, local-first, and deliberately
@@ -16,11 +23,11 @@ third-party code, no arbitrary submissions.
 
 ## What it runs
 
-`web/dist/js/lane-codec.mjs` runs the reviewed D4 and packed-residual-E8 codecs
-on the shared core in `shared/codec-core.js`. `web/dist/js/codec-core.js` is a
-generated copy of that file because Pages cannot import outside `web/dist`;
-`python -m experiments.build_web` refreshes it. The Node snapshot layer requires
-the same source. `web/dist/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
+`web/public/js/lane-codec.mjs` runs the reviewed D4 and packed-residual-E8 codecs
+on the shared core in `shared/codec-core.js`. `web/public/js/codec-core.js` is a
+generated copy of that file because Pages cannot import outside `web/public`;
+`python -m experiments.build_web` refreshes the `web/public` copy. The Node snapshot layer requires
+the same source. `web/public/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
 parameters as T33/T39 on a deterministic local corpus.
 
 The browser D4 and E8 encoders are checked byte-for-byte against Python golden
@@ -43,7 +50,7 @@ that divides the dimension, so d72 uses eight-wide FWHT blocks and d384 uses
 
 - one run: 56 lanes in **394 ms**, **20 Pareto**
 - five runs: **1,849 ms**, **29 aggregate Pareto** appearances
-- runs are selectable 1–1000; each run uses a new deterministic seed
+- runs are selectable 1-1000; each run uses a new deterministic seed
 - 100 runs = 5,600 lane evaluations
 - D4 16..64 B; E8 37..133 B
 - session badges: first sweep, pareto hunter, byte forager, full grid
@@ -122,7 +129,7 @@ python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
 
 ## Task manifest and kill switch (T44f)
 
-`web/dist/task-manifest.json` is the public, data-only task manifest. It names the
+`web/public/task-manifest.json` is the public, data-only task manifest; the build copies it to `web/dist/task-manifest.json`. It names the
 task, corpus, runs, and all 56 lanes, and carries a `manifest_version` plus a
 `manifest_sha256` over the canonical manifest body. It is content-addressed,
 not a cryptographic signature.

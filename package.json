@@ -1,6 +1,7 @@
 {
   "name": "mycelium-db",
   "version": "0.2.0",
+  "type": "module",
   "description": "Compact, portable vector storage on D4/E8 lattices",
   "license": "MIT",
   "repository": {
@@ -34,7 +35,9 @@
     "integrations/vant/bin/mycelium-db.js",
     "shared/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "integrations/vant/package.json",
+    "shared/package.json"
   ],
   "engines": {
     "node": ">=20"
@@ -51,10 +54,23 @@
     "smoke:edge:prod": "bash scripts/edge_production_smoke.sh",
     "drill:edge:kill": "bash scripts/edge_kill_switch_drill.sh",
     "check:package": "node scripts/check-npm-package.cjs",
-    "prepublishOnly": "npm run check:package"
+    "prepublishOnly": "npm run check:package",
+    "check": "coreforge check",
+    "sync": "coreforge sync",
+    "sync:check": "coreforge sync --check",
+    "build": "coreforge build",
+    "build:web": "npm run build --prefix web",
+    "build:verify": "coreforge build --verify",
+    "docs": "cd docs && bundle exec jekyll build",
+    "lint:packs": "coreforge lint-packs",
+    "update": "coreforge update",
+    "update:check": "coreforge update --check",
+    "doctor": "coreforge doctor",
+    "prebuild": "npm ci --prefix web --include=dev --no-audit --no-fund"
   },
   "devDependencies": {
-    "wrangler": "4.172.1"
+    "wrangler": "4.172.1",
+    "coreforge": "1.4.1"
   },
   "exports": {
     ".": "./integrations/vant/lib/mycelium-snapshot.js",

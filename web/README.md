@@ -2,10 +2,20 @@
 
 Cloudflare Pages project root for the mycelium site.
 
-- `dist/` is the committed static output: plain HTML/JS, no runtime
-  dependencies.
+- `dist/` is the legacy committed static output during the coreforge
+  migration: plain HTML/JS, no runtime dependencies. It is generated, not
+  hand-edited.
+- `public/js/` is the source of truth for browser code during the migration.
+  The legacy Python builder copies it into `dist/js/`.
+- `public/data/` holds the public reports, community snapshot, and geometry
+  payloads. The legacy builder generates it from `labs/data` and copies it
+  into `dist/data/`.
+- `public/_headers`, `_routes.json`, `_redirects`, `host-policy.json`, and
+  `task-manifest.json` are the static Pages contract.
 - `functions/` contains the bounded Pages Functions. It stays beside `dist/`,
   not inside it, because Pages discovers Functions at the project root.
+
+The active migration plan is in `../labs/COREFORGE_MIGRATION.md`.
 
 ## Routes
 
@@ -19,14 +29,14 @@ Cloudflare Pages project root for the mycelium site.
   technical: they are the receipts, not the lander.
 
 `community.html` reads a public `MYCS3` snapshot through
-`js/community-reader.mjs` and fails closed on a stale pointer, a tampered byte,
+`public/js/community-reader.mjs` and fails closed on a stale pointer, a tampered byte,
 or a non-public lane.
 
 `lab.html` is the local browser lane lab. It starts only after explicit consent,
 uses one Web Worker, and has no upload path.
 
 `bench.html` is the local browser benchmark arena. It runs fixed workloads in
-`js/bench-worker.mjs`, labels results `field`, and keeps aggregate reports
+`public/js/bench-worker.mjs`, labels results `field`, and keeps aggregate reports
 local until the user explicitly copies one.
 
 ## Rebuild

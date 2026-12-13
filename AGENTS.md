@@ -36,8 +36,9 @@ thread turns lattice geometry into fixed-width codec lanes, portable snapshots,
 and cross-language delta journals. The geometry lab remains a separate research
 fork.
 
-The current public surface is a static site in `web/dist/`, with Python and Node
-reference implementations behind it. There is no production backend service.
+The current public surface is a coreforge React site built from `site.config.js`
+and `web/src` into `web/dist`, with Python and Node reference implementations
+behind it. There is no production backend service.
 
 ## North star: the package is the product
 
@@ -126,8 +127,9 @@ Never print or commit `OPENHANDS_API_KEY` or `GITHUB_TOKEN`.
 - Run the relevant Python, Node, and sidecar tests on the branch.
 - Only the main thread merges. A subagent report is evidence, not authority.
 - Prefer a squash/merge into `staging` after review, then fast-forward `main`.
-- Do not let a subagent modify `web/dist/`, `web/functions/`, `pyproject.toml`, or the
-  default lane without an explicit task.
+- Do not let a subagent modify `site.config.js`, `web/src`, `web/public`,
+  `web/functions/`, `pyproject.toml`, or the default lane without an explicit
+  task.
 
 ### Concurrency
 
@@ -158,7 +160,8 @@ Rules:
 3. One writer per branch and worktree. Do not edit another lane's files.
 4. These files are main-owned: `AGENTS.md`, `labs/TASKS.md`,
    `labs/PRD_SCALE.md`, `CHANGELOG.md`, `README.md`, `pyproject.toml`,
-   `web/dist/`, and `web/functions/`. Hypha writes feature reports under
+   `site.config.js`, `web/src`, `web/public`, `docs/`, and `web/functions/`.
+   Hypha writes feature reports under
    `labs/reports/` and puts any shared-doc edit in the PR body; main applies it
    after review.
 5. Main runs the full Python and Node suites on `staging` after each merge.
@@ -180,13 +183,16 @@ mycelium/                 Python package
   portable.py             MYCS1/2/3 writer + reader
   portable_reader.py      Python reader for Node snapshots + deltas
   db.py                   MyceliumDB facade
-experiments/              reproducible benchmarks + static site builder
+experiments/              reproducible benchmarks + legacy site builder
 integrations/vant/        Node/Vant connector and demos
+site.config.js            site identity, routes, theme, docs URL
+web/src/                  React pages and shell components
+web/public/               static inputs, data, headers, redirects
 web/functions/           Pages Function edge validator
 tests/                    Python tests
 labs/                     PRD, tasks, laws, decisions, reports, lane program
 docs/                     findings + lane documentation
-web/dist/                 committed static site (generated)
+web/dist/                 generated site output; ignored, never committed
 CHANGELOG.md              Keep a Changelog
 DEPLOY.md                 deploy/release runbook
 ```
@@ -206,7 +212,7 @@ python -m experiments.filter_receipt
 python -m mycelium --help
 python -m mycelium serve-snapshots --help
 node integrations/vant/bin/mycelium-db.js --help
-python -m experiments.build_web
+npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
@@ -232,12 +238,17 @@ git diff --check
 Parallel subagents are defined in `.agents/agents/`; see `docs/SUBAGENTS.md`.
 Each works on its own branch and opens a PR to `staging`, never `main`.
 
-`web/dist/` is generated. Do not hand-edit generated HTML; edit
-`experiments/build_web.py`, run the builder, and commit the result. Marketing
-and onboarding copy lives in `experiments/web_marketing.py`: `/` is the product
-home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
-`/research` is the geometry hub. The technical proof pages stay under
-`/d4-store`, `/lanes`, `/succession`, and `/lab`.
+To refresh `web/public/data` or the generated `web/public/js/codec-core.js`,
+run `python -m experiments.build_web` deliberately, then `npm run build`. That
+legacy builder also writes `web/dist`, which is ignored.
+
+`web/dist/` is generated and ignored. Do not hand-edit it; edit `web/src`,
+`web/public`, or `site.config.js`, run `npm run build`, and run
+`npm run doctor`. `/` is the product home, `/hobbyist`, `/developer`, and
+`/agent` are the audience lanes, `/research` is the geometry hub, and the
+technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
+`/lab`. The Jekyll docs live in `docs/` and deploy to
+`https://docs.creadev.org/mycelium`.
 
 ## Working rules
 
@@ -262,9 +273,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Do not fork coreforge casually.** It is the site rig reference, not a
-   dependency. See `DEPLOY.md` before changing deployment or adopting its
-   landing/docs shell.
+9. **Coreforge is the site rig.** It is pinned at 1.4.1 and is a real
+   dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
+   docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
 11. **PRDs are agent contracts.** A PRD must state what to build, where to
     start, what not to do, and how to prove it is done. If a PRD cannot be
@@ -274,6 +285,12 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 ## Current notes (2026-12-12)
 
 - Version: `0.2.0`.
+- Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
+  build all 27 routes; `web/dist` is generated and ignored. The docs lane is
+  `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
+  `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
+  Preview: D4, duoprism, Penrose, and research render; build 27/27, doctor 26
+  gates 0 fails; Python 890 passed (23 skipped); geometry tests 15/15.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
   `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and
@@ -327,7 +344,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   keys. Tests: `tests/test_lane_visibility.py`, `tests/test_lane_spec.py`,
   `tests/lane_edge.test.mjs`.
 - E1 Phase 1: `shared/codec-core.js` is the one JS codec source. Node requires
-  it; `web/dist/js/codec-core.js` is generated by `experiments.build_web`;
+  it; `web/public/js/codec-core.js` is generated by `experiments.build_web`;
   `tests/codec_shared.test.mjs` and `tests/test_codec_shared.py` guard parity and
   the generated copy. ADR-52.
 - E1 Phase 2: Rust workspace `Cargo.toml` + `crates/mycelium-core` covers
@@ -425,8 +442,8 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   E8 7+5 97.4%.
 - T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
   binding false; default unchanged.
-- T43: local browser lab (`web/dist/lab.html`, `web/dist/js/lane-codec.mjs`,
-  `web/dist/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
+- T43: local browser lab (`web/dist/lab.html`, `web/public/js/lane-codec.mjs`,
+  `web/public/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
   no upload path.
 - Hadamard lane transform: seeded pre-rotation in `LaneSpec` and the JS core.
   Lane ids gain `.t1-hadamard-s<seed>`; identity ids and hashes stay unchanged.

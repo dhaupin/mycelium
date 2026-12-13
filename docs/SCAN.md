@@ -1,3 +1,10 @@
+---
+permalink: scan
+layout: default
+title: "Keyspace scan"
+description: "MyceliumDB.scan enumerates records in key order without a vector query."
+---
+
 # Keyspace scan
 
 `MyceliumDB.scan` enumerates records in key order without a vector query. It
@@ -30,7 +37,7 @@ if page.has_more:
   They are absolute bounds, so they do not change with `reverse`. `after` and
   `before` remain cursor bounds and compose with `start`/`end`.
 - `prefix` is a string prefix. `where` is the payload predicate documented in
-  [FILTERS.md](FILTERS.md); supported equality predicates use the payload index
+  [FILTERS.md](/mycelium/filters); supported equality predicates use the payload index
   to narrow the candidate set, then apply the full predicate.
 - `limit` must be positive. `next_after` is the last returned key when
   `has_more` is true; otherwise it is `None`.

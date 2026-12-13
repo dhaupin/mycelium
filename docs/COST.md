@@ -1,3 +1,10 @@
+---
+permalink: cost
+layout: default
+title: "Cost model and scale regression gate"
+description: "experiments/cost_model.py normalizes a mycelium-scale-run@1 receipt to one million vectors or queries."
+---
+
 # Cost model and scale regression gate
 
 `experiments/cost_model.py` normalizes a `mycelium-scale-run@1` receipt to one
@@ -105,4 +112,4 @@ host should use the stricter defaults.
 - S2 external baselines use a different schema and are not in this table yet.
 
 The measured table and CI gate record are in
-[S6_COST_MODEL.md](../labs/reports/S6_COST_MODEL.md).
+[S6_COST_MODEL.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S6_COST_MODEL.md).

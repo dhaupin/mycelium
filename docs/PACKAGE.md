@@ -1,3 +1,10 @@
+---
+permalink: package
+layout: default
+title: "Package vertical slice"
+description: "The package is the product: the clean MyceliumDB, MyceliumKV, LaneSpec, and SearchSpec surface must stay small."
+---
+
 # Package vertical slice
 
 The package is the product. The lane frontier, browser lab, and community votes
@@ -27,7 +34,7 @@ Rules:
   Users can choose another lane without changing the package API.
 - First compact save is measured separately from the subsequent portable export.
 - DB lifecycle is pass/fail: one writer per path, close flushes, and
-  closed-state calls raise. See [DB.md](DB.md).
+  closed-state calls raise. See [DB.md](/mycelium/db).
 - A lane that wins a benchmark but makes the installed path slower or less
   reliable does not ship as default.
 
