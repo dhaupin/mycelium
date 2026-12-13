@@ -41,8 +41,10 @@ conformance harness is in progress. Before freezing the format, decide the
 section directory and byte ranges needed for range-readable snapshots.
 
 R0 is complete: Pages root is `web`, output is `dist`, Functions are
-`web/functions`. Do not start the Rust spike until Phase 0 and Phase 1 are
-complete.
+`web/functions`. The active site migration from the Python-generated
+`web/dist` tree to the coreforge shell is tracked in
+[COREFORGE_MIGRATION.md](COREFORGE_MIGRATION.md); it supersedes ADR-36 after
+cutover. Do not start the Rust spike until Phase 0 and Phase 1 are complete.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0 and S1 are done.
 S2's FAISS slice is measured; pgvector and Qdrant remain unrun because the

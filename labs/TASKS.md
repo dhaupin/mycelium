@@ -5,7 +5,8 @@ Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully published.
 All four public projects report 0.2.0; npm and both PyPI projects carry
 provenance attestations. 0.1.0 remains the untagged bootstrap. T115-T119 are
 done. Next product work is T42/T52 collection or the next DB pass; pick one
-before changing code. The codec registry has
+before changing code. T132 is the active coreforge site migration; its
+checklist is in `labs/COREFORGE_MIGRATION.md`. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
 planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
@@ -193,6 +194,7 @@ future hypha work must not reuse the branch name.
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
+| T150 | Coreforge site migration | in_progress | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. Plan and checklist: `labs/COREFORGE_MIGRATION.md`; upstream build fix: coreforge PR #173 |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -3036,3 +3038,14 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `labs/reports/T129_PAYLOAD_INDEX_STATE.md`,
   `labs/reports/T130_NODE_PAYLOAD_INDEX.md`,
   `labs/reports/T131_SCAN_SNAPSHOT.md`.
+
+## 2026-12-12 - T132: coreforge site migration
+
+- Plan and checklist: `labs/COREFORGE_MIGRATION.md`.
+- Upstream: coreforge PR #173 targets `staging`; battery and Cloudflare checks
+  pass, mergeable clean. Wait for review and a recut before scaffolding.
+- Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
+  dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
+- First safe slice: move source browser code out of `web/dist/js` to
+  `web/public/js`, update tests and experiment imports, and keep the legacy
+  builder working until cutover.
