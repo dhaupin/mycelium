@@ -298,6 +298,14 @@ T137 (2026-12-12) re-ran the service after the IVF memory work. On the same
 meets both the local 20 ms p99 and 0.95 recall targets. nprobe 6/8 at the same
 concurrency give p99 24.25/28.76 ms and recall 0.986/0.994; the higher-recall
 settings trade latency. Receipt: `../labs/data/t137_service.json`.
+T138 (2026-12-12) makes the measured profile the default for new stores:
+`index="auto"` stays exact below 50,000 vectors, then selects `e8ivf` for
+8-aligned dimensions or `ivf` for 4-aligned dimensions. The resolved index is
+recorded in the snapshot; existing stores keep their index. The 1M SIFT auto
+profile gives 0.971 recall@10 at 3.38 ms p50 / 5.96 ms p99 direct, 19.47 ms
+p99 over HTTP at concurrency 4, 329 QPS, and 2.26 GiB steady RSS. Build time is
+54.9 s after batched E8 encoding; build peak RSS is still 7.8 GiB and is the
+next memory target. Receipt: `../labs/data/t138_auto_profile.json`.
 
 ### S4 first slice (2026-12-12)
 

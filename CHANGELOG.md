@@ -95,6 +95,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   existing vector rows instead of a second exact matrix. Saves about 976 MiB
   steady RSS on the 1M x 128 database. Report:
   `labs/reports/T137_VECTOR_ROW_SHARING.md`.
+- **Automatic index profile (T138).** New stores default to `index="auto"`:
+  exact `flat` below 50,000 vectors, then `e8ivf` for 8-aligned dimensions or
+  `ivf` for 4-aligned dimensions. The resolved index is persisted; existing
+  snapshots keep their stored index. E8/D4 batch encoding cuts a 1M SIFT index
+  build from about 295 s to 54.8 s. The 1M auto profile measures 0.971
+  recall@10 at 3.38 ms p50 / 5.96 ms p99 direct, and 19.47 ms p99 over HTTP at
+  concurrency 4 with 2.26 GiB steady RSS. Report:
+  `labs/reports/T138_AUTO_PROFILE.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

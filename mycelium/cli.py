@@ -49,7 +49,7 @@ EXIT_NOT_FOUND = 3
 EXIT_LOCKED = 4
 EXIT_INTEGRITY = 5
 
-INDEX_CHOICES = ("flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
+INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
 CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4", "scalar-int8")
 LANE_VISIBILITY_CHOICES = ("public", "private")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
@@ -1676,7 +1676,7 @@ def build_parser() -> argparse.ArgumentParser:
     init = _command(subparsers, "init", "create a new local database")
     init.add_argument("path")
     init.add_argument("--dim", type=int, required=True)
-    init.add_argument("--index", choices=INDEX_CHOICES, default="flat")
+    init.add_argument("--index", choices=INDEX_CHOICES, default="auto")
     init.add_argument("--codec", choices=CODEC_CHOICES, default=None)
     init.add_argument(
         "--lane-visibility",
@@ -2030,7 +2030,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--prefer", choices=("bytes", "recall", "mse", "balanced", "latency"),
         default="balanced",
     )
-    lane_recommend.add_argument("--index", choices=INDEX_CHOICES)
+    lane_recommend.add_argument("--index", choices=INDEX_CHOICES[1:])
     lane_recommend.set_defaults(handler=cmd_lane_recommend)
 
     lane_add = _command(

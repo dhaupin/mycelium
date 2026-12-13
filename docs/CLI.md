@@ -28,7 +28,7 @@ From a checkout, use `pip install -e .` instead. Both entry points call
 ```text
 mycelium [--json] COMMAND ...
 
-init     PATH --dim N [--index INDEX] [--codec CODEC]
+init     PATH --dim N [--index INDEX] [--codec CODEC]   # INDEX defaults to auto
          [--lane-visibility public|private] [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH

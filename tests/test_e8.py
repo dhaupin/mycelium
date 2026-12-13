@@ -73,3 +73,14 @@ def test_e8_pq_exact_with_full_candidates():
         truth = int(np.argmin(np.sum((data - query) ** 2, axis=1)))
         found, _ = index.search(query, k=1, candidates=len(data))
         assert found[0] == truth
+
+
+def test_encode_batch_matches_single_vector_encoding():
+    rng = np.random.default_rng(12)
+    data = rng.normal(size=(17, 16))
+    quantizer = E8ProductQuantizer(16, affine=True)
+    quantizer.fit(data)
+    batch = quantizer.encode_batch(data)
+    for row, vector in enumerate(data):
+        expected = [list(block) for block in quantizer.encode(vector)]
+        assert batch[row].tolist() == expected

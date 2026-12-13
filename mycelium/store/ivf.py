@@ -198,14 +198,27 @@ class D4IVFPQIndex:
     def _encode_chunk(self, vectors, labels) -> np.ndarray:
         if not len(vectors):
             return np.empty((0, self.pq.n_blocks), dtype=self.code_dtype)
-        first = self.pq.encode(vectors[0] - self.centroids[int(labels[0])])
-        shape = (len(vectors), *np.shape(first))
-        codes = np.empty(shape, dtype=self.code_dtype)
-        codes[0] = first
-        for offset in range(1, len(vectors)):
-            codes[offset] = self.pq.encode(
-                vectors[offset] - self.centroids[int(labels[offset])]
-            )
+        encode_batch = getattr(self.pq, "encode_batch", None)
+        if encode_batch is None:
+            first = self.pq.encode(vectors[0] - self.centroids[int(labels[0])])
+            shape = (len(vectors), *np.shape(first))
+            codes = np.empty(shape, dtype=self.code_dtype)
+            codes[0] = first
+            for offset in range(1, len(vectors)):
+                codes[offset] = self.pq.encode(
+                    vectors[offset] - self.centroids[int(labels[offset])]
+                )
+            return codes
+        batch_size = 8192
+        first = encode_batch(
+            vectors[:1] - self.centroids[labels[:1]]
+        )
+        codes = np.empty((len(vectors), *first.shape[1:]), dtype=self.code_dtype)
+        codes[0] = first[0]
+        for start in range(1, len(vectors), batch_size):
+            end = min(start + batch_size, len(vectors))
+            shifted = vectors[start:end] - self.centroids[labels[start:end]]
+            codes[start:end] = encode_batch(shifted)
         return codes
 
     def _ensure_list_csr(self) -> None:

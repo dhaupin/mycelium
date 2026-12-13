@@ -54,6 +54,16 @@ class E8ProductQuantizer:
             for point in points
         )
 
+    def encode_batch(self, vectors) -> np.ndarray:
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        blocks = array.reshape(len(array), self.n_blocks, 8)
+        prepared = self._prepare(blocks)
+        points = e8.quantize_batch(prepared.reshape(-1, 8))
+        points = points.reshape(len(array), self.n_blocks, 8)
+        return np.rint(2.0 * points).astype(np.int32)
+
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
             raise ValueError("code length must equal the number of blocks")

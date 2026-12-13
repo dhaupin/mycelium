@@ -972,3 +972,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1M x 128 database is 2,316,744 KiB versus 3,691,568 KiB before, about 1.31 GiB
   saved; search stays about 6.6 ms at nprobe 8. Report:
   `labs/reports/T137_VECTOR_ROW_SHARING.md`.
+- T138: new stores default to `index="auto"`. Below 50,000 vectors the index
+  is exact `flat`; above, 8-aligned dimensions use `e8ivf`, 4-aligned use
+  `ivf`, and other dimensions stay flat. The resolved index is persisted, so
+  existing snapshots keep their stored index. E8/D4 batch encoding cuts a 1M
+  SIFT index build from about 295 s to 54.8 s. The 1M SIFT auto profile gives
+  0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP concurrency 4 p99
+  19.47 ms, and 2.26 GiB steady RSS; build peak is still 7.8 GiB. Report:
+  `labs/reports/T138_AUTO_PROFILE.md`; receipt:
+  `labs/data/t138_auto_profile.json`.

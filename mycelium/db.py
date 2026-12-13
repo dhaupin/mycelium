@@ -922,6 +922,7 @@ class MyceliumDB:
         self._check_open()
         if k <= 0:
             raise ValueError("k must be positive")
+        self.store._ensure_index()
         budget = SearchBudget.from_dict(budget) if budget is not None else SearchBudget()
         source = budget.source or source or self.scanned
         if source not in ("vectors", "codes"):

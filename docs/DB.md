@@ -23,6 +23,11 @@ database use and failure. The shared byte contract is in
   access: a readonly open works when the sidecar is not writable (for example
   on a read-only mount). If the sidecar is absent it is still created, so the
   directory must be writable for a first-ever readonly open.
+- **Default index profile.** A new database uses `index="auto"`: exact `flat`
+  below 50,000 vectors, then `e8ivf` for 8-aligned dimensions or `ivf` for
+  4-aligned dimensions. The resolved index is persisted; existing snapshots
+  keep their stored index. Pass `index=` to choose a different profile. See
+  [LANES.md](/mycelium/lanes).
 - **Read-only means read-only.** A readonly handle supports reads, search,
   `backup` (when its WAL is empty), `verify`, and `export_portable`; `put`,
   `put_many`, `delete`, and `flush` raise `PermissionError`.

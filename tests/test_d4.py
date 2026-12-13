@@ -3,6 +3,7 @@
 import numpy as np
 
 from mycelium.lattice import d4
+from mycelium.store import D4ProductQuantizer
 
 
 def _brute_nearest_distance(v):
@@ -64,3 +65,13 @@ def test_quantize_batch_shape_and_membership():
     quantized = d4.quantize_batch(vectors)
     assert quantized.shape == (50, 4)
     assert all(d4.is_d4(point) for point in quantized)
+
+
+def test_encode_batch_matches_single_vector_encoding():
+    rng = np.random.default_rng(13)
+    data = rng.normal(size=(17, 8))
+    quantizer = D4ProductQuantizer(8, affine=True)
+    quantizer.fit(data)
+    batch = quantizer.encode_batch(data)
+    for row, vector in enumerate(data):
+        assert batch[row].tolist() == list(quantizer.encode(vector))

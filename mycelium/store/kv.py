@@ -42,6 +42,10 @@ from .wal import append_records, read_records
 from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
+# New stores stay exact while the collection is small. Above this count the
+# automatic profile selects a compressed index that can still answer at 1M.
+AUTO_INDEX_THRESHOLD = 50_000
+
 SNAPSHOT_VERSION = 1
 
 
@@ -134,14 +138,16 @@ class FlatIndex:
 class MyceliumKV:
     """Persistent key-value store with vector search.
 
-    ``index`` is one of ``flat``, ``d4``, ``d4pq``, ``e8pq``, ``ivf``, or
-    ``e8ivf``. Extra keyword arguments go to the index constructor.
+    ``index`` is one of ``auto``, ``flat``, ``d4``, ``d4pq``, ``e8pq``,
+    ``ivf``, or ``e8ivf``. ``auto`` stays exact below 50,000 vectors, then
+    picks ``e8ivf`` for 8-aligned dimensions or ``ivf`` for 4-aligned
+    dimensions. Extra keyword arguments go to the index constructor.
     """
 
     def __init__(
         self,
         dim: int,
-        index: str = "flat",
+        index: str = "auto",
         path=None,
         metric: str = "l2",
         auto_flush: bool = True,
@@ -207,6 +213,7 @@ class MyceliumKV:
                     f"dim {dim} is not a multiple of 8 for packed-residual-e8; "
                     f"pass compact_codec={hint!r}"
                 ) from error
+        self.index_mode = index
         self.index_name = index
         self.metric = metric
         self.compact = compact
@@ -240,10 +247,23 @@ class MyceliumKV:
         self._payloads: list = []
         self._codec: object | None = None
         self._codes: list[bytes | None] | None = [] if compact else None
+        if self.index_name == "auto":
+            self.index_name = self._resolved_index_name()
         self._index = self._make_index()
         self._dirty = False
         self._payload_index: PayloadIndex | None = None
         self.wal_repair: dict | None = None
+
+    def _resolved_index_name(self) -> str:
+        if self.index_mode != "auto":
+            return self.index_mode
+        if len(self._vectors) < AUTO_INDEX_THRESHOLD:
+            return "flat"
+        if self.dim % 8 == 0:
+            return "e8ivf"
+        if self.dim % 4 == 0:
+            return "ivf"
+        return "flat"
 
     def _make_index(self):
         if self.index_name == "flat":
@@ -257,11 +277,17 @@ class MyceliumKV:
         if self.index_name == "e8pq":
             return E8PQIndex(self.dim, **self.index_kwargs)
         if self.index_name == "ivf":
-            return D4IVFPQIndex(self.dim, **self.index_kwargs)
+            kwargs = dict(self.index_kwargs)
+            if self.index_mode == "auto" and "nlist" not in kwargs:
+                kwargs["nlist"] = max(1, min(32, len(self._vectors)))
+            return D4IVFPQIndex(self.dim, **kwargs)
         if self.index_name == "e8ivf":
-            return E8IVFPQIndex(self.dim, **self.index_kwargs)
+            kwargs = dict(self.index_kwargs)
+            if self.index_mode == "auto" and "nlist" not in kwargs:
+                kwargs["nlist"] = max(1, min(32, len(self._vectors)))
+            return E8IVFPQIndex(self.dim, **kwargs)
         raise ValueError(
-            "index must be one of flat, d4, d4pq, e8pq, ivf, e8ivf"
+            "index must be one of auto, flat, d4, d4pq, e8pq, ivf, e8ivf"
         )
 
     def _vector(self, vector) -> np.ndarray:
@@ -275,6 +301,9 @@ class MyceliumKV:
     def _ensure_index(self) -> None:
         if not self._dirty:
             return
+        resolved = self._resolved_index_name()
+        if resolved != self.index_name:
+            self.index_name = resolved
         self._index = self._make_index()
         if self._vectors:
             matrix = np.asarray(self._vectors)
@@ -643,7 +672,14 @@ class MyceliumKV:
             if self.compact and self._codes is not None:
                 self._codes.append(code)
             if not self._dirty:
-                self._index.add(array[None, :], [key])
+                if (
+                    self.index_mode == "auto"
+                    and self.index_name == "flat"
+                    and len(self._vectors) >= AUTO_INDEX_THRESHOLD
+                ):
+                    self._dirty = True
+                else:
+                    self._index.add(array[None, :], [key])
         if self._payload_index is not None:
             if existing:
                 self._payload_index.replace(key, old_payload, payload)
@@ -955,6 +991,8 @@ class MyceliumKV:
             "space": self.space,
             "metric": self.metric,
             "index": self.index_name,
+            "index_mode": self.index_mode,
+            "index_resolved": self.index_name,
             "index_kwargs": self.index_kwargs,
             "count": len(self._keys),
             "keys": self._keys,
@@ -1155,7 +1193,7 @@ class MyceliumKV:
                 )
         options = {
             "dim": meta["dim"],
-            "index": meta["index"],
+            "index": meta.get("index_mode", meta["index"]),
             "metric": meta["metric"],
             "space": meta.get("space"),
             "path": source,
@@ -1172,6 +1210,13 @@ class MyceliumKV:
         store._keys = list(meta["keys"])
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store._vectors = [vectors[index] for index in range(len(vectors))]
+        store.index_name = meta.get("index_resolved") or store._resolved_index_name()
+        if (
+            store.index_mode == "auto"
+            and store.index_name == "flat"
+            and len(store._vectors) >= AUTO_INDEX_THRESHOLD
+        ):
+            store.index_name = store._resolved_index_name()
         store._payloads = list(meta["payloads"])
         if payload_index_raw is not None:
             try:

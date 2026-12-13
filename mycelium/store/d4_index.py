@@ -134,6 +134,20 @@ class D4ProductQuantizer:
         quantized = d4.quantize_batch(self._prepare(blocks))
         return tuple(int(d4.encode(block)) for block in quantized)
 
+    def encode_batch(self, vectors) -> np.ndarray:
+        array = np.asarray(vectors, dtype=float)
+        if array.ndim != 2 or array.shape[1] != self.dim:
+            raise ValueError(f"expected an (N, {self.dim}) array")
+        blocks = array.reshape(len(array), self.n_blocks, 4)
+        prepared = self._prepare(blocks)
+        quantized = d4.quantize_batch(prepared.reshape(-1, 4))
+        quantized = quantized.reshape(len(array), self.n_blocks, 4)
+        codes = np.empty((len(array), self.n_blocks), dtype=np.int64)
+        for row in range(len(array)):
+            for block in range(self.n_blocks):
+                codes[row, block] = d4.encode(quantized[row, block])
+        return codes
+
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
             raise ValueError("code length must equal the number of blocks")

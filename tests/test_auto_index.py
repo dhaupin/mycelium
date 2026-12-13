@@ -1,0 +1,120 @@
+"""The default index profile is exact for small stores and compressed at scale."""
+
+import numpy as np
+
+import mycelium.store.kv as kv
+from mycelium import MyceliumDB, MyceliumKV
+
+
+def _data(count, dim=8, seed=0):
+    return np.random.default_rng(seed).normal(size=(count, dim))
+
+
+def _keys(count):
+    return [f"k{index}" for index in range(count)]
+
+
+def test_auto_stays_flat_below_threshold(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 50)
+    store = MyceliumKV(8, index="auto", auto_flush=False)
+    data = _data(20)
+    store.put_many(_keys(len(data)), data)
+    store.nearest(data[0], k=3)
+    assert store.index_name == "flat"
+    assert type(store._index).__name__ == "FlatIndex"
+
+
+def test_auto_switches_to_e8ivf_at_threshold(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 50)
+    store = MyceliumKV(8, index="auto", auto_flush=False)
+    data = _data(60)
+    store.put_many(_keys(len(data)), data)
+    hits = store.nearest(data[0], k=3)
+    assert store.index_name == "e8ivf"
+    assert type(store._index).__name__ == "E8IVFPQIndex"
+    assert hits[0].key == "k0"
+
+
+def test_auto_uses_d4_ivf_for_4_aligned_dimensions(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
+    store = MyceliumKV(4, index="auto", auto_flush=False)
+    data = _data(40, dim=4)
+    store.put_many(_keys(len(data)), data)
+    store.nearest(data[0], k=3)
+    assert store.index_name == "ivf"
+    assert type(store._index).__name__ == "D4IVFPQIndex"
+
+
+def test_auto_stays_flat_for_non_aligned_dimensions(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 10)
+    store = MyceliumKV(6, index="auto", auto_flush=False)
+    data = _data(30, dim=6)
+    store.put_many(_keys(len(data)), data)
+    store.nearest(data[0], k=3)
+    assert store.index_name == "flat"
+
+
+def test_auto_single_put_crossing_threshold(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
+    store = MyceliumKV(8, index="auto", auto_flush=False)
+    data = _data(20)
+    for key, vector in zip(_keys(len(data)), data):
+        store.put(key, vector)
+    assert store.index_name == "flat"
+    assert store._dirty is True
+    store.nearest(data[0], k=3)
+    assert store.index_name == "e8ivf"
+
+
+def test_auto_resolved_index_survives_reload(tmp_path, monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
+    path = tmp_path / "auto.npz"
+    store = MyceliumKV(8, index="auto", path=path, auto_flush=False)
+    data = _data(40)
+    store.put_many(_keys(len(data)), data)
+    store.flush()
+    reopened = MyceliumKV.load(path)
+    assert reopened.index_name == "e8ivf"
+    assert reopened.nearest(data[0], k=1)[0].key == "k0"
+    assert type(reopened._index).__name__ == "E8IVFPQIndex"
+
+
+def test_explicit_flat_is_not_auto_upgraded(monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 10)
+    store = MyceliumKV(8, index="flat", auto_flush=False)
+    data = _data(30)
+    store.put_many(_keys(len(data)), data)
+    store.nearest(data[0], k=3)
+    assert store.index_name == "flat"
+
+
+def test_auto_budget_explain_reports_resolved_index(tmp_path, monkeypatch):
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
+    db = MyceliumDB.open(tmp_path / "budget.db", dim=8, index="auto")
+    data = _data(40)
+    db.put_many(_keys(len(data)), data)
+    result = db.search_with_budget(data[0], k=3)
+    assert result.explain.index == "e8ivf"
+    db.close()
+
+
+def test_new_store_defaults_to_auto():
+    store = MyceliumKV(8, auto_flush=False)
+    assert store.index_mode == "auto"
+    assert store.index_name == "flat"
+
+
+def test_auto_snapshot_keeps_a_resolved_index_field(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
+    path = tmp_path / "compat.npz"
+    store = MyceliumKV(8, index="auto", path=path, auto_flush=False)
+    data = _data(40)
+    store.put_many(_keys(len(data)), data)
+    store.flush()
+    with np.load(path) as snapshot:
+        meta = json.loads(str(snapshot["meta"]))
+    assert meta["index"] != "auto"
+    assert meta["index_mode"] == "auto"
+    assert meta["index_resolved"] in ("flat", "e8ivf")
