@@ -1,0 +1,20 @@
+{
+  "task": "T137",
+  "measured_at": "2026-12-12",
+  "database": "/tmp/t133_q8.db",
+  "shape": [1000000, 128],
+  "mode": "e8ivf compact, nprobe=8, readonly",
+  "native": "on",
+  "rss_kb": {
+    "after_open": 2691584,
+    "after_warm": 2316744,
+    "after_search": 2317040
+  },
+  "rss_saved_vs_t136_kb": 1000000,
+  "vector_rows_shared": true,
+  "index_vector_chunks": 0,
+  "decoded_chunks_after_warm": 0,
+  "warm_seconds": 0.395,
+  "search_ms": 6.63,
+  "notes": "The IVF index now reranks from the store's existing vector rows instead of keeping a second exact-vector matrix."
+}

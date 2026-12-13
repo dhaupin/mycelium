@@ -283,6 +283,9 @@ class MyceliumKV:
                 add_matrix(matrix, list(self._keys))
             else:
                 self._index.add(matrix, list(self._keys))
+            set_rows = getattr(self._index, "set_vector_rows", None)
+            if set_rows is not None:
+                set_rows(self._vectors)
         self._dirty = False
 
     def _maybe_flush(self) -> None:
@@ -1226,6 +1229,9 @@ class MyceliumKV:
             store._index.load_state(
                 index_meta, index_arrays, store._vectors, store._payloads
             )
+            set_rows = getattr(store._index, "set_vector_rows", None)
+            if set_rows is not None:
+                set_rows(store._vectors)
             store._dirty = False
         store._replay_log(repair=repair_wal)
         return store

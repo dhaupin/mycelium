@@ -77,6 +77,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the decoded float32 code matrix is dropped and rebuilt from stored codes on
   demand. Saves about 366 MiB steady RSS on the 1M x 128 database. Report:
   `labs/reports/T136_DECODED_RELEASE.md`.
+- **IVF exact-vector sharing (T137).** The index reranks from the store's
+  existing vector rows instead of a second exact matrix. Saves about 976 MiB
+  steady RSS on the 1M x 128 database. Report:
+  `labs/reports/T137_VECTOR_ROW_SHARING.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

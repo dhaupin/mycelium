@@ -99,6 +99,7 @@ class D4IVFPQIndex:
         self._decoded_released = False
         self._labels: list[int] = []
         self._vector_chunks: list[np.ndarray] = []
+        self._vector_rows: list[np.ndarray] | None = None
         self._decoded_chunks: list[np.ndarray] = []
         self._length = 0
         self._payloads: list = []
@@ -136,6 +137,7 @@ class D4IVFPQIndex:
         self._decoded_scale = None
         self._decoded_released = False
         self._labels = []
+        self._vector_rows = None
         return self
 
     def _assign(self, array: np.ndarray) -> np.ndarray:
@@ -174,7 +176,8 @@ class D4IVFPQIndex:
             self._lists[int(label)].append(index)
             self._labels.append(int(label))
         self._code_chunks.append(codes_chunk)
-        self._vector_chunks.append(vector_chunk)
+        if self._vector_rows is None:
+            self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
@@ -368,9 +371,17 @@ class D4IVFPQIndex:
         keep = order[:limit]
         return [candidates[index] for index in keep], [distances[index] for index in keep]
 
-    @staticmethod
-    def _gather(chunks, ids) -> np.ndarray:
+    def set_vector_rows(self, rows) -> None:
+        self._vector_rows = rows
+        self._vector_chunks = []
+        self._matrix = None
+
+    def _gather(self, chunks, ids) -> np.ndarray:
         ids = np.asarray(ids, dtype=np.int64)
+        if self._vector_rows is not None:
+            return np.asarray(
+                [self._vector_rows[int(index)] for index in ids], dtype=float
+            )
         if len(chunks) == 1:
             return chunks[0][ids]
         offsets = np.cumsum([0] + [len(chunk) for chunk in chunks])
@@ -382,6 +393,8 @@ class D4IVFPQIndex:
         return out
 
     def _matrix_array(self) -> np.ndarray:
+        if self._vector_rows is not None:
+            return np.asarray(self._vector_rows, dtype=float)
         if self._matrix is None:
             self._matrix = (
                 self._vector_chunks[0]
@@ -507,6 +520,7 @@ class D4IVFPQIndex:
             + self.pq.decode_batch(codes)
         )
         self._vector_chunks = [vector_chunk]
+        self._vector_rows = None
         self._decoded_chunks = [decoded_chunk]
         self._length = len(vector_chunk)
         self._payloads = list(payloads)

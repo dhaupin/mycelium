@@ -39,8 +39,9 @@ def test_gather_matches_a_full_concatenation():
     data = _data(count=120)
     chunks = [data[:50], data[50:]]
     ids = [0, 7, 49, 50, 99, 119]
+    index = D4IVFPQIndex(8)
     assert np.array_equal(
-        D4IVFPQIndex._gather(chunks, ids), np.concatenate(chunks, axis=0)[ids]
+        index._gather(chunks, ids), np.concatenate(chunks, axis=0)[ids]
     )
 
 

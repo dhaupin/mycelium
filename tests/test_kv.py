@@ -85,6 +85,21 @@ def test_e8ivf_index():
     assert hits[0].key == "k0"
 
 
+def test_e8ivf_shares_store_vectors_and_incremental_add():
+    data = _data(400, 16, seed=15)
+    store = MyceliumKV(
+        16, index="e8ivf", auto_flush=False, nlist=8, nprobe=2, candidates=100
+    )
+    store.put_many(_keys(len(data)), data)
+    store.build_index()
+    assert store._index._vector_rows is store._vectors
+    assert store._index._vector_chunks == []
+    extra = data[0] + 0.01
+    store.put("extra", extra)
+    hits = store.nearest(extra, k=1)
+    assert hits[0].key == "extra"
+
+
 def test_persistence_roundtrip(tmp_path):
     data = _data(120, 16, seed=6)
     store = MyceliumKV(16, index="e8pq", auto_flush=False, candidates=50)
