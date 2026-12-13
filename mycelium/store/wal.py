@@ -1,9 +1,10 @@
 """Length-prefixed binary write-ahead log.
 
-Frame layout: ``<uint32 body length><body>``. The first body byte is the
-operation; the rest is key, payload JSON, and a float32 vector or packed code.
-A whole ``put_many`` batch is one frame, so a batch costs one write and one
-fsync. Legacy JSON-lines WALs are still read and appended to.
+``MYCW2`` frame layout: ``<uint32 body length><uint32 crc32><body>``. The first
+body byte is the operation; the rest is key, payload JSON, and a float32 vector
+or packed code. A whole ``put_many`` batch is one frame, so a batch costs one
+write and one fsync. ``MYCW1`` and legacy JSON-lines WALs are still read; a
+``MYCW1`` log is rewritten as ``MYCW2`` on its next append.
 """
 
 from __future__ import annotations
@@ -12,12 +13,14 @@ import base64
 import json
 import os
 import struct
+import zlib
 from pathlib import Path
 from typing import Iterator
 
 import numpy as np
 
-MAGIC = b"MYCW1\n"
+MAGIC = b"MYCW2\n"
+MAGIC_V1 = b"MYCW1\n"
 
 OP_PUT = 1
 OP_PUT_MANY = 2
@@ -113,7 +116,16 @@ def _batch_item(item: dict) -> bytes:
     raise ValueError(f"unknown batch operation: {operation}")
 
 
-def encode_record(record: dict) -> bytes:
+def _frame(body: bytes, version: int) -> bytes:
+    if version == 1:
+        return struct.pack("<I", len(body)) + body
+    if version == 2:
+        checksum = zlib.crc32(body) & 0xFFFFFFFF
+        return struct.pack("<II", len(body), checksum) + body
+    raise ValueError(f"unknown WAL version: {version}")
+
+
+def encode_record(record: dict, version: int = 2) -> bytes:
     """Encode one record as a length-prefixed frame."""
     operation = record["op"]
     if operation == "put":
@@ -172,7 +184,7 @@ def encode_record(record: dict) -> bytes:
         )
     else:
         raise ValueError(f"unknown WAL operation: {operation}")
-    return struct.pack("<I", len(body)) + body
+    return _frame(body, version)
 
 
 def decode_record(body: bytes) -> dict:
@@ -295,45 +307,62 @@ def _record_keys(record: dict) -> list[str]:
     return []
 
 
-def _report_repair(report: dict | None, removed: int, records: list[dict]) -> None:
+def _report_repair(
+    report: dict | None,
+    removed: int,
+    records: list[dict],
+    reason: str | None = None,
+) -> None:
     if report is None:
         return
     keys: list[str] = []
     for record in records:
         keys.extend(_record_keys(record))
-    report.update(
-        {
-            "truncated_bytes": removed,
-            "dropped_frames": len(records),
-            "keys": list(dict.fromkeys(keys)),
-        }
-    )
+    repaired = {
+        "truncated_bytes": removed,
+        "dropped_frames": len(records),
+        "keys": list(dict.fromkeys(keys)),
+    }
+    if reason is not None:
+        repaired["reason"] = reason
+    report.update(repaired)
 
 
-def _frame_chain(handle, offset: int, end: int) -> tuple[list[dict], bool]:
+def _frame_chain(
+    handle, offset: int, end: int, version: int
+) -> tuple[list[dict], bool]:
     """Decode consecutive frames from ``offset``; flag whether they reach EOF."""
+    header_size = 8 if version == 2 else 4
     records: list[dict] = []
     while offset < end:
         handle.seek(offset)
-        header = handle.read(4)
-        if len(header) < 4:
+        header = handle.read(header_size)
+        if len(header) < header_size:
             return records, False
-        length = struct.unpack("<I", header)[0]
-        if length > _MAX_FRAME or offset + 4 + length > end:
+        if version == 2:
+            length, checksum = struct.unpack("<II", header)
+        else:
+            length = struct.unpack("<I", header)[0]
+            checksum = None
+        if length > _MAX_FRAME or offset + header_size + length > end:
             return records, False
         body = handle.read(length)
         if len(body) < length:
+            return records, False
+        if version == 2 and (zlib.crc32(body) & 0xFFFFFFFF) != checksum:
             return records, False
         try:
             record = decode_record(body)
         except (ValueError, struct.error, json.JSONDecodeError):
             return records, False
         records.append(record)
-        offset += 4 + length
+        offset += header_size + length
     return records, True
 
 
-def _dropped_tail_records(handle, start: int, end: int) -> list[dict]:
+def _dropped_tail_records(
+    handle, start: int, end: int, version: int
+) -> list[dict]:
     """Read intact frames after a damaged frame whose length prefix is unusable.
 
     The damaged header gives no reliable boundary, so the tail is rescanned for
@@ -343,7 +372,7 @@ def _dropped_tail_records(handle, start: int, end: int) -> list[dict]:
     best: list[dict] = []
     limit = min(end, start + _MAX_RESYNC_SCAN)
     for candidate in range(start, limit):
-        records, reached_end = _frame_chain(handle, candidate, end)
+        records, reached_end = _frame_chain(handle, candidate, end, version)
         if reached_end:
             return records
         if len(records) > len(best):
@@ -398,7 +427,8 @@ def read_records(
 
     Pass a ``report`` dict to observe the repair: on truncation it is filled
     with ``truncated_bytes``, ``dropped_frames``, and the ``keys`` named by the
-    dropped frames. A clean log leaves the dict empty.
+    dropped frames. A ``MYCW2`` checksum failure also records
+    ``reason="checksum"``. A clean log leaves the dict empty.
     """
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
@@ -408,29 +438,51 @@ def read_records(
         return
     end = path.stat().st_size
     with open(path, "rb") as handle:
-        if handle.read(len(MAGIC)) != MAGIC:
+        magic = handle.read(6)
+        if magic == MAGIC_V1:
+            version = 1
+        elif magic == MAGIC:
+            version = 2
+        else:
             if repair:
                 truncated = _truncate(path, 0)
-                _report_repair(report, end if truncated else 0, [])
+                _report_repair(
+                    report,
+                    end if truncated else 0,
+                    [],
+                    reason="magic",
+                )
             return
-        offset = len(MAGIC)
+        offset = 6
+        header_size = 8 if version == 2 else 4
 
-        def repair_tail() -> None:
+        def repair_tail(reason: str | None = None) -> None:
             if not repair:
                 return
             dropped = (
-                _dropped_tail_records(handle, offset, end) if report is not None else []
+                _dropped_tail_records(handle, offset, end, version)
+                if report is not None
+                else []
             )
             truncated = _truncate(path, offset)
-            _report_repair(report, end - offset if truncated else 0, dropped)
+            _report_repair(
+                report,
+                end - offset if truncated else 0,
+                dropped,
+                reason=reason,
+            )
 
         while True:
-            header = handle.read(4)
-            if len(header) < 4:
+            header = handle.read(header_size)
+            if len(header) < header_size:
                 if header:
                     repair_tail()
                 return
-            length = struct.unpack("<I", header)[0]
+            if version == 2:
+                length, checksum = struct.unpack("<II", header)
+            else:
+                length = struct.unpack("<I", header)[0]
+                checksum = None
             if length > _MAX_FRAME:
                 repair_tail()
                 return
@@ -438,34 +490,76 @@ def read_records(
             if len(body) < length:
                 repair_tail()
                 return
+            if version == 2 and (zlib.crc32(body) & 0xFFFFFFFF) != checksum:
+                repair_tail("checksum")
+                return
             try:
                 record = decode_record(body)
             except (ValueError, struct.error, json.JSONDecodeError):
                 repair_tail()
                 return
-            offset += 4 + length
+            offset += header_size + length
             yield record
 
 
+def _replace(path: Path, data: bytes, fsync: bool) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    mode = path.stat().st_mode & 0o7777
+    with open(temporary, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        if fsync:
+            os.fsync(handle.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+    if fsync:
+        try:
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass
+
+
 def append_records(path, records, fsync: bool = False) -> None:
-    """Append records in one write and at most one fsync."""
+    """Append records in one write and at most one fsync.
+
+    A legacy JSON WAL stays JSON. A ``MYCW1`` WAL is rewritten as ``MYCW2`` on
+    its first append so new frames carry checksums; existing records are
+    re-encoded into the new format.
+    """
     records = list(records)
     if not records:
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() and path.stat().st_size and _is_legacy(path):
-        data = "".join(
-            json.dumps(record, separators=(",", ":")) + "\n"
-            for record in records
-        ).encode("utf-8")
-        with open(path, "ab") as handle:
-            handle.write(data)
-            handle.flush()
-            if fsync:
-                os.fsync(handle.fileno())
-        return
-    frames = b"".join(encode_record(record) for record in records)
+    version = 2
+    if path.exists() and path.stat().st_size:
+        with open(path, "rb") as handle:
+            magic = handle.read(6)
+        if _is_legacy(path):
+            data = "".join(
+                json.dumps(record, separators=(",", ":")) + "\n"
+                for record in records
+            ).encode("utf-8")
+            with open(path, "ab") as handle:
+                handle.write(data)
+                handle.flush()
+                if fsync:
+                    os.fsync(handle.fileno())
+            return
+        if magic == MAGIC_V1:
+            existing = list(read_records(path, repair=False))
+            frames = b"".join(
+                encode_record(record, version=2) for record in existing + records
+            )
+            _replace(path, MAGIC + frames, fsync)
+            return
+        if magic != MAGIC:
+            raise ValueError("unknown WAL magic")
+    frames = b"".join(encode_record(record, version=version) for record in records)
     empty = not path.exists() or path.stat().st_size == 0
     with open(path, "ab") as handle:
         if empty:

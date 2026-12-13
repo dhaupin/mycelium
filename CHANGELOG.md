@@ -58,6 +58,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   Four 100k x 64D workers use 286.4 MB total PSS preloaded versus 916.6 MB
   per-worker, a 68.8% reduction; `experiments/replica_memory.py` records the
   receipt at `labs/data/s4_replica_memory.json`.
+- **Checksummed WAL frames (T126).** The WAL moves to `MYCW2` with a CRC-32 on
+  every frame, so a mutated body or checksum field fails replay instead of
+  silently applying damaged data. A writable reader truncates at the damaged
+  frame and reports `reason: "checksum"` in the existing repair record.
+  Legacy `MYCW1` logs remain readable and are rewritten as `MYCW2` on the next
+  append. Docs: `docs/FORMAT.md`, `docs/DB.md`; tests: `tests/test_wal.py`; report:
+  `labs/reports/T126_WAL_CHECKSUMS.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

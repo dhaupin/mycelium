@@ -783,8 +783,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   `labs/reports/S5_RELIABILITY.md`, raw `labs/data/s5_reliability.json`. The
   24 h soak, power-loss, disk-full, and concurrent-reader cases remain.
   A bit-flipped compressed `.npz` leaked `zlib.error`; `_open_snapshot` now
-  wraps it as `ValueError` (T60). WAL frames have no checksum, so 181/200
-  mutated WALs opened with at least one record; that is recorded as a limit.
+  wraps it as `ValueError` (T60). The old fuzz run opened 181/200 mutated
+  `MYCW1` WALs with at least one record; T126 adds per-frame CRC-32 in
+  `MYCW2`, so new and upgraded logs reject a mutated body.
 - Query path: compact snapshots persist `idx_*` arrays, and `load()` reuses
   them. `MyceliumDB.warm_index()` (or `warm_index=True`) builds and saves the
   index; `stats()["index_ready"]` reports it. CLI `warm-index`;
@@ -819,7 +820,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 869 Python, 242 Node; docs link check 140 files, 0
+- Tests after this batch: 873 Python, 242 Node; docs link check 142 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -895,3 +896,9 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   before fork. Four 100k x 64D workers use 286.4 MB total PSS preloaded versus
   916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt
   `labs/data/s4_replica_memory.json`. Tests: `tests/test_http_replicas.py`.
+- T126: WAL frames use `MYCW2` with a CRC-32 per frame. A checksum failure is a
+  damaged tail: writable replay truncates at that frame and reports
+  `reason: "checksum"`; later frames are not applied. Legacy `MYCW1` logs remain
+  readable and are rewritten as `MYCW2` on the next append, so old records gain
+  checksums without a manual migration. Tests: `tests/test_wal.py`; docs:
+  `docs/FORMAT.md`, `docs/DB.md`; report: `labs/reports/T126_WAL_CHECKSUMS.md`.

@@ -32,9 +32,10 @@ run reaches ~69 QPS but p99 is 21.15/98.13/193.48 ms, so the 20 ms p99 gate
 still fails. S4c adds read-only `SO_REUSEPORT` replicas (`serve-http --workers`),
 socket request timeouts (`408`/`57014`), and per-process queue/connection
 metrics. Reports:
-`labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. Next scale
-work is a durable-host 1M replica run, a larger host, or a smaller candidate
-budget.
+`labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. T126
+moves the WAL to `MYCW2` with a CRC-32 per frame and upgrades legacy `MYCW1`
+logs on their next append. Next scale work is a durable-host 1M replica run, a
+larger host, or a smaller candidate budget.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -174,6 +175,7 @@ future hypha work must not reuse the branch name.
 | T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met, PRD p99 20 ms still open; report `labs/reports/T123_QUERY_FAST_PATH.md` |
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
 | T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
+| T126 | WAL frame checksums | done | `MYCW2` frames carry CRC-32; mutation fails replay and reports `reason: "checksum"`; `MYCW1` remains readable and is rewritten as `MYCW2` on append. Tests: `tests/test_wal.py`; report `labs/reports/T126_WAL_CHECKSUMS.md`; docs: `docs/FORMAT.md`, `docs/DB.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -2841,3 +2843,19 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_http_replicas.py` covers preload and per-worker modes.
   The preload path is POSIX/fork-only; other platforms fall back to per-worker
   opens.
+## 2026-12-12 - T126: WAL frame checksums
+
+- `mycelium/store/wal.py` writes `MYCW2` frames:
+  `u32 body_length + u32 crc32(body) + body`. The body format is unchanged.
+- Replay verifies the CRC before decoding. A mismatch is a damaged tail: a
+  writable open truncates from that frame, does not apply it or later frames,
+  and records `reason: "checksum"` in the existing `wal_repair` report.
+- `MYCW1` logs remain readable. The first append rewrites the whole log as
+  `MYCW2`, so existing records gain checksums without a manual migration.
+  Legacy JSON-lines WALs still append as JSON.
+- `tests/test_wal.py` covers CRC layout, body mutation, dropped later frames,
+  repair reporting, post-repair appends, and `MYCW1` read/upgrade.
+- `labs/data/compact_receipt.json` was refreshed because the three compact
+  frames now include four checksum bytes each (`wal_bytes_before` 169).
+- Limits: CRC-32 detects corruption, not malicious forgery. A legacy `MYCW1`
+  log is vulnerable until its next append or flush.

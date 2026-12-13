@@ -54,9 +54,11 @@ database use and failure. The shared byte contract is in
 - **Node-created snapshots.** The Node CLI `init` creates a new `MYCS3` file,
   optionally seeded from a batch, and Python can import it. See
   [../integrations/vant/README.md](../integrations/vant/README.md).
-- **Durability.** Writes append to the WAL with the configured fsync policy;
-  flush uses a temporary snapshot and atomic replace; portable export is
-  checksummed.
+- **Durability.** Writes append to the `MYCW2` WAL with a CRC-32 on every frame
+  and the configured fsync policy; flush uses a temporary snapshot and atomic
+  replace; portable export is checksummed. Legacy `MYCW1` logs remain readable
+  and are rewritten as `MYCW2` on the next append. A pre-`MYCW2` binary does not
+  read the new magic, so flush before downgrading.
 - **Backup and restore.** `backup(destination)` flushes first, copies the
   snapshot atomically, and returns `path`, `bytes`, `count`, `dim`, and
   `sha256`. `MyceliumDB.restore(backup, target, overwrite=False)` validates the
@@ -112,8 +114,9 @@ records what it dropped:
 ```python
 with MyceliumDB.open("demo.npz") as db:
     db.stats()["wal"]["repaired"]
-    # {"truncated_bytes": 120, "dropped_frames": 3,
+    # {"truncated_bytes": 136, "dropped_frames": 3,
     #  "keys": ["k3", "k4", "k5"]}
+    # A checksum failure adds "reason": "checksum".
     db.verify()["ok"]  # False: this open lost acknowledged frames
     db.acknowledge_repair()  # returns the report; verify() is ok again
 ```
@@ -129,9 +132,9 @@ with MyceliumDB.open("demo.npz") as db:
 
 `repaired` holds `truncated_bytes` (bytes removed, `0` if the media refused the
 truncate), `dropped_frames` (complete frames after the damaged one that were
-removed), and `keys` (keys named by those frames). A damaged frame that was
-never complete is not counted as a dropped frame but its bytes are included in
-`truncated_bytes`.
+removed), and `keys` (keys named by those frames). A `MYCW2` checksum failure
+also adds `reason: "checksum"`. A damaged frame that was never complete is not
+counted as a dropped frame but its bytes are included in `truncated_bytes`.
 
 The report belongs to the process that repaired the log. A read-only open does
 not truncate and reports `repaired: null`; reopening a writable handle later

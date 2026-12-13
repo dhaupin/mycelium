@@ -1,12 +1,13 @@
 """Tests for the append-only write-ahead log."""
 
 import struct
+import zlib
 
 import numpy as np
 
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
-from mycelium.store.wal import MAGIC, encode_record, read_records
+from mycelium.store.wal import MAGIC, MAGIC_V1, encode_record, read_records
 
 
 def _store(tmp_path, **kwargs):
@@ -186,13 +187,64 @@ def test_wal_replay_invalidates_warm_index(tmp_path):
     assert loaded.nearest(np.ones(16), k=1)[0].key == "new"
 
 
-def test_binary_wal_starts_with_magic(tmp_path):
-    from mycelium.store.wal import MAGIC
-
+def test_binary_wal_starts_with_magic_and_crc(tmp_path):
     store = _store(tmp_path)
     store.put("a", [1, 1, 1, 1])
     raw = (tmp_path / "s.npz.wal").read_bytes()
     assert raw.startswith(MAGIC)
+    length, checksum = struct.unpack("<II", raw[len(MAGIC) : len(MAGIC) + 8])
+    body = raw[len(MAGIC) + 8 : len(MAGIC) + 8 + length]
+    assert len(body) == length
+    assert zlib.crc32(body) & 0xFFFFFFFF == checksum
+
+
+def test_mutated_wal_body_is_rejected_and_repaired(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    store.put("bad", [1, 1, 1, 1])
+    store.put("good", [2, 2, 2, 2])
+    wal = tmp_path / "s.npz.wal"
+    raw = bytearray(wal.read_bytes())
+    length, _ = struct.unpack("<II", raw[len(MAGIC) : len(MAGIC) + 8])
+    raw[len(MAGIC) + 8 + length - 1] ^= 0x01
+    wal.write_bytes(raw)
+    before = len(raw)
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+
+    assert loaded.keys() == ["seed"]
+    assert loaded.wal_repair == {
+        "truncated_bytes": before - len(MAGIC),
+        "dropped_frames": 1,
+        "keys": ["good"],
+        "reason": "checksum",
+    }
+    loaded.put("after", [9, 9, 9, 9])
+    again = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert again.keys() == ["seed", "after"]
+
+
+def test_legacy_v1_wal_reads_and_upgrades_on_append(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    wal = tmp_path / "s.npz.wal"
+    wal.write_bytes(
+        MAGIC_V1
+        + encode_record(
+            {"op": "put", "key": "v1", "vector": [3, 3, 3, 3], "payload": None},
+            version=1,
+        )
+    )
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert "v1" in loaded
+    loaded.put("new", [4, 4, 4, 4])
+
+    assert wal.read_bytes().startswith(MAGIC)
+    again = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
+    assert {"seed", "v1", "new"} <= set(again.keys())
 
 
 def test_group_commit_fsyncs_once(tmp_path, monkeypatch):
@@ -278,13 +330,13 @@ def _six_frame_wal_with_corrupt_third(tmp_path):
 def test_corrupt_middle_frame_reports_repair(tmp_path):
     """Issue #41: a dropped tail must be visible, not silent data loss."""
     wal, start, removed = _six_frame_wal_with_corrupt_third(tmp_path)
-    assert removed == 120
+    assert removed == len(wal.read_bytes()) - start
 
     loaded = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
 
     assert loaded.keys() == ["seed", "k0", "k1"]
     assert loaded.wal_repair == {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }
@@ -296,23 +348,23 @@ def test_corrupt_middle_frame_reports_repair(tmp_path):
 
 
 def test_read_records_exposes_repair_report(tmp_path):
-    wal, _, _ = _six_frame_wal_with_corrupt_third(tmp_path)
+    wal, _, removed = _six_frame_wal_with_corrupt_third(tmp_path)
     report = {}
 
     records = list(read_records(wal, repair=True, report=report))
 
     assert [record["key"] for record in records] == ["k0", "k1"]
     assert report == {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }
 
 
 def test_db_verify_is_degraded_after_wal_repair_until_acknowledged(tmp_path):
-    _six_frame_wal_with_corrupt_third(tmp_path)
+    _, _, removed = _six_frame_wal_with_corrupt_third(tmp_path)
     expected = {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }
