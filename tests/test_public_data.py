@@ -1,4 +1,4 @@
-"""Public site data and the transitional legacy copy."""
+"""Public site data that ships from ``web/public``."""
 
 from __future__ import annotations
 
@@ -6,11 +6,8 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "web" / "public"
-DIST = ROOT / "web" / "dist"
 
 
 def test_task_manifest_ships_from_public():
@@ -44,14 +41,3 @@ def test_public_lane_and_scale_receipts_are_present():
         "s2_baselines.json",
     ):
         assert (PUBLIC / "data" / name).is_file(), name
-
-
-@pytest.mark.parametrize(
-    "source",
-    sorted(path for path in (PUBLIC / "data").rglob("*") if path.is_file()),
-    ids=lambda path: str(path.relative_to(PUBLIC / "data")),
-)
-def test_legacy_dist_data_matches_public_source(source: Path):
-    target = DIST / "data" / source.relative_to(PUBLIC / "data")
-    assert target.is_file(), f"missing legacy copy of {source}"
-    assert target.read_bytes() == source.read_bytes()

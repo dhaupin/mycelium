@@ -47,24 +47,32 @@ The timing includes the HTTP round trip but not query embedding. Raw data:
 `labs/reports/T71_NODE_PATH.md`. The npm package does not start Python for you;
 the installer or service manager runs the sidecar command.
 
-## 1. Current site
+## 1. Site build and deploy
+
+The landing is a coreforge 1.4.1 React app. The source is `site.config.js`,
+`web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
+not committed.
 
 Build it locally:
 
 ```bash
-python -m experiments.build_web
+npm ci
+npm ci --prefix web
+npm run build
+npm run doctor
 python -m http.server -d web/dist 8000
 ```
 
-The builder writes the whole static site, including `web/dist/index.html`, the
-three audience lanes (`hobbyist.html`, `developer.html`, `agent.html`), the
-research hub (`research.html`), the proof pages (`d4-store.html`, `lanes.html`,
-`succession.html`), and `web/dist/data/`. Those files are committed so
-Cloudflare Pages does not need a Python build step.
+`npm run build` is the coreforge wrapper around `prestruct build`; it renders
+all 27 routes into `web/dist`. `npm run doctor` runs the 26 tree gates, including
+the head, route-table, theme, token, contrast, a11y, form, performance, docs,
+and language checks. The Python contract test reads the built tree:
+
+```bash
+python -m pytest -q tests/test_web_contract.py
+```
 
 ### Cloudflare Pages settings
-
-For the current committed-site setup:
 
 | Setting | Value |
 | --- | --- |
@@ -73,49 +81,42 @@ For the current committed-site setup:
 | Production branch | `main` |
 | Preview branch | `staging` |
 | Root directory | `web` |
-| Build command | `exit 0` |
+| Build command | `npm run build` |
 | Build output directory | `dist` |
+| Framework preset | None |
 
-If the project instead builds in Pages, the build image must have Python and the
-project dependencies. Do not assume that; the supported path today is “build
-locally/CI, commit `web/dist/`.”
+Cloudflare Pages installs `web/package-lock.json` and runs the web package's
+`prestruct build`. The build does not need Python, numpy, or the repository
+root. `web/functions/` stays beside `web/dist/` so Pages keeps detecting the
+`/api/lanes/*` Functions; Functions must not be copied into the static output.
 
-After changing the generator:
+Do not put `pages_build_output_dir` in `web/wrangler.jsonc`. The committed file
+is for local preview only; leaving the output directory to the dashboard keeps
+the production and preview settings editable.
 
-```bash
-python -m experiments.build_web
-git diff --exit-code -- web/dist
-```
+### The static contract
 
-`git diff --exit-code` is the gate: a committed site that disagrees with the
-builder is drift.
+The files that make Pages behave live in `web/public` and are copied into
+`web/dist` by the build:
 
-### The tree is a contract, not just output
-
-Five files in `web/dist/` are not decoration; they are what makes Pages behave:
-
-| file | why it is generated |
+| file | why it ships |
 | --- | --- |
-| `404.html` | without it, Pages answers every unknown path with the home document at 200. Before it existed, `/sitemap.xml` and `/robots.txt` returned HTML, and every typo was a soft 404 |
-| `robots.txt` | points at the sitemap; harmless when absent, useful the moment it is right |
-| `sitemap.xml` | one `<loc>` per page, `lastmod` from `SITE_UPDATED` in the builder, never the build clock |
-| `_headers` | CSP, HSTS, frame denial, nosniff, referrer and permissions policy. The CSP allows `'unsafe-inline'` for script and style because every page is inline by design, and `worker-src 'self'` because `lab.html` starts a module Worker |
-| `_routes.json` | limits Functions to `/api/*`, so static requests stay on the static path and do not invoke a Function |
+| `404.html` | Pages serves it for unknown paths instead of a soft 404 |
+| `robots.txt` | points at the canonical sitemap |
+| `sitemap.xml` | one `<loc>` per route, generated from the route table |
+| `_headers` | CSP, HSTS, frame denial, nosniff, referrer, permissions, and CORS |
+| `_routes.json` | limits Functions to `/api/*`, so static requests stay static |
+| `_redirects` | maps every legacy `.html` route, `/index.html`, and `/og.png` |
 
-Every page also carries the same document contract: `lang`, viewport, a skip
+Every route also carries the same document contract: `lang`, viewport, a skip
 link to `id="main"`, one `h1`, an absolute canonical, a 70-165 character
-description, the Open Graph and Twitter text tags, and a JSON-LD node. The
-social card is `web/dist/og.png`, rendered from the site's own Penrose tiling by
-`experiments/og_image.py` (no font, no image library, deterministic bytes).
-
-The benchmark is a receipt, not a build step: `labs/data/d4_store_bench.json`
-holds the measured timings, so two builds are byte-identical and the drift gate
-below can actually pass. Refresh it deliberately with
-`python -m experiments.build_web --refresh-bench`.
+description, Open Graph and Twitter tags, and JSON-LD. The social card is
+`web/public/og-image.png`; `/og.png` redirects to it. The CI `web` job builds
+the tree and runs `tests/test_web_contract.py` against the bytes that ship.
 
 ### Hosts and fallback
 
-Both names serve the same committed `web/dist/` tree:
+Both names serve the same built tree:
 
 | Role | URL |
 | --- | --- |
@@ -127,17 +128,39 @@ The canonical name is what `rel="canonical"`, Open Graph, `robots.txt`, and
 stays reachable and is documented for security-centric users who want a direct
 Cloudflare path, and as a fallback if the custom domain is unavailable.
 
-`web/dist/host-policy.json` is the machine-readable policy; `docs/HOSTS.md` explains
-it. `/data/*` is public and CORS-enabled for `GET`/`HEAD`/`OPTIONS`; the CSP
-`connect-src` allows both origins. Portable shard manifests keep relative
-filenames so a manifest works from either host. Do not add a host redirect that
-would break the direct-origin fallback.
+`web/public/host-policy.json` is the machine-readable policy; `docs/HOSTS.md`
+explains it. `/data/*` is public and CORS-enabled for `GET`/`HEAD`/`OPTIONS`;
+the CSP `connect-src` allows HTTPS origins. Portable shard manifests keep
+relative filenames so a manifest works from either host. Do not add a host
+redirect that would break the direct-origin fallback.
+
+### Docs
+
+The Jekyll docs build from `docs/` and deploy through
+`.github/workflows/docs-deploy.yml`, a thin caller of the pinned
+`dhaupin/freestruct` docs lane. The public path is
+`https://docs.creadev.org/mycelium`.
+
+The domain is the user-site custom domain; the mycelium docs are a project path
+under it. Do not add a per-repository `docs/CNAME` unless the docs move to a
+dedicated hostname, because a CNAME file would claim the domain for this project
+instead of inheriting the user-site path. The DNS record is:
+
+| Name | Type | Value | Proxy |
+| --- | --- | --- | --- |
+| `docs` | CNAME | `dhaupin.github.io` | optional; GitHub Pages must see the request |
+
+GitHub Pages settings: Source **GitHub Actions**, custom domain
+`docs.creadev.org`, enforce HTTPS after verification. The docs lane runs on
+`docs/**`, `site.config.js`, and its own workflow, builds on `staging`, and
+publishes only from `main`.
 
 ### Branch flow
 
 - Work lands on `staging`.
 - `main` is fast-forwarded to `staging`.
 - Both are pushed; Pages serves `main`.
+- `staging-ff-sync.yml` keeps `staging` a fast-forward mirror after a merge.
 - No PR unless the user explicitly asks.
 - `staging` is an integration mirror, not a second history.
 
@@ -261,7 +284,7 @@ are live; this is the repeatable bind-up for a rebuild.
    - production branch: `main`
    - preview branch: `staging`
    - build output directory: `dist` (relative to `web`)
-   - build command: `exit 0`
+   - build command: `npm run build`
    - framework preset: None
 
    `web` is the Pages project root. `web/functions/` must stay beside
@@ -309,7 +332,7 @@ npm run drill:edge:kill   # after setting LANE_GRID_ENABLED=false and redeployin
 ```
 
 For a manual session use `npm run preview` (or
-`cd web && ../node_modules/.bin/wrangler pages dev dist`); `web/wrangler.jsonc`
+`npm run build && npm run preview`); `web/wrangler.jsonc`
 supplies local compatibility settings only. Recorded transcript:
 `labs/reports/T36_LOCAL_PREVIEW.md`.
 
@@ -350,7 +373,7 @@ Then verify:
 
 ```bash
 curl -i https://<host>/api/lanes/validate
-curl -i https://<host>/lanes.html
+curl -i https://<host>/lanes
 curl -i -X POST https://<host>/api/lanes/validate \
   -H 'content-type: application/json' \
   --data @labs/data/lane_worker_submission.json
@@ -374,7 +397,7 @@ Python batch validator remains the only reproduction authority.
 - [x] `MYCELIUM_LANE_EDGE_KV` created and bound to production
 - [ ] preview GET/POST bound (staging returns `degraded`; preview is optional)
 - [x] production GET/POST works
-- [x] static `lanes.html` still 200
+- [x] static `/lanes` still 200
 - [x] 64 KiB / 415 / 429 paths observed
 - [x] production receipt store smoke (T44g)
 - [x] production disabled/enabled kill-switch drill (T44h)
@@ -382,44 +405,29 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) is the family’s site
-rig: a landing shell, a Jekyll docs rig, and CI/release plumbing driven from one
-brand file. Checked at **1.3.2 / `8d1ca85`**.
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.4.1 is the site
+rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
+the CI gates. The adoption is recorded in ADR-56.
 
-What it gives us:
+What we use:
 
-- Cloudflare Pages project-setting discipline
-- a permanent `staging` integration branch with fast-forward sync
-- release/version/census patterns
-- docs build and link/theme gates
-- an agent policy that favors stopping cleanly over scope creep
+- `site.config.js` as the one identity file
+- `web/src` React pages and the shell primitives
+- `web/public` for static inputs, data, headers, redirects, and routes
+- `docs/` Jekyll source with the generated `_config.yml` and
+  `freestruct.config.yml`
+- `npm run build`, `npm run doctor`, `npm run sync:check`
+- the docs and staging fast-forward workflows
 
-What it does **not** give us:
+What stays ours:
 
-- a Pages Functions or worker runtime
-- Python/numpy execution
-- a backend service; its own DEPLOY.md says “Server work: there is none”
+- `web/functions/` Pages Functions and the `/api/lanes/*` contract
+- the Python package, benchmarks, and release lane
+- the canonical/direct-origin policy and the edge KV binding
 
-Mycelium keeps its own Python-generated static site. Coreforge is a reference
-and an adoption path, not a vendored dependency. Do not replace the site shell
-or add its Jekyll/React rig without a separate task and a diff that shows only
-brand/content changes.
-
-What we DO take is the audit. coreforge main (the `--dist` seam from #146)
-has two output-only gates that read any tree, which is exactly this shape. Run them against the
-committed output before a release:
-
-```bash
-node node_modules/coreforge/lib/gates/check-head.cjs --root . --dist web/dist
-node node_modules/coreforge/lib/gates/check-shipped.cjs --root . --dist web/dist
-```
-
-`check-head` proves the baked head is still a head; `check-shipped` hands the
-tree to poststruct, which grades the shipped bytes (skip link, one h1,
-canonical, JSON-LD, og/twitter, prose voice, sitemap). A clean run means zero
-findings at a `--max-warnings 0` budget. Edge functions stay ours (#147 documents the rules; coreforge
-stamps nothing). A language-agnostic bridge (#148) is a product decision we
-have not taken: the rig has no profile for a site whose markup it does not own.
+Do not edit `web/dist`. Do not copy coreforge's `publish.yml`; Mycelium keeps
+`.github/workflows/release.yml`. Do not fork the shell casually: a shell change
+needs a separate task and a diff that shows only brand or content changes.
 
 ## 5. Release
 
@@ -565,10 +573,11 @@ publish job.
 
 ## 6. Deploy checklist
 
-- [ ] tests pass (Python + sidecar)
-- [ ] `python -m experiments.build_web` is clean
-- [ ] `git diff --exit-code -- web/dist` is clean
-- [ ] `web/dist/lanes.html` and `web/dist/data/` are present
+- [ ] tests pass (Python + Node + web)
+- [ ] `npm run build` is clean
+- [ ] `npm run doctor` is clean
+- [ ] `python -m pytest -q tests/test_web_contract.py` passes
+- [ ] `web/dist` is generated and ignored, not staged
 - [x] `/api/lanes/validate` GET/POST works in production (T36)
 - [x] `MYCELIUM_LANE_EDGE_KV` binding live in production; preview is optional
 - [x] production receipt store smoke (T44g)

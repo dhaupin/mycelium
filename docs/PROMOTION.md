@@ -167,7 +167,8 @@ sign-off rules. Model output is not authority; the rules are.
 
 ```bash
 python -m experiments.lane_promotion --force
-python -m experiments.build_web
+python -m experiments.build_web   # refresh web/public/data
+npm run build
 ```
 
 Artifacts:
@@ -175,6 +176,6 @@ Artifacts:
 - `labs/data/lane_promotion_vote.json` (T41 simulation, not votes)
 - `labs/data/lane_vote_packet.json` (T52 real-vote packet, awaiting votes)
 - [VOTES.md](/mycelium/votes) (roles, COI, ballot, quorum, authority)
-- `web/dist/data/lane_promotion_vote.json`
-- `web/dist/lanes.html`
+- `web/public/data/lane_promotion_vote.json`
+- `/lanes` (rendered from `web/src/pages/Lanes.jsx`)
 - `labs/LANE_DEFAULT.md`

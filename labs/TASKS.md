@@ -1,12 +1,15 @@
 # TASKS
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully published.
 All four public projects report 0.2.0; npm and both PyPI projects carry
 provenance attestations. 0.1.0 remains the untagged bootstrap. T115-T119 are
 done. Next product work is T42/T52 collection or the next DB pass; pick one
-before changing code. T132 is the active coreforge site migration; its
-checklist is in `labs/COREFORGE_MIGRATION.md`. The codec registry has
+before changing code. T150 is the active coreforge site migration; all 27
+routes build, the docs and staging workflows are in place, and `web/dist` is
+no longer committed. Its checklist is in `labs/COREFORGE_MIGRATION.md`; the
+remaining operator steps are the Pages dashboard build command, the first docs
+deploy, production smoke, and the PR. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
 planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
@@ -195,6 +198,7 @@ future hypha work must not reuse the branch name.
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
 | T150 | Coreforge site migration | in_progress | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. Plan and checklist: `labs/COREFORGE_MIGRATION.md`; upstream build fix: coreforge PR #173 |
+| T150 | Coreforge site migration | in_progress | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. Builds 27 routes; docs and staging workflows added; `web/dist` removed from git; built contract test passes. Remaining: Pages dashboard build command, first docs deploy, production smoke, PR. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -3039,14 +3043,14 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `labs/reports/T130_NODE_PAYLOAD_INDEX.md`,
   `labs/reports/T131_SCAN_SNAPSHOT.md`.
 
-## 2026-12-12 - T132: coreforge site migration
+## 2026-12-12 - T150: coreforge site migration
 
 - Plan and checklist: `labs/COREFORGE_MIGRATION.md`.
 - Upstream: coreforge `v1.4.1` is published. PR #173 is still open, but the
   adopter-build fixes it carried shipped in 1.4.1, so the scaffold is unblocked.
 - Rebased `migration/coreforge` onto `origin/staging` `df06b83`; the only
   conflict was this file because staging claimed T127-T131. The coreforge task
-  is renumbered T132; the payload-index tasks keep T127-T131.
+  is renumbered T136; the payload-index tasks keep T127-T131.
 - Scaffold: `npx coreforge@1.4.1 create` in
   `/workspace/project/coreforge-adopt` stamps 79 files; `npm run build`
   renders 4/4 routes; `npm run doctor` reports 26 gates, 0 fails. The tree is
@@ -3095,3 +3099,20 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `tests/test_public_geometry.py` checks vertex/rhombus counts. Source-asset
   work is complete; next safe step is the coreforge Vite scaffold once PR #173
   is recut.
+- Cutover (2026-12-13): all 27 routes build from `site.config.js` + `web/src`.
+  Added `.github/workflows/docs-deploy.yml` (pinned `dhaupin/freestruct` lane)
+  and `staging-ff-sync.yml`; removed the legacy `web-drift` job and added a
+  `web` CI job that runs `sync:check`, `build`, `doctor`, `check:package`, and
+  the built `tests/test_web_contract.py`.
+- Removed `web/dist` from git and added it to `.gitignore`. Rewrote the
+  contract test for the built tree; bench/community/marketing tests now read
+  `web/src` and `web/public`; the Node community reader reads
+  `web/public/data/community`.
+- Added ADR-56, updated `AGENTS.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
+  `docs/HOSTS.md`, `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`,
+  `docs/PROMOTION.md`, and `docs/SUBAGENTS.md`.
+- Verified: build 27/27, doctor 26 gates 0 fails, `sync:check` PASS, full
+  Python 885 passed (18 skipped), package check OK, local Pages smoke PASS.
+- Remaining: set the Cloudflare Pages dashboard build command to `npm run
+  build`, run the first docs deploy at `docs.creadev.org/mycelium`, smoke
+  production after the PR merges, and open the PR to `staging`.

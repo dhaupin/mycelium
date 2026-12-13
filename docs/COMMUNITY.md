@@ -15,7 +15,8 @@ reads one generated, read-only `MYCS3` snapshot.
 
 ```bash
 python -m experiments.community_store
-python -m experiments.build_web
+python -m experiments.build_web   # refresh web/public/data
+npm run build                      # render web/dist
 ```
 
 The generator writes:
@@ -27,7 +28,8 @@ The generator writes:
   tamper, and stale-pointer receipt.
 
 `experiments.build_web` copies those three files to
-`web/dist/data/community/` and generates `/community`.
+`web/public/data/community/`; `npm run build` renders `/community` from
+`web/src/pages/Community.jsx`.
 
 ## Records
 

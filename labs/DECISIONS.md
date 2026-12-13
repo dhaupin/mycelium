@@ -746,3 +746,29 @@ Consequences: a one-byte change in the reserved header now fails closed, so the
 S5 MYCS4 fuzz corpus rejects 200/200 mutations. Readers accept old `MYCS4`
 files and old index arrays. Writers emit zero reserved bytes and `int32` E8
 codes. `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` carry the same rule.
+## ADR-56 - Coreforge 1.4.1 is the site and docs rig
+
+Context: the site was a committed Python-generated `web/dist` tree. Coreforge
+1.4.1 shipped the adopter build, prerender, docs lane, and gates, so the
+migration blockers from ADR-36 are gone. The package and the edge Functions
+remain separate products.
+
+Decision: adopt coreforge 1.4.1 as the site rig. `site.config.js` is the identity
+file; React pages live in `web/src`; static inputs live in `web/public`; Jekyll
+sources live in `docs`. `npm run build` produces `web/dist`, which is generated
+in CI and on Pages and is no longer committed. Cloudflare Pages keeps root
+`web`, build command `npm run build`, output `dist`, and `web/functions` stays
+beside it. The docs deploy through the pinned `dhaupin/freestruct` lane to
+`https://docs.creadev.org/mycelium`; `staging` is a fast-forward mirror of
+`main`.
+
+Why: the shell supplies the head contract, theme parity, token, a11y, form,
+performance, route-table, and docs gates without a bespoke generator. Removing
+the committed output makes the build the single source of truth and lets the
+CI `web` job audit the bytes that ship.
+
+Consequences: site edits happen in `web/src` or `site.config.js`, never in
+`web/dist`. The old Python builder is legacy and is not a release path.
+`tests/test_web_contract.py` runs against a built tree and skips when the tree
+is absent; the CI `web` job builds first. The edge API contract, KV binding,
+canonical host, and direct Pages fallback are unchanged.

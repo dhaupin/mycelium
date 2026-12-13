@@ -7,7 +7,7 @@ import {
   parseCommunitySnapshot,
 } from '../web/public/js/community-reader.mjs';
 
-const ROOT = new URL('../web/dist/data/community/', import.meta.url);
+const ROOT = new URL('../web/public/data/community/', import.meta.url);
 const pointer = JSON.parse(await readFile(new URL('community.manifest.json', ROOT), 'utf8'));
 const snapshot = await readFile(new URL('community.mycs', ROOT));
 

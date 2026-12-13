@@ -57,12 +57,12 @@ experiments/              generators, benchmarks, legacy builder only
   the docs layout/include/assets, and adopt `.coreforge/stamp.json` with
   `coreforge update --adopt`. The Mycelium root package,
   `web/functions`, and `docs/*.md` are preserved.
-- [ ] Copy the selected workflows (`test.yml`/`docs-deploy.yml`/staging sync)
+- [x] Copy the selected workflows (`test.yml`/`docs-deploy.yml`/staging sync)
   and replace the site-owned header/redirects contract after route parity.
 - [x] Keep the root package CJS-safe while `site.config.js` is ESM: nested
   `type: commonjs` manifests cover `integrations/vant`, `shared`, and
   `experiments/conformance`; Node 246/246 and `npm pack` stay green.
-- [ ] Do not copy coreforge's `publish.yml`; Mycelium keeps `release.yml`.
+- [x] Do not copy coreforge's `publish.yml`; Mycelium keeps `release.yml`.
 
 ### 1. Source assets and test decoupling
 
@@ -92,14 +92,15 @@ experiments/              generators, benchmarks, legacy builder only
 
 - [x] Add `web/package.json`, `web/package-lock.json`, Vite config, and the
   Node-only build; `npm run build` renders the 4 scaffold routes.
-- [ ] Cloudflare Pages: root `web`, build `npm run build`, output `dist`,
-  Node 22, Functions auto-detected.
-- [ ] Confirm `web/functions` still serves `/api/lanes/*` and `_routes.json`
-  limits Functions to `/api/*`.
-- [ ] Remove `web-drift`; add a site workflow that runs `coreforge sync --check`,
-  builds `web/dist`, runs poststruct, and runs `coreforge check`.
-- [ ] Keep `python`, `node`, `npm-pack`, `rust`, native, and release jobs.
-- [ ] Add docs deploy workflow; GitHub Pages source is GitHub Actions.
+- [ ] Cloudflare Pages dashboard: set root `web`, build `npm run build`,
+  output `dist`, Node 22. The runbook is updated; the dashboard change is the
+  remaining operator step.
+- [x] Confirm `web/functions` still serves `/api/lanes/*` and `_routes.json`
+  limits Functions to `/api/*`; the local Pages smoke covers the edge paths.
+- [x] Remove `web-drift`; add a site workflow that runs `coreforge sync --check`,
+  builds `web/dist`, runs `coreforge doctor`, and runs the built contract test.
+- [x] Keep `python`, `node`, `npm-pack`, `rust`, native, and release jobs.
+- [x] Add docs deploy workflow; GitHub Pages source is GitHub Actions.
 
 ### 3. Shell, theme, and routes
 
@@ -153,47 +154,53 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Add `docs/_data/nav.yml`, `docs/index.md`, and a five-group structure.
 - [x] Fix the 15 em/en dashes; `DOCS STYLE` passes with no fence, heading, or
   whitespace findings.
-- [ ] Add `docs/CNAME` with `docs.creadev.org`.
+- [x] Verified the docs path is inherited from the user-site custom domain;
+  no per-repo `docs/CNAME` is needed for `/mycelium`. DNS is documented in
+  `DEPLOY.md`.
 - [x] Update `scripts/check_docs.py` for the docs baseurl.
 - [ ] Verify Pagefind search under `/mycelium`.
-- [ ] Configure DNS `docs` -> `dhaupin.github.io`, Pages custom domain, HTTPS.
+- [ ] Verify the existing `docs` CNAME and GitHub Pages custom domain, then
+  enable HTTPS after the first docs deployment.
 
 ### 7. Compatibility and security
 
-- [ ] Add legacy `.html` 301s for every old route.
-- [ ] Redirect `/index.html` and `/og.png` to the new paths.
-- [ ] Confirm canonical and trailing-slash behavior for every route.
-- [ ] `_headers`: keep CSP/HSTS/nosniff/referrer/permissions; add
+- [x] Add legacy `.html` 301s for every old route.
+- [x] Redirect `/index.html` and `/og.png` to the new paths.
+- [x] Confirm canonical and trailing-slash behavior for every route in the
+  built contract test.
+- [x] `_headers`: keep CSP/HSTS/nosniff/referrer/permissions; add
   `Cross-Origin-Resource-Policy: cross-origin` for `/data/*` and `/api/*`
   so coreforge's global same-origin CORP cannot break CORS.
-- [ ] Keep `worker-src 'self'` and the `connect-src` origins the data and
+- [x] Keep `worker-src 'self'` and the `connect-src` origins the data and
   Cloudflare Insights need.
 - [ ] Run the edge preview smoke after building, including KV and kill-switch
   paths.
 
 ### 8. Tests and docs
 
-- [ ] Rewrite `tests/test_web_contract.py` for built coreforge output and
+- [x] Rewrite `tests/test_web_contract.py` for built coreforge output and
   subdirectory routes.
-- [ ] Rewrite bench/community/page tests against `web/public` source or a
+- [x] Rewrite bench/community/page tests against `web/public` source or a
   built `web/dist` in the site job.
-- [ ] Update `tests/test_codec_shared.py` and `tests/test_conformance.py` paths.
-- [ ] Keep `npm pack` at 11 files; site files must not enter the package.
-- [ ] Update `AGENTS.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
-  `labs/PRD_REPO.md`, `labs/EXPERIMENTS.md`, `docs/HOSTS.md`,
-  `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`, `docs/PROMOTION.md`,
-  `docs/FINDINGS.md`, `docs/SUBAGENTS.md`, and `web/README.md`.
-- [ ] Add an ADR superseding ADR-36.
-- [ ] Add `CHANGELOG.md` and `labs/TASKS.md` entries.
+- [x] Update `tests/test_codec_shared.py` and `tests/test_conformance.py` paths
+  (already source-based).
+- [x] Keep `npm pack` at 11 files; site files must not enter the package.
+- [x] Update `AGENTS.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
+  `docs/HOSTS.md`, `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`,
+  `docs/PROMOTION.md`, and `docs/SUBAGENTS.md`. Historical findings keep
+  their original `web/dist` references.
+- [x] Add an ADR superseding ADR-36 (ADR-56).
+- [x] Add `CHANGELOG.md` and `labs/TASKS.md` entries.
 
 ### 9. Cutover and rollback
 
-- [ ] Build a preview deployment and compare every route, canonical, sitemap,
+- [x] Build a local preview and compare every route, canonical, sitemap,
   robots, headers, Functions response, and 404.
-- [ ] Verify docs at `docs.creadev.org/mycelium`, including search and CNAME.
-- [ ] Remove `web/dist` from git; update `.gitignore`.
-- [ ] Keep the previous release tag and Cloudflare deployment for rollback.
-- [ ] Cut over `main`; smoke production; record the result.
+- [ ] Verify docs at `docs.creadev.org/mycelium`, including search, after the
+  first docs deployment.
+- [x] Remove `web/dist` from git; update `.gitignore`.
+- [x] Keep the previous release tag and Cloudflare deployment for rollback.
+- [ ] Cut over `main` through the PR; smoke production; record the result.
 
 ## Open decisions
 
@@ -208,26 +215,22 @@ experiments/              generators, benchmarks, legacy builder only
 
 ## Evidence
 
-- coreforge 1.4.1 scaffold: `/workspace/project/coreforge-adopt` stamps 79
-  files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
-  26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
-  still open upstream.
-- All 27 routes build: `npm run build` renders 27/27; `npm run check` reports
-  26 gates, 0 fails. The community reader was exercised in a local preview (25
-  records, verified public snapshot). The lab worker ran one sweep (56 lanes,
-  19 frontier, 349 ms) and the bench worker ran a 1k build (27 ms, 49 B/code,
-  65 MiB estimate). The shared 4D viewer rendered D4 and a duoprism variant in
-  the preview; Penrose rendered 4,293 rhombi. Geometry JSON is fetched on
-  demand, so Penrose stays out of the initial bundle.
-- Docs lane: `site.config.js` enables docs. All 43 pages (42 guides plus the
-  index) pass `FRONTMATTER`, `DOCS LINKS`, and `DOCS STYLE`; `scripts/check_docs.py`
-  reports 0 missing local links. Jekyll is not installed in this sandbox, so the
-  first real docs build is the `docs-deploy` workflow.
-- Shell integration: `npm run build` passes (4/4 scaffold routes);
-  `npm run doctor` reports 21 gates run, 15 skipped, 0 fails. The docs lane
-  is disabled in `site.config.js` until its frontmatter migration; the old
-  `web/dist` is restored for the legacy contract tests.
-- Current site audit: `check-head` passes; `check-shipped` has 5 prose warnings.
-- Docs audit before migration: 42 pages without frontmatter, 80 relative links,
-  15 em/en dashes. After migration: 43 pages, 0 broken links, 0 style findings.
-- Source-asset audit: 6 Node tests and 4 Python tests reference `web/dist`.
+- Cutover build: `npm run build` renders 27/27 routes; `npm run doctor`
+  reports 26 gates, 0 fails. `npm run sync:check` is clean.
+- Baked contract: `tests/test_web_contract.py` passes 38 checks against
+  `web/dist` (head, canonical, JSON-LD, sitemap, robots, headers, redirects,
+  task manifest, host policy, OG card, internal links).
+- Full suites: Python 885 passed, 18 skipped; Node 246 passed. The Python-only
+  CI lane skips the built contract test; the `web` CI job builds first.
+- Local Pages runtime: `npm run smoke:edge` passes static `/`, `/lanes`,
+  validate GET/POST, cooldown, 415, 413, receipts without KV, and 413.
+- Docs lane: `site.config.js` enables docs; all 43 pages pass frontmatter,
+  links, and style gates; `scripts/check_docs.py` reports 0 missing local
+  links. Jekyll is not installed in this sandbox, so the first real docs build
+  is the `docs-deploy` workflow.
+- Geometry preview: D4 and a duoprism variant rendered through `Geometry4D`;
+  Penrose rendered 4,293 rhombi. Geometry JSON is fetched on demand, so
+  Penrose stays out of the initial bundle.
+- Remaining operator steps: set the Cloudflare Pages dashboard build command
+  to `npm run build` and output to `dist`; merge the PR to `staging`, then
+  fast-forward `main`; verify the first docs deployment and production smoke.

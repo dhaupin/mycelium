@@ -26,7 +26,7 @@ third-party code, no arbitrary submissions.
 `web/public/js/lane-codec.mjs` runs the reviewed D4 and packed-residual-E8 codecs
 on the shared core in `shared/codec-core.js`. `web/public/js/codec-core.js` is a
 generated copy of that file because Pages cannot import outside `web/public`;
-`python -m experiments.build_web` refreshes it. The Node snapshot layer requires
+`python -m experiments.build_web` refreshes the `web/public` copy. The Node snapshot layer requires
 the same source. `web/public/js/lane-lab-worker.mjs` sweeps the same 56 E8/D4 lane
 parameters as T33/T39 on a deterministic local corpus.
 
@@ -129,7 +129,7 @@ python -m experiments.lane_grid_submit mycelium-local-lane-sweep.json
 
 ## Task manifest and kill switch (T44f)
 
-`web/dist/task-manifest.json` is the public, data-only task manifest. It names the
+`web/public/task-manifest.json` is the public, data-only task manifest; the build copies it to `web/dist/task-manifest.json`. It names the
 task, corpus, runs, and all 56 lanes, and carries a `manifest_version` plus a
 `manifest_sha256` over the canonical manifest body. It is content-addressed,
 not a cryptographic signature.
