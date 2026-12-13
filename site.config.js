@@ -227,6 +227,16 @@ export default {
       },
     },
     {
+      path: '/d4-store',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'The store proof | mycelium',
+        description:
+          'D4 and E8 index receipts: recall against brute force, candidate fractions, snapshot size, compact codes, and Python/Node parity.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',
