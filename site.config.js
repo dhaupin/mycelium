@@ -267,6 +267,106 @@ export default {
       },
     },
     {
+      path: '/research',
+      priority: '0.8',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Research | mycelium',
+        description:
+          'The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.',
+      },
+    },
+    {
+      path: '/penrose',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Penrose tiling | mycelium',
+        description:
+          'A Penrose pentagrid: 4,293 rhombi with five-fold symmetry and the golden ratio, rendered in an interactive 2D canvas.',
+      },
+    },
+    {
+      path: '/duoprism',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Duoprisms in 4D | mycelium',
+        description:
+          'Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.',
+      },
+    },
+    {
+      path: '/duoprism-halfstep-p',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '{5}x{12}: half-step (p-plane) | mycelium',
+        description:
+          'The {5}x{12} duoprism with one plane at half-step: the intersection is the {10}x{12} duoprism, shown in an interactive 4D viewer.',
+      },
+    },
+    {
+      path: '/duoprism-halfstep-both',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '{5}x{12}: half-step (both planes) | mycelium',
+        description:
+          'The {5}x{12} duoprism with both planes at half-step: the intersection is the {10}x{24} duoprism, shown in an interactive 4D viewer.',
+      },
+    },
+    {
+      path: '/duoprism-generic-6deg',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '{5}x{12}: generic 6 degrees | mycelium',
+        description:
+          'A generic 6-degree rotation of two {5}x{12} duoprisms produces a new 240-vertex polytope, not a duoprism, in an interactive 4D viewer.',
+      },
+    },
+    {
+      path: '/600cell',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '600-cell | mycelium',
+        description:
+          'The 600-cell: 120 vertices, the unit quaternions, and a closed multiplication table, shown in an interactive 4D viewer.',
+      },
+    },
+    {
+      path: '/24cell',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '24-cell | mycelium',
+        description:
+          'The 24-cell: the D4 lattice Voronoi cell, the densest 4D packing, and the geometry behind the D4 quantizer.',
+      },
+    },
+    {
+      path: '/d4',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'D4 quantizer | mycelium',
+        description:
+          'The D4 quantizer: the 24-cell Voronoi cell, the 24 kissing vectors, and exact nearest-point keys in an interactive 4D viewer.',
+      },
+    },
+    {
+      path: '/compare120',
+      priority: '0.6',
+      changefreq: 'monthly',
+      meta: {
+        title: '120 vertices: 600-cell vs duoprism intersection | mycelium',
+        description:
+          'The 600-cell and the {5}x{12} duoprism intersection side by side: both have 120 vertices, but they are different polytopes.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',

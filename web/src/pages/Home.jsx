@@ -132,7 +132,8 @@ export default function Home() {
             contact with benchmarks. The geometry notes and viewers are still public.
           </p>
           <div className="cta-row">
-            <a className="btn btn-primary" href={site.repo}>Read the source</a>
+            <a className="btn btn-primary" href="/research">Explore the geometry lab</a>
+            <a className="btn btn-ghost" href={site.repo}>Read the source</a>
             <a className="btn btn-ghost" href={`${site.docs.url}/`}>Read the docs</a>
           </div>
         </div>

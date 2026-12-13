@@ -1,6 +1,6 @@
 # Coreforge migration plan
 
-**Status:** in progress
+**Status:** route parity complete; cutover pending
 **Owner:** main thread
 **Branch:** `migration/coreforge`
 **Upstream:** coreforge `v1.4.1` (the install lane); [PR #173](https://github.com/dhaupin/coreforge/pull/173) remains open, but its adopter-build fixes shipped in 1.4.1
@@ -103,44 +103,45 @@ experiments/              generators, benchmarks, legacy builder only
 
 ### 3. Shell, theme, and routes
 
-- [ ] `site.config.js`: name, tagline, description, canonical URL, repo,
+- [x] `site.config.js`: name, tagline, description, canonical URL, repo,
   package links, docs host/baseurl/url, dark default, custom theme pack.
-- [ ] Add a `mycelium` theme pack and light half; keep four schemes so
+- [x] Add a `mycelium` theme pack and light half; keep four schemes so
   `check-theme-parity` passes.
-- [ ] Add icon, favicon ladder, web manifest, and `og-image.png`.
+- [x] Add icon, favicon ladder, web manifest, and `og-image.png`.
 - [x] Port the home route with the shell primitives, the measured lane table,
   and the Python/Node promise copy.
 - [x] Port the install, hobbyist, developer, and agent routes.
 - [x] Port the succession, scale, releases, lanes, findings, d4-store, community, lab, and bench routes.
-- [ ] Port the remaining 10 routes: research and nine geometry pages.
-  findings, d4-store, lanes, succession, community, lab, bench, scale,
-  releases, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
-  compare120, terms, privacy, plus 404.
-- [ ] Move global page CSS into tokenized `pages.css`/`content.css`; no raw
+- [x] Port the remaining 10 routes: research and the nine geometry pages.
+  The full set is home, install, hobbyist, developer, agent, findings,
+  d4-store, lanes, succession, community, lab, bench, scale, releases,
+  penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
+  compare120, terms, privacy, kit, plus 404.
+- [x] Move global page CSS into tokenized `pages.css`/`content.css`; no raw
   spacing, font-size, radius, line-height, or transition values in those files.
-- [ ] Use shell form classes, icons, and tooltip rules. Remove native `title=`
+- [x] Use shell form classes, icons, and tooltip rules. Remove native `title=`
   from interactive elements.
-- [ ] Keep one h1 per page and preserve the current descriptions where possible.
+- [x] Keep one h1 per page and preserve the current descriptions where possible.
 
 ### 4. Technical pages and data
 
-- [ ] Port `d4-store` (680-line builder) by extracting its report data into a
+- [x] Port `d4-store` (680-line builder) by extracting its report data into a
   generated JSON module, not by copying tables into JSX.
-- [ ] Port `lanes`, `succession`, `scale`, `findings`, and `research` copy.
-- [ ] Port `community` with the same fail-closed reader and stale/tamper tests.
-- [ ] Port `lab` and `bench` workers; terminate workers on unmount and tab hide.
-- [ ] Keep browser jobs opt-in and local-only; no upload path.
-- [ ] Stay under the coreforge performance budget (200 KB JS gzip, 30 KB CSS
+- [x] Port `lanes`, `succession`, `scale`, `findings`, and `research` copy.
+- [x] Port `community` with the same fail-closed reader and stale/tamper tests.
+- [x] Port `lab` and `bench` workers; terminate workers on unmount and tab hide.
+- [x] Keep browser jobs opt-in and local-only; no upload path.
+- [x] Stay under the coreforge performance budget (200 KB JS gzip, 30 KB CSS
   gzip); lazy-load large data and geometry.
 
 ### 5. Geometry
 
-- [ ] Extract Penrose, duoprism, D4, 600-cell, 24-cell, and compare120 data
+- [x] Extract Penrose, duoprism, D4, 600-cell, 24-cell, and compare120 data
   into committed JSON.
-- [ ] Build one React canvas viewer for polytopes and one for Penrose.
-- [ ] Fetch large geometry JSON on demand; do not put Penrose in the initial
+- [x] Build one React canvas viewer for polytopes and one for Penrose.
+- [x] Fetch large geometry JSON on demand; do not put Penrose in the initial
   bundle.
-- [ ] Keep the Python geometry generators as the authoring tool and drift-check
+- [x] Keep the Python geometry generators as the authoring tool and drift-check
   their JSON output.
 
 ### 6. Docs
@@ -211,12 +212,13 @@ experiments/              generators, benchmarks, legacy builder only
   files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
   26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
   still open upstream.
-- Home, audience, proof, community, lab, and bench routes: `npm run build`
-  renders 17/17 routes; `npm run check` reports 26 gates, 0 fails. The community
-  reader was exercised in a local preview (25 records, verified public snapshot).
-  The lab worker ran one sweep (56 lanes, 19 frontier, 349 ms) and the bench
-  worker ran a 1k build (27 ms, 49 B/code, 65 MiB estimate). The remaining
-  routes are research and the nine geometry pages.
+- All 27 routes build: `npm run build` renders 27/27; `npm run check` reports
+  26 gates, 0 fails. The community reader was exercised in a local preview (25
+  records, verified public snapshot). The lab worker ran one sweep (56 lanes,
+  19 frontier, 349 ms) and the bench worker ran a 1k build (27 ms, 49 B/code,
+  65 MiB estimate). The shared 4D viewer rendered D4 and a duoprism variant in
+  the preview; Penrose rendered 4,293 rhombi. Geometry JSON is fetched on
+  demand, so Penrose stays out of the initial bundle.
 - Docs lane: `site.config.js` enables docs. All 43 pages (42 guides plus the
   index) pass `FRONTMATTER`, `DOCS LINKS`, and `DOCS STYLE`; `scripts/check_docs.py`
   reports 0 missing local links. Jekyll is not installed in this sandbox, so the

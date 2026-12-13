@@ -1,0 +1,51 @@
+export const geometryPages = {
+  'duoprism-halfstep-p': {
+    title: '{5}x{12}: half-step (p-plane)',
+    eyebrow: 'Geometry lab',
+    lede: 'One plane is rotated by half a step. The intersection of the two {5}x{12} duoprisms is the {10}x{12} duoprism.',
+    description: 'The {5}x{12} duoprism with one plane at half-step: the intersection is the {10}x{12} duoprism, shown in an interactive 4D viewer.',
+    note: 'Blue and orange are the inputs; gold is their convex intersection. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  'duoprism-halfstep-both': {
+    title: '{5}x{12}: half-step (both planes)',
+    eyebrow: 'Geometry lab',
+    lede: 'Both planes are rotated by half a step. The intersection of the two {5}x{12} duoprisms is the {10}x{24} duoprism.',
+    description: 'The {5}x{12} duoprism with both planes at half-step: the intersection is the {10}x{24} duoprism, shown in an interactive 4D viewer.',
+    note: 'Blue and orange are the inputs; gold is their convex intersection. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  'duoprism-generic-6deg': {
+    title: '{5}x{12}: generic 6 degrees',
+    eyebrow: 'Geometry lab',
+    lede: 'A generic rotation gives a new 240-vertex polytope. It is not a duoprism, and it is not the 600-cell.',
+    description: 'A generic 6-degree rotation of two {5}x{12} duoprisms produces a new 240-vertex polytope, not a duoprism, in an interactive 4D viewer.',
+    note: 'Blue and orange are the inputs; gold is their convex intersection. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  '600cell': {
+    title: '600-cell',
+    eyebrow: 'Geometry lab',
+    lede: 'The 600-cell has 120 vertices. They are exactly the unit quaternions, and the set is closed under multiplication.',
+    description: 'The 600-cell: 120 vertices, the unit quaternions, and a closed multiplication table, shown in an interactive 4D viewer.',
+    note: 'The 600-cell is the boundary of the 4D analogue of the icosahedron. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  '24cell': {
+    title: '24-cell',
+    eyebrow: 'Geometry lab',
+    lede: 'The 24-cell is the D4 lattice cell and the densest 4D packing. It has no 3D analogue.',
+    description: 'The 24-cell: the D4 lattice Voronoi cell, the densest 4D packing, and the geometry behind the D4 quantizer.',
+    note: 'The 24-cell has 24 octahedral cells. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  d4: {
+    title: 'D4 quantizer',
+    eyebrow: 'Geometry lab',
+    lede: 'The 24-cell is the Voronoi cell of D4. The 24 kissing vectors are the nearest lattice points around the origin.',
+    description: 'The D4 quantizer: the 24-cell Voronoi cell, the 24 kissing vectors, and exact nearest-point keys in an interactive 4D viewer.',
+    note: 'The D4 lattice gives exact nearest-point keys and a bounded decoding error. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+  compare120: {
+    title: '120 vertices: 600-cell vs duoprism intersection',
+    eyebrow: 'Geometry lab',
+    lede: 'The 600-cell and the duoprism intersection both have 120 vertices. They are not the same polytope.',
+    description: 'The 600-cell and the {5}x{12} duoprism intersection side by side: both have 120 vertices, but they are different polytopes.',
+    note: 'Purple and gold are the two 120-vertex polytopes. Drag to orbit, scroll to zoom, and use the sliders to rotate the xy and zw planes.',
+  },
+}

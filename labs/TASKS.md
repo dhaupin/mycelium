@@ -3070,8 +3070,10 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   and was previewed with 25 verified records. Lab runs the 56-lane worker;
   one preview sweep produced 19 frontier lanes in 349 ms. Bench runs fixed
   browser workloads; a preview 1k build finished in 27 ms at 49 B/code.
-  `npm run build` renders 17/17 routes and `npm run doctor` stays at 0 fails.
-  The other 10 routes remain: research and nine geometry pages.
+  Research and all nine geometry pages are ported. `Geometry4D` renders the
+  eight polytope/duoprism payloads; `Penrose` renders the 2D pentagrid. Both
+  fetch `/data/geometry/*.json` on demand. `npm run build` renders 27/27
+  routes and `npm run doctor` stays at 0 fails.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to
