@@ -22,8 +22,10 @@ the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
 65.7 QPS); p99 is 23.00 ms, so the PRD p99 20 ms gate is still open. T124
 fixes the E8 parity-tie shadow mismatch; full shadow is green. T125 adds the
 AArch64 NEON f32 kernel; ARM CI run `49024576161` passed the native-python and
-aarch64-wheel jobs. A nprobe 6 control reaches p99 22.31 ms but drops recall to
-0.9905, so it is not a promotion candidate. PR #65 (S3F corpus labels) and PR
+aarch64-wheel jobs. T126 adds `MYCW2` WAL frames with a CRC-32 over each body,
+repairs a checksum mismatch like a torn tail, and keeps `MYCW1`/JSON-lines
+read and append compatibility. A nprobe 6 control reaches p99 22.31 ms but
+drops recall to 0.9905, so it is not a promotion candidate. PR #65 (S3F corpus labels) and PR
 #66 (S6 cost model and scale gate) are merged; `docs/COST.md` links are clean.
 S4 first slices add admission control (`max_concurrent`, fast `503`/`Retry-After`)
 and two harnesses: a 100k exact service slice at ~46 QPS and a 1M HTTP search
@@ -174,6 +176,7 @@ future hypha work must not reuse the branch name.
 | T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met, PRD p99 20 ms still open; report `labs/reports/T123_QUERY_FAST_PATH.md` |
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
 | T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
+| T126 | WAL frame checksums | done | New WALs use `MYCW2` frames with a CRC-32 over each body; a checksum mismatch repairs and reports like a torn tail. Empty logs start at `MYCW2`; `MYCW1` and JSON-lines remain readable and appendable; unknown magic fails closed. `tests/test_wal.py`; docs `docs/FORMAT.md`, `docs/DB.md`; report `labs/reports/T126_WAL_CHECKSUMS.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -228,7 +231,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
 | S4e | Shared replica snapshot preload | done | Parent opens/warms one read-only snapshot then forks; workers share arrays COW; `--no-preload` fallback; 100k x 64D, 4 workers: 286.4 MB total PSS vs 916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt `labs/data/s4_replica_memory.json`; `tests/test_http_replicas.py` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
-| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
+| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); T126 adds `MYCW2` WAL checksums; `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
@@ -2841,3 +2844,20 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: `tests/test_http_replicas.py` covers preload and per-worker modes.
   The preload path is POSIX/fork-only; other platforms fall back to per-worker
   opens.
+
+## 2026-12-12 - T126: WAL frame checksums
+
+- `mycelium/store/wal.py` now writes `MYCW2` frames:
+  `<u32 body_length><u32 crc32(body)><body>`. The CRC covers the body only.
+- Empty WALs start at `MYCW2`. Existing `MYCW1` WALs still read; a non-empty
+  `MYCW1` file keeps appending `MYCW1` frames, so one file never mixes layouts.
+  Legacy JSON-lines WALs still read and append.
+- A checksum mismatch is a damaged frame. A writable open truncates from that
+  frame start, reports `wal_repair`, and `verify()` stays degraded until
+  `acknowledge_repair()`. A read-only open does not truncate.
+- `append_records` raises `ValueError("unrecognized WAL magic")` instead of
+  appending behind an unreadable header.
+- Tests: `tests/test_wal.py` covers the CRC layout, a mutated body, every
+  frame body mutation, legacy `MYCW1` read/append, and unknown magic. Full
+  Python suite: 859 passed, 18 skipped; the compact receipt was regenerated
+  for the new frame size.

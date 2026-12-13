@@ -100,7 +100,9 @@ Regression test:
 - One process and one writer. The lock is tested, but concurrent readers under
   load are not.
 - No power-loss, disk-full, read-only-media, or fsync-failure injection.
-- WAL frames have no checksum; the fuzz result above is the evidence.
+- Legacy `MYCW1` WAL frames have no checksum; the fuzz result above is the
+  evidence. T126 adds `MYCW2` CRC-32 frames for new logs and keeps `MYCW1`
+  readable.
 - `MYCS4` reserved header bytes are validated zero, but they are not part of
   the header CRC.
 - Fuzz snapshots are small (16 records); large-snapshot allocation behavior is

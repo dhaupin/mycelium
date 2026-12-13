@@ -1,12 +1,24 @@
 """Tests for the append-only write-ahead log."""
 
+import shutil
 import struct
+import zlib
+from pathlib import Path
 
 import numpy as np
+import pytest
 
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
-from mycelium.store.wal import MAGIC, encode_record, read_records
+from mycelium.store.wal import (
+    LEGACY_MAGIC,
+    MAGIC,
+    append_records,
+    decode_frame,
+    encode_legacy_record,
+    encode_record,
+    read_records,
+)
 
 
 def _store(tmp_path, **kwargs):
@@ -195,6 +207,123 @@ def test_binary_wal_starts_with_magic(tmp_path):
     assert raw.startswith(MAGIC)
 
 
+
+def test_binary_wal_frames_carry_crc32(tmp_path):
+    store = _store(tmp_path)
+    store.put("a", [1, 1, 1, 1])
+
+    raw = (tmp_path / "s.npz.wal").read_bytes()
+    assert raw.startswith(MAGIC)
+    length, checksum = struct.unpack("<II", raw[len(MAGIC) : len(MAGIC) + 8])
+    body = raw[len(MAGIC) + 8 : len(MAGIC) + 8 + length]
+    assert zlib.crc32(body) & 0xFFFFFFFF == checksum
+    assert decode_frame(raw[len(MAGIC) :])["key"] == "a"
+
+
+def test_checksum_mismatch_is_rejected_by_decode_frame():
+    frame = encode_record({"op": "delete_many", "keys": ["a"]})
+    damaged = bytearray(frame)
+    damaged[-1] ^= 1
+    with pytest.raises(ValueError, match="checksum"):
+        decode_frame(bytes(damaged))
+
+
+def test_mutated_checksummed_frame_is_repaired_and_reported(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    store.put("a", [1, 1, 1, 1])
+    store.put("b", [2, 2, 2, 2])
+    store.put("c", [3, 3, 3, 3])
+
+    wal = tmp_path / "s.npz.wal"
+    raw = bytearray(wal.read_bytes())
+    starts = []
+    offset = len(MAGIC)
+    while offset < len(raw):
+        starts.append(offset)
+        length = struct.unpack("<I", raw[offset : offset + 4])[0]
+        offset += 8 + length
+    assert len(starts) == 3
+    length = struct.unpack("<I", raw[starts[1] : starts[1] + 4])[0]
+    raw[starts[1] + 8 + length - 1] ^= 1
+    wal.write_bytes(raw)
+
+    db = MyceliumDB.open(tmp_path / "s.npz")
+    try:
+        assert db.keys() == ["seed", "a"]
+        report = db.verify()
+        assert report["ok"] is False
+        assert report["degraded"] is True
+        repaired = report["wal"]["repaired"]
+        assert repaired["dropped_frames"] == 1
+        assert repaired["keys"] == ["c"]
+    finally:
+        db.close()
+
+
+def test_each_checksummed_body_mutation_is_detected(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    for index in range(8):
+        store.put(f"k{index}", [float(index), 0, 0, 0])
+
+    wal = tmp_path / "s.npz.wal"
+    raw = bytearray(wal.read_bytes())
+    starts = []
+    offset = len(MAGIC)
+    while offset < len(raw):
+        starts.append(offset)
+        length = struct.unpack("<I", raw[offset : offset + 4])[0]
+        offset += 8 + length
+    assert len(starts) == 8
+
+    for index, start in enumerate(starts):
+        data = bytearray(raw)
+        length = struct.unpack("<I", data[start : start + 4])[0]
+        data[start + 8 + length - 1] ^= 1
+        candidate = tmp_path / f"mutated-{index}.npz"
+        shutil.copyfile(tmp_path / "s.npz", candidate)
+        Path(f"{candidate}.wal").write_bytes(data)
+
+        db = MyceliumDB.open(candidate)
+        try:
+            keys = set(db.keys())
+            assert f"k{index}" not in keys
+            assert {f"k{prior}" for prior in range(index)} <= keys
+            assert db.verify()["ok"] is False
+        finally:
+            db.close()
+
+
+def test_legacy_mycw1_frames_still_read_and_append(tmp_path):
+    store = _store(tmp_path)
+    store.put("seed", [0, 0, 0, 0])
+    store.flush()
+    wal = tmp_path / "s.npz.wal"
+    wal.write_bytes(
+        LEGACY_MAGIC
+        + encode_legacy_record(
+            {"op": "put", "key": "legacy", "vector": [3, 3, 3, 3], "payload": None}
+        )
+    )
+
+    loaded = MyceliumKV.load(tmp_path / "s.npz", fsync=False)
+    assert "legacy" in loaded
+
+    store.put("new", [4, 4, 4, 4])
+    assert wal.read_bytes().startswith(LEGACY_MAGIC)
+    assert "new" in MyceliumKV.load(tmp_path / "s.npz", fsync=False)
+
+
+def test_unknown_wal_magic_fails_closed(tmp_path):
+    wal = tmp_path / "s.npz.wal"
+    wal.write_bytes(b"MYCW9\n")
+    with pytest.raises(ValueError, match="unrecognized"):
+        append_records(wal, [{"op": "delete", "key": "a"}])
+
+
 def test_group_commit_fsyncs_once(tmp_path, monkeypatch):
     import mycelium.store.wal as wal_module
 
@@ -278,13 +407,13 @@ def _six_frame_wal_with_corrupt_third(tmp_path):
 def test_corrupt_middle_frame_reports_repair(tmp_path):
     """Issue #41: a dropped tail must be visible, not silent data loss."""
     wal, start, removed = _six_frame_wal_with_corrupt_third(tmp_path)
-    assert removed == 120
+    assert removed == 4 * ((start - len(MAGIC)) // 2)
 
     loaded = MyceliumKV.load(tmp_path / "s.npz", auto_flush=False, fsync=False)
 
     assert loaded.keys() == ["seed", "k0", "k1"]
     assert loaded.wal_repair == {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }
@@ -296,23 +425,23 @@ def test_corrupt_middle_frame_reports_repair(tmp_path):
 
 
 def test_read_records_exposes_repair_report(tmp_path):
-    wal, _, _ = _six_frame_wal_with_corrupt_third(tmp_path)
+    wal, _, removed = _six_frame_wal_with_corrupt_third(tmp_path)
     report = {}
 
     records = list(read_records(wal, repair=True, report=report))
 
     assert [record["key"] for record in records] == ["k0", "k1"]
     assert report == {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }
 
 
 def test_db_verify_is_degraded_after_wal_repair_until_acknowledged(tmp_path):
-    _six_frame_wal_with_corrupt_third(tmp_path)
+    _, _, removed = _six_frame_wal_with_corrupt_third(tmp_path)
     expected = {
-        "truncated_bytes": 120,
+        "truncated_bytes": removed,
         "dropped_frames": 3,
         "keys": ["k3", "k4", "k5"],
     }

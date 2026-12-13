@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-compact-receipt@1",
-  "generated": "2026-12-10T17:12:56.110718+00:00",
+  "generated": "2026-12-12T23:59:17.252568+00:00",
   "dim": 8,
   "checks": {
     "wal": true,
@@ -9,16 +9,16 @@
     "import": true
   },
   "python": {
-    "wal_bytes_before": 165,
+    "wal_bytes_before": 169,
     "wal_bytes_after": 0,
     "compacted": true,
-    "snapshot_bytes": 1325,
+    "snapshot_bytes": 1614,
     "count": 3
   },
   "node": {
     "mode": "full",
     "count": 3,
-    "bytes": 374
+    "bytes": 694
   },
   "import": {
     "count": 3,

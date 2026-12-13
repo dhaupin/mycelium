@@ -1,9 +1,11 @@
 """Length-prefixed binary write-ahead log.
 
-Frame layout: ``<uint32 body length><body>``. The first body byte is the
-operation; the rest is key, payload JSON, and a float32 vector or packed code.
-A whole ``put_many`` batch is one frame, so a batch costs one write and one
-fsync. Legacy JSON-lines WALs are still read and appended to.
+Current frame layout: ``<uint32 body length><uint32 crc32><body>`` under the
+``MYCW2`` magic. The first body byte is the operation; the rest is key, payload
+JSON, and a float32 vector or packed code. A whole ``put_many`` batch is one
+frame, so a batch costs one write and one fsync. ``MYCW1`` frames and legacy
+JSON-lines WALs are still read; a non-empty ``MYCW1`` WAL keeps appending old
+frames so a mixed file cannot confuse the reader.
 """
 
 from __future__ import annotations
@@ -12,12 +14,16 @@ import base64
 import json
 import os
 import struct
+import zlib
 from pathlib import Path
 from typing import Iterator
 
 import numpy as np
 
-MAGIC = b"MYCW1\n"
+MAGIC = b"MYCW2\n"
+LEGACY_MAGIC = b"MYCW1\n"
+_FRAME_HEADER = 8
+_LEGACY_FRAME_HEADER = 4
 
 OP_PUT = 1
 OP_PUT_MANY = 2
@@ -113,8 +119,7 @@ def _batch_item(item: dict) -> bytes:
     raise ValueError(f"unknown batch operation: {operation}")
 
 
-def encode_record(record: dict) -> bytes:
-    """Encode one record as a length-prefixed frame."""
+def _encode_body(record: dict) -> bytes:
     operation = record["op"]
     if operation == "put":
         body = (
@@ -172,7 +177,37 @@ def encode_record(record: dict) -> bytes:
         )
     else:
         raise ValueError(f"unknown WAL operation: {operation}")
+    return body
+
+
+def encode_record(record: dict) -> bytes:
+    """Encode one record as a checksummed ``MYCW2`` frame."""
+    body = _encode_body(record)
+    checksum = zlib.crc32(body) & 0xFFFFFFFF
+    return struct.pack("<II", len(body), checksum) + body
+
+
+def encode_legacy_record(record: dict) -> bytes:
+    """Encode one record as a ``MYCW1`` frame without a checksum."""
+    body = _encode_body(record)
     return struct.pack("<I", len(body)) + body
+
+
+def decode_frame(frame: bytes, *, checksummed: bool = True) -> dict:
+    """Decode one complete frame, validating the checksum when present."""
+    header = _FRAME_HEADER if checksummed else _LEGACY_FRAME_HEADER
+    if len(frame) < header:
+        raise ValueError("truncated WAL frame")
+    if checksummed:
+        length, checksum = struct.unpack("<II", frame[:header])
+    else:
+        length = struct.unpack("<I", frame[:header])[0]
+    if len(frame) != header + length:
+        raise ValueError("truncated WAL frame")
+    body = frame[header:]
+    if checksummed and (zlib.crc32(body) & 0xFFFFFFFF) != checksum:
+        raise ValueError("WAL frame checksum mismatch")
+    return decode_record(body)
 
 
 def decode_record(body: bytes) -> dict:
@@ -310,30 +345,40 @@ def _report_repair(report: dict | None, removed: int, records: list[dict]) -> No
     )
 
 
-def _frame_chain(handle, offset: int, end: int) -> tuple[list[dict], bool]:
+def _frame_chain(
+    handle, offset: int, end: int, *, checksummed: bool
+) -> tuple[list[dict], bool]:
     """Decode consecutive frames from ``offset``; flag whether they reach EOF."""
     records: list[dict] = []
+    header_size = _FRAME_HEADER if checksummed else _LEGACY_FRAME_HEADER
     while offset < end:
         handle.seek(offset)
-        header = handle.read(4)
-        if len(header) < 4:
+        header = handle.read(header_size)
+        if len(header) < header_size:
             return records, False
-        length = struct.unpack("<I", header)[0]
-        if length > _MAX_FRAME or offset + 4 + length > end:
+        if checksummed:
+            length, expected = struct.unpack("<II", header)
+        else:
+            length = struct.unpack("<I", header)[0]
+        if length > _MAX_FRAME or offset + header_size + length > end:
             return records, False
         body = handle.read(length)
         if len(body) < length:
+            return records, False
+        if checksummed and (zlib.crc32(body) & 0xFFFFFFFF) != expected:
             return records, False
         try:
             record = decode_record(body)
         except (ValueError, struct.error, json.JSONDecodeError):
             return records, False
         records.append(record)
-        offset += 4 + length
+        offset += header_size + length
     return records, True
 
 
-def _dropped_tail_records(handle, start: int, end: int) -> list[dict]:
+def _dropped_tail_records(
+    handle, start: int, end: int, *, checksummed: bool
+) -> list[dict]:
     """Read intact frames after a damaged frame whose length prefix is unusable.
 
     The damaged header gives no reliable boundary, so the tail is rescanned for
@@ -343,7 +388,9 @@ def _dropped_tail_records(handle, start: int, end: int) -> list[dict]:
     best: list[dict] = []
     limit = min(end, start + _MAX_RESYNC_SCAN)
     for candidate in range(start, limit):
-        records, reached_end = _frame_chain(handle, candidate, end)
+        records, reached_end = _frame_chain(
+            handle, candidate, end, checksummed=checksummed
+        )
         if reached_end:
             return records
         if len(records) > len(best):
@@ -408,29 +455,42 @@ def read_records(
         return
     end = path.stat().st_size
     with open(path, "rb") as handle:
-        if handle.read(len(MAGIC)) != MAGIC:
+        magic = handle.read(len(MAGIC))
+        if magic == MAGIC:
+            checksummed = True
+        elif magic == LEGACY_MAGIC:
+            checksummed = False
+        else:
             if repair:
                 truncated = _truncate(path, 0)
                 _report_repair(report, end if truncated else 0, [])
             return
+        header_size = _FRAME_HEADER if checksummed else _LEGACY_FRAME_HEADER
         offset = len(MAGIC)
 
         def repair_tail() -> None:
             if not repair:
                 return
             dropped = (
-                _dropped_tail_records(handle, offset, end) if report is not None else []
+                _dropped_tail_records(
+                    handle, offset, end, checksummed=checksummed
+                )
+                if report is not None
+                else []
             )
             truncated = _truncate(path, offset)
             _report_repair(report, end - offset if truncated else 0, dropped)
 
         while True:
-            header = handle.read(4)
-            if len(header) < 4:
+            header = handle.read(header_size)
+            if len(header) < header_size:
                 if header:
                     repair_tail()
                 return
-            length = struct.unpack("<I", header)[0]
+            if checksummed:
+                length, expected = struct.unpack("<II", header)
+            else:
+                length = struct.unpack("<I", header)[0]
             if length > _MAX_FRAME:
                 repair_tail()
                 return
@@ -438,12 +498,15 @@ def read_records(
             if len(body) < length:
                 repair_tail()
                 return
+            if checksummed and (zlib.crc32(body) & 0xFFFFFFFF) != expected:
+                repair_tail()
+                return
             try:
                 record = decode_record(body)
             except (ValueError, struct.error, json.JSONDecodeError):
                 repair_tail()
                 return
-            offset += 4 + length
+            offset += header_size + length
             yield record
 
 
@@ -465,8 +528,17 @@ def append_records(path, records, fsync: bool = False) -> None:
             if fsync:
                 os.fsync(handle.fileno())
         return
-    frames = b"".join(encode_record(record) for record in records)
     empty = not path.exists() or path.stat().st_size == 0
+    checksummed = True
+    if not empty:
+        with open(path, "rb") as handle:
+            magic = handle.read(len(MAGIC))
+        if magic == LEGACY_MAGIC:
+            checksummed = False
+        elif magic != MAGIC:
+            raise ValueError("unrecognized WAL magic")
+    encoder = encode_record if checksummed else encode_legacy_record
+    frames = b"".join(encoder(record) for record in records)
     with open(path, "ab") as handle:
         if empty:
             handle.write(MAGIC)

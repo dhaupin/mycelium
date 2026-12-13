@@ -329,12 +329,13 @@ Python-normalized id can therefore be rejected at the edge.
 `normalize` flag, and share one conformance table. Not in
 `docs/FORMAT.md` section 11.
 
-### F6 - `tracked` (medium) - WAL frames have no checksum
+### F6 - `closed` (medium) - WAL frames have no checksum
 
 This is `docs/FORMAT.md` section 11.4. The audit adds evidence: a one-bit flip
 in a stored float is replayed as a different finite vector (0.0 -> 1.4e-45
 observed) with no error, and a payload flip that still parses is applied
-silently. `docs/FORMAT.md` section 6.2 already scopes WAL framing to Phase 5.
+silently. T126 adds `MYCW2` CRC-32 frames for new logs; legacy `MYCW1` logs
+remain readable but unchecksummed.
 
 ### F7 - `spec-vs-code` (medium) - readers do not validate manifest structure
 

@@ -17,10 +17,10 @@ Run everything from the repo root. Reports land in `experiments/out/`
 | E10 | E8 vs D4 quantizer | `python -m experiments.e8_vs_d4` | synthetic + real 64D | G 6.4% lower; MSE -34%; 99.1% vs 96.8% |
 | E11 | KV store benchmark | `python -m experiments.kv_bench` | synthetic 64D | 0.27 ms IVF at 99.7%; warm query 4-6 ms; 2.5-2.7 MB |
 | E12 | Packed E8 at matched bytes | `python -m experiments.packed_e8` | synthetic + real 64D | 49 B vs 48 B; MSE -30% synth / -21% real |
-| E13 | WAL overhead | `python -m experiments.wal_bench` | 5k 32D puts | 77 us/put (1.26 ms fsync); 88 ms replay |
+| E13 | WAL overhead | `python -m experiments.wal_bench` | 5k 32D puts | 110 us/put (1.47 ms fsync); 47 ms replay |
 | E14 | Code-only compact snapshot | `python -m experiments.compact_snapshot` | 10k x 64D | 0.953 MB, recall 99.0% (exact 100%) |
 | E15 | Incremental compact writes | `python -m experiments.incremental_compact` | 9k + 1k x 64D | 0.51 s put, 35 ms flush, 9.2x |
-| E16 | Binary WAL + group commit | `python -m experiments.wal_bench` | 5k x 32D / 64D | 0.749 MB, 43 ms replay, 62 ms batch fsync |
+| E16 | Binary WAL + group commit | `python -m experiments.wal_bench` | 5k x 32D / 64D | 0.769 MB, 47 ms replay, 63 ms batch fsync |
 | E17 | Vant sidecar end-to-end | `node integrations/vant/demo/index-vant.js` | 120 docs / 918 chunks x 384D | 287 ms index, 0.746 MB, self-hit true |
 | E18 | Portable Node snapshot | `node integrations/vant/demo/search-snapshot.js` | 918 chunks x 384D | 1.315 MB, 16.8 ms load, 0.4 ms search |
 | E19 | Compressed snapshot | `node integrations/vant/demo/search-snapshot.js` | 918 chunks x 384D | 0.747 MB, 21.5 ms load, 0.8 ms search |

@@ -65,7 +65,8 @@ across runtimes; see section 8.
 | `MYCD1\n` | legacy delta journal | - | - | none |
 | `MYCD2\n` | compressed-era delta journal | - | - | CRC32 per record |
 | `MYCD3\n` | current delta journal | - | - | CRC32 per record |
-| `MYCW1\n` | native WAL | - | - | none |
+| `MYCW1\n` | legacy native WAL | - | - | none |
+| `MYCW2\n` | current native WAL | - | - | CRC-32 per frame |
 
 `MYCS4` is implemented in `mycelium/portable4.py` and read by the Python and
 Node readers. A bounded HTTP reader is in `mycelium/remote.py`; see
@@ -571,13 +572,31 @@ This is a Python persistence format. It is not a portable cross-language
 contract, and its ZIP metadata is not byte-stable. Do not use it as a
 conformance vector.
 
-### 6.2 `MYCW1` WAL
+### 6.2 `MYCW2` WAL
+
+```text
+magic "MYCW2\n" (6 bytes)
+frame*
+frame = u32 body_length (LE) + u32 crc32(body) (LE) + body
+```
+
+The CRC-32 covers the body only, not the length or checksum fields. A reader
+validates it before decoding. A mismatch is a damaged frame: the reader stops
+there, and a writable open truncates from the frame start, reporting the repair.
+New empty WALs use `MYCW2`.
+
+`MYCW1` is the legacy layout:
 
 ```text
 magic "MYCW1\n" (6 bytes)
 frame*
 frame = u32 body_length (LE) + body
 ```
+
+Readers still accept `MYCW1`; a non-empty `MYCW1` file keeps appending
+`MYCW1` frames so one file never mixes layouts. A flush replaces the WAL, so
+the next empty log uses `MYCW2`. Legacy JSON-lines WALs remain readable and
+appendable.
 
 The first body byte is the operation:
 
@@ -598,9 +617,10 @@ Primitives:
 - vector = `u16 dim` + `dim * float32 LE`
 - code = `u16 length` + raw bytes
 
-`MYCW1` has no per-frame CRC. A torn tail is truncated on repair; a reader must
-not append after a partial frame. WAL framing and replay are Phase 5 work, not
-part of the Phase 0 shared core.
+`MYCW1` has no per-frame CRC, so only `MYCW2` can distinguish a mutated body
+from a valid frame. Both layouts truncate a torn tail on repair; a reader must
+not append after a partial frame. WAL framing and replay are host-owned, not
+part of the shared core.
 
 ## 7. Shard manifests
 
@@ -758,7 +778,7 @@ the contract:
    across zlib versions.
 3. `MYCS3` has no per-section checksum; the single trailer covers the whole
    payload.
-4. `MYCD3` has a per-record CRC, but `MYCW1` does not.
+4. `MYCD3` and `MYCW2` have a per-record/frame CRC; legacy `MYCW1` does not.
 5. Node writes only `packed-residual-e8`; it reads `packed-d4` and
    `packed-e8` but does not write them.
 6. The Node portable shard reader does not verify key-to-shard routing; Python

@@ -55,8 +55,10 @@ database use and failure. The shared byte contract is in
   optionally seeded from a batch, and Python can import it. See
   [../integrations/vant/README.md](../integrations/vant/README.md).
 - **Durability.** Writes append to the WAL with the configured fsync policy;
-  flush uses a temporary snapshot and atomic replace; portable export is
-  checksummed.
+  new WALs use `MYCW2` frames with a CRC-32 over each body. A checksum mismatch
+  is treated as a damaged frame and repaired like a torn tail. Legacy `MYCW1`
+  WALs remain readable and appendable but have no per-frame checksum. Flush
+  uses a temporary snapshot and atomic replace; portable export is checksummed.
 - **Backup and restore.** `backup(destination)` flushes first, copies the
   snapshot atomically, and returns `path`, `bytes`, `count`, `dim`, and
   `sha256`. `MyceliumDB.restore(backup, target, overwrite=False)` validates the
@@ -102,6 +104,8 @@ database use and failure. The shared byte contract is in
 - **Recovery.** The WAL is replayed on open; a deleted key is not resurrected.
   A truncated or corrupt tail is truncated at the last good frame so later
   appends stay on a frame boundary. The repair is reported, not silent.
+  `MYCW2` detects a mutated body through its CRC-32; `MYCW1` can only detect
+  framing damage.
 
 ## WAL repair reporting
 

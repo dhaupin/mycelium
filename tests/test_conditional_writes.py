@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.store.wal import decode_record, encode_record, read_records
+from mycelium.store.wal import decode_frame, encode_record, read_records
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -92,7 +92,7 @@ def test_delete_many_replays_from_one_wal_frame(tmp_path):
 
 def test_delete_many_wal_round_trip():
     record = {"op": "delete_many", "keys": ["a", "b"]}
-    assert decode_record(encode_record(record)[4:]) == record
+    assert decode_frame(encode_record(record)) == record
 
 
 def test_conditional_writes_reject_read_only_handles(tmp_path):
