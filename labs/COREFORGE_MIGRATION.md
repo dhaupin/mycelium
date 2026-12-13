@@ -220,7 +220,7 @@ experiments/              generators, benchmarks, legacy builder only
 - Baked contract: `tests/test_web_contract.py` passes 38 checks against
   `web/dist` (head, canonical, JSON-LD, sitemap, robots, headers, redirects,
   task manifest, host policy, OG card, internal links).
-- Full suites: Python 885 passed, 18 skipped; Node 246 passed. The Python-only
+- Full suites: Python 890 passed, 23 skipped; Node 247 passed. The Python-only
   CI lane skips the built contract test; the `web` CI job builds first.
 - Local Pages runtime: `npm run smoke:edge` passes static `/`, `/lanes`,
   validate GET/POST, cooldown, 415, 413, receipts without KV, and 413.

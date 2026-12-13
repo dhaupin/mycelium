@@ -179,7 +179,7 @@ viewers are still public.
   coreforge cutover builds 27 routes and is ready to promote; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 885 Python (18 skipped), 246 Node, plus native wheels on Linux
+- **Tests:** 890 Python (23 skipped), 247 Node, plus native wheels on Linux
   x86_64, Linux aarch64, macOS arm64, and Windows x86_64. CI also installs the
   packed npm tarball and the built Python wheel in clean environments.
 - **Release:** 0.2.0 is tagged and live on npm, PyPI, and crates.io;

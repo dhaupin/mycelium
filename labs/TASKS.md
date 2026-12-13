@@ -3049,8 +3049,8 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Upstream: coreforge `v1.4.1` is published. PR #173 is still open, but the
   adopter-build fixes it carried shipped in 1.4.1, so the scaffold is unblocked.
 - Rebased `migration/coreforge` onto `origin/staging` `df06b83`; the only
-  conflict was this file because staging claimed T127-T131. The coreforge task
-  is renumbered T136; the payload-index tasks keep T127-T131.
+  conflict was this file because staging claimed T127-T137. The coreforge task
+  is reserved as T150; the payload-index and query tasks keep T127-T137.
 - Scaffold: `npx coreforge@1.4.1 create` in
   `/workspace/project/coreforge-adopt` stamps 79 files; `npm run build`
   renders 4/4 routes; `npm run doctor` reports 26 gates, 0 fails. The tree is
@@ -3112,7 +3112,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `docs/HOSTS.md`, `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`,
   `docs/PROMOTION.md`, and `docs/SUBAGENTS.md`.
 - Verified: build 27/27, doctor 26 gates 0 fails, `sync:check` PASS, full
-  Python 885 passed (18 skipped), package check OK, local Pages smoke PASS.
+  Python 890 passed (23 skipped), package check OK, local Pages smoke PASS.
 - Remaining: set the Cloudflare Pages dashboard build command to `npm run
   build`, run the first docs deploy at `docs.creadev.org/mycelium`, smoke
   production after the PR merges, and open the PR to `staging`.
