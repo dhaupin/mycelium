@@ -14,7 +14,10 @@ Host: 4-core AMD EPYC 9B14, 15.6 GB RAM, Linux, Python 3.13, `e8ivf.compact`,
 nprobe 8, 200 queries, `--compact --warm-index --reopen`. The corpus SHA-256 is
 `dd6f0a6e...ca5984`; the 100k receipt records `corpus.subset: true` and
 recomputes exact truth, so it is a regression profile, not a full-corpus claim.
-The 1M and 24-hour profiles are opt-in and never init defaults.
+The 1M and 24-hour profiles are opt-in and never init defaults. `rss_mb` is
+the runner's post-close process RSS while the loaded corpus is still in
+memory; it is not a steady open-DB number. Use the service or query receipts
+for steady-state memory.
 
 Files:
 
