@@ -111,8 +111,8 @@ experiments/              generators, benchmarks, legacy builder only
 - [x] Port the home route with the shell primitives, the measured lane table,
   and the Python/Node promise copy.
 - [x] Port the install, hobbyist, developer, and agent routes.
-- [x] Port the succession, scale, releases, lanes, findings, and d4-store proof routes.
-- [ ] Port the remaining 15 routes: research,
+- [x] Port the succession, scale, releases, lanes, findings, d4-store, and community routes.
+- [ ] Port the remaining 14 routes: research,
   findings, d4-store, lanes, succession, community, lab, bench, scale,
   releases, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
   compare120, terms, privacy, plus 404.
@@ -211,9 +211,10 @@ experiments/              generators, benchmarks, legacy builder only
   files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
   26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
   still open upstream.
-- Home, audience, and proof routes: `npm run build` renders 14/14 routes;
-  `npm run check` reports 26 gates, 0 fails. The remaining routes are the
-  community/geometry/interactive set.
+- Home, audience, proof, and community routes: `npm run build` renders 15/15
+  routes; `npm run check` reports 26 gates, 0 fails. The community reader was
+  exercised in a local preview (25 records, verified public snapshot). The
+  remaining routes are the geometry/bench/lab set.
 - Docs lane: `site.config.js` enables docs. All 43 pages (42 guides plus the
   index) pass `FRONTMATTER`, `DOCS LINKS`, and `DOCS STYLE`; `scripts/check_docs.py`
   reports 0 missing local links. Jekyll is not installed in this sandbox, so the

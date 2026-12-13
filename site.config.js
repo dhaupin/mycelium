@@ -237,6 +237,16 @@ export default {
       },
     },
     {
+      path: '/community',
+      priority: '0.7',
+      changefreq: 'weekly',
+      meta: {
+        title: 'Community store | mycelium',
+        description:
+          'A read-only MYCS3 snapshot generated from MyceliumDB: roster, proposal, evidence, and receipt records, with no invented votes.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',

@@ -3066,8 +3066,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   the shell build renders the measured lane table and the Python/Node copy.
 - Install, hobbyist, developer, and agent routes are ported. Succession,
   scale, releases, lanes, findings, and d4-store are ported with their
-  measured tables. `npm run build` renders 14/14 routes and `npm run doctor`
-  stays at 0 fails. The other 15 routes remain.
+  measured tables. Community reads the public MYCS3 snapshot in the browser
+  and was previewed with 25 verified records. `npm run build` renders 15/15
+  routes and `npm run doctor` stays at 0 fails. The other 14 routes remain.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to
