@@ -3042,8 +3042,26 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 ## 2026-12-12 - T132: coreforge site migration
 
 - Plan and checklist: `labs/COREFORGE_MIGRATION.md`.
-- Upstream: coreforge PR #173 targets `staging`; battery and Cloudflare checks
-  pass, mergeable clean. Wait for review and a recut before scaffolding.
+- Upstream: coreforge `v1.4.1` is published. PR #173 is still open, but the
+  adopter-build fixes it carried shipped in 1.4.1, so the scaffold is unblocked.
+- Rebased `migration/coreforge` onto `origin/staging` `df06b83`; the only
+  conflict was this file because staging claimed T127-T131. The coreforge task
+  is renumbered T132; the payload-index tasks keep T127-T131.
+- Scaffold: `npx coreforge@1.4.1 create` in
+  `/workspace/project/coreforge-adopt` stamps 79 files; `npm run build`
+  renders 4/4 routes; `npm run doctor` reports 26 gates, 0 fails. The tree is
+  scratch only and is not committed.
+- Shell integration: copied `site.config.js`, `web/src`, `web/index.html`,
+  `web/head.html`, `web/ssr.config.js`, `web/vite.config.js`, `web/package*`,
+  the docs layout/include/assets, and adopted `.coreforge/stamp.json`.
+  `npm run build` passes; `npm run doctor` reports 21 gates, 0 fails; the old
+  `web/dist` is restored so the legacy contract tests stay green.
+- Module boundary: the root package is ESM for `site.config.js`; nested
+  `type: commonjs` manifests keep `integrations/vant`, `shared`, and
+  `experiments/conformance` on `require`. Python 909 passed (18 skipped),
+  Node 246 passed, `npm run check:package` passes.
+- Docs lane is temporarily `enabled: false` in `site.config.js`; the 42-page
+  frontmatter/link migration is still pending.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to

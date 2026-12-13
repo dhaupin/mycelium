@@ -1,0 +1,17 @@
+# Starter docs nav (freestruct menu layer format).
+# URLs are BASEURL-RELATIVE: the layout prefixes site.baseurl, so the same
+# nav.yml works on any deploy path without editing.
+#
+# Replace this starter nav with your own groups as your pages land.
+
+- title: Getting Started
+  items:
+  - title: Overview
+    url: /
+  - title: CLI
+    url: /cli/
+
+- title: Reference
+  items:
+  - title: Release Posts
+    url: /discussions/

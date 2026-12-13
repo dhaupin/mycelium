@@ -3,7 +3,7 @@
 **Status:** in progress
 **Owner:** main thread
 **Branch:** `migration/coreforge`
-**Upstream:** [dhaupin/coreforge#173](https://github.com/dhaupin/coreforge/pull/173) (targets `staging`)
+**Upstream:** coreforge `v1.4.1` (the install lane); [PR #173](https://github.com/dhaupin/coreforge/pull/173) remains open, but its adopter-build fixes shipped in 1.4.1
 
 This is the working checklist for replacing the Python-generated
 `web/dist/` site with the coreforge React shell and Jekyll docs rig. It records
@@ -46,12 +46,22 @@ experiments/              generators, benchmarks, legacy builder only
 
 ### 0. Upstream and scaffold
 
-- [ ] coreforge #173 is reviewed, merged, and recut.
-- [ ] Pin the exact recut version in the root `package.json` and lockfile.
-- [ ] Scaffold in a scratch directory with `coreforge create`; do not run it in
-  the repo root.
-- [ ] Copy the shell, `.coreforge/stamp.json`, and selected workflows. Preserve
-  the Mycelium root package, `web/functions`, and `docs/` content.
+- [x] coreforge `v1.4.1` is published; the adopter-build fixes are in the
+  release even though PR #173 is still open.
+- [x] Pin `coreforge@1.4.1` in the root `package.json` and lockfile.
+- [x] Scaffold in `/workspace/project/coreforge-adopt` with
+  `npx coreforge@1.4.1 create`; `npm run build` and `npm run doctor` both
+  pass (26 gates, 0 fails). Do not run `create` in the repo root.
+- [x] Copy the shell (`site.config.js`, `web/src`, `web/index.html`,
+  `web/head.html`, `web/ssr.config.js`, `web/vite.config.js`, `web/package*`),
+  the docs layout/include/assets, and adopt `.coreforge/stamp.json` with
+  `coreforge update --adopt`. The Mycelium root package,
+  `web/functions`, and `docs/*.md` are preserved.
+- [ ] Copy the selected workflows (`test.yml`/`docs-deploy.yml`/staging sync)
+  and replace the site-owned header/redirects contract after route parity.
+- [x] Keep the root package CJS-safe while `site.config.js` is ESM: nested
+  `type: commonjs` manifests cover `integrations/vant`, `shared`, and
+  `experiments/conformance`; Node 246/246 and `npm pack` stay green.
 - [ ] Do not copy coreforge's `publish.yml`; Mycelium keeps `release.yml`.
 
 ### 1. Source assets and test decoupling
@@ -80,8 +90,8 @@ experiments/              generators, benchmarks, legacy builder only
 
 ### 2. Build and deploy
 
-- [ ] Add `web/package.json`, `web/package-lock.json`, Vite config, and a
-  Node-only `prebuild` for assets that Cloudflare needs.
+- [x] Add `web/package.json`, `web/package-lock.json`, Vite config, and the
+  Node-only build; `npm run build` renders the 4 scaffold routes.
 - [ ] Cloudflare Pages: root `web`, build `npm run build`, output `dist`,
   Node 22, Functions auto-detected.
 - [ ] Confirm `web/functions` still serves `/api/lanes/*` and `_routes.json`
@@ -193,7 +203,14 @@ experiments/              generators, benchmarks, legacy builder only
 
 ## Evidence
 
-- coreforge PR #173: battery and Cloudflare Pages checks pass, mergeable clean.
+- coreforge 1.4.1 scaffold: `/workspace/project/coreforge-adopt` stamps 79
+  files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
+  26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
+  still open upstream.
+- Shell integration: `npm run build` passes (4/4 scaffold routes);
+  `npm run doctor` reports 21 gates run, 15 skipped, 0 fails. The docs lane
+  is disabled in `site.config.js` until its frontmatter migration; the old
+  `web/dist` is restored for the legacy contract tests.
 - Current site audit: `check-head` passes; `check-shipped` has 5 prose warnings.
 - Docs audit: 42 pages without frontmatter, 80 relative links, 15 em/en dashes.
 - Source-asset audit: 6 Node tests and 4 Python tests reference `web/dist`.
