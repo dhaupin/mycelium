@@ -108,7 +108,9 @@ experiments/              generators, benchmarks, legacy builder only
 - [ ] Add a `mycelium` theme pack and light half; keep four schemes so
   `check-theme-parity` passes.
 - [ ] Add icon, favicon ladder, web manifest, and `og-image.png`.
-- [ ] Port 26 routes: home, install, hobbyist, developer, agent, research,
+- [x] Port the home route with the shell primitives, the measured lane table,
+  and the Python/Node promise copy; 25 routes remain.
+- [ ] Port the remaining 25 routes: install, hobbyist, developer, agent, research,
   findings, d4-store, lanes, succession, community, lab, bench, scale,
   releases, penrose, duoprism, three duoprism variants, 600cell, 24cell, d4,
   compare120, terms, privacy, plus 404.
@@ -207,6 +209,8 @@ experiments/              generators, benchmarks, legacy builder only
   files, `npm run build` renders 4/4 routes, and `npm run doctor` reports
   26 gates, 0 fails. The install lane fixes are in the release; PR #173 is
   still open upstream.
+- Home route: `npm run build` passes with the ported landing copy and lane
+  table; `npm run doctor` stays at 0 fails.
 - Shell integration: `npm run build` passes (4/4 scaffold routes);
   `npm run doctor` reports 21 gates run, 15 skipped, 0 fails. The docs lane
   is disabled in `site.config.js` until its frontmatter migration; the old

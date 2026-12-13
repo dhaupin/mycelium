@@ -3062,6 +3062,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   Node 246 passed, `npm run check:package` passes.
 - Docs lane is temporarily `enabled: false` in `site.config.js`; the 42-page
   frontmatter/link migration is still pending.
+- Home route is ported from the legacy lander into `web/src/pages/Home.jsx`;
+  the shell build renders the measured lane table and the Python/Node copy.
+  The other 25 routes remain.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to

@@ -102,7 +102,7 @@ export default {
   // renders the text link).
   nav: [
     { label: 'Home', to: '/', end: true, group: 'site' },
-    { label: 'Kit', to: '/kit', group: 'site' },
+    { label: 'Docs', href: 'https://docs.creadev.org/mycelium', group: 'out' },
     ...(npmUrl ? [{ label: 'npm', href: npmUrl, group: 'out' }] : []),
     { label: 'GitHub', href: 'https://github.com/dhaupin/mycelium', group: 'out' },
   ],
@@ -128,9 +128,9 @@ export default {
       priority: '1.0',
       changefreq: 'monthly',
       meta: {
-        title: 'mycelium',
+        title: 'mycelium - compact vector codes for Python and Node',
         description:
-          'Mycelium is a local vector database and research project built on E8 and D4 lattice codes.',
+          'A local vector database that stores decodable E8 and D4 codes, with portable MYCS3 snapshots shared by Python and Node.',
       },
     },
     {
