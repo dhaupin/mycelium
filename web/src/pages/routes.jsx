@@ -12,6 +12,9 @@ import Install from './Install.jsx'
 import Hobbyist from './Hobbyist.jsx'
 import Developer from './Developer.jsx'
 import Agent from './Agent.jsx'
+import Succession from './Succession.jsx'
+import Scale from './Scale.jsx'
+import Releases from './Releases.jsx'
 import Terms from './Terms.jsx'
 import Privacy from './Privacy.jsx'
 import Kit from './Kit.jsx'
@@ -22,6 +25,9 @@ export const routes = [
   { path: '/hobbyist', element: <Hobbyist /> },
   { path: '/developer', element: <Developer /> },
   { path: '/agent', element: <Agent /> },
+  { path: '/succession', element: <Succession /> },
+  { path: '/scale', element: <Scale /> },
+  { path: '/releases', element: <Releases /> },
   { path: '/terms', element: <Terms /> },
   { path: '/privacy', element: <Privacy /> },
   { path: '/kit', element: <Kit /> },

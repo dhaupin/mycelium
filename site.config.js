@@ -112,6 +112,7 @@ export default {
   // Footer-only extras (legal + provenance). Keep legal labels smaller than
   // the nav; provenance links belong in the footer, not the header.
   footerExtras: [
+    { label: 'Releases', href: '/releases' },
     { label: 'Terms', href: '/terms' },
     { label: 'Privacy', href: '/privacy' },
   ],
@@ -174,6 +175,36 @@ export default {
         title: 'Machine-readable local vector DB | mycelium',
         description:
           'Stable JSON commands, explicit exit codes, and no prompts or hidden network calls in the Mycelium CLI.',
+      },
+    },
+    {
+      path: '/succession',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Storage succession proof | mycelium',
+        description:
+          'One deterministic corpus through exact, D4, E8, chained, sharded, and portable generations, with rollback and tamper rejection.',
+      },
+    },
+    {
+      path: '/scale',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'SIFT1M scale and baselines | mycelium',
+        description:
+          'SIFT1M flat and E8-IVF results beside FAISS, pgvector, and Qdrant on one million 128D vectors.',
+      },
+    },
+    {
+      path: '/releases',
+      priority: '0.7',
+      changefreq: 'weekly',
+      meta: {
+        title: 'Releases | mycelium',
+        description:
+          'The 0.2.0 release on npm, PyPI, native PyPI, and crates.io, with provenance and verification commands.',
       },
     },
     {

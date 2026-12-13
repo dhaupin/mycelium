@@ -3064,8 +3064,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   frontmatter/link migration is still pending.
 - Home route is ported from the legacy lander into `web/src/pages/Home.jsx`;
   the shell build renders the measured lane table and the Python/Node copy.
-- Install, hobbyist, developer, and agent routes are ported. `npm run build`
-  renders 8/8 routes and `npm run doctor` stays at 0 fails. The other 21
+- Install, hobbyist, developer, and agent routes are ported. Succession,
+  scale, and releases are ported with their measured tables. `npm run build`
+  renders 11/11 routes and `npm run doctor` stays at 0 fails. The other 18
   routes remain.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
