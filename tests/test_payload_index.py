@@ -183,7 +183,7 @@ def test_index_assisted_search_matches_full_scan(tmp_path):
         assert [hit.key for hit in negative] == ["k0", "k2", "k4", "k6", "k8"]
 
 
-def test_index_invalidates_on_put_delete_and_reopen(tmp_path):
+def test_index_tracks_put_delete_and_reopen(tmp_path):
     path = tmp_path / "db.npz"
     with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
         db.put_many(
@@ -215,6 +215,56 @@ def test_index_invalidates_on_put_delete_and_reopen(tmp_path):
             "b",
             "c",
         ]
+
+
+def test_payload_index_updates_incrementally_on_writes(tmp_path):
+    path = tmp_path / "db.npz"
+    with MyceliumDB.open(path, dim=4, auto_flush=False) as db:
+        db.put_many(
+            ["a", "b", "c"],
+            [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2]],
+            [{"bucket": 1, "i": 0}, {"bucket": 1, "i": 1}, {"bucket": 2, "i": 2}],
+        )
+        db.build_payload_index()
+        assert db.payload_index_stats()["built"] is True
+
+        def assert_matches_rebuild():
+            index = db.store._payload_index
+            rebuilt = PayloadIndex(db.store._keys, db.store._payloads)
+            assert index.stats() == rebuilt.stats()
+            for where in (
+                {"bucket": 1},
+                {"bucket": 2},
+                {"bucket": {"$ne": 1}},
+                {"i": {"$gte": 1}},
+                {"$or": [{"bucket": 1}, {"i": {"$lt": 2}}]},
+            ):
+                assert candidate_keys(where, index) == candidate_keys(
+                    where, rebuilt
+                )
+
+        assert_matches_rebuild()
+        db.put("b", [1, 1, 1, 1], {"bucket": 2, "i": 1})
+        assert db.payload_index_stats()["built"] is True
+        assert_matches_rebuild()
+        db.delete("a")
+        assert db.payload_index_stats()["built"] is True
+        assert_matches_rebuild()
+        db.update("c", payload={"bucket": 1, "i": 2})
+        assert db.payload_index_stats()["built"] is True
+        assert_matches_rebuild()
+        db.write_batch(
+            [
+                {"op": "put", "key": "d", "vector": [3, 3, 3, 3], "payload": {"bucket": 2}},
+                {"op": "delete", "key": "b"},
+            ]
+        )
+        assert db.payload_index_stats()["built"] is True
+        assert_matches_rebuild()
+    with MyceliumDB.open(path, dim=4, readonly=True) as db:
+        assert db.payload_index_stats()["built"] is True
+        assert db.plan_filter({"bucket": 1})["candidate_count"] == 1
+        assert db.plan_filter({"bucket": 2})["candidate_count"] == 1
 
 
 def test_payload_index_persists_across_reopen(tmp_path):
@@ -250,16 +300,23 @@ def test_payload_index_persists_across_reopen(tmp_path):
         ]
 
 
-def test_payload_index_snapshot_state_is_dropped_on_wal_replay(tmp_path):
+def test_payload_index_snapshot_state_is_updated_by_wal_replay(tmp_path):
     path = tmp_path / "db.npz"
     store = MyceliumKV(4, path=path, auto_flush=False, fsync=False)
     store.put("a", [0, 0, 0, 0], {"bucket": 1})
     store.build_payload_index()
     store.flush()
     store.put("b", [1, 1, 1, 1], {"bucket": 1})
+    store.delete("a")
     loaded = MyceliumKV.load(path, auto_flush=False, fsync=False)
-    assert loaded.payload_index_stats() == {"built": False}
-    assert loaded.payload_candidates({"bucket": 1}) == {"a", "b"}
+    assert loaded.payload_index_stats() == {
+        "built": True,
+        "keys": 1,
+        "fields": 1,
+        "values": 1,
+        "postings": 1,
+    }
+    assert loaded.payload_candidates({"bucket": 1}) == {"b"}
 
 
 def test_payload_index_state_is_ignored_when_payloads_change(tmp_path):

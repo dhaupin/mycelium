@@ -135,9 +135,11 @@ The index can be built explicitly with `MyceliumDB.build_payload_index()` or
 `python -m mycelium build-payload-index PATH`. The next flush stores the
 posting state in the snapshot, and a later open loads it before serving the
 first filtered query. `stats()["payload_index"]` reports the loaded or built
-index. Puts, deletes, and WAL replay invalidate it; a later flush removes the
-stored copy until the index is built again. A payload digest in the snapshot
-causes a stale index to be ignored rather than trusted.
+index. Puts, deletes, and WAL replay update a loaded index in place; if no
+index is loaded, writes do not build one and the next filtered query does. A
+flush with a built index stores the current postings, and a flush without one
+omits them. A payload digest in the snapshot causes a stale index to be
+ignored rather than trusted.
 
 The index state is a conservative posting list, not a second copy of the
 payloads. It grows with the number of distinct `(field, value)` pairs and

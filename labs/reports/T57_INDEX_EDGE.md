@@ -40,16 +40,19 @@ operand such as `$gte: true` still returns `mode: "scan"`. A top-level `$or`
 with an unsupported branch also falls back, while a top-level `$and` may use a
 supported sibling as a conservative restriction.
 
-### Verified: mutation invalidation
+### Superseded by T127/T128: mutation invalidation
 
-`put`, `put_many`, and `delete` discard the index. `payload_index_stats()`
-returns `{"built": false}` until the next plan or filtered search. A mutation
-that changes a payload changes the next candidate count.
+At T57, `put`, `put_many`, and `delete` discarded the index.
+`payload_index_stats()` returned `{"built": false}` until the next plan or
+filtered search. T128 updates a loaded index in place instead; a mutation still
+changes the next candidate count.
 
-### Verified: reopen rebuilds, does not persist
+### Superseded by T127/T128: reopen persistence
 
-The snapshot format is unchanged. A readonly reopen rebuilds the index from
-keys and payloads on first use. There is no on-disk index to corrupt or migrate.
+At T57, the snapshot format was unchanged and a readonly reopen rebuilt the
+index from keys and payloads on first use. T127 adds an optional snapshot state
+with a payload digest, and T128 updates that state incrementally. A stale or
+malformed state still falls back to a lazy rebuild.
 
 ### Verified: JSON equality
 

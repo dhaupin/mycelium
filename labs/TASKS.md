@@ -35,8 +35,9 @@ metrics. Reports:
 `labs/reports/S4_SERVICE_SLO.md` and `labs/reports/S4_QUERY_SLO.md`. T126
 moves the WAL to `MYCW2` with a CRC-32 per frame and upgrades legacy `MYCW1`
 logs on their next append. T127 persists the payload index in the snapshot and
-loads it on open. Next scale work is a durable-host 1M replica run, a larger
-host, or a smaller candidate budget.
+loads it on open; T128 updates a loaded index in place on writes, updates,
+deletes, batches, and WAL replay. Next scale work is a durable-host 1M replica
+run, a larger host, or a smaller candidate budget.
 `docs/PUBLISHING.md` covers PyPI/crates setup; the Cargo package is
 `mycelium-db`, consistent with npm and PyPI. SQL decision: PostgreSQL +
 `pgwire` stage 1, Supabase HTTP stage 2, SQLite separate lane.
@@ -177,7 +178,8 @@ future hypha work must not reuse the branch name.
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
 | T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
 | T126 | WAL frame checksums | done | `MYCW2` frames carry CRC-32; mutation fails replay and reports `reason: "checksum"`; `MYCW1` remains readable and is rewritten as `MYCW2` on append. Tests: `tests/test_wal.py`; report `labs/reports/T126_WAL_CHECKSUMS.md`; docs: `docs/FORMAT.md`, `docs/DB.md` |
-| T127 | Persisted payload index | done | Snapshot stores canonical postings plus payload SHA-256; `build_payload_index()`/`build-payload-index` persist; valid state loads on open; writes/WAL replay invalidate; stale state falls back to lazy rebuild. Tests: `tests/test_payload_index.py`, `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md` |
+| T127 | Persisted payload index | done | Snapshot stores canonical postings plus payload SHA-256; `build_payload_index()`/`build-payload-index` persist; valid state loads on open; stale state falls back to lazy rebuild. Tests: `tests/test_payload_index.py`, `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md` |
+| T128 | Incremental payload index maintenance | done | Loaded indexes apply per-key `add`/`replace`/`remove` on puts, updates, deletes, batches, and WAL replay; no full invalidation; ordered duplicate values are key-sorted for exact removal; receipt now checks `mutation_updates_index`. Tests: `tests/test_payload_index.py`, `tests/test_filter_index_receipt.py`; report: `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |
@@ -1843,8 +1845,9 @@ Delivery (2026-12-10): `mycelium/payload_index.py` builds the in-memory index
 and conservative planner. `MyceliumKV.payload_candidates`, `nearest(keys=...)`,
 `MyceliumDB.plan_filter`, and `payload_index_stats` integrate it. The Python CLI
 adds `search --explain`. `tests/test_payload_index.py` covers planner supersets,
-index/scan parity, mutation invalidation, reopen, empty matches, and an `e8ivf`
-database. `python -m experiments.filter_index_receipt` writes
+index/scan parity, mutation handling, reopen, empty matches, and an `e8ivf`
+database. T127 adds persistence and T128 replaces mutation invalidation with
+incremental maintenance. `python -m experiments.filter_index_receipt` writes
 `labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md` records
 the conservative-plan bug found and fixed. Python suite 319 passed; Node 75
 passed.
@@ -2873,9 +2876,25 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   back to lazy rebuild.
 - `stats()["payload_index"]` exposes the loaded or built index. CLI:
   `build-payload-index`.
-- Writes, deletes, and WAL replay invalidate the index; a flush without a built
-  index omits the stored state.
-- Tests: `tests/test_payload_index.py` (round-trip, nested values, reopen, WAL
-  invalidation, stale digest), `tests/test_cli.py` (build, search, stats).
-- Limits: no incremental posting update; JSON state grows with distinct values
-  and postings; Node remains full-scan.
+- T128 updates a loaded index in place on writes, deletes, batches, and WAL
+  replay; a flush without a built index omits the stored state.
+- Tests: `tests/test_payload_index.py` (round-trip, nested values, reopen,
+  incremental maintenance, stale digest), `tests/test_cli.py` (build, search,
+  stats).
+- Limits: JSON state grows with distinct values and postings; Node remains
+  full-scan.
+
+## 2026-12-12 - T128: incremental payload index maintenance
+- `PayloadIndex.add`, `replace`, and `remove` update canonical postings,
+  existence sets, and bisect-ordered numeric/string entries in place.
+- `MyceliumKV._put_array` calls `add`/`replace`; `_delete` calls `remove`.
+  `put`, `put_many`, `write_batch`, updates, deletes, and WAL replay share the
+  path. No index is built when none was loaded.
+- Equal ordered values are sorted by key so removing one key cannot miss a
+  duplicate value.
+- `experiments/filter_index_receipt.py` now records `mutation_updates_index`
+  and `mutation_candidates`; receipt regenerated.
+- Tests: incremental-vs-rebuild checks after put, delete, update, write_batch,
+  and reopen; WAL replay with put and delete.
+- Limits: one writer; list insertion cost grows with distinct ordered values;
+  JSON state size and Python-only Node gap remain.

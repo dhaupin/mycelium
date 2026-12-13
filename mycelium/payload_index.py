@@ -10,7 +10,7 @@ the common scalar cases.
 from __future__ import annotations
 
 import math
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping
 from typing import Any
 
@@ -102,7 +102,7 @@ class PayloadIndex:
                 )
         for kinds in self._ordered.values():
             for entries in kinds.values():
-                entries.sort(key=lambda entry: entry[0])
+                entries.sort(key=lambda entry: (entry[0], entry[1]))
 
     def to_state(self) -> dict:
         """Return a JSON-compatible posting state for snapshot persistence."""
@@ -172,8 +172,99 @@ class PayloadIndex:
                 )
         for kinds in index._ordered.values():
             for entries in kinds.values():
-                entries.sort(key=lambda entry: entry[0])
+                entries.sort(key=lambda entry: (entry[0], entry[1]))
         return index
+
+    def _add_payload(self, key: str, payload) -> None:
+        if not isinstance(payload, Mapping):
+            return
+        for field, value in payload.items():
+            if not isinstance(field, str):
+                continue
+            self._exists.setdefault(field, set()).add(key)
+            self._values.setdefault(field, {}).setdefault(
+                canonical(value), set()
+            ).add(key)
+            if isinstance(value, bool) or value is None:
+                continue
+            if isinstance(value, (int, float)):
+                if isinstance(value, float) and math.isnan(value):
+                    continue
+                kind = "number"
+            elif isinstance(value, str):
+                kind = "string"
+            else:
+                continue
+            insort(
+                self._ordered.setdefault(field, {}).setdefault(kind, []),
+                (value, key),
+            )
+
+    def _remove_payload(self, key: str, payload) -> None:
+        if not isinstance(payload, Mapping):
+            return
+        for field, value in payload.items():
+            if not isinstance(field, str):
+                continue
+            canonical_value = canonical(value)
+            values = self._values.get(field)
+            if values is not None:
+                posting = values.get(canonical_value)
+                if posting is not None:
+                    posting.discard(key)
+                    if not posting:
+                        del values[canonical_value]
+                if not values:
+                    del self._values[field]
+            exists = self._exists.get(field)
+            if exists is not None:
+                exists.discard(key)
+                if not exists:
+                    del self._exists[field]
+            if isinstance(value, bool) or value is None:
+                continue
+            if isinstance(value, (int, float)):
+                if isinstance(value, float) and math.isnan(value):
+                    continue
+                kind = "number"
+            elif isinstance(value, str):
+                kind = "string"
+            else:
+                continue
+            entries = self._ordered.get(field, {}).get(kind)
+            if entries is None:
+                continue
+            position = bisect_left(entries, (value, key))
+            if position < len(entries) and entries[position] == (value, key):
+                entries.pop(position)
+            else:
+                for position, entry in enumerate(entries):
+                    if entry == (value, key):
+                        entries.pop(position)
+                        break
+            if not entries:
+                del self._ordered[field][kind]
+                if not self._ordered[field]:
+                    del self._ordered[field]
+
+    def add(self, key: str, payload) -> None:
+        """Index a new key; the caller owns the new-key decision."""
+        if key in self._keys:
+            raise ValueError(f"key already indexed: {key!r}")
+        self._keys.add(key)
+        self._add_payload(key, payload)
+
+    def replace(self, key: str, old_payload, new_payload) -> None:
+        """Replace one key's postings without rebuilding the index."""
+        if key not in self._keys:
+            raise KeyError(key)
+        self._remove_payload(key, old_payload)
+        self._add_payload(key, new_payload)
+
+    def remove(self, key: str, payload) -> None:
+        """Remove one key's postings without rebuilding the index."""
+        self._remove_payload(key, payload)
+        self._keys.discard(key)
 
     @property
     def all_keys(self) -> set[str]:

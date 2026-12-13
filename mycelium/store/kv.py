@@ -620,9 +620,10 @@ class MyceliumKV:
         basis: str = "original",
     ):
         payload = validate_payload(payload, f"payload for {key!r}")
-        self._payload_index = None
-        if key in self._key_to_id:
+        existing = key in self._key_to_id
+        if existing:
             index = self._key_to_id[key]
+            old_payload = self._payloads[index]
             self._vectors[index] = array
             self._vector_basis[index] = basis
             self._payloads[index] = payload
@@ -630,6 +631,7 @@ class MyceliumKV:
                 self._codes[index] = code
             self._dirty = True
         else:
+            old_payload = None
             self._key_to_id[key] = len(self._keys)
             self._keys.append(key)
             self._vectors.append(array)
@@ -639,6 +641,11 @@ class MyceliumKV:
                 self._codes.append(code)
             if not self._dirty:
                 self._index.add(array[None, :], [key])
+        if self._payload_index is not None:
+            if existing:
+                self._payload_index.replace(key, old_payload, payload)
+            else:
+                self._payload_index.add(key, payload)
         if flush:
             self._maybe_flush()
         return self
@@ -850,11 +857,13 @@ class MyceliumKV:
         return len(existing)
 
     def _delete(self, key: str, flush: bool = True) -> "MyceliumKV":
-        self._payload_index = None
         try:
             index = self._key_to_id.pop(key)
         except KeyError:
             raise KeyError(key) from None
+        old_payload = self._payloads[index]
+        if self._payload_index is not None:
+            self._payload_index.remove(key, old_payload)
         del self._keys[index]
         del self._vectors[index]
         del self._vector_basis[index]

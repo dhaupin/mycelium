@@ -41,7 +41,7 @@ from the payloads instead of trusting a mismatched index.
 
 ## Lifecycle
 
-- Writes, deletes, and WAL replay set the in-memory index to `None`.
+- Writes, deletes, and WAL replay update a loaded index in place (T128).
 - A flush with no built index omits the state, so a later open starts lazy.
 - A flush with a built index writes the current state and digest.
 - Loading a valid state makes `payload_index_stats()["built"]` true before the
@@ -56,7 +56,7 @@ from the payloads instead of trusting a mismatched index.
 - state round-trip for scalar, nested-list, object, boolean, and `None` values;
 - ordered and negative predicates after a restore;
 - persistence across a writable close and read-only reopen;
-- WAL replay invalidating a loaded state;
+- WAL replay updating a loaded state;
 - a payload change with an unchanged index state being ignored;
 - the existing planner superset and search tests.
 
@@ -65,9 +65,14 @@ from the payloads instead of trusting a mismatched index.
 
 ## Limits
 
-- Writes invalidate the whole index; there is no incremental posting update.
 - The state is JSON inside the compressed `.npz` snapshot, so a very large
   posting set increases snapshot size and open/load time.
 - The index is Python-only. Node keeps its full-scan filter path.
 - The digest detects a stale index, not a deliberate attacker who rewrites both
   the payloads and the index state.
+
+## Incremental maintenance
+
+T128 removes the whole-index invalidation from the first slice. A loaded index
+now applies `add`, `replace`, and `remove` for each write, including WAL replay;
+see `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md`.

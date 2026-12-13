@@ -75,8 +75,9 @@ database use and failure. The shared byte contract is in
 - **Payload filters.** `search(..., where=...)` filters payloads before returning
   the top `k`; equality, membership, and ordered predicates use a payload index,
   while non-indexable operands fall back to a scan. `build_payload_index()`
-  persists the posting state in the next snapshot; a later open loads it.
-  `plan_filter(where)`, `payload_index_stats()`, and
+  persists the posting state in the next snapshot; a later open loads it, and
+  writes update the loaded postings in place. `plan_filter(where)`,
+  `payload_index_stats()`, and
   `stats()["payload_index"]` expose the plan and size. `search_with_budget()`
   returns the matches plus a `SearchExplain` record for candidates, bytes,
   latency, recall target, and fallback. See [FILTERS.md](FILTERS.md) and
@@ -148,8 +149,6 @@ undone, so a bad tail cannot block later appends.
 
 - Multi-writer concurrency or network read replicas.
 - Cross-process transactions or rollback of a committed batch.
-- Incremental payload-index maintenance; writes invalidate the index and the
-  next build or filtered query rebuilds it from the current payloads.
 - Snapshot-isolated scans or offset pagination.
 - Range queries, general secondary indexes beyond the payload index, or SQL.
 - Online rebalancing across shards.

@@ -57,7 +57,7 @@ def build(output: Path) -> dict:
             stats = db.payload_index_stats()
 
             db.put("k00001", vectors[1], {"bucket": 2, "i": 1})
-            invalidated = db.payload_index_stats()
+            after_mutation_stats = db.payload_index_stats()
             after_mutation = db.plan_filter({"bucket": 1})
 
             db.flush()
@@ -77,9 +77,9 @@ def build(output: Path) -> dict:
         ),
         "empty_match": empty_hits == [],
         "stats_built": stats["built"] is True,
-        "mutation_invalidates": invalidated == {"built": False},
-        "mutation_rebuilds": after_mutation["candidate_count"] == 3_332,
-        "reopen_rebuilds": reopened["mode"] == "index",
+        "mutation_updates_index": after_mutation_stats["built"] is True,
+        "mutation_candidates": after_mutation["candidate_count"] == 3_332,
+        "reopen_uses_index": reopened["mode"] == "index",
         "reopen_stats_built": reopened_stats["built"] is True,
     }
     if not all(checks.values()):

@@ -514,10 +514,11 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   equality, `$eq`, `$in`, `$exists`, and compatible `$and`/`$or`; T59 extends
   it to ordered and negative operators. `MyceliumDB.plan_filter` and
   `payload_index_stats` expose the plan, and `search --explain` exposes it in
-  the Python CLI. The index is invalidated on writes/replay/reopen and is not
-  persisted. `python -m experiments.filter_index_receipt` writes
-  `labs/data/filter_index_receipt.json`; `labs/reports/T57_INDEX_EDGE.md`
-  records the conservative-candidate top-k bug found and fixed.
+  the Python CLI. T127 adds snapshot persistence and T128 keeps a loaded index
+  current on writes, replay, and deletes. `python -m
+  experiments.filter_index_receipt` writes `labs/data/filter_index_receipt.json`;
+  `labs/reports/T57_INDEX_EDGE.md` records the conservative-candidate top-k bug
+  found and fixed.
 - T58: `MyceliumDB.scan` and `ScanPage` add key-ordered prefix/filter/reverse
   pagination with an exclusive `after` cursor. Python CLI `scan` and Node
   `scan FILE|DIR` share the contract. `docs/SCAN.md` documents the cursor and
@@ -820,7 +821,7 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
   The measured 1M peak is 10.4 GB, so a phone is suitable only for the
   60-second soak and small slices, not the gates. Use the native wheel for a
   practical 10M build.
-- Tests after this batch: 879 Python, 242 Node; docs link check 143 files, 0
+- Tests after this batch: 880 Python, 242 Node; docs link check 143 files, 0
   missing.
 
 - T122: `mycelium/snapshot_server.py` (`SnapshotServer`) and
@@ -905,7 +906,13 @@ home, `/hobbyist`, `/developer`, and `/agent` are the audience lanes, and
 - T127: the payload index persists in the snapshot as canonical postings plus
   a payload SHA-256. `MyceliumDB.build_payload_index()` and
   `python -m mycelium build-payload-index PATH` build and flush it; a valid
-  state loads on open, while writes, deletes, and WAL replay invalidate it.
-  `stats()["payload_index"]` reports the loaded index. Tests:
-  `tests/test_payload_index.py`, `tests/test_cli.py`; report:
+  state loads on open. `stats()["payload_index"]` reports the loaded index.
+  Tests: `tests/test_payload_index.py`, `tests/test_cli.py`; report:
   `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md`.
+- T128: a loaded payload index stays current through puts, updates, deletes,
+  `write_batch`, and WAL replay. `PayloadIndex.add/replace/remove` update
+  canonical postings and bisect-ordered entries without a full rebuild; writes
+  stay lazy when no index is loaded. Duplicate ordered values are key-sorted so
+  deletion is exact. Tests: `tests/test_payload_index.py`,
+  `tests/test_filter_index_receipt.py`; report:
+  `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md`.

@@ -68,11 +68,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **Persisted payload index (T127).** `MyceliumDB.build_payload_index()` and
   `python -m mycelium build-payload-index` store canonical payload postings in
   the snapshot. A valid index loads on open, so the first filtered query does
-  not rebuild it; writes, deletes, and WAL replay invalidate it. A SHA-256 of
-  the snapshot keys and payloads makes a stale state fall back to a lazy
-  rebuild. `stats()["payload_index"]` reports the loaded index. Docs:
-  `docs/FILTERS.md`, `docs/DB.md`; tests: `tests/test_payload_index.py`,
-  `tests/test_cli.py`; report: `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md`.
+  not rebuild it. A SHA-256 of the snapshot keys and payloads makes a stale
+  state fall back to a lazy rebuild. `stats()["payload_index"]` reports the
+  loaded index. Docs: `docs/FILTERS.md`, `docs/DB.md`; tests:
+  `tests/test_payload_index.py`, `tests/test_cli.py`; report:
+  `labs/reports/T127_PERSISTED_PAYLOAD_INDEX.md`.
+- **Incremental payload index maintenance (T128).** A loaded payload index now
+  applies per-key `add`, `replace`, and `remove` operations on puts, updates,
+  deletes, batches, and WAL replay instead of being discarded. If no index is
+  loaded, writes stay lazy. Ordered postings use bisect insertion and equal
+  values are ordered by key, so duplicate values delete correctly. Tests:
+  `tests/test_payload_index.py`, `tests/test_filter_index_receipt.py`; report:
+  `labs/reports/T128_INCREMENTAL_PAYLOAD_INDEX.md`.
 - **Token-scoped remote `MYCS4` access.** `SnapshotServer` and
   `python -m mycelium serve-snapshots` serve named `MYCS4` files read-only with
   `HEAD`, single-range `GET`, `ETag`/`If-Match`, `416`, and `read|write|admin`

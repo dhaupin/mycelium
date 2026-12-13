@@ -1,6 +1,6 @@
 {
   "schema": "mycelium-filter-index-receipt@1",
-  "generated": "2026-12-09T21:35:08.350678+00:00",
+  "generated": "2026-12-13T00:49:15.489325+00:00",
   "dim": 16,
   "count": 10000,
   "k": 7,
@@ -67,9 +67,9 @@
     "distances_match_reference": true,
     "empty_match": true,
     "stats_built": true,
-    "mutation_invalidates": true,
-    "mutation_rebuilds": true,
-    "reopen_rebuilds": true,
+    "mutation_updates_index": true,
+    "mutation_candidates": true,
+    "reopen_uses_index": true,
     "reopen_stats_built": true
   }
 }
