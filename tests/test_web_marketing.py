@@ -147,6 +147,9 @@ def test_legal_pages_are_filled_and_describe_real_handling():
     assert "NOAA" in terms
     assert "not an offer" in terms
     assert "availability guarantee" in terms
+    site = SITE.read_text(encoding="utf-8")
+    assert "Cloudflare Zaraz and Google Analytics 4" in site
+    assert "Terms for this independent site" in site
 
 
 def test_root_and_docs_do_not_reintroduce_stale_claims():
