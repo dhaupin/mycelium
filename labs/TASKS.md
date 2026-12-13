@@ -1,11 +1,13 @@
 # TASKS
 
 Last updated: 2026-12-13
-Current focus: 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully published.
-All four public projects report 0.2.0; npm and both PyPI projects carry
-provenance attestations. 0.1.0 remains the untagged bootstrap. T115-T119 are
-done. Next product work is T42/T52 collection or the next DB pass; pick one
-before changing code. T150 is the active coreforge site migration; all 27
+Current focus: T138 is done at `479eb56`. New stores default to
+`index="auto"`: exact below 50k vectors, then `e8ivf`/`ivf` at scale. The 1M
+SIFT auto profile gives 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4
+p99 19.47 ms, and 2.26 GiB steady RSS; build peak is 7.8 GiB. Next is T139
+(24-hour soak and crash matrix), which still needs a durable host, then T140
+(format freeze) and 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`) and fully
+published. T42/T52 collection remains paused behind ADR-53/C1. T150 is the active coreforge site migration; all 27
 routes build, the docs and staging workflows are in place, and `web/dist` is
 no longer committed. Its checklist is in `labs/COREFORGE_MIGRATION.md`; the
 remaining operator steps are the Pages dashboard build command, the first docs
