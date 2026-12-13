@@ -1,0 +1,16 @@
+{
+  "task": "T137",
+  "measured_at": "2026-12-12",
+  "database": "/tmp/t133_q8.db",
+  "corpus": "sift-128-euclidean",
+  "shape": [1000000, 128],
+  "queries": 200,
+  "k": 10,
+  "mode": "e8ivf compact, readonly, warm_index, native on",
+  "nprobe": {
+    "4": {"p50_ms": 3.217, "p95_ms": 4.409, "p99_ms": 4.644, "max_ms": 4.788, "qps": 303.3},
+    "6": {"p50_ms": 4.72, "p95_ms": 8.391, "p99_ms": 12.627, "max_ms": 14.471, "qps": 197.9},
+    "8": {"p50_ms": 5.236, "p95_ms": 7.743, "p99_ms": 8.639, "max_ms": 8.771, "qps": 173.5}
+  },
+  "notes": "Direct in-process search latency after T136/T137 memory changes; the p99 target is about 25 ms."
+}
