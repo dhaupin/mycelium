@@ -3065,9 +3065,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Home route is ported from the legacy lander into `web/src/pages/Home.jsx`;
   the shell build renders the measured lane table and the Python/Node copy.
 - Install, hobbyist, developer, and agent routes are ported. Succession,
-  scale, releases, and lanes are ported with their measured tables. `npm run
-  build` renders 12/12 routes and `npm run doctor` stays at 0 fails. The
-  other 17 routes remain.
+  scale, releases, lanes, and findings are ported with their measured tables.
+  `npm run build` renders 13/13 routes and `npm run doctor` stays at 0 fails.
+  The other 16 routes remain.
 - Audit: 42 docs pages lack frontmatter, 80 relative docs links, 15 em/en
   dashes; current `check-head` passes, `check-shipped` has 5 prose warnings.
 - First safe slice: move source browser code out of `web/dist/js` to

@@ -219,6 +219,16 @@ export default {
       },
     },
     {
+      path: '/findings',
+      priority: '0.7',
+      changefreq: 'monthly',
+      meta: {
+        title: 'Findings and roadmap | mycelium',
+        description:
+          'Duoprism intersections, Penrose tilings, D4 quantization, higher-dimensional slices, and the negative results that shaped the store.',
+      },
+    },
+    {
       path: '/kit',
       priority: '0.6',
       changefreq: 'monthly',
