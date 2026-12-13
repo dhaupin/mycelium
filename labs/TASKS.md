@@ -3053,3 +3053,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   copies it into `web/dist/js`; `tests/test_public_js.py` guards the
   transitional copy. Affected Python tests: 71 passed; affected Node tests:
   65 passed.
+- Done: `web/public/_headers`, `_routes.json`, `_redirects`,
+  `host-policy.json`, and `og-image.png` are the new static contract. The
+  legacy builder copies them into `web/dist`; `tests/test_public_site_contract.py`
+  guards CORS/CORP, redirects, and the social card.

@@ -69,10 +69,11 @@ experiments/              generators, benchmarks, legacy builder only
   transitional copy.
 - [ ] Move site data to `web/public/data` (community snapshot, lane reports,
   bench example, s2 baselines).
-- [ ] Add `web/public/host-policy.json`, `task-manifest.json`,
-  `og-image.png`, and `_routes.json`.
-- [ ] Add `web/public/_headers` and `web/public/_redirects`.
-- [ ] Add a Python or Node drift check for generated public assets.
+- [x] Add `web/public/host-policy.json`, `og-image.png`, and `_routes.json`.
+- [x] Add `web/public/_headers` and `web/public/_redirects`; the legacy
+  builder now copies the public contract files into `web/dist`.
+- [ ] Add `web/public/task-manifest.json` and a Python or Node drift check for
+  generated public assets.
 
 ### 2. Build and deploy
 

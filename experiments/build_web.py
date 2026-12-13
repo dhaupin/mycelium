@@ -197,63 +197,8 @@ color:var(--hi);border-radius:8px;font-size:18px;line-height:1;padding:6px 10px;
 """
 
 
-# Cloudflare Pages response headers. Everything on this site is inline script
-# and inline style, so the CSP has to allow 'unsafe-inline' for both; the
-# Cloudflare beacon is the edge-injected analytics script. The worker-src line
-# is what keeps lab.html's module Worker alive.
-_HEADERS = """/*
-  X-Frame-Options: DENY
-  X-Content-Type-Options: nosniff
-  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; worker-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
-  Cache-Control: no-cache
-
-/js/*
-  Cache-Control: public, max-age=3600
-
-/data/*
-  Access-Control-Allow-Origin: *
-  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
-  Cache-Control: public, max-age=3600
-
-/api/*
-  Access-Control-Allow-Origin: *
-  Access-Control-Allow-Methods: GET, POST, OPTIONS
-  Access-Control-Allow-Headers: content-type
-
-/sitemap.xml
-  Cache-Control: public, max-age=86400
-
-/robots.txt
-  Cache-Control: public, max-age=86400
-"""
-
-
 SITE = "https://mycelium.creadev.org"
 ORIGIN_SITE = "https://mycelium-pub.pages.dev"
-HOST_POLICY = {
-    "schema": "mycelium-host-policy@1",
-    "canonical": SITE,
-    "direct_origin": ORIGIN_SITE,
-    "origins": [SITE, ORIGIN_SITE],
-    "host_redirect": False,
-    "canonical_metadata_only": True,
-    "data_cors": {"path": "/data/*", "allow_origin": "*"},
-    "shards": {
-        "url_style": "relative",
-        "allowed_origins": [SITE, ORIGIN_SITE],
-        "fallback": ORIGIN_SITE,
-    },
-    "note": (
-        "The canonical URL is for crawlers and stable links. The direct Pages "
-        "origin serves the same bytes with no host redirect, so it remains a "
-        "fallback. Shard manifests use relative filenames; do not rewrite them "
-        "to an absolute canonical host."
-    ),
-}
-
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
 SITE_UPDATED = "2026-12-12"
@@ -2428,18 +2373,14 @@ def main() -> None:
         + "</urlset>\n"
     )
     render_og_png(WEB / "og.png")
+    PUBLIC.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(WEB / "og.png", PUBLIC / "og-image.png")
     (WEB / "sitemap.xml").write_text(sitemap, encoding="utf-8")
     (WEB / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n", encoding="utf-8"
     )
-    (WEB / "_headers").write_text(_HEADERS, encoding="utf-8")
-    (WEB / "_routes.json").write_text(
-        json.dumps({"version": 1, "include": ["/api/*"], "exclude": []}, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
-    (WEB / "host-policy.json").write_text(
-        json.dumps(HOST_POLICY, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    for name in ("_headers", "_routes.json", "host-policy.json"):
+        shutil.copyfile(PUBLIC / name, WEB / name)
     (WEB / "task-manifest.json").write_text(
         json.dumps(build_task_manifest(), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
