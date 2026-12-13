@@ -51,9 +51,12 @@ send the same JSON text through `$1`.
 - `SELECT` from one table, with `*` or a column/expression list.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
-- `GROUP BY` one or more expressions and `HAVING` over grouped rows.
+- `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
+  can refer to a select alias.
 - Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
-  Aggregate queries cannot use vector ordering.
+  `DISTINCT` is accepted inside an aggregate argument, for example
+  `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
+  use vector ordering.
 - `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
   in `ORDER BY`.
 - Vector order: `ORDER BY embedding <-> $1` or
@@ -78,7 +81,7 @@ send the same JSON text through `$1`.
 Every other statement fails with a SQLSTATE error. There are no joins,
 subqueries, `SELECT DISTINCT`, CTEs, DDL, `RETURNING`, or transactions with
 effects. Writes autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
-`SELECT DISTINCT` and `COUNT(DISTINCT ...)` are not supported yet.
+`SELECT DISTINCT` is not supported yet.
 
 Grouped example:
 
@@ -87,7 +90,7 @@ SELECT tenant, count(*) AS n, sum(price) AS total
 FROM documents
 WHERE price >= 10
 GROUP BY tenant
-HAVING count(*) > 1
+HAVING n > 1
 ORDER BY n DESC;
 ```
 

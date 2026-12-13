@@ -67,8 +67,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   976 MB for NumPy, with byte-identical q8 output and scales. Report:
   `labs/reports/T133_NATIVE_QUANTIZE.md`.
 - **SQL aggregates and grouping (T134).** The single-table SQL slice now
-  documents and tests `count`, `sum`, `avg`, `min`, `max`, `GROUP BY`, and
-  `HAVING`; `version()` reports the package version. Docs: `docs/SQL.md`.
+  documents and tests `count`, `sum`, `avg`, `min`, `max`, `DISTINCT`
+  aggregate arguments, `GROUP BY`, and `HAVING` with select aliases;
+  `version()` reports the package version. Docs: `docs/SQL.md`.
 - **Shared read-only replica snapshots (S4e).** `HttpReplicaCluster` now opens
   and warms one read-only database in the parent, then forks, so workers share
   the arrays copy-on-write. `--no-preload` keeps the per-worker load path.

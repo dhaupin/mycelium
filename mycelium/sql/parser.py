@@ -220,6 +220,7 @@ class Unary:
 class Function:
     name: str
     args: tuple
+    distinct: bool = False
 
 
 @dataclass(frozen=True)
@@ -651,6 +652,7 @@ class Parser:
         if token.kind in ("IDENT", "KEYWORD"):
             name = self.parse_identifier()
             if self.match("PUNCT", "("):
+                distinct = self.match_keyword("DISTINCT")
                 args = []
                 if not self.match("PUNCT", ")"):
                     while True:
@@ -658,7 +660,7 @@ class Parser:
                         if not self.match("PUNCT", ","):
                             break
                     self.expect("PUNCT", ")")
-                return Function(name, tuple(args))
+                return Function(name, tuple(args), distinct)
             return ColumnRef(name)
         if self.match("PUNCT", "("):
             expression = self.parse_expression()

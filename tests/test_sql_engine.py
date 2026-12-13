@@ -116,6 +116,16 @@ def test_aggregates_and_grouping(engine):
         "GROUP BY tenant HAVING count(*) > 1"
     ).rows == (("t1", 2),)
     assert engine.execute(
+        "SELECT tenant, count(*) AS n FROM documents "
+        "GROUP BY tenant HAVING n > 1"
+    ).rows == (("t1", 2),)
+    assert engine.execute(
+        "SELECT count(DISTINCT tag) FROM documents"
+    ).rows == ((2,),)
+    assert engine.execute(
+        "SELECT sum(DISTINCT price), avg(DISTINCT price) FROM documents"
+    ).rows == ((60, 20.0),)
+    assert engine.execute(
         "SELECT tenant, count(*) AS n FROM documents GROUP BY tenant ORDER BY n DESC"
     ).rows == (("t1", 2), ("t2", 1))
     assert engine.execute(
@@ -125,6 +135,10 @@ def test_aggregates_and_grouping(engine):
         engine.execute("SELECT tenant, count(*) FROM documents")
     with pytest.raises(SQLError, match="aggregate"):
         engine.execute("SELECT * FROM documents GROUP BY tenant")
+    with pytest.raises(SQLError, match=r"count\(\*\)"):
+        engine.execute("SELECT count(DISTINCT *) FROM documents")
+    with pytest.raises(SQLError, match="DISTINCT"):
+        engine.execute("SELECT lower(DISTINCT tenant) FROM documents")
     assert engine.execute(
         "SELECT count(*), sum(price), avg(price), min(price), max(price) "
         "FROM documents WHERE tenant = 'missing'"

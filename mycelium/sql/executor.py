@@ -128,6 +128,22 @@ def _is_aggregate(expression) -> bool:
     return False
 
 
+def _unique_values(values):
+    seen = set()
+    unique = []
+    for value in values:
+        key = (
+            json.dumps(value, sort_keys=True)
+            if isinstance(value, (dict, list))
+            else (type(value).__name__, value)
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(value)
+    return unique
+
+
 def _columns_outside_aggregate(expression) -> list[str]:
     if isinstance(expression, Function):
         if expression.name.lower().split(".")[-1] in AGGREGATES:
@@ -573,18 +589,30 @@ class Engine:
             self._validate_grouping(statement)
             groups = self._groups(rows, statement.group_by, params)
             if statement.having is not None:
-                groups = [
-                    (key, group)
-                    for key, group in groups
-                    if self._truth(
-                        self._eval(
-                            statement.having,
-                            group[0] if group else {},
+                filtered = []
+                for key, group in groups:
+                    first = group[0] if group else {}
+                    aliases = {
+                        item.alias: self._eval(
+                            item.expression,
+                            first,
                             params,
                             group_rows=group,
                         )
-                    )
-                ]
+                        for item in statement.items
+                        if item.alias is not None
+                    }
+                    if self._truth(
+                        self._eval(
+                            statement.having,
+                            first,
+                            params,
+                            aliases,
+                            group_rows=group,
+                        )
+                    ):
+                        filtered.append((key, group))
+                groups = filtered
             if statement.order:
                 groups = self._ordered_groups(
                     groups, statement.order, params, statement
@@ -964,7 +992,7 @@ class Engine:
             raise SQLError(f"{name} takes exactly one argument", "42883")
         argument = expression.args[0]
         if isinstance(argument, Star):
-            if name != "count":
+            if name != "count" or expression.distinct:
                 raise SQLError(f"{name}(*) is not valid", "42883")
             return len(group_rows)
         if _is_aggregate(argument):
@@ -974,6 +1002,8 @@ class Engine:
             for row in group_rows
         ]
         present = [value for value in values if value is not None]
+        if expression.distinct:
+            present = _unique_values(present)
         if name == "count":
             return len(present)
         if not present:
@@ -992,6 +1022,10 @@ class Engine:
         name = expression.name.lower().split(".")[-1]
         if name in AGGREGATES:
             return self._aggregate(expression, name, params, aliases, group_rows)
+        if expression.distinct:
+            raise SQLError(
+                f"DISTINCT is only valid in an aggregate function: {name}", "42601"
+            )
         args = [
             self._eval(value, row, params, aliases, group_rows)
             for value in expression.args
