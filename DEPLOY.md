@@ -488,7 +488,7 @@ python -m twine check python-dist/*
 TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload python-dist/*
 
-# PyPI, native project (all three wheels from the latest green dry run)
+# PyPI, native project (all native wheels from the latest green dry run)
 python -m twine check native-wheels-*/*.whl
 TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> \
   python -m twine upload native-wheels-*/*.whl

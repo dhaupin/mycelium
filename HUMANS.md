@@ -236,10 +236,10 @@ T163 is complete: the current release is tagged, release run `49229716769` is
 fully green, and all four registries publish it. The tag lane created the
 GitHub Release and verified the served npm, PyPI, native PyPI, and crates.io
 artifacts by hash; this was the first live exercise of T161/T162. T164 and
-T165 close the direct 1M p99 and streaming confirmations. T166 is the current
-service tuning lane: one native Rayon worker per request plus `nprobe` and
-`candidates` overrides measured recall 0.9695, p99 13.42 ms, and 504 QPS on
-1M SIFT at concurrency 4. The next product gate is the durable-host 24-hour
+T165 close the direct 1M p99 and streaming confirmations. T166 is done: one
+native Rayon worker per request plus `nprobe` and `candidates` overrides
+measured recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency 4.
+T168 is the current docs/truth pass. The next product gate is the durable-host 24-hour
 soak, then T42/T52 collection.
 
 The community audit ladder wraps the S0 scale and S5 soak harnesses, and

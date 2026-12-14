@@ -353,7 +353,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 975 Python with the native wheel,
+  doctor gates pass; current full suite is 976 Python with the native wheel,
   247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
   15/15.
 
@@ -502,7 +502,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 975 Python with the native wheel, 247 Node; conformance
+- Current suite: 976 Python with the native wheel, 247 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
