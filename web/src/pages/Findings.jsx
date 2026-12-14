@@ -75,7 +75,7 @@ export default function Findings() {
         <div className="wrap">
           <h2 className="section-title">3. D4 vector quantization</h2>
           <p className="sub">
-            D4 = {'{x in Z^4 : sum(x) even}'} is the densest lattice packing in 4D: kissing number
+            D4 = {'{x in Z^4: sum(x) even}'} is the densest lattice packing in 4D: kissing number
             24, Voronoi cell the 24-cell. We implemented an exact nearest-point decoder and an
             integer key for every lattice point.
           </p>

@@ -48,7 +48,7 @@ export default function Home() {
             <span className="chip">918-chunk Vant slice: 21.5 ms load</span>
           </div>
           <p className="sub">
-            These are historical receipts from the named harnesses, not a claim about your corpus.
+            These are historical receipts from the named test runs, not a claim about your corpus.
             The compact figures are the 10k x 64D receipt; the Node load is the 918-chunk Vant
             slice. Timings are one local core; results vary by host.
           </p>

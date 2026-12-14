@@ -30,8 +30,8 @@ breadcrumb: true
 # injected Organization JSON-LD block (the engine edition template carries the
 # {{authorJson}} seam).
 author:
-  name: Creadev
-  url: https://github.com/dhaupin
+  name: Creadev.org
+  url: https://creadev.org
 
 # Maintainer identity - custom JSON-LD appended after the built-in
 # Organization + WebSite pair (the legacy list form).

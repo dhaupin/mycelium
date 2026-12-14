@@ -1,9 +1,14 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T157 moves the site shell to coreforge 1.5.0: static docs
-theme defaults, the generated scheme list, the site-owned `site.css`, and the
-removed `theme-default.js` shim. T155 is the content truth pass after the
+Current focus: T159 adds the content gates. Packstruct and poststruct are
+pinned devDependencies; the web CI job lints `/packs/public` and audits the
+baked tree with the prose pack. T158 finished the shell chrome and content pass: the
+Creadev.org footer credit, the full 20-app suite launcher, a docs sidebar link
+back to the site, and stale version/count/codec copy. T157 moved the site shell
+to coreforge 1.5.0: static docs theme defaults, the generated scheme list, the
+site-owned `site.css`, and the removed `theme-default.js` shim. T155 is the
+content truth pass after the
 T152/T154 audit ladder. It removes stale version/test/status copy, qualifies benchmark and
 decoder claims, replaces the privacy and terms placeholders with real site
 copy, and adds source-contract tests for the corrected marketing claims.
@@ -13,7 +18,7 @@ and S5 soak harnesses with durable work directories and audit envelopes;
 hardens manifest paths and the HTTP query row cap; T154 adds the opt-in
 data-only lane solve loop and the marketing/docs links.
 Home CTAs now point at the hobbyist and developer lanes, internal routes use
-client-side links, the suite launcher lists the ten family apps, and the docs
+client-side links, the suite launcher lists the family apps, and the docs
 gain an install/quickstart page. The `react-router-dom` build warning is fixed
 upstream in coreforge PR #183. T141/T144/T143/T142 are done. Compact storage
 preserves float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB
@@ -229,12 +234,14 @@ future hypha work must not reuse the branch name.
 | T145 | Snapshot compression and layout | done | `persist_index=False` drops 1M snapshot 224.0 MB -> 178.5 MB (-20.3%) and rebuilds on open; `snapshot_compresslevel` 0-9; receipt `labs/data/t145_snapshot_layout.json` |
 | T137 | Share exact vectors with the IVF index | done | The index reranks from the store's vector row list instead of a second exact matrix. Saves about 976 MiB steady RSS on 1M x 128; incremental adds and warm-snapshot reloads reattach the rows. Report: `labs/reports/T137_VECTOR_ROW_SHARING.md`; receipts: `labs/data/t137_memory.json`, `labs/data/t137_latency.json`, `labs/data/t137_service.json`; tests: `tests/test_kv.py`, `tests/test_ivf_memory.py` |
 | T150 | Coreforge site migration | done | Replace the Python-generated `web/dist` with the coreforge React shell and Jekyll docs at `docs.creadev.org/mycelium`. PR #70 merged as `0f12f8d`; production Pages build green; 27/27 routes, 25 legacy redirects, 27 sitemap URLs, headers, docs, and the production receipt smoke pass. Plan: `labs/COREFORGE_MIGRATION.md`; ADR-56 |
-| T151 | Web/docs polish pass | done | Home CTAs point at `/hobbyist` and `/developer`; internal route links use `Link`; the suite launcher lists ten family apps; docs add `/install` with Python, Node, and CLI quickstarts; `test_docs_links_resolve_to_a_docs_page` guards docs URLs; coreforge PR #183 fixes the `react-router-dom` build warning |
+| T151 | Web/docs polish pass | done | Home CTAs point at `/hobbyist` and `/developer`; internal route links use `Link`; the suite launcher lists the family apps; docs add `/install` with Python, Node, and CLI quickstarts; `test_docs_links_resolve_to_a_docs_page` guards docs URLs; coreforge PR #183 fixes the `react-router-dom` build warning |
 | T152 | Community audit ladder and durable ops profiles | done | `scripts/ops/audit.py` + wrappers; durable `~/.local/share/mycelium/audit`; smoke/1h/6h/24h and SIFT 100k/1M; audit envelope; 100k recomputes exact truth; 1M and 24h are opt-in, never init defaults; `docs/AUDIT.md`, nav, README, marketing lanes |
 | T153 | Manifest and HTTP hardening | done | Backup/branch/changefeed reject unsafe manifest paths; remote reader rejects non-http(s) schemes and redirects; HTTP `/v1/query` defaults to the 1000-row cap and rejects a null bypass; tests cover each |
 | T154 | Opt-in community lane solves | done | `audit.py solve` and `soak --solve-jobs` run the existing data-only `lane_worker`; receipts report measured solves/hour and a parallel upper bound; no upload; docs explain the estimate and marginal cost |
 | T155 | Content truth pass for marketing | done | Refreshed README/HUMANS/LEGAL/SECURITY/AGENTS; replaced privacy/terms placeholders with real data-handling and site terms, including Cloudflare Zaraz/GA4, cookies, retention, privacy rights, naming/non-affiliation, and no-warranty copy; qualified decoder, recall, snapshot, and historical-receipt claims; corrected replication/status/test counts; added `test_web_marketing` guards for the removed fiction and legal route metadata |
-| T158 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
+| T158 | Suite chrome and content cleanup | done | Footer credits Creadev.org and links https://creadev.org; web and docs app launchers list all 20 suite apps; docs sidebar links back to mycelium.creadev.org; stale coreforge version references, test counts, and MYCS4 "planned" copy corrected; Agent page documents exit code 4 |
+| T159 | Packstruct and poststruct content gates | done | Exact devDeps `packstruct@1.1.5` and `poststruct@1.5.0`; site pack `packs/public/mycelium-content/` covers footer, suite apps, audience/legal copy, install surfaces, release ledger, sitemap, theme boot, and stale copy; `npm run lint:packs` gates the pack tree; `npm run content` composes pack lint + tree gates; poststruct audits through `coreforge check-shipped`; web CI runs both after the build |
+| T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |

@@ -101,7 +101,7 @@ python -m examples.quickstart`}</pre>
               <thead><tr><th>surface</th><th>version</th><th>install</th></tr></thead>
               <tbody>
                 {published.map(([surface, version, command]) => (
-                  <tr key={surface}><td>{surface}</td><td>{version}</td><td className="mod">{command}</td></tr>
+                  <tr key={surface}><td>{surface}</td><td>{version}</td><td className="mod"><code>{command}</code></td></tr>
                 ))}
               </tbody>
             </table>

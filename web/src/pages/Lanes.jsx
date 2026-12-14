@@ -68,8 +68,8 @@ export default function Lanes() {
           </p>
           <LaneTable table={laneTables.real} highlight="e8.v1.d64.b8.q6.r5" />
           <p className="sub">
-            Full real-corpus scores: <a href="/data/lane_real_scores.jsonl">lane_real_scores.jsonl</a>.
-            Raw report: <a href="/data/lane_real_report.json">lane_real_report.json</a>.
+            Full real-corpus scores: <a href="/data/lane_real_scores.jsonl"><code>lane_real_scores.jsonl</code></a>.
+            Raw report: <a href="/data/lane_real_report.json"><code>lane_real_report.json</code></a>.
           </p>
         </div>
       </section>
@@ -106,7 +106,7 @@ export default function Lanes() {
             </article>
           </div>
           <p className="sub">
-            Raw vote: <a href="/data/lane_promotion_vote.json">lane_promotion_vote.json</a>.
+            Raw vote: <a href="/data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
             Mechanism: <a href={`${site.repo}/blob/main/docs/PROMOTION.md`}>docs/PROMOTION.md</a>.
           </p>
         </div>
@@ -131,10 +131,10 @@ export default function Lanes() {
           <p className="sub">Submit data, not code. The validator never executes the command.</p>
           <pre className="code">python -m experiments.lane_submit --result path/to/submission.json</pre>
           <p className="sub">
-            Reference payload: <a href="/data/lane_submission_example.json">lane_submission_example.json</a>.
-            Full scores: <a href="/data/lane_scores.jsonl">lane_scores.jsonl</a>.
-            Raw report: <a href="/data/lane_sweep_report.json">lane_sweep_report.json</a>.
-            Schema: <a href="/data/lane_submission.schema.json">lane_submission.schema.json</a>.
+            Reference payload: <a href="/data/lane_submission_example.json"><code>lane_submission_example.json</code></a>.
+            Full scores: <a href="/data/lane_scores.jsonl"><code>lane_scores.jsonl</code></a>.
+            Raw report: <a href="/data/lane_sweep_report.json"><code>lane_sweep_report.json</code></a>.
+            Schema: <a href="/data/lane_submission.schema.json"><code>lane_submission.schema.json</code></a>.
           </p>
           <p className="sub">
             Current default: packed-residual-e8, base 6 + residual 5. See{' '}

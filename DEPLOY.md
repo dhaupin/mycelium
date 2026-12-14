@@ -58,7 +58,9 @@ Build it locally:
 ```bash
 npm ci
 npm ci --prefix web
+npm run lint:packs
 npm run build
+npm run content
 npm run doctor
 python -m http.server -d web/dist 8000
 ```
@@ -67,7 +69,9 @@ python -m http.server -d web/dist 8000
 all 27 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
-and language checks. The Python contract test reads the built tree:
+and language checks. `npm run content` adds the packstruct lint over
+`/packs/public` and the poststruct audit over the baked tree with the site pack
+and the prose pack armed. The Python contract test reads the built tree:
 
 ```bash
 python -m pytest -q tests/test_web_contract.py
@@ -406,7 +410,7 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.4.1 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.5.0 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
 the CI gates. The adoption is recorded in ADR-56.
 

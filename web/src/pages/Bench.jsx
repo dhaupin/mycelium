@@ -158,7 +158,7 @@ export default function Bench() {
     [latency.p99_ms == null ? 'n/a' : `${latency.p99_ms} ms`, 'p99'],
     [String(report.bytes_per_code), 'bytes/code'],
   ] : [
-    ['—', 'workload'], ['—', 'rows'], ['—', 'p50'], ['—', 'p95'], ['—', 'p99'], ['—', 'bytes/code'],
+    ['n/a', 'workload'], ['n/a', 'rows'], ['n/a', 'p50'], ['n/a', 'p95'], ['n/a', 'p99'], ['n/a', 'bytes/code'],
   ]
   const rows = report ? [
     ['schema', report.schema],
@@ -271,7 +271,7 @@ export default function Bench() {
             <pre className="code">{report ? JSON.stringify(report, null, 2) : 'No report yet.'}</pre>
           </details>
           <p className="sub">
-            The committed <a href="/data/browser_bench_example.json">browser_bench_example.json</a>{' '}
+            The committed <a href="/data/browser_bench_example.json"><code>browser_bench_example.json</code></a>{' '}
             is a 1k-row example from the same fixed workloads. It is a field observation, not
             controlled scale evidence.
           </p>

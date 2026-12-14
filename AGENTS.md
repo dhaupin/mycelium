@@ -190,6 +190,7 @@ site.config.js            site identity, routes, theme, docs URL
 web/src/                  React pages and shell components
 web/public/               static inputs, data, headers, redirects
 web/functions/           Pages Function edge validator
+packs/public/            site-owned extension packs; packstruct lints, poststruct can arm
 tests/                    Python tests
 labs/                     PRD, tasks, laws, decisions, reports, lane program
 docs/                     findings + lane documentation
@@ -280,7 +281,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.4.1 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.5.0 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -333,7 +334,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 948 Python and 247 Node; geometry
+  doctor gates pass; current full suite is 894 Python and 247 Node; geometry
   tests 15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
@@ -352,13 +353,30 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/cli.md` collides with the product `docs/CLI.md`, `docs/theme.md` is
   coreforge documentation, and `packs/README.md` links to a coreforge
   `MANIFEST.md` this repo does not carry.
+- T159 (2026-12-14): packstruct `1.1.5` and poststruct `1.5.0` are exact
+  devDependencies. `packs/public/mycelium-content/` is the site-owned content
+  pack: footer credit and links, the 20-app suite launcher, audience and legal
+  copy, install surfaces, the release ledger, sitemap completeness, theme boot,
+  and stale marketing claims. `npm run lint:packs` gates the pack tree;
+  `npm run content` runs the pack lint plus the tree gates. Poststruct arms the
+  site pack and its prose pack through `coreforge check-shipped`, so the baked
+  site is audited for em dashes, AI cliches, filler, and code residue. The
+  duplicate baked-content assertions moved out of `test_web_contract.py` and
+  `test_web_marketing.py`; their source-wiring and static-host checks remain.
+  The web CI job runs both lanes after the build.
+- T158 (2026-12-14): the web and docs footers credit Creadev.org and link
+  `https://creadev.org`; both app launchers list the full 20-app suite from the
+  railyard chooser; the docs sidebar links back to `mycelium.creadev.org`.
+  Stale coreforge version references, test counts, and the old "MYCS4 is planned"
+  codec copy are corrected.
 - T151 polish (2026-12-12): home CTAs now go to `/hobbyist` and `/developer`;
-  internal route links use `Link`; the suite launcher lists ten family apps;
+  internal route links use `Link`; the suite launcher lists the full family;
   docs add `/install` (no trailing slash) with Python, Node, and CLI
   quickstarts. `tests/test_web_contract.py` checks docs links against local
   permalinks. The `react-router-dom` adopter warning is fixed upstream in
-  coreforge PR #183. Production web crawl 34 pages, docs crawl 44 pages, no
-  broken links; Python 948 passed, Node 247 passed.
+  coreforge PR #183. Production crawl covers the 27 routes plus the 404, and
+  the docs crawl covers the docs tree with no broken links; Python 894 passed,
+  Node 247 passed.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
   `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and
@@ -452,7 +470,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog). T97
   adds `INSERT`/`UPDATE`; `--read-only` opts out. Trust auth only; no TLS,
   joins, or aggregates. `docs/SQL.md`.
-- Current suite: 948 Python, 247 Node; conformance 123/123; CI green with the
+- Current suite: 894 Python, 247 Node; conformance 123/123; CI green with the
   npm-pack and python-wheel smoke jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
@@ -657,7 +675,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.4.1: the React site
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.5.0: the React site
   shell and Jekyll docs rig; it explicitly has no server layer. The cutover is
   live (T150): the public site and `docs.creadev.org/mycelium` both serve the
   new build. See [DEPLOY.md](./DEPLOY.md).

@@ -63,3 +63,6 @@ Thumbs.db
 labs/data/vector-fanout/
 labs/data/stream-shards/
 labs/data/stream-*/
+
+# local extension packs (packs/public/ is tracked; packs/local/ is private)
+packs/local/
