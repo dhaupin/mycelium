@@ -93,6 +93,18 @@ class _Metrics:
             }
 
 
+def _index_health(store) -> dict | None:
+    index = getattr(store, "_index", None)
+    if index is None:
+        return None
+    return {
+        "name": store.index_name,
+        "nlist": getattr(index, "nlist", None),
+        "nprobe": getattr(index, "nprobe", None),
+        "candidates": getattr(index, "candidates", None),
+    }
+
+
 class HttpApiServer:
     def __init__(
         self,
@@ -363,6 +375,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "max_concurrent": api.max_concurrent,
                 "request_timeout": api.request_timeout,
                 "worker_id": api.worker_id,
+                "index": _index_health(api.db.store),
                 "scope": getattr(self, "scope", "admin"),
             },
         )

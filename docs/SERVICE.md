@@ -50,6 +50,37 @@ synthetic slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for
 one read-only server, with zero errors; see
 [S4_REPLICAS.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_REPLICAS.md).
 
+## Native scan threads
+
+One native scan parallelizes across every core by default. A threaded HTTP
+server that runs one query per thread then oversubscribes the host: four
+concurrent requests each start four Rayon workers. Set the pool to one worker
+per request instead:
+
+```bash
+mycelium serve-http ./corpus.npz --read-only --warm-index \
+  --max-concurrent 4 --native-threads 1 --nprobe 12 --candidates 150 \
+  --port 8080
+```
+
+Measured on 1M SIFT, E8-IVF, 200 queries, concurrency 4, read-only, 4 vCPU:
+
+| nlist | nprobe | candidates | Native threads | Recall@10 | p50 ms | p95 ms | p99 ms | QPS |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 4 | 300 | 4 (default) | 0.9695 | 11.72 | 15.87 | 17.39 | 340 |
+| 32 | 4 | 300 | 1 | 0.9695 | 9.57 | 11.76 | 14.15 | 401 |
+| 244 | 12 | 150 | 1 | 0.9695 | 7.59 | 10.86 | 13.42 | 504 |
+| 244 | 16 | 150 | 1 | 0.9775 | 8.10 | 11.47 | 13.84 | 467 |
+| 244 | 23 | 300 | 1 | 0.9890 | 9.01 | 12.79 | 15.04 | 413 |
+
+The setting is per process and applies before the first native scan. It does
+not change recall. The default auto index now chooses a finer coarse quantizer
+for new large collections: 1M SIFT at `nlist=244`, `nprobe=23` measured recall
+0.9890. For a latency-first service, `--nprobe 12 --candidates 150` keeps recall
+at 0.9695 and moves p99 to 13.42 ms at 504 QPS. Build time and peak RSS were
+unchanged within noise; the snapshot grew about 1%. Repeat runs vary by a few
+milliseconds; the receipts are in `labs/data/t166_service_*.json`.
+
 ## Metrics
 
 `GET /v1/metrics` adds per-process Prometheus counters and gauges:
@@ -139,10 +170,12 @@ queueing without bound.
 
 ## Limits
 
-- This is a 100k local slice. It does not close the 1M p99 20 ms gate. A 1M
-  E8-IVF service run is recorded in
-  [S4_QUERY_SLO.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_QUERY_SLO.md): the read-only path reaches
-  69 QPS and p99 21.15 ms at concurrency 1. It still misses the 20 ms gate.
+- The 100k harness is a local slice. The 1M read-only service path now meets
+  the local 20 ms p99 target in T166: 13.42 ms p99 and 504 QPS at
+  `nprobe=12`, `candidates=150`, one native thread, concurrency 4. Earlier
+  runs in
+  [S4_QUERY_SLO.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_QUERY_SLO.md)
+  missed it. Report: `labs/reports/T166_SERVICE_THREADS.md`.
 - One database and one collection per worker. Read-only searches are concurrent;
   writable traffic still uses the process lock. `--workers` adds read-only
   process replicas. The default preload path shares the warmed snapshot
@@ -151,4 +184,5 @@ queueing without bound.
   socket-read timeouts, not server-side query cancellation.
 - The cap protects in-flight work, not every socket or thread.
 - S4 remains open until a durable-host 1M service run records recall, p99, QPS,
-  and error behavior; the local 1M slice is evidence, not that gate.
+  and error behavior; the local 1M slice is evidence, not that gate. A 24-hour
+  soak also remains open.

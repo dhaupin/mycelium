@@ -25,9 +25,13 @@ those options through, so two databases can use different lanes today.
 
 `auto` is the default. A new store stays exact (`flat`) below 50,000 vectors.
 At or above that count it uses `e8ivf` for dimensions divisible by 8, `ivf` for
-dimensions divisible by 4, and stays `flat` for other dimensions. The resolved
-index is written to the snapshot; reopening an existing database does not
-silently change its stored index. Pass `index=` to override the profile.
+dimensions divisible by 4, and stays `flat` for other dimensions. The auto
+profile picks about one list per 4,096 vectors, capped at 256 lists, and probes
+about 9% of them, with a floor of four probes. At 1M that is `nlist=244`,
+`nprobe=23`; at 100k it is `nlist=24`, `nprobe=4`. The resolved index is written to the snapshot; reopening
+an existing database does not silently change its stored index. Pass `index=`,
+`nlist=`, and `nprobe=` to override the profile. `mycelium init` exposes the same
+tuning as `--nlist` and `--nprobe`.
 
 ## Adding a geometry
 

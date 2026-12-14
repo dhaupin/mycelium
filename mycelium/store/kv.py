@@ -46,6 +46,9 @@ from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 # New stores stay exact while the collection is small. Above this count the
 # automatic profile selects a compressed index that can still answer at 1M.
 AUTO_INDEX_THRESHOLD = 50_000
+AUTO_NLIST_MAX = 256
+AUTO_VECTORS_PER_LIST = 4096
+AUTO_SCAN_FRACTION = 3 / 32
 
 SNAPSHOT_VERSION = 1
 INDEX_KWARG_NAMES = frozenset(
@@ -300,6 +303,19 @@ class MyceliumKV:
             return "ivf"
         return "flat"
 
+    def _auto_index_kwargs(self) -> dict:
+        kwargs = dict(self.index_kwargs)
+        if self.index_mode != "auto":
+            return kwargs
+        if "nlist" not in kwargs:
+            count = len(self._vectors)
+            kwargs["nlist"] = max(
+                1, min(AUTO_NLIST_MAX, count // AUTO_VECTORS_PER_LIST)
+            )
+        if "nprobe" not in kwargs:
+            kwargs["nprobe"] = max(4, round(kwargs["nlist"] * AUTO_SCAN_FRACTION))
+        return kwargs
+
     def _make_index(self):
         if self.index_name == "flat":
             return FlatIndex(self.dim)
@@ -312,14 +328,10 @@ class MyceliumKV:
         if self.index_name == "e8pq":
             return E8PQIndex(self.dim, **self.index_kwargs)
         if self.index_name == "ivf":
-            kwargs = dict(self.index_kwargs)
-            if self.index_mode == "auto" and "nlist" not in kwargs:
-                kwargs["nlist"] = max(1, min(32, len(self._vectors)))
+            kwargs = self._auto_index_kwargs()
             return D4IVFPQIndex(self.dim, **kwargs)
         if self.index_name == "e8ivf":
-            kwargs = dict(self.index_kwargs)
-            if self.index_mode == "auto" and "nlist" not in kwargs:
-                kwargs["nlist"] = max(1, min(32, len(self._vectors)))
+            kwargs = self._auto_index_kwargs()
             return E8IVFPQIndex(self.dim, **kwargs)
         raise ValueError(
             "index must be one of auto, flat, d4, d4pq, e8pq, ivf, e8ivf"

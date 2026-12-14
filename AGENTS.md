@@ -1002,6 +1002,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   8 GB process-tree guard; the temporary shard tree was removed. Report:
   `labs/reports/T165_STREAM_030.md`; receipts:
   `labs/data/stream_100k_030.json`, `labs/data/stream_10m_030.json`.
+- T166: the 1M read-only HTTP service now sets one native Rayon worker per
+  request. `serve-http --native-threads 1` moved c4 p99 from 17.39 ms to
+  14.15 ms and QPS from 340 to 401; `--nprobe`/`--candidates` override the
+  stored IVF settings. `nlist=244, nprobe=12, candidates=150` measured recall
+  0.9695, p99 13.42 ms, 504 QPS. The auto index profile now uses one list per
+  4,096 vectors capped at 256 and probes about 9%; at 1M that is `nlist=244,
+  nprobe=23`, recall 0.9890, p99 15.04 ms. Explicit indexes and existing
+  snapshots keep their settings; `mycelium init` adds `--nlist`/`--nprobe`.
+  Report: `labs/reports/T166_SERVICE_THREADS.md`; receipts:
+  `labs/data/t166_*.json`.
 - T124: the E8 parity repair now uses a stable sort in
   `PackedE8Codec._quantize_block`. When two clipped coordinates tie at the
   magnitude limit, Python, native, and Node all adjust the lower index. The
@@ -1116,4 +1126,6 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP concurrency 4 p99
   19.47 ms, and 2.26 GiB steady RSS; build peak is still 7.8 GiB. Report:
   `labs/reports/T138_AUTO_PROFILE.md`; receipt:
-  `labs/data/t138_auto_profile.json`.
+  `labs/data/t138_auto_profile.json`. T166 supersedes the 32-list auto setting
+  for new large collections with a 256-list cap; T138 remains the historical
+  first slice.

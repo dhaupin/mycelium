@@ -206,6 +206,10 @@ def _shard_command(args, number: int) -> list[str]:
         command.extend(["--data-dir", str(args.data_dir)])
     if args.nprobe is not None:
         command.extend(["--nprobe", str(args.nprobe)])
+    if getattr(args, "nlist", None) is not None:
+        command.extend(["--nlist", str(args.nlist)])
+    if getattr(args, "candidates", None) is not None:
+        command.extend(["--candidates", str(args.candidates)])
     if args.compact:
         command.append("--compact")
     if getattr(args, "warm_index", False):
@@ -230,6 +234,10 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
     }
     if args.nprobe is not None:
         storage["nprobe"] = args.nprobe
+    if getattr(args, "nlist", None) is not None:
+        storage["nlist"] = args.nlist
+    if getattr(args, "candidates", None) is not None:
+        storage["candidates"] = args.candidates
     entries = []
     first_meta = None
     if resume and meta_path.is_file():
@@ -349,6 +357,10 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
     }
     if args.nprobe is not None:
         storage_meta["nprobe"] = args.nprobe
+    if getattr(args, "nlist", None) is not None:
+        storage_meta["nlist"] = args.nlist
+    if getattr(args, "candidates", None) is not None:
+        storage_meta["candidates"] = args.candidates
     if first_meta:
         storage_meta.update(first_meta)
     if only_shard is not None:
@@ -539,6 +551,8 @@ def run(args) -> dict:
             "shards": int(args.shards),
             "index": args.index,
             "nprobe": args.nprobe,
+            "nlist": getattr(args, "nlist", None),
+            "candidates": getattr(args, "candidates", None),
             "k": args.k,
             "queries": len(query),
             "count": count,
@@ -570,8 +584,10 @@ def main(argv=None) -> int:
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--shards", type=int, default=4)
-    parser.add_argument("--index", default="e8ivf", choices=["flat", "ivf", "e8ivf"])
+    parser.add_argument("--index", default="e8ivf", choices=["auto", "flat", "ivf", "e8ivf"])
     parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--nlist", type=int)
+    parser.add_argument("--candidates", type=int)
     parser.add_argument("--batch", type=int, default=10000)
     parser.add_argument("--exact-chunk", type=int, default=50000)
     parser.add_argument("--compact", action="store_true")

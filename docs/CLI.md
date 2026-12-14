@@ -28,7 +28,7 @@ From a checkout, use `pip install -e .` instead. Both entry points call
 ```text
 mycelium [--json] COMMAND ...
 
-init     PATH --dim N [--index INDEX] [--codec CODEC]   # INDEX defaults to auto
+init     PATH --dim N [--index INDEX] [--nlist N] [--nprobe N] [--codec CODEC]
          [--lane-visibility public|private] [--compact | --no-compact]
 put      PATH --key KEY --vector JSON [--payload JSON]
 put-many PATH --file BATCH
@@ -77,8 +77,8 @@ backup-prune PATH [--root DIR] [--keep N]
 replicate SOURCE TARGET [--keep-extra] [--batch-size N] [--dim N] [--dry-run]
 serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
             [--vector NAME] [--token TOKEN] [--api-key TOKEN:SCOPE]
-            [--cors ORIGIN]
-            [--max-body BYTES] [--read-only]
+            [--cors ORIGIN] [--max-body BYTES] [--read-only]
+            [--native-threads N] [--nprobe N] [--candidates N]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
@@ -130,7 +130,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into another. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth. |
+| `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -250,6 +251,17 @@ def test_unknown_mode_is_rejected(monkeypatch):
     monkeypatch.setenv("MYCELIUM_NATIVE", "shdaow")
     with pytest.raises(ValueError, match="unknown MYCELIUM_NATIVE mode"):
         native.mode()
+
+
+def test_configure_threads_sets_rayon_env(monkeypatch):
+    monkeypatch.delenv("RAYON_NUM_THREADS", raising=False)
+    assert native.configure_threads(None) is None
+    assert native.configure_threads(1) == 1
+    assert os.environ["RAYON_NUM_THREADS"] == "1"
+    with pytest.raises(ValueError, match="positive integer"):
+        native.configure_threads(0)
+    with pytest.raises(ValueError, match="positive integer"):
+        native.configure_threads(True)
 
 
 def test_check_rejects_encode_drift():

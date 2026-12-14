@@ -25,6 +25,7 @@ mycelium serve-http ./corpus.npz \
   --port 8080 \
   --max-concurrent 8 \
   --request-timeout 5 \
+  --native-threads 1 \
   --token "$MYCELIUM_HTTP_TOKEN"
 ```
 
@@ -42,6 +43,16 @@ request handling; excess requests get `503` with code `53300` and
 timed-out request body gets `408` with code `57014`. See
 [SERVICE.md](/mycelium/service).
 
+`--native-threads N` sets the native Rayon scan pool before the first search.
+Use `1` when one HTTP request runs per worker thread; otherwise every request
+tries to use every core and concurrent searches oversubscribe the host. On a
+1M SIFT E8-IVF collection at concurrency 4, `--native-threads 1` moved p99 from
+17.39 ms to 14.15 ms and QPS from 340 to 401. `--nprobe` and `--candidates`
+override the stored IVF search settings at startup; `--nprobe 12 --candidates
+150` measured p99 13.42 ms, 504 QPS, and recall 0.9695. The setting is per
+process and must be applied before the first native scan;
+`MYCELIUM_NATIVE=off` uses the Python path.
+
 `--workers N` starts N read-only processes on one `SO_REUSEPORT` port. It
 requires `--read-only` and a flushed snapshot; writes are not supported in a
 replica set. On POSIX, the parent opens and warms the snapshot before forking,
@@ -56,7 +67,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`. |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |

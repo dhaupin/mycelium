@@ -7,9 +7,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Service thread budget and index tuning (T166).** `serve-http` accepts
+  `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
+  `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native
+  thread per request and `nprobe=12, candidates=150` measured recall 0.9695,
+  p99 13.42 ms, and 504 QPS. Report:
+  `labs/reports/T166_SERVICE_THREADS.md`.
+
 ### Changed
 
-- No unreleased changes yet.
+- The auto index profile for new large collections uses about one list per
+  4,096 vectors, capped at 256, and probes about 9%, with a floor of four
+  probes. At 1M that is `nlist=244, nprobe=23`; recall measured 0.9890.
+  Existing snapshots and explicit indexes keep their stored settings.
 
 ## [0.3.0] - 2026-12-14
 
