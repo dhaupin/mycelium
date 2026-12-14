@@ -98,7 +98,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
           <h2>When you outgrow the default</h2>
           <p className="sub">
             The developer lane exposes the codec registry, the MYCS3 and MYCD3 formats, and the
-            lane benchmark harness. Search-policy changes do not rewrite stored codes; private
+            lane benchmark rig. Search-policy changes do not rewrite stored codes; private
             lane visibility is publication control, not encryption.
           </p>
           <Link className="btn btn-primary" to="/developer">Open the developer lane</Link>

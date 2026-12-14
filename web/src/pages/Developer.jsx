@@ -22,7 +22,7 @@ export default function Developer() {
           <p className="lede">
             The installed package is small on purpose: <code>MyceliumDB</code>,{' '}
             <code>MyceliumKV</code>, <code>LaneSpec</code>, and <code>SearchSpec</code>. The
-            benchmark harness and the browser lab stay outside it.
+            benchmark rig and the browser lab stay outside it.
           </p>
           <div className="cta-row">
             <Link className="btn btn-primary" to="/install">Install</Link>

@@ -1,7 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T158 finishes the shell chrome and content pass: the
+Current focus: T159 adds the content gates. Packstruct and poststruct are
+pinned devDependencies; the web CI job lints `/packs/public` and audits the
+baked tree with the prose pack. T158 finished the shell chrome and content pass: the
 Creadev.org footer credit, the full 20-app suite launcher, a docs sidebar link
 back to the site, and stale version/count/codec copy. T157 moved the site shell
 to coreforge 1.5.0: static docs theme defaults, the generated scheme list, the
@@ -238,7 +240,8 @@ future hypha work must not reuse the branch name.
 | T154 | Opt-in community lane solves | done | `audit.py solve` and `soak --solve-jobs` run the existing data-only `lane_worker`; receipts report measured solves/hour and a parallel upper bound; no upload; docs explain the estimate and marginal cost |
 | T155 | Content truth pass for marketing | done | Refreshed README/HUMANS/LEGAL/SECURITY/AGENTS; replaced privacy/terms placeholders with real data-handling and site terms, including Cloudflare Zaraz/GA4, cookies, retention, privacy rights, naming/non-affiliation, and no-warranty copy; qualified decoder, recall, snapshot, and historical-receipt claims; corrected replication/status/test counts; added `test_web_marketing` guards for the removed fiction and legal route metadata |
 | T158 | Suite chrome and content cleanup | done | Footer credits Creadev.org and links https://creadev.org; web and docs app launchers list all 20 suite apps; docs sidebar links back to mycelium.creadev.org; stale coreforge version references, test counts, and MYCS4 "planned" copy corrected; Agent page documents exit code 4 |
-| T159 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
+| T159 | Packstruct and poststruct content gates | done | Exact devDeps `packstruct@1.1.5` and `poststruct@1.5.0`; `npm run lint:packs` gates `/packs/public`; `npm run content` composes pack lint + tree gates; poststruct prose audit runs through `coreforge check-shipped`; web CI runs both after the build |
+| T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |

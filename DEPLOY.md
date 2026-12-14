@@ -58,7 +58,9 @@ Build it locally:
 ```bash
 npm ci
 npm ci --prefix web
+npm run lint:packs
 npm run build
+npm run content
 npm run doctor
 python -m http.server -d web/dist 8000
 ```
@@ -67,7 +69,9 @@ python -m http.server -d web/dist 8000
 all 27 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
-and language checks. The Python contract test reads the built tree:
+and language checks. `npm run content` adds the packstruct lint over
+`/packs/public` and the poststruct prose audit over the baked tree. The Python
+contract test reads the built tree:
 
 ```bash
 python -m pytest -q tests/test_web_contract.py

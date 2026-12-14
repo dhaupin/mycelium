@@ -10,7 +10,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Community audit ladder (T152/T154).** `scripts/ops/audit.py` wraps the S0
-  scale and S5 soak harnesses with durable work directories and
+  scale and S5 soak runners with durable work directories and
   `mycelium-audit@1` host envelopes. Profiles cover a 60-second smoke, 1 h,
   6 h, and 24 h soak, plus SIFT 100k/1M; 1M and 24 h stay opt-in and never
   become `mycelium init` defaults. `solve --jobs` and `soak --solve-jobs` run
@@ -62,6 +62,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   20-app suite; the docs sidebar links back to `mycelium.creadev.org`. Stale
   coreforge 1.4.1 references, test counts, and the old "MYCS4 is planned"
   codec copy are corrected.
+- **Content gates (T159).** `packstruct@1.1.5` and `poststruct@1.5.0` are exact
+  devDependencies. `npm run lint:packs` lints the site-owned `/packs/public`
+  slot, and `npm run content` runs that lint plus the tree gates. Poststruct
+  arms its prose pack through `coreforge check-shipped`, so the baked tree is
+  audited for em dashes, AI cliches, filler, and code residue. The web CI job
+  runs both lanes after the build.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
   `web/src`, and `web/public` with coreforge 1.5.0. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.
@@ -229,7 +235,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **0.3.0 boundary hardening (T159).** Snapshot `index_kwargs` are limited to
+- **0.3.0 boundary hardening (T160).** Snapshot `index_kwargs` are limited to
   the supported index parameters and must be finite, so a loaded snapshot can
   no longer override `path`, `dim`, or index mode. Remote snapshot and
   replication readers refuse a redirect that leaves the original scheme and
@@ -270,7 +276,7 @@ portable format.
   or index errors. Manifests validate ranges, unique keys, payload lengths, and
   code width. The HTTP API rejects bad `Content-Length`, oversized bodies,
   limits above 1000, and unknown boolean query values. A negative corpus and
-  seeded fuzz harness cover all three formats.
+  seeded fuzz runner cover all three formats.
 - **HTTP stats and metrics.** `GET /v1/collections/{name}/stats` returns the
   full database stats object, and `GET /v1/metrics` exposes Prometheus text
   metrics for records, dimension, read-only state, snapshot/WAL bytes, and fit
@@ -455,7 +461,7 @@ portable format.
   hashes and lane ids stay stable; non-default search adds
   `.search-v1-<policy>-c<budget>-n<nprobe>-r<rerank>`, and private lanes add
   `.private`. Python and the Pages edge canonicalizers agree on both.
-- **Scale contract and S1 harness.** `docs/BENCHMARK.md` defines the corpus,
+- **Scale contract and S1 runner.** `docs/BENCHMARK.md` defines the corpus,
   split, hardware, ground-truth, metric, and failure contract.
   `experiments/corpora.json` lists SIFT1M, GIST1M, 20 Newsgroups, digits, and a
   synthetic corpus; `experiments/scale_contract.py` validates every result; and

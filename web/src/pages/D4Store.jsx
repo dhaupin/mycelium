@@ -238,7 +238,7 @@ store.save("data/mycelium.npz")`}</pre>
           <p className="sub">
             Vant's VectorStorage connector boundary ran a real workload: 120 Markdown files became
             918 chunks at 384D. Batch index 287 ms, compact snapshot 0.746 MB, exact-chunk
-            self-hit True, average search 26.6 ms. In the same historical local harness, a
+            self-hit True, average search 26.6 ms. In the same historical local test run, a
             per-document addBulk path took 19.9 s for the same corpus; this is not a general Vant
             benchmark.
           </p>

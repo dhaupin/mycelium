@@ -70,7 +70,7 @@ export default function Releases() {
             Registry snapshot: <strong>{releases.registry_status}</strong> · checked {generated}.
             {releases.registry_status === 'live'
               ? ' Every public project answered.'
-              : ' Run npm run releases:sync to refresh the cached versions.'}
+              : <> Run <code>npm run releases:sync</code> to refresh the cached versions.</>}
           </p>
           {releases.warnings.length > 0 && (
             <ul>
@@ -114,7 +114,7 @@ python scripts/check_published.py`}</pre>
           </p>
           <p className="sub">
             To change this page, edit <code>CHANGELOG.md</code> and run
-            <code> npm run releases:sync</code>. The build only re-reads the changelog; it does not
+            <code>npm run releases:sync</code>. The build only re-reads the changelog; it does not
             invent a release note.
           </p>
         </div>

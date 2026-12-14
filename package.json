@@ -56,6 +56,7 @@
     "check:package": "node scripts/check-npm-package.cjs",
     "prepublishOnly": "npm run check:package",
     "check": "coreforge check",
+    "content": "npm run lint:packs && npm run check",
     "sync": "coreforge sync",
     "sync:check": "coreforge sync --check",
     "build": "coreforge build",
@@ -73,6 +74,8 @@
   },
   "devDependencies": {
     "coreforge": "1.5.0",
+    "packstruct": "1.1.5",
+    "poststruct": "1.5.0",
     "wrangler": "4.172.1"
   },
   "exports": {

@@ -154,7 +154,9 @@ jobs:
       - run: npm ci --prefix web
       - run: npm run sync:check
       - run: python scripts/generate_releases.py --check
+      - run: npm run lint:packs
       - run: npm run build
+      - run: npm run check
       - run: npm run doctor
       - run: npm run check:package
       - run: pip install pytest
