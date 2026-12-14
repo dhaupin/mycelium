@@ -387,7 +387,7 @@ function writeDurable(file, contents, durable) {
                 fs.closeSync(descriptor);
             }
         } catch (error) {
-            if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
+            if (!['EINVAL', 'ENOTSUP', 'EISDIR', 'EPERM', 'EBADF'].includes(error.code)) throw error;
         }
     }
 }
@@ -401,7 +401,7 @@ function fsyncDirectory(file) {
             fs.closeSync(descriptor);
         }
     } catch (error) {
-        if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(error.code)) throw error;
+        if (!['EINVAL', 'ENOTSUP', 'EISDIR', 'EPERM', 'EBADF'].includes(error.code)) throw error;
     }
 }
 

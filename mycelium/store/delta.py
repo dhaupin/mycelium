@@ -179,7 +179,8 @@ def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
     records = tuple(records)
     payloads = ([MAGIC] if created else []) + [_encode_record(record) for record in records]
     data = b"".join(payloads)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(path, flags, 0o644)
     try:
         written = 0
         while written < len(data):

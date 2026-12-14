@@ -16,7 +16,6 @@ import gc
 import json
 import os
 import platform
-import resource
 import subprocess
 import sys
 import time
@@ -30,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 import mycelium  # noqa: E402
 from experiments.scale_contract import validate_result  # noqa: E402
 from mycelium import MyceliumDB  # noqa: E402
+from experiments.rss import peak_rss_mb  # noqa: E402
 
 
 def _cpu_name() -> str:
@@ -182,7 +182,7 @@ def exact_top_k(base: np.ndarray, query: np.ndarray, k: int, chunk: int = 50000)
 
 
 def _rss_mb() -> float:
-    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    return peak_rss_mb()
 
 
 def run(args) -> dict:

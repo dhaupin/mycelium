@@ -680,7 +680,7 @@ def _sanitize(value, work: Path):
     if isinstance(value, list):
         return [_sanitize(item, work) for item in value]
     if isinstance(value, str):
-        return value.replace(str(work), "<work>")
+        return value.replace(str(work), "<work>").replace("\\", "/")
     return value
 
 
@@ -755,7 +755,7 @@ def run(work_dir: Path | None = None, k: int = TOP_K) -> dict:
             "contract": "lane+snapshot+delta+shard",
             "verdict": "parity" if not failures else "drift",
             "corpus": {
-                "path": str(corpus_module.CORPUS_PATH.relative_to(ROOT)),
+                "path": corpus_module.CORPUS_PATH.relative_to(ROOT).as_posix(),
                 "dim": corpus["dim"],
                 "count": corpus["count"],
                 "lanes": corpus_module.lane_names(corpus),

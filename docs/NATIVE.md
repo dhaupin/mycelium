@@ -123,8 +123,9 @@ pip install dist/*.whl
 The wheel is `mycelium-db-native`, supports CPython 3.11+, and contains only
 the `mycelium_core` extension. `pip install mycelium-db` still needs no Rust
 toolchain. The `native-python` matrix builds and tests the Linux x86_64 and
-Linux aarch64 wheels; the `native-wheel-matrix` job builds Linux x86_64, Linux
-aarch64, macOS arm64, and Windows x86_64 before running the native bridge
+Linux aarch64 wheels; the `windows` job runs the full pure-Python suite and
+quickstart on Windows x86_64; the `native-wheel-matrix` job builds Linux x86_64,
+Linux aarch64, macOS arm64, and Windows x86_64 before running the native bridge
 tests. `.github/workflows/release.yml` builds the same matrix for PyPI OIDC
 publishing. The bootstrap native wheel was uploaded manually; Trusted
 Publishing is configured for later versions.
