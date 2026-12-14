@@ -24,6 +24,8 @@ product CLI page at `cli/`.
 - `docs/shell-cli.md` and `docs/theme.md` are adopted. The product `/cli/`
   page is unchanged; a new Site rig nav section links the shell CLI at
   `/shell-cli/` and the theme reference at `/theme/`.
+- `docs/theme.md` drops the shell's `version: 0.3.0` frontmatter line. The
+  repo's docs gate treats a current release literal as drift.
 - `.gitignore` ignores `.coreforge/updates/`, so a conflict marker cannot
   become a commit.
 - Current-state docs name 1.7.0: `README.md`, `HUMANS.md`, `DEPLOY.md`,
@@ -47,6 +49,11 @@ and `.github/workflows/test.yml`.
 
 After the two shell docs were adopted, `coreforge update --check` reports
 `1.7.0 -> 1.7.0` and `up to date`.
+
+CI caught one issue the first local docs check missed because the shell docs
+were still untracked: `docs/theme.md` carried `version: 0.3.0`, and
+`scripts/check_docs.py` rejects a current release literal. The line was
+removed; the committed tree checks 173 Markdown files with 0 drift.
 
 ## Verification
 
