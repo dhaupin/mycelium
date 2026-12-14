@@ -1,8 +1,10 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** proposed; PostgreSQL + `pgwire` stage 1, Supabase HTTP stage 2
-**Updated:** 2026-12-10
+**Status:** active; C0-C3 and C6 are done for the single-table slice. Aggregates
+and `GROUP BY` are done; joins, subqueries, CTEs, SQL savepoints, and the full
+catalog remain open.
+**Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -12,14 +14,14 @@
 
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
   Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** C0 corpus and decisions; C1 is read-only L0 PostgreSQL over
-  HTTP/SDK.
-- **Do not:** claim native Supabase/RDS before `pgwire`, `pg_catalog`, and
-  `information_schema` pass; implement SQLite here; add joins or transactions
-  before L0 works.
-- **Done when:** a Postgres client can connect, run L0 queries, and introspect
-  the catalog, with results matching the native API.
-- **Blocked by:** engine contract for execution. C0 can start now.
+- **Start here:** C5 SQL transactions/savepoints, or the C7 dialect corpus.
+  L0/L1, `pgwire`, aggregates, the planner, and the stage-2 JSON HTTP surface
+  are live.
+- **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
+  implement SQLite here; add joins or savepoints without a corpus.
+- **Done when:** a Postgres client can connect, run the documented single-table
+  queries, and introspect the catalog, with results matching the native API.
+- **Blocked by:** nothing for C5/C7; the remaining work is a corpus and tests.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -348,16 +350,16 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 ## Phases
 
-| Phase | Scope |
-| --- | --- |
-| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus |
-| C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` |
-| C2 | writes, filters, vector search, `EXPLAIN` |
-| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate |
-| C4 | aggregates, group by, joins, subqueries, CTEs |
-| C5 | transactions/savepoints within one shard |
-| C6 | Supabase-style HTTP stage 2 |
-| C7 | additional Postgres-family surfaces and dialects |
+| Phase | Scope | Status |
+| --- | --- | --- |
+| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done |
+| C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
+| C2 | writes, filters, vector search, `EXPLAIN` | done |
+| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice |
+| C4 | aggregates, group by, joins, subqueries, CTEs | aggregates and `GROUP BY` done; joins/subqueries/CTEs open |
+| C5 | transactions/savepoints within one shard | open; the Python transaction API exists, SQL savepoints do not |
+| C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
+| C7 | additional Postgres-family surfaces and dialects | later |
 
 ## Open questions
 

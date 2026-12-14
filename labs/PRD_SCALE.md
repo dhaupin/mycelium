@@ -1,9 +1,10 @@
 # PRD - scale, benchmarking, and reliability
 
 **Version:** 0.1 draft
-**Status:** proposed; harness first, claims later
+**Status:** active; S0-S6 first slices are measured. The 24-hour soak and S7
+site/operations pilot remain open.
 **Owner:** unassigned
-**Updated:** 2026-12-12
+**Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [TASKS.md](TASKS.md), [../docs/FINDINGS.md](../docs/FINDINGS.md),
@@ -14,25 +15,25 @@
 - **Build:** a reproducible scale and reliability harness that can prove or
   falsify million-vector and million-query claims, then only the scale features
   the evidence demands.
-- **Start here:** S0, the benchmark contract and corpus manifest. S1 is the
-  first 1M-vector run; S2 adds external baselines.
+- **Start here:** S5's 24-hour soak on a durable host, or the S7
+  site/operations pilot. S0-S4 and S6 have measured first slices.
 - **Do not:** claim million-scale, competitor parity, or an SLO before the
   harness exists; add a new index to win a benchmark; benchmark only self-hits
   or synthetic data; hide hardware, configuration, or failed runs.
 - **Done when:** fixed corpora produce reproducible results at 1M and 10M
   vectors, with recall, p50/p95/p99, QPS, RSS, bytes read, build time, and
   baselines, and the reliability gates pass.
-- **Blocked by:** S0/S1 can start now. S3+ depend on engine Phase 4 and the
-  range-readable snapshot plan.
+- **Blocked by:** S5's full 24-hour gate and S7 need a durable host; the SIFT
+  10M corpus is not fetched. The 10M synthetic and 1M SIFT receipts exist.
 - **Read next:** `PRD_RUNTIMES.md`, `PRD_FEATURES.md`, `docs/FINDINGS.md`.
 
 ## Problem
 
-The current evidence is honest but narrow: 10k-40k synthetic vectors, a 2k
-20 Newsgroups holdout, and a 512-vector package slice. That is enough to show
-the codec and local DB are real. It is not enough to tell a large buyer, a
-platform team, or an automotive supplier what happens at 1M vectors, 10M
-vectors, 100M vectors, or 1M queries per hour.
+The evidence now covers more than the early 10k-40k synthetic runs and the
+2k 20 Newsgroups holdout: SIFT1M has exact-truth receipts, the streaming
+runner has a 10M synthetic build, and the HTTP service has p99/QPS receipts.
+It is still not a universal answer for 100M vectors, every corpus, or 1M
+queries per hour. The 24-hour soak and SIFT 10M corpus remain open.
 
 The missing evidence is not another benchmark number. It is a benchmark
 **contract**:
@@ -250,17 +251,17 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 
 ## Work breakdown
 
-| ID | Task | Depends on | Evidence |
+| ID | Task | Status | Evidence |
 | --- | --- | --- | --- |
-| S0 | Benchmark contract, corpus manifest, result schema | - | `labs/reports/scale-contract.md` |
-| S1 | 1M-vector harness on SIFT1M | S0 | JSONL + report + reproduce command |
-| S2 | External baselines with fair tuning | S1 | FAISS/pgvector/Qdrant table |
-| S3 | 10M-vector and 4-shard fanout | S1, range-readable plan | report + bytes/query |
-| S4 | Query-service SLO and concurrency test | S2/S3, server mode | p99/QPS/error report |
-| S5 | Fault injection, fuzz, and 24h soak | S1 | reliability report |
-| S6 | Cost model and CI regression gates | S2/S4 | cost table + CI job |
-| S7 | Site/operations runtime pilot | S3/S4/S5 | pilot report |
-| B1 | Browser benchmark arena (field data) | S1 schema | example report; never a scale claim |
+| S0 | Benchmark contract, corpus manifest, result schema | done | `labs/reports/scale-contract.md` |
+| S1 | 1M-vector harness on SIFT1M | done | JSONL + report + reproduce command |
+| S2 | External baselines with fair tuning | done | FAISS/pgvector/Qdrant table |
+| S3 | 10M-vector and 4-shard fanout | first slice; SIFT 10M corpus open | report + bytes/query |
+| S4 | Query-service SLO and concurrency test | first slice | p99/QPS/error report |
+| S5 | Fault injection, fuzz, and 24h soak | first slice; 24 h gate open | reliability report |
+| S6 | Cost model and CI regression gates | done | cost table + CI job |
+| S7 | Site/operations runtime pilot | open; needs a durable host | pilot report |
+| B1 | Browser benchmark arena (field data) | shipped | example report; never a scale claim |
 
 ### S2 first slice (2026-12-12)
 

@@ -33,8 +33,9 @@ What they see:
 - Python and Node APIs
 - `MyceliumKV` / `MyceliumDB` and the portable `MYCS3` format
 - a lane workflow: sweep, inspect, and submit through
-  `python -m experiments.lane_sweep`, `lane_worker`, and `lane_submit`; a
-  unified `mycelium lane` CLI is planned
+  `python -m experiments.lane_sweep`, `lane_worker`, and `lane_submit`; the
+  local catalog uses `lane-add`, `lane-list`, `lane-show`, `lane-release`, and
+  `lane-recommend`. A single `mycelium lane` parent command is not implemented
 - `--lane-visibility private` plus a per-export `--release-lane`
 - reproducible JSON reports and Pareto output
 - explicit failure modes: unknown codec, corrupt delta, dimension mismatch

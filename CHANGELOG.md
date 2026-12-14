@@ -248,6 +248,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
   is recorded and acknowledged, and the key space stays bounded. Runbook:
   `docs/SOAK.md`.
 
+### Changed
+
+- **Dependency refresh.** Dependabot bumps merged for `wrangler` 4.173.1,
+  `actions/setup-node` 7.2.0, `actions/setup-python` 7.1.0,
+  `actions/upload-artifact` 7.0.2, `actions/checkout` 7.0.1, and
+  `actions/download-artifact` 8.0.2. Workflow action-pin comments match the
+  pinned versions.
+- **Documentation truth pass.** Root docs, `docs/`, `labs/`, and the site now
+  agree on the 0.2.0 release status, 943 Python / 247 Node test counts,
+  PostgreSQL-wire L1 writes, `MYCS4` import, coreforge-generated site paths,
+  and the 0.3.0 next step. Stale 0.1.0 registry statuses and the old
+  "Engine Phase 0" PRD handoff are corrected.
+
 ### Fixed
 
 - **0.3.0 boundary hardening (T160).** Snapshot `index_kwargs` are limited to

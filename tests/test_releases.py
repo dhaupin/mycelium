@@ -19,10 +19,16 @@ def _module():
 def test_changelog_parser_keeps_the_dated_releases():
     module = _module()
     releases, unreleased = module.parse_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    assert [release["version"] for release in releases] == ["0.2.0", "0.1.0"]
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    by_version = {release["version"]: release for release in releases}
+    assert releases[0]["version"] == package["version"]
+    assert by_version["0.1.0"]["date"]
+    assert by_version["0.2.0"]["date"]
+    assert by_version["0.2.0"]["summary"].startswith(
+        "First tagged, provenance-bearing release."
+    )
     assert all(release["date"] for release in releases)
-    assert releases[0]["summary"].startswith("First tagged, provenance-bearing release.")
-    assert any(section["name"] == "Added" for section in releases[0]["sections"])
+    assert any(section["name"] == "Added" for section in by_version["0.2.0"]["sections"])
     assert unreleased is not None
     assert unreleased["sections"]
 

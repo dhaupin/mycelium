@@ -91,8 +91,8 @@ database use and failure. The shared byte contract is in
   refuses an existing target unless `overwrite=True`, removes the target's
   stale WAL, and returns a writable handle.
 - **Portable import.** `MyceliumDB.import_portable(source, target,
-  overwrite=False)` creates a writable database from a `MYCS1`/`MYCS2`/`MYCS3`
-  snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
+  overwrite=False)` creates a writable database from a `MYCS1`/`MYCS2`/`MYCS3`/
+  `MYCS4` snapshot, preserving keys, payloads, codes, and decoded vectors. Bad
   checksums and bad delta journals fail closed before the target changes.
 - **Keyspace scan.** `scan(prefix=None, where=None, limit=100, after=None,
   reverse=False, include_vectors=False)` returns a `ScanPage` with key-ordered

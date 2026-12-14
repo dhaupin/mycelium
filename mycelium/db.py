@@ -325,9 +325,9 @@ class MyceliumDB:
     ) -> "MyceliumDB":
         """Create a writable database at ``target`` from a portable snapshot.
 
-        ``MYCS1``, ``MYCS2``, and ``MYCS3`` sources are accepted. Keys,
-        payloads, codes, and decoded vectors are preserved. Bad checksums and
-        bad delta journals fail closed before the target is touched.
+        ``MYCS1``, ``MYCS2``, ``MYCS3``, and ``MYCS4`` sources are accepted.
+        Keys, payloads, codes, and decoded vectors are preserved. Bad checksums
+        and bad delta journals fail closed before the target is touched.
         """
         source_path = Path(source)
         if not source_path.is_file():

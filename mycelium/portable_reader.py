@@ -1,8 +1,9 @@
-"""Read Node portable snapshots plus their ``MYCD3`` delta journals.
+"""Read portable snapshots plus their ``MYCD3`` delta journals.
 
-Node writes the base as ``MYCS3`` and appends puts/tombstones to a
-``<snapshot>.delta`` sidecar. This module decodes the base codec, validates the
-delta CRC, and rebuilds the final keys/vectors/codes once.
+The base may be ``MYCS1``-``MYCS4``; Node writes ``MYCS3`` by default and
+appends puts/tombstones to a ``<snapshot>.delta`` sidecar. This module decodes
+the base codec, validates the delta CRC, and rebuilds the final
+keys/vectors/codes once.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from .store.delta import DeltaJournal, DeltaRecord, append_delta, read_delta
 
 
 class PortableSnapshot:
-    """A decoded ``MYCS3`` snapshot plus its applied delta."""
+    """A decoded portable snapshot plus its applied delta."""
 
     def __init__(
         self,

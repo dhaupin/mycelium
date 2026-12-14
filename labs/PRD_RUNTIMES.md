@@ -1,8 +1,10 @@
 # PRD - runtimes, packaging, and sharding
 
 **Version:** 0.2 draft
-**Status:** proposed; runtime family extended, build order unchanged
-**Updated:** 2026-12-12
+**Status:** active; packaging, embedded parity, local/server, sharding, and
+remote range reads are shipped. Browser WASM, writable serverless, and the
+site/operations pilot remain open.
+**Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
@@ -12,15 +14,16 @@
 
 - **Build:** packaging and runtime shapes over one snapshot format: embedded,
   server, serverless read, browser, and site/operations.
-- **Start here:** R0 packaging after the engine has a usable binding.
+- **Start here:** R6 writable serverless research, or R7 site/operations pilot.
+  R0-R5 are shipped for the local and read paths.
 - **Do not:** require a Rust or C compiler for normal installs; promise writable
   serverless; put the DB in Pages Functions; assume a filesystem in serverless;
   claim a site runtime or safety certification before its gates.
 - **Done when:** `pip` and `npm` installs work without a toolchain; the same
   snapshot gives the same results in Python, Node, browser, and server; and a
   site runtime can keep serving through a WAN outage.
-- **Blocked by:** engine Phase 3/4; site runtime also blocked by PRD_SCALE
-  S3/S4/S5.
+- **Blocked by:** R6 needs a consistency design; R7 needs PRD_SCALE S3/S4/S5
+  and a durable pilot host.
 - **Read next:** `PRD_ENGINE.md`, `PRD_SCALE.md`,
   `PRD_SERVERLESS_WRITES.md`, `TASKS.md`.
 
@@ -376,18 +379,18 @@ This reuses succession rather than inventing a live rebalance protocol.
 
 ## Phases
 
-| Phase | Scope | Depends on |
+| Phase | Scope | Status |
 | --- | --- | --- |
-| R0 | packaging spike: Python wheel + Node WASM package | engine Phase 3/4 |
-| R1 | embedded parity in both runtimes | R0 |
-| R2 | read-only server mode | R1 |
-| R3 | serverless read path with range source | R1, format section table |
-| R4 | key-hash sharding in server/serverless | R2/R3 |
-| R5 | vector-aware sharding | R4, IVF layout |
-| R6 | writable serverless research | R3 plus a consistency design |
-| R7 | site/operations runtime pilot | R4/R5, PRD_SCALE S3/S4/S5 |
-| R8 | store-and-forward fleet sync | R7 plus conflict policy |
-| R9 | site enterprise hardening | R8 plus auth, audit, release pinning |
+| R0 | packaging spike: Python wheel + Node package | shipped; Node stays JavaScript |
+| R1 | embedded parity in both runtimes | shipped |
+| R2 | read-only server mode | shipped (`serve-http`, `serve-snapshots`) |
+| R3 | serverless read path with range source | shipped (`HttpRangeSource`, `RemoteSnapshot`) |
+| R4 | key-hash sharding in server/serverless | shipped |
+| R5 | vector-aware sharding | shipped |
+| R6 | writable serverless research | open; needs a consistency design |
+| R7 | site/operations runtime pilot | open; needs a durable host |
+| R8 | store-and-forward fleet sync | later; needs R7 and a conflict policy |
+| R9 | site enterprise hardening | later; needs R8 plus auth, audit, release pinning |
 
 ## Risks
 

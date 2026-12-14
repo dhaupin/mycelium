@@ -40,7 +40,7 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
-## Current state (2026-12-12)
+## Current state (2026-12-14)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
 - D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
@@ -96,9 +96,17 @@ Start here:
   receipt, `/community`; roster and votes empty.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
-- Main-thread tasks through B1 are done; T10/T11 research forks remain. C1
-  shipped the community store and `/community`; B1 shipped `/bench`. T42/T52
-  still need a real roster and real votes before collection opens.
+- Main-thread tasks through T162 are done. T10 remains an open research fork;
+  T11 closed negative. C1 shipped the community store and `/community`; B1
+  shipped `/bench`. T42/T52 still need a real roster and real votes before
+  collection opens.
+- Release lane: 0.2.0 is tagged and live on npm, PyPI, PyPI native, and
+  crates.io. T161 creates the GitHub Release object; T162 verifies the served
+  artifacts by hash. T163 is next: bump to 0.3.0 and cut the first tag that
+  exercises both jobs.
+- Site/docs: coreforge 1.5.0 builds 27 routes from `site.config.js` +
+  `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
+  `https://docs.creadev.org/mycelium`.
 - DB contract: one writer lock, context close, iteration, closed errors.
 - Package slice: `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` public
   API; 512x64D put 11.8 ms, search 0.086 ms.

@@ -1,9 +1,10 @@
 # PRD - shared engine
 
 **Version:** 0.1 draft
-**Status:** active; Phase 0, Phase 1, and the Phase 2 Rust spike are complete.
-Phase 3 is next.
-**Updated:** 2026-12-12
+**Status:** active; Phases 0-3 are complete. Phase 4 is deferred: the browser
+WASM cutover is a no-go for now and Node stays on the JavaScript codec. Phase 5
+is not started.
+**Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_REPO.md](PRD_REPO.md), [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md),
@@ -343,6 +344,10 @@ Acceptance:
 ### Phase 4 - Node and browser integration
 
 **Goal:** make Node first-class on the shared core.
+
+**Outcome (2026-12-12):** no-go for the browser WASM cutover. Node stays on the
+JavaScript codec; the browser uses the same shared JS codec. Revisit only after
+a measured Node miss or a bundle-size requirement that JS cannot meet.
 
 Deliverables:
 

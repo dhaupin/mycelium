@@ -154,7 +154,8 @@ DB contract is in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- A read-only PostgreSQL-wire SQL subset and a JSON HTTP API with scoped auth.
+- A PostgreSQL-wire SQL subset with L1 writes, plus a JSON HTTP API with scoped
+  auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.
@@ -192,14 +193,15 @@ viewers are still public.
 - **Done:** main-thread work through T162, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, release lane,
-  and marketing site are wired end to end. Research forks T10/T11 remain open.
+  and marketing site are wired end to end. Research fork T10 remains open;
+  T11 closed as a negative result.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
   coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 894 Python tests passed, 247 Node tests passed. CI builds and
-  tests native wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows
+- **Tests:** 943 Python tests passed (17 skipped), 247 Node tests passed. CI
+  builds and tests native wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows
   x86_64. The 0.2.0 PyPI native release carries Linux x86_64, macOS arm64, and
   Windows x86_64; CI builds Linux aarch64 for the next release. CI also installs
   the packed npm tarball and the built Python wheel in clean environments.
@@ -213,8 +215,8 @@ viewers are still public.
   [labs/reports/T119_RELEASE.md](labs/reports/T119_RELEASE.md). The public
   [release ledger](https://mycelium.creadev.org/releases) is generated from
   `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
-  Next product work: open T42/T52 collection on the C1 store. Research forks
-  T10/T11 continue in parallel.
+  Next: cut 0.3.0 (T163), then open T42/T52 collection on the C1 store.
+  Research fork T10 continues in parallel.
 
 ## Docs
 

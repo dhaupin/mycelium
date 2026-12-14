@@ -55,7 +55,7 @@ vary with the zlib implementation. The conformance contract therefore separates:
 | receipt id | exact canonical JSON and SHA-256 prefix |
 | lane id / spec hash | exact canonical JSON and SHA-256 |
 | shard spec hash / routing | exact canonical JSON, SHA-256, and integer routing |
-| `MYCS4` | exact section bytes and directory when implemented |
+| `MYCS4` | exact section bytes and directory |
 
 The harness must also prove that a one-byte mutation in each covered surface is
 detected or changes the compared output. It does not yet compare canonical JSON
@@ -724,7 +724,7 @@ fixture. RFC 8785 JCS or a documented Python subset is the planned fix.
 | receipt id | canonical JSON + first 32 hex chars of SHA-256 |
 | shard routing | shard index for a fixed key and count |
 | shard spec | canonical JSON + spec hash |
-| `MYCS4` sections | section bytes + directory when implemented |
+| `MYCS4` sections | section bytes + directory |
 
 Not byte-identical today:
 
@@ -762,6 +762,7 @@ The harness should reuse these existing artifacts before adding new fixtures:
 | `tests/lane_receipts.test.mjs` | canonical receipt hash and normalization |
 | `tests/test_lane_node_conformance.py` | Node 7+5 read contract |
 | `tests/test_portable.py` | `MYCS1`/`MYCS2`/`MYCS3` read/write/checksum |
+| `tests/test_portable4.py`, `tests/portable4_node.test.mjs` | `MYCS4` sections, record ranges, and Python/Node parity |
 | `tests/test_portable_shards.py` | portable shard manifest and checksums |
 | `tests/test_succession_break.py` | truncation, trailing bytes, tamper, rollback |
 
@@ -770,8 +771,8 @@ large generated snapshot when a seed and a short vector list reproduce it.
 
 ## 11. Known gaps
 
-These are Phase 0 findings, not promises that the current code already satisfies
-the contract:
+These were Phase 0 findings. Entries marked closed now have tests; the rest are
+still open or explicitly out of scope:
 
 1. `MYCS3` has no section directory, so a ranged reader cannot fetch one code
    without the full manifest and a byte-range request.
@@ -792,9 +793,10 @@ the contract:
    removal of the 32-byte trailer turns a checksummed file into an accepted
    `MYCS2` file. Legacy reads need an explicit opt-in or an authenticated
    version field.
-10. Neither reader validates that `code_nbytes`, `base_center`, and
-    `base_scale` match `(codec, dim, bits)` before decoding. A re-signed but
-    malformed manifest can return wrong vectors instead of a named error.
+10. Closed: Python and Node validate `code_nbytes` and the
+    `base_center`/`base_scale` lengths against `(codec, dim, bits)` before
+    decoding. A malformed manifest now raises instead of returning wrong
+    vectors.
 11. A torn `MYCD3` tail is rejected but not repairable, so one interrupted
     append makes the intact base snapshot unreadable too.
 12. Python writers use native-endian `float32` in `packed.py` and `wal.py`;
@@ -806,8 +808,8 @@ the contract:
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.
 
-15. The `MYCS4` header bytes 40-63 are outside the header CRC. Both readers
-    now require them to be zero (ADR-55), so they are a reserved zero field
+15. Closed: the `MYCS4` header bytes 40-63 are outside the header CRC. Both
+    readers require them to be zero (ADR-55), so they are a reserved zero field
     rather than unchecked padding.
 
 Each gap needs either a test that closes it or an explicit decision that it is

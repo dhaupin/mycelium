@@ -518,7 +518,7 @@ Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A `v0.1.0` tag would
 therefore be only a lane check, not a release. 0.1.0 stays untagged. The first
-full npm/crates.io OIDC run is `v0.2.0`, after every version surface is bumped.
+full npm/crates.io OIDC run was `v0.2.0`, after every version surface is bumped.
 
 A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
 version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
@@ -565,11 +565,12 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
 3. Commit `staging`; fast-forward `main`; push both.
 4. Confirm Pages serves the commit.
 5. Push the version tag only after the checks are green. 0.1.0 stays untagged;
-   `v0.2.0` is the first tagged release:
+   `v0.2.0` was the first tagged release, and `v0.3.0` is next:
 
    ```bash
-   git tag -a v0.2.0 -m "mycelium-db 0.2.0"
-   git push origin v0.2.0
+   VERSION=0.3.0
+   git tag -a "v$VERSION" -m "mycelium-db $VERSION"
+   git push origin "v$VERSION"
    ```
 
 6. Watch the release run and verify the registries:

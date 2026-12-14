@@ -180,7 +180,7 @@ mycelium/                 Python package
   geometry/               duoprisms, Penrose, polytopes, projections
   lattice/                D4 / E8 quantizers
   store/                  KV, indexes, codecs, deltas, LaneSpec, sharding
-  portable.py             MYCS1/2/3 writer + reader
+  portable.py             MYCS1/2/3/4 writer + reader
   portable_reader.py      Python reader for Node snapshots + deltas
   db.py                   MyceliumDB facade
 experiments/              reproducible benchmarks + legacy site builder
@@ -334,7 +334,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 894 Python and 247 Node; geometry
+  doctor gates pass; current full suite is 943 Python (17 skipped) and 247 Node; geometry
   tests 15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
@@ -408,7 +408,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   environments `npm`, `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 13 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -418,8 +418,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: open T42/T52 collection on the C1 store. 0.2.0 is already
-  tagged and live; 0.1.0 stays an untagged bootstrap and its registry READMEs
+- Next product work: cut 0.3.0 (T163), then open T42/T52 collection on the C1
+  store. 0.2.0 is already tagged and live; 0.1.0 stays an untagged bootstrap and its registry READMEs
   are frozen snapshots. The release dry run and non-tag lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
@@ -479,39 +479,42 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   ceiling and shows no gain, so Hadamard stays opt-in. Report:
   `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
 - SQL stage 1: `python -m mycelium.sql` serves a PostgreSQL-wire subset
-  (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog). T97
-  adds `INSERT`/`UPDATE`; `--read-only` opts out. Trust auth only; no TLS,
-  joins, or aggregates. `docs/SQL.md`.
-- Current suite: 894 Python, 247 Node; conformance 123/123; CI green with the
-  npm-pack and python-wheel smoke jobs.
+  (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog,
+  aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
+  writes; `--read-only` opts out. Trust auth only; no TLS or joins.
+  `docs/SQL.md`.
+- Current suite: 943 Python (17 skipped), 247 Node; conformance 123/123; CI
+  green with the npm-pack and python-wheel smoke jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
-  `web/dist/community.html` reads it through `community-reader.mjs`; stale
-  pointers, tampered bytes, and non-public lanes fail closed. Roster and vote
-  records are empty on purpose.
-- B1: `web/dist/bench.html` runs six fixed workloads at 1k/10k/100k/1M rows in
-  `bench-worker.mjs`. Results are `field`, include p50/p95/p99 and QPS, and the
-  1M tier fails closed above a 512 MiB estimate with
-  `memory_budget_exceeded`. Example: `labs/data/browser_bench_example.json`.
+  `web/src/pages/Community.jsx` reads it through
+  `web/public/js/community-reader.mjs`; stale pointers, tampered bytes, and
+  non-public lanes fail closed. Roster and vote records are empty on purpose.
+- B1: `web/src/pages/Bench.jsx` runs six fixed workloads at 1k/10k/100k/1M
+  rows in `web/public/js/bench-worker.mjs`. Results are `field`, include
+  p50/p95/p99 and QPS, and the 1M tier fails closed above a 512 MiB estimate
+  with `memory_budget_exceeded`. Example: `labs/data/browser_bench_example.json`.
 - T33: 56 E8/D4 candidates, 15 Pareto lanes, 56/56 cache reuse.
-- T34: `web/dist/lanes.html`, data-only submission schema/validator, default lane
-  and promotion checklist.
+- T34: `web/src/pages/Lanes.jsx`, data-only submission schema/validator,
+  default lane and promotion checklist.
 - T35: fixed-corpus worker emits reproducible submissions; the Pages Function
   edge validator is in `web/functions/api/lanes/validate.js`.
-- Engine direction: `labs/PRD_ENGINE.md` proposes a shared Rust core with PyO3
-  and WASM bindings, gated by a Phase 2 spike. Node and Python are both
-  first-class. Runtime/package/sharding plans are in `labs/PRD_RUNTIMES.md`;
-  scale, external benchmark, p99/QPS, and reliability gates are in
-  `labs/PRD_SCALE.md`; differentiated features are in `labs/PRD_FEATURES.md`; SQL compatibility is
-  in `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
+- Engine direction: `labs/PRD_ENGINE.md` now has a shared Rust core in
+  `crates/mycelium-core`, used by Python through the optional PyO3 wheel.
+  Browser WASM cutover is a no-go for now; Node stays on the JavaScript codec.
+  Node and Python are both first-class. Runtime/package/sharding plans are in
+  `labs/PRD_RUNTIMES.md`; scale, external benchmark, p99/QPS, and reliability
+  gates are in `labs/PRD_SCALE.md`; differentiated features are in
+  `labs/PRD_FEATURES.md`; SQL compatibility is in
+  `labs/PRD_COMPATIBILITY.md` (PostgreSQL + `pgwire` stage 1, Supabase-style
   HTTP stage 2; ADR-48/49); SQLite/D1 is a separate lane in
   `labs/PRD_SQLITE.md`; writable serverless decisions are in
   `labs/PRD_SERVERLESS_WRITES.md`; repo layout and OSS readiness are in
   `labs/PRD_REPO.md`. The runtime family now includes a site/operations profile
   for on-prem, business-backend, factory-floor, and automation deployments. It
-  is a runtime profile over the same engine, not a second database. No rewrite
-  is committed yet, and no million-scale or safety-certification claim is
-  allowed before the PRD_SCALE evidence exists.
+  is a runtime profile over the same engine, not a second database. S1/S3
+  receipts cover 1M and 10M on named corpora and hosts; do not turn them into a
+  universal million-scale or safety-certification claim.
 - T44g: production receipt store smoke **passes** (`npm run smoke:edge:prod`):
   readiness, write, idempotent duplicate, readback, unknown-id 404. The
   disabled/enabled kill-switch drill is `T44h` and **passes**: with
@@ -530,19 +533,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - Hosts: canonical `https://mycelium.creadev.org`, direct Pages origin
   `https://mycelium-pub.pages.dev` with no forced redirect. `/data/*` is
   CORS-enabled and the CSP `connect-src` allows both hosts; shard manifests stay
-  relative. Policy: `web/dist/host-policy.json`, `docs/HOSTS.md`.
+  relative. Policy: `web/public/host-policy.json`, `docs/HOSTS.md`.
 - T37: local shard contract in `mycelium/store/sharding.py`: SHA-256 key routing,
   per-shard snapshots, checksummed manifest, global top-k fanout.
 - T38: portable shard export (`export_portable`) + Node `ShardedSnapshot`
   fanout. 4 shards, 93 B/code, 0.0506 MB, Node top-1 exact, recall 0.9958.
 - T39/T40: real 20 Newsgroups LSA holdout frontier (2000 fit / 300 queries,
-  22 Pareto) integrated into `web/dist/lanes.html`; D4 6 92.9%, E8 6+5 96.8%,
+  22 Pareto) integrated into `/lanes`; D4 6 92.9%, E8 6+5 96.8%,
   E8 7+5 97.4%.
 - T41: promotion dry run. 24 synthetic role votes, 13 keep / 11 promote,
   binding false; default unchanged.
-- T43: local browser lab (`web/dist/lab.html`, `web/public/js/lane-codec.mjs`,
-  `web/public/js/lane-lab-worker.mjs`). 56 lanes, 1-1000 runs, 5-run job 1.85 s,
-  no upload path.
+- T43: local browser lab (`web/src/pages/Lab.jsx`,
+  `web/public/js/lane-codec.mjs`, `web/public/js/lane-lab-worker.mjs`).
+  56 lanes, 1-1000 runs, 5-run job 1.85 s, no upload path.
 - Hadamard lane transform: seeded pre-rotation in `LaneSpec` and the JS core.
   Lane ids gain `.t1-hadamard-s<seed>`; identity ids and hashes stay unchanged.
   FWHT blocks are the largest power-of-two divisor of the dimension, so d64,
@@ -677,7 +680,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   exact -> D4 -> E8 -> chained -> 4 shards -> portable, rollback, mutation, and
   tamper rejection; report at `labs/data/succession_report.json`. The verifier
   reads actual on-disk metadata, so a wrong codec/bits/shard label fails.
-- T44f: `web/dist/task-manifest.json` is versioned and content-addressed
+- T44f: `web/public/task-manifest.json` is versioned and content-addressed
   (`manifest_sha256`); local `--disabled` and edge `LANE_GRID_ENABLED=false`
   stop writes with `503`. Production receipt store is live; the T44h production
   kill-switch drill passes.

@@ -77,7 +77,12 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
     ]
     stale = (
         "890 Python",
+        "894 Python",
         "23 skipped",
+        "read-only PostgreSQL-wire",
+        "web/dist/community.html",
+        "web/dist/bench.html",
+        "13 files",
         "ready to promote",
         "918-document",
         "1.4.1",

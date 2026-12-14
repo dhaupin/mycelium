@@ -1,9 +1,9 @@
 # Coreforge migration plan
 
-**Status:** route parity complete; cutover pending
+**Status:** complete 2026-12-13; production and docs are live on coreforge 1.5.0
 **Owner:** main thread
-**Branch:** `migration/coreforge`
-**Upstream:** coreforge `v1.4.1` (the install lane); [PR #173](https://github.com/dhaupin/coreforge/pull/173) remains open, but its adopter-build fixes shipped in 1.4.1
+**Branch:** `staging` / `main`
+**Upstream:** coreforge `v1.5.0`
 
 This is the working checklist for replacing the Python-generated
 `web/dist/` site with the coreforge React shell and Jekyll docs rig. It records
@@ -92,9 +92,8 @@ experiments/              generators, benchmarks, legacy builder only
 
 - [x] Add `web/package.json`, `web/package-lock.json`, Vite config, and the
   Node-only build; `npm run build` renders the 4 scaffold routes.
-- [ ] Cloudflare Pages dashboard: set root `web`, build `npm run build`,
-  output `dist`, Node 22. The runbook is updated; the dashboard change is the
-  remaining operator step.
+- [x] Cloudflare Pages dashboard: root `web`, build `npm run build`, output
+  `dist`, Node 22. The production cutover is recorded below.
 - [x] Confirm `web/functions` still serves `/api/lanes/*` and `_routes.json`
   limits Functions to `/api/*`; the local Pages smoke covers the edge paths.
 - [x] Remove `web-drift`; add a site workflow that runs `coreforge sync --check`,
@@ -173,7 +172,7 @@ experiments/              generators, benchmarks, legacy builder only
   so coreforge's global same-origin CORP cannot break CORS.
 - [x] Keep `worker-src 'self'` and the `connect-src` origins the data and
   Cloudflare Insights need.
-- [ ] Run the edge preview smoke after building, including KV and kill-switch
+- [x] Run the edge preview smoke after building, including KV and kill-switch
   paths.
 
 ### 8. Tests and docs
@@ -184,7 +183,7 @@ experiments/              generators, benchmarks, legacy builder only
   built `web/dist` in the site job.
 - [x] Update `tests/test_codec_shared.py` and `tests/test_conformance.py` paths
   (already source-based).
-- [x] Keep `npm pack` at 11 files; site files must not enter the package.
+- [x] Keep `npm pack` at 15 files; site files must not enter the package.
 - [x] Update `AGENTS.md`, `DEPLOY.md`, `README.md`, `HUMANS.md`,
   `docs/HOSTS.md`, `docs/BROWSER_COMPUTE.md`, `docs/COMMUNITY.md`,
   `docs/PROMOTION.md`, and `docs/SUBAGENTS.md`. Historical findings keep
@@ -196,11 +195,11 @@ experiments/              generators, benchmarks, legacy builder only
 
 - [x] Build a local preview and compare every route, canonical, sitemap,
   robots, headers, Functions response, and 404.
-- [ ] Verify docs at `docs.creadev.org/mycelium`, including search, after the
+- [x] Verify docs at `docs.creadev.org/mycelium`, including search, after the
   first docs deployment.
 - [x] Remove `web/dist` from git; update `.gitignore`.
 - [x] Keep the previous release tag and Cloudflare deployment for rollback.
-- [ ] Cut over `main` through the PR; smoke production; record the result.
+- [x] Cut over `main` through the PR; smoke production; record the result.
 
 ## Open decisions
 
@@ -220,11 +219,12 @@ experiments/              generators, benchmarks, legacy builder only
 - Baked contract: `tests/test_web_contract.py` passes 38 checks against
   `web/dist` (head, canonical, JSON-LD, sitemap, robots, headers, redirects,
   task manifest, host policy, OG card, internal links).
-- Full suites: Python 890 passed, 23 skipped; Node 247 passed. The Python-only
-  CI lane skips the built contract test; the `web` CI job builds first.
+- Full suites at cutover: Python 890 passed, 23 skipped; Node 247 passed. The
+  current suite is 943 Python (17 skipped) and 247 Node. The Python-only CI lane
+  skips the built contract test; the `web` CI job builds first.
 - Local Pages runtime: `npm run smoke:edge` passes static `/`, `/lanes`,
   validate GET/POST, cooldown, 415, 413, receipts without KV, and 413.
-- Docs lane: `site.config.js` enables docs; all 43 pages pass frontmatter,
+- Docs lane: `site.config.js` enables docs; all 46 pages pass frontmatter,
   links, and style gates; `scripts/check_docs.py` reports 0 missing local
   links. Jekyll is not installed in this sandbox, so the first real docs build
   is the `docs-deploy` workflow.

@@ -35,8 +35,8 @@ primitive? It is a research preview, not a drop-in vector database.
   branches, backups, and one-way local replication.
 - **Portability:** `MYCS3` checksummed snapshots, `MYCS4` section directories
   and range reads, `MYCD3` delta journals, Python read/write, Node read/write.
-- **Service surfaces:** a read-only PostgreSQL-wire SQL subset and a JSON HTTP
-  API with scoped bearer auth.
+- **Service surfaces:** a PostgreSQL-wire SQL subset with L1 writes, and a JSON
+  HTTP API with scoped bearer auth.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker.
@@ -233,16 +233,21 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-T152/T154 are the current handoff: the community audit ladder wraps the S0
-scale and S5 soak harnesses, and `solve --jobs` runs the existing data-only lane
-worker. The 24-hour soak and SIFT 1M profile are opt-in; they are not init
-defaults. Reference SIFT 100k/1M receipts are in `labs/data/audit/`.
+T161/T162 are the current handoff: the tag lane creates the GitHub Release and
+then verifies the served npm, PyPI, native PyPI, and crates.io artifacts by
+hash. The release dry run is green, and both jobs are tag-only. T163 is next:
+bump every version surface to 0.3.0 and cut the first tag that exercises them.
+
+The community audit ladder wraps the S0 scale and S5 soak harnesses, and
+`solve --jobs` runs the existing data-only lane worker. The 24-hour soak and
+SIFT 1M profile are opt-in; they are not init defaults. Reference SIFT 100k/1M
+receipts are in `labs/data/audit/`.
 
 The earlier work is also live: S0/S1 scale receipts, T39/T40 real holdout
 frontier, T43 browser lab, T44/T44h production edge and kill-switch drill,
-T54 succession proof, C1 community store, and T141-T145 storage/query work.
-T42/T52 still need a real roster and real ballots; the default lane remains
-packed-residual-e8 6+5.
+T54 succession proof, C1 community store, B1 browser arena, and T141-T145
+storage/query work. T42/T52 still need a real roster and real ballots; the
+default lane remains packed-residual-e8 6+5.
 
 The runtime family includes a site/operations profile for on-prem,
 business-backend, factory-floor, and automation deployments. It is a profile

@@ -144,7 +144,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `branch-checkout` | Restore a branch snapshot into a new writable database and move `HEAD` to it. |
 | `branch-delete` | Delete a branch. `HEAD` requires `--force`. |
 | `branch-gc` | Keep the newest `N` branches and always keep `HEAD`. |
-| `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3` snapshot. |
+| `import` | Create a new local database from a portable `MYCS1`/`MYCS2`/`MYCS3`/`MYCS4` snapshot. |
 | `backup` | Copy a consistent local snapshot. |
 | `restore` | Copy a backup to a new local database path. |
 | `verify` | Check a local database or a portable snapshot. |
