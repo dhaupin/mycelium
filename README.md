@@ -189,7 +189,7 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T154, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T158, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, release lane,
   and marketing site are wired end to end. Research forks T10/T11 remain open.
@@ -198,7 +198,7 @@ viewers are still public.
   coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 948 Python tests passed, 247 Node tests passed. CI builds and
+- **Tests:** 936 Python tests passed, 247 Node tests passed. CI builds and
   tests native wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows
   x86_64. The 0.2.0 PyPI native release carries Linux x86_64, macOS arm64, and
   Windows x86_64; CI builds Linux aarch64 for the next release. CI also installs

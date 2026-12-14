@@ -406,7 +406,7 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.4.1 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.5.0 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
 the CI gates. The adoption is recorded in ADR-56.
 

@@ -137,13 +137,15 @@ A pilot becomes a default only when all of these hold:
 
 ## What is not here
 
-- `MYCS4` codec descriptors. The portable container still uses the `MYCS3`
-  manifest string and fit arrays. `MYCS4` is the planned generic container; this
-  contract is written so that the registry can populate it later.
 - A curated third-party codec registry. The in-tree registry is the skeleton;
   an external package registry needs signing and a compatibility policy first.
 - Vector transforms. Hadamard and other pre-rotations are lane properties, not
   codecs. See `docs/LANES.md` and `docs/FORMAT.md`.
+
+`MYCS3` keeps the frozen manifest string and fit arrays. `MYCS4` carries the
+optional `codec_descriptor` `{id, version, params, digest}` and validates it in
+both Python and Node. A descriptor still names an in-tree codec; it is not an
+external plugin boundary.
 
 ## Multi-scale corpora
 

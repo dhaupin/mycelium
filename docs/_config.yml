@@ -13,44 +13,74 @@ edit_url: https://github.com/dhaupin/mycelium/edit/main/docs
 npm_url: https://www.npmjs.com/package/mycelium-db
 brand_accent: my
 brand_rest: celium
-maker_label: Creadev
-maker_url: https://github.com/dhaupin
-org_name: Creadev
-org_url: https://github.com/dhaupin
+maker_label: Creadev.org
+maker_url: https://creadev.org
+org_name: Creadev.org
+org_url: https://creadev.org
 site_url: https://mycelium.creadev.org
 # The suite launcher: docs/_includes/apps-menu.html reads this list; the web
 # header reads the same list straight from site.config.js.
 apps:
   - name: Vant
     url: https://vant.creadev.org
-    blurb: A separate agent-memory project.
+    blurb: The agent OS that remembers its own work.
   - name: Coreforge
     url: https://coreforge.creadev.org
-    blurb: The site rig behind this landing and docs shell.
+    blurb: "The site rig: one config, two surfaces."
+  - name: Monoforge
+    url: https://monoforge.creadev.org
+    blurb: "The stamp: new, cut, doctor, and lock."
+  - name: Crashtest
+    url: https://crashtest.creadev.org
+    blurb: Adversarial in-process QA with named verdicts.
+  - name: Eyestruct
+    url: https://eyestruct.creadev.org
+    blurb: Deterministic look and diff for rendered surfaces.
+  - name: Poststruct
+    url: https://poststruct.creadev.org
+    blurb: "Audit what shipped: HTML, links, feeds, prose."
+  - name: Govstruct
+    url: https://govstruct.creadev.org
+    blurb: The controller layer for suite members.
+  - name: Memstruct
+    url: https://memstruct.creadev.org
+    blurb: The memory interchange format and merge contract.
+  - name: Gamestruct
+    url: https://gamestruct.creadev.org
+    blurb: One semantic tree for human and agent lanes.
   - name: Prestruct
     url: https://prestruct.creadev.org
     blurb: Build-time prerendering and structured data.
   - name: Freestruct
     url: https://freestruct.creadev.org
     blurb: The after-build SEO layer for the baked tree.
-  - name: Railyard
-    url: https://github.com/dhaupin/railyard
-    blurb: The composer that declares and dispatches the suite.
-  - name: Crashtest
-    url: https://crashtest.creadev.org
-    blurb: Adversarial in-process QA with named verdicts.
-  - name: Poststruct
-    url: https://poststruct.creadev.org
-    blurb: "Audit what shipped: HTML, links, feeds, and prose."
-  - name: Eyestruct
-    url: https://eyestruct.creadev.org
-    blurb: Deterministic visual look and diff.
+  - name: Gistory
+    url: https://gistory.creadev.org
+    blurb: The prompt keeper and prototype factory.
+  - name: Stegoframe
+    url: https://stegoframe.creadev.org
+    blurb: A steganography frame for payloads inside images.
+  - name: Audithole
+    url: https://audithole.creadev.org
+    blurb: A hole to drop an audit through.
+  - name: Migrare
+    url: https://migrare.creadev.org
+    blurb: A migration tool, parked.
   - name: Packstruct
     url: https://packstruct.creadev.org
-    blurb: The shared pack spec and its lint CLI.
+    blurb: The shared /packs spec and lint CLI.
   - name: Creadev.org
     url: https://creadev.org
     blurb: The shop and the home site.
+  - name: Synmergia
+    url: https://synmergia.com
+    blurb: The reference deployment and declaration graph.
+  - name: Tresridge
+    url: https://tresridge.creadev.org
+    blurb: The .tres relation standard.
+  - name: Railyard
+    url: https://github.com/dhaupin/railyard
+    blurb: The composer that declares and dispatches the suite.
 docs_url: https://docs.creadev.org/mycelium
 theme_key: site-theme
 scheme_key: site-paint-scheme

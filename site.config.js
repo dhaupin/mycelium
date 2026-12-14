@@ -6,7 +6,7 @@
  * `npm run sync` fans the non-JS surfaces out of it (web/ssr.config.js,
  * docs/freestruct.config.yml, docs/_config.yml,
  * web/public/site.webmanifest). The brand census gate refuses an identity
- * literal that lives anywhere else, so "replace every YOUR... value" is
+ * literal that lives anywhere else, so replacing every identity value is
  * mechanical, not a manual hunt across three languages.
  *
  * Named site.config.js, not mycelium.config.js, on purpose: the config is
@@ -43,8 +43,8 @@ export default {
   robots: { aeo: { aiBots: 'allow' } },
 
   // The maker line + org (footer + the docs layout's provenance row).
-  maker: { label: 'Creadev', url: 'https://github.com/dhaupin' },
-  org: { name: 'Creadev', url: 'https://github.com/dhaupin' },
+  maker: { label: 'Creadev.org', url: 'https://creadev.org' },
+  org: { name: 'Creadev.org', url: 'https://creadev.org' },
 
   // --- docs ---------------------------------------------------------------
   // docsUrl is the full public docs URL; docsHost is the Jekyll `url` (the
@@ -120,16 +120,26 @@ export default {
   // One list feeds both headers; the launcher sits LEFT of the burger.
   // The struct family members that carry this site's build, docs, and QA.
   apps: [
-    { order: 10, id: 'vant', name: 'Vant', url: 'https://vant.creadev.org', blurb: 'A separate agent-memory project.' },
-    { order: 20, id: 'coreforge', name: 'Coreforge', url: 'https://coreforge.creadev.org', blurb: 'The site rig behind this landing and docs shell.' },
-    { order: 30, id: 'prestruct', name: 'Prestruct', url: 'https://prestruct.creadev.org', blurb: 'Build-time prerendering and structured data.' },
-    { order: 40, id: 'freestruct', name: 'Freestruct', url: 'https://freestruct.creadev.org', blurb: 'The after-build SEO layer for the baked tree.' },
-    { order: 50, id: 'railyard', name: 'Railyard', url: 'https://github.com/dhaupin/railyard', blurb: 'The composer that declares and dispatches the suite.' },
-    { order: 60, id: 'crashtest', name: 'Crashtest', url: 'https://crashtest.creadev.org', blurb: 'Adversarial in-process QA with named verdicts.' },
-    { order: 70, id: 'poststruct', name: 'Poststruct', url: 'https://poststruct.creadev.org', blurb: 'Audit what shipped: HTML, links, feeds, and prose.' },
-    { order: 80, id: 'eyestruct', name: 'Eyestruct', url: 'https://eyestruct.creadev.org', blurb: 'Deterministic visual look and diff.' },
-    { order: 90, id: 'packstruct', name: 'Packstruct', url: 'https://packstruct.creadev.org', blurb: 'The shared pack spec and its lint CLI.' },
-    { order: 100, id: 'creadev', name: 'Creadev.org', url: 'https://creadev.org', blurb: 'The shop and the home site.' },
+    { order: 10, id: 'vant', name: 'Vant', url: 'https://vant.creadev.org', blurb: 'The agent OS that remembers its own work.' },
+    { order: 20, id: 'coreforge', name: 'Coreforge', url: 'https://coreforge.creadev.org', blurb: 'The site rig: one config, two surfaces.' },
+    { order: 30, id: 'monoforge', name: 'Monoforge', url: 'https://monoforge.creadev.org', blurb: 'The stamp: new, cut, doctor, and lock.' },
+    { order: 40, id: 'crashtest', name: 'Crashtest', url: 'https://crashtest.creadev.org', blurb: 'Adversarial in-process QA with named verdicts.' },
+    { order: 50, id: 'eyestruct', name: 'Eyestruct', url: 'https://eyestruct.creadev.org', blurb: 'Deterministic look and diff for rendered surfaces.' },
+    { order: 60, id: 'poststruct', name: 'Poststruct', url: 'https://poststruct.creadev.org', blurb: 'Audit what shipped: HTML, links, feeds, prose.' },
+    { order: 70, id: 'govstruct', name: 'Govstruct', url: 'https://govstruct.creadev.org', blurb: 'The controller layer for suite members.' },
+    { order: 80, id: 'memstruct', name: 'Memstruct', url: 'https://memstruct.creadev.org', blurb: 'The memory interchange format and merge contract.' },
+    { order: 90, id: 'gamestruct', name: 'Gamestruct', url: 'https://gamestruct.creadev.org', blurb: 'One semantic tree for human and agent lanes.' },
+    { order: 100, id: 'prestruct', name: 'Prestruct', url: 'https://prestruct.creadev.org', blurb: 'Build-time prerendering and structured data.' },
+    { order: 110, id: 'freestruct', name: 'Freestruct', url: 'https://freestruct.creadev.org', blurb: 'The after-build SEO layer for the baked tree.' },
+    { order: 120, id: 'gistory', name: 'Gistory', url: 'https://gistory.creadev.org', blurb: 'The prompt keeper and prototype factory.' },
+    { order: 130, id: 'stegoframe', name: 'Stegoframe', url: 'https://stegoframe.creadev.org', blurb: 'A steganography frame for payloads inside images.' },
+    { order: 140, id: 'audithole', name: 'Audithole', url: 'https://audithole.creadev.org', blurb: 'A hole to drop an audit through.' },
+    { order: 150, id: 'migrare', name: 'Migrare', url: 'https://migrare.creadev.org', blurb: 'A migration tool, parked.' },
+    { order: 160, id: 'packstruct', name: 'Packstruct', url: 'https://packstruct.creadev.org', blurb: 'The shared /packs spec and lint CLI.' },
+    { order: 170, id: 'creadev', name: 'Creadev.org', url: 'https://creadev.org', blurb: 'The shop and the home site.' },
+    { order: 180, id: 'synmergia', name: 'Synmergia', url: 'https://synmergia.com', blurb: 'The reference deployment and declaration graph.' },
+    { order: 190, id: 'tresridge', name: 'Tresridge', url: 'https://tresridge.creadev.org', blurb: 'The .tres relation standard.' },
+    { order: 200, id: 'railyard', name: 'Railyard', url: 'https://github.com/dhaupin/railyard', blurb: 'The composer that declares and dispatches the suite.' },
   ],
 
   // --- routes -------------------------------------------------------------

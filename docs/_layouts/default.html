@@ -1,13 +1,13 @@
 ---
-# Jekyll layout for YOUR docs - the site rig shape: fixed header
+# Jekyll layout for the mycelium docs - the site rig shape: fixed header
 # (search trigger > GitHub icon > light/dark switch > apps launcher > hamburger),
 # slide-out mobile sidebar, and a pagefind modal search (Cmd+K). Search
 # requires the pagefind index the docs workflow builds
 # (.github/workflows/docs-deploy.yml); without it the modal reports the
 # index as unavailable instead of pretending. Light/dark switch: tokens
 # only, no-flash bootstrap, the icon is the action (sun in dark), and the
-# light token block mirrors the landing site's. Replace every YOUR...
-# value; paths ride site.baseurl so one config change moves them all.
+# light token block mirrors the landing site's. Paths ride site.baseurl so
+# one config change moves them all.
 #
 # SEO contract (issue #3, freestruct 1.1.0 precursor): the LAYOUT carries
 # title + description only (SSG-owned frontmatter facts). Canonical, OG,
@@ -284,6 +284,12 @@
                 {% for scheme in site.schemes %}<option value="{{ scheme }}">{{ scheme }}</option>
                 {% endfor %}
             </select>
+        </div>
+        <div class="sidebar-section">
+            <div class="sidebar-title">Site</div>
+            <ul class="sidebar-nav">
+                <li><a href="{{ site.site_url }}">Back to mycelium.creadev.org</a></li>
+            </ul>
         </div>
     </aside>
 

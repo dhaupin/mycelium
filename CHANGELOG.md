@@ -57,6 +57,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `docs/cli.md` collides with the product `docs/CLI.md`, `docs/theme.md`
   documents coreforge rather than mycelium, and `packs/README.md` links to a
   coreforge `MANIFEST.md` this repo does not carry.
+- **Suite chrome and content cleanup (T158).** The web and docs footers credit
+  Creadev.org and link `https://creadev.org`; the app launcher lists the full
+  20-app suite; the docs sidebar links back to `mycelium.creadev.org`. Stale
+  coreforge 1.4.1 references, test counts, and the old "MYCS4 is planned"
+  codec copy are corrected.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
   `web/src`, and `web/public` with coreforge 1.5.0. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.
@@ -224,7 +229,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **0.3.0 boundary hardening (T158).** Snapshot `index_kwargs` are limited to
+- **0.3.0 boundary hardening (T159).** Snapshot `index_kwargs` are limited to
   the supported index parameters and must be finite, so a loaded snapshot can
   no longer override `path`, `dim`, or index mode. Remote snapshot and
   replication readers refuse a redirect that leaves the original scheme and

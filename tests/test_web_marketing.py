@@ -63,9 +63,51 @@ def test_research_hub_links_the_geometry_and_store_proofs():
 def test_footer_carries_the_org_and_registry_links():
     site = SITE.read_text(encoding="utf-8")
     footer = (ROOT / "web" / "src" / "components" / "Footer.jsx").read_text(encoding="utf-8")
-    assert "Creadev" in site
+    assert "Creadev.org" in site
+    assert "https://creadev.org" in site
+    assert "© {year}" in footer
     assert "site.npm" in footer
     assert "site.docs" in footer
+
+
+def test_suite_launcher_lists_the_full_creadev_family():
+    site = SITE.read_text(encoding="utf-8")
+    for app_id in (
+        "vant",
+        "coreforge",
+        "monoforge",
+        "crashtest",
+        "eyestruct",
+        "poststruct",
+        "govstruct",
+        "memstruct",
+        "gamestruct",
+        "prestruct",
+        "freestruct",
+        "gistory",
+        "stegoframe",
+        "audithole",
+        "migrare",
+        "packstruct",
+        "creadev",
+        "synmergia",
+        "tresridge",
+        "railyard",
+    ):
+        assert f"id: '{app_id}'" in site, app_id
+    assert site.count("order:") == 20
+
+
+def test_docs_sidebar_links_back_to_the_site():
+    layout = (ROOT / "docs" / "_layouts" / "default.html").read_text(encoding="utf-8")
+    assert "Back to mycelium.creadev.org" in layout
+    assert 'href="{{ site.site_url }}"' in layout
+
+
+def test_agent_page_documents_every_exit_code():
+    agent = _text("Agent.jsx")
+    for code in ("'0'", "'2'", "'3'", "'4'", "'5'"):
+        assert code in agent, code
 
 
 def test_install_page_names_every_registry_and_the_source_path():
@@ -164,6 +206,7 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         ROOT / "docs" / "index.md",
         ROOT / "docs" / "AUDIT.md",
         ROOT / "docs" / "BENCHMARK.md",
+        ROOT / "docs" / "CODECS.md",
         ROOT / "experiments" / "web_marketing.py",
     ]
     stale = (
@@ -171,6 +214,9 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         "23 skipped",
         "ready to promote",
         "918-document",
+        "1.4.1",
+        "ten family apps",
+        "MYCS4 is the planned generic container",
         "Not real yet: network shards, replication",
         "0.1.x",
         "nothing hidden",
@@ -192,3 +238,5 @@ def test_docs_shell_keeps_the_static_bestiary_default():
     assert "/assets/site.css" in layout
     assert "default_scheme: bestiary" in config
     assert "schemes: [bestiary, golden, jade, petrol]" in config
+    assert "org_name: Creadev.org" in config
+    assert "org_url: https://creadev.org" in config

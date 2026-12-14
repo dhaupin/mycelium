@@ -218,3 +218,10 @@ def test_pages_load_the_generated_theme_boot():
         html = page.read_text(encoding="utf-8")
         assert "theme-boot.js" in html
         assert "theme-default.js" not in html
+
+
+def test_footer_credits_creadev_and_lists_the_suite():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert re.search(r"©.*Creadev\.org", html)
+    assert 'href="https://creadev.org"' in html
+    assert html.count('class="apps-menu__link"') == 20
