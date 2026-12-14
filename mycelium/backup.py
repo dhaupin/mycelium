@@ -113,8 +113,8 @@ class BackupStore:
         return entry
 
     def prune(self, keep: int = 10):
-        if keep < 0:
-            raise ValueError("keep must not be negative")
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 0:
+            raise ValueError("keep must be a non-negative integer")
         backups = self.list()
         backups.sort(key=lambda entry: entry.get("created") or "", reverse=True)
         removed = []

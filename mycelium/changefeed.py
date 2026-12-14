@@ -14,6 +14,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,7 +56,12 @@ class ChangeFeed:
         self._maybe_rotate()
         records = []
         seq = self._seq
-        for operation in operations:
+        for position, operation in enumerate(operations):
+            if not isinstance(operation, Mapping):
+                raise TypeError(f"operation {position} must be a mapping")
+            key = operation.get("key")
+            if not isinstance(key, str) or not key:
+                raise ValueError(f"operation {position} needs a non-empty string key")
             seq += 1
             name = operation.get("op")
             if name == "put":
@@ -64,7 +70,7 @@ class ChangeFeed:
                     "seq": seq,
                     "created": datetime.now(timezone.utc).isoformat(),
                     "op": "put",
-                    "key": operation.get("key"),
+                    "key": key,
                     "vector": vector,
                     "payload": operation.get("payload"),
                 }
@@ -73,7 +79,7 @@ class ChangeFeed:
                     "seq": seq,
                     "created": datetime.now(timezone.utc).isoformat(),
                     "op": "delete",
-                    "key": operation.get("key"),
+                    "key": key,
                 }
             else:
                 raise ValueError(f"unknown change operation: {name!r}")

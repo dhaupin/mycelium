@@ -286,8 +286,8 @@ class BranchStore:
         return entry
 
     def gc(self, keep: int = 10):
-        if keep < 0:
-            raise ValueError("keep must not be negative")
+        if isinstance(keep, bool) or not isinstance(keep, int) or keep < 0:
+            raise ValueError("keep must be a non-negative integer")
         branches = self.list()
         branches.sort(key=lambda entry: entry.get("created") or "", reverse=True)
         keep_names = {entry["name"] for entry in branches[:keep]}

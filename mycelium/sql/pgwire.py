@@ -270,6 +270,12 @@ class PgConnection:
         for _ in range(result_format_count):
             result_formats.append(_read_i16(payload, offset))
             offset += 2
+        if any(value not in (0, 1) for value in formats):
+            await self._error(SQLError("unknown parameter format code", "08P01"))
+            return
+        if any(value not in (0, 1) for value in result_formats):
+            await self._error(SQLError("unknown result format code", "08P01"))
+            return
         if any(value == 1 for value in formats):
             await self._error(SQLError("binary parameter format is not supported yet", "0A000"))
             return

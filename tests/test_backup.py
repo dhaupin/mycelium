@@ -38,6 +38,8 @@ def test_backup_verify_restore_and_prune(tmp_path):
         finally:
             restored.close()
 
+        with pytest.raises(ValueError, match="non-negative integer"):
+            store.prune(keep=1.5)
         pruned = store.prune(keep=1)
         assert pruned["kept"] == ["second"]
         assert pruned["removed"] == ["first"]

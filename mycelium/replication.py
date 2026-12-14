@@ -13,11 +13,14 @@ seeding a second database without exporting and importing the whole file.
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
+
+from .http_util import open_url
 
 
 def _reject_constant(value: str):
@@ -234,10 +237,18 @@ class HttpReplicationTarget:
         timeout: float = 30.0,
         page_size: int = 1000,
     ):
-        if not base_url.startswith(("http://", "https://")):
+        if not isinstance(base_url, str) or not base_url.startswith(
+            ("http://", "https://")
+        ):
             raise ValueError("base_url must start with http:// or https://")
         if not isinstance(collection, str) or not collection:
             raise ValueError("collection must be a non-empty string")
+        try:
+            timeout_value = float(timeout)
+        except (TypeError, ValueError) as error:
+            raise ValueError("timeout must be a positive number") from error
+        if not math.isfinite(timeout_value) or timeout_value <= 0:
+            raise ValueError("timeout must be a positive number")
         if (
             isinstance(page_size, bool)
             or not isinstance(page_size, int)
@@ -248,7 +259,7 @@ class HttpReplicationTarget:
         self.base_url = base_url.rstrip("/")
         self.collection = collection
         self.token = token
-        self.timeout = timeout
+        self.timeout = timeout_value
         self.page_size = page_size
         self._records = None
 
@@ -272,7 +283,7 @@ class HttpReplicationTarget:
         if self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_url(request, timeout=self.timeout) as response:
                 raw = response.read()
                 try:
                     payload = (

@@ -252,6 +252,12 @@ def test_non_ascii_authorization_is_rejected_without_a_crash(tmp_path):
         server.stop()
 
 
+def test_snapshot_acl_names_must_not_be_a_string(tmp_path):
+    path, _, _, _ = make_snapshot(tmp_path)
+    with pytest.raises(ValueError, match="iterable"):
+        SnapshotServer({"remote": path}, snapshot_acl={"reader": "remote"})
+
+
 def test_stop_before_start_closes_without_waiting(tmp_path):
     path, _, _, _ = make_snapshot(tmp_path)
     server = SnapshotServer({"remote": path}, token="secret")

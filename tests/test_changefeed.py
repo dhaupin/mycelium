@@ -97,6 +97,17 @@ def test_feed_is_opt_in_and_rejects_bad_input(tmp_path):
         feed.read(limit=0)
 
 
+def test_append_rejects_non_mapping_operations_and_empty_keys(tmp_path):
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
+    with pytest.raises(TypeError, match="mapping"):
+        feed.append(["not-a-mapping"])
+    with pytest.raises(ValueError, match="non-empty string key"):
+        feed.append([{"op": "delete", "key": ""}])
+    with pytest.raises(ValueError, match="non-empty string key"):
+        feed.append([{"op": "delete", "key": 1}])
+    assert not feed.path.exists() or feed.path.read_text() == ""
+
+
 def test_failed_append_does_not_consume_a_sequence(tmp_path):
     feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
     with pytest.raises(ValueError, match="unknown change operation"):

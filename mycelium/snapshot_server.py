@@ -119,6 +119,8 @@ def _normalize_snapshots(snapshots) -> dict[str, Path]:
 def _normalize_acl(snapshot_acl, snapshots) -> dict[str, frozenset[str]]:
     acl: dict[str, frozenset[str]] = {}
     for token, names in (snapshot_acl or {}).items():
+        if isinstance(names, (str, bytes)):
+            raise ValueError("snapshot ACL names must be an iterable, not a string")
         allowed = frozenset(names)
         unknown = allowed - set(snapshots)
         if unknown:

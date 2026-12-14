@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
 import warnings
 import zipfile
@@ -47,6 +48,20 @@ from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 AUTO_INDEX_THRESHOLD = 50_000
 
 SNAPSHOT_VERSION = 1
+INDEX_KWARG_NAMES = frozenset(
+    {
+        "probes",
+        "candidates",
+        "affine",
+        "cell_scale",
+        "nlist",
+        "nprobe",
+        "seed",
+        "train_sample",
+        "adaptive_nprobe",
+        "adaptive_extra",
+    }
+)
 
 
 def _reject_constant(value: str):
@@ -1244,6 +1259,21 @@ class MyceliumKV:
             index_kwargs = meta.get("index_kwargs", {})
             if not isinstance(index_kwargs, dict):
                 raise ValueError("snapshot index_kwargs must be an object")
+            if any(not isinstance(key, str) for key in index_kwargs):
+                raise ValueError("snapshot index kwargs keys must be strings")
+            unknown_index_kwargs = sorted(
+                set(index_kwargs) - INDEX_KWARG_NAMES
+            )
+            if unknown_index_kwargs:
+                raise ValueError(
+                    "snapshot has unsupported index kwargs: "
+                    + ", ".join(unknown_index_kwargs)
+                )
+            if any(
+                isinstance(value, float) and not math.isfinite(value)
+                for value in index_kwargs.values()
+            ):
+                raise ValueError("snapshot index kwargs must be finite")
             compact_meta = meta.get("compact") or {}
             if not isinstance(compact_meta, dict):
                 raise ValueError("snapshot compact metadata must be an object")

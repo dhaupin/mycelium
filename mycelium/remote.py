@@ -13,6 +13,7 @@ that ignores ``Range`` instead of silently accepting a full-object response.
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 import urllib.error
@@ -22,6 +23,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from .http_util import open_url
 from .portable4 import (
     SECTION_CODES,
     SECTION_KEY_BLOB,
@@ -89,7 +91,13 @@ class HttpRangeSource:
         if token and not any(name.lower() == "authorization" for name in merged):
             merged["Authorization"] = f"Bearer {token}"
         self.headers = merged
-        self.timeout = float(timeout)
+        try:
+            timeout_value = float(timeout)
+        except (TypeError, ValueError) as error:
+            raise ValueError("timeout must be a positive number") from error
+        if not math.isfinite(timeout_value) or timeout_value <= 0:
+            raise ValueError("timeout must be a positive number")
+        self.timeout = timeout_value
         self._size: int | None = None
         self._etag: str | None = None
 
@@ -146,7 +154,7 @@ class HttpRangeSource:
     def _discover_size(self) -> int:
         request = urllib.request.Request(self.url, method="HEAD", headers=self.headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_url(request, timeout=self.timeout) as response:
                 length = response.headers.get("Content-Length")
                 etag = response.headers.get("ETag")
                 if length is not None:
@@ -181,7 +189,7 @@ class HttpRangeSource:
             self.url, method=method, headers={**self.headers, **headers}
         )
         try:
-            response = urllib.request.urlopen(request, timeout=self.timeout)
+            response = open_url(request, timeout=self.timeout)
             if urlsplit(response.geturl()).scheme not in ("http", "https"):
                 response.close()
                 raise ValueError("HTTP redirect left http(s)")

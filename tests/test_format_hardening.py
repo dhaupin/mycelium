@@ -21,6 +21,7 @@ from mycelium import MyceliumDB
 from mycelium import portable4
 from mycelium.portable import MAGIC, read_snapshot
 from mycelium.portable_reader import load_portable
+from mycelium.store.kv import MyceliumKV
 from mycelium.store.delta import (
     MAGIC as DELTA_MAGIC,
     DeltaRecord,
@@ -106,6 +107,21 @@ def test_append_wal_rejects_non_finite_vectors(tmp_path):
             [{"op": "put", "key": "k", "vector": [float("nan")], "payload": {}}],
         )
     assert not journal.exists()
+
+
+def test_snapshot_rejects_index_kwargs_that_override_store_options(tmp_path):
+    path = tmp_path / "index-kwargs.npz"
+    store = MyceliumKV(8, index="e8pq", compact=True, auto_flush=False)
+    store.put("k", [0.0] * 8, {"ok": True})
+    store.flush(path)
+    with np.load(path, allow_pickle=False) as data:
+        arrays = {name: data[name] for name in data.files}
+    meta = json.loads(str(arrays["meta"]))
+    meta["index_kwargs"] = {"path": str(tmp_path / "escape.npz")}
+    arrays["meta"] = np.array(json.dumps(meta))
+    np.savez_compressed(path, **arrays)
+    with pytest.raises(ValueError, match="unsupported index kwargs"):
+        MyceliumKV.load(path)
 
 
 def test_read_delta_rejects_non_finite_payloads(tmp_path):
