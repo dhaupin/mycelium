@@ -711,10 +711,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.5.0: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. The cutover is
-  live (T150): the public site and `docs.creadev.org/mycelium` both serve the
-  new build. See [DEPLOY.md](./DEPLOY.md).
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.5.1: the React site
+  shell and Jekyll docs rig; it explicitly has no server layer. 1.5.1 fixes the
+  adopter paint-scheme gate to read `web/src/themes/active.css`; no template
+  surface changed. The cutover is live (T150): the public site and
+  `docs.creadev.org/mycelium` both serve the new build. See
+  [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
   carries corpus hashes and licenses; `experiments/scale_contract.py validate`
@@ -1166,3 +1168,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   removes its temporary file on failure. The bounded reliability runner has 14
   scenarios. Report: `labs/reports/T174_WAL_INTEGRITY.md`; tests:
   `tests/test_wal_integrity.py`.
+- T175: the site rig is coreforge 1.5.1. The patch fixes the adopter
+  paint-scheme gate to read `web/src/themes/active.css` instead of the
+  shell-only `default.css`; no template surface changed. `package.json`,
+  `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1. The shell
+  `docs/cli.md` and `docs/theme.md` stay omitted; the first collides with the
+  product `docs/CLI.md` and both describe coreforge. Report:
+  `labs/reports/T175_COREFORGE_151.md`.

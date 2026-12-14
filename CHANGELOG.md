@@ -38,6 +38,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Coreforge 1.5.1 (T175).** The site rig moves from coreforge 1.5.0 to
+  1.5.1. The patch fixes `check-theme-parity` to read the adopter's
+  `web/src/themes/active.css` instead of the shell-only `default.css`, so
+  `coreforge doctor` passes on the tree the site actually carries. No template
+  surface changed. `docs/cli.md` and `docs/theme.md` stay omitted because they
+  document coreforge and `docs/cli.md` collides with the product `docs/CLI.md`.
+  Report: `labs/reports/T175_COREFORGE_151.md`.
 - **Canonical version source (T168).** `pyproject.toml` is the local version
   source for the release scripts. Static docs and site source no longer restate
   the current version; `check_docs.py` rejects version drift, including
