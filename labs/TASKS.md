@@ -7,7 +7,10 @@ body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
 merged. T163 is done: `v0.3.0` is tagged at `a92c88e`, release run
 `49229716769` is fully green, and npm, PyPI, native PyPI (four wheels), and
-crates.io publish `0.3.0`; the `verify` job passed.
+crates.io publish `0.3.0`; the `verify` job passed. T164 is done: the 0.3.0
+1M SIFT E8-IVF direct path measures recall@10 0.998995, p50 5.60 ms, p99
+6.65 ms, 177.4 QPS, and 4,815.7 MB peak RSS under an 8 GiB cap, so the direct
+p99 20 ms gate is met. Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -35,7 +38,7 @@ build peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
 Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
 disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
 24-hour soak still needs a durable host. T140 freezes the formats and T145 adds
-`persist_index=False`; next is 0.3.0. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
+`persist_index=False`; 0.3.0 is released and T164 closes the direct 1M p99 gate. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
 and fully
 published. T156 is the generated release ledger: `scripts/generate_releases.py`
 reads CHANGELOG.md and the four public registries into
@@ -217,7 +220,7 @@ future hypha work must not reuse the branch name.
 | T120 | 0.2.0 public surface sweep | done | `/releases` page with registry and provenance links; footer/nav link; stale homepage "Not yet" claims replaced with shipped HTTP API, SQL, branches, backups, transactions, replication, and shards; lane evidence now labeled with its measured code version; sitemap rebuilt |
 | T121 | 1M memory, reopen, and bounded S3/S5 evidence | done | 1M SIFT1M `e8ivf` warm/reopen: recall 0.99799, p50 87.87 ms, 9.98 QPS, 10.4 GB peak, 105.6 s reopen; bounded 200k 4-shard slice; 60 s soak and 200/200 MYCS4 fuzz; reports `labs/reports/T121_MEMORY.md`, `S3_SHARDS.md`, `S5_RELIABILITY.md` |
 | T122 | Token-scoped remote MYCS4 access | done | `SnapshotServer` + `serve-snapshots` serve named MYCS4 files with HEAD/Range/ETag and read/write/admin bearer scopes; optional per-token snapshot ACL; `RemoteSnapshot.open(token=...)`, `--token-file`/`--token-env`, Node `token` parity; report `labs/reports/T122_REMOTE_TOKENS.md` |
-| T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met, PRD p99 20 ms still open; report `labs/reports/T123_QUERY_FAST_PATH.md` |
+| T123 | Query-path v1: native f32 IVF scan | done | 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms, p95 20.25 ms, p99 23.00 ms, 65.7 QPS, 9.62 GB peak; native f32 full/subset scan, AVX2/FMA kernel with scalar fallback, Rayon rows, cached per-cell ids, chunk scan without gather/upcast, query breakdown; p50 target met; p99 was open at this revision and T132/T164 later closed it; report `labs/reports/T123_QUERY_FAST_PATH.md` |
 | T124 | E8 parity-tie shadow fix | done | Python parity repair uses stable coordinate order; native and Node already use index order. The soak vector that clipped two equal-magnitude coordinates now encodes identically in Python, native, and Node. Full `MYCELIUM_NATIVE=shadow` suite: 831 passed. Tests: `tests/test_native_bridge.py`, `tests/codec_golden.test.mjs` |
 | T125 | AArch64 NEON f32 scan | done | `l2_f32_neon` uses four f32 lanes with `vmlaq_f32`; `l2_kernel()` selects it on aarch64. `cargo check --target aarch64-unknown-linux-gnu --features python` clean; ARM CI run `49024576161` passed native-python and the aarch64 wheel. No aarch64 latency measurement yet; report `labs/reports/T125_AARCH64_NEON.md` |
 | T126 | WAL frame checksums | done | `MYCW2` frames carry CRC-32; mutation fails replay and reports `reason: "checksum"`; `MYCW1` remains readable and is rewritten as `MYCW2` on append. Tests: `tests/test_wal.py`; report `labs/reports/T126_WAL_CHECKSUMS.md`; docs: `docs/FORMAT.md`, `docs/DB.md` |
@@ -250,6 +253,7 @@ future hypha work must not reuse the branch name.
 | T159 | Packstruct and poststruct content gates | done | Exact devDeps `packstruct@1.1.5` and `poststruct@1.5.0`; site pack `packs/public/mycelium-content/` covers footer, suite apps, audience/legal copy, install surfaces, release ledger, sitemap, theme boot, and stale copy; `npm run lint:packs` gates the pack tree; `npm run content` composes pack lint + tree gates; poststruct audits through `coreforge check-shipped`; web CI runs both after the build |
 | T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python at T160 (current suite 943 Python, 17 native tests skipped, 960 with the native wheel), 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
 | T163 | Cut the 0.3.0 release | done | docs/dependency truth pass and 0.3.0 Rust/native/Python/npm dry-runs are green: `cargo publish --dry-run` packages 19 files / 30.8 KiB compressed, the native wheel imports and passes 28 bridge tests, `npm pack` is 15 files / 262.9 kB, and PyPI wheel + sdist build; pre-release hardening replaces SQL `LIKE` regex backtracking with a wildcard matcher, rejects oversized `MYCS4` canonical numbers, rejects symlinked backup/branch artifacts, caps HTTP replication bodies at 64 MiB, and moves `pyo3` to 0.29.3 plus `numpy` 0.29.0 (RUSTSEC-2026-0176); a second pass verifies backup checksums before restore, rejects symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget, SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into validation errors, and validates canonical JSON keys before sorting; gates: 970 Python, 247 Node, 16 Rust, 27 sidecar, `cargo audit` clean, docs/release checks green; bumped `pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, `package.json`, both lockfiles, `CHANGELOG.md`, and the generated release ledger; tag `v0.3.0` is pushed at `a92c88e`; release run `49229716769` is fully green and all four registries publish 0.3.0; the tag is the first live exercise of T161/T162 |
+| T164 | 0.3.0 1M p99 confirmation | done | 1M SIFT1M `e8ivf` nprobe 8, 200 queries, compact, warm index/reopen, 8 GiB cap: recall@10 0.998995, p50 5.60 ms, p95 6.40 ms, p99 6.65 ms, 177.4 QPS, 4,815.7 MB peak RSS, shell guard 5.73 GB; direct p99 20 ms gate met; HTTP concurrency 4 at nprobe 8 is p99 24.92 ms, so T137 nprobe 4 remains the service setting; compact reopen recall is 0.9945 on 1,000 queries (decoded-vector rerank), below the 0.995 lane floor; report `labs/reports/T164_1M_P99.md`; receipt `labs/data/t164_1m_p99.json` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -2878,7 +2882,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Receipt: `labs/data/t123_1m.json`; report:
   `labs/reports/T123_QUERY_FAST_PATH.md`.
 - Limits: the measured host is 4-core x86_64; aarch64 uses the scalar fallback
-  until a NEON kernel exists. p99 misses the PRD 20 ms gate by 3 ms.
+  until a NEON kernel exists. p99 missed the PRD 20 ms gate by 3 ms at T123; T164 later measured 6.65 ms on 0.3.0.
 - T124 fixes the shadow mismatch: Python's parity repair now uses stable
   coordinate order, matching native and Node. Full `MYCELIUM_NATIVE=shadow` is
   green (831 passed).

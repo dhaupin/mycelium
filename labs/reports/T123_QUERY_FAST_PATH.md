@@ -1,5 +1,10 @@
 # T123: Query-path v1 native float32 IVF scan
 
+> **Update 2026-12-14:** T132/T133 closed the p99 gap this report records.
+> T164 re-ran the 0.3.0 code on 1M SIFT1M at recall@10 0.998995, p50 5.60 ms,
+> p99 6.65 ms, and 4,815.7 MB peak RSS. The T123 result below is historical.
+> See `T164_1M_P99.md` and `labs/data/t164_1m_p99.json`.
+
 Date: 2026-12-12. Scope: SIFT1M, 1M x 128D, `e8ivf`, `nprobe=8`,
 `candidates=300`, `compact=True`, `--warm-index --reopen`, 200 evaluation
 queries, 12 GB RSS abort threshold. This is a 1M result, not a 10M claim.
@@ -104,7 +109,8 @@ Regression coverage:
   measured here.
 - This is a 1M result. The 10M gate and 24-hour soak still need the durable
   host.
-- p99 is 23.00 ms, so the `PRD_SCALE` local p99 20 ms gate is not met yet.
+- p99 was 23.00 ms at T123, so the `PRD_SCALE` local p99 20 ms gate was not
+  met at this revision. T132/T133 closed it; T164 confirms 6.65 ms on 0.3.0.
 - nprobe 6 control: recall 0.9905, p50 11.18 ms, p99 22.31 ms, 80.8 QPS.
   Lowering probes does not close the p99 gate and breaks the 0.995 recall
   floor, so it is not a promotion candidate.

@@ -979,8 +979,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   caches per-cell id arrays. `last_timing` and `query_breakdown_ms` expose
   scan/rerank/total. 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms,
   p99 23.00 ms, 65.7 QPS, 9.62 GB peak (T121: 87.87 ms, 9.98 QPS). p50 target
-  met; PRD p99 20 ms still open. Report: `labs/reports/T123_QUERY_FAST_PATH.md`;
-  receipt: `labs/data/t123_1m.json`.
+  met. T132/T133 later closed the p99 gap; T164 confirms 0.3.0 at recall
+  0.998995, p50 5.60 ms, p99 6.65 ms, 4,815.7 MB peak. Reports:
+  `labs/reports/T123_QUERY_FAST_PATH.md`,
+  `labs/reports/T164_1M_P99.md`; receipts: `labs/data/t123_1m.json`,
+  `labs/data/t164_1m_p99.json`.
+- T164: 0.3.0 1M SIFT1M `e8ivf` nprobe 8 re-run under an 8 GiB cap: recall
+  0.998995, p50 5.60 ms, p95 6.40 ms, p99 6.65 ms, 177.4 QPS, 4,815.7 MB peak
+  RSS; shell guard peak 5.73 GB. The direct p99 20 ms gate is met. HTTP
+  concurrency 4 at nprobe 8 is still p99 24.92 ms; T137's nprobe 4 setting is
+  the measured service path. Compact reopen reranks decoded vectors and
+  measured 0.9945 recall@10 on 1,000 queries, below the 0.995 lane floor; a
+  100k control showed identical candidate lists, so this is the documented
+  compact tradeoff. Report: `labs/reports/T164_1M_P99.md`; receipt:
+  `labs/data/t164_1m_p99.json`.
 - T124: the E8 parity repair now uses a stable sort in
   `PackedE8Codec._quantize_block`. When two clipped coordinates tie at the
   magnitude limit, Python, native, and Node all adjust the lower index. The
