@@ -25,6 +25,11 @@ if (!existsSync(join(root, 'web', 'dist', 'index.html'))) {
   console.error('eyes: web/dist is missing - run `npm run build` first')
   process.exit(2)
 }
+const fontconfig = join(root, 'labs', '.eyes', 'fonts.conf')
+if (process.platform === 'linux' && existsSync(fontconfig) && !process.env.FONTCONFIG_FILE) {
+  process.env.FONTCONFIG_FILE = fontconfig
+}
+
 const pkg = require.resolve('eyestruct/package.json')
 const cli = join(dirname(pkg), 'bin', 'eyestruct.js')
 const { manifest } = require('eyestruct')

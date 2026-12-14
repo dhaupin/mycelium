@@ -46,6 +46,13 @@ executable under `browser-exec`, so a machine with a different Chrome uses that
 path only when it is installed there. Set `EYESTRUCT_BROWSER=/path/to/chrome` to
 override the pin for a one-off look.
 
+`labs/.eyes/fonts.conf` pins grayscale antialiasing and hinting. Hosted runners
+default to subpixel rendering even with the same DejaVu Sans font, which changes
+text edges while leaving the layout identical. On Linux, `scripts/eyes.mjs`
+exports `FONTCONFIG_FILE` for the browser unless the caller already set one, so
+local captures and CI compare the same raster. On other platforms the host font
+stack still applies; the CI lane is Linux.
+
 `eyes:check` starts a short-lived local server, walks the manifest, and compares
 each fresh PNG to `labs/.eyes/<route>/<view>/current.png`. A failure prints the
 slot and leaves the candidate in `labs/.eyes-candidates/`. Open the PNG, decide
