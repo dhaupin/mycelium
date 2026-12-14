@@ -348,7 +348,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   both lockfiles and rejects a version in `web/package.json`;
   `check_docs.py` rejects release-version literals outside
   `CHANGELOG.md`, `labs/TASKS.md`, `labs/DECISIONS.md`, and `labs/reports/`.
-  Tests at that pass: 976 Python, 247 Node, 27 sidecar.
+  Tests at that pass: 979 Python, 247 Node, 27 sidecar.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
@@ -1158,3 +1158,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   top-10 microbenchmark measured 5.30-5.80 ms with argsort and 1.32-1.77 ms
   with the new path. Report: `labs/reports/T173_TOPK_FALLBACK.md`; tests:
   `tests/test_l2.py`.
+- T174: WAL damage is visible to read-only readers, and a failed append rolls
+  back. `read_records(repair=False, report=...)` reports `deferred: true` and
+  `truncated_bytes: 0` without touching the file, so a read-only `verify()`
+  fails closed instead of accepting the clean prefix. `append_records()`
+  truncates a failed write/fsync back to its previous length, and `_replace()`
+  removes its temporary file on failure. The bounded reliability runner has 14
+  scenarios. Report: `labs/reports/T174_WAL_INTEGRITY.md`; tests:
+  `tests/test_wal_integrity.py`.

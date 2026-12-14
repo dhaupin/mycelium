@@ -616,9 +616,11 @@ bit-flipped snapshots, MYCS3 truncation/checksum, MYCS4 section CRC, an injected
 atomic-replace failure, a second writer, stale-WAL restore, and corrupt restore.
 Fuzz rejects 200/200 MYCS3 and 199/200 MYCS4 cases with no non-`ValueError`
 outcome; the one accepted MYCS4 mutation lands in unchecksummed reserved header
-padding. The WAL is the negative result: 200/200 mutated logs opened because
-frames have no checksum, so the repair path is best-effort rather than an
-integrity check. The 60 s soak completes 546 cycles and 41,770 operations with
+padding. The WAL was the negative result at the time: 200/200 mutated `MYCW1` logs
+opened because frames had no checksum. T126 added the `MYCW2` CRC-32 frame
+format, and T174 adds read-only deferred damage reporting and failed-append
+rollback, so the current reader fails closed instead of replaying altered
+frames. The 60 s soak completes 546 cycles and 41,770 operations with
 0 errors, `verify()` true, p50 14.61 ms, p99 650.72 ms, and RSS 47.1 -> 75.0 MB.
 The slice found and fixed a real break: a bit-flipped compressed `.npz` leaked
 `zlib.error` from `MyceliumDB.open()`; `mycelium/store/kv.py` now wraps it as

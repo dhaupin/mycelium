@@ -48,6 +48,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   probes. At 1M that is `nlist=244, nprobe=23`; recall measured 0.9890.
   Existing snapshots and explicit indexes keep their stored settings.
 
+### Fixed
+
+- **WAL damage visibility and append rollback (T174).** A read-only open now
+  reports a damaged WAL tail with `deferred: true` and leaves the file
+  untouched, so `verify()` fails closed instead of accepting the clean prefix.
+  A failed write or fsync rolls the WAL back to its previous length before the
+  error returns, so an unacknowledged frame cannot replay later. Report:
+  `labs/reports/T174_WAL_INTEGRITY.md`.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

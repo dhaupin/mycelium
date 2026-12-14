@@ -1,8 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T161 and T162 are done and the tag ladder is green on a dry run.
-The `release` job creates or updates the GitHub Release from the dated CHANGELOG
+Current focus: T174 is done on `db/wal-integrity`; no PR yet. The `release` job
+creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
 merged. T163 is done: `v0.3.0` is tagged at `a92c88e`, release run
@@ -30,6 +30,10 @@ calibration now drives `mycelium search --calibration` and
 selected measured recall in the explain record. T173 is done: the no-native
 top-k fallback uses `argpartition` plus distance/index ordering, about 3-4x
 faster on a 100k x 64 top-10 microbenchmark while keeping native tie order.
+T174 is done: read-only WAL opens report deferred damage instead of silently
+accepting a damaged tail, and a failed append rolls back to its previous length
+so an unacknowledged frame cannot replay; the bounded reliability slice now
+runs 14 scenarios.
 Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
@@ -281,6 +285,7 @@ future hypha work must not reuse the branch name.
 | T171 | Search plan calibration | done | `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with exact truth and writes `mycelium-search-perf@1`; `SearchCalibration`/`SearchPlan` select the lowest-p99 measured fixed row for a recall/p99 request, and `search_with_budget(calibration=...)` reports the measured recall instead of `None`; synthetic 100k x 64, 1M x 64, digits, nlist, cell-scale, and training-sample receipts committed; T166 SIFT1M auto profile is the default; report `labs/reports/T171_SEARCH_PERF.md` |
 | T172 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the fastest measured fixed plan; 62 targeted tests; report `labs/reports/T172_CALIBRATION_SURFACE.md` |
 | T173 | Pure-Python top-k fallback | done | `mycelium/store/l2.py` uses `argpartition` plus distance/index `lexsort` when `k < rows`, stable argsort when `k` covers the set; native tie order preserved; 100k x 64 top-10 fallback 5.30-5.80 ms -> 1.32-1.77 ms; 2 tests; report `labs/reports/T173_TOPK_FALLBACK.md` |
+| T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

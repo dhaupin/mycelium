@@ -618,8 +618,9 @@ class MyceliumKV:
         """Replay the WAL and record any repair on ``wal_repair``.
 
         Returns the number of applied records. ``wal_repair`` is ``None`` for a
-        clean log or when ``repair`` is off, otherwise the truncation report
-        from :func:`mycelium.store.wal.read_records`.
+        clean log, otherwise the report from
+        :func:`mycelium.store.wal.read_records`. With ``repair=False`` the
+        report carries ``deferred: true`` and the log is left untouched.
         """
         self.wal_repair = None
         if self.log_path is None or not self.log_path.exists():

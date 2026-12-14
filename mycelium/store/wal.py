@@ -328,6 +328,7 @@ def _report_repair(
     removed: int,
     records: list[dict],
     reason: str | None = None,
+    deferred: bool = False,
 ) -> None:
     if report is None:
         return
@@ -341,6 +342,8 @@ def _report_repair(
     }
     if reason is not None:
         repaired["reason"] = reason
+    if deferred:
+        repaired["deferred"] = True
     report.update(repaired)
 
 
@@ -411,10 +414,14 @@ def _legacy_records(
                     line.decode("utf-8"), parse_constant=_reject_constant
                 )
             except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                dropped = _legacy_tail(handle) if report is not None else []
                 if repair:
-                    dropped = _legacy_tail(handle) if report is not None else []
                     truncated = _truncate(path, offset)
-                    _report_repair(report, end - offset if truncated else 0, dropped)
+                    _report_repair(
+                        report, end - offset if truncated else 0, dropped
+                    )
+                else:
+                    _report_repair(report, 0, dropped, deferred=True)
                 return
             offset += len(line)
             yield record
@@ -448,7 +455,10 @@ def read_records(
     Pass a ``report`` dict to observe the repair: on truncation it is filled
     with ``truncated_bytes``, ``dropped_frames``, and the ``keys`` named by the
     dropped frames. A ``MYCW2`` checksum failure also records
-    ``reason="checksum"``. A clean log leaves the dict empty.
+    ``reason="checksum"``. With ``repair=False`` the same damage is reported
+    with ``deferred=True`` and ``truncated_bytes=0``, so a read-only reader
+    can fail closed without mutating the log. A clean log leaves the dict
+    empty.
     """
     path = Path(path)
     if not path.exists() or path.stat().st_size == 0:
@@ -464,26 +474,27 @@ def read_records(
         elif magic == MAGIC:
             version = 2
         else:
-            if repair:
-                truncated = _truncate(path, 0)
-                _report_repair(
-                    report,
-                    end if truncated else 0,
-                    [],
-                    reason="magic",
-                )
+            truncated = _truncate(path, 0) if repair else False
+            _report_repair(
+                report,
+                end if truncated else 0,
+                [],
+                reason="magic",
+                deferred=not repair,
+            )
             return
         offset = 6
         header_size = 8 if version == 2 else 4
 
         def repair_tail(reason: str | None = None) -> None:
-            if not repair:
-                return
             dropped = (
                 _dropped_tail_records(handle, offset, end, version)
                 if report is not None
                 else []
             )
+            if not repair:
+                _report_repair(report, 0, dropped, reason=reason, deferred=True)
+                return
             truncated = _truncate(path, offset)
             _report_repair(
                 report,
@@ -525,13 +536,20 @@ def read_records(
 def _replace(path: Path, data: bytes, fsync: bool) -> None:
     temporary = path.with_name(path.name + ".tmp")
     mode = path.stat().st_mode & 0o7777
-    with open(temporary, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        if fsync:
-            os.fsync(handle.fileno())
-    os.chmod(temporary, mode)
-    os.replace(temporary, path)
+    try:
+        with open(temporary, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
     if fsync:
         try:
             directory = os.open(path.parent, os.O_RDONLY)
@@ -543,12 +561,27 @@ def _replace(path: Path, data: bytes, fsync: bool) -> None:
             pass
 
 
+def _append_bytes(path: Path, data: bytes, fsync: bool) -> None:
+    """Append bytes, rolling the file back if the write or fsync fails."""
+    start = path.stat().st_size if path.exists() else 0
+    try:
+        with open(path, "ab") as handle:
+            handle.write(data)
+            handle.flush()
+            if fsync:
+                os.fsync(handle.fileno())
+    except Exception:
+        _truncate(path, start)
+        raise
+
+
 def append_records(path, records, fsync: bool = False) -> None:
     """Append records in one write and at most one fsync.
 
     A legacy JSON WAL stays JSON. A ``MYCW1`` WAL is rewritten as ``MYCW2`` on
     its first append so new frames carry checksums; existing records are
-    re-encoded into the new format.
+    re-encoded into the new format. A failed append is rolled back to its
+    previous length so an unacknowledged frame cannot replay later.
     """
     records = list(records)
     if not records:
@@ -564,11 +597,7 @@ def append_records(path, records, fsync: bool = False) -> None:
                 json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n"
                 for record in records
             ).encode("utf-8")
-            with open(path, "ab") as handle:
-                handle.write(data)
-                handle.flush()
-                if fsync:
-                    os.fsync(handle.fileno())
+            _append_bytes(path, data, fsync)
             return
         if magic == MAGIC_V1:
             existing = list(read_records(path, repair=False))
@@ -581,10 +610,4 @@ def append_records(path, records, fsync: bool = False) -> None:
             raise ValueError("unknown WAL magic")
     frames = b"".join(encode_record(record, version=version) for record in records)
     empty = not path.exists() or path.stat().st_size == 0
-    with open(path, "ab") as handle:
-        if empty:
-            handle.write(MAGIC)
-        handle.write(frames)
-        handle.flush()
-        if fsync:
-            os.fsync(handle.fileno())
+    _append_bytes(path, (MAGIC if empty else b"") + frames, fsync)

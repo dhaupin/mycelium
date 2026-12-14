@@ -591,7 +591,9 @@ frame = u32 body_length (LE) + u32 crc32(body) (LE) + body
 
 `crc32` is the standard zlib CRC-32 of the body bytes. A mismatch is a damaged
 frame: a writable reader truncates from that frame, reports
-`reason: "checksum"` in the repair record, and does not replay later frames.
+`reason: "checksum"` in the repair record, and does not replay later frames. A
+read-only reader reports the same damage with `deferred: true` and leaves the
+file untouched.
 
 Legacy `MYCW1` logs use the same body format with
 `frame = u32 body_length + body` and no checksum. They remain readable. On the
@@ -620,8 +622,9 @@ Primitives:
 - code = `u16 length` + raw bytes
 
 `MYCW2` has a per-frame CRC. A torn tail or checksum mismatch is truncated on
-repair; a reader must not append after a partial frame. WAL framing and replay
-are Phase 5 work, not part of the Phase 0 shared core.
+writable repair; a failed append is truncated back to its previous length
+before the error returns. A reader must not append after a partial frame. WAL
+framing and replay are Phase 5 work, not part of the Phase 0 shared core.
 
 ## 7. Shard manifests
 
