@@ -1,8 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T175 (coreforge 1.5.1) is done on `db/wal-integrity`; T174 is
-committed at `ebb37d8`; no PR yet. The `release` job
+Current focus: T176 (coreforge 1.7.0) is done on `db/wal-integrity`; T175 is
+committed at `acc5345`; no PR yet. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -36,7 +36,11 @@ accepting a damaged tail, and a failed append rolls back to its previous length
 so an unacknowledged frame cannot replay; the bounded reliability slice now
 runs 14 scenarios. T175 is done: coreforge 1.5.1 is the site rig, the
 paint-scheme parity gate reads `web/src/themes/active.css`, and
-`coreforge doctor` plus the web build pass on the adopter tree.
+`coreforge doctor` plus the web build pass on the adopter tree. T176 is done:
+coreforge 1.7.0 adds `check-lock`, refreshes a moved pin's lock, moves the
+shell CLI reference to `shell-cli/`, and pins the docs lane to freestruct
+1.6.0 and poststruct to 1.6.0; the shell docs join a Site rig nav section,
+and the product docs stay at `/cli/`.
 Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
@@ -290,6 +294,7 @@ future hypha work must not reuse the branch name.
 | T173 | Pure-Python top-k fallback | done | `mycelium/store/l2.py` uses `argpartition` plus distance/index `lexsort` when `k < rows`, stable argsort when `k` covers the set; native tie order preserved; 100k x 64 top-10 fallback 5.30-5.80 ms -> 1.32-1.77 ms; 2 tests; report `labs/reports/T173_TOPK_FALLBACK.md` |
 | T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T175 | Coreforge 1.5.1 site and docs update | done | `coreforge` moves from 1.5.0 to 1.5.1; the adopter parity gate now reads `web/src/themes/active.css`, so `coreforge doctor` passes; `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1; shell `docs/cli.md` and `docs/theme.md` stay omitted; web build passes, docs Jekyll build is CI-only here; report `labs/reports/T175_COREFORGE_151.md` |
+| T176 | Coreforge 1.7.0 site and docs update | done | `coreforge` moves from 1.5.1 to 1.7.0; `poststruct` moves to exact `1.6.0`; the docs lane moves to freestruct `1.6.0`; `check-lock` passes 10 pins; `coreforge doctor` and the 27-route web build pass; shell `docs/shell-cli.md` and `docs/theme.md` are adopted under a Site rig nav section; report `labs/reports/T176_COREFORGE_170.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

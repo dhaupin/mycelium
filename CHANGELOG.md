@@ -38,6 +38,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Coreforge 1.7.0 (T176).** The site rig moves from coreforge 1.5.1 to
+  1.7.0, taking the 1.6.0 update lane with it. `check-lock` now keeps every
+  exact pin and its lock together, and a moved pin refreshes its lock in the
+  same update. The docs lane moves to freestruct 1.6.0, and the root audit pin
+  moves to poststruct 1.6.0. 1.7.0 also moves the shell's own CLI reference to
+  `shell-cli/`, so it no longer collides with the product `/cli/` page. The
+  shell's `docs/shell-cli.md` and `docs/theme.md` are adopted under a Site rig
+  docs section. Report: `labs/reports/T176_COREFORGE_170.md`.
 - **Coreforge 1.5.1 (T175).** The site rig moves from coreforge 1.5.0 to
   1.5.1. The patch fixes `check-theme-parity` to read the adopter's
   `web/src/themes/active.css` instead of the shell-only `default.css`, so

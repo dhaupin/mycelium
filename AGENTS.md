@@ -711,10 +711,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.5.1: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. 1.5.1 fixes the
-  adopter paint-scheme gate to read `web/src/themes/active.css`; no template
-  surface changed. The cutover is live (T150): the public site and
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.7.0: the React site
+  shell and Jekyll docs rig; it explicitly has no server layer. 1.7.0 moves
+  the shell CLI reference to `shell-cli/`, adds `check-lock` and lock refresh
+  on a moved pin, and pins the docs lane to freestruct 1.6.0 and poststruct to
+  1.6.0. The cutover is live (T150): the public site and
   `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
@@ -1175,3 +1176,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/cli.md` and `docs/theme.md` stay omitted; the first collides with the
   product `docs/CLI.md` and both describe coreforge. Report:
   `labs/reports/T175_COREFORGE_151.md`.
+- T176: the site rig is coreforge 1.7.0. `check-lock` keeps the exact pins and
+  their locks together; `update` refreshes a moved pin's lock in the same run.
+  The docs lane pins freestruct 1.6.0 and the root audit pins poststruct 1.6.0.
+  1.7.0 moves the shell's own CLI reference to `shell-cli/`, so the product
+  `/cli/` page is no longer a collision. `docs/shell-cli.md` and
+  `docs/theme.md` are adopted under a Site rig docs section. Report:
+  `labs/reports/T176_COREFORGE_170.md`.

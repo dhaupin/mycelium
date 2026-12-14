@@ -46,7 +46,7 @@ run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
 
-The site and docs cutover is complete: coreforge 1.5.1 builds 27 routes from
+The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
 workspace) and R3 (SQL corpus/crate) remain open.

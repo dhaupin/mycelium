@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.5.1 React app. The source is `site.config.js`,
+The landing is a coreforge 1.7.0 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -410,11 +410,13 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.5.1 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.7.0 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
-the CI gates. 1.5.1 is the adopter parity fix: the paint-scheme gate reads
-`web/src/themes/active.css`, the file this tree carries, instead of the
-shell-only `default.css`. The adoption is recorded in ADR-56.
+the CI gates. 1.7.0 carries the freestruct 1.6.0 docs lane and the
+poststruct 1.6.0 audit pin, adds `check-lock`, refreshes a moved pin's lock
+in the same update, and serves the shell's own CLI reference at `shell-cli/`
+instead of colliding with the site's `cli/` page. The adoption is recorded in
+ADR-56.
 
 What we use:
 
