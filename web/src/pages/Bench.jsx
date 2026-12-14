@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
 const WORKER = '/js/bench-worker.mjs'
 const ISSUE = 'https://github.com/dhaupin/mycelium/issues/new?title=Browser%20benchmark%20field%20report&body=The%20aggregate%20report%20is%20on%20the%20clipboard.%20Paste%20it%20below.%20No%20raw%20vectors%2C%20keys%2C%20payloads%2C%20identifiers%2C%20or%20full%20UA.'
@@ -109,6 +110,7 @@ export default function Bench() {
       queries: 64,
       k: 10,
       memoryBudgetMb: 512,
+      codeVersion: releases.local_version,
     })
   }
 

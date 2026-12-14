@@ -47,8 +47,20 @@ def release_versions() -> list[str]:
     return sorted(set(re.findall(r"^## \[(\d+\.\d+\.\d+)\]", text, re.M)))
 
 
-def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
+def version_patterns() -> list[tuple[str, str]]:
     versions = release_versions()
+    series = sorted(
+        {".".join(version.split(".")[:2]) + ".x" for version in versions}
+    )
+    labels = versions + series
+    return [
+        (label, rf"(?<![\w.])v?{re.escape(label)}(?![\w.])")
+        for label in labels
+    ]
+
+
+def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
+    patterns = version_patterns()
     candidates = [
         path
         for path in files
@@ -62,9 +74,9 @@ def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
     for path in candidates:
         text = path.read_text(encoding="utf-8", errors="replace")
         found = [
-            version
-            for version in versions
-            if re.search(rf"(?<![\w.]){re.escape(version)}(?![\w.])", text)
+            label
+            for label, pattern in patterns
+            if re.search(pattern, text)
         ]
         if found:
             drift.append((path.relative_to(ROOT).as_posix(), found))

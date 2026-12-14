@@ -327,6 +327,7 @@ export async function runBench(options = {}, onProgress = () => {}) {
   const queries = Number(options.queries || DEFAULT_QUERIES);
   const k = Number(options.k || DEFAULT_K);
   const memoryBudgetMb = Number(options.memoryBudgetMb || MEMORY_BUDGET_MB);
+  const codeVersion = options.codeVersion == null ? 'unknown' : String(options.codeVersion);
 
   assert(WORKLOADS.includes(workload), `workload must be one of ${WORKLOADS.join(', ')}`);
   assert(TIERS.includes(tier), `tier must be one of ${TIERS.join(', ')}`);
@@ -364,7 +365,7 @@ export async function runBench(options = {}, onProgress = () => {}) {
     label: 'field',
     generated: new Date().toISOString(),
     engine_path: 'browser-codec-index',
-    code_version: '0.1.0',
+    code_version: codeVersion,
     network: false,
     verification: false,
     consent: 'explicit',

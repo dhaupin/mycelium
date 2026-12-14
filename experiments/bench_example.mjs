@@ -1,11 +1,14 @@
 /* Generate the committed B1 example report from the same fixed workloads. */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_SEED, WORKLOADS, runBench } from '../web/public/js/bench-core.mjs';
 
 const output = fileURLToPath(new URL('../labs/data/browser_bench_example.json', import.meta.url));
+const packageJson = JSON.parse(
+  await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+);
 const runs = [];
 for (const workload of WORKLOADS) {
   runs.push(await runBench({
@@ -16,6 +19,7 @@ for (const workload of WORKLOADS) {
     queries: 16,
     k: 10,
     memoryBudgetMb: 512,
+    codeVersion: packageJson.version,
   }));
 }
 const example = {
