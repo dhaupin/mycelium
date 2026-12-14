@@ -76,7 +76,7 @@
     "coreforge": "1.5.0",
     "packstruct": "1.1.5",
     "poststruct": "1.5.0",
-    "wrangler": "4.172.1"
+    "wrangler": "4.173.1"
   },
   "exports": {
     ".": "./integrations/vant/lib/mycelium-snapshot.js",
