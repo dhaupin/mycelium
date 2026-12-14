@@ -256,6 +256,10 @@ def test_snapshot_acl_names_must_not_be_a_string(tmp_path):
     path, _, _, _ = make_snapshot(tmp_path)
     with pytest.raises(ValueError, match="iterable"):
         SnapshotServer({"remote": path}, snapshot_acl={"reader": "remote"})
+    with pytest.raises(ValueError, match="strings"):
+        SnapshotServer({"remote": path}, snapshot_acl={"reader": [1]})
+    with pytest.raises(ValueError, match="tokens"):
+        SnapshotServer({"remote": path}, snapshot_acl={"": {"remote"}})
 
 
 def test_stop_before_start_closes_without_waiting(tmp_path):
