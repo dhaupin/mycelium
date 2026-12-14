@@ -40,7 +40,13 @@ paint-scheme parity gate reads `web/src/themes/active.css`, and
 coreforge 1.7.0 adds `check-lock`, refreshes a moved pin's lock, moves the
 shell CLI reference to `shell-cli/`, and pins the docs lane to freestruct
 1.6.0 and poststruct to 1.6.0; the shell docs join a Site rig nav section,
-and the product docs stay at `/cli/`.
+and the product docs stay at `/cli/`. T177 is done on `hypha/eyestruct-ui`:
+eyestruct 1.5.0 pins Chrome 159 and commits 24 baselines for six routes at
+1280x800 and 390x844 in dark and light. `?theme=dark|light` and
+`?paint=<scheme>` apply before first paint, `scripts/eyes.mjs` serves
+`web/dist` with the `.mjs` MIME the community page needs, and the `web` CI job
+runs `eyes:gate` plus `eyes:check` and uploads candidates on failure. Docs:
+`docs/VISUAL.md`; commit `2ed5c63`; no PR yet.
 Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
