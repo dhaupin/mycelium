@@ -175,6 +175,14 @@ jobs:
       - run: python scripts/generate_releases.py --check
       - run: npm run lint:packs
       - run: npm run build
+      - name: Font diagnostics
+        run: |
+          fc-match Inter || true
+          fc-match system-ui || true
+          fc-match sans-serif || true
+          fc-match monospace || true
+          fc-match -v Inter | grep -E 'family|file' | head -6 || true
+          fc-list : family | sort -u | sed -n '1,40p'
       - run: npx --yes @puppeteer/browsers@3.3.2 install "chrome@159.0.8154.59" --path "$HOME/.cache/puppeteer"
       - run: npm run eyes:gate
       - run: npm run eyes:check
