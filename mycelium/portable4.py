@@ -105,6 +105,10 @@ class Header:
             raise ValueError(f"MYCS4 snapshot is missing section {section_id}") from None
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"MYCS4 manifest has a non-finite number: {value}")
+
+
 def _canonical_number(value: float) -> str:
     if value == 0:
         return "0"
@@ -367,6 +371,10 @@ def _decode_records(manifest: dict, header: Header, source) -> tuple[list[str], 
     offsets = [struct.unpack_from("<QQ", index, item * 16) for item in range(count + 1)]
     key_blob = read_section(source, header, SECTION_KEY_BLOB)
     payload_blob = read_section(source, header, SECTION_PAYLOAD_BLOB)
+    if offsets[0] != (0, 0):
+        raise ValueError("MYCS4 record index must start at zero")
+    if offsets[-1] != (len(key_blob), len(payload_blob)):
+        raise ValueError("MYCS4 record index does not cover the blobs")
     for (key_start, payload_start), (key_end, payload_end) in zip(offsets, offsets[1:]):
         if key_start > key_end or key_end > len(key_blob):
             raise ValueError("MYCS4 key offsets are invalid")
@@ -379,7 +387,7 @@ def _decode_records(manifest: dict, header: Header, source) -> tuple[list[str], 
     payloads = []
     for index in range(count):
         raw = payload_blob[offsets[index][1] : offsets[index + 1][1]]
-        payloads.append(json.loads(raw.decode("utf-8")) if raw else None)
+        payloads.append(json.loads(raw.decode("utf-8"), parse_constant=_reject_constant) if raw else None)
     return keys, payloads
 
 
@@ -407,7 +415,7 @@ def parse_snapshot(source) -> tuple[dict, bytes]:
         )
     header = read_header(source)
     manifest_bytes = read_section(source, header, SECTION_MANIFEST)
-    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    manifest = json.loads(manifest_bytes.decode("utf-8"), parse_constant=_reject_constant)
     _validate_manifest(manifest)
     if manifest.get("content_hash") != content_hash(manifest):
         raise ValueError("MYCS4 manifest content hash mismatch")
@@ -439,30 +447,53 @@ def read_record(source, index: int, verify_sections: bool = False):
             else FileRangeSource(source)
         )
     header = read_header(source)
-    manifest = json.loads(read_section(source, header, SECTION_MANIFEST).decode("utf-8"))
+    manifest = json.loads(read_section(source, header, SECTION_MANIFEST).decode("utf-8"), parse_constant=_reject_constant)
     _validate_manifest(manifest)
+    if manifest.get("content_hash") != content_hash(manifest):
+        raise ValueError("MYCS4 manifest content hash mismatch")
     count = int(manifest["count"])
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise TypeError("record index must be an integer")
     if index < 0 or index >= count:
         raise IndexError(f"record index {index} is outside 0..{count - 1}")
     index_section = header.section(SECTION_RECORD_INDEX)
+    if index_section.length != (count + 1) * 16:
+        raise ValueError("MYCS4 record index has the wrong length")
     record = source.read(index_section.offset + index * 16, 16)
     next_record = source.read(index_section.offset + (index + 1) * 16, 16)
+    if len(record) != 16 or len(next_record) != 16:
+        raise ValueError("truncated MYCS4 record index")
     key_start, payload_start = struct.unpack("<QQ", record)
     key_end, payload_end = struct.unpack("<QQ", next_record)
     key_section = header.section(SECTION_KEY_BLOB)
     payload_section = header.section(SECTION_PAYLOAD_BLOB)
-    if key_end > key_section.length or payload_end > payload_section.length:
+    if (
+        key_start > key_end
+        or key_end > key_section.length
+        or payload_start > payload_end
+        or payload_end > payload_section.length
+    ):
         raise ValueError("MYCS4 record offsets are outside the blobs")
-    key = source.read(key_section.offset + key_start, key_end - key_start).decode("utf-8")
+    key_raw = source.read(key_section.offset + key_start, key_end - key_start)
+    if len(key_raw) != key_end - key_start:
+        raise ValueError("truncated MYCS4 record key")
     payload_raw = source.read(
         payload_section.offset + payload_start, payload_end - payload_start
     )
-    payload = json.loads(payload_raw.decode("utf-8")) if payload_raw else None
+    if len(payload_raw) != payload_end - payload_start:
+        raise ValueError("truncated MYCS4 record payload")
+    key = key_raw.decode("utf-8")
+    payload = json.loads(payload_raw.decode("utf-8"), parse_constant=_reject_constant) if payload_raw else None
     code_section = header.section(SECTION_CODES)
+    code_nbytes = int(manifest["code_nbytes"])
+    if code_section.length != count * code_nbytes:
+        raise ValueError("MYCS4 codes length does not match the manifest")
     code = source.read(
-        code_section.offset + index * int(manifest["code_nbytes"]),
-        int(manifest["code_nbytes"]),
+        code_section.offset + index * code_nbytes,
+        code_nbytes,
     )
+    if len(code) != code_nbytes:
+        raise ValueError("truncated MYCS4 record code")
     if verify_sections:
         for section_id in (SECTION_MANIFEST, SECTION_RECORD_INDEX, SECTION_KEY_BLOB,
                            SECTION_PAYLOAD_BLOB, SECTION_CODES):

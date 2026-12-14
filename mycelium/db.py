@@ -68,8 +68,8 @@ class ScanView:
         start: str | None = None,
         end: str | None = None,
     ) -> ScanPage:
-        if limit <= 0:
-            raise ValueError("limit must be positive")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("limit must be a positive integer")
         for name, value in (
             ("after", after),
             ("before", before),
@@ -379,10 +379,25 @@ class MyceliumDB:
         try:
             if target.exists() and not overwrite:
                 raise FileExistsError(f"target database already exists: {target}")
-            # The WAL belongs to the database being replaced. Replaying it over
-            # the restored snapshot would resurrect old writes.
-            Path(f"{target}.wal").unlink(missing_ok=True)
-            _atomic_write_bytes(target, data)
+            # The WAL belongs to the database being replaced. Move it aside so
+            # a failed write can put it back instead of losing acknowledged
+            # records along with the old snapshot.
+            wal = Path(f"{target}.wal")
+            saved_wal = None
+            if wal.exists():
+                saved_wal = target.with_name(f".{target.name}.wal-restore-{os.getpid()}")
+                os.replace(wal, saved_wal)
+            try:
+                _atomic_write_bytes(target, data)
+            except Exception:
+                if saved_wal is not None:
+                    try:
+                        os.replace(saved_wal, wal)
+                    except OSError:
+                        pass
+                raise
+            if saved_wal is not None:
+                saved_wal.unlink(missing_ok=True)
         finally:
             lock.release()
 
@@ -877,8 +892,8 @@ class MyceliumDB:
 
     def search(self, vector, k: int = 10, where=None, source=None, **kwargs) -> list[Match]:
         self._check_open()
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
         if source not in (None, "vectors", "codes"):
             raise ValueError("source must be 'vectors', 'codes', or None")
         predicate = compile_where(where)
@@ -906,8 +921,8 @@ class MyceliumDB:
     def search_batch(self, vectors, k: int = 10, **kwargs) -> list[list[Match]]:
         """Search several vectors against the same warmed index."""
         self._check_open()
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
         return [self.search(vector, k=k, **kwargs) for vector in vectors]
 
     def search_with_budget(
@@ -927,8 +942,8 @@ class MyceliumDB:
         calibration is available.
         """
         self._check_open()
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
         self.store._ensure_index()
         budget = SearchBudget.from_dict(budget) if budget is not None else SearchBudget()
         source = budget.source or source or self.scanned
@@ -1114,8 +1129,8 @@ class MyceliumDB:
         ``reverse``. ``after``/``before`` remain cursor bounds.
         """
         self._check_open()
-        if limit <= 0:
-            raise ValueError("limit must be positive")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("limit must be a positive integer")
         for name, value in (
             ("prefix", prefix),
             ("after", after),
@@ -1205,7 +1220,13 @@ class MyceliumDB:
         format: str = "mycs3",
     ):
         self._check_open()
-        if not self.readonly:
+        if self.readonly:
+            if self._pending_wal():
+                raise RuntimeError(
+                    "read-only handle has unflushed WAL records; "
+                    "open the database writable to export"
+                )
+        else:
             self.flush()
         return export_snapshot(
             self.path,

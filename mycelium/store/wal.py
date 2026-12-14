@@ -33,6 +33,10 @@ OP_BATCH = 7
 _MAX_FRAME = 1 << 30
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"WAL payload has a non-finite number: {value}")
+
+
 class _Reader:
     def __init__(self, body: bytes):
         self.body = body
@@ -59,11 +63,17 @@ class _Reader:
         return self._take(self.u16()).decode("utf-8")
 
     def payload(self):
-        return json.loads(self._take(self.u32()).decode("utf-8"))
+        return json.loads(
+            self._take(self.u32()).decode("utf-8"),
+            parse_constant=_reject_constant,
+        )
 
     def vector(self) -> np.ndarray:
         dim = self.u16()
-        return np.frombuffer(self._take(dim * 4), dtype=np.float32).copy()
+        values = np.frombuffer(self._take(dim * 4), dtype=np.float32).copy()
+        if not np.all(np.isfinite(values)):
+            raise ValueError("WAL vector contains a non-finite number")
+        return values
 
     def code(self) -> bytes:
         return self._take(self.u16())
@@ -77,12 +87,18 @@ def _key(key: str) -> bytes:
 
 
 def _payload(payload) -> bytes:
-    encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(
+        payload, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    if len(encoded) > 0xFFFFFFFF:
+        raise ValueError("payload is too long")
     return struct.pack("<I", len(encoded)) + encoded
 
 
 def _vector(vector) -> bytes:
     array = np.asarray(vector, dtype=np.float32).reshape(-1)
+    if not np.all(np.isfinite(array)):
+        raise ValueError("WAL vector contains a non-finite number")
     if len(array) > 0xFFFF:
         raise ValueError("vector is too long")
     return struct.pack("<H", len(array)) + array.tobytes()
@@ -391,8 +407,10 @@ def _legacy_records(
             if not line:
                 return
             try:
-                record = json.loads(line.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
+                record = json.loads(
+                    line.decode("utf-8"), parse_constant=_reject_constant
+                )
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
                 if repair:
                     dropped = _legacy_tail(handle) if report is not None else []
                     truncated = _truncate(path, offset)
@@ -406,8 +424,10 @@ def _legacy_tail(handle) -> list[dict]:
     records: list[dict] = []
     for candidate in handle.readlines():
         try:
-            record = json.loads(candidate.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
+            record = json.loads(
+                candidate.decode("utf-8"), parse_constant=_reject_constant
+            )
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
             continue
         if isinstance(record, dict):
             records.append(record)
@@ -541,7 +561,7 @@ def append_records(path, records, fsync: bool = False) -> None:
             magic = handle.read(6)
         if _is_legacy(path):
             data = "".join(
-                json.dumps(record, separators=(",", ":")) + "\n"
+                json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n"
                 for record in records
             ).encode("utf-8")
             with open(path, "ab") as handle:

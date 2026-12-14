@@ -6,9 +6,11 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pytest
 
 from mycelium import HttpApiServer, MyceliumDB
+from mycelium.http_api import _jsonable
 
 
 def make_db(tmp_path, readonly=False):
@@ -51,6 +53,16 @@ def call(api, method, path, body=None, token=None):
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
     return response.status, json.loads(response.read())
+
+
+def test_stop_before_start_closes_without_waiting(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db)
+    try:
+        api.stop()
+        api.stop()
+    finally:
+        db.close()
 
 
 def test_health_tables_and_query(server):
@@ -296,6 +308,11 @@ def test_auth_read_only_and_errors(tmp_path):
         assert status == 403
         assert body["error"]["code"] == "42501"
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1"})[0] == 200
+        status, body = call(
+            api, "POST", "/v1/query", {"sql": "DELETE FROM documents WHERE id = 'a'"}
+        )
+        assert status == 403
+        assert body["error"]["code"] == "42501"
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "params": "bad"})[0] == 400
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "max_rows": -1})[0] == 400
         assert call(api, "GET", "/v1/collections/documents/records/a")[0] == 200
@@ -379,6 +396,24 @@ def test_scoped_api_keys(tmp_path):
         assert body["error"]["code"] == "42501"
         assert call(api, "DELETE", "/v1/collections/documents/records/d", token="reader")[0] == 403
         assert call(api, "DELETE", "/v1/collections/documents/records/d", token="writer")[0] == 200
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {"sql": "DELETE FROM documents WHERE id = 'a'"},
+            token="reader",
+        )
+        assert status == 403
+        assert body["error"]["code"] == "42501"
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {"sql": "UPDATE documents SET title = 'alpha' WHERE id = 'a'"},
+            token="writer",
+        )
+        assert status == 200
+        assert body["tag"] == "UPDATE 1"
     finally:
         api.stop()
         db.close()
@@ -483,6 +518,30 @@ def test_bad_content_length_and_oversized_body(tmp_path):
         )
         assert status == 400
         assert "too large" in body["error"]["message"]
+
+        status, body = _raw_call(
+            api,
+            "POST",
+            "/v1/query",
+            {"Transfer-Encoding": "chunked"},
+        )
+        assert status == 400
+        assert "chunked" in body["error"]["message"]
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_non_ascii_authorization_is_rejected_without_a_crash(tmp_path):
+    db = make_db(tmp_path)
+    api = HttpApiServer(db, token="secret")
+    api.start()
+    try:
+        status, body = _raw_call(
+            api, "GET", "/health", {"Authorization": "Bearer \u00e9"}
+        )
+        assert status == 401
+        assert body["error"]["code"] == "401"
     finally:
         api.stop()
         db.close()
@@ -637,3 +696,12 @@ def test_query_defaults_to_the_row_cap(server, monkeypatch):
         api, "POST", "/v1/query", {"sql": "SELECT 1", "max_rows": None}
     )[0] == 200
     assert seen["max_rows"] == 1000
+
+
+def test_jsonable_turns_non_finite_numpy_values_into_null():
+    assert _jsonable(np.array([np.nan, np.inf])) == [None, None]
+    assert _jsonable({"value": np.float32(np.nan)}) == {"value": None}
+    assert _jsonable((np.float32(np.nan), {"x": (np.inf,)})) == [
+        None,
+        {"x": [None]},
+    ]

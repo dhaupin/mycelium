@@ -71,6 +71,8 @@ def test_branch_checksum_and_gc(tmp_path):
         db.branch(f"b{index}")
     store = db.branch_store()
     assert len(store.list()) == 4
+    with pytest.raises(ValueError, match="non-negative integer"):
+        store.gc(keep=True)
     result = store.gc(keep=1)
     assert len(result["removed"]) == 2
     assert store.head() in result["kept"]

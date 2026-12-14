@@ -159,6 +159,30 @@ def test_restore_refuses_existing_target_and_clears_stale_wal(tmp_path):
         restored.close()
 
 
+def test_restore_puts_a_stale_wal_back_when_install_fails(tmp_path, monkeypatch):
+    db, _ = _make_database(tmp_path / "source.npz")
+    db.backup(tmp_path / "backup.npz")
+    db.close()
+
+    target = tmp_path / "target.npz"
+    other = MyceliumDB.open(target, dim=16, compact=True, auto_flush=False)
+    other.put("stale", np.ones(16))
+    other.close()
+    wal = Path(f"{target}.wal")
+    wal.write_bytes(b"MYCW1\npending")
+    before = target.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("mycelium.db._atomic_write_bytes", fail)
+    with pytest.raises(OSError, match="disk full"):
+        MyceliumDB.restore(tmp_path / "backup.npz", target, overwrite=True)
+    assert target.read_bytes() == before
+    assert wal.read_bytes() == b"MYCW1\npending"
+    assert not list(tmp_path.glob(f".{target.name}.wal-restore-*"))
+
+
 def test_restore_refuses_a_source_with_a_pending_wal(tmp_path):
     source = tmp_path / "live.npz"
     target = tmp_path / "restored.npz"
@@ -187,6 +211,33 @@ def test_restore_refuses_a_source_with_a_pending_wal(tmp_path):
     with pytest.raises(RuntimeError, match="unflushed WAL"):
         MyceliumDB.restore(source, target)
     assert not target.exists()
+
+
+def test_export_portable_refuses_a_readonly_handle_with_a_pending_wal(tmp_path):
+    source = tmp_path / "live.npz"
+    output = tmp_path / "portable.mycs"
+    script = (
+        "import os\n"
+        "from mycelium import MyceliumDB\n"
+        f"db = MyceliumDB.open({str(source)!r}, dim=2, auto_flush=False)\n"
+        "db.put('snap', [1, 1])\n"
+        "db.flush()\n"
+        "db.put('wal', [2, 2])\n"
+        "os._exit(9)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env=dict(os.environ, PYTHONPATH=str(REPO_ROOT)),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 9, result.stderr
+    assert Path(f"{source}.wal").stat().st_size > 0
+
+    with MyceliumDB.open(source, readonly=True) as live:
+        with pytest.raises(RuntimeError, match="unflushed WAL"):
+            live.export_portable(output)
+    assert not output.exists()
 
 
 def test_restore_rejects_corrupt_truncated_and_portable_backups(tmp_path):

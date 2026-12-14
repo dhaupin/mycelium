@@ -13,6 +13,7 @@ that ignores ``Range`` instead of silently accepting a full-object response.
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 import urllib.error
@@ -22,6 +23,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from .http_util import open_url
 from .portable4 import (
     SECTION_CODES,
     SECTION_KEY_BLOB,
@@ -35,6 +37,10 @@ from .portable4 import (
 from .store.codecs import codec_from_metadata
 
 _CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-(\d+)/(\d+|\*)")
+
+
+def _reject_constant(value: str):
+    raise ValueError(f"MYCS4 JSON has a non-finite number: {value}")
 
 
 @dataclass(frozen=True)
@@ -85,7 +91,13 @@ class HttpRangeSource:
         if token and not any(name.lower() == "authorization" for name in merged):
             merged["Authorization"] = f"Bearer {token}"
         self.headers = merged
-        self.timeout = float(timeout)
+        try:
+            timeout_value = float(timeout)
+        except (TypeError, ValueError) as error:
+            raise ValueError("timeout must be a positive number") from error
+        if not math.isfinite(timeout_value) or timeout_value <= 0:
+            raise ValueError("timeout must be a positive number")
+        self.timeout = timeout_value
         self._size: int | None = None
         self._etag: str | None = None
 
@@ -111,7 +123,7 @@ class HttpRangeSource:
         )
         try:
             status = response.status
-            body = response.read()
+            body = response.read(length + 1)
             etag = response.headers.get("ETag")
             content_range = response.headers.get("Content-Range")
         finally:
@@ -132,7 +144,7 @@ class HttpRangeSource:
                 f"HTTP server ignored the Range request (status {status})"
             )
         if len(body) != length:
-            raise ValueError("HTTP server returned a short range")
+            raise ValueError("HTTP server returned the wrong number of bytes")
         if self._etag is not None and etag is not None and etag != self._etag:
             raise ValueError("HTTP object ETag changed while reading")
         if self._etag is None and etag is not None:
@@ -142,12 +154,15 @@ class HttpRangeSource:
     def _discover_size(self) -> int:
         request = urllib.request.Request(self.url, method="HEAD", headers=self.headers)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_url(request, timeout=self.timeout) as response:
                 length = response.headers.get("Content-Length")
                 etag = response.headers.get("ETag")
                 if length is not None:
+                    size = int(length)
+                    if size < 0:
+                        raise ValueError("HTTP object reported a negative size")
                     self._etag = etag
-                    return int(length)
+                    return size
         except urllib.error.HTTPError as error:
             if error.code not in (405, 501):
                 raise
@@ -157,7 +172,7 @@ class HttpRangeSource:
         try:
             content_range = response.headers.get("Content-Range")
             etag = response.headers.get("ETag")
-            response.read()
+            response.read(1)
         finally:
             response.close()
         match = _CONTENT_RANGE.fullmatch((content_range or "").strip())
@@ -174,7 +189,7 @@ class HttpRangeSource:
             self.url, method=method, headers={**self.headers, **headers}
         )
         try:
-            response = urllib.request.urlopen(request, timeout=self.timeout)
+            response = open_url(request, timeout=self.timeout)
             if urlsplit(response.geturl()).scheme not in ("http", "https"):
                 response.close()
                 raise ValueError("HTTP redirect left http(s)")
@@ -194,15 +209,33 @@ class RemoteSnapshot:
         manifest_bytes = read_section(
             self.source, self.header, SECTION_MANIFEST
         )
-        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        manifest = json.loads(
+            manifest_bytes.decode("utf-8"), parse_constant=_reject_constant
+        )
+        if not isinstance(manifest, dict):
+            raise ValueError("MYCS4 manifest is not an object")
         if manifest.get("version") != 4:
             raise ValueError("MYCS4 manifest version is not 4")
         if manifest.get("content_hash") != content_hash(manifest):
             raise ValueError("MYCS4 manifest content hash mismatch")
         self.manifest = manifest
-        self.count = int(manifest["count"])
-        self.dim = int(manifest["dim"])
-        self.code_nbytes = int(manifest["code_nbytes"])
+        for field in ("count", "dim", "code_nbytes"):
+            value = manifest.get(field)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(
+                    "MYCS4 manifest is missing a valid count, dim, or code width"
+                )
+        self.count = manifest["count"]
+        self.dim = manifest["dim"]
+        self.code_nbytes = manifest["code_nbytes"]
+        if self.count < 0 or self.dim <= 0 or self.code_nbytes <= 0:
+            raise ValueError("MYCS4 manifest has invalid count, dim, or code width")
+        index_section = self.header.section(SECTION_RECORD_INDEX)
+        if index_section.length != (self.count + 1) * 16:
+            raise ValueError("MYCS4 record index has the wrong length")
+        code_section = self.header.section(SECTION_CODES)
+        if code_section.length != self.count * self.code_nbytes:
+            raise ValueError("MYCS4 code section has the wrong length")
         self._raw_codes = None
         self._codes = None
         self._vectors = None
@@ -221,11 +254,15 @@ class RemoteSnapshot:
         )
 
     def _offsets(self, index: int) -> tuple[int, int, int, int]:
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise TypeError("record index must be an integer")
         if index < 0 or index >= self.count:
             raise IndexError(f"record index {index} is outside 0..{self.count - 1}")
         index_section = self.header.section(SECTION_RECORD_INDEX)
         first = self.source.read(index_section.offset + index * 16, 16)
         second = self.source.read(index_section.offset + (index + 1) * 16, 16)
+        if len(first) != 16 or len(second) != 16:
+            raise ValueError("truncated MYCS4 record index")
         key_start, payload_start = _unpack_pair(first)
         key_end, payload_end = _unpack_pair(second)
         key_section = self.header.section(SECTION_KEY_BLOB)
@@ -244,13 +281,20 @@ class RemoteSnapshot:
         key_start, key_end, payload_start, payload_end = self._offsets(index)
         key_section = self.header.section(SECTION_KEY_BLOB)
         payload_section = self.header.section(SECTION_PAYLOAD_BLOB)
-        key = self.source.read(
+        key_raw = self.source.read(
             key_section.offset + key_start, key_end - key_start
-        ).decode("utf-8")
+        )
+        if len(key_raw) != key_end - key_start:
+            raise ValueError("truncated MYCS4 record key")
+        key = key_raw.decode("utf-8")
         payload_raw = self.source.read(
             payload_section.offset + payload_start, payload_end - payload_start
         )
-        payload = json.loads(payload_raw.decode("utf-8")) if payload_raw else None
+        if len(payload_raw) != payload_end - payload_start:
+            raise ValueError("truncated MYCS4 record payload")
+        payload = json.loads(
+            payload_raw.decode("utf-8"), parse_constant=_reject_constant
+        ) if payload_raw else None
         return key, payload
 
     def record(self, index: int, verify: bool = False):
@@ -259,6 +303,8 @@ class RemoteSnapshot:
         code = self.source.read(
             code_section.offset + index * self.code_nbytes, self.code_nbytes
         )
+        if len(code) != self.code_nbytes:
+            raise ValueError("truncated MYCS4 record code")
         if verify:
             for section_id in (
                 SECTION_MANIFEST,
@@ -307,10 +353,12 @@ class RemoteSnapshot:
         query = np.asarray(vector, dtype=float)
         if query.shape != (self.dim,):
             raise ValueError(f"query must have dimension {self.dim}")
-        if k < 0:
-            raise ValueError("k must not be negative")
-        if chunk <= 0:
-            raise ValueError("chunk must be positive")
+        if not np.all(np.isfinite(query)):
+            raise ValueError("query contains a non-finite value")
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        if isinstance(chunk, bool) or not isinstance(chunk, int) or chunk <= 0:
+            raise ValueError("chunk must be a positive integer")
         if k == 0 or self.count == 0:
             return []
         if self._codec is None:

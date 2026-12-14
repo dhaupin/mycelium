@@ -23,6 +23,12 @@ PROTOCOL_VERSION = 196608
 SSL_REQUEST = 80877103
 GSSENC_REQUEST = 80877104
 CANCEL_REQUEST = 80877102
+MAX_STARTUP_BYTES = 64 * 1024
+MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+
+
+class ProtocolError(SQLError):
+    """A malformed or oversized frontend frame; the stream cannot be resynced."""
 
 
 def _i16(value: int) -> bytes:
@@ -39,6 +45,21 @@ def _cstring(value: str) -> bytes:
 
 def _message(kind: bytes, payload: bytes = b"") -> bytes:
     return kind + _i32(len(payload) + 4) + payload
+
+
+def _require(payload: bytes, offset: int, size: int) -> None:
+    if offset < 0 or offset + size > len(payload):
+        raise SQLSyntaxError("truncated frontend message")
+
+
+def _read_i16(payload: bytes, offset: int) -> int:
+    _require(payload, offset, 2)
+    return struct.unpack_from("!h", payload, offset)[0]
+
+
+def _read_i32(payload: bytes, offset: int) -> int:
+    _require(payload, offset, 4)
+    return struct.unpack_from("!i", payload, offset)[0]
 
 
 def _encode_value(value) -> bytes | None:
@@ -92,32 +113,45 @@ class PgConnection:
             if not await self._startup():
                 return
             while True:
-                kind, payload = await self._read_message()
-                if kind == b"X":
+                try:
+                    kind, payload = await self._read_message()
+                    if kind == b"X":
+                        return
+                    if kind == b"Q":
+                        await self._simple_query(payload)
+                    elif kind == b"P":
+                        await self._parse(payload)
+                    elif kind == b"B":
+                        await self._bind(payload)
+                    elif kind == b"D":
+                        await self._describe(payload)
+                    elif kind == b"E":
+                        await self._execute(payload)
+                    elif kind == b"C":
+                        await self._close(payload)
+                    elif kind == b"S":
+                        self._ready()
+                        await self.writer.drain()
+                    elif kind == b"H":
+                        await self.writer.drain()
+                    elif kind == b"p":
+                        continue
+                    else:
+                        await self._error(
+                            SQLError(
+                                f"unsupported frontend message: {kind!r}", "08P01"
+                            )
+                        )
+                        self._ready()
+                except ProtocolError as error:
+                    await self._error(error)
                     return
-                if kind == b"Q":
-                    await self._simple_query(payload)
-                elif kind == b"P":
-                    await self._parse(payload)
-                elif kind == b"B":
-                    await self._bind(payload)
-                elif kind == b"D":
-                    await self._describe(payload)
-                elif kind == b"E":
-                    await self._execute(payload)
-                elif kind == b"C":
-                    await self._close(payload)
-                elif kind == b"S":
-                    self._ready()
-                    await self.writer.drain()
-                elif kind == b"H":
-                    await self.writer.drain()
-                elif kind == b"p":
-                    continue
-                else:
-                    await self._error(SQLError(f"unsupported frontend message: {kind!r}", "08P01"))
+                except (SQLError, SQLSyntaxError, ValueError, struct.error) as error:
+                    await self._error(error)
                     self._ready()
         except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
+            return
+        except (SQLError, SQLSyntaxError, ValueError, struct.error):
             return
         finally:
             try:
@@ -130,7 +164,7 @@ class PgConnection:
         while True:
             header = await self.reader.readexactly(4)
             length = struct.unpack("!i", header)[0]
-            if length < 8:
+            if length < 8 or length > MAX_STARTUP_BYTES:
                 return False
             payload = await self.reader.readexactly(length - 4)
             code = struct.unpack("!i", payload[:4])[0]
@@ -155,6 +189,10 @@ class PgConnection:
     async def _read_message(self) -> tuple[bytes, bytes]:
         kind = await self.reader.readexactly(1)
         length = struct.unpack("!i", await self.reader.readexactly(4))[0]
+        if length < 4 or length > MAX_MESSAGE_BYTES:
+            raise ProtocolError(
+                f"invalid frontend message length: {length}", "08P01"
+            )
         payload = await self.reader.readexactly(length - 4)
         return kind, payload
 
@@ -181,11 +219,13 @@ class PgConnection:
         offset = 0
         name, offset = self._read_cstring(payload, offset)
         sql, offset = self._read_cstring(payload, offset)
-        count = struct.unpack("!h", payload[offset : offset + 2])[0]
+        count = _read_i16(payload, offset)
         offset += 2
+        if count < 0:
+            raise SQLSyntaxError("negative parameter count")
         oids = []
         for _ in range(count):
-            oids.append(struct.unpack("!i", payload[offset : offset + 4])[0])
+            oids.append(_read_i32(payload, offset))
             offset += 4
         self.prepared[name] = Prepared(sql, tuple(oids))
         self.writer.write(_message(b"1"))
@@ -199,30 +239,43 @@ class PgConnection:
             await self._error(SQLError(f"prepared statement does not exist: {statement_name}", "26000"))
             return
         prepared = self.prepared[statement_name]
-        format_count = struct.unpack("!h", payload[offset : offset + 2])[0]
+        format_count = _read_i16(payload, offset)
         offset += 2
+        if format_count < 0:
+            raise SQLSyntaxError("negative parameter format count")
         formats = []
         for _ in range(format_count):
-            formats.append(struct.unpack("!h", payload[offset : offset + 2])[0])
+            formats.append(_read_i16(payload, offset))
             offset += 2
-        param_count = struct.unpack("!h", payload[offset : offset + 2])[0]
+        param_count = _read_i16(payload, offset)
         offset += 2
+        if param_count < 0:
+            raise SQLSyntaxError("negative parameter count")
         params = []
         for _ in range(param_count):
-            length = struct.unpack("!i", payload[offset : offset + 4])[0]
+            length = _read_i32(payload, offset)
             offset += 4
             if length < 0:
                 params.append(None)
             else:
+                _require(payload, offset, length)
                 raw = payload[offset : offset + length]
                 offset += length
                 params.append(raw.decode("utf-8", errors="replace"))
-        result_format_count = struct.unpack("!h", payload[offset : offset + 2])[0]
+        result_format_count = _read_i16(payload, offset)
         offset += 2
+        if result_format_count < 0:
+            raise SQLSyntaxError("negative result format count")
         result_formats = []
         for _ in range(result_format_count):
-            result_formats.append(struct.unpack("!h", payload[offset : offset + 2])[0])
+            result_formats.append(_read_i16(payload, offset))
             offset += 2
+        if any(value not in (0, 1) for value in formats):
+            await self._error(SQLError("unknown parameter format code", "08P01"))
+            return
+        if any(value not in (0, 1) for value in result_formats):
+            await self._error(SQLError("unknown result format code", "08P01"))
+            return
         if any(value == 1 for value in formats):
             await self._error(SQLError("binary parameter format is not supported yet", "0A000"))
             return
@@ -269,7 +322,9 @@ class PgConnection:
 
     async def _execute(self, payload: bytes) -> None:
         name, offset = self._read_cstring(payload, 0)
-        max_rows = struct.unpack("!i", payload[offset : offset + 4])[0]
+        max_rows = _read_i32(payload, offset)
+        if max_rows < 0:
+            raise SQLSyntaxError("max_rows must be non-negative")
         portal = self.portals.get(name)
         if portal is None:
             await self._error(SQLError(f"portal does not exist: {name}", "34000"))
@@ -355,10 +410,16 @@ class PgConnection:
 
     @staticmethod
     def _read_cstring(payload: bytes, offset: int) -> tuple[str, int]:
+        if offset < 0 or offset > len(payload):
+            raise SQLSyntaxError("truncated protocol string")
         end = payload.find(b"\x00", offset)
         if end < 0:
             raise SQLSyntaxError("unterminated protocol string")
-        return payload[offset:end].decode("utf-8"), end + 1
+        try:
+            value = payload[offset:end].decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise SQLSyntaxError("protocol string is not valid UTF-8") from error
+        return value, end + 1
 
 
 class PgServer:

@@ -136,6 +136,15 @@ def test_legacy_mycs2_still_reads(tmp_path):
     assert len(raw) == codes_offset + codes_len
 
 
+def test_inflate_rejects_a_manifest_over_the_cap(monkeypatch):
+    from mycelium import portable
+
+    monkeypatch.setattr(portable, "MAX_MANIFEST_BYTES", 32)
+    assert portable._inflate(zlib.compress(b"x" * 32)) == b"x" * 32
+    with pytest.raises(ValueError, match="too large"):
+        portable._inflate(zlib.compress(b"x" * 33))
+
+
 def test_checksum_rejects_truncated_and_bitflip(tmp_path):
     snapshot = _store(tmp_path)
     output = tmp_path / "s.mycs"

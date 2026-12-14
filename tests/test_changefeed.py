@@ -88,10 +88,57 @@ def test_feed_is_opt_in_and_rejects_bad_input(tmp_path):
     feed.path.write_text("{not json}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 1"):
         feed.read()
+    feed.path.write_text('{"seq": "not-an-integer", "op": "delete"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid seq"):
+        feed.read()
     with pytest.raises(ValueError, match="after"):
         feed.read(after=-1)
     with pytest.raises(ValueError, match="limit"):
         feed.read(limit=0)
+
+
+def test_append_rejects_non_mapping_operations_and_empty_keys(tmp_path):
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
+    with pytest.raises(TypeError, match="mapping"):
+        feed.append(["not-a-mapping"])
+    with pytest.raises(ValueError, match="non-empty string key"):
+        feed.append([{"op": "delete", "key": ""}])
+    with pytest.raises(ValueError, match="non-empty string key"):
+        feed.append([{"op": "delete", "key": 1}])
+    assert not feed.path.exists() or feed.path.read_text() == ""
+
+
+def test_failed_append_does_not_consume_a_sequence(tmp_path):
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
+    with pytest.raises(ValueError, match="unknown change operation"):
+        feed.append(
+            [
+                {"op": "put", "key": "a", "vector": [1, 0, 0, 0], "payload": None},
+                {"op": "bogus", "key": "b"},
+            ]
+        )
+    records = feed.append([{"op": "delete", "key": "a"}])
+    assert [record["seq"] for record in records] == [1]
+    assert [record["seq"] for record in feed.read()] == [1]
+
+
+def test_append_serializes_every_record_before_writing(tmp_path):
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
+    with pytest.raises(ValueError, match="JSON compliant"):
+        feed.append(
+            [
+                {"op": "put", "key": "a", "vector": [1, 0, 0, 0], "payload": None},
+                {
+                    "op": "put",
+                    "key": "b",
+                    "vector": [0, 1, 0, 0],
+                    "payload": {"score": float("nan")},
+                },
+            ]
+        )
+    assert not feed.path.exists()
+    records = feed.append([{"op": "delete", "key": "a"}])
+    assert [record["seq"] for record in records] == [1]
 
 
 def test_changes_cli(tmp_path, monkeypatch):
@@ -354,4 +401,14 @@ def test_feed_rejects_an_unsafe_manifest_segment_name(tmp_path):
     manifest["segments"][0]["name"] = "../../outside.jsonl"
     feed.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="unsafe change feed segment name"):
+        feed.read()
+
+
+def test_feed_rejects_non_finite_json(tmp_path):
+    feed = ChangeFeed(tmp_path / "feed.jsonl", fsync=False)
+    feed.path.write_text(
+        '{"seq":1,"op":"put","key":"a","vector":[NaN],"payload":null}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="non-finite"):
         feed.read()

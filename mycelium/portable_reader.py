@@ -117,11 +117,15 @@ class PortableSnapshot:
                 raise ValueError(
                     f"delta vector for {record.key!r} has the wrong dimension"
                 )
+            if not np.all(np.isfinite(record.vector)):
+                raise ValueError(
+                    f"delta vector for {record.key!r} has non-finite values"
+                )
             code = bytes(self.codec.encode(record.vector))
             if record.key not in state:
                 order.append(record.key)
             state[record.key] = (
-                record.payload or {},
+                record.payload if record.payload is not None else {},
                 np.asarray(self.codec.decode(code), dtype=float),
                 code,
             )
@@ -147,6 +151,8 @@ class PortableSnapshot:
             vector = np.asarray(item["vector"], dtype=float).reshape(-1)
             if vector.shape != (self.dim,):
                 raise ValueError(f"expected a {self.dim}-vector")
+            if not np.all(np.isfinite(vector)):
+                raise ValueError("delta vector must contain finite values")
             records.append(
                 DeltaRecord(op=1, key=key, vector=vector, payload=item.get("payload"))
             )
@@ -162,6 +168,8 @@ class PortableSnapshot:
 
     def delete_bulk(self, keys, *, fsync: bool = True) -> dict:
         """Append tombstones to the delta journal and apply them."""
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
         records = []
         for key in keys:
             if not isinstance(key, str) or not key:
@@ -198,13 +206,15 @@ class PortableSnapshot:
             yield key, vector.copy(), payload
 
     def nearest(self, vector, k: int = 10) -> list[Match]:
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
         if not self.count:
             return []
         query = np.asarray(vector, dtype=float).reshape(-1)
         if query.shape != (self.dim,):
             raise ValueError(f"expected a {self.dim}-vector")
+        if not np.all(np.isfinite(query)):
+            raise ValueError("query vector must contain finite values")
         distances = np.sum((self.vectors - query[None, :]) ** 2, axis=1)
         order = np.argsort(distances, kind="stable")[:k]
         return [

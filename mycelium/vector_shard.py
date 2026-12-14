@@ -24,6 +24,10 @@ import numpy as np
 SCHEMA = "mycelium-vector-shard@1"
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"vector shard manifest has a non-finite number: {value}")
+
+
 class VectorShardMatch(NamedTuple):
     key: str
     distance: float
@@ -104,7 +108,11 @@ class VectorShardSpec:
         return int(np.argmin(self.distances(vector)))
 
     def route(self, vector, nprobe: int | None = None) -> list[int]:
-        count = self.shards if nprobe is None else int(nprobe)
+        if nprobe is not None and (
+            isinstance(nprobe, bool) or not isinstance(nprobe, int)
+        ):
+            raise ValueError("nprobe must be an integer or None")
+        count = self.shards if nprobe is None else nprobe
         if count < 1 or count > self.shards:
             raise ValueError(f"nprobe must be between 1 and {self.shards}")
         order = np.argsort(self.distances(vector), kind="stable")
@@ -203,8 +211,10 @@ def search_vector_shards(
     """Search only routed shards and merge their top-k results."""
     if len(shards) != spec.shards:
         raise ValueError("shard count does not match the spec")
-    if k < 0:
-        raise ValueError("k must not be negative")
+    if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+        raise ValueError("k must be a non-negative integer")
+    if k == 0:
+        return []
     matches = []
     for number in spec.route(vector, nprobe):
         for match in shards[number].nearest(vector, k=k, **search_kwargs):
@@ -226,6 +236,14 @@ def _vector(vector, dim: int) -> np.ndarray:
 
 VECTOR_DB_SCHEMA = "mycelium-vector-shard-db@1"
 VECTOR_PORTABLE_SCHEMA = "mycelium-vector-shard-portable@1"
+
+
+def _safe_file_name(name) -> bool:
+    return (
+        isinstance(name, str)
+        and name not in {"", ".", ".."}
+        and Path(name).name == name
+    )
 
 
 class VectorShardedDB:
@@ -256,27 +274,49 @@ class VectorShardedDB:
             raise FileNotFoundError(f"vector-sharded database does not exist: {self.root}")
         self.root.mkdir(parents=True, exist_ok=True)
         if self.manifest_path.exists():
-            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            try:
+                manifest = json.loads(
+                    self.manifest_path.read_text(encoding="utf-8"),
+                    parse_constant=_reject_constant,
+                )
+            except (OSError, json.JSONDecodeError) as error:
+                raise ValueError(f"cannot read vector shard manifest: {error}") from error
+            if not isinstance(manifest, dict):
+                raise ValueError("vector shard manifest must be an object")
             if manifest.get("schema") != VECTOR_DB_SCHEMA:
                 raise ValueError("unsupported vector-sharded manifest schema")
-            self.spec = VectorShardSpec.from_dict(manifest["spec"])
+            spec = manifest.get("spec")
+            if not isinstance(spec, dict):
+                raise ValueError("vector shard manifest spec must be an object")
+            self.spec = VectorShardSpec.from_dict(spec)
             if manifest.get("spec_hash") != self.spec.spec_hash():
                 raise ValueError("vector shard spec hash mismatch")
             if dim is not None and dim != self.spec.dim:
                 raise ValueError(f"vector shard dimension is {self.spec.dim}, not {dim}")
-            self._storage = dict(manifest.get("storage") or {})
+            storage = manifest.get("storage") or {}
+            if not isinstance(storage, dict):
+                raise ValueError("vector shard manifest storage must be an object")
+            self._storage = dict(storage)
+            shards = manifest.get("shards")
+            if not isinstance(shards, list) or len(shards) != self.spec.shards:
+                raise ValueError("vector shard manifest has the wrong shard list")
             self.shards = []
             seen = set()
-            for number, entry in enumerate(manifest["shards"]):
-                if int(entry["id"]) != number:
+            for number, entry in enumerate(shards):
+                if not isinstance(entry, dict) or "file" not in entry:
+                    raise ValueError("corrupt vector shard entry")
+                if int(entry.get("id", number)) != number:
                     raise ValueError("vector shard ids must be contiguous")
-                if entry["file"] in seen:
+                name = entry["file"]
+                if not _safe_file_name(name):
+                    raise ValueError(f"unsafe vector shard file: {name!r}")
+                if name in seen:
                     raise ValueError("duplicate vector shard file")
-                seen.add(entry["file"])
-                path = self.root / entry["file"]
+                seen.add(name)
+                path = self.root / name
                 if not path.is_file():
                     raise ValueError(f"missing vector shard file: {path}")
-                if _sha256_file(path) != entry["sha256"]:
+                if _sha256_file(path) != entry.get("sha256"):
                     raise ValueError(f"vector shard checksum mismatch: {path}")
                 shard = MyceliumKV.load(path)
                 shard.auto_flush = False
@@ -565,7 +605,8 @@ class VectorShardedRemote:
         root = Path(directory)
         try:
             manifest = json.loads(
-                (root / "manifest.json").read_text(encoding="utf-8")
+                (root / "manifest.json").read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
             )
         except FileNotFoundError as error:
             raise FileNotFoundError(f"vector shard manifest is missing: {root}") from error
@@ -589,17 +630,18 @@ class VectorShardedRemote:
             raise ValueError("vector shard spec hash mismatch")
         if dim != spec.dim:
             raise ValueError("vector shard dimension does not match spec")
-        if shard_count != spec.shards or len(manifest.get("shards", [])) != shard_count:
+        shards = manifest.get("shards")
+        if not isinstance(shards, list) or shard_count != spec.shards or len(shards) != shard_count:
             raise ValueError("vector shard count does not match spec")
         seen = set()
         snapshots = []
-        for number, entry in enumerate(manifest["shards"]):
+        for number, entry in enumerate(shards):
             if not isinstance(entry, dict) or "file" not in entry:
                 raise ValueError("corrupt vector shard entry")
             if int(entry.get("id", number)) != number:
                 raise ValueError("vector shard ids must be contiguous")
             name = entry["file"]
-            if not isinstance(name, str) or Path(name).name != name:
+            if not _safe_file_name(name):
                 raise ValueError(f"unsafe vector shard file: {name!r}")
             if name in seen:
                 raise ValueError(f"duplicate vector shard file: {name}")
@@ -627,6 +669,8 @@ class VectorShardedRemote:
         return self.spec.route(vector, nprobe)
 
     def search(self, vector, k: int = 10, *, nprobe: int | None = None):
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
         routed = self.spec.route(vector, nprobe)
         before_bytes = [
             self.snapshots[number].source.stats().bytes_read for number in routed

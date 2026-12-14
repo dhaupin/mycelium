@@ -27,6 +27,19 @@ PORTABLE_MANIFEST_SCHEMA = "mycelium-shard-portable@1"
 SHARD_SCHEMA = "mycelium-shard@1"
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"shard manifest has a non-finite number: {value}")
+
+
+def _safe_file_name(name) -> bool:
+    return (
+        isinstance(name, str)
+        and bool(name)
+        and name not in (".", "..")
+        and Path(name).name == name
+    )
+
+
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -108,7 +121,10 @@ class ShardedDB:
         self.root.mkdir(parents=True, exist_ok=True)
         if self.manifest_path.exists():
             try:
-                manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+                manifest = json.loads(
+                    self.manifest_path.read_text(encoding="utf-8"),
+                    parse_constant=_reject_constant,
+                )
             except json.JSONDecodeError as error:
                 raise ValueError("corrupt shard manifest") from error
             if not isinstance(manifest, dict) or not isinstance(
@@ -117,28 +133,44 @@ class ShardedDB:
                 raise ValueError("corrupt shard manifest")
             if manifest.get("schema") != MANIFEST_SCHEMA:
                 raise ValueError("unsupported shard manifest schema")
-            if manifest.get("spec_hash") != ShardSpec.from_dict(manifest["spec"]).spec_hash():
+            try:
+                spec = ShardSpec.from_dict(manifest["spec"])
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError("corrupt shard manifest") from error
+            if manifest.get("spec_hash") != spec.spec_hash():
                 raise ValueError("shard spec hash mismatch")
-            self.spec = ShardSpec.from_dict(manifest["spec"])
+            self.spec = spec
             if dim is not None and dim != self.spec.dim:
                 raise ValueError(f"shard dimension is {self.spec.dim}, not {dim}")
             if shards is not None and shards != self.spec.shards:
                 raise ValueError(f"shard count is {self.spec.shards}, not {shards}")
             self.dim = self.spec.dim
-            self._storage = dict(manifest["storage"])
+            storage = manifest.get("storage")
+            if not isinstance(storage, dict):
+                raise ValueError("corrupt shard manifest storage")
+            self._storage = dict(storage)
             self.lane_visibility = normalize_visibility(
                 self._storage.get("lane_visibility", "public")
             )
             self.shards: list[MyceliumKV] = []
             seen_files: set[str] = set()
             for number, entry in enumerate(manifest["shards"]):
+                if not isinstance(entry, dict) or not {
+                    "id",
+                    "file",
+                    "sha256",
+                } <= set(entry):
+                    raise ValueError("corrupt shard manifest entry")
                 if int(entry["id"]) != number:
                     raise ValueError("shard ids must be contiguous and ordered")
-                if entry["file"] in seen_files:
-                    raise ValueError(f"duplicate shard file: {entry['file']}")
-                seen_files.add(entry["file"])
-                path = self.root / entry["file"]
-                if not path.exists():
+                name = entry["file"]
+                if not _safe_file_name(name):
+                    raise ValueError(f"unsafe shard file: {name!r}")
+                if name in seen_files:
+                    raise ValueError(f"duplicate shard file: {name}")
+                seen_files.add(name)
+                path = self.root / name
+                if not path.is_file():
                     raise ValueError(f"missing shard file: {path}")
                 if _sha256_file(path) != entry["sha256"]:
                     raise ValueError(f"shard checksum mismatch: {path}")
@@ -192,7 +224,10 @@ class ShardedDB:
         root = Path(directory)
         manifest_path = root / "manifest.json"
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest = json.loads(
+                manifest_path.read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
+            )
         except FileNotFoundError as error:
             raise FileNotFoundError(f"portable shard manifest is missing: {root}") from error
         except json.JSONDecodeError as error:
@@ -228,7 +263,10 @@ class ShardedDB:
         self.manifest_path = manifest_path
         self.spec = spec
         self.dim = dim
-        self._storage = dict(manifest.get("storage") or {})
+        storage = manifest.get("storage")
+        if storage is not None and not isinstance(storage, dict):
+            raise ValueError("corrupt portable shard manifest storage")
+        self._storage = dict(storage or {})
         self.lane_visibility = normalize_visibility(
             manifest.get("lane_visibility", "public")
         )
@@ -242,7 +280,7 @@ class ShardedDB:
             if int(entry["id"]) != number:
                 raise ValueError("portable shard ids must be contiguous and ordered")
             name = entry["file"]
-            if not isinstance(name, str) or Path(name).name != name:
+            if not _safe_file_name(name):
                 raise ValueError(f"unsafe portable shard file: {name!r}")
             if name in seen_files:
                 raise ValueError(f"duplicate portable shard file: {name}")

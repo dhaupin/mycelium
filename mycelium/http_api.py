@@ -29,6 +29,7 @@ from pathlib import Path
 
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
+from .sql.parser import DeleteStatement, InsertStatement, UpdateStatement, parse
 
 MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
@@ -162,6 +163,7 @@ class HttpApiServer:
         self.server.daemon_threads = True
         self.thread = None
         self._stopped = False
+        self._serving = False
 
     @contextmanager
     def read_lock(self):
@@ -187,18 +189,35 @@ class HttpApiServer:
     def start(self) -> "HttpApiServer":
         if self.thread is None:
             self._stopped = False
-            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-            self.thread.start()
+            thread = threading.Thread(target=self._serve, daemon=True)
+            self._serving = True
+            try:
+                thread.start()
+            except Exception:
+                self._serving = False
+                raise
+            self.thread = thread
         return self
 
+    def _serve(self) -> None:
+        try:
+            self.server.serve_forever()
+        finally:
+            self._serving = False
+
     def serve_forever(self) -> None:
-        self.server.serve_forever()
+        self._serving = True
+        try:
+            self.server.serve_forever()
+        finally:
+            self._serving = False
 
     def stop(self) -> None:
         if self._stopped:
             return
         self._stopped = True
-        self.server.shutdown()
+        if self._serving or (self.thread is not None and self.thread.is_alive()):
+            self.server.shutdown()
         self.server.server_close()
         if self.thread is not None:
             self.thread.join(timeout=5)
@@ -254,6 +273,11 @@ class _Handler(BaseHTTPRequestHandler):
         api = self.server.api
         started = time.perf_counter()
         self._admission_held = False
+        self._body_consumed = False
+        self._body_present = bool(
+            self.headers.get("Transfer-Encoding")
+            or (self.headers.get("Content-Length", "0") or "0").strip() != "0"
+        )
         api.metrics.request_start()
         try:
             if not self._authorized():
@@ -271,6 +295,8 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 self._release_admission()
         finally:
+            if self._body_present and not self._body_consumed:
+                self.close_connection = True
             api.metrics.request_finish(time.perf_counter() - started)
 
     def _dispatch_inner(self, method: str):
@@ -306,12 +332,18 @@ class _Handler(BaseHTTPRequestHandler):
         if not api.token and not api.api_keys:
             self.scope = "admin"
             return True
-        supplied = self.headers.get("Authorization", "")
-        if api.token and hmac.compare_digest(supplied, f"Bearer {api.token}"):
+        supplied = self.headers.get("Authorization", "").encode(
+            "utf-8", "surrogateescape"
+        )
+        if api.token and hmac.compare_digest(
+            supplied, f"Bearer {api.token}".encode("utf-8", "surrogateescape")
+        ):
             self.scope = "admin"
             return True
         for token, scope in api.api_keys.items():
-            if hmac.compare_digest(supplied, f"Bearer {token}"):
+            if hmac.compare_digest(
+                supplied, f"Bearer {token}".encode("utf-8", "surrogateescape")
+            ):
                 self.scope = scope
                 return True
         return False
@@ -377,6 +409,9 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError(
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
+        statement = parse(sql)
+        if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
+            self._writable()
         with self.server.api.read_lock():
             result = self.server.api.engine.execute(sql, params, max_rows)
         self._send(
@@ -424,7 +459,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(vector, list):
             raise ValueError("vector must be an array")
         k = body.get("k", 10)
-        if not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
             raise ValueError(f"k must be between 1 and {MAX_LIMIT}")
         where = body.get("where")
         if where is not None and not isinstance(where, dict):
@@ -462,7 +497,7 @@ class _Handler(BaseHTTPRequestHandler):
         if any(not isinstance(vector, list) for vector in vectors):
             raise ValueError("each vector must be an array")
         k = body.get("k", 10)
-        if not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0 or k > MAX_LIMIT:
             raise ValueError(f"k must be between 1 and {MAX_LIMIT}")
         where = body.get("where")
         if where is not None and not isinstance(where, dict):
@@ -552,6 +587,8 @@ class _Handler(BaseHTTPRequestHandler):
         records = body.get("records") if isinstance(body, dict) else None
         if not isinstance(records, list):
             raise ValueError("records must be an array")
+        if len(records) > MAX_LIMIT:
+            raise ValueError(f"at most {MAX_LIMIT} records are allowed")
         keys = []
         vectors = []
         payloads = []
@@ -690,19 +727,31 @@ class _Handler(BaseHTTPRequestHandler):
             raise PermissionError("database is read-only")
 
     def _body(self):
+        if (self.headers.get("Transfer-Encoding") or "").lower() not in (
+            "",
+            "identity",
+        ):
+            self.close_connection = True
+            raise ValueError("chunked request bodies are not supported")
         raw_length = self.headers.get("Content-Length", "0") or "0"
         try:
             length = int(raw_length)
         except ValueError as error:
+            self.close_connection = True
             raise ValueError("Content-Length must be an integer") from error
         if length < 0:
+            self.close_connection = True
             raise ValueError("Content-Length must be non-negative")
         if length > self.server.api.max_body:
+            self.close_connection = True
             raise ValueError("request body is too large")
         if length == 0:
+            self._body_consumed = True
             return {}
         raw = self.rfile.read(length)
+        self._body_consumed = True
         if len(raw) != length:
+            self.close_connection = True
             raise ValueError("truncated request body")
         try:
             data = json.loads(raw, parse_constant=_reject_constant)
@@ -765,9 +814,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 def _jsonable(value):
     if isinstance(value, np.ndarray):
-        return value.tolist()
+        return _jsonable(value.tolist())
     if isinstance(value, np.generic):
-        return value.item()
+        value = value.item()
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, dict):

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,6 +23,10 @@ import numpy as np
 MANIFEST_FORMAT = "mycelium-changefeed-segments@1"
 _SEGMENT_RE = re.compile(r"\.(\d{6})$")
 _CONSUMER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _reject_constant(value: str):
+    raise ValueError(f"change feed JSON has a non-finite number: {value}")
 
 
 class ChangeFeed:
@@ -50,44 +55,52 @@ class ChangeFeed:
             return []
         self._maybe_rotate()
         records = []
-        for operation in operations:
-            self._seq += 1
+        seq = self._seq
+        for position, operation in enumerate(operations):
+            if not isinstance(operation, Mapping):
+                raise TypeError(f"operation {position} must be a mapping")
+            key = operation.get("key")
+            if not isinstance(key, str) or not key:
+                raise ValueError(f"operation {position} needs a non-empty string key")
+            seq += 1
             name = operation.get("op")
             if name == "put":
                 vector = np.asarray(operation.get("vector"), dtype=float).tolist()
                 record = {
-                    "seq": self._seq,
+                    "seq": seq,
                     "created": datetime.now(timezone.utc).isoformat(),
                     "op": "put",
-                    "key": operation.get("key"),
+                    "key": key,
                     "vector": vector,
                     "payload": operation.get("payload"),
                 }
             elif name == "delete":
                 record = {
-                    "seq": self._seq,
+                    "seq": seq,
                     "created": datetime.now(timezone.utc).isoformat(),
                     "op": "delete",
-                    "key": operation.get("key"),
+                    "key": key,
                 }
             else:
                 raise ValueError(f"unknown change operation: {name!r}")
             records.append(record)
+        lines = [
+            json.dumps(
+                record,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+            + "\n"
+            for record in records
+        ]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            for record in records:
-                handle.write(
-                    json.dumps(
-                        record,
-                        sort_keys=True,
-                        separators=(",", ":"),
-                        allow_nan=False,
-                    )
-                    + "\n"
-                )
+            handle.writelines(lines)
             handle.flush()
             if self.fsync:
                 os.fsync(handle.fileno())
+        self._seq = seq
         self._active_records += len(records)
         return records
 
@@ -207,7 +220,7 @@ class ChangeFeed:
         if self.checkpoint_dir.exists():
             for path in sorted(self.checkpoint_dir.glob("*.json")):
                 try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
+                    data = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
                     seq = data["seq"]
                     if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
                         raise ValueError("seq must be a non-negative integer")
@@ -278,7 +291,7 @@ class ChangeFeed:
         if not path.exists():
             return None
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
         except (OSError, json.JSONDecodeError) as error:
             raise ValueError(f"cannot read checkpoint {consumer!r}: {error}") from error
         if not isinstance(data, dict):
@@ -384,7 +397,7 @@ class ChangeFeed:
         if not self.manifest_path.exists():
             return {"format": MANIFEST_FORMAT, "segments": []}
         try:
-            data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            data = json.loads(self.manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
         except (OSError, json.JSONDecodeError) as error:
             raise ValueError(f"cannot read change feed manifest: {error}") from error
         if not isinstance(data, dict) or data.get("format") != MANIFEST_FORMAT:
@@ -485,7 +498,7 @@ class ChangeFeed:
                 if not line.strip():
                     continue
                 try:
-                    record = json.loads(line)
+                    record = json.loads(line, parse_constant=_reject_constant)
                 except json.JSONDecodeError as error:
                     raise ValueError(
                         f"change feed line {number} is not JSON: {error.msg}"
@@ -494,10 +507,15 @@ class ChangeFeed:
                     raise ValueError(
                         f"change feed line {number} is not an object"
                     )
+                seq = record.get("seq")
+                if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+                    raise ValueError(
+                        f"change feed line {number} has an invalid seq"
+                    )
                 yield record
 
     def _consumer_path(self, consumer: str) -> Path:
-        if not isinstance(consumer, str) or not _CONSUMER_RE.match(consumer):
+        if not isinstance(consumer, str) or not _CONSUMER_RE.fullmatch(consumer):
             raise ValueError("consumer must match [A-Za-z0-9._-]+")
         return self.checkpoint_dir / f"{consumer}.json"
 

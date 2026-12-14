@@ -21,12 +21,14 @@ from mycelium import MyceliumDB
 from mycelium import portable4
 from mycelium.portable import MAGIC, read_snapshot
 from mycelium.portable_reader import load_portable
+from mycelium.store.kv import MyceliumKV
 from mycelium.store.delta import (
     MAGIC as DELTA_MAGIC,
     DeltaRecord,
     append_delta,
     read_delta,
 )
+from mycelium.store.wal import append_records
 
 
 @pytest.fixture()
@@ -59,6 +61,77 @@ def artifacts(tmp_path):
         "mycs4": mycs4.read_bytes(),
         "mycd3": journal.read_bytes(),
     }
+
+
+def test_append_delta_rejects_a_key_over_the_u16_limit(tmp_path):
+    journal = tmp_path / "long.mycd3"
+    with pytest.raises(ValueError, match="too long"):
+        append_delta(
+            journal,
+            [DeltaRecord(op=1, key="k" * 65536, vector=np.zeros(1), payload={})],
+        )
+    assert not journal.exists()
+
+
+def test_append_delta_rejects_non_finite_payloads(tmp_path):
+    journal = tmp_path / "nan.mycd3"
+    with pytest.raises(ValueError, match="JSON compliant"):
+        append_delta(
+            journal,
+            [
+                DeltaRecord(
+                    op=1,
+                    key="k",
+                    vector=np.zeros(1),
+                    payload={"value": float("nan")},
+                )
+            ],
+        )
+    assert not journal.exists()
+
+
+def test_delta_preserves_a_scalar_payload(tmp_path):
+    journal = tmp_path / "scalar.mycd3"
+    append_delta(
+        journal,
+        [DeltaRecord(op=1, key="k", vector=np.zeros(1), payload=0)],
+    )
+    assert read_delta(journal).records[0].payload == 0
+
+
+def test_append_wal_rejects_non_finite_vectors(tmp_path):
+    journal = tmp_path / "nan.wal"
+    with pytest.raises(ValueError, match="non-finite"):
+        append_records(
+            journal,
+            [{"op": "put", "key": "k", "vector": [float("nan")], "payload": {}}],
+        )
+    assert not journal.exists()
+
+
+def test_snapshot_rejects_index_kwargs_that_override_store_options(tmp_path):
+    path = tmp_path / "index-kwargs.npz"
+    store = MyceliumKV(8, index="e8pq", compact=True, auto_flush=False)
+    store.put("k", [0.0] * 8, {"ok": True})
+    store.flush(path)
+    with np.load(path, allow_pickle=False) as data:
+        arrays = {name: data[name] for name in data.files}
+    meta = json.loads(str(arrays["meta"]))
+    meta["index_kwargs"] = {"path": str(tmp_path / "escape.npz")}
+    arrays["meta"] = np.array(json.dumps(meta))
+    np.savez_compressed(path, **arrays)
+    with pytest.raises(ValueError, match="unsupported index kwargs"):
+        MyceliumKV.load(path)
+
+
+def test_read_delta_rejects_non_finite_payloads(tmp_path):
+    journal = tmp_path / "nan-read.mycd3"
+    journal.write_bytes(
+        DELTA_MAGIC
+        + _delta_record(payload=b'{"value":NaN}', vector=b"\x00" * 4)
+    )
+    with pytest.raises(ValueError, match="non-finite"):
+        read_delta(journal)
 
 
 def _write(tmp_path, name, raw):
@@ -128,6 +201,9 @@ def test_mycs3_negative_corpus(artifacts, tmp_path):
         "bad-checksum": raw[:-1] + bytes([raw[-1] ^ 0x01]),
         "trailing": raw + b"\x00",
         "not-json": _wrap_mycs3(b"{not json", codes),
+        "non-finite": _wrap_mycs3(
+            b'{"dim":8,"count":0,"keys":[],"payloads":[],"NaN":NaN}', b""
+        ),
         "not-object": _build_mycs3([], codes),
         "unknown-codec": _build_mycs3({**manifest, "codec": "nope"}, codes),
         "zero-dim": _build_mycs3({**manifest, "dim": 0}, codes),

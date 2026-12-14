@@ -1,5 +1,8 @@
 """T115: remote replication through the JSON HTTP API."""
 
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 import pytest
 
 from mycelium import (
@@ -10,6 +13,44 @@ from mycelium import (
     ReplicationError,
     replicate,
 )
+
+
+class RedirectHandler(BaseHTTPRequestHandler):
+    target = ""
+
+    def do_GET(self):
+        self.send_response(302)
+        self.send_header("Location", self.target)
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        return
+
+
+def test_http_replication_target_refuses_cross_origin_redirects():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+    RedirectHandler.target = "http://127.0.0.1:1/health"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        target = HttpReplicationTarget(
+            f"http://127.0.0.1:{server.server_port}", token="secret"
+        )
+        with pytest.raises(ReplicationError, match="original origin"):
+            target.health()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_http_replication_target_rejects_bad_connection_settings():
+    with pytest.raises(ValueError, match="base_url"):
+        HttpReplicationTarget(None)
+    with pytest.raises(ValueError, match="timeout"):
+        HttpReplicationTarget("http://example.test", timeout=0)
+    with pytest.raises(ValueError, match="timeout"):
+        HttpReplicationTarget("http://example.test", timeout=float("nan"))
 
 
 def open_db(path, dim=4, readonly=False):
@@ -194,6 +235,41 @@ def test_http_replication_resume_and_interruption(tmp_path):
         api.stop()
         target.close()
         source.close()
+
+
+def test_http_records_rejects_a_broken_pagination_cursor():
+    class BrokenCursor(HttpReplicationTarget):
+        def __init__(self, page):
+            super().__init__("http://127.0.0.1:1")
+            self.page = page
+            self.calls = 0
+
+        def _request(self, method, path, body=None):
+            self.calls += 1
+            return 200, self.page
+
+    repeated = BrokenCursor(
+        {"records": [{"key": "a", "vector": [1, 0, 0, 0], "payload": None}],
+         "has_more": True, "next_after": "a"}
+    )
+    with pytest.raises(ReplicationError, match="repeated pagination cursor"):
+        repeated.records()
+    assert repeated.calls == 2
+
+    missing = BrokenCursor({"records": [], "has_more": True})
+    with pytest.raises(ReplicationError, match="without a usable next_after"):
+        missing.records()
+    assert missing.calls == 1
+
+    malformed = BrokenCursor({"records": [{"vector": [1, 0, 0, 0]}], "has_more": False})
+    with pytest.raises(ReplicationError, match="record without a key"):
+        malformed.records()
+    assert malformed.calls == 1
+
+    non_boolean = BrokenCursor({"records": [], "has_more": "false"})
+    with pytest.raises(ReplicationError, match="non-boolean has_more"):
+        non_boolean.records()
+    assert non_boolean.calls == 1
 
 
 def test_http_replication_cli(tmp_path):

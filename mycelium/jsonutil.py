@@ -19,27 +19,36 @@ class PayloadNotJSONError(TypeError, ValueError):
     """
 
 
-def _check(value: Any, path: str) -> None:
+def _check(value: Any, path: str, seen: set[int]) -> None:
     if value is None or isinstance(value, (bool, str, int)):
         return
     if isinstance(value, float):
         if not math.isfinite(value):
             raise PayloadNotJSONError(f"{path} is not a finite JSON number")
         return
-    if isinstance(value, (list, tuple)):
-        for index, item in enumerate(value):
-            _check(item, f"{path}[{index}]")
-        return
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise PayloadNotJSONError(f"{path} has a non-string object key")
-            _check(item, f"{path}.{key}")
+    if isinstance(value, (list, tuple, dict)):
+        identity = id(value)
+        if identity in seen:
+            raise PayloadNotJSONError(f"{path} is circular")
+        seen.add(identity)
+        try:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if not isinstance(key, str):
+                        raise PayloadNotJSONError(
+                            f"{path} has a non-string object key"
+                        )
+                    _check(item, f"{path}.{key}", seen)
+            else:
+                for index, item in enumerate(value):
+                    _check(item, f"{path}[{index}]", seen)
+        finally:
+            seen.remove(identity)
         return
     raise PayloadNotJSONError(f"{path} has unsupported type {type(value).__name__}")
 
 
 def validate_payload(payload: Any, path: str = "payload") -> Any:
     """Raise ``PayloadNotJSONError`` unless ``payload`` is strict JSON data."""
-    _check(payload, path)
+    _check(payload, path, set())
     return payload

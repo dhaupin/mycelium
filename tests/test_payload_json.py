@@ -38,6 +38,15 @@ def test_nested_non_finite_and_non_string_keys_are_refused(tmp_path):
     assert len(db) == 0
 
 
+def test_circular_payload_is_refused_without_recursing_forever(tmp_path):
+    db = _database(tmp_path)
+    payload = {}
+    payload["self"] = payload
+    with pytest.raises(PayloadNotJSONError, match="circular"):
+        db.put("a", [1, 2, 3, 4, 5, 6, 7, 8], payload)
+    assert len(db) == 0
+
+
 def test_flush_and_verify_refuse_a_payload_injected_in_memory(tmp_path):
     db = _database(tmp_path)
     db.put("a", [1, 2, 3, 4, 5, 6, 7, 8], {"ok": True})

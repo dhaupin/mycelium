@@ -117,6 +117,13 @@ def test_scan_rejects_invalid_arguments(tmp_path):
     with _open(tmp_path) as db:
         with pytest.raises(ValueError, match="limit"):
             db.scan(limit=0)
+        with pytest.raises(ValueError, match="limit"):
+            db.scan(limit=True)
+        with pytest.raises(ValueError, match="limit"):
+            db.scan(limit=1.5)
+        view = db.scan_view()
+        with pytest.raises(ValueError, match="limit"):
+            view.page(limit=True)
         with pytest.raises(ValueError, match="prefix"):
             db.scan(prefix=1)
         with pytest.raises(ValueError, match="after"):

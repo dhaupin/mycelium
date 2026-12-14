@@ -80,7 +80,11 @@ class HttpRangeSource {
             const length = response.headers.get('content-length');
             const etag = response.headers.get('etag');
             if (length !== null) {
-                this._size = Number(length);
+                const size = Number(length);
+                if (!Number.isInteger(size) || size < 0) {
+                    throw new Error('HTTP object reported an invalid size');
+                }
+                this._size = size;
                 this._etag = etag;
                 return this._size;
             }
@@ -95,7 +99,11 @@ class HttpRangeSource {
         if (!match || match[3] === '*') {
             throw new Error('HTTP server did not report the object size');
         }
-        this._size = Number(match[3]);
+        const size = Number(match[3]);
+        if (!Number.isInteger(size) || size < 0) {
+            throw new Error('HTTP server reported an invalid object size');
+        }
+        this._size = size;
         return this._size;
     }
 
@@ -336,9 +344,23 @@ class RemoteMycs4 {
         if (this.manifest.codec_descriptor !== undefined) {
             validateCodecDescriptor(this.manifest);
         }
+        for (const field of ['dim', 'count', 'code_nbytes']) {
+            const value = this.manifest[field];
+            if (!Number.isInteger(value) || (field === 'count' ? value < 0 : value <= 0)) {
+                throw new Error(`MYCS4 manifest ${field} is out of range`);
+            }
+        }
         this.count = Number(this.manifest.count);
         this.dim = Number(this.manifest.dim);
         this.codeNbytes = Number(this.manifest.code_nbytes);
+        const indexEntry = this.sections.get(2);
+        if (indexEntry.length !== (this.count + 1) * 16) {
+            throw new Error('MYCS4 record index has the wrong length');
+        }
+        const codeEntry = this.sections.get(5);
+        if (codeEntry.length !== this.count * this.codeNbytes) {
+            throw new Error('MYCS4 codes length does not match the manifest');
+        }
     }
 
     async _section(sectionId, verify = true) {
@@ -411,6 +433,9 @@ class RemoteMycs4 {
         if (!Number.isInteger(k) || k < 0) throw new Error('k must be a non-negative integer');
         if (!Array.isArray(vector) || vector.length !== this.dim) {
             throw new Error(`vector must be ${this.dim}D, got ${vector ? vector.length : 0}D`);
+        }
+        for (const value of vector) {
+            if (!Number.isFinite(value)) throw new Error('vector contains a non-finite value');
         }
         if (k === 0 || this.count === 0) return [];
         const codes = await this.codes();
@@ -513,7 +538,13 @@ class VectorShardedRemote {
             if (Number(entry.id) !== number) {
                 throw new Error('vector shard ids must be contiguous');
             }
-            if (entry.file.includes('/') || entry.file.includes('\\') || entry.file === '..') {
+            if (
+                entry.file === '' ||
+                entry.file === '.' ||
+                entry.file === '..' ||
+                entry.file.includes('/') ||
+                entry.file.includes('\\')
+            ) {
                 throw new Error(`unsafe vector shard file: ${entry.file}`);
             }
             if (seen.has(entry.file)) {

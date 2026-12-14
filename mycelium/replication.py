@@ -13,11 +13,18 @@ seeding a second database without exporting and importing the whole file.
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
+
+from .http_util import open_url
+
+
+def _reject_constant(value: str):
+    raise ValueError(f"replication response has a non-finite number: {value}")
 
 
 @dataclass(frozen=True)
@@ -230,21 +237,40 @@ class HttpReplicationTarget:
         timeout: float = 30.0,
         page_size: int = 1000,
     ):
-        if not base_url.startswith(("http://", "https://")):
+        if not isinstance(base_url, str) or not base_url.startswith(
+            ("http://", "https://")
+        ):
             raise ValueError("base_url must start with http:// or https://")
         if not isinstance(collection, str) or not collection:
             raise ValueError("collection must be a non-empty string")
-        if page_size <= 0 or page_size > 1000:
-            raise ValueError("page_size must be between 1 and 1000")
+        try:
+            timeout_value = float(timeout)
+        except (TypeError, ValueError) as error:
+            raise ValueError("timeout must be a positive number") from error
+        if not math.isfinite(timeout_value) or timeout_value <= 0:
+            raise ValueError("timeout must be a positive number")
+        if (
+            isinstance(page_size, bool)
+            or not isinstance(page_size, int)
+            or page_size <= 0
+            or page_size > 1000
+        ):
+            raise ValueError("page_size must be an integer between 1 and 1000")
         self.base_url = base_url.rstrip("/")
         self.collection = collection
         self.token = token
-        self.timeout = timeout
+        self.timeout = timeout_value
         self.page_size = page_size
         self._records = None
 
     def _request(self, method: str, path: str, body=None):
-        data = None if body is None else json.dumps(body).encode("utf-8")
+        data = (
+            None
+            if body is None
+            else json.dumps(body, separators=(",", ":"), allow_nan=False).encode(
+                "utf-8"
+            )
+        )
         request = urllib.request.Request(
             f"{self.base_url}{path}",
             data=data,
@@ -257,18 +283,31 @@ class HttpReplicationTarget:
         if self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with open_url(request, timeout=self.timeout) as response:
                 raw = response.read()
-                return response.status, json.loads(raw) if raw else None
+                try:
+                    payload = (
+                        json.loads(raw, parse_constant=_reject_constant)
+                        if raw
+                        else None
+                    )
+                except ValueError as error:
+                    raise ReplicationError(
+                        f"{method} {path} returned invalid JSON: {error}"
+                    ) from error
+                return response.status, payload
         except urllib.error.HTTPError as error:
             raw = error.read()
             try:
-                payload = json.loads(raw)
+                payload = json.loads(raw, parse_constant=_reject_constant)
             except Exception:
                 payload = {}
-            message = (payload.get("error") or {}).get("message") or raw.decode(
-                "utf-8", "replace"
-            )
+            if not isinstance(payload, dict):
+                payload = {}
+            detail = payload.get("error")
+            message = (
+                detail.get("message") if isinstance(detail, dict) else None
+            ) or raw.decode("utf-8", "replace")
             raise ReplicationError(
                 f"{method} {path} failed ({error.code}): {message}",
                 status=error.code,
@@ -278,15 +317,20 @@ class HttpReplicationTarget:
                 f"{method} {path} failed: {error.reason}"
             ) from error
 
-    def health(self) -> dict:
-        _, body = self._request("GET", "/health")
+    @staticmethod
+    def _object_body(body, label: str) -> dict:
+        if body is not None and not isinstance(body, dict):
+            raise ReplicationError(f"HTTP target returned a non-object {label}")
         return body or {}
 
+    def health(self) -> dict:
+        _, body = self._request("GET", "/health")
+        return self._object_body(body, "health response")
+
     def stats(self) -> dict:
-        _, body = self._request(
-            "GET", f"/v1/collections/{quote(self.collection, safe="")}/stats"
-        )
-        return body or {}
+        collection = quote(self.collection, safe="")
+        _, body = self._request("GET", f"/v1/collections/{collection}/stats")
+        return self._object_body(body, "stats response")
 
     @property
     def dim(self) -> int:
@@ -305,21 +349,46 @@ class HttpReplicationTarget:
             return self._records
         records = {}
         after = None
+        seen_cursors: set[str] = set()
+        collection = quote(self.collection, safe="")
         while True:
             path = (
-                f"/v1/collections/{quote(self.collection, safe="")}/records"
+                f"/v1/collections/{collection}/records"
                 f"?limit={self.page_size}&vectors=1"
             )
             if after is not None:
-                path += f"&after={quote(after, safe="")}"
+                path += f"&after={quote(after, safe='')}"
             _, body = self._request("GET", path)
-            for item in body.get("records", []):
+            if not isinstance(body, dict):
+                raise ReplicationError("HTTP target returned a non-object records page")
+            items = body.get("records", [])
+            if not isinstance(items, list):
+                raise ReplicationError("HTTP target returned a non-list records page")
+            before = len(records)
+            for item in items:
+                if not isinstance(item, dict) or not isinstance(item.get("key"), str):
+                    raise ReplicationError("HTTP target returned a record without a key")
                 records[item["key"]] = (item.get("vector"), item.get("payload"))
-            if not body.get("has_more"):
+            has_more = body.get("has_more", False)
+            if not isinstance(has_more, bool):
+                raise ReplicationError("HTTP target returned a non-boolean has_more")
+            if not has_more:
                 break
-            after = body.get("next_after")
-            if not after:
-                break
+            next_after = body.get("next_after")
+            if not isinstance(next_after, str) or not next_after:
+                raise ReplicationError(
+                    "HTTP target reported has_more without a usable next_after cursor"
+                )
+            if next_after in seen_cursors:
+                raise ReplicationError(
+                    "HTTP target returned a repeated pagination cursor"
+                )
+            if len(records) == before:
+                raise ReplicationError(
+                    "HTTP target reported has_more without returning new records"
+                )
+            seen_cursors.add(next_after)
+            after = next_after
         self._records = records
         return records
 
@@ -338,13 +407,14 @@ class HttpReplicationTarget:
             raise ValueError("HTTP target accepts at most 1000 operations per batch")
         if not operations:
             return {"written": 0, "deleted": 0, "count": self.stats().get("count")}
+        collection = quote(self.collection, safe="")
+        self._records = None
         _, body = self._request(
             "POST",
-            f"/v1/collections/{quote(self.collection, safe="")}/transaction",
+            f"/v1/collections/{collection}/transaction",
             {"operations": operations},
         )
-        self._records = None
-        return body
+        return self._object_body(body, "transaction response")
 
     def close(self):
         return None

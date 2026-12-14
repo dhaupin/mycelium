@@ -10,7 +10,7 @@ import pytest
 from mycelium import MyceliumDB
 from mycelium.sql.catalog import Catalog
 from mycelium.sql.executor import Engine
-from mycelium.sql.pgwire import PgServer
+from mycelium.sql.pgwire import MAX_MESSAGE_BYTES, PgServer
 
 
 async def read_message(reader):
@@ -211,3 +211,59 @@ async def scenario(tmp_path):
 
 def test_pgwire_startup_simple_extended_and_error(tmp_path):
     asyncio.run(scenario(tmp_path))
+
+
+async def malformed_frames(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "malformed.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"title": "alpha"})
+    server = await PgServer(Engine(db, Catalog.from_store(db)), "127.0.0.1", 0).start()
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+        try:
+            await startup(reader, writer)
+            for length in (0, 3, MAX_MESSAGE_BYTES + 1):
+                writer.write(b"Q" + struct.pack("!i", length))
+                await writer.drain()
+                kind, body = await read_message(reader)
+                assert kind == b"E"
+                assert b"08P01" in body
+                assert await reader.read() == b""
+                writer.close()
+                await writer.wait_closed()
+                reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+                await startup(reader, writer)
+
+            statement = "SELECT id FROM documents\x00".encode()
+            parse = b"\x00" + statement + struct.pack("!h", 0)
+            writer.write(b"P" + struct.pack("!i", len(parse) + 4) + parse)
+            await writer.drain()
+            assert (await read_message(reader))[0] == b"1"
+
+            bind = b"\x00\x00\x00"
+            writer.write(b"B" + struct.pack("!i", len(bind) + 4) + bind)
+            await writer.drain()
+            kinds = []
+            while True:
+                kind, body = await read_message(reader)
+                kinds.append((kind, body))
+                if kind == b"Z":
+                    break
+            assert kinds[0][0] == b"E"
+            assert b"truncated frontend message" in kinds[0][1]
+        finally:
+            writer.close()
+            await writer.wait_closed()
+    finally:
+        await server.close()
+        db.close()
+
+
+def test_pgwire_malformed_frames_fail_closed(tmp_path):
+    asyncio.run(malformed_frames(tmp_path))

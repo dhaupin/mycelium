@@ -52,6 +52,7 @@ class SnapshotServer:
         self.server.api = self
         self.server.daemon_threads = True
         self.thread = None
+        self._serving = False
 
     @property
     def host(self) -> str:
@@ -63,15 +64,32 @@ class SnapshotServer:
 
     def start(self) -> "SnapshotServer":
         if self.thread is None:
-            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-            self.thread.start()
+            thread = threading.Thread(target=self._serve, daemon=True)
+            self._serving = True
+            try:
+                thread.start()
+            except Exception:
+                self._serving = False
+                raise
+            self.thread = thread
         return self
 
+    def _serve(self) -> None:
+        try:
+            self.server.serve_forever()
+        finally:
+            self._serving = False
+
     def serve_forever(self) -> None:
-        self.server.serve_forever()
+        self._serving = True
+        try:
+            self.server.serve_forever()
+        finally:
+            self._serving = False
 
     def stop(self) -> None:
-        self.server.shutdown()
+        if self._serving or (self.thread is not None and self.thread.is_alive()):
+            self.server.shutdown()
         self.server.server_close()
         if self.thread is not None:
             self.thread.join(timeout=5)
@@ -101,7 +119,13 @@ def _normalize_snapshots(snapshots) -> dict[str, Path]:
 def _normalize_acl(snapshot_acl, snapshots) -> dict[str, frozenset[str]]:
     acl: dict[str, frozenset[str]] = {}
     for token, names in (snapshot_acl or {}).items():
+        if not isinstance(token, str) or not token:
+            raise ValueError("snapshot ACL tokens must be non-empty strings")
+        if isinstance(names, (str, bytes)):
+            raise ValueError("snapshot ACL names must be an iterable, not a string")
         allowed = frozenset(names)
+        if any(not isinstance(name, str) for name in allowed):
+            raise ValueError("snapshot ACL names must be strings")
         unknown = allowed - set(snapshots)
         if unknown:
             raise ValueError(
@@ -156,13 +180,19 @@ class _Handler(BaseHTTPRequestHandler):
             self.scope = "admin"
             self.token = None
             return True
-        supplied = self.headers.get("Authorization", "")
-        if api.token and hmac.compare_digest(supplied, f"Bearer {api.token}"):
+        supplied = self.headers.get("Authorization", "").encode(
+            "utf-8", "surrogateescape"
+        )
+        if api.token and hmac.compare_digest(
+            supplied, f"Bearer {api.token}".encode("utf-8", "surrogateescape")
+        ):
             self.scope = "admin"
             self.token = api.token
             return True
         for token, scope in api.api_keys.items():
-            if hmac.compare_digest(supplied, f"Bearer {token}"):
+            if hmac.compare_digest(
+                supplied, f"Bearer {token}".encode("utf-8", "surrogateescape")
+            ):
                 self.scope = scope
                 self.token = token
                 return True
@@ -232,20 +262,20 @@ class _Handler(BaseHTTPRequestHandler):
         return bool(allowed and name in allowed)
 
     def _send_file(self, path: Path, stat, etag: str, status: int, start: int, length: int):
-        self.send_response(status)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("ETag", etag)
-        self.send_header("Content-Length", str(length))
-        if status == 206:
-            self.send_header(
-                "Content-Range", f"bytes {start}-{start + length - 1}/{stat.st_size}"
-            )
-        self._cors()
-        self.end_headers()
-        if self.command == "HEAD" or length == 0:
-            return
         with open(path, "rb") as handle:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", str(length))
+            if status == 206:
+                self.send_header(
+                    "Content-Range", f"bytes {start}-{start + length - 1}/{stat.st_size}"
+                )
+            self._cors()
+            self.end_headers()
+            if self.command == "HEAD" or length == 0:
+                return
             handle.seek(start)
             remaining = length
             while remaining > 0:
@@ -254,6 +284,8 @@ class _Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
+            if remaining:
+                self.close_connection = True
 
     def _range_not_satisfiable(self, size: int, etag: str):
         self.send_response(416)
