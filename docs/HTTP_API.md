@@ -120,6 +120,18 @@ curl -s http://127.0.0.1:8080/v1/collections/documents/search \
 The response contains `matches` (`key`, `distance`, `payload`) and the same
 `SearchExplain` record used by `search_with_budget()`.
 
+Start the service with a measured receipt to make `budget.recall_target` choose
+a fixed plan from that corpus:
+
+```bash
+python -m mycelium serve-http ./vectors.npz \
+  --calibration labs/data/search_perf_sift1m.json
+```
+
+The server validates the receipt against the open index and dimension at
+startup and fails closed on a mismatch. `/health` reports the loaded receipt as
+`calibration: {index, dim, lane, rows}` or `null`.
+
 ### Records
 
 ```bash

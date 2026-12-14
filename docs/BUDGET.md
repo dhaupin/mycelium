@@ -91,9 +91,11 @@ print(result.explain.to_dict())
 
 The calibration must match the index and dimension. Only fixed-plan rows are
 eligible; adaptive rows stay in the receipt for analysis. The planner picks the
-lowest-p99 row that meets the recall target and optional p99 budget. If no row
-meets the request, it returns `fallback="calibration_no_plan"` and
-`budget_met=false` instead of inventing a recall estimate.
+lowest-p99 row that meets the recall target and optional p99 budget. Without a
+recall target it picks the fastest fixed row under the optional p99 and byte
+limits. If no row meets a recall request, it returns
+`fallback="calibration_no_plan"` and `budget_met=false` instead of inventing a
+recall estimate.
 
 Calibration is corpus-specific evidence, not a guarantee. Re-run the harness
 when the corpus, lane, index, or query distribution changes. The default lane
@@ -105,11 +107,14 @@ and default `nprobe`/`candidates` do not change when a calibration is used.
 mycelium search ./vectors.npz \
   --vector '[0.1, 0.2, 0.3, 0.4]' \
   --budget '{"bytes_budget": 250000, "recall_target": 0.95}' \
+  --calibration labs/data/search_perf_sift1m.json \
   --json
 ```
 
 The output has a `budget` object with the same fields as `explain`. `--source
-codes` ranks decoded codes; it requires a compact database.
+codes` ranks decoded codes; it requires a compact database. A calibration
+without a budget selects the fastest measured fixed plan, so `--calibration`
+alone is a useful smoke test.
 
 ## Tests
 

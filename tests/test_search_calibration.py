@@ -155,6 +155,24 @@ def test_search_with_budget_accepts_a_receipt_path(tmp_path):
         db.close()
 
 
+def test_calibration_without_recall_selects_the_fastest_measured_plan(tmp_path):
+    db = _db(tmp_path)
+    calibration = SearchCalibration.from_receipt(_receipt())
+    try:
+        result = db.search_with_budget(
+            np.ones(8),
+            k=3,
+            calibration=calibration,
+        )
+
+        assert result.explain.nprobe == 1
+        assert result.explain.candidates == 20
+        assert result.explain.estimated_recall == 0.80
+        assert result.explain.fallback is None
+    finally:
+        db.close()
+
+
 def test_search_with_budget_fails_closed_when_calibration_has_no_plan(tmp_path):
     db = _db(tmp_path)
     calibration = SearchCalibration.from_receipt(_receipt())

@@ -88,6 +88,7 @@ def _worker_main(
             request_timeout=config["request_timeout"],
             worker_id=worker_id,
             reuse_port=True,
+            calibration=config.get("calibration"),
         )
 
         def watch_stop():
@@ -140,6 +141,7 @@ class HttpReplicaCluster:
         warm_index: bool = False,
         preload: bool = True,
         native_in_workers: bool = False,
+        calibration=None,
     ):
         if isinstance(workers, bool) or not isinstance(workers, int) or workers < 2:
             raise ValueError("workers must be an integer of at least 2")
@@ -174,6 +176,7 @@ class HttpReplicaCluster:
             "rayon_threads": rayon_threads,
             "warm_index": warm_index,
             "native_in_workers": bool(native_in_workers),
+            "calibration": calibration,
         }
         self.preload = bool(preload)
         self.preloaded = False

@@ -23,6 +23,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   instead of `None`. The default lane and default `nprobe`/`candidates` are
   unchanged. Report: `labs/reports/T168_SEARCH_PERF.md`; receipts:
   `labs/data/search_perf.json`, `labs/data/search_perf_digits.json`.
+- **Calibration-backed CLI and HTTP search (T169).** `mycelium search
+  --calibration` applies a measured `mycelium-search-perf@1` plan to a budget,
+  and `mycelium serve-http --calibration` loads one receipt for budgeted HTTP
+  searches. The server validates the receipt against the open index and
+  dimension at startup, `/health` reports its identity, and an unbudgeted
+  calibration selects the fastest measured fixed plan. Report:
+  `labs/reports/T169_CALIBRATION_SURFACE.md`.
+- **Pure-Python top-k fast path (T170).** The no-native `l2.nearest()` fallback
+  uses `argpartition` plus distance/index ordering when `k` is smaller than the
+  row count, and a stable argsort otherwise. It keeps native tie order and
+  measured 3-4x faster on a 100k x 64 top-10 fallback benchmark. Report:
+  `labs/reports/T170_TOPK_FALLBACK.md`.
 
 ### Changed
 

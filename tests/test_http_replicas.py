@@ -9,7 +9,7 @@ import urllib.request
 
 import pytest
 
-from mycelium import HttpReplicaCluster, MyceliumDB
+from mycelium import HttpReplicaCluster, MyceliumDB, SearchCalibration
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32" or not hasattr(socket, "SO_REUSEPORT"),
@@ -23,6 +23,26 @@ def _snapshot(tmp_path):
         db.put_many(
             ["a", "b", "c"],
             [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]],
+        )
+        db.flush()
+    return path
+
+
+def _e8_snapshot(tmp_path):
+    path = tmp_path / "replicas-e8.db"
+    with MyceliumDB(
+        path,
+        dim=8,
+        index="e8ivf",
+        compact=True,
+        nlist=2,
+        nprobe=1,
+        candidates=4,
+        persist_index=False,
+    ) as db:
+        db.put_many(
+            [f"e{index}" for index in range(20)],
+            [[index / 20 + offset / 100 for offset in range(8)] for index in range(20)],
         )
         db.flush()
     return path
@@ -96,6 +116,35 @@ def test_replicas_apply_index_overrides(tmp_path):
         assert index["name"] == "flat"
         assert index["nprobe"] == 3
         assert index["candidates"] == 5
+    finally:
+        cluster.stop()
+
+
+def test_replicas_share_a_calibration_receipt(tmp_path):
+    calibration = SearchCalibration.from_receipt(
+        {
+            "schema": "mycelium-search-perf@1",
+            "index": "e8ivf",
+            "corpus": {"name": "replicas", "dim": 8, "count": 20},
+            "rows": [
+                {
+                    "plan": {"kind": "fixed", "nprobe": 1, "candidates": 4},
+                    "recall_at_10": 0.9,
+                    "p50_ms": 0.1,
+                    "p99_ms": 0.2,
+                    "qps": 1000,
+                }
+            ],
+        }
+    )
+    cluster = HttpReplicaCluster(
+        _e8_snapshot(tmp_path), workers=2, port=0, calibration=calibration
+    )
+    try:
+        cluster.start()
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        assert json.loads(raw)["calibration"]["rows"] == 1
     finally:
         cluster.stop()
 

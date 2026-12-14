@@ -20,8 +20,13 @@ root docs and current-status docs now agree on 0.3.0, four native wheels, and
 the T163 release evidence. T168 is done on `search/perf`: a 71-plan E8-IVF
 search matrix and a calibration-backed `search_with_budget()` chooser. The
 SIFT1M answer from T166 keeps the staging auto profile (`nlist=244, nprobe=23`)
-and rejects the synthetic-only `nlist=128` candidate. Next product gate is the
-durable-host 24-hour soak.
+and rejects the synthetic-only `nlist=128` candidate. T169 is done: the same
+calibration now drives `mycelium search --calibration` and
+`serve-http --calibration`, with index/dimension validation at startup and the
+selected measured recall in the explain record. T170 is done: the no-native
+top-k fallback uses `argpartition` plus distance/index ordering, about 3-4x
+faster on a 100k x 64 top-10 microbenchmark while keeping native tie order.
+Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -269,6 +274,8 @@ future hypha work must not reuse the branch name.
 | T165 | 0.3.0 100k and 10M streaming confirmations | done | 100k SIFT subset, 4 key-hash shards, `e8ivf`, nprobe 8, compact/warm: recall@10 0.9950, p50 2.39 ms, p99 3.92 ms, 356.5 QPS, 318.3 MB peak RSS; 10M synthetic, 8 key-hash shards, `flat`, native 0.3.0: recall@10 0.9940, p50 1005.65 ms, p99 1098.04 ms, 0.92 QPS, 3,971.9 MB peak RSS, 845.729 s build, 1,849,228,840 B snapshot, no failures; 10M used `--isolate-shards`, `--max-rss-mb 6000`, `--resume`, and an 8 GB process-tree guard; temp shard tree removed; report `labs/reports/T165_STREAM_030.md`; receipts `labs/data/stream_100k_030.json`, `labs/data/stream_10m_030.json` |
 | T167 | 0.3.0 root docs refresh | done | README, HUMANS, DEPLOY, LEGAL, AGENTS, docs/index, docs/PUBLISHING, docs/NATIVE, docs/BENCHMARK, docs/SOAK, labs/PRD, labs/PRD_INDEX, labs/README, and horcrux/README now agree on 0.3.0, four native wheels, 975 Python / 247 Node, T163 release evidence, and the durable-host 24-hour next gate. Historical 0.2.0 notes stay; PR #80 |
 | T168 | Search plan calibration | done | `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with exact truth and writes `mycelium-search-perf@1`; `SearchCalibration`/`SearchPlan` select the lowest-p99 measured fixed row for a recall/p99 request, and `search_with_budget(calibration=...)` reports the measured recall instead of `None`; synthetic 100k x 64, 1M x 64, digits, nlist, cell-scale, and training-sample receipts committed; T166 SIFT1M auto profile is the default; report `labs/reports/T168_SEARCH_PERF.md` |
+| T169 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the fastest measured fixed plan; 62 targeted tests; report `labs/reports/T169_CALIBRATION_SURFACE.md` |
+| T170 | Pure-Python top-k fallback | done | `mycelium/store/l2.py` uses `argpartition` plus distance/index `lexsort` when `k < rows`, stable argsort when `k` covers the set; native tie order preserved; 100k x 64 top-10 fallback 5.30-5.80 ms -> 1.32-1.77 ms; 2 tests; report `labs/reports/T170_TOPK_FALLBACK.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

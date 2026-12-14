@@ -443,6 +443,73 @@ def test_verify_legacy_portable_formats(tmp_path):
         assert result["ok"] is True
 
 
+def test_cli_search_uses_a_calibration_receipt(tmp_path):
+    db = tmp_path / "calibrated.npz"
+    run_json(
+        "init",
+        db,
+        "--dim",
+        DIM,
+        "--index",
+        "e8ivf",
+        "--nlist",
+        "2",
+        "--nprobe",
+        "1",
+        cwd=tmp_path,
+    )
+    records = [
+        {"key": f"k{index}", "vector": vector(index)} for index in range(6)
+    ]
+    batch = tmp_path / "calibrated.jsonl"
+    batch.write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    run_json("put-many", db, "--file", batch, cwd=tmp_path)
+    receipt = tmp_path / "calibration.json"
+    receipt.write_text(
+        json.dumps(
+            {
+                "schema": "mycelium-search-perf@1",
+                "index": "e8ivf",
+                "corpus": {"name": "cli", "dim": DIM, "count": 6},
+                "rows": [
+                    {
+                        "plan": {
+                            "kind": "fixed",
+                            "nprobe": 1,
+                            "candidates": 2,
+                        },
+                        "recall_at_10": 0.9,
+                        "p50_ms": 0.1,
+                        "p99_ms": 0.2,
+                        "qps": 1000,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = run_json(
+        "search",
+        db,
+        "--vector",
+        json.dumps(vector(0)),
+        "--budget",
+        json.dumps({"recall_target": 0.9}),
+        "--calibration",
+        receipt,
+        cwd=tmp_path,
+    )
+
+    assert result["budget"]["nprobe"] == 1
+    assert result["budget"]["candidates"] == 2
+    assert result["budget"]["estimated_recall"] == 0.9
+    assert result["budget"]["recall_target_met"] is True
+
+
 def test_cli_search_where_filters_and_validates(tmp_path):
     db = tmp_path / "db.npz"
     run_json("init", db, "--dim", DIM, cwd=tmp_path)

@@ -26,6 +26,7 @@ import numpy as np
 from . import __version__
 from .db import MyceliumDB
 from pathlib import Path
+from .search_calibration import SearchCalibration
 
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
@@ -121,9 +122,16 @@ class HttpApiServer:
         request_timeout: float | None = None,
         worker_id: int | None = None,
         reuse_port: bool = False,
+        calibration: SearchCalibration | dict | str | Path | None = None,
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
+        if calibration is not None and not isinstance(calibration, SearchCalibration):
+            calibration = SearchCalibration.from_receipt(calibration)
+        if calibration is not None:
+            stats = db.stats()
+            calibration.validate_for(stats["index"], stats["dim"])
+        self.calibration = calibration
         self.token = token
         self.api_keys = dict(api_keys or {})
         for scope in self.api_keys.values():
@@ -376,6 +384,16 @@ class _Handler(BaseHTTPRequestHandler):
                 "request_timeout": api.request_timeout,
                 "worker_id": api.worker_id,
                 "index": _index_health(api.db.store),
+                "calibration": (
+                    None
+                    if api.calibration is None
+                    else {
+                        "index": api.calibration.index,
+                        "dim": api.calibration.dim,
+                        "lane": api.calibration.lane,
+                        "rows": len(api.calibration.rows),
+                    }
+                ),
                 "scope": getattr(self, "scope", "admin"),
             },
         )
@@ -483,7 +501,12 @@ class _Handler(BaseHTTPRequestHandler):
         source = body.get("source")
         with self.server.api.read_lock():
             result = self.server.api.db.search_with_budget(
-                vector, k=k, where=where, budget=budget, source=source
+                vector,
+                k=k,
+                where=where,
+                budget=budget,
+                source=source,
+                calibration=self.server.api.calibration,
             )
         self._send(
             200,

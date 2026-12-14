@@ -302,7 +302,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  975 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  982 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
@@ -347,7 +347,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 975 Python with the native wheel,
+  doctor gates pass; current full suite is 982 Python with the native wheel,
   247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
   15/15.
 
@@ -496,7 +496,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 975 Python with the native wheel, 247 Node; conformance
+- Current suite: 982 Python with the native wheel, 247 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -1135,3 +1135,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   128-list knee, but SIFT1M (T166) keeps the 256-list-cap auto profile at
   `nlist=244, nprobe=23`; the branch does not change `kv.py`. Report:
   `labs/reports/T168_SEARCH_PERF.md`.
+- T169: the calibration is usable from the operator surfaces. `mycelium search
+  --calibration FILE` applies a measured plan to `--budget`; `serve-http
+  --calibration FILE` loads one receipt for `/v1/collections/{name}/search`.
+  `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup
+  and fail closed; `/health` reports `calibration: {index, dim, lane, rows}`.
+  Without a recall target, `search_with_budget(calibration=...)` selects the
+  fastest measured fixed plan under the p99/byte limits. Report:
+  `labs/reports/T169_CALIBRATION_SURFACE.md`; tests:
+  `tests/test_search_calibration.py`, `tests/test_http_api.py`,
+  `tests/test_cli.py`, `tests/test_http_replicas.py`.
+- T170: the no-native top-k fallback uses `numpy.argpartition` plus a
+  distance/index `lexsort` when `k < rows`, and a stable argsort when `k` covers
+  the set. It keeps the native distance-then-index tie order. A 100k x 64
+  top-10 microbenchmark measured 5.30-5.80 ms with argsort and 1.32-1.77 ms
+  with the new path. Report: `labs/reports/T170_TOPK_FALLBACK.md`; tests:
+  `tests/test_l2.py`.

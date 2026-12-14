@@ -200,7 +200,7 @@ viewers are still public.
   coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 975 Python tests pass with the native wheel; CI runs the Python
+- **Tests:** 982 Python tests pass with the native wheel; CI runs the Python
   3.11/3.12 suites, the native-wheel builds, and 247 Node tests. CI also
   installs the packed npm tarball and the built Python wheel in clean
   environments.

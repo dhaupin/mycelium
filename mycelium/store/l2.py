@@ -15,9 +15,15 @@ def nearest(matrix, query, k: int):
             [float(value) for value in result[1]],
         )
     matrix = np.asarray(matrix)
+    if k <= 0 or not len(matrix):
+        return [], []
     dtype = matrix.dtype if matrix.dtype.kind == "f" else np.float64
     distances = np.sum((matrix - np.asarray(query, dtype=dtype)) ** 2, axis=1)
-    order = np.argsort(distances)[:k]
+    if k >= len(distances):
+        order = np.argsort(distances, kind="stable")
+    else:
+        candidates = np.argpartition(distances, k - 1)[:k]
+        order = candidates[np.lexsort((candidates, distances[candidates]))]
     return (
         [int(index) for index in order],
         [float(distances[int(index)]) for index in order],
