@@ -162,7 +162,7 @@ python -m http.server -d web/dist 8000
 
 ## Deploy the site
 
-The public site is a coreforge 1.5.0 React build. Cloudflare Pages uses `web`
+The public site source is a coreforge 1.7.0 React build. Cloudflare Pages uses `web`
 as the project root, `npm run build` as the build command, and `dist` as the
 output directory. The docs deploy separately through
 `.github/workflows/docs-deploy.yml` to

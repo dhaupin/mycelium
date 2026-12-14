@@ -10,9 +10,11 @@ refusals, a deterministic fuzz pass, and a bounded put/get/search/delete soak.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import random
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,6 +32,7 @@ from mycelium import MyceliumDB  # noqa: E402
 from mycelium.portable import read_snapshot  # noqa: E402
 from mycelium.portable4 import SECTION_CODES, read_header  # noqa: E402
 from mycelium.store.locking import DatabaseLockedError  # noqa: E402
+from mycelium.store.wal import MAGIC  # noqa: E402
 from experiments.rss import current_rss_mb, peak_rss_mb  # noqa: E402
 
 DIM = 16
@@ -126,6 +129,93 @@ def scenario_wal_torn_tail(root: Path):
     finally:
         db.close()
     return "torn tail repaired, verify failed closed until acknowledge, then passed"
+
+
+def _corrupt_wal_frame(path: Path, frame_index: int = 0) -> Path:
+    wal = Path(f"{path}.wal")
+    raw = bytearray(wal.read_bytes())
+    offset = len(MAGIC)
+    for _ in range(frame_index):
+        length = struct.unpack("<I", raw[offset : offset + 4])[0]
+        offset += 8 + length
+    length = struct.unpack("<I", raw[offset : offset + 4])[0]
+    assert length
+    raw[offset + 8 + length - 1] ^= 0x01
+    wal.write_bytes(raw)
+    return wal
+
+
+def scenario_wal_checksum_rejected(root: Path):
+    path = root / "checksum.npz"
+    _make_db(path, 8).close()
+    _crash_writer(path, 6)
+    _corrupt_wal_frame(path, frame_index=3)
+
+    db = MyceliumDB(path, dim=DIM)
+    try:
+        repair = db.stats()["wal"]["repaired"]
+        assert repair and repair.get("reason") == "checksum", repair
+        assert db.verify()["ok"] is False
+        assert db.acknowledge_repair() == repair
+        assert db.verify()["ok"] is True
+    finally:
+        db.close()
+    return "checksum failure stopped replay, reported, and failed closed until acknowledged"
+
+
+def scenario_readonly_wal_damage(root: Path):
+    path = root / "readonly-damage.npz"
+    _make_db(path, 8).close()
+    _crash_writer(path, 6)
+    wal = _corrupt_wal_frame(path, frame_index=3)
+    before = wal.read_bytes()
+
+    with MyceliumDB(path, dim=DIM, readonly=True) as db:
+        repair = db.stats()["wal"]["repaired"]
+        assert repair and repair.get("deferred") is True, repair
+        assert repair.get("reason") == "checksum", repair
+        assert db.verify()["ok"] is False
+    assert wal.read_bytes() == before
+    return "read-only open reported the damaged tail without truncating the log"
+
+
+def scenario_failed_append_rolls_back(root: Path):
+    import mycelium.store.wal as wal_module
+
+    path = root / "append-failure.npz"
+    db = MyceliumDB(path, dim=DIM, compact=False, auto_flush=False, fsync=True)
+    try:
+        db.put("seed", _vector(0))
+        db.flush()
+        wal = Path(f"{path}.wal")
+        before = wal.stat().st_size
+        real_fsync = wal_module.os.fsync
+        calls = []
+
+        def fail_once(fd):
+            calls.append(fd)
+            if len(calls) == 1:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_fsync(fd)
+
+        with mock.patch.object(wal_module.os, "fsync", fail_once):
+            try:
+                db.put("unacked", _vector(1))
+            except OSError:
+                pass
+            else:
+                raise AssertionError("append did not report the fsync failure")
+        assert "unacked" not in db
+        assert wal.stat().st_size == before
+    finally:
+        db.close()
+
+    reopened = MyceliumDB(path, dim=DIM)
+    try:
+        assert "unacked" not in reopened
+    finally:
+        reopened.close()
+    return "fsync failure propagated and the unacknowledged frame was rolled back"
 
 
 def scenario_snapshot_truncation(root: Path):
@@ -816,6 +906,9 @@ def run(args) -> dict:
         scenarios = [
             _scenario("wal_replay_after_crash", lambda: scenario_wal_replay(root)),
             _scenario("wal_torn_tail_repair", lambda: scenario_wal_torn_tail(root)),
+            _scenario("wal_checksum_rejected", lambda: scenario_wal_checksum_rejected(root)),
+            _scenario("readonly_wal_damage_reported", lambda: scenario_readonly_wal_damage(root)),
+            _scenario("failed_append_rolls_back", lambda: scenario_failed_append_rolls_back(root)),
             _scenario("snapshot_truncation_rejected", lambda: scenario_snapshot_truncation(root)),
             _scenario("snapshot_bitflip_rejected", lambda: scenario_snapshot_bitflip(root)),
             _scenario("mycs3_truncation_rejected", lambda: scenario_mycs3_truncation(root)),

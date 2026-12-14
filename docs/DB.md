@@ -80,10 +80,12 @@ database use and failure. The shared byte contract is in
   optionally seeded from a batch, and Python can import it. See
   [../integrations/vant/README.md](https://github.com/dhaupin/mycelium/blob/main/integrations/vant/README.md).
 - **Durability.** Writes append to the `MYCW2` WAL with a CRC-32 on every frame
-  and the configured fsync policy; flush uses a temporary snapshot and atomic
-  replace; portable export is checksummed. Legacy `MYCW1` logs remain readable
-  and are rewritten as `MYCW2` on the next append. A pre-`MYCW2` binary does not
-  read the new magic, so flush before downgrading.
+  and the configured fsync policy; a failed append is truncated back to its
+  previous length before the error returns, so an unacknowledged frame cannot
+  replay later. Flush uses a temporary snapshot and atomic replace; portable
+  export is checksummed. Legacy `MYCW1` logs remain readable and are rewritten
+  as `MYCW2` on the next append. A pre-`MYCW2` binary does not read the new
+  magic, so flush before downgrading.
 - **Backup and restore.** `backup(destination)` flushes first, copies the
   snapshot atomically, and returns `path`, `bytes`, `count`, `dim`, and
   `sha256`. `MyceliumDB.restore(backup, target, overwrite=False)` validates the
@@ -166,11 +168,12 @@ removed), and `keys` (keys named by those frames). A `MYCW2` checksum failure
 also adds `reason: "checksum"`. A damaged frame that was never complete is not
 counted as a dropped frame but its bytes are included in `truncated_bytes`.
 
-The report belongs to the process that repaired the log. A read-only open does
-not truncate and reports `repaired: null`; reopening a writable handle later
-also starts clean because the tail is already gone. Acknowledge the repair only
-after deciding the lost frames are acceptable; the truncation itself is never
-undone, so a bad tail cannot block later appends.
+A read-only open does not truncate. It reports the same damage with
+`truncated_bytes: 0` and `deferred: true`, so `verify()["ok"]` is false and a
+reader cannot silently accept a damaged tail. Reopening a writable handle later
+starts clean because the tail is already gone. Acknowledge the repair only after
+deciding the lost frames are acceptable; the truncation itself is never undone,
+so a bad tail cannot block later appends.
 
 ## Not guaranteed yet
 

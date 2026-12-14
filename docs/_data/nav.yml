@@ -88,6 +88,12 @@
     url: /git-delta
   - title: Browser compute
     url: /browser-compute
+- title: Site rig
+  items:
+  - title: Coreforge site CLI
+    url: /shell-cli/
+  - title: Site theme primitives
+    url: /theme/
 - title: Research
   items:
   - title: Storage succession

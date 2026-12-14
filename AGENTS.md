@@ -348,7 +348,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   both lockfiles and rejects a version in `web/package.json`;
   `check_docs.py` rejects release-version literals outside
   `CHANGELOG.md`, `labs/TASKS.md`, `labs/DECISIONS.md`, and `labs/reports/`.
-  Tests at that pass: 976 Python, 247 Node, 27 sidecar.
+  Tests at that pass: 979 Python, 247 Node, 27 sidecar.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
@@ -711,10 +711,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.5.0: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. The cutover is
-  live (T150): the public site and `docs.creadev.org/mycelium` both serve the
-  new build. See [DEPLOY.md](./DEPLOY.md).
+- [Coreforge](https://github.com/dhaupin/coreforge) is 1.7.0: the React site
+  shell and Jekyll docs rig; it explicitly has no server layer. 1.7.0 moves
+  the shell CLI reference to `shell-cli/`, adds `check-lock` and lock refresh
+  on a moved pin, and pins the docs lane to freestruct 1.6.0 and poststruct to
+  1.6.0. The cutover is live (T150): the public site and
+  `docs.creadev.org/mycelium` both serve the new build. See
+  [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
   carries corpus hashes and licenses; `experiments/scale_contract.py validate`
@@ -1158,3 +1161,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   top-10 microbenchmark measured 5.30-5.80 ms with argsort and 1.32-1.77 ms
   with the new path. Report: `labs/reports/T173_TOPK_FALLBACK.md`; tests:
   `tests/test_l2.py`.
+- T174: WAL damage is visible to read-only readers, and a failed append rolls
+  back. `read_records(repair=False, report=...)` reports `deferred: true` and
+  `truncated_bytes: 0` without touching the file, so a read-only `verify()`
+  fails closed instead of accepting the clean prefix. `append_records()`
+  truncates a failed write/fsync back to its previous length, and `_replace()`
+  removes its temporary file on failure. The bounded reliability runner has 14
+  scenarios. Report: `labs/reports/T174_WAL_INTEGRITY.md`; tests:
+  `tests/test_wal_integrity.py`.
+- T175: the site rig is coreforge 1.5.1. The patch fixes the adopter
+  paint-scheme gate to read `web/src/themes/active.css` instead of the
+  shell-only `default.css`; no template surface changed. `package.json`,
+  `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1. The shell
+  `docs/cli.md` and `docs/theme.md` stay omitted; the first collides with the
+  product `docs/CLI.md` and both describe coreforge. Report:
+  `labs/reports/T175_COREFORGE_151.md`.
+- T176: the site rig is coreforge 1.7.0. `check-lock` keeps the exact pins and
+  their locks together; `update` refreshes a moved pin's lock in the same run.
+  The docs lane pins freestruct 1.6.0 and the root audit pins poststruct 1.6.0.
+  1.7.0 moves the shell's own CLI reference to `shell-cli/`, so the product
+  `/cli/` page is no longer a collision. `docs/shell-cli.md` and
+  `docs/theme.md` are adopted under a Site rig docs section. Report:
+  `labs/reports/T176_COREFORGE_170.md`.

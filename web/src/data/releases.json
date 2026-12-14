@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-14T11:18:40Z",
-  "registry_status": "live",
-  "registry_checked_at": "2026-12-14T11:18:40Z",
+  "generated_at": "2026-12-14T19:42:36Z",
+  "registry_status": "cached",
+  "registry_checked_at": "2026-12-14T19:42:05Z",
   "registries": [
     {
       "id": "npm",
@@ -343,8 +343,16 @@
       {
         "name": "Changed",
         "notes": [
+          "Coreforge 1.7.0 (T176). The site rig moves from coreforge 1.5.1 to 1.7.0, taking the 1.6.0 update lane with it. check-lock now keeps every exact pin and its lock together, and a moved pin refreshes its lock in the same update. The docs lane moves to freestruct 1.6.0, and the root audit pin moves to poststruct 1.6.0. 1.7.0 also moves the shell's own CLI reference to shell-cli/, so it no longer collides with the product /cli/ page. The shell's docs/shell-cli.md and docs/theme.md are adopted under a Site rig docs section. Report: labs/reports/T176_COREFORGE_170.md.",
+          "Coreforge 1.5.1 (T175). The site rig moves from coreforge 1.5.0 to 1.5.1. The patch fixes check-theme-parity to read the adopter's web/src/themes/active.css instead of the shell-only default.css, so coreforge doctor passes on the tree the site actually carries. No template surface changed. docs/cli.md and docs/theme.md stay omitted because they document coreforge and docs/cli.md collides with the product docs/CLI.md. Report: labs/reports/T175_COREFORGE_151.md.",
           "Canonical version source (T168). pyproject.toml is the local version source for the release scripts. Static docs and site source no longer restate the current version; check_docs.py rejects version drift, including v-prefixed versions, 0.x series, and public browser JS. Browser bench and lab receipts use the generated local version instead of a hardcoded 0.1.0.",
           "The auto index profile for new large collections uses about one list per 4,096 vectors, capped at 256, and probes about 9%, with a floor of four probes. At 1M that is nlist=244, nprobe=23; recall measured 0.9890. Existing snapshots and explicit indexes keep their stored settings."
+        ]
+      },
+      {
+        "name": "Fixed",
+        "notes": [
+          "WAL damage visibility and append rollback (T174). A read-only open now reports a damaged WAL tail with deferred: true and leaves the file untouched, so verify() fails closed instead of accepting the clean prefix. A failed write or fsync rolls the WAL back to its previous length before the error returns, so an unacknowledged frame cannot replay later. Report: labs/reports/T174_WAL_INTEGRITY.md."
         ]
       }
     ]

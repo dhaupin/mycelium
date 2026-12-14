@@ -14,6 +14,11 @@ python -m experiments.reliability --soak-seconds 60 --fuzz-iterations 200 \
 Result: **11/11 fault scenarios passed, 0 fuzz non-`ValueError` outcomes, 0
 soak errors, `verify()["ok"]` true**. The run took 63.0 s.
 
+**Update 2026-12-14:** this report is the 2026-12-12 slice. T126 then added the
+`MYCW2` per-frame CRC-32, and T174 adds deferred damage reporting for read-only
+opens plus append rollback on write/fsync failure. The WAL paragraphs below
+describe the earlier `MYCW1` state and are kept as history.
+
 ## Fault injection
 
 | Scenario | Result | Detail |
@@ -50,12 +55,13 @@ reserved header bytes after the header CRC. Those bytes are now a validated zero
 field in both Python and Node (ADR-55), so the current corpus rejects 200/200.
 They are still not covered by the header CRC; the zero check is the contract.
 
-The WAL result is the important negative one. A mutated WAL opened in all 200
-cases: 19 opened empty, 181 opened with at least one record, and 137 reported a
-repair. WAL frames have no per-frame checksum, so a mutation that leaves a
-decodable frame can replay altered data. The repair path is best-effort, not an
-integrity check. A per-frame checksum or a format version with one is a
-follow-up decision, not part of this slice.
+The WAL result was the important negative one at the time. A mutated WAL opened
+in all 200 cases: 19 opened empty, 181 opened with at least one record, and 137
+reported a repair. `MYCW1` frames had no per-frame checksum, so a mutation that
+left a decodable frame could replay altered data. T126 superseded this with the
+`MYCW2` CRC-32 frame format; T174 adds read-only deferred reporting and append
+rollback. The current WAL tests are `tests/test_wal.py` and
+`tests/test_wal_integrity.py`.
 
 ## Soak
 
@@ -100,7 +106,7 @@ Regression test:
 - One process and one writer. The lock is tested, but concurrent readers under
   load are not.
 - No power-loss, disk-full, read-only-media, or fsync-failure injection.
-- WAL frames have no checksum; the fuzz result above is the evidence.
+- This slice predates T126. `MYCW2` frames now carry a CRC-32; T174 covers read-only reporting and append rollback.
 - `MYCS4` reserved header bytes are validated zero, but they are not part of
   the header CRC.
 - Fuzz snapshots are small (16 records); large-snapshot allocation behavior is
@@ -157,6 +163,6 @@ Raw result: `labs/data/s5_reliability.json`.
 1. Run the 24-hour soak with RSS sampling and a bounded operation mix, using
    `--soak-dir`, `--resume`, and `--retain-cycles 100`.
 2. Inject power-loss/fsync failure and disk-full during flush and backup.
-3. Decide whether WAL frames need a checksum; if yes, version the format.
+3. ~~Decide whether WAL frames need a checksum~~. Done in T126; T174 adds the read-only and failed-append cases.
 4. Add concurrent-reader and writer-race coverage.
 5. Keep the 60 s slice in CI; keep the long soak out of the default job.
