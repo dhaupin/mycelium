@@ -295,7 +295,7 @@ def _atomic_copy(source: Path, output: Path) -> None:
     temporary = output.with_name(f".{output.name}.tmp-{os.getpid()}")
     try:
         shutil.copyfile(source, temporary)
-        with open(temporary, "rb") as handle:
+        with open(temporary, "rb+") as handle:
             os.fsync(handle.fileno())
         os.replace(temporary, output)
         _fsync_directory(output.parent)

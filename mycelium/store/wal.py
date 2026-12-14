@@ -299,14 +299,17 @@ def _truncate(path: Path, offset: int) -> bool:
     """Best-effort truncate; read-only media keeps the log as-is."""
     try:
         os.truncate(path, offset)
+    except OSError:
+        return False
+    try:
         handle = os.open(path, os.O_RDONLY)
         try:
             os.fsync(handle)
         finally:
             os.close(handle)
-        return True
     except OSError:
-        return False
+        pass
+    return True
 
 
 _MAX_RESYNC_SCAN = 1 << 20
