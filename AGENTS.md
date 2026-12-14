@@ -993,6 +993,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   100k control showed identical candidate lists, so this is the documented
   compact tradeoff. Report: `labs/reports/T164_1M_P99.md`; receipt:
   `labs/data/t164_1m_p99.json`.
+- T165: 0.3.0 streaming confirmations. 100k SIFT subset, 4 key-hash shards,
+  `e8ivf`, nprobe 8, compact/warm: recall 0.9950, p50 2.39 ms, p99 3.92 ms,
+  356.5 QPS, 318.3 MB peak RSS. 10M synthetic, 8 key-hash shards, `flat`,
+  native 0.3.0: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 0.92 QPS,
+  3,971.9 MB peak RSS, 845.729 s build, 1,849,228,840 B snapshot, no failures.
+  The 10M run used `--isolate-shards`, `--max-rss-mb 6000`, `--resume`, and an
+  8 GB process-tree guard; the temporary shard tree was removed. Report:
+  `labs/reports/T165_STREAM_030.md`; receipts:
+  `labs/data/stream_100k_030.json`, `labs/data/stream_10m_030.json`.
 - T124: the E8 parity repair now uses a stable sort in
   `PackedE8Codec._quantize_block`. When two clipped coordinates tie at the
   magnitude limit, Python, native, and Node all adjust the lower index. The

@@ -387,6 +387,16 @@ source (`../docs/NATIVE.md`) so an Arm host does not use the pure-Python path.
 Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
 `../labs/data/stream_10m.json`.
 
+T165 (2026-12-14) repeated the streaming path on 0.3.0. The 100k SIFT subset
+with 4 key-hash shards, `e8ivf`, and nprobe 8 gives recall@10 0.9950, p50 2.39
+ms, p99 3.92 ms, 356.5 QPS, and 318.3 MB peak RSS. The 10M synthetic run with
+8 key-hash shards and `flat` gives recall@10 0.9940, p50 1005.65 ms, p99
+1098.04 ms, 0.92 QPS, 3,971.9 MB peak RSS, and 845.729 s build with no
+failures. The 10M run used `--isolate-shards`, `--max-rss-mb 6000`, `--resume`,
+and an 8 GB process-tree guard. The SIFT 10M corpus and 24-hour soak remain
+open. Report: `../labs/reports/T165_STREAM_030.md`; receipts:
+`../labs/data/stream_100k_030.json`, `../labs/data/stream_10m_030.json`.
+
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops

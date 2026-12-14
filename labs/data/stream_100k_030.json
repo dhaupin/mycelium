@@ -1,0 +1,97 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.3.0+3c4ba09",
+  "corpus": {
+    "name": "sift1m-subset",
+    "dim": 128,
+    "count": 100000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984",
+    "subset": true
+  },
+  "lane": "e8ivf.compact",
+  "index": "e8ivf",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "on",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.995,
+    "qps": 356.53,
+    "p50_ms": 2.3866,
+    "p95_ms": 2.8294,
+    "p99_ms": 3.9196,
+    "max_ms": 39.768,
+    "rss_mb": 318.3,
+    "build_s": 10.44,
+    "index_bytes": 22536082,
+    "bytes_per_query": 22536082.0,
+    "bytes_basis": "full_snapshot_key_hash",
+    "latency_basis": "sum_shard_ms",
+    "build_wall_s": 10.508,
+    "index_warm_s": 4.512,
+    "count": 100000
+  },
+  "config": {
+    "stream": true,
+    "shards": 4,
+    "index": "e8ivf",
+    "nprobe": 8,
+    "k": 10,
+    "queries": 100,
+    "count": 100000,
+    "batch": 5000,
+    "compact": true,
+    "warm_index": true,
+    "resume": false,
+    "isolate_shards": false,
+    "exact_chunk": 50000
+  },
+  "shards": [
+    {
+      "id": 0,
+      "file": "shard-000.myc",
+      "count": 25015,
+      "bytes": 5635156,
+      "build_s": 2.703,
+      "index_warm_s": 1.148,
+      "sha256": "75d8eefc9e5f201b8ceeb546811112e233a5eaa2fe78d8190a491d6332f81e36"
+    },
+    {
+      "id": 1,
+      "file": "shard-001.myc",
+      "count": 24868,
+      "bytes": 5606371,
+      "build_s": 2.571,
+      "index_warm_s": 1.12,
+      "sha256": "6913c18ed693aacfe65e2976279876d057618ac23c70fd995f72a844cf96a7ea"
+    },
+    {
+      "id": 2,
+      "file": "shard-002.myc",
+      "count": 24971,
+      "bytes": 5627412,
+      "build_s": 2.574,
+      "index_warm_s": 1.128,
+      "sha256": "032cbfffba20013eea790aecaf0ec50becc2ecb582aecb8cf7a6e4a062b406f2"
+    },
+    {
+      "id": 3,
+      "file": "shard-003.myc",
+      "count": 25146,
+      "bytes": 5667143,
+      "build_s": 2.592,
+      "index_warm_s": 1.116,
+      "sha256": "02e44a2a3da8f45273fed8d85c420e3715ffd34b87d87437aa630dbff649a92a"
+    }
+  ],
+  "truth_s": 0.226,
+  "failures": []
+}

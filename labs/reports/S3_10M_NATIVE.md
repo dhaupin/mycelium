@@ -25,6 +25,24 @@ Latency is the sum of the per-shard search times for a query while one shard is
 loaded at a time. It is not a multi-threaded fanout number. The 8-shard layout
 keeps the search working set to one 1.25M-vector shard.
 
+## 0.3.0 confirmation
+
+The same run was repeated on `0.3.0` with native `mycelium-db-native==0.3.0`
+under a 6 GB runner cap and an 8 GB process-tree guard:
+
+| Metric | 0.2.0 | 0.3.0 |
+| --- | ---: | ---: |
+| recall@10 | 0.9940 | **0.9940** |
+| p50 / p99 | 1005.30 / 1134.99 ms | 1005.65 / **1098.04 ms** |
+| QPS | 0.93 | 0.92 |
+| Peak RSS | 4,609.2 MB | **3,971.9 MB** |
+| Build | 832.693 s | 845.729 s |
+| Snapshot | 1,849,226,469 B | 1,849,228,840 B |
+
+There is no material regression. The 0.3.0 receipt is
+`labs/data/stream_10m_030.json`; the combined 100k/10M note is
+`T165_STREAM_030.md`.
+
 ## Why the native wheel
 
 The pure-Python compact codec is the build bottleneck. A matched 20k synthetic
@@ -71,17 +89,17 @@ is why `build_wall_s` is 0.001 s while `build_s` is 832.693 s.
 ## Reproduce
 
 ```bash
-python -m pip install mycelium-db-native==0.2.0
+python -m pip install mycelium-db-native==0.3.0
 
 MYCELIUM_NATIVE=on python -m experiments.stream_scale \
   --corpus synthetic --count 10000000 --dim 128 --queries 100 \
   --shards 8 --index flat --batch 5000 --compact \
   --max-rss-mb 6000 --isolate-shards --resume \
-  --root labs/data/stream-10m --out labs/data/stream_10m.json
+  --root /tmp/stream-10m-030 --out labs/data/stream_10m_030.json
 ```
 
-The `labs/data/stream-10m/` directory is gitignored. Validate the receipt with:
+The shard root is temporary; only the receipt is committed. Validate it with:
 
 ```bash
-python experiments/scale_contract.py validate labs/data/stream_10m.json
+python experiments/scale_contract.py validate labs/data/stream_10m_030.json
 ```

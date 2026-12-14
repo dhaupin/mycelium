@@ -45,6 +45,24 @@ Receipt: `labs/data/stream_scale_smoke.json`.
 This proves the chunked loader, shard build, exact truth, and receipt contract
 on a real corpus. It does not prove 10M throughput or memory.
 
+## 100k SIFT 0.3.0 confirmation
+
+First 100,000 SIFT1M vectors, 128D, 4 key-hash shards, `e8ivf`, `nprobe=8`,
+compact, warm index, 100 queries:
+
+| Metric | Value |
+| --- | ---: |
+| Recall@10 | 0.9950 |
+| p50 / p95 / p99 | 2.39 / 2.83 / 3.92 ms |
+| QPS | 356.5 |
+| Peak RSS | 318.3 MB |
+| Build | 10.44 s |
+| Index warm | 4.51 s |
+| Snapshot | 22,536,082 B |
+
+Receipt: `labs/data/stream_100k_030.json`; combined note:
+`T165_STREAM_030.md`.
+
 ## MYCS4 vector-routed fanout
 
 `VectorShardedDB.export_portable(format="mycs4")` writes one MYCS4 per shard
@@ -76,6 +94,11 @@ The 10M synthetic run is now measured on the 4-core runtime with
 shard build time. The runner now supports `--isolate-shards` (one subprocess per
 shard) and `--resume` (completed shards are skipped after a restart). Report:
 `S3_10M_NATIVE.md`; receipt: `../labs/data/stream_10m.json`.
+
+The 0.3.0 repeat uses native `mycelium-db-native==0.3.0` and keeps recall@10 at
+0.9940. p99 improves from 1134.99 ms to 1098.04 ms, peak RSS falls from 4609.2
+MB to 3971.9 MB, and build time is 845.7 s. Receipt:
+`../labs/data/stream_10m_030.json`; combined note: `T165_STREAM_030.md`.
 
 The pure-Python build is still the reason the native wheel matters: a matched
 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M corpus and the
