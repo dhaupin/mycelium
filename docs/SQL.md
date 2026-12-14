@@ -198,6 +198,6 @@ simple and parameterized queries.
 ## Stage 2
 
 The Supabase-compatible HTTP surface is not implemented. The generic JSON API
-in [HTTP_API.md](./HTTP_API.md) exists, but it is not the Supabase contract. A
+in [HTTP_API.md](/mycelium/http-api) exists, but it is not the Supabase contract. A
 Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
 wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
