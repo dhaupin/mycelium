@@ -2,13 +2,13 @@
 permalink: transactions
 layout: default
 title: "Transactions"
-description: "MyceliumDB.transaction() stages puts and deletes, makes those changes visible to its own get, and commits them as one write_batch WAL frame."
+description: "MyceliumDB.transaction() stages puts and deletes, makes those changes visible to its own reads, and commits them as one write_batch WAL frame."
 ---
 
 # Transactions
 
 `MyceliumDB.transaction()` stages puts and deletes, makes those changes visible
-to its own `get`, and commits them as one `write_batch` WAL frame. A rollback
+to its own reads, and commits them as one `write_batch` WAL frame. A rollback
 discards the staged operations.
 
 ```python
@@ -23,8 +23,15 @@ with db.transaction() as tx:
 
 - `put`, `put_many`, `delete`, and `delete_many` only stage changes.
 - `get` checks staged changes first, then the database. A staged delete raises
-  `KeyError`.
+  `KeyError`. `in`, `len`, `scan`, and `search_with_budget` use the same staged
+  view.
 - Repeating an operation for a key is last-write-wins inside the transaction.
+- `savepoint(name)`, `release_savepoint(name)`, and
+  `rollback_to_savepoint(name)` snapshot and restore the staged operation set.
+  Rolling back to a savepoint keeps that savepoint and discards later ones.
+- Search inside a transaction always scans exact staged vectors. It does not
+  use the payload index or an approximate lane, and its explain record reports
+  `fallback: "transaction_scan"`.
 - `commit()` calls `db.write_batch()`, so the whole transaction is one atomic
   WAL frame. It returns the usual `BatchResult`.
 - `rollback()` closes the transaction and discards every staged change.
@@ -41,8 +48,7 @@ with db.transaction() as tx:
 - There are no read snapshots or repeatable-read guarantees outside the
   transaction's staged view.
 - There is no multi-process transaction coordinator.
-- `scan`, `search`, and SQL statements do not see uncommitted staged writes.
-  Only `Transaction.get()` does.
+- Other connections and readers do not see uncommitted staged writes.
 - The transaction holds staged vectors in memory until commit. Keep batches
   bounded.
 
@@ -53,4 +59,5 @@ python -m pytest -q tests/test_transactions.py
 ```
 
 The tests cover staged reads, commit counts, rollback, context-manager
-behavior, last-write-wins, validation, and read-only rejection.
+behavior, last-write-wins, validation, read-only rejection, scan/search
+overlays, and savepoints.

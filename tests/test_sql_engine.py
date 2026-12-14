@@ -319,3 +319,92 @@ def test_catalog_merges_numeric_types_and_keeps_the_store_key(tmp_path):
         assert result.rows[1] == ("other", 2.5)
     finally:
         db.close()
+
+
+def test_transaction_rollback_hides_writes(engine):
+    assert engine.execute("BEGIN").tag == "BEGIN"
+    assert engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    ).tag == "INSERT 0 1"
+    assert engine.execute("SELECT id FROM documents ORDER BY id").rows == (
+        ("a",),
+        ("b",),
+        ("c",),
+        ("d",),
+    )
+    assert engine.execute("ROLLBACK").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id").rows == (
+        ("a",),
+        ("b",),
+        ("c",),
+    )
+
+
+def test_transaction_commit_and_savepoint(engine):
+    engine.execute("BEGIN")
+    engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    )
+    engine.execute("SAVEPOINT before_update")
+    engine.execute("UPDATE documents SET price = 99 WHERE id = 'd'")
+    engine.execute("DELETE FROM documents WHERE id = 'b'")
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("c", 30),
+        ("d", 99),
+    )
+    assert engine.execute("ROLLBACK TO SAVEPOINT before_update").tag == "ROLLBACK"
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("b", 20),
+        ("c", 30),
+        ("d", 40),
+    )
+    assert engine.execute("RELEASE SAVEPOINT before_update").tag == "RELEASE"
+    assert engine.execute("COMMIT").tag == "COMMIT"
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("b", 20),
+        ("c", 30),
+        ("d", 40),
+    )
+
+
+def test_transaction_vector_search_sees_staged_rows(engine):
+    engine.execute("BEGIN")
+    engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    )
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY embedding <-> '{0,0,0,1}' LIMIT 1"
+    ).rows == (("d",),)
+    engine.execute("ROLLBACK")
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY embedding <-> '{0,0,0,1}' LIMIT 1"
+    ).rows == (("a",),)
+
+
+def test_transaction_abort_and_savepoint_errors(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SAVEPOINT outside")
+    assert error.value.code == "25P01"
+    engine.execute("BEGIN")
+    with pytest.raises(SQLError) as error:
+        engine.execute("BEGIN")
+    assert error.value.code == "25001"
+    engine.fail_transaction()
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT id FROM documents")
+    assert error.value.code == "25P02"
+    assert engine.execute("COMMIT").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
+
+    engine.execute("BEGIN")
+    engine.execute("SAVEPOINT recover")
+    engine.fail_transaction()
+    assert engine.execute("ROLLBACK TO SAVEPOINT recover").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
+    engine.execute("ROLLBACK")

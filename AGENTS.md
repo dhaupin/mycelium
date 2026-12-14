@@ -1183,6 +1183,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `/cli/` page is no longer a collision. `docs/shell-cli.md` and
   `docs/theme.md` are adopted under a Site rig docs section. Report:
   `labs/reports/T176_COREFORGE_170.md`.
+- T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
+  connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
+  `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`
+  applies one `write_batch` frame. `Transaction` now overlays `scan`,
+  `search_with_budget`, `in`, and `len`, so SQL reads see staged rows; vector
+  search inside a transaction scans exact staged vectors. `ReadyForQuery`
+  reports `I`/`T`/`E`; an error aborts until rollback, and
+  `ROLLBACK TO SAVEPOINT` recovers. The stateless HTTP `/v1/query` endpoint rejects
+  transaction statements. Docs: `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests:
+  `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`,
+  `tests/test_transactions.py`, `tests/test_http_api.py`; report:
+  `labs/reports/T178_SQL_TRANSACTIONS.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

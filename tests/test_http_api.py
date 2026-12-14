@@ -358,6 +358,8 @@ def test_auth_read_only_and_errors(tmp_path):
         assert body["error"]["code"] == "42501"
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "params": "bad"})[0] == 400
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "max_rows": -1})[0] == 400
+        assert call(api, "POST", "/v1/query", {"sql": "BEGIN"})[0] == 400
+        assert call(api, "POST", "/v1/query", {"sql": "SAVEPOINT s"})[0] == 400
         assert call(api, "GET", "/v1/collections/documents/records/a")[0] == 200
     finally:
         api.stop()
