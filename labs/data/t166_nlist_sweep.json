@@ -1,0 +1,95 @@
+{
+  "schema": "mycelium-nlist-sweep@1",
+  "corpus": "sift1m",
+  "count": 1000000,
+  "dim": 128,
+  "queries": 200,
+  "k": 10,
+  "native_threads": 1,
+  "rows": [
+    {
+      "nlist": 32,
+      "nprobe": 4,
+      "scan_fraction": 0.125,
+      "recall_at_10": 0.9695,
+      "mean_ms": 8.41
+    },
+    {
+      "nlist": 32,
+      "nprobe": 6,
+      "scan_fraction": 0.1875,
+      "recall_at_10": 0.9885,
+      "mean_ms": 5.96
+    },
+    {
+      "nlist": 32,
+      "nprobe": 8,
+      "scan_fraction": 0.25,
+      "recall_at_10": 0.9945,
+      "mean_ms": 7.54
+    },
+    {
+      "nlist": 64,
+      "nprobe": 4,
+      "scan_fraction": 0.0625,
+      "recall_at_10": 0.9465,
+      "mean_ms": 6.68
+    },
+    {
+      "nlist": 64,
+      "nprobe": 6,
+      "scan_fraction": 0.0938,
+      "recall_at_10": 0.979,
+      "mean_ms": 3.3
+    },
+    {
+      "nlist": 64,
+      "nprobe": 8,
+      "scan_fraction": 0.125,
+      "recall_at_10": 0.9885,
+      "mean_ms": 4.09
+    },
+    {
+      "nlist": 128,
+      "nprobe": 8,
+      "scan_fraction": 0.0625,
+      "recall_at_10": 0.971,
+      "mean_ms": 6.55
+    },
+    {
+      "nlist": 128,
+      "nprobe": 12,
+      "scan_fraction": 0.0938,
+      "recall_at_10": 0.9885,
+      "mean_ms": 3.33
+    },
+    {
+      "nlist": 128,
+      "nprobe": 16,
+      "scan_fraction": 0.125,
+      "recall_at_10": 0.991,
+      "mean_ms": 4.16
+    },
+    {
+      "nlist": 256,
+      "nprobe": 16,
+      "scan_fraction": 0.0625,
+      "recall_at_10": 0.9775,
+      "mean_ms": 6.68
+    },
+    {
+      "nlist": 256,
+      "nprobe": 24,
+      "scan_fraction": 0.0938,
+      "recall_at_10": 0.9905,
+      "mean_ms": 3.56
+    },
+    {
+      "nlist": 256,
+      "nprobe": 32,
+      "scan_fraction": 0.125,
+      "recall_at_10": 0.9935,
+      "mean_ms": 4.48
+    }
+  ]
+}

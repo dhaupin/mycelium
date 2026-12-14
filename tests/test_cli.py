@@ -687,3 +687,29 @@ def test_cli_builds_and_reopens_persisted_payload_index(tmp_path):
     stats = run_json("stats", db, cwd=tmp_path)
     assert stats["payload_index"]["built"] is True
     assert stats["payload_index"]["postings"] == 8
+
+
+def test_cli_init_accepts_index_tuning(tmp_path):
+    db = tmp_path / "tuned.npz"
+    created = run_json(
+        "init",
+        db,
+        "--dim",
+        16,
+        "--index",
+        "e8ivf",
+        "--nlist",
+        4,
+        "--nprobe",
+        2,
+        cwd=tmp_path,
+    )
+    assert created["nlist"] == 4
+    assert created["nprobe"] == 2
+    with MyceliumDB(db) as reopened:
+        assert reopened.store._index.nlist == 4
+        assert reopened.store._index.nprobe == 2
+    bad = run_json(
+        "init", tmp_path / "bad.npz", "--dim", 16, "--nlist", 0, expect=2, cwd=tmp_path
+    )
+    assert bad["error"]["code"] == "validation"

@@ -215,6 +215,10 @@ def run(args) -> dict:
     }
     if args.nprobe is not None:
         options["nprobe"] = args.nprobe
+    if getattr(args, "nlist", None) is not None:
+        options["nlist"] = args.nlist
+    if getattr(args, "candidates", None) is not None:
+        options["candidates"] = args.candidates
     build_started = time.perf_counter()
     with MyceliumDB(path, dim=int(base.shape[1]), **options) as db:
         batch = args.batch
@@ -361,6 +365,8 @@ def run(args) -> dict:
             "batch": args.batch,
             "limit": getattr(args, "limit", 0),
             "nprobe": args.nprobe,
+            "nlist": getattr(args, "nlist", None),
+            "candidates": getattr(args, "candidates", None),
             "compact": bool(args.compact),
             "warm_index": bool(getattr(args, "warm_index", False)),
             "reopen": bool(getattr(args, "reopen", False)),
@@ -392,8 +398,10 @@ def main(argv=None) -> int:
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--index", default="flat", choices=["flat", "ivf", "e8ivf"])
+    parser.add_argument("--index", default="flat", choices=["auto", "flat", "ivf", "e8ivf"])
     parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--nlist", type=int)
+    parser.add_argument("--candidates", type=int)
     parser.add_argument("--batch", type=int, default=10000)
     parser.add_argument(
         "--max-rss-mb",

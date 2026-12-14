@@ -26,6 +26,21 @@ def _load_core():
 _core = _load_core()
 
 
+def configure_threads(threads: int | None) -> int | None:
+    """Set the native scan pool size before the first native call.
+
+    Rayon reads ``RAYON_NUM_THREADS`` when its global pool is first used. A
+    service that runs one query per HTTP thread should pass ``1`` so concurrent
+    requests do not oversubscribe the same cores.
+    """
+    if threads is None:
+        return None
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError("native threads must be a positive integer or None")
+    os.environ["RAYON_NUM_THREADS"] = str(threads)
+    return threads
+
+
 def mode() -> str:
     value = os.environ.get("MYCELIUM_NATIVE", "auto").strip().lower()
     if value in {"1", "true", "yes"}:

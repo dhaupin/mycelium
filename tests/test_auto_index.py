@@ -118,3 +118,17 @@ def test_auto_snapshot_keeps_a_resolved_index_field(tmp_path, monkeypatch):
     assert meta["index"] != "auto"
     assert meta["index_mode"] == "auto"
     assert meta["index_resolved"] in ("flat", "e8ivf")
+
+
+def test_auto_profile_scales_lists_and_probes_with_count():
+    store = MyceliumKV(8, index="auto", auto_flush=False)
+    store._vectors = [None] * 1_000_000
+    assert store._auto_index_kwargs() == {"nlist": 244, "nprobe": 23}
+    store._vectors = [None] * 100_000
+    assert store._auto_index_kwargs() == {"nlist": 24, "nprobe": 4}
+
+
+def test_explicit_index_keeps_its_own_kwargs():
+    store = MyceliumKV(8, index="e8ivf", nlist=32, nprobe=4, auto_flush=False)
+    store._vectors = [None] * 1_000_000
+    assert store._auto_index_kwargs() == {"nlist": 32, "nprobe": 4}

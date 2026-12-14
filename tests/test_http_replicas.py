@@ -84,6 +84,22 @@ def test_replicas_can_open_a_snapshot_per_worker(tmp_path):
         cluster.stop()
 
 
+def test_replicas_apply_index_overrides(tmp_path):
+    cluster = HttpReplicaCluster(
+        _snapshot(tmp_path), workers=2, port=0, nprobe=3, candidates=5
+    )
+    try:
+        cluster.start()
+        status, raw = _get(cluster.port, "/health")
+        assert status == 200
+        index = json.loads(raw)["index"]
+        assert index["name"] == "flat"
+        assert index["nprobe"] == 3
+        assert index["candidates"] == 5
+    finally:
+        cluster.stop()
+
+
 def test_replicas_require_a_flushed_snapshot(tmp_path):
     path = _snapshot(tmp_path)
     wal = path.with_name(path.name + ".wal")

@@ -300,6 +300,17 @@ meets both the local 20 ms p99 and 0.95 recall targets. nprobe 6/8 at the same
 concurrency give p99 24.25/28.76 ms and recall 0.986/0.994; the higher-recall
 settings trade latency. Receipt: `../labs/data/t137_service.json`.
 
+T166 (2026-12-14) closes the local 1M service p99 target on the same 0.3.0
+native path. The read-only HTTP service now sets one native Rayon worker per
+request (`serve-http --native-threads 1`) and can override `nprobe` and
+`candidates` at startup. On 1M SIFT E8-IVF at concurrency 4: default four
+threads gave recall 0.9695, p99 17.39 ms, 340 QPS; one thread gave p99 14.15 ms,
+401 QPS; `nlist=244`, `nprobe=12`, `candidates=150` gave recall 0.9695, p99
+13.42 ms, 504 QPS. A finer auto profile (`nlist=244`, `nprobe=23`) raised recall
+to 0.9890 at p99 15.04 ms. Build time and peak RSS were unchanged within noise;
+the snapshot grew about 1%. Receipts: `../labs/data/t166_*.json`; report:
+`../labs/reports/T166_SERVICE_THREADS.md`.
+
 T164 (2026-12-14) re-ran the direct 1M path on 0.3.0 under an 8 GiB cap:
 recall@10 0.998995, p50 5.60 ms, p95 6.40 ms, p99 6.65 ms, 177.4 QPS, and
 4,815.7 MB peak RSS. The direct p99 gate is met with margin. The nprobe 8

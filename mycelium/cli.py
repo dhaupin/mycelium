@@ -37,6 +37,7 @@ from .replication import (
 )
 from .sql.catalog import Catalog
 from .sql.executor import Engine
+from .store import native
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
 from .store.locking import DatabaseLockedError, FileLock
@@ -433,6 +434,14 @@ def cmd_init(args) -> dict:
     if compact and codec == "packed-d4" and args.dim % 4:
         raise ValidationError("--codec packed-d4 needs --dim to be a multiple of 4")
     options = {"lane_visibility": args.lane_visibility}
+    if getattr(args, "nlist", None) is not None:
+        if args.nlist < 1:
+            raise ValidationError("--nlist must be positive")
+        options["nlist"] = args.nlist
+    if getattr(args, "nprobe", None) is not None:
+        if args.nprobe < 1:
+            raise ValidationError("--nprobe must be positive")
+        options["nprobe"] = args.nprobe
     if compact:
         options["compact_codec"] = codec
     with MyceliumDB.open(
@@ -449,6 +458,8 @@ def cmd_init(args) -> dict:
         path=str(path),
         dim=args.dim,
         index=args.index,
+        nlist=getattr(args, "nlist", None),
+        nprobe=getattr(args, "nprobe", None),
         compact=compact,
         codec=codec if compact else None,
         lane_visibility=args.lane_visibility,
@@ -1173,6 +1184,11 @@ def _parse_api_keys(values):
 
 
 def cmd_serve_http(args) -> dict:
+    native.configure_threads(getattr(args, "native_threads", None))
+    for name in ("nprobe", "candidates"):
+        value = getattr(args, name, None)
+        if value is not None and value < 1:
+            raise ValidationError(f"--{name} must be positive")
     api_keys = _parse_api_keys(args.api_key)
     if args.workers < 1:
         raise ValidationError("--workers must be positive")
@@ -1193,6 +1209,9 @@ def cmd_serve_http(args) -> dict:
             max_body=args.max_body,
             max_concurrent=args.max_concurrent,
             request_timeout=args.request_timeout,
+            nprobe=args.nprobe,
+            candidates=args.candidates,
+            rayon_threads=args.native_threads,
             warm_index=args.warm_index,
             preload=args.preload,
             native_in_workers=args.native_in_workers,
@@ -1220,6 +1239,12 @@ def cmd_serve_http(args) -> dict:
     db = MyceliumDB.open(
         args.path, readonly=args.read_only, warm_index=args.warm_index
     )
+    if args.nprobe is not None or args.candidates is not None:
+        db.store._ensure_index()
+        if args.nprobe is not None:
+            db.store._index.nprobe = args.nprobe
+        if args.candidates is not None:
+            db.store._index.candidates = args.candidates
     engine = Engine(
         db,
         Catalog.from_store(
@@ -1675,6 +1700,8 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("path")
     init.add_argument("--dim", type=int, required=True)
     init.add_argument("--index", choices=INDEX_CHOICES, default="auto")
+    init.add_argument("--nlist", type=int)
+    init.add_argument("--nprobe", type=int)
     init.add_argument("--codec", choices=CODEC_CHOICES, default=None)
     init.add_argument(
         "--lane-visibility",
@@ -1969,6 +1996,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--cors", default="*")
     serve_http.add_argument("--max-body", type=int, default=1048576)
     serve_http.add_argument("--native-in-workers", action="store_true")
+    serve_http.add_argument(
+        "--native-threads",
+        type=int,
+        help="native scan threads; use 1 for one query per HTTP worker",
+    )
+    serve_http.add_argument("--nprobe", type=int)
+    serve_http.add_argument("--candidates", type=int)
     serve_http.add_argument("--max-concurrent", type=int)
     serve_http.add_argument("--request-timeout", type=float)
     serve_http.add_argument("--workers", type=int, default=1)

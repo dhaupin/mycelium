@@ -243,6 +243,9 @@ def test_explain_and_search(server):
     assert status == 200
     assert [match["key"] for match in body["matches"]] == ["a", "b"]
     assert body["explain"]["candidates"] == 2
+    status, health = call(api, "GET", "/health")
+    assert status == 200
+    assert health["index"]["name"] == "flat"
 
 
 def test_record_read_write_and_pagination(server):

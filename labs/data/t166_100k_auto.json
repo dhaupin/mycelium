@@ -1,0 +1,69 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.3.0+310440b",
+  "corpus": {
+    "name": "sift1m-subset",
+    "dim": 128,
+    "count": 100000,
+    "synthetic": false,
+    "sha256": "dd6f0a6ed6b7ebb8934680f861a33ed01ff33991eaee4fd60914d854a0ca5984",
+    "subset": true
+  },
+  "lane": "auto.compact",
+  "index": "auto",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6,
+    "disk": "unknown"
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "native": "on",
+    "node": null
+  },
+  "metrics": {
+    "recall_at_10": 0.983417,
+    "qps": 1040.7,
+    "p50_ms": 0.9279,
+    "p95_ms": 1.1468,
+    "p99_ms": 1.6028,
+    "max_ms": 2.3844,
+    "rss_mb": 1243.0,
+    "build_s": 6.615,
+    "index_bytes": 22304238,
+    "bytes_per_query": 66912.7,
+    "code_scan_bytes": 3717373.0,
+    "bytes_basis": "rerank_candidates",
+    "truth_s": 0.336,
+    "warmup_ms": 1.2548,
+    "index_warm_s": 3.781,
+    "index_ready": true,
+    "wal_bytes": 0,
+    "count": 100000,
+    "query_breakdown_ms": {
+      "rerank_ms": 0.27,
+      "scan_ms": 0.608,
+      "total_ms": 0.911
+    },
+    "reopen_s": null,
+    "reopen_first_search_ms": null
+  },
+  "config": {
+    "k": 10,
+    "queries": 200,
+    "warmup": 1,
+    "measured_queries": 199,
+    "batch": 10000,
+    "limit": 100000,
+    "nprobe": null,
+    "nlist": null,
+    "candidates": null,
+    "compact": true,
+    "warm_index": true,
+    "reopen": false,
+    "exact_chunk": 50000,
+    "total_s": 14.028
+  },
+  "failures": []
+}

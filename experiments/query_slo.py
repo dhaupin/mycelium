@@ -25,6 +25,7 @@ import numpy as np
 from mycelium import __version__
 from mycelium.db import MyceliumDB
 from mycelium.http_api import HttpApiServer
+from mycelium.store import native
 
 SCHEMA = "mycelium-query-slo@1"
 DEFAULT_COLLECTION = "documents"
@@ -213,6 +214,7 @@ def evaluate_budget(result: dict, budget: dict | None) -> tuple[bool, list[str]]
 
 
 def run(args) -> dict:
+    native.configure_threads(getattr(args, "rayon_threads", None))
     queries, corpus = load_queries(args)
     metadata = MyceliumDB(args.path, readonly=True)
     if len(queries[0]) != metadata.dim:
@@ -227,6 +229,8 @@ def run(args) -> dict:
     nprobe = getattr(index, "nprobe", None)
     candidates = getattr(index, "candidates", None)
     metadata.close()
+    if args.candidates is not None:
+        candidates = args.candidates
 
     workers = int(getattr(args, "workers", 1) or 1)
     server = None
@@ -243,6 +247,7 @@ def run(args) -> dict:
                 max_concurrent=args.max_concurrent,
                 request_timeout=args.request_timeout,
                 nprobe=args.nprobe,
+                candidates=args.candidates,
                 rayon_threads=args.rayon_threads,
                 warm_index=True,
                 preload=getattr(args, "preload", True),
@@ -251,9 +256,12 @@ def run(args) -> dict:
             port = cluster.port
         else:
             db = MyceliumDB(args.path, readonly=True)
-            if args.nprobe is not None:
+            if args.nprobe is not None or args.candidates is not None:
                 db.store._ensure_index()
-                db.store._index.nprobe = args.nprobe
+                if args.nprobe is not None:
+                    db.store._index.nprobe = args.nprobe
+                if args.candidates is not None:
+                    db.store._index.candidates = args.candidates
             server = HttpApiServer(
                 db,
                 host=args.host,
@@ -286,6 +294,7 @@ def run(args) -> dict:
             "index": index_name,
             "nprobe": args.nprobe if args.nprobe is not None else nprobe,
             "candidates": candidates,
+            "native_threads": args.rayon_threads,
             "k": args.k,
             "warmup": args.warmup,
             "server": {
@@ -325,6 +334,7 @@ def main(argv=None) -> int:
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--nprobe", type=int)
+    parser.add_argument("--candidates", type=int)
     parser.add_argument("--rayon-threads", type=int)
     parser.add_argument(
         "--preload",
