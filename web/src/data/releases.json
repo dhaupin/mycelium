@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.2.0",
-  "generated_at": "2026-12-14T00:30:45Z",
-  "registry_status": "cached",
-  "registry_checked_at": "2026-12-13T05:57:11Z",
+  "generated_at": "2026-12-14T02:51:47Z",
+  "registry_status": "live",
+  "registry_checked_at": "2026-12-14T02:51:47Z",
   "registries": [
     {
       "id": "npm",
@@ -306,6 +306,7 @@
       {
         "name": "Fixed",
         "notes": [
+          "0.3.0 boundary hardening (T158). Snapshot index_kwargs are limited to the supported index parameters and must be finite, so a loaded snapshot can no longer override path, dim, or index mode. Remote snapshot and replication readers refuse a redirect that leaves the original scheme and authority, so bearer tokens are not forwarded to another host. Change-feed operations require mappings with non-empty string keys; snapshot ACL tokens and names are type-checked; pgwire rejects unknown format codes; and prune/gc reject non-integer counts. Tests cover each path.",
           "Manifest and HTTP hardening (T153). Backup, branch, and changefeed readers reject manifest paths that escape their directory; remote range reads require http(s) and reject a redirect that changes scheme. POST /v1/query now defaults to the 1000-row cap, and a null max_rows can no longer bypass it. Tests cover each path."
         ]
       }
