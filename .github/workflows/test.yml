@@ -29,6 +29,23 @@ jobs:
       - if: matrix.python-version == '3.12'
         run: python scripts/generate_releases.py --check
 
+  windows:
+    # The pure-Python install is the Windows path. Run the full contract suite
+    # there, not only the native-wheel build, and smoke the Node CLI.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
+      - run: pip install -e ".[dev,experiments]" h5py
+      - run: python -m pytest -q
+      - run: python -m examples.quickstart
+      - run: node integrations/vant/bin/mycelium-db.js --help
+
   python-wheel:
     # Install the built wheel in a clean venv and use it from outside the
     # checkout, so missing package data or source-tree imports cannot hide.
