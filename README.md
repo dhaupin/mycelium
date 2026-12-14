@@ -189,7 +189,7 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T159, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T162, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, release lane,
   and marketing site are wired end to end. Research forks T10/T11 remain open.

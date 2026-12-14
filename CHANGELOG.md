@@ -9,6 +9,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **GitHub Release object (T161).** The tag lane now extracts the dated
+  `CHANGELOG.md` section with `scripts/release_notes.py`, creates or updates
+  the GitHub Release, and attaches the Python, native, npm, and crates.io
+  artifacts. It is idempotent, skips dry runs, and fails when the notes are
+  empty, undated, or still under `[Unreleased]`.
+- **Post-publish artifact verification (T162).** `scripts/verify_release.py`
+  re-reads npm, PyPI, native PyPI, and crates.io and compares the served
+  filenames, SHA-256 digests, npm SHA-512 integrity, and all four native
+  platform wheels. The `verify` job retries for up to five minutes and reports
+  each registry separately, so a missing artifact fails the release instead of
+  passing on a version check alone.
 - **Community audit ladder (T152/T154).** `scripts/ops/audit.py` wraps the S0
   scale and S5 soak runners with durable work directories and
   `mycelium-audit@1` host envelopes. Profiles cover a 60-second smoke, 1 h,

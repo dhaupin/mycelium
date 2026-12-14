@@ -231,8 +231,23 @@ provenance-bearing release.
 
 ## Verification after each upload
 
-The one-command check reads every public project and compares it with
-`mycelium/__init__.py`:
+The tag lane's `release` job creates or updates the GitHub Release from the
+dated `CHANGELOG.md` section and attaches the built Python, native, npm, and
+crates.io artifacts. Its `verify` job then re-reads every registry and compares
+the served filenames and hashes with those artifacts; it retries for up to five
+minutes before failing. A missing platform wheel, a stale version, or a changed
+artifact fails the run.
+
+The same checks can be run locally after downloading the four artifact sets:
+
+```bash
+python scripts/verify_release.py --version 0.3.0 \
+  --python-dist python-dist --native-dist native-wheels \
+  --npm-dist npm-dist --crate-dist target/package --wait 0
+```
+
+The fast one-command check reads every public project and compares its version
+with `mycelium/__init__.py`:
 
 ```bash
 python scripts/check_published.py

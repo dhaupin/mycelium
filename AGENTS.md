@@ -364,6 +364,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   duplicate baked-content assertions moved out of `test_web_contract.py` and
   `test_web_marketing.py`; their source-wiring and static-host checks remain.
   The web CI job runs both lanes after the build.
+- T161 (2026-12-14): the tag lane now creates the GitHub Release object.
+  `scripts/release_notes.py` extracts only a dated, non-empty CHANGELOG
+  section and refuses `[Unreleased]`. The `release` job has `contents: write`,
+  creates or edits the Release, attaches the Python, native, npm, and crate
+  artifacts, and is idempotent. Dry runs skip it. Tests:
+  `tests/test_release_notes.py`.
+- T162 (2026-12-14): post-publish verification reads the registries back.
+  `scripts/verify_release.py` compares local artifact SHA-256 values with npm,
+  PyPI, native PyPI, and crates.io metadata, checks the npm SHA-512 integrity,
+  and requires all four native platform wheels. The `verify` job retries for up
+  to five minutes and reports each registry separately. Tests:
+  `tests/test_verify_release.py`.
 - T158 (2026-12-14): the web and docs footers credit Creadev.org and link
   `https://creadev.org`; both app launchers list the full 20-app suite from the
   railyard chooser; the docs sidebar links back to `mycelium.creadev.org`.

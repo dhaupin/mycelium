@@ -1,7 +1,10 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T159 adds the content gates. Packstruct and poststruct are
+Current focus: T161 and T162 close the tag ladder. The `release` job creates or
+updates the GitHub Release from the dated CHANGELOG body and attaches every
+built artifact; the `verify` job re-reads npm, PyPI, native PyPI, and crates.io
+and compares hashes. T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
 Creadev.org footer credit, the full 20-app suite launcher, a docs sidebar link
@@ -242,6 +245,8 @@ future hypha work must not reuse the branch name.
 | T158 | Suite chrome and content cleanup | done | Footer credits Creadev.org and links https://creadev.org; web and docs app launchers list all 20 suite apps; docs sidebar links back to mycelium.creadev.org; stale coreforge version references, test counts, and MYCS4 "planned" copy corrected; Agent page documents exit code 4 |
 | T159 | Packstruct and poststruct content gates | done | Exact devDeps `packstruct@1.1.5` and `poststruct@1.5.0`; site pack `packs/public/mycelium-content/` covers footer, suite apps, audience/legal copy, install surfaces, release ledger, sitemap, theme boot, and stale copy; `npm run lint:packs` gates the pack tree; `npm run content` composes pack lint + tree gates; poststruct audits through `coreforge check-shipped`; web CI runs both after the build |
 | T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
+| T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
+| T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
 | T117 | MYCS4 generic codec descriptor | done | optional `codec_descriptor` `{id,version,params,digest}` in MYCS4; MYCS3 frozen; canonical digest and manifest cross-checks in Python and Node; unknown id/digest/params fail closed; scalar-int8 parity; 7 new Python + 1 new Node test |
 | T116 | Change-feed checkpoints and rotation | done | atomic per-consumer checkpoints, `read_new`/`follow`, size/count rotation with SHA-256 segment manifest, `verify`, `rebuild_manifest`, `prune`; CLI `changes --checkpoint/--follow/--verify/--prune-keep`; 9 new tests |

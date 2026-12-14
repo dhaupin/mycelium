@@ -1,7 +1,7 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.2.0",
-  "generated_at": "2026-12-14T03:37:21Z",
+  "generated_at": "2026-12-14T03:47:08Z",
   "registry_status": "cached",
   "registry_checked_at": "2026-12-14T02:51:47Z",
   "registries": [
@@ -261,6 +261,8 @@
       {
         "name": "Added",
         "notes": [
+          "GitHub Release object (T161). The tag lane now extracts the dated CHANGELOG.md section with scripts/release_notes.py, creates or updates the GitHub Release, and attaches the Python, native, npm, and crates.io artifacts. It is idempotent, skips dry runs, and fails when the notes are empty, undated, or still under [Unreleased].",
+          "Post-publish artifact verification (T162). scripts/verify_release.py re-reads npm, PyPI, native PyPI, and crates.io and compares the served filenames, SHA-256 digests, npm SHA-512 integrity, and all four native platform wheels. The verify job retries for up to five minutes and reports each registry separately, so a missing artifact fails the release instead of passing on a version check alone.",
           "Community audit ladder (T152/T154). scripts/ops/audit.py wraps the S0 scale and S5 soak runners with durable work directories and mycelium-audit@1 host envelopes. Profiles cover a 60-second smoke, 1 h, 6 h, and 24 h soak, plus SIFT 100k/1M; 1M and 24 h stay opt-in and never become mycelium init defaults. solve --jobs and soak --solve-jobs run the existing data-only lane_worker after the soak and report measured solves/hour, a day estimate, and a parallel upper bound. Docs: docs/AUDIT.md; wrappers: scripts/ops/*.sh.",
           "Compact storage and chunked build (T141/T144). Vector rows preserve float32 instead of upcasting to float64, and E8 IVF codes use the smallest safe integer width (int8 on SIFT1M). The 1M SIFT steady RSS drops from 2,628.6 MB to 1,406.1 MB, snapshot from 243 MB to 224 MB, and build peak from 7.8 GB to 4.6 GB. Report: labs/reports/T141_COMPACT_STORAGE.md.",
           "Adaptive nprobe and batch search (T143). adaptive_nprobe probes extra cells when centroid margins are close; search_batch and POST /v1/collections/{name}/search-batch share one warmed index. On 1M SIFT, adaptive 1.4 raises recall from 0.969 to 0.985 at nprobe 4/150 candidates. Report: labs/reports/T141_COMPACT_STORAGE.md.",

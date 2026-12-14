@@ -21,11 +21,18 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
         with:
           python-version: "3.12"
+      - name: Read the packaged version
+        id: version
+        run: |
+          version=$(python -c 'import pathlib,re; text=pathlib.Path("mycelium/__init__.py").read_text(); print(re.search(r"^__version__ = \"([^\"]+)\"", text, re.M).group(1))')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: version surfaces agree
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: python scripts/check_release.py
@@ -162,6 +169,16 @@ jobs:
         run: |
           unset NODE_AUTH_TOKEN
           npm publish --provenance --access public
+      - name: Pack the release tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/npm-dist"
+          npm pack --pack-destination "$RUNNER_TEMP/npm-dist"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/npm-dist/*.tgz
+          if-no-files-found: error
+          retention-days: 7
 
   publish-crate:
     needs: validate
@@ -186,6 +203,14 @@ jobs:
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Package the release crate
+        run: cargo package -p mycelium-db --allow-dirty
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crate-dist
+          path: target/package/*.crate
+          if-no-files-found: error
+          retention-days: 7
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
         if: steps.crate-version.outputs.published != 'true'
@@ -194,3 +219,99 @@ jobs:
         run: cargo publish -p mycelium-db
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  release:
+    needs: [validate, publish-python, publish-native, npm-publish, publish-crate]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - name: Extract release notes
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: python scripts/release_notes.py --version "$VERSION" > "$RUNNER_TEMP/notes.md"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: release-assets/python
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: native-wheels-*
+          merge-multiple: true
+          path: release-assets/native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarball
+          path: release-assets/npm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: crate-dist
+          path: release-assets/crate
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "mycelium $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --verify-tag --title "mycelium $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          shopt -s nullglob
+          assets=(release-assets/*/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "release has no assets" >&2
+            exit 1
+          fi
+          gh release upload "$TAG" "${assets[@]}" --clobber
+
+  verify:
+    needs: [validate, publish-python, publish-native, npm-publish, publish-crate, release]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v4.8.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: python-dist
+          path: verify-assets/python
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: native-wheels-*
+          merge-multiple: true
+          path: verify-assets/native
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: npm-tarball
+          path: verify-assets/npm
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: crate-dist
+          path: verify-assets/crate
+      - name: Verify the registries serve the built artifacts
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python scripts/verify_release.py \
+            --version "$VERSION" \
+            --python-dist verify-assets/python \
+            --native-dist verify-assets/native \
+            --npm-dist verify-assets/npm \
+            --crate-dist verify-assets/crate \
+            --wait 300 \
+            --interval 10

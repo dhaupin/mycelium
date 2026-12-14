@@ -510,8 +510,10 @@ Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
 | `native-wheels` | builds and installs `mycelium-db-native` on Linux, macOS, and Windows | none |
 | `publish-python` | uploads `mycelium-db` to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
 | `publish-native` | uploads `mycelium-db-native` wheels to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
-| `npm-publish` | publishes `mycelium-db` with provenance unless `npm view` already has the version | npm OIDC, environment `npm` |
-| `publish-crate` | publishes `mycelium-db` unless the crates.io API already has the version | crates.io OIDC, environment `crates-io` |
+| `npm-publish` | publishes `mycelium-db` with provenance unless `npm view` already has the version; also packs the tarball for the Release | npm OIDC, environment `npm` |
+| `publish-crate` | packages `mycelium-db` and publishes it unless the crates.io API already has the version | crates.io OIDC, environment `crates-io` |
+| `release` | creates or updates the GitHub Release with the dated CHANGELOG body and attaches the Python, native, npm, and crate artifacts | GitHub token, `contents: write` |
+| `verify` | re-reads npm, PyPI, native PyPI, and crates.io, compares artifact hashes, and retries for up to five minutes | none |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A `v0.1.0` tag would
@@ -577,9 +579,15 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    python scripts/check_published.py
    ```
 
+   The `release` job creates or updates the GitHub Release and attaches the
+   built artifacts. The `verify` job then re-reads every registry and fails if
+   a version, filename, SHA-256, or npm SHA-512 integrity is missing or
+   different. `check_published.py` remains the fast version-only check.
+
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with the
 default `dry_run: true` builds and uploads workflow artifacts but skips every
-publish job.
+publish job. The `release` and `verify` jobs are tag-only, so no dispatch can
+create a Release or run registry verification.
 
 ## 6. Deploy checklist
 
