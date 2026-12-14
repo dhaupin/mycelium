@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -28,11 +28,8 @@ PROJECTS = (
 
 
 def local_version() -> str:
-    text = (ROOT / "mycelium/__init__.py").read_text(encoding="utf-8")
-    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    if match is None:
-        raise ValueError("mycelium/__init__.py has no __version__")
-    return match.group(1)
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return str(data["project"]["version"])
 
 
 def fetch(url: str, timeout: float) -> dict:

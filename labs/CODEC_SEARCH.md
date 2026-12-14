@@ -117,7 +117,7 @@ Submission payload:
   "corpus_hash": "sha256:...",
   "metrics": {"bytes_per_code": 0, "mse": 0, "top1": 1.0},
   "command": "python -m experiments.lane_sweep --spec ...",
-  "version": "0.1.0"
+  "version": "<package-version>"
 }
 ```
 

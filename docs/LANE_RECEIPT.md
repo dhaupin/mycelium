@@ -76,8 +76,8 @@ when both exist they must be equal.
   "corpus": {"git_commit": "<40 hex>", "path": "game/data/skills",
              "sha256": "<corpus digest>"},
   "vetting": {"recall_at_5": 0.6973, "queries": 259, "k": 10,
-              "measured_on": "artifact", "reader": "python 3.12 / 0.1.0"},
-  "git": {"ref": "v0.1.0", "commit": "<40 hex>"}
+              "measured_on": "artifact", "reader": "python 3.12 / <version>"},
+  "git": {"ref": "v<version>", "commit": "<40 hex>"}
 }
 ```
 

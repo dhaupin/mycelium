@@ -4,7 +4,7 @@
 > document records naming facts and operational disclosures. It does not grant
 > or narrow rights on its own, and it is not legal advice.
 
-> **Version 1.1** | **mycelium-db 0.3.0 research preview** | Last reviewed
+> **Version 1.1** | **mycelium-db research preview** | Last reviewed
 > 2026-12-14
 
 ## License
@@ -99,7 +99,7 @@ Requested for trademark hygiene, not as a license condition:
 If this project contributes to research:
 
 ```text
-mycelium-db (Version 0.3.0). Compact portable vector and key-value storage on
+mycelium-db (current release). Compact portable vector and key-value storage on
 D4/E8 lattices. https://github.com/dhaupin/mycelium
 ```
 
@@ -107,7 +107,7 @@ D4/E8 lattices. https://github.com/dhaupin/mycelium
 
 ### Research preview
 
-`mycelium-db` 0.3.0 is a research preview. APIs, file formats, defaults, and
+`mycelium-db` is a research preview. APIs, file formats, defaults, and
 performance characteristics may change. Do not assume production stability,
 backward compatibility, or data durability without your own validation.
 
@@ -201,7 +201,7 @@ responsible for auditing your dependency tree and complying with those licenses.
 | --- | --- |
 | Type | Embedded vector and key-value storage library |
 | License | MIT ([LICENSE](LICENSE)) |
-| Status | 0.3.0 research preview |
+| Status | Research preview |
 | Commercial use | Allowed under MIT |
 | Target users | Developers building local, edge, browser, or serverless storage |
 | Production ready | No; validate your own durability and security requirements |

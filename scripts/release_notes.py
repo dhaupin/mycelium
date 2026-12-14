@@ -6,8 +6,8 @@ version must have a dated ``## [version] - YYYY-MM-DD`` heading and at least one
 non-blank line before the next release heading.
 
 Usage:
-  python scripts/release_notes.py --version 0.3.0
-  python scripts/release_notes.py --version 0.3.0 --changelog CHANGELOG.md
+  python scripts/release_notes.py --version <version>
+  python scripts/release_notes.py --version <version> --changelog CHANGELOG.md
 """
 
 from __future__ import annotations

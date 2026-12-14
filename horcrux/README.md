@@ -16,10 +16,11 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-12 at repo `staging` `8e38660`; release tag `v0.2.0` points
-at `74b6e31`. The repository is now at 0.3.0 (`v0.3.0`, `a92c88e`); this stone
-is the 0.2.0 continuity snapshot and was not re-encrypted. The brain describes
-0.2.0 as released and the S2 FAISS slice as measured: FAISS flat is 6.7x
+Refreshed 2026-12-12 at repo `staging` `8e38660`. This stone predates the
+current release and was not re-encrypted; see
+[`/releases`](https://mycelium.creadev.org/releases) for the live version. The
+brain describes that snapshot as released and the S2 FAISS slice as measured:
+FAISS flat is 6.7x
 faster than the Python flat path at the same recall, E8-IVF has a 224 s lazy
 first build, and chunked decoded storage cut
 its RSS from 9.9 GB to 7.7 GB. The measured wall is 768 Python passed with 9

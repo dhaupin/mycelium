@@ -436,12 +436,12 @@ needs a separate task and a diff that shows only brand or content changes.
 
 ## 5. Release
 
-Current version: **0.3.0**. 0.1.0 was the untagged bootstrap; 0.2.0 was the
-first tagged release; 0.3.0 is current. All four public projects are live at
-0.3.0, and npm plus both PyPI projects carry provenance attestations. Release
-evidence: `labs/TASKS.md` (T163) and release run `49229716769`. Normal releases
-use the tag lane in `.github/workflows/release.yml`; the manual commands below
-are the bootstrap path for a new registry project.
+Current version: canonical in `pyproject.toml`; `scripts/check_release.py`
+verifies every version surface. All four public projects are live at the
+current release, and npm plus both PyPI projects carry provenance attestations.
+Release evidence: `labs/TASKS.md` (T163) and release run `49229716769`. Normal
+releases use the tag lane in `.github/workflows/release.yml`; the manual
+commands below are the bootstrap path for a new registry project.
 
 ### Release surfaces
 
@@ -458,7 +458,7 @@ and, on a tag run, the tag name.
 
 ### First-publish status
 
-| Registry | Project | 0.1.0 | First auth | Later auth |
+| Registry | Project | Bootstrap | First auth | Later auth |
 | --- | --- | --- | --- | --- |
 | npm | `mycelium-db` | live | manual npm token | OIDC + provenance, environment `npm` |
 | PyPI | `mycelium-db` | live | OIDC | OIDC, environment `pypi` |
@@ -471,8 +471,8 @@ upload, both use OIDC and no long-lived registry token is stored in GitHub.
 
 ### Bootstrap commands
 
-These are already done for 0.1.0. Keep them for a new registry project or a
-replacement account. Token scopes, the npm phone lane, and the native-wheel
+These are already done for the bootstrap. Keep them for a new registry project
+or a replacement account. Token scopes, the npm phone lane, and the native-wheel
 download steps are in [docs/PUBLISHING.md](./docs/PUBLISHING.md).
 
 ```bash
@@ -516,10 +516,11 @@ Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
 | `verify` | re-reads npm, PyPI, native PyPI, and crates.io, compares artifact hashes, and retries for up to five minutes | none |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
-and crates.io uploads and uses `skip-existing` on PyPI. A `v0.1.0` tag would
-therefore be only a lane check, not a release. 0.1.0 stays untagged. The first
-full npm/crates.io OIDC run was `v0.2.0`; `v0.3.0` was the first release to
-exercise the GitHub Release and post-publish verification jobs end to end.
+and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap
+version would therefore be only a lane check, not a release. The bootstrap upload stays
+untagged. The first tagged release established full npm/crates.io OIDC; the
+current release was the first to exercise the GitHub Release and post-publish
+verification jobs end to end.
 
 A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
 version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
@@ -565,12 +566,11 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    in one commit.
 3. Commit `staging`; fast-forward `main`; push both.
 4. Confirm Pages serves the commit.
-5. Push the version tag only after the checks are green. 0.1.0 stays untagged;
-   `v0.2.0` was the first tagged release, and `v0.3.0` is current. For the next
-   release:
+5. Push the version tag only after the checks are green. The bootstrap upload
+   stays untagged. Read the version from the canonical manifest, then tag it:
 
    ```bash
-   VERSION=X.Y.Z
+   VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
    git tag -a "v$VERSION" -m "mycelium-db $VERSION"
    git push origin "v$VERSION"
    ```

@@ -32,11 +32,11 @@ Checked against the public registries during this pass:
 
 | Registry | Name | Status |
 | --- | --- | --- |
-| npm | `mycelium-db` | published `0.3.0`; `0.1.0` was the manual bootstrap |
-| PyPI | `mycelium-db` | published `0.3.0`; `0.1.0` was the OIDC bootstrap |
-| PyPI | `mycelium-db-native` | published `0.3.0`; `0.1.0` was manual |
+| npm | `mycelium-db` | published; the bootstrap was manual |
+| PyPI | `mycelium-db` | published; the bootstrap was OIDC |
+| PyPI | `mycelium-db-native` | published; the bootstrap was manual |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
-| crates.io | `mycelium-db` | published `0.3.0`; `0.1.0` was manual |
+| crates.io | `mycelium-db` | published; the bootstrap was manual |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
 The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
@@ -45,8 +45,8 @@ name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
 The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
-crates.io packages. It is live on crates.io at 0.3.0, so the product name stays
-consistent across all three registries.
+crates.io packages. It is live on crates.io at the current release, so the name
+stays consistent across all three registries.
 
 ## npm: checkout bootstrap
 
@@ -148,9 +148,9 @@ The configured Trusted Publisher for `mycelium-db` is:
 
 `mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
-to this project. The 0.3.0 release published Linux x86_64, Linux aarch64,
-macOS arm64, and Windows x86_64. The release matrix includes
-`ubuntu-24.04-arm`; earlier releases required a source build on Arm. See
+to this project. The current release publishes Linux x86_64, Linux aarch64,
+macOS arm64, and Windows x86_64 wheels. The release matrix includes
+`ubuntu-24.04-arm`; older releases required a source build on Arm. See
 `docs/NATIVE.md`.
 
 Build the wheels in CI, or use the artifacts from the **latest** green release
@@ -177,8 +177,8 @@ repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is live at 0.3.0 and matches the npm and
-PyPI product names. The library crate name remains `mycelium_core`.
+The Cargo package is `mycelium-db`; it is live at the current release and matches
+the npm and PyPI product names. The library crate name remains `mycelium_core`.
 
 ```bash
 cargo publish --dry-run -p mycelium-db
@@ -202,21 +202,20 @@ validates packaging locally but does not exercise the OIDC exchange.
 
 ## Release order
 
-1. npm `mycelium-db` - 0.1.0 bootstrap, 0.2.0 and 0.3.0 through OIDC
-2. PyPI `mycelium-db` - 0.1.0, 0.2.0, and 0.3.0 through OIDC
-3. PyPI `mycelium-db-native` - 0.1.0 manual, 0.2.0 and 0.3.0 through OIDC
-4. crates.io `mycelium-db` - 0.1.0 manual, 0.2.0 and 0.3.0 through OIDC
+1. npm `mycelium-db` - manual bootstrap, then OIDC
+2. PyPI `mycelium-db` - bootstrap and later releases through OIDC
+3. PyPI `mycelium-db-native` - manual bootstrap, then OIDC
+4. crates.io `mycelium-db` - manual bootstrap, then OIDC
 
-0.1.0 is intentionally untagged. It is the manual bootstrap, and its npm upload
-cannot carry provenance. Do not tag it. 0.2.0 is the first tagged release;
-0.3.0 is current. Tag the next version only after every version surface is
-bumped and the release dry run plus `python scripts/check_published.py` are
-green.
+The bootstrap upload is intentionally untagged. Its npm upload cannot carry
+provenance. Do not tag it. Tag the next version only after every version
+surface is bumped and the release dry run plus
+`python scripts/check_published.py` are green.
 
-### 0.3.0 status
+### Current release status
 
-`v0.3.0` is tagged at `a92c88e` and all four public projects publish 0.3.0.
-Release run `49229716769` is fully green. npm and both PyPI projects carry
+The current release is tagged at `a92c88e` and all four public projects publish
+it. Release run `49229716769` is fully green. npm and both PyPI projects carry
 provenance attestations; `mycelium-db-native` has all four wheels. This was the
 first live exercise of the GitHub Release and post-publish verification jobs.
 Evidence: `labs/TASKS.md` (T163) and the
@@ -224,11 +223,11 @@ Evidence: `labs/TASKS.md` (T163) and the
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
-crates.io API before publishing. A `v0.1.0` tag would therefore be only a lane
-check: it cannot add provenance to the already-published npm 0.1.0, and it does
-not exercise the npm or crates.io OIDC exchange because those jobs stop at their
-version checks. `v0.2.0` was the first full OIDC and provenance-bearing release;
-`v0.3.0` is current.
+crates.io API before publishing. A tag for the bootstrap version would
+therefore be only a lane check: it cannot add provenance to the already-published
+npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
+because those jobs stop at their version checks. The first tagged release was
+the first full OIDC and provenance-bearing release; the current release is live.
 
 ## Verification after each upload
 
@@ -242,13 +241,14 @@ artifact fails the run.
 The same checks can be run locally after downloading the four artifact sets:
 
 ```bash
-python scripts/verify_release.py --version 0.3.0 \
+VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+python scripts/verify_release.py --version "$VERSION" \
   --python-dist python-dist --native-dist native-wheels \
   --npm-dist npm-dist --crate-dist target/package --wait 0
 ```
 
 The fast one-command check reads every public project and compares its version
-with `mycelium/__init__.py`:
+with the canonical `pyproject.toml` version:
 
 ```bash
 python scripts/check_published.py
@@ -258,10 +258,10 @@ Expected:
 
 ```text
 registry   project              published    status
-npm        mycelium-db          0.3.0        ok
-PyPI       mycelium-db          0.3.0        ok
-PyPI       mycelium-db-native   0.3.0        ok
-crates.io  mycelium-db          0.3.0        ok
+npm        mycelium-db          <version>    ok
+PyPI       mycelium-db          <version>    ok
+PyPI       mycelium-db-native   <version>    ok
+crates.io  mycelium-db          <version>    ok
 ```
 
 The individual commands are:
@@ -293,12 +293,12 @@ python -m venv /tmp/native-clean
 
 ## Current status
 
-- All four public projects are live at 0.3.0. 0.1.0 was the untagged bootstrap;
-  0.2.0 was the first tagged release.
+- All four public projects are live at the current release. The bootstrap upload
+  remains untagged.
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
-- `v0.3.0` is tagged and verified; the next product gate is the durable-host
-  24-hour soak. Do not tag the next version until
+- The current release is tagged and verified; the next product gate is the
+  durable-host 24-hour soak. Do not tag the next version until
   `python scripts/check_published.py` is green.
 - A non-tag `workflow_dispatch` with `dry_run: false` is safe for an
   already-live version: PyPI uses `skip-existing`, and npm/crates.io skip at
@@ -307,6 +307,6 @@ python -m venv /tmp/native-clean
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.
-- Registry pages embed the README from the uploaded version. The 0.1.0 npm and
-  crates.io pages remain frozen with the old `crates/mycelium-core/LEGAL.md`
-  link and pre-namespace copy. 0.2.0 and later publish the corrected README.
+- Registry pages embed the README from the uploaded version. The bootstrap npm
+  and crates.io pages remain frozen with the old `crates/mycelium-core/LEGAL.md`
+  link and pre-namespace copy. Tagged releases publish the corrected README.

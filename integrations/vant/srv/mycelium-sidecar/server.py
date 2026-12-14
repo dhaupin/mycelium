@@ -29,8 +29,9 @@ from backends import (
     SidecarRequestError,
     normalize_top_k,
 )
+from mycelium import __version__
 
-VERSION = "mycelium-sidecar/0.1.0"
+VERSION = f"mycelium-sidecar/{__version__}"
 CONTRACT = 2
 DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
@@ -115,7 +116,7 @@ def make_server(
     denied_seen: set[tuple[str, str]] = set()
 
     class MyceliumHandler(BaseHTTPRequestHandler):
-        server_version = "MyceliumSidecar/0.1.0"
+        server_version = f"MyceliumSidecar/{__version__}"
         protocol_version = "HTTP/1.1"
 
         def _send_json(

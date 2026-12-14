@@ -100,8 +100,8 @@ Start here:
   T11 closed negative. C1 shipped the community store and `/community`; B1
   shipped `/bench`. T42/T52 still need a real roster and real votes before
   collection opens.
-- Release lane: 0.3.0 is tagged and live on npm, PyPI, PyPI native (four
-  wheels), and crates.io. T161 creates the GitHub Release object; T162
+- Release lane: the current release is tagged and live on npm, PyPI, PyPI
+  native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of
   both jobs. Next is the durable-host 24-hour soak.
 - Site/docs: coreforge 1.5.0 builds 27 routes from `site.config.js` +
