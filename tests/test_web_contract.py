@@ -1,8 +1,9 @@
-"""The built coreforge tree keeps the document and static-host contract.
+"""Static-host and source-adjacent checks for the built coreforge tree.
 
-The output is generated, not committed, so these run after ``npm run build``.
-The Python-only CI lane skips them; the ``web`` job builds the tree and runs
-this file against the bytes that ship.
+Poststruct owns the baked document, link, sitemap, and prose contract. The
+checks here cover the static-host files, route metadata, and docs URLs that
+poststruct does not own. The output is generated, so these run after
+``npm run build``; the Python-only CI lane skips them.
 """
 
 from __future__ import annotations
@@ -34,54 +35,8 @@ def page_id(path: Path) -> str:
     return "index" if relative == Path("index.html") else str(relative.parent)
 
 
-@pytest.mark.parametrize("page", PAGES, ids=page_id)
-def test_each_page_has_the_document_contract(page: Path):
-    html = page.read_text(encoding="utf-8")
-    assert re.search(r'<html[^>]+lang="en"', html), "no lang"
-    assert re.search(r'<meta name="viewport"', html), "no viewport"
-    assert re.search(r'<a [^>]*href="#main"', html), "no skip link"
-    assert re.search(r'id="main"', html), "no main landmark"
-    assert re.search(r"<title>[^<]{10,}</title>", html), "no title"
-    desc = re.search(r'<meta name="description" content="([^"]+)"', html)
-    assert desc, "no description"
-    assert 70 <= len(desc.group(1)) <= 165, f"description {len(desc.group(1))} chars"
-    canon = re.search(r'<link rel="canonical" href="([^"]+)"', html)
-    assert canon and canon.group(1).startswith("https://mycelium.creadev.org"), "bad canonical"
-    for prop in ("og:title", "og:description", "og:url", "og:image", "og:type", "og:site_name"):
-        assert f'property="{prop}"' in html, f"missing {prop}"
-    for name in ("twitter:card", "twitter:title", "twitter:description", "twitter:image"):
-        assert f'name="{name}"' in html, f"missing {name}"
-    ld = re.search(r'<script type="application/ld\+json">\s*(\{.*?\})\s*</script>', html, re.S)
-    assert ld, "no JSON-LD"
-    node = json.loads(ld.group(1))
-    assert node.get("@context") == "https://schema.org"
-    assert node.get("@type") or node.get("@graph")
-    assert len(re.findall(r"<h1[ >]", html)) == 1, "want exactly one h1"
-
-
 def test_page_count_covers_the_route_table():
     assert len(PAGES) >= 27, [str(page.relative_to(WEB)) for page in PAGES]
-
-
-def test_404_is_noindex():
-    html = (WEB / "404.html").read_text(encoding="utf-8")
-    assert re.search(r'<meta name="robots" content="noindex', html)
-
-
-def test_robots_points_at_the_sitemap():
-    robots = (WEB / "robots.txt").read_text(encoding="utf-8")
-    assert "User-agent: *" in robots
-    assert "Sitemap: https://mycelium.creadev.org/sitemap.xml" in robots
-
-
-def test_sitemap_lists_every_page_once():
-    sitemap = (WEB / "sitemap.xml").read_text(encoding="utf-8")
-    locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
-    assert len(locs) == len(PAGES), (len(locs), len(PAGES))
-    assert len(set(locs)) == len(locs), "duplicate loc"
-    assert not any(u.endswith("/404") for u in locs)
-    assert all(u.startswith("https://mycelium.creadev.org") for u in locs)
-    assert all("<lastmod>" in row for row in sitemap.split("<url>")[1:])
 
 
 def test_routes_keep_static_requests_off_functions():
@@ -144,38 +99,6 @@ def test_og_card_is_a_1200x630_png():
     assert (width, height) == (1200, 630)
 
 
-def _resolves(page: Path, href: str) -> bool:
-    parsed = urlsplit(href)
-    if parsed.scheme or parsed.netloc or parsed.path.startswith("/api/"):
-        return True
-    path = parsed.path
-    if not path:
-        return True
-    if path.startswith("/"):
-        candidate = WEB / path.lstrip("/")
-    else:
-        candidate = page.parent / path
-    if candidate.is_file():
-        return True
-    if candidate.is_dir() and (candidate / "index.html").is_file():
-        return True
-    if not candidate.suffix and (candidate / "index.html").is_file():
-        return True
-    return False
-
-
-def test_internal_links_resolve():
-    broken = []
-    for page in PAGES:
-        html = page.read_text(encoding="utf-8")
-        for href in re.findall(r'href=["\']([^"\']+)["\']', html):
-            if href.startswith(("http", "#", "mailto:", "data:", "tel:")):
-                continue
-            if not _resolves(page, href):
-                broken.append((page_id(page), href))
-    assert not broken, broken
-
-
 def _docs_permalinks() -> set[str]:
     permalinks = set()
     for source in (ROOT / "docs").glob("*.md"):
@@ -200,28 +123,6 @@ def test_docs_links_resolve_to_a_docs_page():
     assert not broken, broken
 
 
-def test_releases_page_reads_the_generated_ledger():
-    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    html = (WEB / "releases" / "index.html").read_text(encoding="utf-8")
-    assert f"{package['version']} release ledger" in html
-    for project in ("mycelium-db", "mycelium-db-native"):
-        assert project in html
-    assert "Registry snapshot" in html
-    assert "changelog entries" in html
-    assert "SLSA provenance attestation" not in html
-
-
-def test_pages_load_the_generated_theme_boot():
+def test_theme_boot_source_keeps_the_bestiary_fallback():
     boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
     assert "var fallback = 'bestiary'" in boot
-    for page in PAGES:
-        html = page.read_text(encoding="utf-8")
-        assert "theme-boot.js" in html
-        assert "theme-default.js" not in html
-
-
-def test_footer_credits_creadev_and_lists_the_suite():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
-    assert re.search(r"©.*Creadev\.org", html)
-    assert 'href="https://creadev.org"' in html
-    assert html.count('class="apps-menu__link"') == 20

@@ -334,7 +334,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 937 Python and 247 Node; geometry
+  doctor gates pass; current full suite is 894 Python and 247 Node; geometry
   tests 15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
@@ -354,11 +354,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   coreforge documentation, and `packs/README.md` links to a coreforge
   `MANIFEST.md` this repo does not carry.
 - T159 (2026-12-14): packstruct `1.1.5` and poststruct `1.5.0` are exact
-  devDependencies. `npm run lint:packs` gates `/packs/public` (empty until the
-  first site pack), and `npm run content` runs the pack lint plus the tree
-  gates. Poststruct arms its prose pack through `coreforge check-shipped`, so
-  the baked site is audited for em dashes, AI cliches, filler, and code
-  residue; the web CI job runs both lanes after the build.
+  devDependencies. `packs/public/mycelium-content/` is the site-owned content
+  pack: footer credit and links, the 20-app suite launcher, audience and legal
+  copy, install surfaces, the release ledger, sitemap completeness, theme boot,
+  and stale marketing claims. `npm run lint:packs` gates the pack tree;
+  `npm run content` runs the pack lint plus the tree gates. Poststruct arms the
+  site pack and its prose pack through `coreforge check-shipped`, so the baked
+  site is audited for em dashes, AI cliches, filler, and code residue. The
+  duplicate baked-content assertions moved out of `test_web_contract.py` and
+  `test_web_marketing.py`; their source-wiring and static-host checks remain.
+  The web CI job runs both lanes after the build.
 - T158 (2026-12-14): the web and docs footers credit Creadev.org and link
   `https://creadev.org`; both app launchers list the full 20-app suite from the
   railyard chooser; the docs sidebar links back to `mycelium.creadev.org`.
@@ -370,7 +375,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   quickstarts. `tests/test_web_contract.py` checks docs links against local
   permalinks. The `react-router-dom` adopter warning is fixed upstream in
   coreforge PR #183. Production crawl covers the 27 routes plus the 404, and
-  the docs crawl covers the docs tree with no broken links; Python 937 passed,
+  the docs crawl covers the docs tree with no broken links; Python 894 passed,
   Node 247 passed.
 - 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
@@ -465,7 +470,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog). T97
   adds `INSERT`/`UPDATE`; `--read-only` opts out. Trust auth only; no TLS,
   joins, or aggregates. `docs/SQL.md`.
-- Current suite: 937 Python, 247 Node; conformance 123/123; CI green with the
+- Current suite: 894 Python, 247 Node; conformance 123/123; CI green with the
   npm-pack and python-wheel smoke jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.

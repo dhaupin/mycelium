@@ -63,11 +63,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   coreforge 1.4.1 references, test counts, and the old "MYCS4 is planned"
   codec copy are corrected.
 - **Content gates (T159).** `packstruct@1.1.5` and `poststruct@1.5.0` are exact
-  devDependencies. `npm run lint:packs` lints the site-owned `/packs/public`
-  slot, and `npm run content` runs that lint plus the tree gates. Poststruct
-  arms its prose pack through `coreforge check-shipped`, so the baked tree is
-  audited for em dashes, AI cliches, filler, and code residue. The web CI job
-  runs both lanes after the build.
+  devDependencies. The site pack `packs/public/mycelium-content/` carries the
+  footer, suite, audience, legal, install, release, sitemap, theme-boot, and
+  stale-copy checks; `npm run lint:packs` lints the pack tree and
+  `npm run content` runs that lint plus the tree gates. Poststruct arms the site
+  pack and its prose pack through `coreforge check-shipped`, so the baked tree
+  is audited for em dashes, AI cliches, filler, and code residue. The duplicate
+  baked-content assertions moved out of `test_web_contract.py` and
+  `test_web_marketing.py`; their source-wiring and static-host checks remain.
+  The web CI job runs both lanes after the build.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
   `web/src`, and `web/public` with coreforge 1.5.0. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.

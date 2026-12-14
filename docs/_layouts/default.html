@@ -1,5 +1,5 @@
 ---
-# Jekyll layout for the mycelium docs - the site rig shape: fixed header
+# Jekyll layout for the docs - the site rig shape: fixed header
 # (search trigger > GitHub icon > light/dark switch > apps launcher > hamburger),
 # slide-out mobile sidebar, and a pagefind modal search (Cmd+K). Search
 # requires the pagefind index the docs workflow builds
@@ -288,7 +288,7 @@
         <div class="sidebar-section">
             <div class="sidebar-title">Site</div>
             <ul class="sidebar-nav">
-                <li><a href="{{ site.site_url }}">Back to mycelium.creadev.org</a></li>
+                <li><a href="{{ site.site_url }}">Back to {{ site.site_url | remove: 'https://' }}</a></li>
             </ul>
         </div>
     </aside>

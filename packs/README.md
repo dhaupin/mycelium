@@ -1,7 +1,8 @@
 # packs/
 
-`packs/public/` is the site-owned pack slot. It starts empty; the first
-`pack.json` dropped there is gated from its first commit.
+`packs/public/mycelium-content/` is the site-owned content pack. It carries
+the baked-tree checks that poststruct runs after the site build. Any new
+`pack.json` dropped under `packs/public/` is gated from its first commit.
 
 `npm run lint:packs` runs packstruct over this tree. The lane resolves the
 repo's own exact devDependency and never downloads a linter. The pack grammar

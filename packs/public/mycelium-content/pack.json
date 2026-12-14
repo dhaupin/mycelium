@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "mycelium-content",
+  "description": "Site-owned content checks for the baked Mycelium tree: footer credit and links, the full suite launcher, audience and legal page copy, install surfaces, release ledger, and stale marketing claims.",
+  "version": "1.0.0",
+  "entry": "index.mjs",
+  "implements": "packstruct@1"
+}

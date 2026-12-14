@@ -70,8 +70,8 @@ all 27 routes plus the 404 page into `web/dist`. `npm run doctor` runs the site
 doctor gates, including
 the head, route-table, theme, token, contrast, a11y, form, performance, docs,
 and language checks. `npm run content` adds the packstruct lint over
-`/packs/public` and the poststruct prose audit over the baked tree. The Python
-contract test reads the built tree:
+`/packs/public` and the poststruct audit over the baked tree with the site pack
+and the prose pack armed. The Python contract test reads the built tree:
 
 ```bash
 python -m pytest -q tests/test_web_contract.py
