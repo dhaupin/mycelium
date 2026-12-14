@@ -301,7 +301,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  975 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  976 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
