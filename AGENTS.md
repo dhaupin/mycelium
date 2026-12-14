@@ -338,7 +338,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T140_FORMAT_FREEZE.md`.
 - T145: `persist_index=False` drops the 1M snapshot from 224.0 MB to 178.5 MB
   (-20.3%) and rebuilds on open; `snapshot_compresslevel` accepts 0-9.
-- Version: `0.2.0`.
+- Version: `0.3.0` in the working tree; the `v0.3.0` tag is pending and the
+  public registries still publish `0.2.0`.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;

@@ -7,6 +7,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- No unreleased changes yet.
+
+## [0.3.0] - 2026-12-14
+
 ### Added
 
 - **GitHub Release object (T161).** The tag lane now extracts the dated
