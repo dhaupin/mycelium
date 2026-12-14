@@ -160,6 +160,13 @@ def test_mycs4_empty_snapshot(tmp_path):
         portable4.read_record(raw, 0)
 
 
+def test_canonical_json_rejects_numbers_outside_float_range():
+    with pytest.raises(ValueError, match="too large"):
+        portable4.canonical_json({"count": 10**400})
+    with pytest.raises(ValueError, match="too large"):
+        portable4.canonical_json([-10**400])
+
+
 def test_mycs4_manifest_carries_codec_descriptor(tmp_path):
     from mycelium.portable import read_snapshot
 

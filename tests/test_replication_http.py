@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+import mycelium.replication as replication
 from mycelium import (
     HttpApiServer,
     HttpReplicationTarget,
@@ -39,6 +40,41 @@ def test_http_replication_target_refuses_cross_origin_redirects():
         with pytest.raises(ReplicationError, match="original origin"):
             target.health()
     finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+class OversizedHandler(BaseHTTPRequestHandler):
+    status = 200
+
+    def do_GET(self):
+        body = b"x" * 33
+        self.send_response(self.status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        return
+
+
+def test_http_replication_target_caps_response_size(monkeypatch):
+    monkeypatch.setattr(replication, "MAX_RESPONSE_BYTES", 32)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), OversizedHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        target = HttpReplicationTarget(
+            f"http://127.0.0.1:{server.server_port}"
+        )
+        with pytest.raises(ReplicationError, match="exceeds 32 bytes"):
+            target.health()
+        OversizedHandler.status = 500
+        with pytest.raises(ReplicationError, match="exceeds 32 bytes"):
+            target.health()
+    finally:
+        OversizedHandler.status = 200
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)

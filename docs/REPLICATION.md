@@ -134,6 +134,8 @@ JSON output includes the same counts as the Python result plus `next_after`.
   codes byte for byte; the target re-encodes through its configured lane.
 - The HTTP path needs a `write`/`admin` token and does not add TLS. Put it behind
   a trusted proxy.
+- HTTP responses are capped at 64 MiB. A larger success or error body fails with
+  `ReplicationError` instead of being read into memory.
 
 ## Tests
 

@@ -265,6 +265,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **0.3.0 dependency and input hardening (T163).** `pyo3` moves to 0.29.3
+  and `numpy` to 0.29.0, removing RUSTSEC-2026-0176; the PyO3 call sites use
+  `py.detach`. SQL `LIKE` now uses a wildcard matcher instead of a backtracking
+  regex, so pathological patterns cannot explode. `MYCS4` canonical JSON
+  rejects integers outside the finite float range. Backup and branch readers
+  reject symlinked directories and snapshots. HTTP replication caps success and
+  error bodies at 64 MiB. Tests cover each path.
 - **0.3.0 boundary hardening (T160).** Snapshot `index_kwargs` are limited to
   the supported index parameters and must be finite, so a loaded snapshot can
   no longer override `path`, `dim`, or index mode. Remote snapshot and

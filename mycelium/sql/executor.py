@@ -258,8 +258,31 @@ def _distance(left, right, metric: str) -> float:
 def _like(value, pattern) -> bool:
     if value is None or pattern is None:
         return False
-    escaped = re.escape(str(pattern)).replace("%", ".*").replace("_", ".")
-    return re.fullmatch(escaped, str(value), flags=re.S) is not None
+    value = str(value)
+    pattern = str(pattern)
+    value_index = pattern_index = 0
+    wildcard = -1
+    resume = 0
+    while value_index < len(value):
+        if pattern_index < len(pattern) and pattern[pattern_index] == "%":
+            wildcard = pattern_index
+            resume = value_index
+            pattern_index += 1
+        elif pattern_index < len(pattern) and (
+            pattern[pattern_index] == "_"
+            or pattern[pattern_index] == value[value_index]
+        ):
+            value_index += 1
+            pattern_index += 1
+        elif wildcard >= 0:
+            pattern_index = wildcard + 1
+            resume += 1
+            value_index = resume
+        else:
+            return False
+    while pattern_index < len(pattern) and pattern[pattern_index] == "%":
+        pattern_index += 1
+    return pattern_index == len(pattern)
 
 
 def _compare(left, right):

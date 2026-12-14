@@ -292,6 +292,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-14)
 
+- 0.3.0 pre-release hardening: `pyo3` 0.29.3 and `numpy` 0.29.0 clear
+  RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
+  matcher, not a backtracking regex. `MYCS4` canonical JSON rejects integers
+  outside the finite float range. Backup and branch readers reject symlinked
+  directories and snapshots. HTTP replication caps success and error bodies at
+  64 MiB. Gates: 965 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first

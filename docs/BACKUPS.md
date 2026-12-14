@@ -80,6 +80,8 @@ old WAL so stale writes cannot replay over the restored snapshot.
 - A backup is a point-in-time copy only after `flush()`; concurrent writers are
   not coordinated.
 - Backup names are user-visible and restricted to `[A-Za-z0-9][A-Za-z0-9._-]*`.
+- A symlinked backup directory or snapshot is rejected; entries must be regular
+  files under the backup root.
 
 ## Tests
 

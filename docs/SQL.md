@@ -140,6 +140,8 @@ yet.
   rejects them with SQLSTATE `25006`. DDL is rejected by the parser.
 - Writes autocommit and take the normal Mycelium single-writer lock. There is no
   rollback after a multi-row statement has started writing.
+- `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
+  `_` are the only wildcards; there is no escape character.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
   not expose this port to the public internet.
 - The server does not implement TLS. Put it behind a local proxy if transport

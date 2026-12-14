@@ -134,5 +134,7 @@ missing snapshot fails closed.
   detection, or automatic conflict resolution beyond `strategy=left|right`.
 - There is no remote, push, pull, or branch lock. Do not merge while another
   writer is mutating the same branch root.
+- A symlinked branch directory or snapshot is rejected; entries must be regular
+  files under the branch root.
 - Branch retention is explicit. Nothing is deleted until `branch-delete` or
   `branch-gc`.

@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,6 +16,37 @@ def open_db(tmp_path):
         log=False,
         fsync=False,
     )
+
+
+def test_branch_rejects_symlinked_artifacts(tmp_path):
+    store = BranchStore(tmp_path)
+    directory = tmp_path / "branches" / "evil"
+    directory.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"outside")
+    try:
+        (directory / "snapshot.myc").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not supported on this platform")
+    (directory / "branch.json").write_text(
+        json.dumps(
+            {
+                "format": "mycelium-branch@1",
+                "name": "evil",
+                "snapshot": "snapshot.myc",
+                "sha256": hashlib.sha256(b"outside").hexdigest(),
+                "created": "2026-01-01T00:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("evil")
+
+    linked = tmp_path / "branches" / "linked"
+    linked.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("linked")
 
 
 def test_branch_list_log_and_checkout(tmp_path):

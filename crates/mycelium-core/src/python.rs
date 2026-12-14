@@ -71,7 +71,7 @@ fn quantize_i8_f32(
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
     let count = rows.shape()[0];
     let dim = rows.shape()[1];
-    let (quantized, scale) = py.allow_threads(|| {
+    let (quantized, scale) = py.detach(|| {
         let mut maxima = data
             .par_chunks(dim)
             .fold(
@@ -141,7 +141,7 @@ fn nearest_l2(
     let data = rows
         .as_slice()
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
-    let result = py.allow_threads(|| {
+    let result = py.detach(|| {
         let mut scored = Vec::with_capacity(rows.shape()[0]);
         for (index, row) in data.chunks_exact(query.len()).enumerate() {
             let mut distance = 0.0;
@@ -317,7 +317,7 @@ fn nearest_l2_f32(
         .ok_or_else(|| PyValueError::new_err("matrix must be contiguous"))?;
     let dim = query.len();
     let kernel = l2_kernel();
-    let result = py.allow_threads(|| {
+    let result = py.detach(|| {
         let mut scored: Vec<(f64, usize)> = (0..rows.shape()[0])
             .into_par_iter()
             .map(|index| {
@@ -462,7 +462,7 @@ fn nearest_l2_subset_i8_f32(
     let dim = query.len();
     let limit = k.min(ids.len());
     let kernel = l2_i8_kernel();
-    let result = py.allow_threads(|| {
+    let result = py.detach(|| {
         let mut scored: Vec<(f64, usize)> = ids
             .par_iter()
             .enumerate()
@@ -529,7 +529,7 @@ fn nearest_l2_subset_f32(
     let dim = query.len();
     let limit = k.min(ids.len());
     let kernel = l2_kernel();
-    let result = py.allow_threads(|| {
+    let result = py.detach(|| {
         let mut scored: Vec<(f64, usize)> = ids
             .par_iter()
             .enumerate()

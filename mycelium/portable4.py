@@ -112,9 +112,13 @@ def _reject_constant(value: str):
 def _canonical_number(value: float) -> str:
     if value == 0:
         return "0"
-    if not math.isfinite(value):
+    try:
+        number = float(value)
+    except (OverflowError, ValueError) as error:
+        raise ValueError("canonical JSON number is too large") from error
+    if not math.isfinite(number):
         raise ValueError("canonical JSON cannot hold a non-finite number")
-    text = format(value, ".17e")
+    text = format(number, ".17e")
     mantissa, exponent = text.split("e")
     mantissa = mantissa.rstrip("0").rstrip(".")
     return f"{mantissa}e{int(exponent):+d}"

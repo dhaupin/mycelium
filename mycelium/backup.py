@@ -75,12 +75,18 @@ class BackupStore:
         return [
             self._read(directory)
             for directory in sorted(root.iterdir(), key=lambda item: item.name)
-            if directory.is_dir() and not directory.name.startswith(".")
+            if (
+                directory.is_dir()
+                and not directory.is_symlink()
+                and not directory.name.startswith(".")
+            )
         ]
 
     def get(self, name: str):
         self._check_name(name)
         directory = self.root / "backups" / name
+        if directory.is_symlink():
+            raise ValueError(f"backup directory is a symlink: {name}")
         if not directory.is_dir():
             raise KeyError(f"backup does not exist: {name}")
         return self._read(directory)
@@ -158,6 +164,8 @@ class BackupStore:
         if not isinstance(snapshot_name, str) or not NAME_PATTERN.fullmatch(snapshot_name):
             raise ValueError(f"backup {directory.name} has an unsafe snapshot path")
         snapshot = directory / snapshot_name
+        if snapshot.is_symlink():
+            raise ValueError(f"backup {directory.name} has a symlinked snapshot")
         if not snapshot.is_file():
             raise ValueError(f"backup {directory.name} is missing its snapshot")
         actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()

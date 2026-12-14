@@ -45,6 +45,9 @@ class ReplicationDiff:
         }
 
 
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+
+
 class ReplicationError(RuntimeError):
     """A replication failed; ``resume_after`` is the last committed key."""
 
@@ -284,7 +287,11 @@ class HttpReplicationTarget:
             request.add_header("Authorization", f"Bearer {self.token}")
         try:
             with open_url(request, timeout=self.timeout) as response:
-                raw = response.read()
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_RESPONSE_BYTES:
+                    raise ReplicationError(
+                        f"{method} {path} response exceeds {MAX_RESPONSE_BYTES} bytes"
+                    )
                 try:
                     payload = (
                         json.loads(raw, parse_constant=_reject_constant)
@@ -297,7 +304,12 @@ class HttpReplicationTarget:
                     ) from error
                 return response.status, payload
         except urllib.error.HTTPError as error:
-            raw = error.read()
+            raw = error.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise ReplicationError(
+                    f"{method} {path} error response exceeds {MAX_RESPONSE_BYTES} bytes",
+                    status=error.code,
+                ) from error
             try:
                 payload = json.loads(raw, parse_constant=_reject_constant)
             except Exception:

@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pytest
@@ -16,6 +17,37 @@ def open_db(path, readonly=False):
         fsync=False,
         readonly=readonly,
     )
+
+
+def test_backup_rejects_symlinked_artifacts(tmp_path):
+    store = BackupStore(tmp_path)
+    directory = tmp_path / "backups" / "evil"
+    directory.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"outside")
+    try:
+        (directory / "snapshot.myc").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not supported on this platform")
+    (directory / "backup.json").write_text(
+        json.dumps(
+            {
+                "format": "mycelium-backup@1",
+                "name": "evil",
+                "snapshot": "snapshot.myc",
+                "sha256": hashlib.sha256(b"outside").hexdigest(),
+                "created": "2026-01-01T00:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("evil")
+
+    linked = tmp_path / "backups" / "linked"
+    linked.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("linked")
 
 
 def test_backup_verify_restore_and_prune(tmp_path):

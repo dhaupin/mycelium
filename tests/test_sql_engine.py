@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
 from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine, SQLError
+from mycelium.sql.executor import Engine, SQLError, _like
 from mycelium.sql.parser import SQLSyntaxError
 
 
@@ -77,6 +79,17 @@ def test_in_like_between_and_null(engine):
     assert [row[0] for row in engine.execute("SELECT id FROM documents WHERE price BETWEEN 15 AND 25").rows] == ["b"]
     assert [row[0] for row in engine.execute("SELECT id FROM documents WHERE tag IS NULL").rows] == ["a"]
     assert [row[0] for row in engine.execute("SELECT id FROM documents WHERE tag IS NOT NULL").rows] == ["b", "c"]
+
+
+def test_like_wildcards_are_literal_safe_and_bounded():
+    assert _like("a%b", "a%b")
+    assert _like("a%b", "a_b")
+    assert _like("%a", "%")
+    assert _like("a\nb", "a_b")
+    assert not _like("a%b", "a__b")
+    started = time.perf_counter()
+    assert _like("a" * 2000 + "b", "%a" * 30 + "%")
+    assert time.perf_counter() - started < 2.0
 
 
 def test_select_distinct(engine):
