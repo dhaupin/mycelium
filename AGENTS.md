@@ -338,8 +338,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T140_FORMAT_FREEZE.md`.
 - T145: `persist_index=False` drops the 1M snapshot from 224.0 MB to 178.5 MB
   (-20.3%) and rebuilds on open; `snapshot_compresslevel` accepts 0-9.
-- Version: `0.3.0` in the working tree; the `v0.3.0` tag is pending and the
-  public registries still publish `0.2.0`.
+- Version: `0.3.0`; tag `v0.3.0` is pushed at `a92c88e`. Release run
+  `49229716769` is fully green; npm, PyPI, native PyPI (four wheels), and
+  crates.io publish `0.3.0`, and the `verify` job passed.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
@@ -431,9 +432,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: cut 0.3.0 (T163), then open T42/T52 collection on the C1
-  store. 0.2.0 is already tagged and live; 0.1.0 stays an untagged bootstrap and its registry READMEs
-  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
+- Next product work: open T42/T52 collection on the C1 store. 0.3.0 is tagged
+  and live; 0.1.0 stays an untagged bootstrap and its registry READMEs are
+  frozen snapshots. The release dry run and non-tag lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
   empty, no real ballots exist, and `binding` is false. The lane leaderboard is
