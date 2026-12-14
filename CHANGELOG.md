@@ -18,6 +18,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Canonical version source (T168).** `pyproject.toml` is the local version
+  source for the release scripts. Static docs and site source no longer restate
+  the current version; `check_docs.py` rejects version drift, including
+  `v`-prefixed versions, `0.x` series, and public browser JS. Browser bench and
+  lab receipts use the generated local version instead of a hardcoded `0.1.0`.
 - The auto index profile for new large collections uses about one list per
   4,096 vectors, capped at 256, and probes about 9%, with a floor of four
   probes. At 1M that is `nlist=244, nprobe=23`; recall measured 0.9890.
