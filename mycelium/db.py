@@ -26,6 +26,7 @@ from .payload_index import canonical
 from .portable import export_snapshot, read_snapshot
 from .portable_reader import load_portable
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
+from .search_calibration import SearchCalibration
 from .store import Match, MyceliumKV
 from .store.l2 import nearest as _nearest_l2
 from .store.locking import FileLock
@@ -932,6 +933,7 @@ class MyceliumDB:
         where=None,
         budget=None,
         source: str | None = None,
+        calibration=None,
         **kwargs,
     ) -> BudgetedSearch:
         """Search with explicit budgets and return the matches plus a plan record.
@@ -940,6 +942,12 @@ class MyceliumDB:
         whether the planner had to fall back to a full scan or a different
         candidate count. Recall is ``None`` when the path is approximate and no
         calibration is available.
+
+        ``calibration`` may be a :class:`SearchCalibration` or a receipt path.
+        When the budget asks for recall and does not pin ``nprobe`` or
+        ``max_candidates``, the planner selects the lowest-p99 measured fixed
+        plan that meets the request. The reported recall is measured evidence,
+        not a guarantee.
         """
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
@@ -964,8 +972,41 @@ class MyceliumDB:
         candidates = (
             len(self) if source == "codes" else self._search_candidate_count(where)
         )
+        per_candidate = self._search_bytes_per_candidate(source)
         call_kwargs = dict(kwargs)
         fallback = None
+        calibration_plan = None
+        byte_cap = (
+            budget.bytes_budget // per_candidate
+            if budget.bytes_budget is not None and per_candidate
+            else None
+        )
+
+        if calibration is not None:
+            if not isinstance(calibration, SearchCalibration):
+                calibration = SearchCalibration.from_receipt(calibration)
+            calibration.validate_for(index, self.dim)
+            if (
+                budget.recall_target is not None
+                and budget.nprobe is None
+                and budget.max_candidates is None
+                and "nprobe" not in kwargs
+                and "candidates" not in kwargs
+                and supports_candidates
+                and supports_nprobe
+            ):
+                calibration_plan = calibration.choose(
+                    recall_target=budget.recall_target,
+                    p99_budget_ms=budget.latency_budget_ms,
+                    max_candidates=byte_cap if byte_cap and byte_cap > 0 else None,
+                )
+                if calibration_plan is None:
+                    fallback = "calibration_no_plan"
+                else:
+                    call_kwargs["nprobe"] = calibration_plan.nprobe
+                    call_kwargs["candidates"] = calibration_plan.candidates
+                    candidates = min(candidates, calibration_plan.candidates)
+
         if budget.nprobe is not None:
             if supports_nprobe:
                 call_kwargs["nprobe"] = budget.nprobe
@@ -977,14 +1018,18 @@ class MyceliumDB:
                 call_kwargs["candidates"] = budget.max_candidates
             else:
                 fallback = fallback or "candidates_not_supported"
-        per_candidate = self._search_bytes_per_candidate(source)
         if budget.bytes_budget is not None and per_candidate:
-            max_by_bytes = budget.bytes_budget // per_candidate
+            max_by_bytes = byte_cap
             if max_by_bytes < candidates:
                 if supports_candidates and max_by_bytes > 0:
                     candidates = max_by_bytes
                     call_kwargs["candidates"] = max_by_bytes
                     fallback = "candidates_reduced"
+                    if (
+                        calibration_plan is not None
+                        and candidates < calibration_plan.candidates
+                    ):
+                        calibration_plan = None
                 else:
                     fallback = fallback or "bytes_budget_exceeded"
         start = time.perf_counter()
@@ -1000,14 +1045,23 @@ class MyceliumDB:
             fallback = fallback or "bytes_budget_exceeded"
         if not latency_ok:
             fallback = fallback or "latency_budget_exceeded"
+        effective_nprobe = (
+            call_kwargs.get("nprobe") if supports_nprobe else None
+        )
         estimated_recall = 1.0 if source == "vectors" and index == "flat" else None
+        if calibration_plan is not None:
+            estimated_recall = calibration_plan.recall_at_10
         recall_met = (
             None
             if budget.recall_target is None or estimated_recall is None
             else estimated_recall >= budget.recall_target
         )
         budget_met = bytes_ok and latency_ok and recall_met is not False
-        if fallback in ("nprobe_not_supported", "candidates_not_supported"):
+        if fallback in (
+            "nprobe_not_supported",
+            "candidates_not_supported",
+            "calibration_no_plan",
+        ):
             budget_met = False
         lane = self.lane
         explain = SearchExplain(
@@ -1015,7 +1069,7 @@ class MyceliumDB:
             index=index,
             source=source,
             candidates=candidates,
-            nprobe=budget.nprobe if supports_nprobe else None,
+            nprobe=effective_nprobe,
             shards=1,
             bytes_read=bytes_read,
             bytes_estimated=True,

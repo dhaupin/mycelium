@@ -233,6 +233,7 @@ python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-second
 python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
+python -m experiments.search_perf --count 100000 --dim 64 --queries 200
 python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
 python -m experiments.sharded_db
@@ -1127,3 +1128,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/t138_auto_profile.json`. T166 supersedes the 32-list auto setting
   for new large collections with a 256-list cap; T138 remains the historical
   first slice.
+- T168: `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with
+  exact truth; `SearchCalibration` feeds `search_with_budget()`. The harness
+  accepts `--index`, `--nlist`, `--cell-scale`, `--no-affine`,
+  `--train-sample`, and `--index-seed`. Synthetic 100k and 1M data show a
+  128-list knee, but SIFT1M (T166) keeps the 256-list-cap auto profile at
+  `nlist=244, nprobe=23`; the branch does not change `kv.py`. Report:
+  `labs/reports/T168_SEARCH_PERF.md`.

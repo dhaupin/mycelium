@@ -33,6 +33,7 @@ from .replication import (
     replicate,
 )
 from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
+from .search_calibration import SearchCalibration, SearchPlan
 from .store.kv import MyceliumKV
 from .store.lane_scope import PRIVATE, PUBLIC
 from .store.lane_spec import LaneSpec, SearchSpec
@@ -87,6 +88,8 @@ __all__ = [
     "replicate",
     "SearchBudget",
     "SearchExplain",
+    "SearchCalibration",
+    "SearchPlan",
     "BudgetedSearch",
     "Polytope",
     "duoprism",

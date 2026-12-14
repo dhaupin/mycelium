@@ -15,6 +15,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   thread per request and `nprobe=12, candidates=150` measured recall 0.9695,
   p99 13.42 ms, and 504 QPS. Report:
   `labs/reports/T166_SERVICE_THREADS.md`.
+- **Search plan calibration (T168).** `experiments/search_perf.py` sweeps
+  fixed and adaptive E8-IVF probe/candidate plans against exact top-10 truth
+  and writes a `mycelium-search-perf@1` receipt. `SearchCalibration` selects
+  the lowest-p99 measured fixed plan for a recall and p99 request, and
+  `MyceliumDB.search_with_budget(calibration=...)` reports the measured recall
+  instead of `None`. The default lane and default `nprobe`/`candidates` are
+  unchanged. Report: `labs/reports/T168_SEARCH_PERF.md`; receipts:
+  `labs/data/search_perf.json`, `labs/data/search_perf_digits.json`.
 
 ### Changed
 
