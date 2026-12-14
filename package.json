@@ -68,11 +68,12 @@
     "doctor": "coreforge doctor",
     "prebuild": "python scripts/generate_releases.py --offline --quiet && npm ci --prefix web --include=dev --no-audit --no-fund",
     "releases:sync": "python scripts/generate_releases.py",
-    "releases:check": "python scripts/generate_releases.py --check"
+    "releases:check": "python scripts/generate_releases.py --check",
+    "test": "npm run check"
   },
   "devDependencies": {
-    "wrangler": "4.172.1",
-    "coreforge": "1.4.1"
+    "coreforge": "1.5.0",
+    "wrangler": "4.172.1"
   },
   "exports": {
     ".": "./integrations/vant/lib/mycelium-snapshot.js",

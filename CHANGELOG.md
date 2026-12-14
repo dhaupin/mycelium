@@ -48,8 +48,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `web/src/data/releases.json`. `/releases` renders the ledger, and
   `npm run releases:sync`/`releases:check` keep it current. Docs:
   `docs/RELEASES.md`; tests: `tests/test_releases.py`.
+- **Coreforge 1.5.0 shell update (T157).** The site moves from coreforge
+  1.4.1 to 1.5.0. The generated boot rejects stale paint schemes, the docs
+  layout takes the static bestiary default plus the pack's scheme list, and
+  `docs/assets/site.css` is the site-owned stylesheet. The temporary
+  `web/public/theme-default.js` shim is gone; the generated boot owns the
+  default. The generic shell docs and pack slot are omitted because
+  `docs/cli.md` collides with the product `docs/CLI.md`, `docs/theme.md`
+  documents coreforge rather than mycelium, and `packs/README.md` links to a
+  coreforge `MANIFEST.md` this repo does not carry.
 - **Coreforge site cutover.** The public site now builds from `site.config.js`,
-  `web/src`, and `web/public` with coreforge 1.4.1. `npm run build` renders all
+  `web/src`, and `web/public` with coreforge 1.5.0. `npm run build` renders all
   27 routes; `web/dist` is generated, ignored, and no longer committed.
 - **Docs and CI lanes.** `docs-deploy.yml` builds and deploys the Jekyll docs
   through the pinned `dhaupin/freestruct` lane to

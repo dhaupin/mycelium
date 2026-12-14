@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import site from '../site.config.js'
+import site from './src/site.config.js'
 
 // The site's <head> extras live in head.html (site-owned); inject them before
 // the closing head tag so the shell's index.html stays untouched.

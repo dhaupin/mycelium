@@ -181,3 +181,14 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         text = path.read_text(encoding="utf-8")
         for phrase in stale:
             assert phrase not in text, f"{path.name}: {phrase}"
+
+
+def test_docs_shell_keeps_the_static_bestiary_default():
+    layout = (ROOT / "docs" / "_layouts" / "default.html").read_text(encoding="utf-8")
+    config = (ROOT / "docs" / "_config.yml").read_text(encoding="utf-8")
+    assert 'data-theme="{{ site.default_mode | default: \'light\' }}"' in layout
+    assert 'data-scheme="{{ site.default_scheme | default: \'petrol\' }}"' in layout
+    assert 'data-schemes="{{ site.schemes | join: \' \' }}"' in layout
+    assert "/assets/site.css" in layout
+    assert "default_scheme: bestiary" in config
+    assert "schemes: [bestiary, golden, jade, petrol]" in config

@@ -56,6 +56,7 @@ theme_key: site-theme
 scheme_key: site-paint-scheme
 default_mode: light
 default_scheme: bestiary
+schemes: [bestiary, golden, jade, petrol]
 
 markdown: kramdown
 highlighter: rouge

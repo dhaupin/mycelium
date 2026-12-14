@@ -6,8 +6,12 @@
   try {
     var paper = {"bestiary":{"dark":"#12100e","light":"#f4efe6"},"golden":{"dark":"#121011","light":"#f6f1e7"},"jade":{"dark":"#0a1113","light":"#edf3f2"},"petrol":{"dark":"#0a1113","light":"#edf3f2"}}
     var el = document.documentElement
-    var scheme = localStorage.getItem('site-paint-scheme') || 'petrol'
-    if (paper[scheme] && scheme !== 'petrol') el.dataset.scheme = scheme
+    var fallback = 'bestiary'
+    if (!paper[fallback]) fallback = 'petrol'
+    var scheme = localStorage.getItem('site-paint-scheme') || fallback
+    if (!paper[scheme]) scheme = fallback
+    if (scheme === 'petrol') delete el.dataset.scheme
+    else el.dataset.scheme = scheme
     var theme = localStorage.getItem('site-theme') || 'light'
     var dark = theme === 'dark'
     el.dataset.theme = dark ? 'dark' : 'light'

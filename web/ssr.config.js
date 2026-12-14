@@ -12,7 +12,7 @@
  * and route list. One route entry per Route in src/AppLayout.jsx (or in the
  * site-owned pages/routes.jsx registry).
  */
-import site from '../site.config.js'
+import site from './src/site.config.js'
 import { seo } from './src/pages/seo.js'
 
 const { routes: seoRoutes = [], ...seoRest } = seo || {}

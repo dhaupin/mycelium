@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.4.1 React app. The source is `site.config.js`,
+The landing is a coreforge 1.5.0 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 

@@ -289,7 +289,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
     picked up without asking a design question, fix the PRD first. Use
     `labs/PRD_TEMPLATE.md` for new PRDs.
 
-## Current notes (2026-12-13)
+## Current notes (2026-12-14)
 
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
@@ -343,6 +343,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   JSON no longer matches the changelog or local version. The build's prebuild
   re-reads the changelog offline, so version bumps cannot leave the page
   silently stale. Tests: `tests/test_releases.py`.
+- T157 (2026-12-14): the site shell moves to coreforge 1.5.0. The docs layout
+  now carries static `data-theme`/`data-scheme`/`data-schemes` and the generated
+  scheme list; `docs/assets/site.css` is the site-owned stylesheet; the
+  generated boot owns the bestiary default. The temporary
+  `web/public/theme-default.js` shim is gone. `coreforge update` re-adds
+  `docs/cli.md`, `docs/theme.md`, and `packs/`, but this tree omits them:
+  `docs/cli.md` collides with the product `docs/CLI.md`, `docs/theme.md` is
+  coreforge documentation, and `packs/README.md` links to a coreforge
+  `MANIFEST.md` this repo does not carry.
 - T151 polish (2026-12-12): home CTAs now go to `/hobbyist` and `/developer`;
   internal route links use `Link`; the suite launcher lists ten family apps;
   docs add `/install` (no trailing slash) with Python, Node, and CLI

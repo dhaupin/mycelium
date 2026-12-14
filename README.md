@@ -195,7 +195,7 @@ viewers are still public.
   and marketing site are wired end to end. Research forks T10/T11 remain open.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.4.1 site builds 27 routes and is live; docs are at
+  coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
 - **Tests:** 948 Python tests passed, 247 Node tests passed. CI builds and

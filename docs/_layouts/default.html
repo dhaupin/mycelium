@@ -17,7 +17,7 @@
 # freestruct's own adapted default.html @ 4e1facc, same-day fix.)
 ---
 <!DOCTYPE html>
-<html lang="en" data-theme="light" data-scheme="{{ site.default_scheme }}">
+<html lang="en" data-theme="{{ site.default_mode | default: 'light' }}" data-scheme="{{ site.default_scheme | default: 'petrol' }}" data-schemes="{{ site.schemes | join: ' ' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -28,6 +28,7 @@
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="{{ '/assets/docs-theme.css' | relative_url }}">
     <link rel="stylesheet" href="{{ '/assets/content.css' | relative_url }}">
+    <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
     <style>
         /* The palette is generated: docs/assets/docs-theme.css is projected from
            the theme pack by the sync step, so the docs lane and the web surface
@@ -210,17 +211,22 @@
         }
     </style>
     <script>
-        // Theme + paint-scheme bootstrap (before first paint). The static
-        // data-scheme is the site default, so the docs still paint it without
-        // JS; a stored petrol choice removes the attribute because petrol is
-        // the base token set. Keep the keys in sync with the toggle handlers
-        // below and with the landing shell (web/src/theme.js).
+        // Theme + paint-scheme bootstrap (before first paint): the static html
+        // tag carries the configured defaults, and a persisted theme/scheme
+        // still needs applying here. An unknown stored scheme falls back to the
+        // default. Keep the keys in sync with the toggle handlers below and
+        // with the landing shell (web/src/theme.js).
         try {
-            var s = localStorage.getItem('{{ site.scheme_key }}') || '{{ site.default_scheme }}';
-            if (s === 'petrol') document.documentElement.removeAttribute('data-scheme');
-            else document.documentElement.dataset.scheme = s;
+            var el = document.documentElement;
+            var schemes = (el.dataset.schemes || '').split(' ');
+            var fallback = '{{ site.default_scheme }}';
+            if (schemes.indexOf(fallback) === -1) fallback = 'petrol';
+            var s = localStorage.getItem('{{ site.scheme_key }}') || fallback;
+            if (schemes.indexOf(s) === -1) s = fallback;
+            if (s === 'petrol') delete el.dataset.scheme;
+            else el.dataset.scheme = s;
             var t = localStorage.getItem('{{ site.theme_key }}') || '{{ site.default_mode }}';
-            document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+            el.dataset.theme = t === 'dark' ? 'dark' : 'light';
         } catch (e) {}
     </script>
 </head>
@@ -275,10 +281,8 @@
         <div class="sidebar-section">
             <div class="sidebar-title">Appearance</div>
             <select class="scheme-switch" id="schemeSwitch" aria-label="Paint scheme">
-                <option value="petrol">petrol</option>
-                <option value="golden">golden</option>
-                <option value="jade">jade</option>
-                <option value="bestiary">bestiary</option>
+                {% for scheme in site.schemes %}<option value="{{ scheme }}">{{ scheme }}</option>
+                {% endfor %}
             </select>
         </div>
     </aside>
@@ -335,8 +339,7 @@
 
     // Paint-scheme picker (issue #20). The site default comes from _config.yml.
     var schemeSwitch = document.getElementById('schemeSwitch');
-    try { schemeSwitch.value = localStorage.getItem('{{ site.scheme_key }}') || '{{ site.default_scheme }}'; }
-    catch (e) { schemeSwitch.value = '{{ site.default_scheme }}'; }
+    schemeSwitch.value = document.documentElement.dataset.scheme || '{{ site.default_scheme }}';
     schemeSwitch.addEventListener('change', function () {
         var el = document.documentElement;
         if (this.value === 'petrol') delete el.dataset.scheme;

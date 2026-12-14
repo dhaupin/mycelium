@@ -211,6 +211,10 @@ def test_releases_page_reads_the_generated_ledger():
     assert "SLSA provenance attestation" not in html
 
 
-def test_pages_load_the_default_scheme_fallback():
+def test_pages_load_the_generated_theme_boot():
+    boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
+    assert "var fallback = 'bestiary'" in boot
     for page in PAGES:
-        assert "theme-default.js" in page.read_text(encoding="utf-8")
+        html = page.read_text(encoding="utf-8")
+        assert "theme-boot.js" in html
+        assert "theme-default.js" not in html

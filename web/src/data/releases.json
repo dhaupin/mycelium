@@ -1,8 +1,8 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.2.0",
-  "generated_at": "2026-12-13T05:57:11Z",
-  "registry_status": "live",
+  "generated_at": "2026-12-14T00:30:45Z",
+  "registry_status": "cached",
   "registry_checked_at": "2026-12-13T05:57:11Z",
   "registries": [
     {
@@ -261,9 +261,17 @@
       {
         "name": "Added",
         "notes": [
-          "Bestiary light defaults. The site and docs default to light mode with the bestiary paint scheme. The docs set data-scheme in static HTML so the first paint is correct. web/public/theme-default.js is a temporary pre-paint shim until coreforge's boot reads theme.defaultScheme (coreforge PR #184).",
-          "Generated release ledger. scripts/generate_releases.py parses CHANGELOG.md and reads npm, PyPI, native PyPI, and crates.io into web/src/data/releases.json. /releases renders the ledger, and npm run releases:sync/releases:check keep it current. Docs: docs/RELEASES.md; tests: tests/test_releases.py.",
-          "Coreforge site cutover. The public site now builds from site.config.js, web/src, and web/public with coreforge 1.4.1. npm run build renders all 27 routes; web/dist is generated, ignored, and no longer committed.",
+          "Community audit ladder (T152/T154). scripts/ops/audit.py wraps the S0 scale and S5 soak harnesses with durable work directories and mycelium-audit@1 host envelopes. Profiles cover a 60-second smoke, 1 h, 6 h, and 24 h soak, plus SIFT 100k/1M; 1M and 24 h stay opt-in and never become mycelium init defaults. solve --jobs and soak --solve-jobs run the existing data-only lane_worker after the soak and report measured solves/hour, a day estimate, and a parallel upper bound. Docs: docs/AUDIT.md; wrappers: scripts/ops/*.sh.",
+          "Compact storage and chunked build (T141/T144). Vector rows preserve float32 instead of upcasting to float64, and E8 IVF codes use the smallest safe integer width (int8 on SIFT1M). The 1M SIFT steady RSS drops from 2,628.6 MB to 1,406.1 MB, snapshot from 243 MB to 224 MB, and build peak from 7.8 GB to 4.6 GB. Report: labs/reports/T141_COMPACT_STORAGE.md.",
+          "Adaptive nprobe and batch search (T143). adaptive_nprobe probes extra cells when centroid margins are close; search_batch and POST /v1/collections/{name}/search-batch share one warmed index. On 1M SIFT, adaptive 1.4 raises recall from 0.969 to 0.985 at nprobe 4/150 candidates. Report: labs/reports/T141_COMPACT_STORAGE.md.",
+          "Fork-safe COW replicas (T142). Four forked 1M workers share 1.33 GB PSS. Workers disable the native Rayon pool after fork by default; --native-in-workers opts back in only when the caller has verified it is safe.",
+          "Bounded 1M crash drill (T139). experiments/durability_drill.py runs SIGKILL, WAL replay, verify, search, and a read-only reader; three 1M cycles pass. The 24-hour soak still needs a durable host.",
+          "Snapshot layout controls (T145). persist_index=False drops the 1M snapshot from 224.0 MB to 178.5 MB (-20.3%) and rebuilds the index on open; snapshot_compresslevel accepts 0-9. Defaults are unchanged.",
+          "Format freeze (T140). MYCS1/2/3/4, MYCD1/2/3, snapshot meta v1, and the default packed-E8/D4 descriptor digests are pinned by tests/test_format_freeze.py. No magic or header changed. Report: labs/reports/T140_FORMAT_FREEZE.md.",
+          "Bestiary light defaults. The site and docs default to light mode with the bestiary paint scheme. Coreforge 1.5.0 carries the docs static scheme and scheme-list support, so the first paint needs no local shim.",
+          "Generated release ledger (T156). scripts/generate_releases.py parses CHANGELOG.md and reads npm, PyPI, native PyPI, and crates.io into web/src/data/releases.json. /releases renders the ledger, and npm run releases:sync/releases:check keep it current. Docs: docs/RELEASES.md; tests: tests/test_releases.py.",
+          "Coreforge 1.5.0 shell update (T157). The site moves from coreforge 1.4.1 to 1.5.0. The generated boot rejects stale paint schemes, the docs layout takes the static bestiary default plus the pack's scheme list, and docs/assets/site.css is the site-owned stylesheet. The temporary web/public/theme-default.js shim is gone; the generated boot owns the default. The generic shell docs and pack slot are omitted because docs/cli.md collides with the product docs/CLI.md, docs/theme.md documents coreforge rather than mycelium, and packs/README.md links to a coreforge MANIFEST.md this repo does not carry.",
+          "Coreforge site cutover. The public site now builds from site.config.js, web/src, and web/public with coreforge 1.5.0. npm run build renders all 27 routes; web/dist is generated, ignored, and no longer committed.",
           "Docs and CI lanes. docs-deploy.yml builds and deploys the Jekyll docs through the pinned dhaupin/freestruct lane to https://docs.creadev.org/mycelium. staging-ff-sync.yml keeps staging a fast-forward mirror of main. The web CI job builds the site, runs coreforge doctor, and checks the baked document contract.",
           "Shared geometry viewers. One Geometry4D canvas viewer serves D4, the 24-cell, the 600-cell, compare120, and the three duoprism variants; Penrose renders the 2D pentagrid. Geometry JSON loads on demand.",
           "Legacy route redirects. web/public/_redirects sends every old .html route, /index.html, and /og.png to the new clean route.",
@@ -296,9 +304,9 @@
         ]
       },
       {
-        "name": "Changed",
+        "name": "Fixed",
         "notes": [
-          "Site and docs fiction pass. Removed stale Python site-build commands, old committed-web/dist descriptions, stale route and test counts, and the claim that replication does not exist. Community data now writes web/public/data/community directly from experiments.community_store."
+          "Manifest and HTTP hardening (T153). Backup, branch, and changefeed readers reject manifest paths that escape their directory; remote range reads require http(s) and reject a redirect that changes scheme. POST /v1/query now defaults to the 1000-row cap, and a null max_rows can no longer bypass it. Tests cover each path."
         ]
       }
     ]

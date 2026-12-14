@@ -1,8 +1,10 @@
 # TASKS
 
-Last updated: 2026-12-13
-Current focus: T155 is the content truth pass after the T152/T154 audit
-ladder. It removes stale version/test/status copy, qualifies benchmark and
+Last updated: 2026-12-14
+Current focus: T157 moves the site shell to coreforge 1.5.0: static docs
+theme defaults, the generated scheme list, the site-owned `site.css`, and the
+removed `theme-default.js` shim. T155 is the content truth pass after the
+T152/T154 audit ladder. It removes stale version/test/status copy, qualifies benchmark and
 decoder claims, replaces the privacy and terms placeholders with real site
 copy, and adds source-contract tests for the corrected marketing claims.
 T152 is the community audit ladder; `scripts/ops/audit.py` wraps the S0 scale
