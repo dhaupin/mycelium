@@ -182,7 +182,6 @@ small slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while
 the streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
 worker. Use a 16-24 GB host with the native wheel for the gate.
 
-The 0.2.0 native wheel covers Linux x86_64, macOS arm64, and Windows x86_64.
-CI now builds Linux aarch64 (`ubuntu-24.04-arm`) for the next release; until
-then build it from source (`docs/NATIVE.md`) before running the 10M gate on an
-Arm host. The pure-Python path is 13-16x slower on the build.
+The 0.3.0 native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
+Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or
+an unsupported platform. The pure-Python path is 13-16x slower on the build.

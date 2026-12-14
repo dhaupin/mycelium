@@ -131,13 +131,12 @@ configured for later versions.
 
 ### Published platforms
 
-The 0.2.0 release published three wheels. CI now builds four; the Linux aarch64
-wheel ships with the next release.
+The 0.3.0 release published four wheels.
 
-| Platform | 0.2.0 wheel | CI build | Notes |
+| Platform | 0.3.0 wheel | CI build | Notes |
 | --- | --- | --- | --- |
 | Linux x86_64 | yes | yes | `manylinux` |
-| Linux aarch64 | no | yes | `ubuntu-24.04-arm`; next release |
+| Linux aarch64 | yes | yes | `ubuntu-24.04-arm` |
 | macOS arm64 | yes | yes | `macos-latest` |
 | macOS x86_64 | no | no | build from source |
 | Windows x86_64 | yes | yes | |
@@ -146,7 +145,7 @@ wheel ships with the next release.
 **Linux aarch64 was the largest gap**: Arm servers such as Oracle Cloud A1
 (Ampere Altra), AWS Graviton, and Ampere-based bare metal are a primary
 cheap-host option, and the pure-Python codec is 13-16x slower on the 10M build.
-The release matrix now includes `ubuntu-24.04-arm`; until the next release,
+The release matrix includes `ubuntu-24.04-arm`. For releases before 0.3.0,
 build the wheel on the target host:
 
 ```bash
@@ -156,9 +155,9 @@ python -m maturin build --release \
 pip install dist/*.whl
 ```
 
-The CI dry run produced
-`mycelium_db_native-0.2.0-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl`.
-A local source build is tagged with the local manylinux platform tag.
+The aarch64 wheel is tagged
+`manylinux2014_aarch64.manylinux_2_17_aarch64`. A local source build is tagged
+with the local manylinux platform tag.
 Cross-compiling from x86_64 needs an aarch64 target and a manylinux
 container; building natively on the Arm host is simpler. Design:
 `../labs/reports/S3D_NATIVE_10M_DESIGN.md`; implementation record:

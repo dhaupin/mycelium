@@ -96,14 +96,14 @@ Start here:
   receipt, `/community`; roster and votes empty.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
-- Main-thread tasks through T162 are done. T10 remains an open research fork;
+- Main-thread tasks through T166 are done. T10 remains an open research fork;
   T11 closed negative. C1 shipped the community store and `/community`; B1
   shipped `/bench`. T42/T52 still need a real roster and real votes before
   collection opens.
-- Release lane: 0.2.0 is tagged and live on npm, PyPI, PyPI native, and
-  crates.io. T161 creates the GitHub Release object; T162 verifies the served
-  artifacts by hash. T163 is next: bump to 0.3.0 and cut the first tag that
-  exercises both jobs.
+- Release lane: 0.3.0 is tagged and live on npm, PyPI, PyPI native (four
+  wheels), and crates.io. T161 creates the GitHub Release object; T162
+  verifies the served artifacts by hash; T163 was the first live exercise of
+  both jobs. Next is the durable-host 24-hour soak.
 - Site/docs: coreforge 1.5.0 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.

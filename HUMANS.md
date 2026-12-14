@@ -50,13 +50,12 @@ primitive? It is a research preview, not a drop-in vector database.
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
   flush includes fitting and encoding every vector.
-- **Registries:** 0.2.0 is live on npm, PyPI, and crates.io; native PyPI is
-  live with all three wheels (Linux x86_64, macOS arm64, Windows x86_64). CI
-  now builds a fourth Linux aarch64 wheel for the next release; until then it
-  remains a source build. npm and both PyPI projects carry provenance
-  attestations. 0.1.0 was the untagged bootstrap. The site's
-  [`/releases`](https://mycelium.creadev.org/releases) page reads the current
-  versions from the registries instead of repeating them by hand.
+- **Registries:** 0.3.0 is live on npm, PyPI, and crates.io; native PyPI is
+  live with all four wheels (Linux x86_64, Linux aarch64, macOS arm64,
+  Windows x86_64). npm and both PyPI projects carry provenance attestations.
+  0.1.0 was the untagged bootstrap; 0.2.0 was the first tagged release. The
+  site's [`/releases`](https://mycelium.creadev.org/releases) page reads the
+  current versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 
@@ -233,10 +232,15 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-T161/T162 are the current handoff: the tag lane creates the GitHub Release and
-then verifies the served npm, PyPI, native PyPI, and crates.io artifacts by
-hash. The release dry run is green, and both jobs are tag-only. T163 is next:
-bump every version surface to 0.3.0 and cut the first tag that exercises them.
+T163 is complete: `v0.3.0` is tagged at `a92c88e`, release run `49229716769`
+is fully green, and all four registries publish 0.3.0. The tag lane created the
+GitHub Release and verified the served npm, PyPI, native PyPI, and crates.io
+artifacts by hash; this was the first live exercise of T161/T162. T164 and
+T165 close the direct 1M p99 and streaming confirmations. T166 is the current
+service tuning lane: one native Rayon worker per request plus `nprobe` and
+`candidates` overrides measured recall 0.9695, p99 13.42 ms, and 504 QPS on
+1M SIFT at concurrency 4. The next product gate is the durable-host 24-hour
+soak, then T42/T52 collection.
 
 The community audit ladder wraps the S0 scale and S5 soak harnesses, and
 `solve --jobs` runs the existing data-only lane worker. The 24-hour soak and

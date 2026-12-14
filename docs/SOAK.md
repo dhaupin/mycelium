@@ -130,12 +130,14 @@ S3c already built 10M synthetic vectors with `mycelium-db-native==0.2.0`:
 corpus and a durable host are still open. The runner flags are
 `--isolate-shards` (one subprocess per shard) and `--resume` (skip completed
 shards and rebuild a partial one); see `docs/BENCHMARK.md` and
-`labs/reports/S3_10M_NATIVE.md`.
+`labs/reports/S3_10M_NATIVE.md`. T165 repeated the 10M synthetic build on
+0.3.0: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
+845.7 s of shard build time (`labs/reports/T165_STREAM_030.md`).
 
-The 0.2.0 native wheel covers Linux x86_64, macOS arm64, and Windows x86_64.
-CI now builds Linux aarch64 (`ubuntu-24.04-arm`) for the next release; until
-then build it from source on the host (`docs/NATIVE.md`). Pure Python is
-13-16x slower on the 10M build.
+The 0.3.0 native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
+Windows x86_64. Build from source on the host (`docs/NATIVE.md`) only for older
+releases or an unsupported platform. Pure Python is 13-16x slower on the 10M
+build.
 
 ## Hosts
 

@@ -32,11 +32,11 @@ Checked against the public registries during this pass:
 
 | Registry | Name | Status |
 | --- | --- | --- |
-| npm | `mycelium-db` | published `0.2.0`; `0.1.0` was the manual bootstrap |
-| PyPI | `mycelium-db` | published `0.2.0`; `0.1.0` was the OIDC bootstrap |
-| PyPI | `mycelium-db-native` | published `0.2.0`; `0.1.0` was manual |
+| npm | `mycelium-db` | published `0.3.0`; `0.1.0` was the manual bootstrap |
+| PyPI | `mycelium-db` | published `0.3.0`; `0.1.0` was the OIDC bootstrap |
+| PyPI | `mycelium-db-native` | published `0.3.0`; `0.1.0` was manual |
 | PyPI | `mycelium-core` | not ours; reserved by `giskard09` |
-| crates.io | `mycelium-db` | published `0.2.0`; `0.1.0` was manual |
+| crates.io | `mycelium-db` | published `0.3.0`; `0.1.0` was manual |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
 The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
@@ -45,7 +45,7 @@ name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
 The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
-crates.io packages. It is live on crates.io at 0.2.0, so the product name stays
+crates.io packages. It is live on crates.io at 0.3.0, so the product name stays
 consistent across all three registries.
 
 ## npm: checkout bootstrap
@@ -148,10 +148,10 @@ The configured Trusted Publisher for `mycelium-db` is:
 
 `mycelium-db-native` is the optional PyO3 extension. It is a separate PyPI
 project with its own wheels. Do not upload the pure-Python `mycelium-db` wheel
-to this project. The 0.2.0 release published Linux x86_64, macOS arm64, and
-Windows x86_64. The release matrix now includes `ubuntu-24.04-arm`; the next
-release publishes a Linux aarch64 wheel. Until then, build it from source on the
-target. See `docs/NATIVE.md`.
+to this project. The 0.3.0 release published Linux x86_64, Linux aarch64,
+macOS arm64, and Windows x86_64. The release matrix includes
+`ubuntu-24.04-arm`; earlier releases required a source build on Arm. See
+`docs/NATIVE.md`.
 
 Build the wheels in CI, or use the artifacts from the **latest** green release
 dry run. Do not reuse artifacts from a run before the native-wheel rename: those
@@ -177,7 +177,7 @@ repository `dhaupin/mycelium`, workflow `release.yml`, environment `pypi`.
 
 ## crates.io: `mycelium-db`
 
-The Cargo package is `mycelium-db`; it is live at 0.2.0 and matches the npm and
+The Cargo package is `mycelium-db`; it is live at 0.3.0 and matches the npm and
 PyPI product names. The library crate name remains `mycelium_core`.
 
 ```bash
@@ -196,31 +196,31 @@ with `rust-lang/crates-io-auth-action`; no long-lived `CARGO_REGISTRY_TOKEN`
 secret is needed or stored.
 
 Because token publishing is disabled, a missing or mismatched trusted
-publisher blocks the next release. Before tagging 0.3.0, confirm that triple in
+publisher blocks the next release. Before the next tag, confirm that triple in
 the crates.io crate settings. `cargo publish --dry-run -p mycelium-db`
 validates packaging locally but does not exercise the OIDC exchange.
 
 ## Release order
 
-1. npm `mycelium-db` - 0.1.0 bootstrap, 0.2.0 through OIDC
-2. PyPI `mycelium-db` - 0.1.0 and 0.2.0 through OIDC
-3. PyPI `mycelium-db-native` - 0.1.0 manual, 0.2.0 through OIDC
-4. crates.io `mycelium-db` - 0.1.0 manual, 0.2.0 through OIDC
+1. npm `mycelium-db` - 0.1.0 bootstrap, 0.2.0 and 0.3.0 through OIDC
+2. PyPI `mycelium-db` - 0.1.0, 0.2.0, and 0.3.0 through OIDC
+3. PyPI `mycelium-db-native` - 0.1.0 manual, 0.2.0 and 0.3.0 through OIDC
+4. crates.io `mycelium-db` - 0.1.0 manual, 0.2.0 and 0.3.0 through OIDC
 
 0.1.0 is intentionally untagged. It is the manual bootstrap, and its npm upload
-cannot carry provenance. Do not tag it. 0.2.0 is the first tagged release.
-Tag `v0.3.0` only after every version surface is bumped and the release dry run
-plus `python scripts/check_published.py` are green.
+cannot carry provenance. Do not tag it. 0.2.0 is the first tagged release;
+0.3.0 is current. Tag the next version only after every version surface is
+bumped and the release dry run plus `python scripts/check_published.py` are
+green.
 
-### 0.2.0 status
+### 0.3.0 status
 
-`v0.2.0` is tagged and all four public projects publish 0.2.0. The first run
-failed pure PyPI (`403`) and npm (`404`) because their trusted publishers were
-not active. After the `mycelium-db` settings were fixed, rerunning the failed
-jobs published both. npm and both PyPI projects carry provenance attestations;
-`mycelium-db-native` has all three wheels; 0.3.0 adds the Linux aarch64
-wheel. Evidence:
-[labs/reports/T119_RELEASE.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/T119_RELEASE.md).
+`v0.3.0` is tagged at `a92c88e` and all four public projects publish 0.3.0.
+Release run `49229716769` is fully green. npm and both PyPI projects carry
+provenance attestations; `mycelium-db-native` has all four wheels. This was the
+first live exercise of the GitHub Release and post-publish verification jobs.
+Evidence: `labs/TASKS.md` (T163) and the
+[release run](https://github.com/dhaupin/mycelium/actions/runs/49229716769).
 
 The tag lane is idempotent for an already-uploaded version: PyPI uses
 `skip-existing`, the npm job checks `npm view`, and the crate job checks the
@@ -228,7 +228,7 @@ crates.io API before publishing. A `v0.1.0` tag would therefore be only a lane
 check: it cannot add provenance to the already-published npm 0.1.0, and it does
 not exercise the npm or crates.io OIDC exchange because those jobs stop at their
 version checks. `v0.2.0` was the first full OIDC and provenance-bearing release;
-`v0.3.0` is the next tag.
+`v0.3.0` is current.
 
 ## Verification after each upload
 
@@ -258,10 +258,10 @@ Expected:
 
 ```text
 registry   project              published    status
-npm        mycelium-db          0.2.0        ok
-PyPI       mycelium-db          0.2.0        ok
-PyPI       mycelium-db-native   0.2.0        ok
-crates.io  mycelium-db          0.2.0        ok
+npm        mycelium-db          0.3.0        ok
+PyPI       mycelium-db          0.3.0        ok
+PyPI       mycelium-db-native   0.3.0        ok
+crates.io  mycelium-db          0.3.0        ok
 ```
 
 The individual commands are:
@@ -293,11 +293,12 @@ python -m venv /tmp/native-clean
 
 ## Current status
 
-- All four public projects are live at 0.2.0. 0.1.0 was the untagged bootstrap.
+- All four public projects are live at 0.3.0. 0.1.0 was the untagged bootstrap;
+  0.2.0 was the first tagged release.
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
-- The release dry run and the non-tag lane are green. Next: bump every version
-  surface to 0.3.0 and tag `v0.3.0`. Do not tag until
+- `v0.3.0` is tagged and verified; the next product gate is the durable-host
+  24-hour soak. Do not tag the next version until
   `python scripts/check_published.py` is green.
 - A non-tag `workflow_dispatch` with `dry_run: false` is safe for an
   already-live version: PyPI uses `skip-existing`, and npm/crates.io skip at

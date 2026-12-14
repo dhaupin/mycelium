@@ -301,7 +301,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  970 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  975 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
@@ -346,9 +346,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 943 Python (17 native tests skipped)
-  and 247 Node, or 960 Python with the native wheel; geometry
-  tests 15/15.
+  doctor gates pass; current full suite is 975 Python with the native wheel,
+  247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
+  15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
   PyPI, native PyPI, and crates.io APIs by
@@ -409,17 +409,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Evidence: `labs/reports/T119_RELEASE.md`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; all four public projects are live at 0.2.0. The 0.1.0 first
+- OSS: MIT; all four public projects are live at 0.3.0. The 0.1.0 first
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
   `mycelium-db`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
   dry-run dispatch builds and installs all four native wheels (Linux x86_64,
   Linux aarch64, macOS arm64, Windows x86_64) and skips every publish job. The
-  0.2.0 release remains three wheels; the next release adds Linux aarch64.
-  Until then, build it from source (`docs/NATIVE.md`). Trusted Publishers
-  are configured for npm, both PyPI projects, and crates.io; the GitHub
-  environments `npm`, `pypi`, and `crates-io` exist.
+  0.3.0 release carries all four wheels. Trusted Publishers are configured for
+  npm, both PyPI projects, and crates.io; the GitHub environments `npm`,
+  `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
 - `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
@@ -441,8 +440,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   live at `/lanes`; submissions are data-only through
   `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
   Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
-  decoding, and the PyPI OIDC release workflow are in place. The 0.2.0 release
-  remains three wheels; the next release adds Linux aarch64.
+  decoding, and the PyPI OIDC release workflow are in place. The 0.3.0 release
+  carries all four native wheels.
 - Site discovery: `robots.txt` points at `sitemap.xml` (27 URLs) on the
   canonical host. Google Search Console submission is still manual.
 - Lane visibility is lane-level, not codec-level. `LaneSpec` carries codec +
@@ -474,9 +473,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and float bits. `tests/test_native_bridge.py` covers fallback and parity; the
   `native-python` matrix builds and tests the Linux x86_64 and Linux aarch64
   wheels; `native-wheel-matrix` builds Linux x86_64, Linux aarch64, macOS
-  arm64, and Windows x86_64, then runs the native bridge tests. Linux aarch64
-  is not in the 0.2.0 release; build it from source (`docs/NATIVE.md`) until
-  the next release. The PyO3 methods
+  arm64, and Windows x86_64, then runs the native bridge tests. All four
+  platforms ship in the 0.3.0 native release. The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
@@ -497,9 +495,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 943 Python (17 native tests skipped), 247 Node; 960 Python
-  with the native wheel; conformance 123/123; CI
-  green with the npm-pack and python-wheel smoke jobs.
+- Current suite: 975 Python with the native wheel, 247 Node; conformance
+  123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
+  jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
