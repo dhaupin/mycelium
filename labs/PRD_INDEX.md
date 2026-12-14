@@ -25,7 +25,7 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2/R3 open | - | R2 Node workspace or R3 SQL corpus |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1 writes, aggregates, planner, and stage-2 HTTP shipped | engine contract | C5 transactions or C7 dialects |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1 writes, aggregates, transactions, planner, and stage-2 HTTP shipped | engine contract | C7 dialect corpus |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
@@ -45,6 +45,11 @@ collection on the C1 store: roster, proposals, ballots, and receipts already
 run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
+
+C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
+savepoints, staged reads, abort status, and exact transaction-local vector
+search. The HTTP query endpoint stays stateless. The next SQL task is the C7
+dialect corpus.
 
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to

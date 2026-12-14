@@ -1,8 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-14
-Current focus: T176 (coreforge 1.7.0) is done on `db/wal-integrity`; T175 is
-committed at `acc5345`; no PR yet. The `release` job
+Current focus: T178 (SQL transactions and savepoints) is done on
+`hypha/sql-transactions`; T177 is done and fast-forwarded to `staging` and
+`main`. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -50,7 +51,13 @@ hidden candidates on failure. CI caught two integration issues: hosted runners
 default to subpixel font rasterization, now pinned by `labs/.eyes/fonts.conf`
 through `FONTCONFIG_FILE`, and native buttons kept the UA font, now
 `font-family: inherit`. Docs: `docs/VISUAL.md`. Upstream `.mjs` MIME fix:
-dhaupin/eyestruct#161 against `staging`, green and clean.
+dhaupin/eyestruct#161 against `staging`, green and clean. T178 is done:
+pgwire connections now own a transaction, `BEGIN`/`START TRANSACTION`,
+`COMMIT`, `ROLLBACK`, savepoints, abort status, and staged reads are real
+instead of no-ops, and transaction-local vector search scans exact staged
+vectors. The HTTP query endpoint rejects transaction statements because it is
+stateless. `docs/SQL.md` and `docs/TRANSACTIONS.md` carry the contract; tests
+cover engine, transaction, pgwire, and HTTP behavior.
 Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
@@ -305,6 +312,7 @@ future hypha work must not reuse the branch name.
 | T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T175 | Coreforge 1.5.1 site and docs update | done | `coreforge` moves from 1.5.0 to 1.5.1; the adopter parity gate now reads `web/src/themes/active.css`, so `coreforge doctor` passes; `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1; shell `docs/cli.md` and `docs/theme.md` stay omitted; web build passes, docs Jekyll build is CI-only here; report `labs/reports/T175_COREFORGE_151.md` |
 | T176 | Coreforge 1.7.0 site and docs update | done | `coreforge` moves from 1.5.1 to 1.7.0; `poststruct` moves to exact `1.6.0`; the docs lane moves to freestruct `1.6.0`; `check-lock` passes 10 pins; `coreforge doctor` and the 27-route web build pass; shell `docs/shell-cli.md` and `docs/theme.md` are adopted under a Site rig nav section; report `labs/reports/T176_COREFORGE_170.md` |
+| T178 | SQL transactions and savepoints | done | pgwire sessions fork a connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes and commit one `write_batch` frame; `Transaction` now overlays `scan`, `search_with_budget`, `in`, and `len`, and exposes savepoints; `ReadyForQuery` reports `I`/`T`/`E`; errors abort until rollback, and `ROLLBACK TO SAVEPOINT` recovers; HTTP `/v1/query` rejects transactions; docs `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`, `tests/test_transactions.py`, `tests/test_http_api.py`; report `labs/reports/T178_SQL_TRANSACTIONS.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

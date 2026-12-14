@@ -95,7 +95,7 @@ class PgConnection:
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, engine: Engine):
         self.reader = reader
         self.writer = writer
-        self.engine = engine
+        self.engine = engine.fork()
         self.prepared: dict[str, Prepared] = {}
         self.portals: dict[str, Portal] = {}
         self.parameters = {
@@ -154,6 +154,7 @@ class PgConnection:
         except (SQLError, SQLSyntaxError, ValueError, struct.error):
             return
         finally:
+            self.engine.close_transaction()
             try:
                 self.writer.close()
                 await self.writer.wait_closed()
@@ -393,9 +394,12 @@ class PgConnection:
         self.writer.write(_message(b"D", b"".join(payload)))
 
     def _ready(self) -> None:
-        self.writer.write(_message(b"Z", b"I"))
+        self.writer.write(
+            _message(b"Z", self.engine.transaction_status.encode("ascii"))
+        )
 
     async def _error(self, error: Exception) -> None:
+        self.engine.fail_transaction()
         code = getattr(error, "code", "42601")
         message = str(error)
         payload = (
