@@ -13,7 +13,6 @@ import argparse
 import json
 import os
 import random
-import resource
 import subprocess
 import sys
 import tempfile
@@ -31,18 +30,13 @@ from mycelium import MyceliumDB  # noqa: E402
 from mycelium.portable import read_snapshot  # noqa: E402
 from mycelium.portable4 import SECTION_CODES, read_header  # noqa: E402
 from mycelium.store.locking import DatabaseLockedError  # noqa: E402
+from experiments.rss import current_rss_mb, peak_rss_mb  # noqa: E402
 
 DIM = 16
 
 
 def _rss_mb() -> float:
-    try:
-        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
-            if line.startswith("VmRSS:"):
-                return round(int(line.split()[1]) / 1024, 1)
-    except OSError:
-        pass
-    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    return current_rss_mb()
 
 
 def _vector(seed: int) -> np.ndarray:
@@ -719,10 +713,7 @@ def _soak(
         )
         _save_state(state, state_path, latency_path, latencies)
         db.close()
-    peak = max(
-        rss_peak,
-        round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
-    )
+    peak = max(rss_peak, peak_rss_mb())
     complete = reason == "complete"
     wall_seconds = round(
         time.time() - float(state.get("started_epoch", time.time())), 3
