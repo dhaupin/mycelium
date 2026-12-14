@@ -224,6 +224,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **0.3.0 boundary hardening (T158).** Snapshot `index_kwargs` are limited to
+  the supported index parameters and must be finite, so a loaded snapshot can
+  no longer override `path`, `dim`, or index mode. Remote snapshot and
+  replication readers refuse a redirect that leaves the original scheme and
+  authority, so bearer tokens are not forwarded to another host. Change-feed
+  operations require mappings with non-empty string keys; snapshot ACL tokens
+  and names are type-checked; pgwire rejects unknown format codes; and
+  `prune`/`gc` reject non-integer counts. Tests cover each path.
 - **Manifest and HTTP hardening (T153).** Backup, branch, and changefeed
   readers reject manifest paths that escape their directory; remote range reads
   require `http(s)` and reject a redirect that changes scheme. `POST /v1/query`
