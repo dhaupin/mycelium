@@ -200,11 +200,13 @@ viewers are still public.
   coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 943 Python tests passed (17 skipped), 247 Node tests passed. CI
-  builds and tests native wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows
-  x86_64. The 0.2.0 PyPI native release carries Linux x86_64, macOS arm64, and
-  Windows x86_64; CI builds Linux aarch64 for the next release. CI also installs
-  the packed npm tarball and the built Python wheel in clean environments.
+- **Tests:** 943 Python tests passed with 17 native tests skipped, plus 247
+  Node tests. With the native wheel installed the Python suite is 960 passed.
+  CI builds and tests native wheels on Linux x86_64, Linux aarch64, macOS
+  arm64, and Windows x86_64. The 0.2.0 PyPI native release carries Linux x86_64,
+  macOS arm64, and Windows x86_64; CI builds Linux aarch64 for the next release.
+  CI also installs the packed npm tarball and the built Python wheel in clean
+  environments.
 - **Release:** 0.2.0 is tagged and live on npm, PyPI, and crates.io;
   `mycelium-db-native` 0.2.0 is live on PyPI with all three wheels (Linux
   x86_64, macOS arm64, Windows x86_64). CI now builds a fourth Linux aarch64

@@ -256,10 +256,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `actions/download-artifact` 8.0.2. Workflow action-pin comments match the
   pinned versions.
 - **Documentation truth pass.** Root docs, `docs/`, `labs/`, and the site now
-  agree on the 0.2.0 release status, 943 Python / 247 Node test counts,
-  PostgreSQL-wire L1 writes, `MYCS4` import, coreforge-generated site paths,
-  and the 0.3.0 next step. Stale 0.1.0 registry statuses and the old
-  "Engine Phase 0" PRD handoff are corrected.
+  agree on the 0.2.0 release status, 943 Python / 247 Node test counts (960
+  Python with the native wheel), PostgreSQL-wire L1 writes, `MYCS4` import,
+  coreforge-generated site paths, and the 0.3.0 next step. The engine PRD
+  describes the shipped PyO3 plus JavaScript-codec architecture and records
+  the browser WASM no-go. Stale 0.1.0 registry statuses and the old "Engine
+  Phase 0" PRD handoff are corrected.
 
 ### Fixed
 

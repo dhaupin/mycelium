@@ -195,6 +195,7 @@ simple and parameterized queries.
 
 ## Stage 2
 
-The Supabase-style HTTP API is not implemented. It should reuse the same
-`Engine`, `Catalog`, and result types so the wire and HTTP surfaces cannot
-diverge. Do not add a second SQL parser for HTTP.
+The Supabase-compatible HTTP surface is not implemented. The generic JSON API
+in [HTTP_API.md](./HTTP_API.md) exists, but it is not the Supabase contract. A
+Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
+wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.

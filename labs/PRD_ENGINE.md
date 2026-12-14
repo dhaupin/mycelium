@@ -31,18 +31,19 @@ is not started.
 Node and Python are both first-class runtimes. The project should stop treating
 Node as a port of Python and Python as the only source of truth.
 
-The proposed architecture is:
+The architecture is:
 
 - one shared core for byte-level formats and storage semantics;
-- thin, idiomatic Python and Node wrappers over that core;
-- a Rust core, exposed through PyO3 for Python and WASM for Node and the
-  browser;
-- optional native Node bindings later, only if WASM misses a measured target;
+- thin, idiomatic Python and Node wrappers;
+- a Rust core exposed through PyO3 for Python;
+- the shared JavaScript codec for Node and the browser, after the WASM cutover
+  was rejected;
+- native Node bindings remain uncommitted; revisit only after a measured miss;
 - Python remains the reference oracle until parity is proven;
 - the edge validation and receipt functions stay outside the core.
 
-This is a staged migration, not a rewrite. Phase 2 decides whether the Rust core
-is worth adopting.
+This was a staged migration, not a rewrite. Phase 2 adopted the Rust core for
+Python; the browser WASM cutover was rejected.
 
 ## Why this exists
 
@@ -109,7 +110,8 @@ The risk is not only effort. It is divergence:
 
 - First-class runtime, not a compatibility reader.
 - `npm install` must not require a native compiler by default.
-- WASM is the default shared-core delivery.
+- WASM was the intended shared-core delivery; Phase 4 rejected it, so the
+  shipped Node/browser path is the shared JavaScript codec.
 - Native N-API addon is optional and only after benchmarks justify it.
 - Node needs filesystem access for WAL, snapshots, and CLI operations.
 - The existing connector and CLI behavior must remain.
@@ -118,7 +120,7 @@ The risk is not only effort. It is divergence:
 
 - No filesystem, no Python, no Node built-ins.
 - Memory storage only.
-- WASM bundle must stay small enough for the lane lab and Pages hosting.
+- The browser bundle must stay small enough for the lane lab and Pages hosting.
 - No network or hidden compute.
 - The browser codec may share the core codec without sharing the DB layer.
 
@@ -189,8 +191,9 @@ make the browser and edge impossible.
 
 ### Delivery order
 
-Rust is the proposed core language because it has mature PyO3, wasm-bindgen, and
-N-API tooling, memory safety, and no runtime GC. Alternatives considered:
+Rust is the core language because it has mature PyO3, wasm-bindgen, and N-API
+tooling, memory safety, and no runtime GC. The WASM binding exists as a spike,
+but the browser path stays on JavaScript. Alternatives considered:
 
 - **C/C++:** fast and universal, but more memory-safety and build complexity.
 - **Zig:** promising, but the binding and packaging ecosystem is less mature.
@@ -292,7 +295,7 @@ Go criteria:
 - no API break in Python or Node;
 - Python import and Node startup remain acceptable;
 - put/search/compact/load regressions stay inside the agreed budget;
-- WASM bundle stays inside the browser budget;
+- if WASM is revived, its bundle stays inside the browser budget;
 - the core removes more code than it adds after Phase 3/4.
 
 No-go criteria:
@@ -349,7 +352,7 @@ Acceptance:
 JavaScript codec; the browser uses the same shared JS codec. Revisit only after
 a measured Node miss or a bundle-size requirement that JS cannot meet.
 
-Deliverables:
+Planned deliverables (not adopted):
 
 - WASM package for Node;
 - Node snapshot and CLI use the core;
@@ -386,8 +389,9 @@ Acceptance:
 
 ### Phase 6 - optional native Node addon
 
-Only if WASM misses a measured target. Native builds add distribution cost and
-must be justified by a benchmark, not by preference.
+Only if a measured Node target is missed; the WASM path was rejected. Native
+builds add distribution cost and must be justified by a benchmark, not by
+preference.
 
 ### Indicative effort
 
@@ -437,11 +441,11 @@ Rust is not justified by speed alone until these are compared.
 | Rust learning curve | Spike only the byte layer; keep Python oracle; pair/review |
 | Python wheel matrix | Optional extension; pure-Python fallback; CI matrix |
 | WASM slower than JS | Benchmark before cutover; native N-API only if needed |
-| Node native build pain | WASM default; native addon optional |
+| Node native build pain | shared JS default; native addon optional |
 | Format churn | Spec and versioning before extraction |
 | Dual maintenance during migration | Freeze new format features; port only after parity |
 | Debugging across FFI | Golden vectors, shadow mode, byte diffs |
-| Browser bundle growth | Size budget in CI; codec-only WASM |
+| Browser bundle growth | Size budget in CI; shared JS codec |
 | Edge scope creep | Keep edge Functions outside the core |
 | Rust core grows too large | Narrow phase scope; stop at no-go gate |
 

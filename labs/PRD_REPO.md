@@ -321,6 +321,8 @@ is a map, not a checklist for one commit.
 - R0 is complete: Pages root is `web`, output is `dist`, Functions are
   `web/functions`.
 - Do not move `mycelium/` as part of the web cutover.
-- R1 waits for engine Phase 0; E1 is the next implementation task.
+- R1 is complete: the workspace and `crates/mycelium-core` carry the PyO3 and
+  WASM feature bindings. The full multi-crate split remains future work.
+- R2 (Node workspace) and R3 (SQL corpus/crate) are the next tasks.
 - Update `DEPLOY.md` and `AGENTS.md` path references in the same commit as the
   move.

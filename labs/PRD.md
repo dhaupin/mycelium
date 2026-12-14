@@ -2,7 +2,7 @@
 
 **Version:** 0.2.0 research preview
 **Status:** active research, working end to end  
-**Updated:** 2026-12-12
+**Updated:** 2026-12-14
 
 ## Agent brief
 
@@ -93,9 +93,9 @@ deployment profile, not a second database.
 | Mode | State | Contract |
 | --- | --- | --- |
 | Local / embedded | shipping | one writer per path, local files, CLI |
-| Server | design next | one writer service, HTTP clients, read replicas |
-| Serverless read | design next | immutable object-store snapshots, range reads |
-| Browser | lab only | WASM, local memory, no query upload |
+| Server | shipping | one writer service, HTTP clients, read replicas |
+| Serverless read | shipping | immutable object-store snapshots, range reads |
+| Browser | lab | shared JS codec, local memory, no query upload |
 | Site / operations | design only | on-prem or factory site, offline writes, store-and-forward |
 
 Edge Functions stay a bounded validation surface, not a database runtime.
@@ -232,7 +232,9 @@ nprobe, rerank) alongside the codec half. Both are data-only. A private lane can
 keep its search identity out of published artifacts, just as it keeps fitted
 centers local. The current `MYCS3` carries codec parameters and
 `lane_visibility`, not a runtime search plan; `SearchSpec` is lane identity and
-validation metadata today, and a query planner that executes it is future work.
+validation metadata today. The SQL planner executes query budgets and payload
+predicates, not `SearchSpec`; using it as a runtime search plan remains future
+work.
 
 Visibility defaults to public so built-in lanes and existing public codec-only
 hashes do not move. A user-authored lane that should stay local must be marked

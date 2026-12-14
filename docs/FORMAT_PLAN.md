@@ -7,7 +7,8 @@ description: "The MYCS4 section-directory plan: ranged reads, per-section CRC-32
 
 # `MYCS4` section-directory plan
 
-**Status:** implemented in Python and Node for full read and one-record range; HTTP/R2 sources next, 2026-12-13
+**Status:** implemented in Python and Node for full read and one-record range;
+HTTP/R2 range sources shipped (T100/T102), 2026-12-14
 **Decision:** `MYCS3` stays the default writer; `MYCS4` is opt-in for ranged
 reads and per-section integrity.
 **Related:** [FORMAT.md](/mycelium/format), [../labs/PRD_ENGINE.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_ENGINE.md),

@@ -2,8 +2,8 @@
 
 **Version:** 0.2 draft
 **Status:** active; packaging, embedded parity, local/server, sharding, and
-remote range reads are shipped. Browser WASM, writable serverless, and the
-site/operations pilot remain open.
+remote range reads are shipped. A product browser mode, writable serverless,
+and the site/operations pilot remain open; browser WASM is a no-go for now.
 **Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
@@ -35,7 +35,7 @@ runtime shapes:
 1. embedded, local-first, SQLite-like;
 2. long-running server;
 3. serverless read path over object storage;
-4. browser-local read path over WASM;
+4. browser-local read path over the shared JS codec;
 5. site/operations runtime for business backends, factory-floor services, and
    automation gateways.
 
@@ -91,9 +91,10 @@ Target:
 npm install <package>
 ```
 
-The default install should use WASM. It must not require a native compiler.
+The default install uses the shared JavaScript codec and must not require a
+native compiler. WASM remains an optional future path after the Phase 4 no-go.
 
-- Ship the `.wasm` module and JS glue in the package.
+- Ship the shared JS codec in the package.
 - Provide ESM and CommonJS entry points.
 - Provide a `browser` export condition for the browser build.
 - Target Node 20+ first.
@@ -121,9 +122,9 @@ format change needs a reader compatibility plan and succession evidence.
 | Shape | Storage | Writes | Reads | First target |
 | --- | --- | --- | --- | --- |
 | Embedded | local filesystem | one writer | same process, snapshots | now |
-| Server | filesystem or object store | one writer service | HTTP clients, replicas | next |
-| Serverless read | object store | none | range reads + cache | next |
-| Browser | memory / IndexedDB later | none initially | WASM | later |
+| Server | filesystem or object store | one writer service | HTTP clients, replicas | shipping |
+| Serverless read | object store | none | range reads + cache | shipping |
+| Browser | memory / IndexedDB later | none initially | shared JS codec | lab |
 | Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | design next |
 | Edge Functions | KV | bounded receipts | validation | current, separate |
 
@@ -192,7 +193,7 @@ and are a separate research track.
 The browser is a read-only, privacy-preserving query target:
 
 - load a snapshot or a slice of one;
-- run the WASM codec and search in memory;
+- run the shared JS codec and search in memory; WASM is deferred;
 - no upload of queries or vectors;
 - no hidden compute;
 - bounded memory and bundle size.
@@ -322,16 +323,19 @@ This reuses succession rather than inventing a live rebalance protocol.
 
 ## Deployment matrix
 
-| Target | Python | Node | WASM | Filesystem | Object store |
+| Target | Python | Node | Browser/edge codec | Filesystem | Object store |
 | --- | --- | --- | --- | --- | --- |
 | Local CLI / app | yes | yes | no | yes | no |
 | Long-running server | yes | yes | no | yes | optional |
-| AWS Lambda read | yes | yes | optional | `/tmp` only | S3 range |
-| Cloudflare Worker read | no | yes | yes | no | R2 range |
-| Browser | no | yes | yes | no | HTTP range |
+| AWS Lambda read | yes | yes | JS | `/tmp` only | S3 range |
+| Cloudflare Worker read | no | yes | JS | no | R2 range |
+| Browser | no | yes | JS | no | HTTP range |
 | Site / operations daemon | yes | yes | no | yes | optional |
-| Factory / automation site | yes | yes | optional | yes | optional |
-| Pages Functions | no | yes | optional | no | KV receipts only |
+| Factory / automation site | yes | yes | JS | yes | optional |
+| Pages Functions | no | yes | JS | no | KV receipts only |
+
+The browser/edge codec is the shared JavaScript codec. WASM is deferred after
+the Phase 4 no-go.
 
 ## Acceptance criteria
 
@@ -340,7 +344,7 @@ This reuses succession rather than inventing a live rebalance protocol.
 - `pip install mycelium` works on a supported platform without Rust.
 - `npm install` works without a native compiler.
 - The pure-Python fallback passes the same functional tests.
-- The WASM package runs in Node and a browser-like environment.
+- The shared JS codec runs in Node and a browser-like environment.
 - Package smoke tests run in CI for each supported platform.
 
 ### Runtime parity
@@ -397,7 +401,7 @@ This reuses succession rather than inventing a live rebalance protocol.
 | Risk | Mitigation |
 | --- | --- |
 | Python wheel matrix grows | `abi3`, cibuildwheel, pure fallback, limited first platform set |
-| Node WASM slower than JS | benchmark; optional N-API addon |
+| WASM slower than JS | benchmark before any revival; optional N-API addon |
 | Object-store latency dominates | range reads, section cache, IVF list locality |
 | KV eventual consistency | keep writes out of serverless read path |
 | Shard rebalancing is unsafe | immutable manifests, dual-read, checksum/top-k proof |

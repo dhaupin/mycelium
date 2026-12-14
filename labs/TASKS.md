@@ -5,8 +5,9 @@ Current focus: T161 and T162 are done and the tag ladder is green on a dry run.
 The `release` job creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
-merged. T163 is in progress: the docs/dependency truth pass and local gates are
-complete; the version bump to 0.3.0 and the tag remain.
+merged. T163 is in progress: the docs/dependency truth pass, Rust/native/Python/
+npm dry-runs, and local gates are complete; the version bump to 0.3.0 and the
+tag remain.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -247,8 +248,8 @@ future hypha work must not reuse the branch name.
 | T155 | Content truth pass for marketing | done | Refreshed README/HUMANS/LEGAL/SECURITY/AGENTS; replaced privacy/terms placeholders with real data-handling and site terms, including Cloudflare Zaraz/GA4, cookies, retention, privacy rights, naming/non-affiliation, and no-warranty copy; qualified decoder, recall, snapshot, and historical-receipt claims; corrected replication/status/test counts; added `test_web_marketing` guards for the removed fiction and legal route metadata |
 | T158 | Suite chrome and content cleanup | done | Footer credits Creadev.org and links https://creadev.org; web and docs app launchers list all 20 suite apps; docs sidebar links back to mycelium.creadev.org; stale coreforge version references, test counts, and MYCS4 "planned" copy corrected; Agent page documents exit code 4 |
 | T159 | Packstruct and poststruct content gates | done | Exact devDeps `packstruct@1.1.5` and `poststruct@1.5.0`; site pack `packs/public/mycelium-content/` covers footer, suite apps, audience/legal copy, install surfaces, release ledger, sitemap, theme boot, and stale copy; `npm run lint:packs` gates the pack tree; `npm run content` composes pack lint + tree gates; poststruct audits through `coreforge check-shipped`; web CI runs both after the build |
-| T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python, 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
-| T163 | Cut the 0.3.0 release | in progress | docs/dependency truth pass and local gates are done; bump `pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, `package.json`, `CHANGELOG.md`, and the generated release ledger; rerun the gates; push `v0.3.0`; the tag is the first live exercise of T161/T162 |
+| T160 | 0.3.0 boundary hardening | done | PR #71 squashed into `staging` at `09c238d`, then fast-forwarded to `main`; snapshot `index_kwargs` cannot override path/dim/index and must be finite; remote readers reject cross-origin redirects; changefeed, ACL, pgwire, HTTP timeout, and prune/gc inputs validated; 968 Python at T160 (current suite 943 Python, 17 native tests skipped, 960 with the native wheel), 247 Node, 27 sidecar tests; CI green on Python 3.11/3.12, native wheels, rust, npm-pack, web, and scale-gate; 0.2.0 npm/PyPI/native/crates dry-runs pass |
+| T163 | Cut the 0.3.0 release | in progress | docs/dependency truth pass and Rust/native/Python/npm dry-runs are done; bump `pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`, `crates/mycelium-core/pyproject.toml`, `package.json`, `CHANGELOG.md`, and the generated release ledger; rerun the gates; push `v0.3.0`; the tag is the first live exercise of T161/T162 |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -275,13 +276,13 @@ future hypha work must not reuse the branch name.
 | E3 | Engine Phase 2: Rust core spike | done | `mycelium-db` codec/format/delta; PyO3 and WASM bindings; `cargo test --workspace`; parity report `labs/reports/e1-rust-spike.md`; go native/PyO3, no-go browser WASM |
 | E4 | Engine Phase 3: Python native bridge | done | PyO3 `NativeD4`/`NativeE8Base`/`NativeE8`; `MYCELIUM_NATIVE=auto/off/on/shadow`; fallback + parity + shadow tests; native CI builds/installs abi3 wheel; NumPy buffer binding; native L2 scan for all index searches; 23.9x put+save, 13.0x load, 2x flat nearest, 1.7x E8-PQ nearest; import +10 ms; `labs/reports/e1-native-python.md` |
 | E5 | Engine Phase 3 release: publish native wheels | done | `.github/workflows/release.yml` builds and smoke-installs `mycelium-db-native` on all three OSes; release run `48934572916` published npm, PyPI, PyPI native (three wheels), and crates.io at 0.2.0; npm and both PyPI projects carry provenance; `scripts/check_published.py` reports 0.2.0 on all four; 0.1.0 stays untagged |
-| E5a | Crate publish name | done | crates.io `mycelium-db` is live at 0.1.0; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
+| E5a | Crate publish name | done | crates.io `mycelium-db` is live at 0.2.0; 0.1.0 was the bootstrap; Cargo package renamed from `mycelium-core`; library crate remains `mycelium_core` |
 | E5b | npm publish lanes | done | `scripts/npm-bootstrap.cjs` (checkout) + `scripts/ship-from-download.cjs` (phone) + `scripts/check-npm-package.cjs`; `prepublishOnly` gate; `docs/PUBLISHING.md` |
 | E5c | Native PyPI name | done | PyPI `mycelium-core` is not ours; native wheel renamed to `mycelium-db-native`; module stays `mycelium_core` |
 | R0 | Web cutover: `web/dist` + `web/functions` | done | Pages root `web`, output `dist`; functions at `web/functions`; local smoke passes |
-| R1 | Rust workspace and `crates/` boundaries | todo | workspace + `mycelium-core` exist; full boundary move after E1 |
+| R1 | Rust workspace and core crate | done | workspace + `mycelium-core` with PyO3 and WASM feature bindings; full multi-crate split remains future work |
 | R4 | OSS files and package names | done | MIT, `mycelium-db` on PyPI/npm/crates, `mycelium-db-native` optional wheel, CONTRIBUTING/SECURITY/CoC/GOVERNANCE, issue/PR templates |
-| R5 | Release automation: PyPI OIDC workflow and npm publish | done | PyPI OIDC workflow + npm OIDC provenance job + version gate; dry-run builds/installs all three native wheels; PyPI 0.1.0 first uploads are complete |
+| R5 | Release automation: PyPI OIDC workflow and npm publish | done | PyPI OIDC workflow + npm OIDC provenance job + version gate; dry-run builds/installs all three native wheels; PyPI 0.1.0 bootstrap and 0.2.0 OIDC uploads are complete |
 
 ## Backlog - scale and site/operations (not started)
 

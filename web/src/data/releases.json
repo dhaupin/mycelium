@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.2.0",
-  "generated_at": "2026-12-14T05:11:32Z",
-  "registry_status": "cached",
-  "registry_checked_at": "2026-12-14T02:51:47Z",
+  "generated_at": "2026-12-14T05:34:28Z",
+  "registry_status": "live",
+  "registry_checked_at": "2026-12-14T05:34:28Z",
   "registries": [
     {
       "id": "npm",
@@ -311,7 +311,7 @@
         "name": "Changed",
         "notes": [
           "Dependency refresh. Dependabot bumps merged for wrangler 4.173.1, actions/setup-node 7.2.0, actions/setup-python 7.1.0, actions/upload-artifact 7.0.2, actions/checkout 7.0.1, and actions/download-artifact 8.0.2. Workflow action-pin comments match the pinned versions.",
-          "Documentation truth pass. Root docs, docs/, labs/, and the site now agree on the 0.2.0 release status, 943 Python / 247 Node test counts, PostgreSQL-wire L1 writes, MYCS4 import, coreforge-generated site paths, and the 0.3.0 next step. Stale 0.1.0 registry statuses and the old \"Engine Phase 0\" PRD handoff are corrected."
+          "Documentation truth pass. Root docs, docs/, labs/, and the site now agree on the 0.2.0 release status, 943 Python / 247 Node test counts (960 Python with the native wheel), PostgreSQL-wire L1 writes, MYCS4 import, coreforge-generated site paths, and the 0.3.0 next step. The engine PRD describes the shipped PyO3 plus JavaScript-codec architecture and records the browser WASM no-go. Stale 0.1.0 registry statuses and the old \"Engine Phase 0\" PRD handoff are corrected."
         ]
       },
       {

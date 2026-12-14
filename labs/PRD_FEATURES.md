@@ -2,7 +2,7 @@
 
 **Version:** 0.1 draft
 **Status:** active; feature 0 shipped, remaining candidates proposed
-**Updated:** 2026-12-12
+**Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -51,7 +51,7 @@ verifiability, it is probably not a differentiator.
 | Later | SQL/dialect compatibility | familiar front-end over the same engine | L | semantics and scope |
 | Next | Query explain / observability | content-addressed plan and byte accounting | S | low |
 | Later | Verifiable build receipts | extends T44 receipts from votes to index builds | M | scope |
-| Later | Browser-local private search | WASM codec + snapshot loading | M | memory and UX |
+| Later | Browser-local private search | shared JS codec + snapshot loading | M | memory and UX |
 | Later | Zero-copy mmap / borrowed buffers | Rust core can expose slices | M | binding complexity |
 | Later | Local-first sync | append-only deltas + snapshots | L | conflict semantics |
 | Later | Encryption at rest | envelope encryption over snapshots | L | key management |
@@ -315,11 +315,11 @@ This is not a blockchain. It is a reproducibility and provenance record.
 **Problem.** Sending queries and vectors to a server is a privacy and latency
 cost. Many browser workloads are small enough to search locally.
 
-**Proposal.** Load a snapshot or a range slice into WASM memory, then query it
-without a network call:
+**Proposal.** Load a snapshot or a range slice into browser memory, then query
+it without a network call:
 
 - snapshot fetched from a static host or CDN;
-- codec and search in WASM;
+- codec and search in the shared JS codec; WASM is deferred;
 - memory budget and eviction policy;
 - no query upload;
 - optional persistent cache later.

@@ -334,7 +334,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 943 Python (17 skipped) and 247 Node; geometry
+  doctor gates pass; current full suite is 943 Python (17 native tests skipped)
+  and 247 Node, or 960 Python with the native wheel; geometry
   tests 15/15.
 
 - T156 (2026-12-13): `/releases` is generated from `CHANGELOG.md` and the npm,
@@ -396,9 +397,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Evidence: `labs/reports/T119_RELEASE.md`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; all first uploads are live: npm `mycelium-db@0.1.0`, PyPI
-  `mycelium-db@0.1.0`, PyPI `mycelium-db-native@0.1.0` with all three native
-  wheels, and crates.io `mycelium-db@0.1.0`. `.github/workflows/release.yml`
+- OSS: MIT; all four public projects are live at 0.2.0. The 0.1.0 first
+  uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
+  PyPI `mycelium-db-native` with three native wheels, and crates.io
+  `mycelium-db`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
   dry-run dispatch builds and installs all four native wheels (Linux x86_64,
   Linux aarch64, macOS arm64, Windows x86_64) and skips every publish job. The
@@ -483,7 +485,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 943 Python (17 skipped), 247 Node; conformance 123/123; CI
+- Current suite: 943 Python (17 native tests skipped), 247 Node; 960 Python
+  with the native wheel; conformance 123/123; CI
   green with the npm-pack and python-wheel smoke jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.

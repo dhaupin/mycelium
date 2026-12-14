@@ -220,7 +220,8 @@ experiments/              generators, benchmarks, legacy builder only
   `web/dist` (head, canonical, JSON-LD, sitemap, robots, headers, redirects,
   task manifest, host policy, OG card, internal links).
 - Full suites at cutover: Python 890 passed, 23 skipped; Node 247 passed. The
-  current suite is 943 Python (17 skipped) and 247 Node. The Python-only CI lane
+  current suite is 943 Python (17 native tests skipped) and 247 Node; 960
+  Python with the native wheel. The Python-only CI lane
   skips the built contract test; the `web` CI job builds first.
 - Local Pages runtime: `npm run smoke:edge` passes static `/`, `/lanes`,
   validate GET/POST, cooldown, 415, 413, receipts without KV, and 413.

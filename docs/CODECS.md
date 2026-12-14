@@ -7,7 +7,7 @@ description: "The codec registry contract, the scalar-int8 pilot, and the promot
 
 # Codec contract and registry
 
-Status: proposed contract with one pilot codec. The D4/E8 codecs remain the
+Status: active contract with one pilot codec. The D4/E8 codecs remain the
 default. `scalar-int8` is registered but not a default lane.
 
 Mycelium stores compact vector codes with a fixed byte width. The manifest names
