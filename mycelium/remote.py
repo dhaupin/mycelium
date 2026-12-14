@@ -93,7 +93,7 @@ class HttpRangeSource:
         self.headers = merged
         try:
             timeout_value = float(timeout)
-        except (TypeError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             raise ValueError("timeout must be a positive number") from error
         if not math.isfinite(timeout_value) or timeout_value <= 0:
             raise ValueError("timeout must be a positive number")

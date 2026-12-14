@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.2.0",
-  "generated_at": "2026-12-14T06:02:36Z",
-  "registry_status": "live",
-  "registry_checked_at": "2026-12-14T06:02:36Z",
+  "generated_at": "2026-12-14T06:38:46Z",
+  "registry_status": "cached",
+  "registry_checked_at": "2026-12-14T06:35:35Z",
   "registries": [
     {
       "id": "npm",
@@ -317,6 +317,7 @@
       {
         "name": "Fixed",
         "notes": [
+          "0.3.0 second hardening pass (T163). BackupStore.restore verifies the snapshot SHA-256 before touching the target. Backup, branch, and lane readers reject symlinked directories, manifests, and branch HEAD files. Search budgets, SQL/planner coercion, CLI vectors, remote and replication timeouts, and the fit threshold turn float overflow into validation errors instead of OverflowError/500 responses. Canonical JSON validates object keys before sorting, so mixed key types raise ValueError. Tests cover each path.",
           "0.3.0 dependency and input hardening (T163). pyo3 moves to 0.29.3 and numpy to 0.29.0, removing RUSTSEC-2026-0176; the PyO3 call sites use py.detach. SQL LIKE now uses a wildcard matcher instead of a backtracking regex, so pathological patterns cannot explode. MYCS4 canonical JSON rejects integers outside the finite float range. Backup and branch readers reject symlinked directories and snapshots. HTTP replication caps success and error bodies at 64 MiB. Tests cover each path.",
           "0.3.0 boundary hardening (T160). Snapshot index_kwargs are limited to the supported index parameters and must be finite, so a loaded snapshot can no longer override path, dim, or index mode. Remote snapshot and replication readers refuse a redirect that leaves the original scheme and authority, so bearer tokens are not forwarded to another host. Change-feed operations require mappings with non-empty string keys; snapshot ACL tokens and names are type-checked; pgwire rejects unknown format codes; and prune/gc reject non-integer counts. Tests cover each path.",
           "Manifest and HTTP hardening (T153). Backup, branch, and changefeed readers reject manifest paths that escape their directory; remote range reads require http(s) and reject a redirect that changes scheme. POST /v1/query now defaults to the 1000-row cap, and a null max_rows can no longer bypass it. Tests cover each path."

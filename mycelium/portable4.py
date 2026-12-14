@@ -144,10 +144,10 @@ def canonical_json(value) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ",".join(canonical_json(item) for item in value) + "]"
     if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("canonical JSON object keys must be strings")
         items = []
         for key in sorted(value):
-            if not isinstance(key, str):
-                raise ValueError("canonical JSON object keys must be strings")
             items.append(
                 json.dumps(key, ensure_ascii=False) + ":" + canonical_json(value[key])
             )

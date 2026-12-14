@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_http_range_source_rejects_invalid_timeouts():
-    for timeout in (0, -1, float("nan"), float("inf"), "nope", None):
+    for timeout in (0, -1, float("nan"), float("inf"), "nope", None, 10**400):
         with pytest.raises(ValueError, match="timeout"):
             HttpRangeSource("http://example.test/snapshot.mycs4", timeout=timeout)
 

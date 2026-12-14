@@ -225,12 +225,12 @@ def _coerce(value, data_type: str):
             if isinstance(number, float) and not number.is_integer():
                 raise ValueError
             return int(number)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise SQLError(f"invalid integer value: {value!r}", "22P02") from None
     if lowered in ("double precision", "real", "numeric", "float"):
         try:
             return float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise SQLError(f"invalid numeric value: {value!r}", "22P02") from None
     if lowered == "json":
         if isinstance(value, str):

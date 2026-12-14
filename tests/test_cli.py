@@ -170,6 +170,12 @@ def test_cli_rejects_bad_vectors_and_payloads(tmp_path):
     )
     assert bad_json["error"]["code"] == "validation"
 
+    huge = "[" + ",".join(["9" * 400] + ["0"] * (DIM - 1)) + "]"
+    overflow = run_json(
+        "put", db, "--key", "a", "--vector", huge, expect=2, cwd=tmp_path
+    )
+    assert overflow["error"]["code"] == "validation"
+
     bad_payload = run_json(
         "put",
         db,

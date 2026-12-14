@@ -26,12 +26,20 @@ class SearchBudget:
 
     def __post_init__(self) -> None:
         if self.recall_target is not None:
-            target = float(self.recall_target)
+            try:
+                target = float(self.recall_target)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError("recall_target must be between 0 and 1") from error
             if not 0.0 <= target <= 1.0:
                 raise ValueError("recall_target must be between 0 and 1")
             object.__setattr__(self, "recall_target", target)
         if self.latency_budget_ms is not None:
-            latency = float(self.latency_budget_ms)
+            try:
+                latency = float(self.latency_budget_ms)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError(
+                    "latency_budget_ms must be finite and non-negative"
+                ) from error
             if not math.isfinite(latency) or latency < 0:
                 raise ValueError("latency_budget_ms must be finite and non-negative")
             object.__setattr__(self, "latency_budget_ms", latency)

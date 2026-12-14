@@ -64,6 +64,34 @@ def test_release_and_add_fail_closed(tmp_path):
         catalog.get("../escape")
 
 
+def test_catalog_rejects_symlinked_lanes(tmp_path):
+    catalog = LaneCatalog(tmp_path / "lanes")
+    lane_id = private_spec().lane_id()
+    root = tmp_path / "lanes" / "private"
+    root.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    try:
+        (root / lane_id).symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not supported on this platform")
+
+    with pytest.raises(ValueError, match="symlink"):
+        catalog.get(lane_id)
+    with pytest.raises(ValueError, match="symlink"):
+        catalog.add(private_spec(), overwrite=True)
+    assert catalog.list() == []
+
+    entry = catalog.add(LaneSpec(kernel="d4", dim=8, base_bits=6))
+    manifest = entry.path / "lane.json"
+    outside_file = tmp_path / "outside.json"
+    outside_file.write_text("{}")
+    manifest.unlink()
+    manifest.symlink_to(outside_file)
+    with pytest.raises(ValueError, match="symlink"):
+        catalog.get(entry.lane_id)
+
+
 def test_catalog_rejects_tampered_records(tmp_path):
     catalog = LaneCatalog(tmp_path / "lanes")
     entry = catalog.add(private_spec())

@@ -87,6 +87,8 @@ def test_http_replication_target_rejects_bad_connection_settings():
         HttpReplicationTarget("http://example.test", timeout=0)
     with pytest.raises(ValueError, match="timeout"):
         HttpReplicationTarget("http://example.test", timeout=float("nan"))
+    with pytest.raises(ValueError, match="timeout"):
+        HttpReplicationTarget("http://example.test", timeout=10**400)
 
 
 def open_db(path, dim=4, readonly=False):

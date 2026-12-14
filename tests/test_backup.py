@@ -49,6 +49,12 @@ def test_backup_rejects_symlinked_artifacts(tmp_path):
     with pytest.raises(ValueError, match="symlink"):
         store.get("linked")
 
+    manifest_link = tmp_path / "backups" / "manifest-link"
+    manifest_link.mkdir()
+    (manifest_link / "backup.json").symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("manifest-link")
+
 
 def test_backup_verify_restore_and_prune(tmp_path):
     db = open_db(tmp_path / "source.npz")
@@ -92,6 +98,10 @@ def test_backup_tamper_and_invalid_name(tmp_path):
         snapshot.write_bytes(data)
         with pytest.raises(ValueError, match="checksum"):
             store.verify("good")
+        target = tmp_path / "restored.npz"
+        with pytest.raises(ValueError, match="checksum"):
+            store.restore("good", target)
+        assert not target.exists()
         with pytest.raises(ValueError, match="invalid backup name"):
             store.create("../escape")
         with pytest.raises(KeyError, match="does not exist"):

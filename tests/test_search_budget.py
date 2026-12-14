@@ -80,6 +80,12 @@ def test_where_filter_reduces_reported_candidates(tmp_path):
         db.close()
 
 
+@pytest.mark.parametrize("field", ["recall_target", "latency_budget_ms"])
+def test_budget_rejects_overflowing_numbers(field):
+    with pytest.raises(ValueError):
+        SearchBudget.from_dict({field: 10**400})
+
+
 def test_codes_source_reports_code_bytes(tmp_path):
     db = _db(tmp_path)
     db.close()

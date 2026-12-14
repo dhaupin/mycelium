@@ -175,7 +175,10 @@ def _vector_value(value, dim: int, label: str):
     for position, item in enumerate(value):
         if isinstance(item, bool) or not isinstance(item, (int, float)):
             raise ValidationError(f"{label}[{position}] is not a number")
-        number = float(item)
+        try:
+            number = float(item)
+        except (OverflowError, TypeError, ValueError):
+            raise ValidationError(f"{label}[{position}] is not a number") from None
         if not math.isfinite(number):
             raise ValidationError(f"{label}[{position}] is not finite")
         vector.append(number)

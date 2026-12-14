@@ -165,6 +165,8 @@ def test_canonical_json_rejects_numbers_outside_float_range():
         portable4.canonical_json({"count": 10**400})
     with pytest.raises(ValueError, match="too large"):
         portable4.canonical_json([-10**400])
+    with pytest.raises(ValueError, match="keys must be strings"):
+        portable4.canonical_json({1: "one", "two": 2})
 
 
 def test_mycs4_manifest_carries_codec_descriptor(tmp_path):

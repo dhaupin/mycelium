@@ -305,7 +305,7 @@ def _coerce(value, table, field: str):
             return json.loads(value)
         if data_type == "text" and not isinstance(value, str):
             return str(value)
-    except (TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError, OverflowError, json.JSONDecodeError):
         return _UNSUPPORTED
     return value
 

@@ -77,6 +77,8 @@ class LaneCatalog:
             raise TypeError("metadata must be an object")
         lane_id = spec.lane_id()
         directory = self._lane_dir(spec.visibility, lane_id)
+        if directory.is_symlink():
+            raise ValueError(f"lane directory is a symlink: {lane_id}")
         if directory.exists() and not overwrite:
             raise FileExistsError(f"lane already exists: {lane_id}")
         record = {
@@ -100,7 +102,7 @@ class LaneCatalog:
             if not root.is_dir():
                 continue
             for child in sorted(root.iterdir(), key=lambda item: item.name):
-                if not child.is_dir():
+                if not child.is_dir() or child.is_symlink():
                     continue
                 entry = self._read(child, scope)
                 if entry.lane_id in seen:
@@ -113,6 +115,8 @@ class LaneCatalog:
         self._check_lane_id(lane_id)
         for scope in READ_ORDER:
             directory = self.roots[scope] / lane_id
+            if directory.is_symlink():
+                raise ValueError(f"lane directory is a symlink: {lane_id}")
             if directory.is_dir():
                 return self._read(directory, scope)
         return None
@@ -128,6 +132,8 @@ class LaneCatalog:
         public_spec = entry.spec.release()
         released_id = public_spec.lane_id()
         target = self._lane_dir(PUBLIC, released_id)
+        if target.is_symlink():
+            raise ValueError(f"lane directory is a symlink: {released_id}")
         if target.exists():
             raise FileExistsError(f"public lane already exists: {released_id}")
         released_metadata = dict(entry.metadata)
@@ -166,6 +172,8 @@ class LaneCatalog:
 
     def _read(self, directory: Path, expected_visibility: str) -> LaneEntry:
         path = directory / "lane.json"
+        if path.is_symlink():
+            raise ValueError(f"lane {directory.name} has a symlinked manifest")
         try:
             record = json.loads(
                 path.read_text(encoding="utf-8"),

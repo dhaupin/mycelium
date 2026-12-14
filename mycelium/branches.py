@@ -118,6 +118,8 @@ class BranchStore:
 
     def head(self):
         path = self.root / "HEAD"
+        if path.is_symlink():
+            raise ValueError("branch HEAD is a symlink")
         try:
             name = path.read_text(encoding="utf-8").strip()
         except FileNotFoundError:
@@ -344,9 +346,12 @@ class BranchStore:
         return manifest
 
     def _read(self, directory: Path):
+        manifest_path = directory / "branch.json"
+        if manifest_path.is_symlink():
+            raise ValueError(f"branch {directory.name} has a symlinked manifest")
         try:
             manifest = json.loads(
-                (directory / "branch.json").read_text(encoding="utf-8"),
+                manifest_path.read_text(encoding="utf-8"),
                 parse_constant=_reject_constant,
             )
         except (OSError, json.JSONDecodeError) as error:

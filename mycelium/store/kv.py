@@ -197,7 +197,12 @@ class MyceliumKV:
             raise ValueError(
                 "fit_policy must be ignore, warn, refit, or error"
             )
-        threshold = float(fit_saturation_threshold)
+        try:
+            threshold = float(fit_saturation_threshold)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError(
+                "fit_saturation_threshold must be between 0 and 1"
+            ) from error
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("fit_saturation_threshold must be between 0 and 1")
         self.fit_policy = policy

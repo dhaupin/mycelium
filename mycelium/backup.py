@@ -109,6 +109,9 @@ class BackupStore:
 
         entry = self.get(name)
         snapshot = self.root / "backups" / name / entry["snapshot"]
+        actual = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+        if actual != entry.get("sha256"):
+            raise ValueError(f"backup {name} snapshot checksum mismatch")
         return MyceliumDB.restore(
             snapshot, target, overwrite=overwrite, dim=entry.get("dim")
         )
@@ -147,9 +150,12 @@ class BackupStore:
         return manifest
 
     def _read(self, directory: Path):
+        manifest_path = directory / "backup.json"
+        if manifest_path.is_symlink():
+            raise ValueError(f"backup {directory.name} has a symlinked manifest")
         try:
             manifest = json.loads(
-                (directory / "backup.json").read_text(encoding="utf-8"),
+                manifest_path.read_text(encoding="utf-8"),
                 parse_constant=_reject_constant,
             )
         except (OSError, json.JSONDecodeError) as error:

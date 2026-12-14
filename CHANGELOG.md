@@ -265,6 +265,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **0.3.0 second hardening pass (T163).** `BackupStore.restore` verifies the
+  snapshot SHA-256 before touching the target. Backup, branch, and lane
+  readers reject symlinked directories, manifests, and branch `HEAD` files.
+  Search budgets, SQL/planner coercion, CLI vectors, remote and replication
+  timeouts, and the fit threshold turn float overflow into validation errors
+  instead of `OverflowError`/500 responses. Canonical JSON validates object
+  keys before sorting, so mixed key types raise `ValueError`. Tests cover each
+  path.
 - **0.3.0 dependency and input hardening (T163).** `pyo3` moves to 0.29.3
   and `numpy` to 0.29.0, removing RUSTSEC-2026-0176; the PyO3 call sites use
   `py.detach`. SQL `LIKE` now uses a wildcard matcher instead of a backtracking

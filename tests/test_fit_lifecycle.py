@@ -9,6 +9,12 @@ import pytest
 
 from mycelium import FitSaturationError, FitSaturationWarning, MyceliumDB
 from mycelium.portable import read_manifest
+from mycelium.store.kv import MyceliumKV
+
+
+def test_fit_threshold_overflow_is_rejected():
+    with pytest.raises(ValueError, match="fit_saturation_threshold"):
+        MyceliumKV(8, fit_saturation_threshold=10**400)
 
 
 def _two_scale(dim: int = 8, count: int = 200, seed: int = 0):

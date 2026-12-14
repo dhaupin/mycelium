@@ -48,6 +48,16 @@ def test_branch_rejects_symlinked_artifacts(tmp_path):
     with pytest.raises(ValueError, match="symlink"):
         store.get("linked")
 
+    manifest_link = tmp_path / "branches" / "manifest-link"
+    manifest_link.mkdir()
+    (manifest_link / "branch.json").symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        store.get("manifest-link")
+
+    (tmp_path / "HEAD").symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        store.head()
+
 
 def test_branch_list_log_and_checkout(tmp_path):
     db = open_db(tmp_path)

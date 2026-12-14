@@ -9,7 +9,7 @@ import pytest
 
 from mycelium import MyceliumDB
 from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine, SQLError, _like
+from mycelium.sql.executor import Engine, SQLError, _coerce, _like
 from mycelium.sql.parser import SQLSyntaxError
 
 
@@ -90,6 +90,13 @@ def test_like_wildcards_are_literal_safe_and_bounded():
     started = time.perf_counter()
     assert _like("a" * 2000 + "b", "%a" * 30 + "%")
     assert time.perf_counter() - started < 2.0
+
+
+def test_numeric_coercion_rejects_overflow():
+    with pytest.raises(SQLError, match="invalid numeric"):
+        _coerce(10**400, "double precision")
+    with pytest.raises(SQLError, match="invalid integer"):
+        _coerce("1e400", "bigint")
 
 
 def test_select_distinct(engine):
