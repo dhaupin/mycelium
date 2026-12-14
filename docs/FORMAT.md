@@ -2,12 +2,12 @@
 permalink: format
 layout: default
 title: "Mycelium byte formats"
-description: "Status: E1 Phase 0 frozen, 2026-12-10 Scope: the bytes shared by Python, Node, and the browser codec."
+description: "Status: format freeze (T140), 2026-12-14. Scope: the bytes shared by Python, Node, and the browser codec."
 ---
 
 # Mycelium byte formats
 
-**Status:** E1 Phase 0 frozen, 2026-12-10
+**Status:** format freeze (T140), 2026-12-14
 **Scope:** the bytes shared by Python, Node, and the browser codec.
 **Related:** [DB.md](/mycelium/db), [PACKAGE.md](/mycelium/package),
 [SUCCESSION.md](/mycelium/succession), [SHARDING.md](/mycelium/sharding),

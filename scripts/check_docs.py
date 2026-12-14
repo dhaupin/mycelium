@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check local Markdown links, and optionally the external URLs they cite."""
+"""Check local Markdown links, release-version drift, and external URLs."""
 
 from __future__ import annotations
 
@@ -18,6 +18,14 @@ LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 EXTERNAL = re.compile(r"(?:href=[\"']|\[[^\]]*\]\(|<)(https?://[^\"')\s>]+)")
 BOT_BLOCKED_HOSTS = {"www.npmjs.com", "crates.io"}
+HISTORICAL_DOCS = {"CHANGELOG.md", "labs/TASKS.md", "labs/DECISIONS.md"}
+HISTORICAL_PREFIXES = ("labs/reports/",)
+DOC_SOURCE_FILES = (
+    "experiments/build_web.py",
+    "experiments/web_marketing.py",
+    "scripts/release_notes.py",
+    "scripts/verify_release.py",
+)
 
 
 def markdown_files() -> list[Path]:
@@ -32,6 +40,52 @@ def markdown_files() -> list[Path]:
             if not any(part in {"node_modules", "target", "build", ".git"} for part in path.parts)
         ]
     return [ROOT / name for name in names if name]
+
+
+def release_versions() -> list[str]:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8", errors="replace")
+    return sorted(set(re.findall(r"^## \[(\d+\.\d+\.\d+)\]", text, re.M)))
+
+
+def version_patterns() -> list[tuple[str, str]]:
+    versions = release_versions()
+    series = sorted(
+        {".".join(version.split(".")[:2]) + ".x" for version in versions}
+    )
+    labels = versions + series
+    return [
+        (label, rf"(?<![\w.])v?{re.escape(label)}(?![\w.])")
+        for label in labels
+    ]
+
+
+def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
+    patterns = version_patterns()
+    candidates = [
+        path
+        for path in files
+        if path.relative_to(ROOT).as_posix() not in HISTORICAL_DOCS
+        and not path.relative_to(ROOT).as_posix().startswith(HISTORICAL_PREFIXES)
+    ]
+    candidates.extend(ROOT / name for name in DOC_SOURCE_FILES)
+    for pattern in (
+        "web/public/js/**/*.js",
+        "web/public/js/**/*.mjs",
+        "web/src/**/*.js",
+        "web/src/**/*.jsx",
+    ):
+        candidates.extend(ROOT.glob(pattern))
+    drift = []
+    for path in candidates:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        found = [
+            label
+            for label, pattern in patterns
+            if re.search(pattern, text)
+        ]
+        if found:
+            drift.append((path.relative_to(ROOT).as_posix(), found))
+    return drift
 
 
 def docs_permalinks() -> dict[str, Path]:
@@ -107,11 +161,17 @@ def main() -> int:
 
     files = markdown_files()
     missing = local_missing(files)
-    print(f"checked {len(files)} markdown files; local links: {len(missing)} missing")
+    drift = version_drift(files)
+    print(
+        f"checked {len(files)} markdown files; local links: {len(missing)} missing; "
+        f"release-version drift: {len(drift)}"
+    )
     for path, target in missing:
         print(f"  {path}: {target}")
+    for path, versions in drift:
+        print(f"  {path}: {', '.join(versions)}")
 
-    failures = bool(missing)
+    failures = bool(missing) or bool(drift)
     if args.external:
         urls = external_urls(files)
         with ThreadPoolExecutor(max_workers=8) as pool:

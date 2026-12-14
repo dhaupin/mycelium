@@ -126,14 +126,14 @@ toolchain. The `native-python` matrix builds and tests the Linux x86_64 and
 Linux aarch64 wheels; the `native-wheel-matrix` job builds Linux x86_64, Linux
 aarch64, macOS arm64, and Windows x86_64 before running the native bridge
 tests. `.github/workflows/release.yml` builds the same matrix for PyPI OIDC
-publishing. The 0.1.0 native wheel was uploaded manually; Trusted Publishing is
-configured for later versions.
+publishing. The bootstrap native wheel was uploaded manually; Trusted
+Publishing is configured for later versions.
 
 ### Published platforms
 
-The 0.3.0 release published four wheels.
+The current release publishes four wheels.
 
-| Platform | 0.3.0 wheel | CI build | Notes |
+| Platform | Current wheel | CI build | Notes |
 | --- | --- | --- | --- |
 | Linux x86_64 | yes | yes | `manylinux` |
 | Linux aarch64 | yes | yes | `ubuntu-24.04-arm` |
@@ -145,8 +145,8 @@ The 0.3.0 release published four wheels.
 **Linux aarch64 was the largest gap**: Arm servers such as Oracle Cloud A1
 (Ampere Altra), AWS Graviton, and Ampere-based bare metal are a primary
 cheap-host option, and the pure-Python codec is 13-16x slower on the 10M build.
-The release matrix includes `ubuntu-24.04-arm`. For releases before 0.3.0,
-build the wheel on the target host:
+The release matrix includes `ubuntu-24.04-arm`. For older releases, build the
+wheel on the target host:
 
 ```bash
 python -m pip install maturin

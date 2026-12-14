@@ -1024,7 +1024,7 @@ class MyceliumDB:
                 if supports_candidates and max_by_bytes > 0:
                     candidates = max_by_bytes
                     call_kwargs["candidates"] = max_by_bytes
-                    fallback = "candidates_reduced"
+                    fallback = fallback or "candidates_reduced"
                     if (
                         calibration_plan is not None
                         and candidates < calibration_plan.candidates

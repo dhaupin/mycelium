@@ -17,7 +17,7 @@ rendering of one generated data file, not a second hand-written release page.
   entries.
 - The npm registry, PyPI, native PyPI, and crates.io APIs supply the current
   published version and publish time for each project.
-- `mycelium/__init__.py` supplies the local version.
+- `pyproject.toml` supplies the canonical local version.
 
 The generator writes `web/src/data/releases.json`. The `/releases` page imports
 that file, and `tests/test_releases.py` checks that the JSON still matches the

@@ -2,10 +2,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT / "scripts" / "generate_releases.py"
+
+
+def _version():
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]["version"]
 
 
 def _module():
@@ -19,9 +26,8 @@ def _module():
 def test_changelog_parser_keeps_the_dated_releases():
     module = _module()
     releases, unreleased = module.parse_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     by_version = {release["version"]: release for release in releases}
-    assert releases[0]["version"] == package["version"]
+    assert releases[0]["version"] == _version()
     assert by_version["0.1.0"]["date"]
     assert by_version["0.2.0"]["date"]
     assert by_version["0.2.0"]["summary"].startswith(
@@ -37,10 +43,9 @@ def test_generated_release_data_matches_the_changelog():
     module = _module()
     data = json.loads((ROOT / "web" / "src" / "data" / "releases.json").read_text(encoding="utf-8"))
     releases, _ = module.parse_changelog((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
-    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
     assert data["schema"] == module.SCHEMA
-    assert data["local_version"] == package["version"]
+    assert data["local_version"] == _version()
     assert [release["version"] for release in data["releases"]] == [
         release["version"] for release in releases
     ]

@@ -50,12 +50,12 @@ primitive? It is a research preview, not a drop-in vector database.
   without research code. On the T45 512x64D slice: 0.35 ms open, 12.0 ms batch
   put, 0.092 ms search, 265.9 ms first compact flush, and 37.3 ms export. The
   flush includes fitting and encoding every vector.
-- **Registries:** 0.3.0 is live on npm, PyPI, and crates.io; native PyPI is
-  live with all four wheels (Linux x86_64, Linux aarch64, macOS arm64,
-  Windows x86_64). npm and both PyPI projects carry provenance attestations.
-  0.1.0 was the untagged bootstrap; 0.2.0 was the first tagged release. The
-  site's [`/releases`](https://mycelium.creadev.org/releases) page reads the
-  current versions from the registries instead of repeating them by hand.
+- **Registries:** the current release is live on npm, PyPI, and crates.io;
+  native PyPI carries Linux x86_64, Linux aarch64, macOS arm64, and Windows
+  x86_64 wheels. npm and both PyPI projects carry provenance attestations. The
+  bootstrap upload remains untagged. The site's
+  [`/releases`](https://mycelium.creadev.org/releases) page reads the current
+  versions from the registries instead of repeating them by hand.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 
@@ -232,14 +232,14 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-T163 is complete: `v0.3.0` is tagged at `a92c88e`, release run `49229716769`
-is fully green, and all four registries publish 0.3.0. The tag lane created the
+T163 is complete: the current release is tagged, release run `49229716769` is
+fully green, and all four registries publish it. The tag lane created the
 GitHub Release and verified the served npm, PyPI, native PyPI, and crates.io
 artifacts by hash; this was the first live exercise of T161/T162. T164 and
-T165 close the direct 1M p99 and streaming confirmations. T166 is the current
-service tuning lane: one native Rayon worker per request plus `nprobe` and
-`candidates` overrides measured recall 0.9695, p99 13.42 ms, and 504 QPS on
-1M SIFT at concurrency 4. The next product gate is the durable-host 24-hour
+T165 close the direct 1M p99 and streaming confirmations. T166 is done: one
+native Rayon worker per request plus `nprobe` and `candidates` overrides
+measured recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency 4.
+T168 is the current docs/truth pass; T171-T173 add search-plan calibration, calibration-backed CLI and HTTP search, and a faster no-native top-k fallback. The next product gate is the durable-host 24-hour
 soak, then T42/T52 collection.
 
 The community audit ladder wraps the S0 scale and S5 soak harnesses, and

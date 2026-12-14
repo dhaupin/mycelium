@@ -8,7 +8,7 @@ SHA-512 integrity. It retries registry reads so a slow CDN does not fail a good
 release.
 
 Usage:
-  python scripts/verify_release.py --version 0.3.0 \
+  python scripts/verify_release.py --version <version> \
     --python-dist python-dist --native-dist native-dist \
     --npm-dist npm-dist --crate-dist crate-dist
 """

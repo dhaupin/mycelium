@@ -192,6 +192,23 @@ def test_search_with_budget_fails_closed_when_calibration_has_no_plan(tmp_path):
         db.close()
 
 
+def test_calibration_no_plan_survives_a_byte_reduction(tmp_path):
+    db = _db(tmp_path)
+    calibration = SearchCalibration.from_receipt(_receipt())
+    try:
+        result = db.search_with_budget(
+            np.ones(8),
+            k=3,
+            budget={"recall_target": 0.999, "bytes_budget": 3200},
+            calibration=calibration,
+        )
+
+        assert result.explain.fallback == "calibration_no_plan"
+        assert result.explain.budget_met is False
+    finally:
+        db.close()
+
+
 def test_explicit_budget_pin_wins_over_calibration(tmp_path):
     db = _db(tmp_path)
     calibration = SearchCalibration.from_receipt(_receipt())

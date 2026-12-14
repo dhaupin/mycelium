@@ -90,6 +90,8 @@ def test_root_and_docs_do_not_reintroduce_stale_claims():
         "MYCS4 is the planned generic container",
         "Not real yet: network shards, replication",
         "0.1.x",
+        "0.2.0",
+        "0.3.0",
         "nothing hidden",
         "no tracking",
         "ten minutes",

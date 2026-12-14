@@ -1,4 +1,4 @@
-# T168 - search plan calibration
+# T171 - search plan calibration
 
 Status: measured on synthetic 100k/1M and sklearn digits. SIFT1M is answered by
 T166; this branch does not change the auto index profile.

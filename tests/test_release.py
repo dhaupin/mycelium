@@ -42,6 +42,26 @@ def test_release_tag_mismatch_fails():
     assert "does not match" in result.stderr
 
 
+def test_lockfiles_and_site_do_not_drift():
+    version = _version()
+    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+    assert lock["version"] == version
+    assert lock["packages"][""]["version"] == version
+    cargo_lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+    assert next(
+        package["version"]
+        for package in cargo_lock["package"]
+        if package["name"] == "mycelium-db"
+    ) == version
+    site = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
+    assert "version" not in site
+    site_lock = json.loads(
+        (ROOT / "web" / "package-lock.json").read_text(encoding="utf-8")
+    )
+    assert "version" not in site_lock
+    assert "version" not in site_lock["packages"][""]
+
+
 def test_release_workflow_publishes_python_and_npm():
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
         encoding="utf-8"
@@ -74,6 +94,7 @@ def test_published_version_parsers():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
+    assert module.local_version() == _version()
     assert module.published_version("npm", {"version": "1.2.3"}) == "1.2.3"
     assert (
         module.published_version("PyPI", {"info": {"version": "1.2.3"}}) == "1.2.3"

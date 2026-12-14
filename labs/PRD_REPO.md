@@ -206,8 +206,8 @@ The obvious names are already taken:
 
 - PyPI `mycelium` is an existing workflow library;
 - npm `mycelium` is an existing package;
-- `mycelium-db` is live on npm, PyPI, and crates.io at 0.2.0. The name was
-  reserved by the 0.1.0 bootstrap uploads.
+- `mycelium-db` is live on npm, PyPI, and crates.io at the current release. The
+  name was reserved by the bootstrap uploads.
 
 Chosen distribution names:
 

@@ -49,6 +49,7 @@ self.onmessage = (event) => {
     transformSeed = 0,
     outlierDims = 0,
     outlierScale = 1,
+    codecVersion = 'unknown',
   } = event.data;
   const totalRuns = Math.max(1, Math.min(1000, Math.floor(Number(runs) || 1)));
   const specs = laneSpecs(dim, transform, transformSeed);
@@ -131,7 +132,7 @@ self.onmessage = (event) => {
     type: 'done',
     schema: 'mycelium-browser-job@1',
     task_id: 'local-synthetic-56',
-    codec_version: '0.1.0',
+    codec_version: String(codecVersion),
     network: false,
     verification: false,
     runs: totalRuns,

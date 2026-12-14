@@ -15,29 +15,34 @@ and the project uses [Semantic Versioning](https://semver.org/).
   thread per request and `nprobe=12, candidates=150` measured recall 0.9695,
   p99 13.42 ms, and 504 QPS. Report:
   `labs/reports/T166_SERVICE_THREADS.md`.
-- **Search plan calibration (T168).** `experiments/search_perf.py` sweeps
+- **Search plan calibration (T171).** `experiments/search_perf.py` sweeps
   fixed and adaptive E8-IVF probe/candidate plans against exact top-10 truth
   and writes a `mycelium-search-perf@1` receipt. `SearchCalibration` selects
   the lowest-p99 measured fixed plan for a recall and p99 request, and
   `MyceliumDB.search_with_budget(calibration=...)` reports the measured recall
   instead of `None`. The default lane and default `nprobe`/`candidates` are
-  unchanged. Report: `labs/reports/T168_SEARCH_PERF.md`; receipts:
+  unchanged. Report: `labs/reports/T171_SEARCH_PERF.md`; receipts:
   `labs/data/search_perf.json`, `labs/data/search_perf_digits.json`.
-- **Calibration-backed CLI and HTTP search (T169).** `mycelium search
+- **Calibration-backed CLI and HTTP search (T172).** `mycelium search
   --calibration` applies a measured `mycelium-search-perf@1` plan to a budget,
   and `mycelium serve-http --calibration` loads one receipt for budgeted HTTP
   searches. The server validates the receipt against the open index and
   dimension at startup, `/health` reports its identity, and an unbudgeted
   calibration selects the fastest measured fixed plan. Report:
-  `labs/reports/T169_CALIBRATION_SURFACE.md`.
-- **Pure-Python top-k fast path (T170).** The no-native `l2.nearest()` fallback
+  `labs/reports/T172_CALIBRATION_SURFACE.md`.
+- **Pure-Python top-k fast path (T173).** The no-native `l2.nearest()` fallback
   uses `argpartition` plus distance/index ordering when `k` is smaller than the
   row count, and a stable argsort otherwise. It keeps native tie order and
   measured 3-4x faster on a 100k x 64 top-10 fallback benchmark. Report:
-  `labs/reports/T170_TOPK_FALLBACK.md`.
+  `labs/reports/T173_TOPK_FALLBACK.md`.
 
 ### Changed
 
+- **Canonical version source (T168).** `pyproject.toml` is the local version
+  source for the release scripts. Static docs and site source no longer restate
+  the current version; `check_docs.py` rejects version drift, including
+  `v`-prefixed versions, `0.x` series, and public browser JS. Browser bench and
+  lab receipts use the generated local version instead of a hardcoded `0.1.0`.
 - The auto index profile for new large collections uses about one list per
   4,096 vectors, capped at 256, and probes about 9%, with a floor of four
   probes. At 1M that is `nlist=244, nprobe=23`; recall measured 0.9890.

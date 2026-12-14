@@ -1,4 +1,4 @@
-# T170 - pure-Python top-k fast path
+# T173 - pure-Python top-k fast path
 
 ## What changed
 
@@ -29,5 +29,4 @@ python -m pytest -q tests/test_l2.py
 2 passed
 ```
 
-The tests cover distance/index tie order and `k` larger than the row count. The
-full pure-Python suite is 971 passed, 23 skipped.
+The tests cover distance/index tie order and `k` larger than the row count. The full suite is 996 passed.

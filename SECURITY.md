@@ -12,8 +12,8 @@ impact you believe is possible.
 
 ## Supported versions
 
-The current `0.2.x` research preview is supported. Older previews are not
-patched; upgrade to the latest release or the latest commit on `main`.
+The latest tagged release is supported. Older previews are not patched;
+upgrade to the latest release or the latest commit on `main`.
 
 ## Scope
 

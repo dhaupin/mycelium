@@ -1,9 +1,9 @@
-# T169 - calibration-backed search on CLI and HTTP
+# T172 - calibration-backed search on CLI and HTTP
 
 ## What changed
 
-T168 added `SearchCalibration` and the `mycelium-search-perf@1` receipt, but
-only Python callers could use it. T169 puts the same measured plan behind the
+T171 added `SearchCalibration` and the `mycelium-search-perf@1` receipt, but
+only Python callers could use it. T172 puts the same measured plan behind the
 two operator surfaces:
 
 - `mycelium search ... --calibration FILE` selects a measured fixed plan for a
@@ -25,7 +25,7 @@ Targeted suite:
 
 ```text
 python -m pytest -q tests/test_search_calibration.py tests/test_http_api.py tests/test_cli.py tests/test_http_replicas.py
-62 passed
+63 passed
 ```
 
 Coverage includes:

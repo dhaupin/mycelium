@@ -173,7 +173,7 @@ Each run emits JSONL plus a Markdown report:
 ```json
 {
   "schema": "mycelium-scale-run@1",
-  "code_version": "0.1.0+<sha>",
+  "code_version": "<package-version>+<sha>",
   "corpus": {"name": "sift1m", "sha256": "...", "dim": 128, "count": 1000000},
   "lane": "e8.v1.d64.b8.q6.r5",
   "index": "ivf",
@@ -300,8 +300,8 @@ meets both the local 20 ms p99 and 0.95 recall targets. nprobe 6/8 at the same
 concurrency give p99 24.25/28.76 ms and recall 0.986/0.994; the higher-recall
 settings trade latency. Receipt: `../labs/data/t137_service.json`.
 
-T166 (2026-12-14) closes the local 1M service p99 target on the same 0.3.0
-native path. The read-only HTTP service now sets one native Rayon worker per
+T166 (2026-12-14) closes the local 1M service p99 target on the same native
+path. The read-only HTTP service now sets one native Rayon worker per
 request (`serve-http --native-threads 1`) and can override `nprobe` and
 `candidates` at startup. On 1M SIFT E8-IVF at concurrency 4: default four
 threads gave recall 0.9695, p99 17.39 ms, 340 QPS; one thread gave p99 14.15 ms,
@@ -311,7 +311,8 @@ to 0.9890 at p99 15.04 ms. Build time and peak RSS were unchanged within noise;
 the snapshot grew about 1%. Receipts: `../labs/data/t166_*.json`; report:
 `../labs/reports/T166_SERVICE_THREADS.md`.
 
-T164 (2026-12-14) re-ran the direct 1M path on 0.3.0 under an 8 GiB cap:
+T164 (2026-12-14) re-ran the direct 1M path on the current release under an
+8 GiB cap:
 recall@10 0.998995, p50 5.60 ms, p95 6.40 ms, p99 6.65 ms, 177.4 QPS, and
 4,815.7 MB peak RSS. The direct p99 gate is met with margin. The nprobe 8
 service path at concurrency 4 is still p99 24.92 ms; the measured service
@@ -386,21 +387,19 @@ build fast.
 
 ### S3c 10M native build (2026-12-12)
 
-The published `mycelium-db-native==0.2.0` wheel makes a 10M synthetic build
-practical on the 4-core runtime: 8 isolated shards, `flat`, compact, 0.994
+The published native wheel makes a 10M synthetic build practical on the
+4-core runtime: 8 isolated shards, `flat`, compact, 0.994
 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of shard
 build time. A matched 20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M
 corpus and the 24-hour soak remain open; this is not a SIFT frontier claim.
-The 0.2.0 wheel covered Linux x86_64, macOS arm64, and Windows x86_64; 0.3.0
-adds Linux aarch64.
-CI now builds Linux aarch64 for the next release; once that wheel is published,
-the 10M SIFT gate no longer needs a source build. Until then, build it from
-source (`../docs/NATIVE.md`) so an Arm host does not use the pure-Python path.
-Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
+The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
+Windows x86_64. The 10M SIFT gate no longer needs a source build on Arm; if a
+host has no wheel, build it from source (`../docs/NATIVE.md`) so it does not use
+the pure-Python path. Report: `../labs/reports/S3_10M_NATIVE.md`; receipt:
 `../labs/data/stream_10m.json`.
 
-T165 (2026-12-14) repeated the streaming path on 0.3.0. The 100k SIFT subset
-with 4 key-hash shards, `e8ivf`, and nprobe 8 gives recall@10 0.9950, p50 2.39
+T165 (2026-12-14) repeated the streaming path on the current release. The 100k
+SIFT subset with 4 key-hash shards, `e8ivf`, and nprobe 8 gives recall@10 0.9950, p50 2.39
 ms, p99 3.92 ms, 356.5 QPS, and 318.3 MB peak RSS. The 10M synthetic run with
 8 key-hash shards and `flat` gives recall@10 0.9940, p50 1005.65 ms, p99
 1098.04 ms, 0.92 QPS, 3,971.9 MB peak RSS, and 845.729 s build with no
