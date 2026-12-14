@@ -909,9 +909,11 @@ class Engine:
 
     def _limit_value(self, expression, params, label: str) -> int:
         value = self._eval(expression, {}, params)
+        if isinstance(value, bool):
+            raise SQLError(f"{label} must be an integer", "42601")
         try:
             number = int(value)
-        except (TypeError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             raise SQLError(f"{label} must be an integer", "42601") from error
         if number < 0:
             raise SQLError(f"{label} must not be negative", "42601")

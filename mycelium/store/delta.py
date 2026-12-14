@@ -20,6 +20,10 @@ MAGIC_V2 = b"MYCD2\n"
 MAGIC_V1 = b"MYCD1\n"
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"delta payload has a non-finite number: {value}")
+
+
 @dataclass(frozen=True)
 class DeltaRecord:
     op: int
@@ -94,9 +98,14 @@ def _read_delta(path) -> DeltaJournal:
 
         offset += header_length_bytes
         key = raw[offset : offset + key_length].decode("utf-8")
+        if not key:
+            raise ValueError("delta record has an empty key")
         offset += key_length
         payload = (
-            json.loads(raw[offset : offset + payload_length].decode("utf-8"))
+            json.loads(
+                raw[offset : offset + payload_length].decode("utf-8"),
+                parse_constant=_reject_constant,
+            )
             if payload_length
             else None
         )
@@ -106,6 +115,8 @@ def _read_delta(path) -> DeltaJournal:
             vector = np.frombuffer(raw[offset : offset + dim * 4], dtype="<f4").astype(
                 float
             )
+            if not np.all(np.isfinite(vector)):
+                raise ValueError("delta vector contains a non-finite number")
         offset = record_end + (4 if version >= 2 else 0)
         records.append(DeltaRecord(op=op, key=key, vector=vector, payload=payload))
 
@@ -121,15 +132,34 @@ def _read_delta(path) -> DeltaJournal:
 
 
 def _encode_record(record: DeltaRecord) -> bytes:
+    if isinstance(record.op, bool) or record.op not in (1, 2):
+        raise ValueError(f"unknown delta operation: {record.op}")
+    if not isinstance(record.key, str) or not record.key:
+        raise ValueError("delta record needs a non-empty string key")
+    if record.op == 1 and record.vector is None:
+        raise ValueError("delta put needs a vector")
     key = record.key.encode("utf-8")
+    if len(key) > 0xFFFF:
+        raise ValueError("delta key is too long")
     if record.op == 2:
         payload = b""
         vector = b""
         dim = 0
     else:
-        payload = json.dumps(record.payload or {}, separators=(",", ":")).encode("utf-8")
-        vector = np.asarray(record.vector, dtype="<f4").tobytes()
-        dim = len(record.vector)
+        payload = json.dumps(
+            record.payload if record.payload is not None else {},
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        vector_array = np.asarray(record.vector, dtype="<f4").reshape(-1)
+        if not np.all(np.isfinite(vector_array)):
+            raise ValueError("delta vector must contain finite values")
+        vector = vector_array.tobytes()
+        dim = len(vector_array)
+    if len(payload) > 0xFFFFFFFF:
+        raise ValueError("delta payload is too long")
+    if dim > 0xFFFFFFFF:
+        raise ValueError("delta vector is too long")
     header = struct.pack("<BHII", record.op, len(key), len(payload), dim)
     body = header + key + payload + vector
     return body + struct.pack("<I", binascii.crc32(body) & 0xFFFFFFFF)
@@ -153,7 +183,10 @@ def append_delta(path, records, fsync: bool = True) -> DeltaJournal:
     try:
         written = 0
         while written < len(data):
-            written += os.write(descriptor, data[written:])
+            chunk = os.write(descriptor, data[written:])
+            if chunk <= 0:
+                raise OSError("delta journal write made no progress")
+            written += chunk
         if fsync:
             os.fsync(descriptor)
     finally:

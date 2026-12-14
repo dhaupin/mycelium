@@ -133,6 +133,13 @@ def test_mycs4_rejects_bad_directory(tmp_path):
     with pytest.raises(ValueError, match="past the end"):
         portable4.parse_snapshot(bytes(past_end))
 
+    short_index = bytearray(raw)
+    index_entry = portable4.HEADER_SIZE + portable4.ENTRY_SIZE
+    index_length = struct.unpack_from("<Q", short_index, index_entry + 16)[0]
+    struct.pack_into("<Q", short_index, index_entry + 16, index_length - 16)
+    with pytest.raises(ValueError, match="record index has the wrong length"):
+        portable4.read_record(bytes(short_index), 0)
+
 
 def test_mycs4_empty_snapshot(tmp_path):
     db_path = tmp_path / "empty.myc"

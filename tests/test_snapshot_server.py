@@ -239,6 +239,26 @@ def test_cli_remote_record_uses_token_env_and_file(tmp_path):
         server.stop()
 
 
+def test_non_ascii_authorization_is_rejected_without_a_crash(tmp_path):
+    path, _, _, _ = make_snapshot(tmp_path)
+    server = SnapshotServer({"remote": path}, token="secret").start()
+    try:
+        status, _, body = request(
+            server, "GET", "/health", {"Authorization": "Bearer \u00e9"}
+        )
+        assert status == 401
+        assert json.loads(body)["error"]["code"] == "401"
+    finally:
+        server.stop()
+
+
+def test_stop_before_start_closes_without_waiting(tmp_path):
+    path, _, _, _ = make_snapshot(tmp_path)
+    server = SnapshotServer({"remote": path}, token="secret")
+    server.stop()
+    server.stop()
+
+
 def test_cli_snapshot_parsers(tmp_path):
     first, _, _, _ = make_snapshot(tmp_path, "one")
     second, _, _, _ = make_snapshot(tmp_path, "two")

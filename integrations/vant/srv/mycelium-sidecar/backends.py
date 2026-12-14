@@ -111,6 +111,7 @@ class _SingleStoreBackend:
         self._file_lock: FileLock | None = None
         self._closed = False
         self._had_snapshot = False
+        self._snapshot_sha256: str | None = None
         self.last_search = {}
         self.open()
 
@@ -141,6 +142,7 @@ class _SingleStoreBackend:
             self.compact = self.store.compact
             self.index_name = self.store.index_name
             self.nprobe = getattr(self.store._index, "nprobe", None)
+            self._snapshot_sha256 = _sha256_file(self.path)
         elif self.dim:
             self._create(self.dim)
             wal = Path(str(self.path) + ".wal")
@@ -168,6 +170,7 @@ class _SingleStoreBackend:
         self.index_name = self.store.index_name
         self.nprobe = getattr(self.store._index, "nprobe", None)
         self._had_snapshot = False
+        self._snapshot_sha256 = None
 
     def _ensure(self, dim: int) -> None:
         if self.store is None:
@@ -853,6 +856,7 @@ class _SingleStoreBackend:
             if self.store is not None:
                 self.store.save(self.path)
                 self._had_snapshot = True
+                self._snapshot_sha256 = _sha256_file(self.path)
             return self.stats()
 
     def reset(self) -> dict:
@@ -862,6 +866,7 @@ class _SingleStoreBackend:
             self.store = None
             self.path.unlink(missing_ok=True)
             Path(str(self.path) + ".wal").unlink(missing_ok=True)
+            self._snapshot_sha256 = None
             if dim:
                 self._create(dim)
             return self.stats()
@@ -893,6 +898,17 @@ class _SingleStoreBackend:
                     "ok": False,
                     "code": "MYCELIUM_SNAPSHOT_MISSING",
                     "error": f"snapshot has not been flushed: {self.path}",
+                    **report,
+                }
+            current_sha256 = _sha256_file(self.path)
+            if (
+                self._snapshot_sha256 is not None
+                and current_sha256 != self._snapshot_sha256
+            ):
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_SNAPSHOT_CORRUPT",
+                    "error": "snapshot bytes changed after the last flush",
                     **report,
                 }
             try:
@@ -932,6 +948,14 @@ class _SingleStoreBackend:
                     **report,
                 }
             data = self.path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != current_sha256:
+                return {
+                    "ok": False,
+                    "code": "MYCELIUM_SNAPSHOT_CORRUPT",
+                    "error": "snapshot bytes changed while it was being verified",
+                    **report,
+                }
+            self._snapshot_sha256 = current_sha256
             return {
                 "ok": True,
                 **report,
@@ -939,7 +963,7 @@ class _SingleStoreBackend:
                 "snapshot": {
                     "path": str(self.path),
                     "bytes": len(data),
-                    "sha256": _sha256_file(self.path),
+                    "sha256": current_sha256,
                 },
             }
 

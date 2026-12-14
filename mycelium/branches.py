@@ -24,6 +24,10 @@ FORMAT = "mycelium-branch@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"branch manifest has a non-finite number: {value}")
+
+
 class MergeConflict(ValueError):
     def __init__(self, conflicts):
         super().__init__(f"merge has {len(conflicts)} conflict(s)")
@@ -225,17 +229,19 @@ class BranchStore:
         shutil.rmtree(temporary, ignore_errors=True)
         temporary.mkdir(parents=True)
         merged_path = temporary / "merged.myc"
-        database = MyceliumDB.restore(
-            base_snapshot, merged_path, overwrite=True, dim=base_entry["dim"]
-        )
         try:
-            for key in base_map:
-                if key not in merged:
-                    database.delete(key)
-            for key, (vector, payload) in merged.items():
-                if base_map.get(key) != (vector, payload):
-                    database.put(key, vector, payload)
-            database.close()
+            database = MyceliumDB.restore(
+                base_snapshot, merged_path, overwrite=True, dim=base_entry["dim"]
+            )
+            try:
+                for key in base_map:
+                    if key not in merged:
+                        database.delete(key)
+                for key, (vector, payload) in merged.items():
+                    if base_map.get(key) != (vector, payload):
+                        database.put(key, vector, payload)
+            finally:
+                database.close()
             data = merged_path.read_bytes()
         finally:
             shutil.rmtree(temporary, ignore_errors=True)
@@ -333,9 +339,14 @@ class BranchStore:
 
     def _read(self, directory: Path):
         try:
-            manifest = json.loads((directory / "branch.json").read_text(encoding="utf-8"))
+            manifest = json.loads(
+                (directory / "branch.json").read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
+            )
         except (OSError, json.JSONDecodeError) as error:
             raise ValueError(f"cannot read branch {directory.name}: {error}") from error
+        if not isinstance(manifest, dict):
+            raise ValueError(f"branch {directory.name} manifest is not an object")
         if manifest.get("format") != FORMAT:
             raise ValueError(f"branch {directory.name} has an unknown format")
         if manifest.get("name") != directory.name:

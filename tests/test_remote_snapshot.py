@@ -33,6 +33,7 @@ class RangeHandler(BaseHTTPRequestHandler):
     data = b""
     requests = []
     ignore_range = False
+    oversize = False
     etag = '"v1"'
 
     def log_message(self, *args):
@@ -60,6 +61,8 @@ class RangeHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         body = self.data[start : end + 1]
+        if self.oversize:
+            body += b"x"
         self.send_response(206)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Range", f"bytes {start}-{end}/{len(self.data)}")
@@ -72,7 +75,7 @@ def serve(data):
     handler = type(
         "Handler",
         (RangeHandler,),
-        {"data": data, "requests": [], "ignore_range": False, "etag": '"v1"'},
+        {"data": data, "requests": [], "ignore_range": False, "oversize": False, "etag": '"v1"'},
     )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -116,6 +119,21 @@ def test_http_source_fails_closed_when_range_is_ignored(tmp_path):
         source = HttpRangeSource(url)
         with pytest.raises(ValueError, match="ignored the Range"):
             source.read(64, 8)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_http_source_rejects_an_oversized_range_body(tmp_path):
+    path, _, _, _ = make_snapshot(tmp_path)
+    server, handler = serve(path.read_bytes())
+    handler.oversize = True
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/remote.mycs4"
+        source = HttpRangeSource(url)
+        source.size()
+        with pytest.raises(ValueError, match="wrong number of bytes"):
+            source.read(0, 8)
     finally:
         server.shutdown()
         server.server_close()

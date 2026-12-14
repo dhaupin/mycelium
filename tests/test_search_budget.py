@@ -97,5 +97,7 @@ def test_budget_validation():
         SearchBudget(recall_target=2)
     with pytest.raises(ValueError, match="must not be negative"):
         SearchBudget(bytes_budget=-1)
+    with pytest.raises(ValueError, match="finite"):
+        SearchBudget(latency_budget_ms=float("nan"))
     with pytest.raises(ValueError, match="unknown"):
         SearchBudget.from_dict({"nope": 1})

@@ -80,6 +80,9 @@ def test_vector_sharded_database_round_trip(tmp_path):
         assert len(db) == 6
         assert db.get("k0")[1] == {"index": 0}
         assert [hit.key for hit in db.search([10, 10], k=2)] == ["k3", "k4"]
+        assert db.search([10, 10], k=0) == []
+        with pytest.raises(ValueError, match="non-negative"):
+            db.search([10, 10], k=-1)
         db.put("k0", [10, 10], {"index": 0})
         assert db.get("k0")[1] == {"index": 0}
         assert len(db) == 6
@@ -97,6 +100,21 @@ def test_vector_sharded_database_round_trip(tmp_path):
             loaded.put("x", [0, 0])
     finally:
         loaded.close()
+
+
+def test_vector_shard_manifest_rejects_unsafe_file(tmp_path):
+    records = [
+        (f"k{index}", vector, {"index": index})
+        for index, vector in enumerate(two_clusters())
+    ]
+    root = tmp_path / "vdb"
+    db = VectorShardedDB.create(root, records, 2, dim=2, seed=9)
+    db.close()
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    manifest["shards"][0]["file"] = "../escape.myc"
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="unsafe vector shard file"):
+        VectorShardedDB.open(root, readonly=True)
 
 
 def test_cosine_metric_and_cli(tmp_path):

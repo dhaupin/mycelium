@@ -47,6 +47,17 @@ def test_generated_release_data_matches_the_changelog():
     }
 
 
+def test_version_key_orders_prereleases_before_stable():
+    module = _module()
+    assert module._version_key("0.3.0-rc1") < module._version_key("0.3.0")
+    assert module._version_key("0.3.0-rc1") < module._version_key("0.3.0-rc2")
+    assert module._version_key("0.3.0-rc2") < module._version_key("0.3.0-rc10")
+    assert module._version_key("0.3.0-beta2") < module._version_key("0.3.0-rc1")
+    assert module._version_key("0.3.0+build.7") == module._version_key("0.3.0")
+    assert module._status("0.3.0-rc1", "0.3.0") == "behind"
+    assert module._status("0.3.0", "0.3.0-rc1") == "ahead"
+
+
 def test_release_check_is_green():
     module = _module()
     assert module.main(["--check", "--quiet"]) == 0

@@ -9,6 +9,7 @@ made-up estimate.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .store.kv import Match
@@ -31,21 +32,36 @@ class SearchBudget:
             object.__setattr__(self, "recall_target", target)
         if self.latency_budget_ms is not None:
             latency = float(self.latency_budget_ms)
-            if latency < 0:
-                raise ValueError("latency_budget_ms must not be negative")
+            if not math.isfinite(latency) or latency < 0:
+                raise ValueError("latency_budget_ms must be finite and non-negative")
             object.__setattr__(self, "latency_budget_ms", latency)
         if self.bytes_budget is not None:
-            budget = int(self.bytes_budget)
+            if isinstance(self.bytes_budget, bool):
+                raise ValueError("bytes_budget must be an integer")
+            try:
+                budget = int(self.bytes_budget)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError("bytes_budget must be an integer") from error
             if budget < 0:
                 raise ValueError("bytes_budget must not be negative")
             object.__setattr__(self, "bytes_budget", budget)
         if self.max_candidates is not None:
-            candidates = int(self.max_candidates)
+            if isinstance(self.max_candidates, bool):
+                raise ValueError("max_candidates must be an integer")
+            try:
+                candidates = int(self.max_candidates)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError("max_candidates must be an integer") from error
             if candidates <= 0:
                 raise ValueError("max_candidates must be positive")
             object.__setattr__(self, "max_candidates", candidates)
         if self.nprobe is not None:
-            probes = int(self.nprobe)
+            if isinstance(self.nprobe, bool):
+                raise ValueError("nprobe must be an integer")
+            try:
+                probes = int(self.nprobe)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError("nprobe must be an integer") from error
             if probes <= 0:
                 raise ValueError("nprobe must be positive")
             object.__setattr__(self, "nprobe", probes)

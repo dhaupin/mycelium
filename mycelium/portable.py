@@ -40,6 +40,7 @@ MAGIC = b"MYCS3\n"
 MAGIC_V2 = b"MYCS2\n"
 MAGIC_V1 = b"MYCS1\n"
 MAGIC4 = portable4.MAGIC
+MAX_MANIFEST_BYTES = 256 * 1024 * 1024
 
 
 def _atomic_write(path: Path, data: bytes, fsync: bool) -> None:
@@ -244,6 +245,10 @@ def export_snapshot(
     }
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"portable manifest has a non-finite number: {value}")
+
+
 def _read_uint32(raw: bytes, offset: int) -> int:
     if offset + 4 > len(raw):
         raise ValueError("truncated mycelium portable snapshot")
@@ -259,11 +264,13 @@ def _slice(raw: bytes, offset: int, length: int) -> bytes:
 def _inflate(data: bytes) -> bytes:
     engine = zlib.decompressobj()
     try:
-        payload = engine.decompress(data)
+        payload = engine.decompress(data, MAX_MANIFEST_BYTES + 1)
     except zlib.error as error:
         raise ValueError(
             "mycelium portable snapshot manifest is not valid zlib"
         ) from error
+    if len(payload) > MAX_MANIFEST_BYTES or engine.unconsumed_tail:
+        raise ValueError("mycelium portable manifest is too large")
     if not engine.eof:
         raise ValueError("truncated mycelium portable snapshot")
     if engine.unused_data:
@@ -367,7 +374,7 @@ def read_snapshot(path) -> tuple[dict, bytes, bytes]:
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
-    manifest = json.loads(payload.decode("utf-8"))
+    manifest = json.loads(payload.decode("utf-8"), parse_constant=_reject_constant)
     return _validate_manifest(manifest, codes), codes, magic
 
 
@@ -415,7 +422,7 @@ def read_manifest(path) -> dict:
         payload = manifest_bytes
     else:
         raise ValueError("not a mycelium portable snapshot")
-    return _validate_manifest(json.loads(payload.decode("utf-8")))
+    return _validate_manifest(json.loads(payload.decode("utf-8"), parse_constant=_reject_constant))
 
 
 def main() -> None:

@@ -169,10 +169,15 @@ def parse_changelog(text: str) -> tuple[list[dict], dict | None]:
 
 
 def _version_key(version: str) -> tuple:
-    parts = []
-    for part in re.split(r"[.+-]", version):
-        parts.append(int(part) if part.isdigit() else -1)
-    return tuple(parts)
+    core, separator, prerelease = version.split("+", 1)[0].partition("-")
+    parts = tuple(int(part) if part.isdigit() else -1 for part in core.split("."))
+    if not separator:
+        return parts + (1,)
+    prerelease_parts = tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.findall(r"\d+|[A-Za-z]+", prerelease)
+    )
+    return parts + (0, prerelease_parts)
 
 
 def _fetch(url: str, timeout: float) -> dict:

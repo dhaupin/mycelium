@@ -805,10 +805,7 @@ def cmd_search(args) -> dict:
         raise ValidationError("-k must be positive")
     where = None
     if args.where is not None:
-        try:
-            where = json.loads(args.where)
-        except json.JSONDecodeError as exc:
-            raise ValidationError(f"--where must be valid JSON: {exc}") from None
+        where = _loads(args.where, "--where")
     with _open_db(path, readonly=True) as db:
         query = _parse_vector(args.vector, db.dim)
         plan = db.plan_filter(where) if args.explain else None
@@ -1419,10 +1416,7 @@ def cmd_scan(args) -> dict:
         raise ValidationError("--limit must be positive")
     where = None
     if args.where is not None:
-        try:
-            where = json.loads(args.where)
-        except json.JSONDecodeError as exc:
-            raise ValidationError(f"--where must be valid JSON: {exc}") from None
+        where = _loads(args.where, "--where")
     with _open_db(path, readonly=True) as db:
         page = db.scan(
             prefix=args.prefix,

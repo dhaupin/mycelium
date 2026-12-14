@@ -20,6 +20,10 @@ FORMAT = "mycelium-backup@1"
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"backup manifest has a non-finite number: {value}")
+
+
 class BackupStore:
     def __init__(self, root, db=None):
         self.root = Path(root)
@@ -139,10 +143,13 @@ class BackupStore:
     def _read(self, directory: Path):
         try:
             manifest = json.loads(
-                (directory / "backup.json").read_text(encoding="utf-8")
+                (directory / "backup.json").read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
             )
         except (OSError, json.JSONDecodeError) as error:
             raise ValueError(f"cannot read backup {directory.name}: {error}") from error
+        if not isinstance(manifest, dict):
+            raise ValueError(f"backup {directory.name} manifest is not an object")
         if manifest.get("format") != FORMAT:
             raise ValueError(f"backup {directory.name} has an unknown format")
         if manifest.get("name") != directory.name:

@@ -49,6 +49,10 @@ AUTO_INDEX_THRESHOLD = 50_000
 SNAPSHOT_VERSION = 1
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"snapshot metadata has a non-finite number: {value}")
+
+
 def _payload_digest(keys, payloads) -> str:
     encoded = json.dumps(
         {"keys": list(keys), "payloads": list(payloads)},
@@ -1014,8 +1018,8 @@ class MyceliumKV:
         return {"built": True, **self._payload_index.stats()}
 
     def nearest(self, vector, k: int = 10, keys=None, **search_kwargs) -> list[Match]:
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
         if not self._keys:
             return []
         query = self._vector(vector)
@@ -1209,7 +1213,40 @@ class MyceliumKV:
         source = Path(path)
         with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))
+            if not isinstance(meta, dict):
+                raise ValueError("snapshot metadata must be an object")
+            dim_meta = meta.get("dim")
+            if (
+                isinstance(dim_meta, bool)
+                or not isinstance(dim_meta, int)
+                or dim_meta <= 0
+            ):
+                raise ValueError("snapshot dim must be a positive integer")
+            count_meta = meta.get("count")
+            if (
+                isinstance(count_meta, bool)
+                or not isinstance(count_meta, int)
+                or count_meta < 0
+            ):
+                raise ValueError("snapshot count must be a non-negative integer")
+            keys_meta = meta.get("keys")
+            if not isinstance(keys_meta, list) or any(
+                not isinstance(key, str) for key in keys_meta
+            ):
+                raise ValueError("snapshot keys must be a list of strings")
+            if len(set(keys_meta)) != len(keys_meta):
+                raise ValueError("snapshot keys must be unique")
+            payloads_meta = meta.get("payloads")
+            if not isinstance(payloads_meta, list) or len(payloads_meta) != len(
+                keys_meta
+            ):
+                raise ValueError("snapshot payloads do not match keys")
+            index_kwargs = meta.get("index_kwargs", {})
+            if not isinstance(index_kwargs, dict):
+                raise ValueError("snapshot index_kwargs must be an object")
             compact_meta = meta.get("compact") or {}
+            if not isinstance(compact_meta, dict):
+                raise ValueError("snapshot compact metadata must be an object")
             compact_name = compact_meta.get("codec", "packed-residual-e8")
             if compact_name == "e8_residual":
                 compact_name = "packed-residual-e8"
@@ -1220,7 +1257,7 @@ class MyceliumKV:
                 if len(codes):
                     codec = make_codec(
                         compact_name,
-                        meta["dim"],
+                        dim_meta,
                         compact_meta.get("base_bits", 6),
                         compact_meta.get("residual_bits", 5),
                     )
@@ -1241,7 +1278,7 @@ class MyceliumKV:
                     vectors = codec.decode_batch(compact_codes)
                 else:
                     compact_codes = []
-                    vectors = np.empty((0, meta["dim"]), dtype=float)
+                    vectors = np.empty((0, dim_meta), dtype=float)
             else:
                 vectors = np.asarray(data["vectors"])
                 if vectors.dtype.kind != "f":
@@ -1252,10 +1289,12 @@ class MyceliumKV:
             if declared_dtype in ("float32", "float64"):
                 vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
             index_meta = (
-                json.loads(str(data["index_meta"]))
+                json.loads(str(data["index_meta"]), parse_constant=_reject_constant)
                 if "index_meta" in data.files
                 else {}
             )
+            if not isinstance(index_meta, dict):
+                raise ValueError("snapshot index metadata must be an object")
             index_arrays = {
                 key[4:]: data[key]
                 for key in data.files
@@ -1268,8 +1307,12 @@ class MyceliumKV:
             )
         if meta.get("version") != SNAPSHOT_VERSION:
             raise ValueError("unsupported snapshot version")
-        if len(vectors) != meta["count"] or len(meta["keys"]) != len(vectors):
+        if vectors.ndim != 2 or vectors.shape[1] != dim_meta:
+            raise ValueError("snapshot vectors do not match dim")
+        if len(vectors) != count_meta or len(keys_meta) != len(vectors):
             raise ValueError("snapshot count mismatch")
+        if not np.all(np.isfinite(vectors)):
+            raise ValueError("snapshot vectors contain non-finite values")
         stored_visibility = normalize_visibility(meta.get("lane_visibility", "public"))
         requested_visibility = overrides.pop("lane_visibility", None)
         if requested_visibility is not None:
@@ -1283,7 +1326,7 @@ class MyceliumKV:
                     "rewriting the source"
                 )
         options = {
-            "dim": meta["dim"],
+            "dim": dim_meta,
             "index": meta.get("index_mode", meta["index"]),
             "metric": meta["metric"],
             "space": meta.get("space"),
@@ -1294,11 +1337,11 @@ class MyceliumKV:
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
             "lane_visibility": stored_visibility,
-            **meta.get("index_kwargs", {}),
+            **index_kwargs,
         }
         options.update(overrides)
         store = cls(**options)
-        store._keys = list(meta["keys"])
+        store._keys = list(keys_meta)
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
         store.vector_dtype = vectors.dtype
         store._vectors = [vectors[index] for index in range(len(vectors))]
@@ -1309,7 +1352,7 @@ class MyceliumKV:
             and len(store._vectors) >= AUTO_INDEX_THRESHOLD
         ):
             store.index_name = store._resolved_index_name()
-        store._payloads = list(meta["payloads"])
+        store._payloads = list(payloads_meta)
         if payload_index_raw is not None:
             try:
                 payload_digest = _payload_digest(store._keys, store._payloads)
@@ -1323,7 +1366,9 @@ class MyceliumKV:
                         payload_sha256=payload_digest,
                     )
                 else:
-                    payload_index_meta = json.loads(str(payload_index_raw))
+                    payload_index_meta = json.loads(
+                        str(payload_index_raw), parse_constant=_reject_constant
+                    )
                     if (
                         isinstance(payload_index_meta, Mapping)
                         and payload_index_meta.get("payload_sha256")

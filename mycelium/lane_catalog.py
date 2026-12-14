@@ -22,6 +22,10 @@ FORMAT = "mycelium-lane@1"
 READ_ORDER = (PRIVATE, PUBLIC)
 
 
+def _reject_constant(value: str):
+    raise ValueError(f"lane manifest has a non-finite number: {value}")
+
+
 @dataclass(frozen=True)
 class LaneEntry:
     lane_id: str
@@ -163,7 +167,10 @@ class LaneCatalog:
     def _read(self, directory: Path, expected_visibility: str) -> LaneEntry:
         path = directory / "lane.json"
         try:
-            record = json.loads(path.read_text(encoding="utf-8"))
+            record = json.loads(
+                path.read_text(encoding="utf-8"),
+                parse_constant=_reject_constant,
+            )
         except (OSError, json.JSONDecodeError) as error:
             raise ValueError(f"cannot read lane {directory.name}: {error}") from error
         if not isinstance(record, dict) or record.get("format") != FORMAT:

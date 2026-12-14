@@ -70,6 +70,17 @@ def test_shard_checksum_rejects_corruption(tmp_path):
         ShardedDB(tmp_path, dim=16)
 
 
+def test_shard_manifest_rejects_an_unsafe_shard_path(tmp_path):
+    keys, vectors = _dataset(n=8)
+    db = ShardedDB(tmp_path, dim=16, shards=2)
+    db.put_many(keys, vectors).flush()
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    manifest["shards"][0]["file"] = "../manifest.json"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="unsafe shard file"):
+        ShardedDB(tmp_path, dim=16)
+
+
 def test_shard_batch_size_mismatch_is_rejected(tmp_path):
     db = ShardedDB(tmp_path, dim=16, shards=2)
     with pytest.raises(ValueError, match="keys must match"):

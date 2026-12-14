@@ -274,6 +274,15 @@ function parseMycs4(raw) {
     }
     const keyBlob = section(3);
     const payloadBlob = section(4);
+    if (readUInt64(indexBytes, 0) !== 0 || readUInt64(indexBytes, 8) !== 0) {
+        throw new Error('MYCS4 record index must start at zero');
+    }
+    if (
+        readUInt64(indexBytes, count * 16) !== keyBlob.length ||
+        readUInt64(indexBytes, count * 16 + 8) !== payloadBlob.length
+    ) {
+        throw new Error('MYCS4 record index does not cover the blobs');
+    }
     const keys = [];
     const payloads = [];
     for (let item = 0; item < count; item += 1) {
@@ -308,6 +317,9 @@ function parseMycs4(raw) {
 function readMycs4Record(raw, index) {
     const { manifest, sections } = parseMycs4(raw);
     const count = Number(manifest.count);
+    if (!Number.isInteger(index)) {
+        throw new Error('record index must be an integer');
+    }
     if (index < 0 || index >= count) {
         throw new Error(`record index ${index} is outside 0..${count - 1}`);
     }
@@ -346,12 +358,14 @@ function writeDurable(file, contents, durable) {
             try {
                 let written = 0;
                 while (written < contents.length) {
-                    written += fs.writeSync(
+                    const chunk = fs.writeSync(
                         descriptor,
                         contents,
                         written,
                         contents.length - written
                     );
+                    if (chunk <= 0) throw new Error('snapshot write made no progress');
+                    written += chunk;
                 }
                 fs.fsyncSync(descriptor);
             } finally {
@@ -394,7 +408,9 @@ function fsyncDirectory(file) {
 function writeAll(descriptor, buffer) {
     let written = 0;
     while (written < buffer.length) {
-        written += fs.writeSync(descriptor, buffer, written, buffer.length - written);
+        const chunk = fs.writeSync(descriptor, buffer, written, buffer.length - written);
+        if (chunk <= 0) throw new Error('journal write made no progress');
+        written += chunk;
     }
 }
 

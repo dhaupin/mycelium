@@ -196,6 +196,41 @@ def test_http_replication_resume_and_interruption(tmp_path):
         source.close()
 
 
+def test_http_records_rejects_a_broken_pagination_cursor():
+    class BrokenCursor(HttpReplicationTarget):
+        def __init__(self, page):
+            super().__init__("http://127.0.0.1:1")
+            self.page = page
+            self.calls = 0
+
+        def _request(self, method, path, body=None):
+            self.calls += 1
+            return 200, self.page
+
+    repeated = BrokenCursor(
+        {"records": [{"key": "a", "vector": [1, 0, 0, 0], "payload": None}],
+         "has_more": True, "next_after": "a"}
+    )
+    with pytest.raises(ReplicationError, match="repeated pagination cursor"):
+        repeated.records()
+    assert repeated.calls == 2
+
+    missing = BrokenCursor({"records": [], "has_more": True})
+    with pytest.raises(ReplicationError, match="without a usable next_after"):
+        missing.records()
+    assert missing.calls == 1
+
+    malformed = BrokenCursor({"records": [{"vector": [1, 0, 0, 0]}], "has_more": False})
+    with pytest.raises(ReplicationError, match="record without a key"):
+        malformed.records()
+    assert malformed.calls == 1
+
+    non_boolean = BrokenCursor({"records": [], "has_more": "false"})
+    with pytest.raises(ReplicationError, match="non-boolean has_more"):
+        non_boolean.records()
+    assert non_boolean.calls == 1
+
+
 def test_http_replication_cli(tmp_path):
     from tests.test_cli import run_json
 
