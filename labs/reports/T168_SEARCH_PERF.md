@@ -41,8 +41,8 @@ clusters, noise 0.35, 63.3 s build, 6.35 s warm, 447.9 MB peak RSS.
 | 8 | 300 | 1.0000 | 4.551 | 5.351 | 222.8 | 32,956 |
 | 16 | 300 | 1.0000 | 8.016 | 9.089 | 124.7 | 57,713 |
 
-The calibration chooser at recall target 0.98 and p99 budget 10 ms picks
-**nprobe 2, candidates 150**: recall 0.9985, p99 1.721 ms, 856.7 QPS. That is
+The fixed-plan calibration chooser at recall target 0.98 and p99 budget 10 ms
+picks **nprobe 2, candidates 150**: recall 0.9985, p99 1.721 ms, 856.7 QPS. That is
 about **3.1x lower p99** than nprobe 8/candidates 300 for a 0.15-point recall
 cost on this corpus.
 
@@ -64,7 +64,9 @@ On this synthetic corpus `nlist=128` is the knee: it keeps recall at 0.9995
 while scanning about 3,650 rows per query. `nlist=256` and `512` are faster but
 need more probes to reach the same recall; at this target they trade recall
 away. `nlist=16` and `32` scan far too many rows. A non-power-of-two
-`nlist=100` was worse than 128 on the same corpus.
+`nlist=100` was worse than 128 on the same corpus. This table uses the matrix
+chooser, which may pick an adaptive row; `SearchCalibration` itself only
+returns fixed rows.
 
 ## 1M synthetic: old auto vs a finer list count
 
@@ -142,7 +144,8 @@ absolute times are only a second shape check.
 | 8 | 300 | 0.9950 | 0.388 | 0.598 | 2476.3 | 579 |
 | 16 | 300 | 0.9995 | 0.465 | 0.752 | 1911.1 | 1,150 |
 
-The chooser at target 0.98 picks **nprobe 4, candidates 50**: recall 0.9825,
+The fixed-plan calibration chooser at target 0.98 picks **nprobe 4,
+candidates 50**: recall 0.9825,
 p99 0.177 ms, 7,260 QPS. The candidate cap matters here because the rerank set
 is small; probe count sets the recall floor.
 
