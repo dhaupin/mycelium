@@ -94,6 +94,8 @@
     url: /shell-cli/
   - title: Site theme primitives
     url: /theme/
+  - title: Visual regression with eyestruct
+    url: /visual/
 - title: Research
   items:
   - title: Storage succession

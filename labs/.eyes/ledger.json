@@ -1,0 +1,37 @@
+[
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "bench-theme-dark/desktop-1280/current.png",
+      "bench-theme-dark/mobile-390/current.png",
+      "bench-theme-light/desktop-1280/current.png",
+      "bench-theme-light/mobile-390/current.png",
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-light/mobile-390/current.png",
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-light/mobile-390/current.png",
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-dark/mobile-390/current.png",
+      "lab-theme-light/desktop-1280/current.png",
+      "lab-theme-light/mobile-390/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-light/mobile-390/current.png",
+      "theme-dark/desktop-1280/current.png",
+      "theme-dark/mobile-390/current.png",
+      "theme-light/desktop-1280/current.png",
+      "theme-light/mobile-390/current.png"
+    ],
+    "note": "initial visual baseline for the desktop/mobile dark/light matrix",
+    "ratified": false,
+    "id": "row-0001",
+    "ts": 1797282343538
+  }
+]

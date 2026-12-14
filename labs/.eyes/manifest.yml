@@ -1,0 +1,29 @@
+pin:
+  browser-image: chrome@159.0.8154.59
+  browser-exec: ~/.cache/puppeteer/chrome/linux-159.0.8154.59/chrome-linux64/chrome
+  renderer: resvg@2.6.2
+routes:
+  - path: /?theme=dark        slot: home-dark        view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /?theme=light       slot: home-light       view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /?theme=dark        slot: home-dark        view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /?theme=light       slot: home-light       view: mobile-390    theme: light  viewport: 390x844   overlay: clean
+  - path: /install?theme=dark  slot: install-dark    view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /install?theme=light slot: install-light   view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /install?theme=dark  slot: install-dark    view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /install?theme=light slot: install-light   view: mobile-390    theme: light  viewport: 390x844   overlay: clean
+  - path: /lanes?theme=dark    slot: lanes-dark      view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /lanes?theme=light   slot: lanes-light     view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /lanes?theme=dark    slot: lanes-dark      view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /lanes?theme=light   slot: lanes-light     view: mobile-390    theme: light  viewport: 390x844   overlay: clean
+  - path: /lab?theme=dark      slot: lab-dark        view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /lab?theme=light     slot: lab-light       view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /lab?theme=dark      slot: lab-dark        view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /lab?theme=light     slot: lab-light       view: mobile-390    theme: light  viewport: 390x844   overlay: clean
+  - path: /bench?theme=dark    slot: bench-dark      view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /bench?theme=light   slot: bench-light     view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /bench?theme=dark    slot: bench-dark      view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /bench?theme=light   slot: bench-light     view: mobile-390    theme: light  viewport: 390x844   overlay: clean
+  - path: /community?theme=dark  slot: community-dark  view: desktop-1280  theme: dark   viewport: 1280x800  overlay: clean
+  - path: /community?theme=light slot: community-light view: desktop-1280  theme: light  viewport: 1280x800  overlay: clean
+  - path: /community?theme=dark  slot: community-dark  view: mobile-390    theme: dark   viewport: 390x844   overlay: clean
+  - path: /community?theme=light slot: community-light view: mobile-390    theme: light  viewport: 390x844   overlay: clean

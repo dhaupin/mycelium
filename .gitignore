@@ -73,3 +73,6 @@ packs/local/
 # Jekyll build output
 docs/_site/
 docs/.jekyll-cache/
+
+# eyestruct capture candidates (the committed canon lives in labs/.eyes/)
+labs/.eyes-candidates/

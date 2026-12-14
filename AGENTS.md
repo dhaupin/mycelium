@@ -1183,3 +1183,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `/cli/` page is no longer a collision. `docs/shell-cli.md` and
   `docs/theme.md` are adopted under a Site rig docs section. Report:
   `labs/reports/T176_COREFORGE_170.md`.
+- Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
+  `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
+  390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and
+  `?paint=<scheme>`) before first paint so the matrix can exercise real theme
+  tokens; the community dynamic import needs Python's `.mjs` MIME, so
+  `scripts/eyes.mjs` serves `web/dist` itself. `npm run eyes:check` walks and
+  compares, `npm run eyes:update` copies changed candidates and appends one
+  adopt wave, and `npm run eyes:gate` is the browserless ledger check. CI runs
+  both in the `web` job and uploads candidates on failure. Docs:
+  `docs/VISUAL.md`; candidates are gitignored.

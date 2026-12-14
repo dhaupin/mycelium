@@ -66,6 +66,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Community audit ladder](/mycelium/audit) for a 60-second smoke, a 24-hour
   soak, or a SIFT 100k/1M run on your own hardware, with optional data-only
   lane solves.
+- [Visual regression](/mycelium/visual) for the committed desktop/mobile and
+  dark/light eyestruct matrix.
 
 ## Research
 
