@@ -68,7 +68,12 @@ def version_drift(files: list[Path]) -> list[tuple[str, list[str]]]:
         and not path.relative_to(ROOT).as_posix().startswith(HISTORICAL_PREFIXES)
     ]
     candidates.extend(ROOT / name for name in DOC_SOURCE_FILES)
-    for pattern in ("web/src/**/*.js", "web/src/**/*.jsx"):
+    for pattern in (
+        "web/public/js/**/*.js",
+        "web/public/js/**/*.mjs",
+        "web/src/**/*.js",
+        "web/src/**/*.jsx",
+    ):
         candidates.extend(ROOT.glob(pattern))
     drift = []
     for path in candidates:
