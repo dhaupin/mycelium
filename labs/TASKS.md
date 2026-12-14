@@ -40,13 +40,17 @@ paint-scheme parity gate reads `web/src/themes/active.css`, and
 coreforge 1.7.0 adds `check-lock`, refreshes a moved pin's lock, moves the
 shell CLI reference to `shell-cli/`, and pins the docs lane to freestruct
 1.6.0 and poststruct to 1.6.0; the shell docs join a Site rig nav section,
-and the product docs stay at `/cli/`. T177 is done on `hypha/eyestruct-ui`:
-eyestruct 1.5.0 pins Chrome 159 and commits 24 baselines for six routes at
-1280x800 and 390x844 in dark and light. `?theme=dark|light` and
-`?paint=<scheme>` apply before first paint, `scripts/eyes.mjs` serves
-`web/dist` with the `.mjs` MIME the community page needs, and the `web` CI job
-runs `eyes:gate` plus `eyes:check` and uploads candidates on failure. Docs:
-`docs/VISUAL.md`; commit `2ed5c63`; no PR yet.
+and the product docs stay at `/cli/`. T177 is done on `hypha/eyestruct-ui`,
+now fast-forwarded to `staging` and `main` at `6deee7f`: eyestruct 1.5.0 pins
+Chrome 159 and commits 24 baselines for six routes at 1280x800 and 390x844 in
+dark and light. `?theme=dark|light` and `?paint=<scheme>` apply before first
+paint, `scripts/eyes.mjs` serves `web/dist` with the `.mjs` MIME the community
+page needs, and the `web` CI job runs `eyes:gate` plus `eyes:check` and uploads
+hidden candidates on failure. CI caught two integration issues: hosted runners
+default to subpixel font rasterization, now pinned by `labs/.eyes/fonts.conf`
+through `FONTCONFIG_FILE`, and native buttons kept the UA font, now
+`font-family: inherit`. Docs: `docs/VISUAL.md`. Upstream `.mjs` MIME fix:
+dhaupin/eyestruct#161 against `staging`, green and clean.
 Next product gate is the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
