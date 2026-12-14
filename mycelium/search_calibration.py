@@ -9,6 +9,7 @@ in the receipt for analysis because they mutate index state.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -147,6 +148,8 @@ class SearchCalibration:
             data = source
         else:
             raise TypeError("calibration must be a receipt path or object")
+        if not isinstance(data, Mapping):
+            raise ValueError("calibration receipt must be an object")
         schema = data.get("schema")
         if schema != SCHEMA:
             raise ValueError(f"unsupported calibration schema: {schema!r}")
@@ -182,19 +185,23 @@ class SearchCalibration:
         p99_budget_ms: float | None = None,
         max_candidates: int | None = None,
     ) -> SearchPlan | None:
-        if recall_target is not None and not 0.0 <= float(recall_target) <= 1.0:
-            raise ValueError("recall_target must be between 0 and 1")
-        if p99_budget_ms is not None and float(p99_budget_ms) < 0:
-            raise ValueError("p99_budget_ms must be non-negative")
+        if recall_target is not None:
+            recall_target = float(recall_target)
+            if not math.isfinite(recall_target) or not 0.0 <= recall_target <= 1.0:
+                raise ValueError("recall_target must be between 0 and 1")
+        if p99_budget_ms is not None:
+            p99_budget_ms = float(p99_budget_ms)
+            if not math.isfinite(p99_budget_ms) or p99_budget_ms < 0:
+                raise ValueError("p99_budget_ms must be finite and non-negative")
         if max_candidates is not None:
             max_candidates = _positive_int("max_candidates", max_candidates)
         eligible = []
         for row in self.rows:
             if row.kind != "fixed":
                 continue
-            if recall_target is not None and row.recall_at_10 < float(recall_target):
+            if recall_target is not None and row.recall_at_10 < recall_target:
                 continue
-            if p99_budget_ms is not None and row.p99_ms > float(p99_budget_ms):
+            if p99_budget_ms is not None and row.p99_ms > p99_budget_ms:
                 continue
             if max_candidates is not None and row.candidates > max_candidates:
                 continue

@@ -99,8 +99,20 @@ def test_bad_receipts_fail_closed():
         SearchCalibration.from_receipt({"schema": "other", "rows": []})
     with pytest.raises(ValueError, match="no rows"):
         SearchCalibration.from_receipt({"schema": "mycelium-search-perf@1"})
+    with pytest.raises(TypeError, match="path or object"):
+        SearchCalibration.from_receipt([])
     with pytest.raises(ValueError, match="recall"):
         SearchPlan(nprobe=1, candidates=10, recall_at_10=1.5, p50_ms=0, p99_ms=0, qps=1)
+    with pytest.raises(ValueError, match="finite"):
+        SearchCalibration.from_receipt(_receipt()).choose(p99_budget_ms=float("nan"))
+
+
+def test_non_object_receipt_file_fails_closed(tmp_path):
+    path = tmp_path / "calibration.json"
+    path.write_text("[]", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must be an object"):
+        SearchCalibration.from_receipt(path)
 
 
 def test_search_with_budget_uses_calibration_plan(tmp_path):
@@ -122,6 +134,23 @@ def test_search_with_budget_uses_calibration_plan(tmp_path):
         assert explain["recall_target_met"] is True
         assert explain["budget_met"] is True
         assert explain["fallback"] is None
+    finally:
+        db.close()
+
+
+def test_search_with_budget_accepts_a_receipt_path(tmp_path):
+    db = _db(tmp_path)
+    path = tmp_path / "calibration.json"
+    path.write_text(json.dumps(_receipt()), encoding="utf-8")
+    try:
+        result = db.search_with_budget(
+            np.ones(8),
+            k=3,
+            budget={"recall_target": 0.9},
+            calibration=path,
+        )
+        assert result.explain.nprobe == 2
+        assert result.explain.candidates == 50
     finally:
         db.close()
 

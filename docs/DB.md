@@ -105,8 +105,10 @@ database use and failure. The shared byte contract is in
   `payload_index_stats()`, and
   `stats()["payload_index"]` expose the plan and size. `search_with_budget()`
   returns the matches plus a `SearchExplain` record for candidates, bytes,
-  latency, recall target, and fallback. See [FILTERS.md](/mycelium/filters) and
-  [BUDGET.md](/mycelium/budget).
+  latency, recall target, and fallback. `search_with_budget(calibration=...)`
+  accepts a `mycelium-search-perf@1` receipt or `SearchCalibration` and reports
+  the selected fixed plan's measured recall. See [FILTERS.md](/mycelium/filters)
+  and [BUDGET.md](/mycelium/budget).
 - **Lane scope.** `stats()["lane_visibility"]` reports `public` or `private`.
   A private lane reads, writes, backs up, and restores locally, but
   `export_portable()` requires `release_lane=True`. Visibility is publication
