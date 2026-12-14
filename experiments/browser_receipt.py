@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from mycelium import __version__
 from mycelium.store.lane_spec import LaneSpec
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +75,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
     receipt = {
         "schema": schema,
         "task_id": data.get("task_id", DEFAULT_TASK),
-        "codec_version": data.get("codec_version", "0.1.0"),
+        "codec_version": data.get("codec_version", __version__),
         "network": data.get("network", False),
         "verification": data.get("verification", False),
         "runs": runs,

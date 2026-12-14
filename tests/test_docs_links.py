@@ -19,3 +19,4 @@ def test_local_markdown_links_resolve():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0 missing" in result.stdout
+    assert "release-version drift: 0" in result.stdout

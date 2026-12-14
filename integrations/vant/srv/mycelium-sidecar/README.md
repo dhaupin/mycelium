@@ -9,7 +9,7 @@ wire.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
-| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"version":"mycelium-sidecar/0.1.0","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
+| `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"version":"mycelium-sidecar/<version>","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
 | `POST /search` | `{"vector":[0.1,...],"top_k":5,"where?":{},"prefix?":"doc-","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.01}],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":1}}` |
 | `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |

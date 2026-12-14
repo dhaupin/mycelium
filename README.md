@@ -8,7 +8,7 @@
 
 **A database engine for geometric vector codes.**
 
-**0.3.0 research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
+**Research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
 
 mycelium stores vectors as compact, decodable E8 and D4 codes. Python writes,
 Node reads and writes, and one checksummed portable `MYCS3` snapshot moves
@@ -190,7 +190,7 @@ viewers are still public.
 
 ## Current state
 
-- **Done:** main-thread work through T166, plus C1 and B1. The package, portable
+- **Done:** main-thread work through T168, plus C1 and B1. The package, portable
   formats, lane leaderboard, community worker, community store, local shards,
   browser lab, browser benchmark arena, community audit ladder, release lane,
   and marketing site are wired end to end. Research fork T10 remains open;
@@ -200,22 +200,18 @@ viewers are still public.
   coreforge 1.5.0 site builds 27 routes and is live; docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
-- **Tests:** 975 Python tests pass with the native wheel; CI runs the Python
+- **Tests:** 976 Python tests pass with the native wheel; CI runs the Python
   3.11/3.12 suites, the native-wheel builds, and 247 Node tests. CI also
   installs the packed npm tarball and the built Python wheel in clean
   environments.
-- **Release:** 0.3.0 is tagged at `a92c88e` and live on npm, PyPI, and
-  crates.io; `mycelium-db-native` 0.3.0 is live on PyPI with four wheels
-  (Linux x86_64, Linux aarch64, macOS arm64, Windows x86_64). Release run
-  `49229716769` is fully green, and npm plus both PyPI projects carry
-  provenance attestations. 0.1.0 was the untagged bootstrap; 0.2.0 was the
-  first tagged release; both registry READMEs are frozen snapshots. The tag
-  lane is the release path; evidence is in `labs/TASKS.md` (T163) and the
-  [release run](https://github.com/dhaupin/mycelium/actions/runs/49229716769).
-  The public [release ledger](https://mycelium.creadev.org/releases) is
-  generated from `CHANGELOG.md` and the registry APIs, so it does not repeat
-  versions by hand. Next: the durable-host 24-hour soak, then open T42/T52
-  collection on the C1 store. Research fork T10 continues in parallel.
+- **Release:** the current release is live on npm, PyPI, and crates.io;
+  `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
+  Windows x86_64 wheels. npm and both PyPI projects carry provenance
+  attestations. The tag lane is the release path; the public
+  [release ledger](https://mycelium.creadev.org/releases) is generated from
+  `CHANGELOG.md` and the registry APIs, so it does not repeat versions by hand.
+  Next: the durable-host 24-hour soak, then open T42/T52 collection on the C1
+  store. Research fork T10 continues in parallel.
 
 ## Docs
 

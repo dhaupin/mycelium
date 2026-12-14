@@ -38,6 +38,25 @@ def _package_version() -> str:
     return str(data["version"])
 
 
+def _package_lock_versions() -> dict[str, str]:
+    data = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
+    out = {}
+    if "version" in data:
+        out["package-lock.json"] = str(data["version"])
+    root = data.get("packages", {}).get("")
+    if isinstance(root, dict) and "version" in root:
+        out['package-lock.json packages[""]'] = str(root["version"])
+    return out
+
+
+def _cargo_lock_version() -> str:
+    data = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+    for package in data.get("package", []):
+        if package.get("name") == "mycelium-db":
+            return str(package["version"])
+    raise ValueError("Cargo.lock has no mycelium-db package")
+
+
 def versions() -> dict[str, str]:
     return {
         "pyproject.toml": _toml_version(ROOT / "pyproject.toml", "project", "version"),
@@ -47,6 +66,8 @@ def versions() -> dict[str, str]:
             ROOT / "crates/mycelium-core/pyproject.toml", "project", "version"
         ),
         "package.json": _package_version(),
+        **_package_lock_versions(),
+        "Cargo.lock": _cargo_lock_version(),
     }
 
 
@@ -61,12 +82,20 @@ def check(tag: str | None = None) -> list[str]:
         errors.append(
             f"tag {tag} does not match the packaged version v{found['pyproject.toml']}"
         )
+    site = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
+    if "version" in site:
+        errors.append("web/package.json must not carry a product version")
+    site_lock = json.loads(
+        (ROOT / "web" / "package-lock.json").read_text(encoding="utf-8")
+    )
+    if "version" in site_lock or "version" in site_lock.get("packages", {}).get("", {}):
+        errors.append("web/package-lock.json must not carry a product version")
     return errors
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", help="release tag to compare, for example v0.1.0")
+    parser.add_argument("--tag", help="release tag to compare, for example v<version>")
     args = parser.parse_args(argv)
 
     errors = check(args.tag)

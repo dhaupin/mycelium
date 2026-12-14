@@ -12,7 +12,7 @@ def home_body() -> str:
     return """
 <section class="hero">
   <div class="hero-copy">
-    <span class="eyebrow">0.2.0 research preview &middot; MIT</span>
+    <span class="eyebrow">Research preview &middot; MIT</span>
     <h1>A database engine for geometric vector codes.</h1>
     <p class="lead">mycelium stores vectors as compact, decodable E8 and D4
     codes. Python writes, Node reads and writes, and one checksummed snapshot
@@ -149,7 +149,7 @@ brute force, not a synthetic self-hit.</p>
       <li><code>MYCD3</code> deltas replay puts and tombstones with CRC32.</li>
       <li>One-writer local DB with WAL, close-on-context, and checksums.</li>
       <li>Local 4-shard fanout and a bounded browser lab.</li>
-      <li>Registry installs on npm, PyPI, and crates.io at 0.2.0.</li>
+      <li>Registry installs on npm, PyPI, and crates.io.</li>
       <li>HTTP JSON API, PostgreSQL-wire SQL, branches, backups, transactions,
       replication, and vector shards.</li>
       <li>Version-gated release lane with npm and PyPI provenance.</li>
@@ -229,14 +229,15 @@ python -m examples.quickstart</code></pre>
 
 <h2>What is published</h2>
 <table>
-<tr><th>surface</th><th>version</th><th>install</th></tr>
-<tr><td>Python</td><td>0.2.0</td><td><code>pip install mycelium-db</code></td></tr>
-<tr><td>Node</td><td>0.2.0</td><td><code>npm install mycelium-db</code></td></tr>
-<tr><td>Rust</td><td>0.2.0</td><td><code>cargo add mycelium-db</code></td></tr>
-<tr><td>Native Python</td><td>0.2.0</td><td><code>pip install mycelium-db-native</code></td></tr>
+<tr><th>surface</th><th>install</th></tr>
+<tr><td>Python</td><td><code>pip install mycelium-db</code></td></tr>
+<tr><td>Node</td><td><code>npm install mycelium-db</code></td></tr>
+<tr><td>Rust</td><td><code>cargo add mycelium-db</code></td></tr>
+<tr><td>Native Python</td><td><code>pip install mycelium-db-native</code></td></tr>
 </table>
-<p class="small">0.2.0 is the first tagged, provenance-bearing release. npm
-and both PyPI projects carry attestations. 0.1.0 was the untagged bootstrap.</p>
+<p class="small">The first tagged release carried provenance on npm and both PyPI
+projects; the bootstrap upload was untagged. See
+<a href="/releases">releases</a> for live versions.</p>
 """
 
 
@@ -325,7 +326,7 @@ benchmark harness and the browser lab stay outside it.</p>
 <pre><code>pip install mycelium-db        # Python
 npm install mycelium-db        # Node
 cargo add mycelium-db          # Rust; library crate is mycelium_core</code></pre>
-<p class="small">0.2.0 ships on all three registries. From a checkout, use
+<p class="small">The current release ships on all three registries. From a checkout, use
 <code>pip install -e .</code> and the research tree stays available.</p>
 
 <h2>Python API</h2>
@@ -536,61 +537,45 @@ were tested.</p>
 def releases_body() -> str:
     return """
 <h1>Releases.</h1>
-<p class="lead"><code>0.2.0</code> is the first tagged, provenance-bearing
-release. It is live on npm, PyPI, and crates.io, and the native PyPI wheel is
-live for Linux, macOS, and Windows.</p>
+<p class="lead">The release ledger is generated from <code>CHANGELOG.md</code>
+and the public registries, so it always shows the current versions.</p>
 
 <div class="grid">
-  <a class="card" href="https://www.npmjs.com/package/mycelium-db/v/0.2.0">
+  <a class="card" href="https://www.npmjs.com/package/mycelium-db">
     <div class="bar" style="background:#ffbf69"></div>
     <h3>npm</h3>
-    <p><code>mycelium-db@0.2.0</code><br>SLSA provenance attestation.</p>
+    <p><code>mycelium-db</code><br>SLSA provenance attestation.</p>
   </a>
-  <a class="card" href="https://pypi.org/project/mycelium-db/0.2.0/">
+  <a class="card" href="https://pypi.org/project/mycelium-db/">
     <div class="bar" style="background:#6ab7ff"></div>
     <h3>PyPI</h3>
-    <p><code>mycelium-db==0.2.0</code><br>Wheel and sdist with integrity
+    <p><code>mycelium-db</code><br>Wheel and sdist with integrity
     bundles.</p>
   </a>
-  <a class="card" href="https://pypi.org/project/mycelium-db-native/0.2.0/">
+  <a class="card" href="https://pypi.org/project/mycelium-db-native/">
     <div class="bar" style="background:#7ef0b2"></div>
     <h3>Native PyPI</h3>
-    <p><code>mycelium-db-native==0.2.0</code><br>Linux, macOS, and Windows
+    <p><code>mycelium-db-native</code><br>Linux, macOS, and Windows
     wheels.</p>
   </a>
-  <a class="card" href="https://crates.io/crates/mycelium-db/0.2.0">
+  <a class="card" href="https://crates.io/crates/mycelium-db">
     <div class="bar" style="background:#c6a2ff"></div>
     <h3>crates.io</h3>
-    <p><code>mycelium-db 0.2.0</code><br>Published through trusted
+    <p><code>mycelium-db</code><br>Published through trusted
     publishing.</p>
   </a>
 </div>
 
-<h2>0.2.0 &middot; 2026-12-12</h2>
-<p>First tagged release. The tag is <code>v0.2.0</code>; it is immutable.</p>
-<ul>
-  <li>Remote replication over HTTP and a resumable key cursor.</li>
-  <li>Change-feed rotation, durable consumer checkpoints, and pruning.</li>
-  <li><code>MYCS4</code> codec descriptors and range-readable sections.</li>
-  <li>SQL planner, <code>EXPLAIN</code>, and writable PostgreSQL-wire stage 1.</li>
-  <li>Branches, three-way merge, transactions, backups, and vector shards.</li>
-  <li>Fail-closed hardening for <code>MYCS3</code>, <code>MYCS4</code>, and
-  <code>MYCD3</code>.</li>
-</ul>
-<p>Full notes:
-<a href="https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md">CHANGELOG.md</a>
-&middot; release evidence:
-<a href="https://github.com/dhaupin/mycelium/blob/main/labs/reports/T119_RELEASE.md">T119_RELEASE.md</a>.</p>
-
-<h2>0.1.0 &middot; bootstrap</h2>
-<p>The untagged first upload. It proved the package names and the install
-paths, but it has no release tag and the npm upload has no provenance. Use
-0.2.0.</p>
+<h2>Release ledger</h2>
+<p>Versions and provenance are read from the public registries by the release
+ledger. Historical notes stay in
+<a href="https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
 <h2>Verify a release</h2>
-<pre><code>pip install mycelium-db==0.2.0
-npm install mycelium-db@0.2.0
-cargo add mycelium-db@0.2.0
+<pre><code>VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+pip install mycelium-db==$VERSION
+npm install mycelium-db@$VERSION
+cargo add mycelium-db@$VERSION
 python scripts/check_published.py</code></pre>
 <p>The check compares all four public projects with the local version. The
 release lane is <code>.github/workflows/release.yml</code>; every publish job

@@ -69,13 +69,16 @@ test('browser worker emits a device calibration object', async () => {
   globalThis.self = { postMessage: (message) => messages.push(message) };
   try {
     await import(`../web/public/js/lane-lab-worker.mjs?calibration=${Date.now()}`);
-    globalThis.self.onmessage({ data: { type: 'run', dim: 8, train: 8, queries: 2, runs: 1 } });
+    globalThis.self.onmessage({
+      data: { type: 'run', dim: 8, train: 8, queries: 2, runs: 1, codecVersion: 'test-version' },
+    });
     const done = messages.find((message) => message.type === 'done');
     assert.ok(done, 'worker posted a done message');
     assert.equal(done.calibration.kind, 'float32-dot-64x1000');
     assert.equal(done.calibration.ops, 1000);
     assert.equal(done.calibration.dim, 64);
     assert.ok(done.calibration.elapsed_ms > 0);
+    assert.equal(done.codec_version, 'test-version');
   } finally {
     delete globalThis.self;
   }

@@ -252,7 +252,7 @@ DESCRIPTIONS = {
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
-    "releases": "mycelium-db release history: 0.2.0 is the first tagged, provenance-bearing release on npm, PyPI, and crates.io.",
+    "releases": "mycelium-db release history: the first tagged release carried provenance on npm, PyPI, and crates.io; the release ledger shows the live versions.",
     "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
@@ -338,7 +338,7 @@ def _page(
 </div>
 </nav>
 <main id="main" tabindex="-1">{body}</main>
-<footer>mycelium &middot; 0.2.0 research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
+<footer>mycelium &middot; research preview &middot; &copy; {date.today().year} <a href="https://creadev.org">Creadev.org</a> &middot; <a href="https://www.npmjs.com/package/mycelium-db">npm</a> &middot; <a href="https://pypi.org/project/mycelium-db/">PyPI</a> &middot; <a href="https://crates.io/crates/mycelium-db">crates.io</a> &middot; <a href="/releases">releases</a> &middot; <a href="/scale">scale</a> &middot; <a href="/research">research</a> &middot; <a href="https://github.com/dhaupin/mycelium">source</a> &middot; <a href="https://github.com/dhaupin/mycelium/actions/workflows/test.yml">verify</a> &middot; <a href="/host-policy.json">hosts</a> &middot; built by OpenHands</footer>
 <script>
 (function(){{
   var b=document.getElementById('burger'),l=document.getElementById('links');

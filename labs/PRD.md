@@ -1,6 +1,6 @@
 # PRD - mycelium
 
-**Version:** 0.3.0 research preview
+**Version:** current release; canonical in `pyproject.toml`
 **Status:** active research, working end to end  
 **Updated:** 2026-12-14
 
@@ -59,7 +59,7 @@ project. Every release keeps a clean path:
 
 A benchmark winner that degrades the installed path does not become the default.
 
-## What ships now (0.3.0)
+## What ships now
 
 - Geometry core: duoprisms, intersections, Penrose/cut-and-project helpers,
   regular polytopes, projections.

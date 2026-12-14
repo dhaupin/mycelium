@@ -27,7 +27,16 @@ test('1M rows fail closed with a typed memory error under a small budget', async
 });
 
 test('reports contain aggregate fields only', async () => {
-  const report = await runBench({ workload: 'search', tier: 1_000, seed: 7, dim: 32, queries: 4, k: 10 });
+  const report = await runBench({
+    workload: 'search',
+    tier: 1_000,
+    seed: 7,
+    dim: 32,
+    queries: 4,
+    k: 10,
+    codeVersion: 'test-version',
+  });
+  assert.equal(report.code_version, 'test-version');
   const keys = Object.keys(report).join(' ');
   for (const forbidden of ['vectors', 'payloads', 'keys', 'user_agent', 'userAgent', 'ip_address']) {
     assert.equal(keys.includes(forbidden), false, forbidden);

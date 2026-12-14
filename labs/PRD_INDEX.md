@@ -34,11 +34,11 @@ goes into `DECISIONS.md`.
 
 ## Current next action
 
-**0.3.0 is released (T163).** `v0.3.0` is tagged at `a92c88e`; release run
-`49229716769` is green; npm, PyPI, native PyPI (four wheels), and crates.io
-publish 0.3.0. T164/T165 close the direct 1M p99 and streaming confirmations,
-and T166 is the current 1M service tuning lane. 0.2.0 remains the first tagged
-release; 0.1.0 stays an untagged bootstrap.
+**The current release is tagged (T163).** The tag is pushed at `a92c88e`;
+release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and
+crates.io publish it. T164/T165 close the direct 1M p99 and streaming
+confirmations, and T166 is the current 1M service tuning lane. The bootstrap
+upload stays untagged.
 
 The next product gate is the durable-host 24-hour soak. Then open T42/T52
 collection on the C1 store: roster, proposals, ballots, and receipts already

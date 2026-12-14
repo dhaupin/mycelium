@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import usePageMeta from '../hooks/usePageMeta.js'
 import site, { routeMeta } from '../site.js'
+import releases from '../data/releases.json'
 
 const WORKER = '/js/lane-lab-worker.mjs'
 
@@ -96,6 +97,7 @@ export default function Lab() {
       transformSeed: Math.max(0, Math.min(4294967295, Math.floor(Number(seed) || 0))),
       outlierDims: outliers ? 8 : 0,
       outlierScale: 8,
+      codecVersion: releases.local_version,
     })
   }
 

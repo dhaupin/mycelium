@@ -75,7 +75,7 @@ test('verifier accepts a full 56-lane one-run receipt', () => {
   const full = {
     schema: 'mycelium-browser-job@1',
     task_id: 'local-synthetic-56',
-    codec_version: '0.1.0',
+    codec_version: 'test-version',
     network: false,
     verification: false,
     runs: 1,

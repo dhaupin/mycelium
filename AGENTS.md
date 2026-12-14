@@ -292,7 +292,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-14)
 
-- 0.3.0 pre-release hardening: `pyo3` 0.29.3 and `numpy` 0.29.0 clear
+- Pre-release hardening: `pyo3` 0.29.3 and `numpy` 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
   matcher, not a backtracking regex. `MYCS4` canonical JSON rejects integers
   outside the finite float range. Backup and branch readers reject symlinked
@@ -301,7 +301,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  975 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  976 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
@@ -338,15 +338,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T140_FORMAT_FREEZE.md`.
 - T145: `persist_index=False` drops the 1M snapshot from 224.0 MB to 178.5 MB
   (-20.3%) and rebuilds on open; `snapshot_compresslevel` accepts 0-9.
-- Version: `0.3.0`; tag `v0.3.0` is pushed at `a92c88e`. Release run
+- Version: canonical in `pyproject.toml`; `scripts/check_release.py` guards
+  every surface. The release tag is pushed at `a92c88e`. Release run
   `49229716769` is fully green; npm, PyPI, native PyPI (four wheels), and
-  crates.io publish `0.3.0`, and the `verify` job passed.
+  crates.io publish the release, and the `verify` job passed.
+- T168: static docs and site source carry no product version. The release ledger
+  and `check_published.py` read `pyproject.toml`; `check_release.py` also checks
+  both lockfiles and rejects a version in `web/package.json`;
+  `check_docs.py` rejects release-version literals outside
+  `CHANGELOG.md`, `labs/TASKS.md`, `labs/DECISIONS.md`, and `labs/reports/`.
+  Tests: 976 Python, 247 Node, 27 sidecar.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 975 Python with the native wheel,
+  doctor gates pass; current full suite is 976 Python with the native wheel,
   247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
   15/15.
 
@@ -402,22 +409,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   coreforge PR #183. Production crawl covers the 27 routes plus the 404, and
   the docs crawl covers the docs tree with no broken links; Python 894 passed,
   Node 247 passed.
-- 0.2.0 release: tag `v0.2.0` is pushed at `74b6e31`. Dry run
+- First tagged release: the tag is pushed at `74b6e31`. Dry run
   `48934381562` is green. Release run `48934572916` is fully green after the
   `mycelium-db` trusted publishers were fixed. npm, PyPI, PyPI native, and
-  crates.io publish 0.2.0; npm and both PyPI projects carry provenance.
+  crates.io published it; npm and both PyPI projects carry provenance.
   Evidence: `labs/reports/T119_RELEASE.md`.
 - R0 done: Cloudflare Pages root `web`, output `dist`, Functions
   `web/functions`; local Pages smoke passes.
-- OSS: MIT; all four public projects are live at 0.3.0. The 0.1.0 first
+- OSS: MIT; all four public projects are live at the current release. The first
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
   `mycelium-db`. `.github/workflows/release.yml`
   is the version-gated build/publish lane; no long-lived registry token. A
   dry-run dispatch builds and installs all four native wheels (Linux x86_64,
   Linux aarch64, macOS arm64, Windows x86_64) and skips every publish job. The
-  0.3.0 release carries all four wheels. Trusted Publishers are configured for
-  npm, both PyPI projects, and crates.io; the GitHub environments `npm`,
+  current release carries all four wheels. Trusted Publishers are configured
+  for npm, both PyPI projects, and crates.io; the GitHub environments `npm`,
   `pypi`, and `crates-io` exist.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
@@ -431,16 +438,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: open T42/T52 collection on the C1 store. 0.3.0 is tagged
-  and live; 0.1.0 stays an untagged bootstrap and its registry READMEs are
-  frozen snapshots. The release dry run and non-tag lane are green. C1 now
+- Next product work: open T42/T52 collection on the C1 store. The release is
+  tagged and live; the bootstrap upload stays untagged and its registry READMEs
+  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
   empty, no real ballots exist, and `binding` is false. The lane leaderboard is
   live at `/lanes`; submissions are data-only through
   `experiments/lane_submit.py`. The native PyO3 bridge, Linux x86_64,
   Linux aarch64, macOS arm64, and Windows x86_64 wheel builds, base-E8 JS/WASM
-  decoding, and the PyPI OIDC release workflow are in place. The 0.3.0 release
+  decoding, and the PyPI OIDC release workflow are in place. The current release
   carries all four native wheels.
 - Site discovery: `robots.txt` points at `sitemap.xml` (27 URLs) on the
   canonical host. Google Search Console submission is still manual.
@@ -474,7 +481,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `native-python` matrix builds and tests the Linux x86_64 and Linux aarch64
   wheels; `native-wheel-matrix` builds Linux x86_64, Linux aarch64, macOS
   arm64, and Windows x86_64, then runs the native bridge tests. All four
-  platforms ship in the 0.3.0 native release. The PyO3 methods
+  platforms ship in the current native release. The PyO3 methods
   read contiguous NumPy buffers and return arrays. `nearest_l2` backs all store index searches;
   shadow mode checks its distances against NumPy. E8-PQ flat ADC is ~1.7x faster.
   Portable snapshots can carry `packed-e8`; Python and Node write it, and the
@@ -495,7 +502,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 975 Python with the native wheel, 247 Node; conformance
+- Current suite: 976 Python with the native wheel, 247 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -941,8 +948,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   keys/payloads only for local top-k. 2k x 64D, 4 shards, 100 queries: nprobe 1/2/4 reads
   18.1/36.1/71.9% of snapshot bytes at recall 0.396/0.672/0.996. Receipt:
   `labs/data/vector_fanout_receipt.json`; report: `labs/reports/S3_STREAM.md`.
-- 10M synthetic native build (S3c): with `mycelium-db-native==0.2.0`, 8 isolated
-  key-hash shards, `flat`, compact: recall 0.9940, p50 1005 ms, 0.93 QPS, 4.6 GB
+- 10M synthetic native build (S3c): with the then-published native wheel, 8
+  isolated key-hash shards, `flat`, compact: recall 0.9940, p50 1005 ms, 0.93 QPS, 4.6 GB
   peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. A matched 20k run is
   22.7 s pure versus 1.4 s native. `--isolate-shards` was added because RSS
   accumulated to 8.6 GB in one process; each worker now peaks near 1.4 GB.
@@ -977,12 +984,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   caches per-cell id arrays. `last_timing` and `query_breakdown_ms` expose
   scan/rerank/total. 1M SIFT1M `e8ivf` nprobe 8: recall 0.99849, p50 13.48 ms,
   p99 23.00 ms, 65.7 QPS, 9.62 GB peak (T121: 87.87 ms, 9.98 QPS). p50 target
-  met. T132/T133 later closed the p99 gap; T164 confirms 0.3.0 at recall
-  0.998995, p50 5.60 ms, p99 6.65 ms, 4,815.7 MB peak. Reports:
+  met. T132/T133 later closed the p99 gap; T164 confirms the current release at
+  recall 0.998995, p50 5.60 ms, p99 6.65 ms, 4,815.7 MB peak. Reports:
   `labs/reports/T123_QUERY_FAST_PATH.md`,
   `labs/reports/T164_1M_P99.md`; receipts: `labs/data/t123_1m.json`,
   `labs/data/t164_1m_p99.json`.
-- T164: 0.3.0 1M SIFT1M `e8ivf` nprobe 8 re-run under an 8 GiB cap: recall
+- T164: 1M SIFT1M `e8ivf` nprobe 8 re-run under an 8 GiB cap: recall
   0.998995, p50 5.60 ms, p95 6.40 ms, p99 6.65 ms, 177.4 QPS, 4,815.7 MB peak
   RSS; shell guard peak 5.73 GB. The direct p99 20 ms gate is met. HTTP
   concurrency 4 at nprobe 8 is still p99 24.92 ms; T137's nprobe 4 setting is
@@ -991,10 +998,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   100k control showed identical candidate lists, so this is the documented
   compact tradeoff. Report: `labs/reports/T164_1M_P99.md`; receipt:
   `labs/data/t164_1m_p99.json`.
-- T165: 0.3.0 streaming confirmations. 100k SIFT subset, 4 key-hash shards,
+- T165: streaming confirmations. 100k SIFT subset, 4 key-hash shards,
   `e8ivf`, nprobe 8, compact/warm: recall 0.9950, p50 2.39 ms, p99 3.92 ms,
   356.5 QPS, 318.3 MB peak RSS. 10M synthetic, 8 key-hash shards, `flat`,
-  native 0.3.0: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 0.92 QPS,
+  native: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 0.92 QPS,
   3,971.9 MB peak RSS, 845.729 s build, 1,849,228,840 B snapshot, no failures.
   The 10M run used `--isolate-shards`, `--max-rss-mb 6000`, `--resume`, and an
   8 GB process-tree guard; the temporary shard tree was removed. Report:

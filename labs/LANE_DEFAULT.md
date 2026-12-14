@@ -5,7 +5,7 @@
 - codec: `packed-residual-e8`
 - base bits: 6
 - residual bits: 5
-- since: `0.1.0`
+- since: initial release
 - machine-readable: `labs/data/lane_default.json`
 - 64D example: `e8.v1.d64.b8.q6.r5`
 

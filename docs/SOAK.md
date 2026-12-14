@@ -124,17 +124,17 @@ The 24-hour soak is 16-D and bounded by `--retain-cycles`; its working set is
 tens of MB. The 10M gate is 128-D, memory-bound, and needs the native wheel.
 They share the receipt discipline but not a host profile.
 
-S3c already built 10M synthetic vectors with `mycelium-db-native==0.2.0`:
+S3c already built 10M synthetic vectors with the then-published native wheel:
 8 isolated key-hash shards, `flat`, compact, 0.994 recall@10, p50 1005 ms,
 4.6 GB peak RSS, 1.85 GB snapshot, 832.7 s of shard build time. The SIFT1M 10M
 corpus and a durable host are still open. The runner flags are
 `--isolate-shards` (one subprocess per shard) and `--resume` (skip completed
 shards and rebuild a partial one); see `docs/BENCHMARK.md` and
-`labs/reports/S3_10M_NATIVE.md`. T165 repeated the 10M synthetic build on
-0.3.0: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak RSS, and
-845.7 s of shard build time (`labs/reports/T165_STREAM_030.md`).
+`labs/reports/S3_10M_NATIVE.md`. T165 repeated the 10M synthetic build on the
+current release: recall 0.9940, p50 1005.65 ms, p99 1098.04 ms, 3.97 GB peak
+RSS, and 845.7 s of shard build time (`labs/reports/T165_STREAM_030.md`).
 
-The 0.3.0 native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
+The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source on the host (`docs/NATIVE.md`) only for older
 releases or an unsupported platform. Pure Python is 13-16x slower on the 10M
 build.
