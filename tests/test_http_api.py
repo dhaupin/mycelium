@@ -26,6 +26,46 @@ def make_db(tmp_path, readonly=False):
     return MyceliumDB.open(path, readonly=readonly)
 
 
+def make_e8_db(tmp_path):
+    path = tmp_path / "http-e8.npz"
+    if not path.exists():
+        db = MyceliumDB.open(
+            path,
+            dim=8,
+            index="e8ivf",
+            compact=True,
+            nlist=2,
+            nprobe=1,
+            candidates=4,
+            auto_flush=False,
+            log=False,
+            fsync=False,
+            persist_index=False,
+        )
+        rng = np.random.default_rng(5)
+        db.put_many([f"e{index}" for index in range(30)], rng.normal(size=(30, 8)))
+        db.flush()
+        db.close()
+    return MyceliumDB.open(path, readonly=True)
+
+
+def calibration_receipt():
+    return {
+        "schema": "mycelium-search-perf@1",
+        "index": "e8ivf",
+        "corpus": {"name": "http", "dim": 8, "count": 30},
+        "rows": [
+            {
+                "plan": {"kind": "fixed", "nprobe": 1, "candidates": 4},
+                "recall_at_10": 0.9,
+                "p50_ms": 0.1,
+                "p99_ms": 0.2,
+                "qps": 1000,
+            }
+        ],
+    }
+
+
 @pytest.fixture()
 def server(tmp_path):
     db = make_db(tmp_path)
@@ -660,6 +700,59 @@ def test_constructor_rejects_bad_limits(tmp_path):
             HttpApiServer(db, request_timeout=float("nan"))
         with pytest.raises(ValueError):
             HttpApiServer(db, worker_id=-1)
+    finally:
+        db.close()
+
+
+def test_server_calibration_plans_budgeted_and_unbudgeted_searches(tmp_path):
+    db = make_e8_db(tmp_path)
+    api = HttpApiServer(db, calibration=calibration_receipt())
+    api.start()
+    try:
+        status, health = call(api, "GET", "/health")
+        assert status == 200
+        assert health["calibration"] == {
+            "index": "e8ivf",
+            "dim": 8,
+            "lane": None,
+            "rows": 1,
+        }
+
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/search",
+            {
+                "vector": [0.1] * 8,
+                "k": 3,
+                "budget": {"recall_target": 0.5},
+            },
+        )
+        assert status == 200
+        assert body["explain"]["nprobe"] == 1
+        assert body["explain"]["candidates"] == 4
+        assert body["explain"]["estimated_recall"] == 0.9
+        assert body["explain"]["recall_target_met"] is True
+
+        status, body = call(
+            api,
+            "POST",
+            "/v1/collections/documents/search",
+            {"vector": [0.1] * 8, "k": 3},
+        )
+        assert status == 200
+        assert body["explain"]["estimated_recall"] == 0.9
+        assert body["explain"]["fallback"] is None
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_server_calibration_rejects_an_index_mismatch(tmp_path):
+    db = make_db(tmp_path)
+    try:
+        with pytest.raises(ValueError, match="index"):
+            HttpApiServer(db, calibration=calibration_receipt())
     finally:
         db.close()
 

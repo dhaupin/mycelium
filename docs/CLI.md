@@ -80,6 +80,7 @@ serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
             [--vector NAME] [--token TOKEN] [--api-key TOKEN:SCOPE]
             [--cors ORIGIN] [--max-body BYTES] [--read-only]
             [--native-threads N] [--nprobe N] [--candidates N]
+            [--calibration FILE]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
@@ -131,7 +132,7 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
 | `replicate` | Incrementally copy one local database into another. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup. |
+| `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
@@ -329,6 +330,9 @@ python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --where '{"bucket": 2}' --explain
 python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
   --budget '{"bytes_budget": 250000, "recall_target": 0.95}' --json
+python -m mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 \
+  --budget '{"recall_target": 0.95}' \
+  --calibration labs/data/search_perf_sift1m.json --json
 python -m mycelium get-many demo.npz --keys '["doc-1","missing"]' --json
 python -m mycelium delete-prefix demo.npz --prefix scratch- --limit 100 --json
 python -m mycelium update demo.npz --key doc-1 \

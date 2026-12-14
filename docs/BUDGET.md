@@ -64,20 +64,60 @@ The budget fields are all optional:
 - `shards` is `1` for a single database. Sharded fanout will report the actual
   shard count when the sharded search surface adopts the same record.
 
+## Calibration-backed plans
+
+A calibration receipt turns measured search rows into a planner input:
+
+```bash
+python -m experiments.search_perf \
+  --corpus sift1m --data-dir /data/sift-128-euclidean.hdf5 \
+  --queries 200 --out labs/data/search_perf_sift1m.json
+```
+
+```python
+from mycelium import MyceliumDB, SearchCalibration
+
+calibration = SearchCalibration.from_receipt(
+    "labs/data/search_perf_sift1m.json"
+)
+result = db.search_with_budget(
+    query,
+    k=10,
+    budget={"recall_target": 0.98, "latency_budget_ms": 10},
+    calibration=calibration,
+)
+print(result.explain.to_dict())
+```
+
+The calibration must match the index and dimension. Only fixed-plan rows are
+eligible; adaptive rows stay in the receipt for analysis. The planner picks the
+lowest-p99 row that meets the recall target and optional p99 budget. Without a
+recall target it picks the fastest fixed row under the optional p99 and byte
+limits. If no row meets a recall request, it returns
+`fallback="calibration_no_plan"` and `budget_met=false` instead of inventing a
+recall estimate.
+
+Calibration is corpus-specific evidence, not a guarantee. Re-run the harness
+when the corpus, lane, index, or query distribution changes. The default lane
+and default `nprobe`/`candidates` do not change when a calibration is used.
+
 ## CLI
 
 ```bash
 mycelium search ./vectors.npz \
   --vector '[0.1, 0.2, 0.3, 0.4]' \
   --budget '{"bytes_budget": 250000, "recall_target": 0.95}' \
+  --calibration labs/data/search_perf_sift1m.json \
   --json
 ```
 
 The output has a `budget` object with the same fields as `explain`. `--source
-codes` ranks decoded codes; it requires a compact database.
+codes` ranks decoded codes; it requires a compact database. A calibration
+without a budget selects the fastest measured fixed plan, so `--calibration`
+alone is a useful smoke test.
 
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_search_budget.py tests/test_cli.py
+python -m pytest -q tests/test_search_budget.py tests/test_search_calibration.py tests/test_search_perf.py tests/test_cli.py
 ```

@@ -233,6 +233,7 @@ python -m experiments.reliability --soak-only --soak-dir /tmp/soak --soak-second
 python -m experiments.reliability --resume --soak-dir /tmp/soak --soak-seconds 86400 --retain-cycles 100
 python -m experiments.baselines --data /workspace/data/sift-128-euclidean.hdf5
 python -m experiments.lane_sweep
+python -m experiments.search_perf --count 100000 --dim 64 --queries 200
 python -m experiments.replica_slo --out labs/data/s4_replicas.json
 python -m experiments.replica_memory --count 100000 --dim 64 --workers 4
 python -m experiments.sharded_db
@@ -301,7 +302,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   symlinked backup/branch/lane manifests and branch `HEAD`, turns search-budget,
   SQL/planner, CLI-vector, timeout, and fit-threshold numeric overflow into
   validation errors, and validates canonical JSON keys before sorting. Gates:
-  976 Python, 247 Node, 16 Rust, `cargo audit` clean.
+  996 Python, 247 Node, 16 Rust, `cargo audit` clean.
 - Community audit ladder: `scripts/ops/audit.py` wraps the S0 scale and S5
   soak harnesses. Work defaults to `~/.local/share/mycelium/audit`; raw
   receipts get a `mycelium-audit@1` host envelope. `sift100k` uses the first
@@ -347,13 +348,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   both lockfiles and rejects a version in `web/package.json`;
   `check_docs.py` rejects release-version literals outside
   `CHANGELOG.md`, `labs/TASKS.md`, `labs/DECISIONS.md`, and `labs/reports/`.
-  Tests: 976 Python, 247 Node, 27 sidecar.
+  Tests at that pass: 976 Python, 247 Node, 27 sidecar.
 - Coreforge cutover (2026-12-13): `site.config.js` + `web/src` + `web/public`
   build all 27 routes; `web/dist` is generated and ignored. The docs lane is
   `.github/workflows/docs-deploy.yml` at `https://docs.creadev.org/mycelium`;
   `staging-ff-sync.yml` keeps `staging` a fast-forward mirror. ADR-56.
   Preview: D4, duoprism, Penrose, and research render; build 27/27; the site
-  doctor gates pass; current full suite is 976 Python with the native wheel,
+  doctor gates pass; current full suite is 996 Python with the native wheel,
   247 Node, and 16 Rust; CI also runs the pure-Python path; geometry tests
   15/15.
 
@@ -502,7 +503,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
   writes; `--read-only` opts out. Trust auth only; no TLS or joins.
   `docs/SQL.md`.
-- Current suite: 976 Python with the native wheel, 247 Node; conformance
+- Current suite: 996 Python with the native wheel, 247 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -1134,3 +1135,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/t138_auto_profile.json`. T166 supersedes the 32-list auto setting
   for new large collections with a 256-list cap; T138 remains the historical
   first slice.
+- T171: `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with
+  exact truth; `SearchCalibration` feeds `search_with_budget()`. The harness
+  accepts `--index`, `--nlist`, `--cell-scale`, `--no-affine`,
+  `--train-sample`, and `--index-seed`. Synthetic 100k and 1M data show a
+  128-list knee, but SIFT1M (T166) keeps the 256-list-cap auto profile at
+  `nlist=244, nprobe=23`; the branch does not change `kv.py`. Report:
+  `labs/reports/T171_SEARCH_PERF.md`.
+- T172: the calibration is usable from the operator surfaces. `mycelium search
+  --calibration FILE` applies a measured plan to `--budget`; `serve-http
+  --calibration FILE` loads one receipt for `/v1/collections/{name}/search`.
+  `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup
+  and fail closed; `/health` reports `calibration: {index, dim, lane, rows}`.
+  Without a recall target, `search_with_budget(calibration=...)` selects the
+  fastest measured fixed plan under the p99/byte limits. Report:
+  `labs/reports/T172_CALIBRATION_SURFACE.md`; tests:
+  `tests/test_search_calibration.py`, `tests/test_http_api.py`,
+  `tests/test_cli.py`, `tests/test_http_replicas.py`.
+- T173: the no-native top-k fallback uses `numpy.argpartition` plus a
+  distance/index `lexsort` when `k < rows`, and a stable argsort when `k` covers
+  the set. It keeps the native distance-then-index tie order. A 100k x 64
+  top-10 microbenchmark measured 5.30-5.80 ms with argsort and 1.32-1.77 ms
+  with the new path. Report: `labs/reports/T173_TOPK_FALLBACK.md`; tests:
+  `tests/test_l2.py`.

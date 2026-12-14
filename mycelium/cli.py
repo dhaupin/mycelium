@@ -28,6 +28,7 @@ from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
 from .portable_reader import load_portable
 from .remote import HttpRangeSource, RemoteSnapshot
+from .search_calibration import SearchCalibration
 from .replication import (
     HttpReplicationTarget,
     ReplicationConflict,
@@ -824,14 +825,20 @@ def cmd_search(args) -> dict:
         query = _parse_vector(args.vector, db.dim)
         plan = db.plan_filter(where) if args.explain else None
         budget_data = _loads(args.budget, "--budget") if args.budget is not None else None
+        calibration = (
+            SearchCalibration.from_receipt(args.calibration)
+            if args.calibration is not None
+            else None
+        )
         budget_explain = None
-        if budget_data is not None:
+        if budget_data is not None or calibration is not None:
             result = db.search_with_budget(
                 query,
                 k=args.k,
                 where=where,
-                budget=budget_data,
+                budget=budget_data if budget_data is not None else {},
                 source=args.source,
+                calibration=calibration,
             )
             matches = result.matches
             budget_explain = result.explain.to_dict()
@@ -1190,6 +1197,11 @@ def cmd_serve_http(args) -> dict:
         if value is not None and value < 1:
             raise ValidationError(f"--{name} must be positive")
     api_keys = _parse_api_keys(args.api_key)
+    calibration = (
+        SearchCalibration.from_receipt(args.calibration)
+        if args.calibration is not None
+        else None
+    )
     if args.workers < 1:
         raise ValidationError("--workers must be positive")
     if args.workers > 1:
@@ -1215,6 +1227,7 @@ def cmd_serve_http(args) -> dict:
             warm_index=args.warm_index,
             preload=args.preload,
             native_in_workers=args.native_in_workers,
+            calibration=calibration,
         )
         try:
             cluster.start()
@@ -1262,6 +1275,7 @@ def cmd_serve_http(args) -> dict:
         max_body=args.max_body,
         max_concurrent=args.max_concurrent,
         request_timeout=args.request_timeout,
+        calibration=calibration,
     )
     try:
         print(
@@ -1802,6 +1816,10 @@ def build_parser() -> argparse.ArgumentParser:
         "max_candidates, nprobe, source",
     )
     search.add_argument(
+        "--calibration",
+        help="mycelium-search-perf@1 receipt; choose a measured plan for --budget",
+    )
+    search.add_argument(
         "--source",
         choices=("vectors", "codes"),
         help="score stored vectors or decoded codes",
@@ -2003,6 +2021,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve_http.add_argument("--nprobe", type=int)
     serve_http.add_argument("--candidates", type=int)
+    serve_http.add_argument(
+        "--calibration",
+        help="mycelium-search-perf@1 receipt for budgeted searches",
+    )
     serve_http.add_argument("--max-concurrent", type=int)
     serve_http.add_argument("--request-timeout", type=float)
     serve_http.add_argument("--workers", type=int, default=1)
