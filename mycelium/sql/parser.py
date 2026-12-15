@@ -75,6 +75,8 @@ KEYWORDS = {
     "PRIMARY",
     "KEY",
     "EXPLAIN",
+    "QUERY",
+    "PLAN",
     "ANALYZE",
     "VERBOSE",
     "FORMAT",
@@ -480,6 +482,7 @@ class ExplainStatement:
     analyze: bool = False
     verbose: bool = False
     format: str = "text"
+    query_plan: bool = False
 
 
 @dataclass(frozen=True)
@@ -790,28 +793,40 @@ class Parser:
             raise SQLSyntaxError(
                 f"expected a column type, found {token.value or token.kind}"
             )
+        raw = token.value
         name = token.value.lower()
         if (
             name == "double"
             and self.peek().kind in ("IDENT", "KEYWORD")
             and self.peek().value.upper() == "PRECISION"
         ):
-            self.advance()
+            precision = self.advance()
+            raw = f"{raw} {precision.value}"
             name = "double precision"
         if self.match("PUNCT", "("):
             depth = 1
+            raw += "("
             while depth:
                 token = self.advance()
                 if token.kind == "EOF":
                     raise SQLSyntaxError("unterminated column type")
+                raw += token.value
                 if token.kind == "PUNCT" and token.value == "(":
                     depth += 1
                 elif token.kind == "PUNCT" and token.value == ")":
                     depth -= 1
-        return name
+        return raw
 
     def parse_explain(self) -> ExplainStatement:
         self.expect_keyword("EXPLAIN")
+        query_plan = False
+        if self.match_keyword("QUERY"):
+            self.expect_keyword("PLAN")
+            if self.dialect.name != "sqlite":
+                raise SQLSyntaxError(
+                    "EXPLAIN QUERY PLAN is only supported by the sqlite dialect"
+                )
+            query_plan = True
         analyze = self.match_keyword("ANALYZE")
         verbose = self.match_keyword("VERBOSE")
         output_format = "text"
@@ -833,7 +848,9 @@ class Parser:
                     break
             self.expect("PUNCT", ")")
         statement = self._parse_statement()
-        return ExplainStatement(statement, analyze, verbose, output_format)
+        return ExplainStatement(
+            statement, analyze, verbose, output_format, query_plan
+        )
 
     def parse_with(self) -> SelectStatement:
         self.expect_keyword("WITH")

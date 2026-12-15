@@ -184,7 +184,7 @@ def test_d1_meta_tracks_changes_and_ignored_inserts(server):
     assert body["result"][0]["meta"]["changed_db"] is True
 
 
-def test_d1_errors_and_batch_rejection(server):
+def test_d1_errors_and_batch(server):
     api, _ = server
     status, body = call(
         api, "POST", "/query", {"sql": "SELECT * FROM missing"}
@@ -194,10 +194,54 @@ def test_d1_errors_and_batch_rejection(server):
     assert body["result"] is None
     assert body["errors"][0]["code"] == "42P01"
 
-    status, body = call(api, "POST", "/query", [{"sql": "SELECT 1"}])
+    status, body = call(
+        api,
+        "POST",
+        "/query",
+        [{"sql": "SELECT 1 AS one"}, {"sql": "SELECT 2 AS two"}],
+    )
+    assert status == 200
+    assert body["success"] is True
+    assert len(body["result"]) == 2
+    assert body["result"][0]["results"] == [{"one": 1}]
+    assert body["result"][1]["results"] == [{"two": 2}]
+    assert [page["meta"]["rows_read"] for page in body["result"]] == [1, 1]
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        [
+            {
+                "sql": "INSERT INTO documents (id, embedding, title) "
+                "VALUES ('g', '[0,0,0,1]', 'gamma2')"
+            },
+            {"sql": "SELECT title FROM documents WHERE id = 'g'"},
+        ],
+    )
+    assert status == 200
+    assert body["result"][0]["meta"]["changes"] == 1
+    assert body["result"][0]["meta"]["changed_db"] is True
+    assert body["result"][1]["results"] == [{"title": "gamma2"}]
+
+    status, body = call(api, "POST", "/query", [])
     assert status == 400
     assert body["success"] is False
-    assert "batch" in body["errors"][0]["message"]
+    assert "at least one" in body["errors"][0]["message"]
+
+    status, body = call(
+        api, "POST", "/query", [{"sql": "SELECT 1"}, "bad"]
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert "objects" in body["errors"][0]["message"]
+
+    status, body = call(
+        api, "POST", "/query", [{"sql": "SELECT 1"}] * 101
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert "at most 100" in body["errors"][0]["message"]
 
     status, body = call(api, "POST", "/query", {"sql": "BEGIN"})
     assert status == 400
@@ -322,4 +366,4 @@ def test_d1_http_receipt():
     receipt = run()
     assert receipt["format"] == "mycelium-sqlite-http@1"
     assert receipt["failed"] == 0
-    assert receipt["passed"] == len(receipt["checks"]) == 7
+    assert receipt["passed"] == len(receipt["checks"]) == 8

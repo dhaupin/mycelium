@@ -32,64 +32,41 @@
     "changes",
     "pragma-table-info",
     "pragma-index-list",
-    "pragma-database-list"
+    "pragma-database-list",
+    "affinity-dynamic-types",
+    "returning",
+    "explain-query-plan"
   ],
   "cases": {
-    "steps": 78,
-    "total": 33
+    "steps": 92,
+    "total": 36
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "9901d3f912568ebd01e4541d942606f8c87495127a51d3170321e8e9f6396d0e",
+  "corpus_sha256": "7e672c70aa6f06946d4c7572726520e16aea025b38999de2c7e45edd6e869de2",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-15T08:25:32+00:00",
+  "generated_at": "2026-12-15T08:48:19+00:00",
   "implemented": true,
-  "next_gate": "SQ5",
+  "next_gate": "done",
   "notes": {
+    "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
     "file_format": "No .sqlite file is read or written.",
+    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
+    "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
     "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it."
   },
   "planned": {
-    "by_gate": {
-      "SQ5": 3
-    },
-    "features": [
-      {
-        "body": [
-          {
-            "sql": "SELECT 1"
-          },
-          {
-            "sql": "SELECT 2"
-          }
-        ],
-        "gate": "SQ5",
-        "http": "POST /query",
-        "id": "d1-batch",
-        "reason": "D1 batch semantics are later; no atomicity claim."
-      },
-      {
-        "gate": "SQ5",
-        "id": "returning",
-        "reason": "SQLite 3.35 supports RETURNING; the shared engine already has it for PostgreSQL and MySQL.",
-        "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id"
-      },
-      {
-        "gate": "SQ5",
-        "id": "explain-query-plan",
-        "reason": "SQLite-shaped plan output is later; use the shared EXPLAIN JSON first.",
-        "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'"
-      }
-    ],
+    "by_gate": {},
+    "features": [],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "d81ffca4b78fd36c4e58afceb532adba4d49e967aed7a3a4fb526314459eac5e",
-    "total": 3
+    "sha256": "92662b5b25897c06a5411a3461e8a3f5d82115f86275bafdf4a134f01ac39607",
+    "total": 0
   },
   "unsupported": {
     "by_status": {
-      "later": 7,
+      "later": 6,
       "never": 8
     },
     "features": [
@@ -149,11 +126,6 @@
         "status": "later"
       },
       {
-        "id": "dynamic-type-affinity",
-        "reason": "The first slice uses declared types and existing coercion; affinity is SQ5.",
-        "status": "later"
-      },
-      {
         "id": "window-functions",
         "reason": "Not in the shared SQL executor.",
         "status": "later"
@@ -170,7 +142,7 @@
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "ac9890b2268a1a4ec2775cd2cbfde13ab99d4421b18f13ecb99fd1a0dec7f629",
-    "total": 15
+    "sha256": "b3d8e6b947b8d3859e5547aa6a1fe2f7c266347246de2ef0bf4b99c2d6ed160a",
+    "total": 14
   }
 }

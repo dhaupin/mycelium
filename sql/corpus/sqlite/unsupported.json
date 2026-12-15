@@ -58,11 +58,6 @@
       "reason": "No hidden rowid, so WITHOUT ROWID is not meaningful in v1."
     },
     {
-      "id": "dynamic-type-affinity",
-      "status": "later",
-      "reason": "The first slice uses declared types and existing coercion; affinity is SQ5."
-    },
-    {
       "id": "window-functions",
       "status": "later",
       "reason": "Not in the shared SQL executor."

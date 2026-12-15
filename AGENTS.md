@@ -1274,34 +1274,45 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ4: the SQLite dialect is registered and the 33-case corpus
-  passes 33/33. `SQLITE` enables `?`/`?NNN` and named parameters, block
+- SQ0-SQ5: the SQLite dialect is registered and the 36-case corpus
+  passes 36/36. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
   `excluded.*`, `CREATE TABLE [IF NOT EXISTS]` / `DROP TABLE [IF EXISTS]`,
   `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`,
-  `changes()`, and `PRAGMA table_info|index_list|database_list`. A declared
-  table needs one `TEXT PRIMARY KEY` and one `BLOB` vector column; `NOT NULL`
-  is enforced and the schema persists in `<database>.schema.json`. `rowid` is
-  the primary key and is not part of `SELECT *`. The SQLite-only forms are
-  rejected by PostgreSQL and MySQL. Receipts:
+  `changes()`, `PRAGMA table_info|index_list|database_list`,
+  `EXPLAIN QUERY PLAN`, and SQLite type affinity. A declared table needs one
+  `TEXT PRIMARY KEY` and one `BLOB` vector column; `NOT NULL` is enforced and
+  the schema persists in `<database>.schema.json`, including the original
+  declared type. `rowid` is the primary key and is not part of `SELECT *`.
+  The SQLite-only forms are rejected by PostgreSQL and MySQL. Receipts:
   `labs/data/sql_corpus_sqlite_receipt.json`,
   `labs/data/sqlite_corpus_plan.json`, `labs/data/sqlite_http_receipt.json`;
   tests: `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`,
   `tests/test_sqlite_ddl.py`, `tests/test_sqlite_sq3.py`,
-  `tests/test_sqlite_http.py`; reports: `labs/reports/SQ1_SQLITE_SELECT.md`,
-  `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
-  `labs/reports/SQ4_SQLITE_HTTP.md`.
+  `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`; reports:
+  `labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
+  `labs/reports/SQ3_SQLITE_CATALOG.md`, `labs/reports/SQ4_SQLITE_HTTP.md`,
+  `labs/reports/SQ5_SQLITE_AFFINITY.md`.
 - SQ4: `mycelium/http_api.py` adds D1-style `POST /query` and `POST /execute`
   (plus `/d1/...` and `/v1/d1/...` aliases). They always use the SQLite
   grammar, return the D1 envelope `{success, errors, messages, result}` with
-  per-page `results` and `meta`, and require write scope for writes. Batch
-  bodies, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected.
-  `meta.last_row_id` is the written text key. `python -m
-  experiments.sqlite_http_receipt` passes 7/7.
-- Sequence: MySQL first, SQLite second. C7b and SQ0-SQ4 are closed; SQ5
-  (dynamic affinity and the remaining planned features) is next.
+  per-page `results` and `meta`, and require write scope for writes. A JSON
+  array body is a batch of up to 100 statements, executed sequentially with no
+  atomicity claim. Transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are
+  rejected. `meta.last_row_id` is the written text key. `python -m
+  experiments.sqlite_http_receipt` passes 8/8.
+- SQ5: `mycelium/sql/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and
+  NUMERIC affinity; non-numeric text stays text, and declared types survive a
+  reopen. SQLite comparisons apply column affinity and order storage classes.
+  Ordered range predicates fall back to an exact scan instead of a numeric
+  payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
+  `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
+  DELETE. PostgreSQL and MySQL keep strict coercion. The SQLite planned list is
+  empty; 14 features remain explicitly unsupported.
+- Sequence: MySQL first, SQLite second. C7b and SQ0-SQ5 are closed. The next
+  SQLite work is maintenance or a new corpus-backed subset decision.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

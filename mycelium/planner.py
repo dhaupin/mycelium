@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from .sql.affinity import apply_sqlite_affinity
 from .sql.parser import (
     Binary,
     ColumnRef,
@@ -92,9 +93,10 @@ def build_select_plan(
     limit: int | None,
     offset: int,
     budget=None,
+    dialect: str | None = None,
 ) -> SelectPlan:
     where = (
-        to_json_filter(statement.where, table, params)
+        to_json_filter(statement.where, table, params, dialect)
         if statement.where is not None
         else None
     )
@@ -171,18 +173,22 @@ def resolve_alias(statement: SelectStatement, expression):
     return expression
 
 
-def to_json_filter(expression, table, params):
+def to_json_filter(expression, table, params, dialect: str | None = None):
     if isinstance(expression, Binary):
         if expression.op in ("AND", "OR"):
             children = [
-                to_json_filter(expression.left, table, params),
-                to_json_filter(expression.right, table, params),
+                to_json_filter(expression.left, table, params, dialect),
+                to_json_filter(expression.right, table, params, dialect),
             ]
             if any(child is None for child in children):
                 return None
             return {"$and" if expression.op == "AND" else "$or": children}
         if expression.op in COMPARISONS:
-            field, value = _field_and_value(expression, table, params)
+            if dialect == "sqlite" and expression.op in ("<", "<=", ">", ">="):
+                # SQLite orders storage classes, so a numeric payload index
+                # cannot represent "text is greater than any number".
+                return None
+            field, value = _field_and_value(expression, table, params, dialect)
             if field is None:
                 return None
             operator = COMPARISONS[expression.op]
@@ -194,7 +200,9 @@ def to_json_filter(expression, table, params):
             values = [_literal(value, params) for value in expression.right.values]
             if any(value is _UNSUPPORTED for value in values):
                 return None
-            coerced = [_coerce(value, table, field) for value in values]
+            coerced = [
+                _coerce(value, table, field, dialect) for value in values
+            ]
             if any(value is _UNSUPPORTED for value in coerced):
                 return None
             return {field: {"$in": coerced}}
@@ -206,8 +214,8 @@ def to_json_filter(expression, table, params):
             high = _literal(expression.right.values[1], params)
             if low is _UNSUPPORTED or high is _UNSUPPORTED:
                 return None
-            low = _coerce(low, table, field)
-            high = _coerce(high, table, field)
+            low = _coerce(low, table, field, dialect)
+            high = _coerce(high, table, field, dialect)
             if low is _UNSUPPORTED or high is _UNSUPPORTED:
                 return None
             return {field: {"$gte": low, "$lte": high}}
@@ -219,13 +227,13 @@ def to_json_filter(expression, table, params):
     return None
 
 
-def _field_and_value(expression: Binary, table, params):
+def _field_and_value(expression: Binary, table, params, dialect: str | None = None):
     left_field = _payload_field(expression.left, table)
     if left_field is not None:
         value = _literal(expression.right, params)
         if value is _UNSUPPORTED:
             return None, None
-        value = _coerce(value, table, left_field)
+        value = _coerce(value, table, left_field, dialect)
         if value is _UNSUPPORTED:
             return None, None
         return left_field, value
@@ -234,7 +242,7 @@ def _field_and_value(expression: Binary, table, params):
         value = _literal(expression.left, params)
         if value is _UNSUPPORTED:
             return None, None
-        value = _coerce(value, table, right_field)
+        value = _coerce(value, table, right_field, dialect)
         if value is _UNSUPPORTED:
             return None, None
         return right_field, value
@@ -281,13 +289,18 @@ def _literal(expression, params):
     return _UNSUPPORTED
 
 
-def _coerce(value, table, field: str):
+def _coerce(value, table, field: str, dialect: str | None = None):
     try:
-        data_type = table.column(field).data_type.lower()
+        column = table.column(field)
     except KeyError:
         return value
+    data_type = column.data_type.lower()
     if value is None:
         return None
+    if dialect == "sqlite":
+        return apply_sqlite_affinity(
+            value, column.declared_type or column.data_type
+        )
     try:
         if data_type in ("bigint", "integer", "smallint"):
             return int(float(value)) if isinstance(value, str) else int(value)

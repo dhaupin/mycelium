@@ -1,4 +1,4 @@
-"""Exercise the SQ4 D1-style SQLite HTTP endpoints and write a receipt.
+"""Exercise the SQ4/SQ5 D1-style SQLite HTTP endpoints and write a receipt.
 
     python -m experiments.sqlite_http_receipt
     python -m experiments.sqlite_http_receipt --json
@@ -156,14 +156,43 @@ def run() -> dict:
                 "PRAGMA table_info through D1",
             )
 
-            status, body = _call(api, "/query", [{"sql": "SELECT 1"}])
+            status, body = _call(
+                api,
+                "/query",
+                [{"sql": "SELECT 1 AS one"}, {"sql": "SELECT 2 AS two"}],
+            )
             _record(
                 checks,
-                "batch-rejected",
+                "batch-query",
                 status,
                 body,
-                lambda http, value: http == 400 and value["success"] is False,
-                "D1 batch remains SQ5",
+                lambda http, value: http == 200
+                and value["success"] is True
+                and [page["results"] for page in value["result"]]
+                == [[{"one": 1}], [{"two": 2}]],
+                "D1 batch result pages",
+            )
+
+            status, body = _call(
+                api,
+                "/execute",
+                [
+                    {
+                        "sql": "INSERT INTO documents (id, embedding, title) "
+                        "VALUES ('e', '[0,0,0,1]', 'epsilon')"
+                    },
+                    {"sql": "SELECT title FROM documents WHERE id = 'e'"},
+                ],
+            )
+            _record(
+                checks,
+                "batch-write-read",
+                status,
+                body,
+                lambda http, value: http == 200
+                and value["result"][0]["meta"]["changes"] == 1
+                and value["result"][1]["results"] == [{"title": "epsilon"}],
+                "D1 batch write then read",
             )
 
             status, body = _call(

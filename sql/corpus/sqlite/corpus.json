@@ -1267,12 +1267,254 @@
           }
         }
       ]
+    },
+    {
+      "id": "affinity-dynamic-types",
+      "steps": [
+        {
+          "sql": "DROP TABLE documents",
+          "expect": {
+            "tag": "DROP TABLE"
+          }
+        },
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, n INTEGER, r REAL, t TEXT, num NUMERIC, flag BOOLEAN)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('a', '[1,0,0,0]', '10', '10', 10, '3.0', '1')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('b', '[0,1,0,0]', '3.5', '3.5', 3.5, '3.5', 0)",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('c', '[0,0,1,0]', 'abc', 'abc', 'abc', 'abc', 'abc')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, n, r, t, num, flag, typeof(n), typeof(r), typeof(t), typeof(num), typeof(flag) FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "n",
+              "r",
+              "t",
+              "num",
+              "flag",
+              "typeof",
+              "typeof",
+              "typeof",
+              "typeof",
+              "typeof"
+            ],
+            "rows": [
+              [
+                "a",
+                10,
+                10.0,
+                "10",
+                3,
+                1,
+                "integer",
+                "real",
+                "text",
+                "integer",
+                "integer"
+              ],
+              [
+                "b",
+                3.5,
+                3.5,
+                "3.5",
+                3.5,
+                0,
+                "real",
+                "real",
+                "text",
+                "real",
+                "integer"
+              ],
+              [
+                "c",
+                "abc",
+                "abc",
+                "abc",
+                "abc",
+                "abc",
+                "text",
+                "text",
+                "text",
+                "text",
+                "text"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE n = '3.5' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE t = 10 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents WHERE n > '3' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "returning",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id, title",
+          "expect": {
+            "tag": "INSERT 0 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "d",
+                "delta"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "UPDATE documents SET title = 'delta2' WHERE id = 'd' RETURNING id, title",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "d",
+                "delta2"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "DELETE FROM documents WHERE id = 'd' RETURNING id",
+          "expect": {
+            "tag": "DELETE 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "d"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "explain-query-plan",
+      "steps": [
+        {
+          "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "id",
+              "parent",
+              "notused",
+              "detail"
+            ],
+            "rows": [
+              [
+                1,
+                0,
+                0,
+                "SCAN documents"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "EXPLAIN QUERY PLAN SELECT 1",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "id",
+              "parent",
+              "notused",
+              "detail"
+            ],
+            "rows": [
+              [
+                1,
+                0,
+                0,
+                "SCAN CONSTANT ROW"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {
     "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
     "file_format": "No .sqlite file is read or written.",
-    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only."
+    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
+    "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
+    "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
+    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns."
   }
 }

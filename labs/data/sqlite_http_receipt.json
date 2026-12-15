@@ -31,9 +31,15 @@
       "status": "pass"
     },
     {
-      "detail": "D1 batch remains SQ5",
-      "http": 400,
-      "name": "batch-rejected",
+      "detail": "D1 batch result pages",
+      "http": 200,
+      "name": "batch-query",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batch write then read",
+      "http": 200,
+      "name": "batch-write-read",
       "status": "pass"
     },
     {
@@ -43,13 +49,13 @@
       "status": "pass"
     }
   ],
-  "elapsed_ms": 517.742,
+  "elapsed_ms": 520.369,
   "endpoints": {
     "execute": "/execute",
     "query": "/query"
   },
   "failed": 0,
   "format": "mycelium-sqlite-http@1",
-  "generated_at": "2026-12-15T08:34:20+00:00",
-  "passed": 7
+  "generated_at": "2026-12-15T08:48:20+00:00",
+  "passed": 8
 }

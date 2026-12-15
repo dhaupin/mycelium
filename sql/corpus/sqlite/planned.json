@@ -1,32 +1,5 @@
 {
   "version": 1,
   "dialect": "sqlite",
-  "features": [
-    {
-      "id": "d1-batch",
-      "http": "POST /query",
-      "body": [
-        {
-          "sql": "SELECT 1"
-        },
-        {
-          "sql": "SELECT 2"
-        }
-      ],
-      "gate": "SQ5",
-      "reason": "D1 batch semantics are later; no atomicity claim."
-    },
-    {
-      "id": "returning",
-      "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id",
-      "gate": "SQ5",
-      "reason": "SQLite 3.35 supports RETURNING; the shared engine already has it for PostgreSQL and MySQL."
-    },
-    {
-      "id": "explain-query-plan",
-      "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
-      "gate": "SQ5",
-      "reason": "SQLite-shaped plan output is later; use the shared EXPLAIN JSON first."
-    }
-  ]
+  "features": []
 }

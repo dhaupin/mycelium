@@ -59,6 +59,7 @@ D1_WRITE_STATEMENTS = (
     DropTableStatement,
 )
 D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
+D1_MAX_BATCH = 100
 D1_UNSUPPORTED_STATEMENTS = (
     ExplainStatement,
     ShowStatement,
@@ -462,6 +463,7 @@ class _Handler(BaseHTTPRequestHandler):
                         {
                             "name": column.name,
                             "type": column.data_type,
+                            "declared_type": column.declared_type,
                             "nullable": column.nullable,
                         }
                         for column in table.columns
@@ -522,10 +524,39 @@ class _Handler(BaseHTTPRequestHandler):
             self._d1_error(400, str(error), "22023")
 
     def _d1_inner(self, endpoint: str):
-        api = self.server.api
         body = self._body(allow_list=True)
         if isinstance(body, list):
-            raise ValueError("D1 batch queries are not supported yet (SQ5)")
+            if not body:
+                raise ValueError("D1 batch must contain at least one statement")
+            if len(body) > D1_MAX_BATCH:
+                raise ValueError(
+                    f"D1 batch supports at most {D1_MAX_BATCH} statements"
+                )
+            pages = [self._d1_page(item) for item in body]
+            self._send(
+                200,
+                {
+                    "success": True,
+                    "errors": [],
+                    "messages": [],
+                    "result": pages,
+                },
+            )
+            return
+        self._send(
+            200,
+            {
+                "success": True,
+                "errors": [],
+                "messages": [],
+                "result": [self._d1_page(body)],
+            },
+        )
+
+    def _d1_page(self, body) -> dict:
+        api = self.server.api
+        if not isinstance(body, dict):
+            raise ValueError("D1 batch entries must be objects")
         sql = body.get("sql")
         if not isinstance(sql, str) or not sql.strip():
             raise ValueError("sql must be a non-empty string")
@@ -586,30 +617,20 @@ class _Handler(BaseHTTPRequestHandler):
             {name: _jsonable(value) for name, value in zip(columns, row)}
             for row in result.rows
         ]
-        self._send(
-            200,
-            {
-                "success": True,
-                "errors": [],
-                "messages": [],
-                "result": [
-                    {
-                        "success": True,
-                        "results": rows,
-                        "meta": {
-                            "changed_db": changed_db,
-                            "changes": changes,
-                            "duration": elapsed,
-                            "last_row_id": _jsonable(last_row_id),
-                            "rows_read": 0 if writes else len(rows),
-                            "rows_written": changes if writes else 0,
-                            "size_after": _database_bytes(api.db),
-                            "timings": {"sql_duration_ms": elapsed * 1000.0},
-                        },
-                    }
-                ],
+        return {
+            "success": True,
+            "results": rows,
+            "meta": {
+                "changed_db": changed_db,
+                "changes": changes,
+                "duration": elapsed,
+                "last_row_id": _jsonable(last_row_id),
+                "rows_read": 0 if writes else len(rows),
+                "rows_written": changes if writes else 0,
+                "size_after": _database_bytes(api.db),
+                "timings": {"sql_duration_ms": elapsed * 1000.0},
             },
-        )
+        }
 
     def _d1_error(self, status: int, message: str, code: str):
         self._send(
