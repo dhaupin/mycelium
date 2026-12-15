@@ -486,6 +486,15 @@ class Parser:
             self.advance()
             if self.match_keyword("ALL"):
                 return SetStatement("all")
+            if self.peek().value.upper() == "NAMES":
+                self.advance()
+                return SetStatement("names", self.parse_expression())
+            if self.peek().value.upper() == "CHARACTER":
+                self.advance()
+                self.match_keyword("SET")
+                return SetStatement("character_set", self.parse_expression())
+            if self.peek().value.upper() in ("SESSION", "LOCAL", "GLOBAL"):
+                self.advance()
             name = self.parse_identifier()
             value = None
             if self.match("PUNCT", "=") or self.match_keyword("TO"):
@@ -611,9 +620,7 @@ class Parser:
             rows.append(tuple(values))
             if not self.match("PUNCT", ","):
                 break
-        returning = None
-        if self.match_keyword("RETURNING"):
-            returning = tuple(self.parse_select_items())
+        returning = self.parse_returning()
         self.match("PUNCT", ";")
         return InsertStatement(table, columns, tuple(rows), returning)
 
@@ -631,9 +638,7 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
-        returning = None
-        if self.match_keyword("RETURNING"):
-            returning = tuple(self.parse_select_items())
+        returning = self.parse_returning()
         self.match("PUNCT", ";")
         return UpdateStatement(table, tuple(assignments), where, returning)
 
@@ -644,11 +649,18 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
-        returning = None
-        if self.match_keyword("RETURNING"):
-            returning = tuple(self.parse_select_items())
+        returning = self.parse_returning()
         self.match("PUNCT", ";")
         return DeleteStatement(table, where, returning)
+
+    def parse_returning(self):
+        if not self.match_keyword("RETURNING"):
+            return None
+        if not self.dialect.returning:
+            raise SQLSyntaxError(
+                f"RETURNING is not supported by the {self.dialect.name} dialect"
+            )
+        return tuple(self.parse_select_items())
 
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")

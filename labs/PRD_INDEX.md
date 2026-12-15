@@ -23,14 +23,14 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
-| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpus done | - | R2 Node workspace or R3 `mycelium-sql` crate |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and MySQL wire receipt done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar adapter; Supabase HTTP stage 2 | active; L1/L2 reads, writes, aggregates, joins, subqueries, CTEs, pg_catalog views, index/constraint catalogs, RETURNING, transactions, planner, both dialect corpora, and stage-2 HTTP shipped | engine contract | next C7 door: another Postgres-family grammar or MySQL wire |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; Supabase HTTP stage 2 | active; C0-C6 done; C7a MySQL grammar and C7b first MySQL wire slice shipped; prepared statements/TLS next | engine contract | C7b MySQL wire hardening |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | later | shared SQL core | S0 corpus |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | next after MySQL wire; not started | shared SQL core + C7b gate | SQ0 corpus |
 
 ## Current next action
 
@@ -57,9 +57,14 @@ namespace/class/attribute/type/tables/index/constraint/indexes views are live,
 including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
 support `RETURNING`. The MySQL grammar adapter is live with a 15-case corpus
 at `sql/corpus/mysql/corpus.json`; it runs with
-`python -m experiments.sql_corpus --dialect mysql`. The next SQL task is
-another C7 door: another Postgres-family grammar or the separate MySQL wire
-protocol.
+`python -m experiments.sql_corpus --dialect mysql`. The first MySQL wire slice
+is live in `mycelium/sql/mysql_wire.py`: handshake v10, trust auth,
+`COM_QUERY`, text result sets, `COM_PING`, `COM_INIT_DB`, multi-statement status
+flags, and SQLSTATE-to-MySQL error numbers. PyMySQL connects in the dev test
+lane and `python -m experiments.mysql_wire_receipt` passes 9/9. The next SQL
+task is C7b wire hardening (prepared statements, TLS policy, `COM_FIELD_LIST`,
+and a small `information_schema` / `SHOW VARIABLES` surface). SQLite/D1 starts
+only after that gate, at SQ0.
 
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
@@ -81,9 +86,9 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, the 75-case Postgres corpus, and the 15-case MySQL grammar corpus pass; index/constraint catalogs and `RETURNING` pass; MySQL wire is open | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, and CTEs pass the corpus | call it "Postgres-style SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 75-case Postgres corpus, the 15-case MySQL grammar corpus, and the 9-case MySQL wire receipt pass; index/constraint catalogs and `RETURNING` pass; prepared statements/TLS open | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and a real MySQL client pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
-| SQLite lane | later | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
+| SQLite lane | next after MySQL wire; not started | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist; 24 h soak and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
 | Community layer | C1 done; real roster and ballots open | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
@@ -113,9 +118,10 @@ A PRD slice is done when:
 
 - **Repo:** `PRD_REPO.md`. Monorepo layout, `web/` root, OSS files.
 - **Engine:** `PRD_ENGINE.md`. Shared bytes, bindings, conformance.
-- **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL first, `pgwire` gate,
-  Supabase-style HTTP stage 2.
-- **SQLite:** `PRD_SQLITE.md`. Separate lane. Do not block Postgres on it.
+- **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL `pgwire`, then MySQL
+  grammar and wire, then Supabase-style HTTP stage 2.
+- **SQLite:** `PRD_SQLITE.md`. Separate lane. Starts after the MySQL wire gate;
+  do not block PostgreSQL on it.
 - **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read,
   browser, and site/operations.
 - **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.

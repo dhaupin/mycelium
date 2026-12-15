@@ -1931,11 +1931,15 @@ class Engine:
             raise SQLError(
                 f"DISTINCT is only valid in an aggregate function: {name}", "42601"
             )
+        if not self.dialect.supports_function(name):
+            raise SQLError(f"function does not exist: {expression.name}", "42883")
         args = [
             self._eval(value, row, params, aliases, group_rows)
             for value in expression.args
         ]
         if name in ("version", "pg_version"):
+            if self.dialect.name == "mysql":
+                return "8.0.36-mycelium"
             return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
         if name == "current_schema":
             return "public"

@@ -568,14 +568,15 @@ replicas remain future work; local transactions shipped in T109.
 Context: SQL compatibility is a product surface, not a second storage engine.
 The first target could be SQLite (embedded, D1) or PostgreSQL (server, Supabase,
 RDS). Both are popular, but they pull the first release in different directions.
-Decision: PostgreSQL/Aurora/RDS is the primary SQL compatibility target; SQLite
-is the second dialect adapter. Build one shared SQL core with dialect adapters.
-PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`, `pg_catalog`, and
-`information_schema` are required before claiming native Supabase/RDS
-compatibility. SQLite/D1 compatibility comes after the Postgres path.
+Decision: PostgreSQL/Aurora/RDS is the primary SQL compatibility target; MySQL
+is the second door and SQLite is the third. Build one shared SQL core with
+dialect adapters. PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`,
+`pg_catalog`, and `information_schema` are required before claiming native
+Supabase/RDS compatibility. MySQL grammar and wire come next, and SQLite/D1
+compatibility follows after the MySQL wire gate (ADR-57).
 Why: PostgreSQL unlocks the server and managed-database ecosystem, and `pgwire`
 is the highest-leverage protocol for existing clients and BI tools. SQLite is
-still important for embedded/local and Cloudflare D1, but it is a second door,
+still important for embedded/local and Cloudflare D1, but it is a later door,
 not a competing engine.
 Consequences: do not claim "native Supabase/RDS" until `pgwire` and the catalog
 surface pass a conformance corpus. Do not claim SQLite file-format compatibility;
@@ -774,3 +775,26 @@ Consequences: site edits happen in `web/src` or `site.config.js`, never in
 `tests/test_web_contract.py` runs against a built tree and skips when the tree
 is absent; the CI `web` job builds first. The edge API contract, KV binding,
 canonical host, and direct Pages fallback are unchanged.
+
+## ADR-57 - MySQL wire before SQLite
+
+Context: after PostgreSQL, two doors compete for the next slice: MySQL/MariaDB
+and SQLite/D1. The MySQL grammar adapter is already shipped, but the protocol
+door is not. SQLite needs its own corpus and semantics, so it cannot reuse the
+MySQL wire work.
+
+Decision: finish the MySQL wire gate before starting SQLite. The order is C7b
+MySQL wire hardening, then SQ0 SQLite/D1 corpus. MySQL wire hardening includes
+a prepared-statement decision, a TLS policy, `COM_FIELD_LIST`, and a small
+`information_schema` / `SHOW VARIABLES` surface. SQLite remains a separate lane
+under `PRD_SQLITE.md`.
+
+Why: MySQL clients fail early when the protocol is missing, so the wire door is
+the smaller, higher-leverage slice. It also reuses the dialect capability
+contract and error mapping from T185. Starting SQLite first would leave two
+half-finished doors and blur the compatibility claim.
+
+Consequences: do not start SQ1 before C7b is reviewed. Do not add SQLite grammar
+to the MySQL adapter. The MySQL wire receipt and the named client tests are the
+evidence for C7b; a passing grammar corpus is not enough. Redshift, Athena, and
+Spark stay behind both doors.

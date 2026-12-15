@@ -54,12 +54,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
   ANSI identifiers, `?` parameters, `#` comments, backslash string escapes,
   `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`.
   `Engine(dialect=...)`, `python -m mycelium.sql --dialect`,
-  `serve-http --sql-dialect`, and the read-only replica cluster thread it. The
-  wire stays PostgreSQL and SQLSTATEs stay shared, so this is grammar
-  compatibility, not MySQL protocol support. A 15-case corpus at
-  `sql/corpus/mysql/corpus.json` writes
+  `serve-http --sql-dialect`, and the read-only replica cluster thread it. This
+  entry is grammar compatibility; the MySQL protocol door follows in T186. A
+  15-case corpus at `sql/corpus/mysql/corpus.json` writes
   `labs/data/sql_corpus_mysql_receipt.json`. Report:
   `labs/reports/T184_SQL_DIALECTS.md`.
+- **Dialect capability contract (T185).** `Dialect` now carries `returning`, a
+  function allowlist, and SQLSTATE-to-engine error mapping. MySQL rejects
+  `RETURNING` and PostgreSQL-only functions; PostgreSQL rejects MySQL-only
+  functions. `VERSION()` is dialect-aware, and `SET NAMES`,
+  `SET CHARACTER SET`, and `SET SESSION|GLOBAL` startup probes are accepted.
+- **MySQL wire first slice (T186).** `python -m mycelium.sql --wire mysql`
+  serves MySQL protocol 4.1 with handshake v10, `mysql_native_password` trust
+  auth, `COM_QUERY` text result sets, OK/ERR/EOF packets, `COM_PING`,
+  `COM_INIT_DB`, multi-statement status flags, and SQLSTATE-to-MySQL error
+  numbers. PyMySQL certifies the door, and
+  `python -m experiments.mysql_wire_receipt` writes a 9/9 receipt. Prepared
+  statements, TLS, compression, `COM_FIELD_LIST`, and the full
+  `information_schema` / `SHOW VARIABLES` surface remain open for C7b. Report:
+  `labs/reports/T186_MYSQL_WIRE.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native
