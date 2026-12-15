@@ -1,8 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ3 (SQLite catalog and connection state) is done on
-`hypha/sqlite-sq3`; SQ4 (D1-style HTTP) is next. SQ2 is merged at `a599bfe`,
+Current focus: SQ3 (SQLite catalog and connection state) is merged at
+`3a6b0fa`; SQ4 (D1-style HTTP) is next. SQ2 is merged at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -3427,4 +3427,6 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `labs/data/sqlite_corpus_plan.json`. Tests:
   `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`. Report:
   `labs/reports/SQ3_SQLITE_CATALOG.md`.
+- PR #98 squash-merged to `staging` as `3a6b0fa`; all CI jobs and Cloudflare
+  Pages passed.
 - Next: SQ4 (D1-style HTTP surface).
