@@ -4,9 +4,9 @@ Last updated: 2026-12-12
 Current focus: T187 (C7b MySQL wire hardening) is implemented on
 `hypha/mysql-c7b`; T185/T186 are merged at `c006792`. T184 (`MySQL` grammar
 adapter) is merged at `09e060b`; T183 (`RETURNING`) is merged at `ceaf907`,
-T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. Next: merge T187;
-SQ0 (SQLite/D1 corpus) is done. The product sequence is MySQL first, SQLite
-second. The root README now
+T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. T187 and SQ0 are
+on PR #93 (`hypha/mysql-c7b`), CI green; integration owns the merge. The product
+sequence is MySQL first, SQLite second. The root README now
 links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
@@ -3334,5 +3334,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - The SQLite dialect is not implemented. `DIALECTS` does not contain `sqlite`,
   and `experiments.sql_corpus` refuses the planned dialect. No `.sqlite` file is
   read or written.
-- Next: merge T187, then SQ1 (SQLite L0 `SELECT` dialect adapter). Do not start
-  planned SQLite features without a corpus case.
+- PR #93 is open against `staging`; every CI job and Cloudflare Pages passed.
+  Integration owns the merge.
+- Next: merge PR #93, then SQ1 (SQLite L0 `SELECT` dialect adapter). Do not
+  start planned SQLite features without a corpus case.
