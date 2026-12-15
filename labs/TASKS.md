@@ -1,8 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC8 are implemented on `hypha/connectors-ac`: adapters,
-connectors, the connector matrix, `/srv`, EFI, and the optional Julia spike.
+Current focus: AC1-AC8 are merged at `faf8d34` (#102): adapters, connectors,
+the connector matrix, `/srv`, EFI, and the optional Julia spike. Next is
+extracting the remaining parser/executor `dialect.name` branches.
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
 (vectorized D4 batch build) is done.
@@ -387,7 +388,7 @@ future hypha work must not reuse the branch name.
 | SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
 | SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/sql/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
 | AC0 | Connectors/adapters and `/srv` PRD | done | `labs/PRD_CONNECTORS.md` defines engine-side adapters, connectors, principal/schema binding, the connector x adapter matrix, `/srv`, and a typed EFI bridge; links `PRD_INDEX.md` and `labs/README.md`; no code moved yet |
-| AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | `mycelium/sql/adapters/` (postgres/mysql/sqlite, affinity moved), `mycelium/sql/connectors/` (pgwire/mysql_wire/http_api/d1_http, D1 handlers moved), `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike, matrix receipt `labs/data/connector_matrix.json`; tests `tests/test_connectors.py`, `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`, sidecar 29/29 |
+| AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | `mycelium/sql/adapters/` (postgres/mysql/sqlite, affinity moved), `mycelium/sql/connectors/` (pgwire/mysql_wire/http_api/d1_http, D1 handlers moved), `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike, matrix receipt `labs/data/connector_matrix.json`; tests `tests/test_connectors.py`, `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`, sidecar 29/29; PR #102 |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3494,7 +3495,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Tests: 90 targeted SQL/connector tests; sidecar 29/29; matrix check current.
 - Not done: parser/executor `dialect.name` branches are still in place; moving
   them behind adapter methods is follow-on work.
-- Next: merge this lane, then extract the remaining dialect branches.
+- Merged as PR #102 (`faf8d34`). Next: extract the remaining dialect branches.
 
 
 ## 2026-12-15 - T194: IVF range-scan distance evaluation
