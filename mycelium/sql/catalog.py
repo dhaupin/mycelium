@@ -1,9 +1,10 @@
 """SQL catalog over a Mycelium collection.
 
-The catalog is intentionally small: one table maps to one collection, the key
+The catalog is intentionally small: each table maps to one collection, the key
 column maps to the Mycelium key, the vector column maps to the stored vector,
-and every other column is a payload field. The first slice infers the schema
-from a sample of rows; `CREATE TABLE` is not supported yet.
+and every other column is a payload field. A table may carry a separate
+database handle, which lets a join read another collection. The first slice
+infers the schema from a sample of rows; `CREATE TABLE` is not supported yet.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ class Table:
     dim: int
     columns: list[Column]
     metric: str = "l2"
+    db: object | None = field(default=None, repr=False, compare=False)
 
     def column(self, name: str) -> Column:
         lowered = name.lower()

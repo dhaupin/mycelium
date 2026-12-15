@@ -2,15 +2,17 @@
 permalink: sql
 layout: default
 title: "SQL surface (PostgreSQL wire, stage 1)"
-description: "The PostgreSQL-wire SQL surface: stage 1 SELECT plus a writable INSERT, UPDATE, and DELETE subset over one collection."
+description: "The PostgreSQL-wire SQL surface: SELECT with joins, subqueries, and CTEs plus a writable single-collection INSERT, UPDATE, and DELETE subset."
 ---
 
 # SQL surface (PostgreSQL wire, stage 1)
 
-Status: L1 write slice, aggregates, and planner v1. The server speaks
-PostgreSQL protocol v3 and executes a deliberately small single-table SELECT,
-INSERT, UPDATE, and DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
-claim PostgreSQL compatibility beyond the messages and queries listed here.
+Status: L2 read slice, L1 write slice, aggregates, and planner v1. The server
+speaks PostgreSQL protocol v3 and executes a deliberately small SELECT subset
+with joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
+single-table over one Mycelium collection. It is not a general PostgreSQL
+server and does not claim PostgreSQL compatibility beyond the messages and
+queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
@@ -55,9 +57,17 @@ send the same JSON text through `$1`.
 
 ## Supported grammar
 
-- `SELECT [DISTINCT]` from one table, with `*` or a column/expression
-  list. `DISTINCT` deduplicates projected rows before `LIMIT`/`OFFSET`; it is
-  rejected with vector ordering.
+- `SELECT [DISTINCT]` from one or more relations, with `*`, `alias.*`, or a
+  column/expression list. `DISTINCT` deduplicates projected rows before
+  `LIMIT`/`OFFSET`; it is rejected with vector ordering.
+- `FROM` table aliases, derived tables (`FROM (SELECT ...) AS name`), and
+  `INNER`, `LEFT`, `RIGHT`, `FULL`, and `CROSS` joins. Non-cross joins require
+  `ON` or `USING`.
+- Non-recursive `WITH` CTEs, including multiple CTEs, optional column aliases
+  (`WITH t(k, v) AS (...)`), and references from later CTEs or subqueries.
+- Scalar subqueries, `IN (SELECT ...)`, and `EXISTS (SELECT ...)` /
+  `NOT EXISTS (SELECT ...)`. Correlated references to the outer row are
+  supported.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
 - `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
@@ -88,9 +98,15 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. There are no joins,
-subqueries, CTEs, DDL, or `RETURNING`. Writes autocommit outside a transaction
-block.
+Every other statement fails with a SQLSTATE error. DDL, `RETURNING`,
+recursive CTEs, `LATERAL`, `NATURAL` joins, `UNION`, and window functions are
+not supported. Writes autocommit outside a transaction block.
+
+Joins run as nested loops and materialize their result in memory. A join whose
+estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
+selective `WHERE` or use a smaller relation. Only the primary collection is
+writable. A catalog may expose additional tables backed by separate read-only
+stores, which is how the corpus exercises a cross-collection join.
 
 Grouped example:
 
@@ -106,6 +122,27 @@ ORDER BY n DESC;
 A grouped select must put every non-aggregate column in `GROUP BY`; otherwise
 the query fails with SQLSTATE `42803`. An empty aggregate input returns
 `count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
+
+Join and CTE example:
+
+```sql
+WITH totals AS (
+  SELECT tenant, count(*) AS n
+  FROM documents
+  GROUP BY tenant
+)
+SELECT d.id, t.name, totals.n
+FROM documents d
+JOIN tenants t ON d.tenant = t.id
+JOIN totals ON totals.tenant = d.tenant
+WHERE d.price >= 10
+ORDER BY d.id;
+```
+
+A derived table needs an alias. Unqualified duplicate names across joined
+relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
+the duplicate right-hand column from an unqualified `SELECT *`, but
+`right_alias.column` remains available.
 
 ## Transactions
 
@@ -129,15 +166,18 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 36 cases over one deterministic
-fixture: projection, constants, `SHOW`, filters, `IN`, `LIKE`, `BETWEEN`,
-`IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`, `DISTINCT`, vector L2 and
-cosine order, aggregates, `GROUP BY`/`HAVING`, writes, transactions, savepoints,
-abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, and expected SQLSTATE failures.
+`sql/corpus/postgres/corpus.json`. It has 59 cases over one deterministic
+fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
+`IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
+`DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
+inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
+correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, writes, transactions,
+savepoints, abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, and expected SQLSTATE
+failures.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 36/36 passed, 0 failed
+# postgres corpus: 59/59 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,
@@ -229,7 +269,7 @@ calibrated recall, and index-aware `ORDER BY` combined with joins.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py tests/test_sql_planner.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_pgwire.py tests/test_sql_planner.py
 ```
 
 The wire test drives startup, SSL refusal, simple reads and writes, an extended

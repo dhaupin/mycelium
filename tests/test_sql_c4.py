@@ -1,0 +1,234 @@
+from dataclasses import replace
+
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium.sql.catalog import Catalog
+from mycelium.sql.executor import Engine, SQLError
+from mycelium.sql.parser import SQLSyntaxError
+
+
+@pytest.fixture()
+def engine(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "documents.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"tenant": "t1", "title": "alpha", "price": 10})
+    db.put("b", [0, 1, 0, 0], {"tenant": "t1", "title": "beta", "price": 20})
+    db.put("c", [0, 0, 1, 0], {"tenant": "t2", "title": "gamma", "price": 30})
+    tenants = MyceliumDB.open(
+        tmp_path / "tenants.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    tenants.put("t1", [1, 0], {"name": "Tenant One"})
+    tenants.put("t2", [0, 1], {"name": "Tenant Two"})
+    tenants.put("t3", [0.5, 0.5], {"name": "Tenant Three"})
+    catalog = Catalog.from_store(db, table="documents", key="id", vector="embedding")
+    extra = Catalog.from_store(
+        tenants, table="tenants", key="id", vector="embedding"
+    )
+    catalog.add(replace(extra.table("tenants"), db=tenants))
+    try:
+        yield Engine(db, catalog)
+    finally:
+        tenants.close()
+        db.close()
+
+
+def rows(engine, sql, params=None):
+    return engine.execute(sql, params).rows
+
+
+def test_inner_and_left_join(engine):
+    assert rows(
+        engine,
+        "SELECT d.id AS doc_id, t.name AS tenant_name "
+        "FROM documents d JOIN tenants t ON d.tenant = t.id ORDER BY d.id",
+    ) == (
+        ("a", "Tenant One"),
+        ("b", "Tenant One"),
+        ("c", "Tenant Two"),
+    )
+    assert rows(
+        engine,
+        "WITH t AS (SELECT id, name FROM tenants WHERE id = 't1') "
+        "SELECT d.id AS doc_id, t.name AS tenant_name "
+        "FROM documents d LEFT JOIN t ON d.tenant = t.id ORDER BY d.id",
+    ) == (
+        ("a", "Tenant One"),
+        ("b", "Tenant One"),
+        ("c", None),
+    )
+
+
+def test_right_and_full_join(engine):
+    assert rows(
+        engine,
+        "SELECT d.id AS doc_id, t.name AS tenant_name "
+        "FROM documents d RIGHT JOIN tenants t ON d.tenant = t.id "
+        "ORDER BY t.id, d.id",
+    ) == (
+        ("a", "Tenant One"),
+        ("b", "Tenant One"),
+        ("c", "Tenant Two"),
+        (None, "Tenant Three"),
+    )
+    assert rows(
+        engine,
+        "WITH t AS (SELECT id, name FROM tenants WHERE id IN ('t1', 't3')) "
+        "SELECT d.id AS doc_id, t.name AS tenant_name "
+        "FROM documents d FULL JOIN t ON d.tenant = t.id ORDER BY d.id, t.name",
+    ) == (
+        ("a", "Tenant One"),
+        ("b", "Tenant One"),
+        ("c", None),
+        (None, "Tenant Three"),
+    )
+
+
+def test_cross_join_and_using(engine):
+    assert rows(
+        engine, "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t"
+    ) == ((9,),)
+    assert rows(
+        engine,
+        "SELECT a.id AS left_id, b.title AS right_title "
+        "FROM documents a JOIN documents b USING (tenant) ORDER BY a.id, b.id",
+    ) == (
+        ("a", "alpha"),
+        ("a", "beta"),
+        ("b", "alpha"),
+        ("b", "beta"),
+        ("c", "gamma"),
+    )
+    assert [column.name for column in engine.describe(
+        "SELECT * FROM documents a JOIN documents b USING (tenant)"
+    )] == ["id", "embedding", "tenant", "title", "price", "id", "embedding", "title", "price"]
+
+
+def test_derived_table_and_qualified_star(engine):
+    assert rows(
+        engine,
+        "SELECT * FROM (SELECT id, price FROM documents WHERE price >= 20) x "
+        "ORDER BY id",
+    ) == (("b", 20), ("c", 30))
+    assert [column.name for column in engine.describe(
+        "SELECT d.* FROM documents d"
+    )] == ["id", "embedding", "tenant", "title", "price"]
+
+
+def test_scalar_and_correlated_subqueries(engine):
+    assert rows(engine, "SELECT (SELECT count(*) FROM documents) AS n") == ((3,),)
+    assert rows(
+        engine,
+        "SELECT a.id, "
+        "(SELECT count(*) FROM documents b WHERE b.tenant = a.tenant) AS n "
+        "FROM documents a ORDER BY a.id",
+    ) == (("a", 2), ("b", 2), ("c", 1))
+
+
+def test_in_and_exists_subqueries(engine):
+    assert rows(
+        engine,
+        "SELECT id FROM documents WHERE tenant IN "
+        "(SELECT tenant FROM documents WHERE price >= 30) ORDER BY id",
+    ) == (("c",),)
+    assert rows(
+        engine,
+        "SELECT a.id FROM documents a WHERE EXISTS "
+        "(SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) "
+        "ORDER BY a.id",
+    ) == (("a",), ("b",))
+    assert rows(
+        engine,
+        "SELECT a.id FROM documents a WHERE NOT EXISTS "
+        "(SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) "
+        "ORDER BY a.id",
+    ) == (("c",),)
+
+
+def test_cte_basic_columns_and_scope(engine):
+    assert rows(
+        engine,
+        "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) "
+        "SELECT tenant, n FROM t ORDER BY tenant",
+    ) == (("t1", 2), ("t2", 1))
+    assert rows(
+        engine,
+        "WITH t(k, v) AS (SELECT id, price FROM documents) "
+        "SELECT k, v FROM t ORDER BY k",
+    ) == (("a", 10), ("b", 20), ("c", 30))
+    assert rows(
+        engine,
+        "WITH x AS (SELECT id FROM documents WHERE price >= 20) "
+        "SELECT (SELECT count(*) FROM x) AS n",
+    ) == ((2,),)
+    assert rows(
+        engine,
+        "WITH x AS (SELECT id FROM documents), "
+        "y AS (SELECT id FROM x WHERE id = 'a') SELECT * FROM y",
+    ) == (("a",),)
+
+
+def test_cte_join_and_aggregate(engine):
+    assert rows(
+        engine,
+        "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) "
+        "SELECT d.id, t.n FROM documents d JOIN t ON d.tenant = t.tenant "
+        "ORDER BY d.id",
+    ) == (("a", 2), ("b", 2), ("c", 1))
+    assert rows(
+        engine,
+        "SELECT t.name, count(*) AS n FROM documents d "
+        "JOIN tenants t ON d.tenant = t.id GROUP BY t.name ORDER BY t.name",
+    ) == (("Tenant One", 2), ("Tenant Two", 1))
+
+
+def test_join_errors_are_explicit(engine):
+    with pytest.raises(SQLError, match="ambiguous"):
+        engine.execute("SELECT id FROM documents a JOIN documents b ON a.id = b.id")
+    with pytest.raises(SQLError, match="relation does not exist"):
+        engine.execute("SELECT * FROM documents d JOIN missing m ON d.id = m.id")
+    with pytest.raises(SQLError, match="columns were specified"):
+        engine.execute("WITH x(a, b) AS (SELECT 1) SELECT * FROM x")
+    with pytest.raises(SQLError, match="more than one row"):
+        engine.execute("SELECT (SELECT id FROM documents) AS n")
+    with pytest.raises(SQLSyntaxError, match="JOIN requires ON or USING"):
+        engine.execute("SELECT * FROM documents a JOIN documents b")
+    with pytest.raises(SQLSyntaxError, match="recursive CTEs"):
+        engine.execute("WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x")
+
+
+def test_grouping_does_not_mix_join_aliases(engine):
+    with pytest.raises(SQLError, match="must appear in GROUP BY"):
+        engine.execute(
+            "SELECT a.tenant, count(*) FROM documents a "
+            "JOIN documents b ON a.tenant = b.tenant GROUP BY b.tenant"
+        )
+
+
+def test_secondary_collection_is_read_only(engine):
+    with pytest.raises(SQLError, match="primary collection"):
+        engine.execute(
+            "INSERT INTO tenants (id, embedding, name) "
+            "VALUES ('t4', '[1,1]', 'Tenant Four')"
+        )
+
+
+def test_explain_reports_nested_loop(engine):
+    result = engine.execute(
+        "EXPLAIN SELECT d.id, t.name FROM documents d "
+        "JOIN tenants t ON d.tenant = t.id"
+    )
+    assert result.tag == "EXPLAIN"
+    assert '"strategy":"nested_loop"' in result.rows[0][0]
+    assert '"type":"join"' in result.rows[0][0]

@@ -215,7 +215,7 @@ def test_insert_update_delete(engine):
         "a",
         "b",
     ]
-    with pytest.raises(SQLSyntaxError):
+    with pytest.raises(SQLError, match="relation does not exist"):
         engine.execute("SELECT * FROM documents JOIN other ON documents.id = other.id")
 
 

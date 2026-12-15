@@ -17,7 +17,18 @@ def test_corpus_is_valid_and_covers_the_gate():
         "savepoint-recover",
         "transaction-abort",
         "explain-vector",
-        "error-join-unsupported",
+        "join-inner",
+        "join-left",
+        "join-right",
+        "join-full",
+        "join-using",
+        "cte-basic",
+        "cte-join",
+        "subquery-scalar",
+        "subquery-in",
+        "subquery-exists",
+        "explain-join",
+        "error-ambiguous-column",
     } <= ids
 
 
