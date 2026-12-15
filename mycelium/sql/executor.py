@@ -32,10 +32,12 @@ from .parser import (
     ListExpr,
     Literal,
     Param,
+    SavepointStatement,
     SelectStatement,
     ShowStatement,
     SQLSyntaxError,
     Star,
+    TransactionStatement,
     TupleExpr,
     Unary,
     UpdateStatement,
@@ -301,14 +303,142 @@ def _compare(left, right):
 
 class Engine:
     def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None):
+        self._base_db = db
         self.db = db
         self.catalog = catalog
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
         self._last_plan = None
         self._last_explain = None
+        self._transaction = None
+        self._transaction_failed = False
+
+    def fork(self) -> "Engine":
+        """Return a connection-local engine; the base database stays shared."""
+        clone = Engine(self._base_db, self.catalog)
+        clone.budget = self.budget
+        return clone
+
+    @property
+    def in_transaction(self) -> bool:
+        return self._transaction is not None
+
+    @property
+    def transaction_status(self) -> str:
+        if self._transaction is None:
+            return "I"
+        return "E" if self._transaction_failed else "T"
+
+    def fail_transaction(self) -> None:
+        if self._transaction is not None:
+            self._transaction_failed = True
+
+    def close_transaction(self) -> None:
+        if self._transaction is None:
+            return
+        try:
+            self._transaction.rollback()
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+
+    def _begin(self) -> Result:
+        if self._transaction is not None:
+            raise SQLError("transaction already in progress", "25001")
+        self._transaction = self._base_db.transaction()
+        self.db = self._transaction
+        self._transaction_failed = False
+        return Result((), (), "BEGIN")
+
+    def _commit(self) -> Result:
+        if self._transaction is None:
+            return Result((), (), "COMMIT")
+        if self._transaction_failed:
+            self.close_transaction()
+            return Result((), (), "ROLLBACK")
+        transaction = self._transaction
+        try:
+            transaction.commit()
+        except Exception:
+            transaction.rollback()
+            raise
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+        return Result((), (), "COMMIT")
+
+    def _rollback(self) -> Result:
+        if self._transaction is None:
+            return Result((), (), "ROLLBACK")
+        transaction = self._transaction
+        try:
+            transaction.rollback()
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+        return Result((), (), "ROLLBACK")
+
+    def _savepoint(self, statement: SavepointStatement) -> Result:
+        if self._transaction is None:
+            raise SQLError(
+                "SAVEPOINT can only be used in transaction blocks", "25P01"
+            )
+        if self._transaction_failed and statement.action != "rollback_to":
+            raise SQLError(
+                "current transaction is aborted, commands ignored until end of transaction block",
+                "25P02",
+            )
+        try:
+            if statement.action == "savepoint":
+                self._transaction.savepoint(statement.name)
+                tag = "SAVEPOINT"
+            elif statement.action == "release":
+                self._transaction.release_savepoint(statement.name)
+                tag = "RELEASE"
+            else:
+                self._transaction.rollback_to_savepoint(statement.name)
+                self._transaction_failed = False
+                tag = "ROLLBACK"
+        except KeyError:
+            raise SQLError(
+                f"savepoint does not exist: {statement.name}", "3B001"
+            ) from None
+        return Result((), (), tag)
 
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
-        statement = parse(sql)
+        statement = None
+        try:
+            statement = parse(sql)
+            return self._run_statement(statement, params, max_rows)
+        except Exception:
+            nested_begin = (
+                isinstance(statement, TransactionStatement)
+                and statement.kind == "BEGIN"
+            )
+            if self._transaction is not None and not nested_begin:
+                self._transaction_failed = True
+            raise
+
+    def _run_statement(
+        self, statement, params=None, max_rows: int | None = None
+    ) -> Result:
+        if isinstance(statement, TransactionStatement):
+            if statement.kind == "BEGIN":
+                return self._begin()
+            if self._transaction_failed:
+                if statement.kind == "ROLLBACK":
+                    return self._rollback()
+                return self._commit()
+            return self._commit() if statement.kind == "COMMIT" else self._rollback()
+        if isinstance(statement, SavepointStatement):
+            return self._savepoint(statement)
+        if self._transaction_failed:
+            raise SQLError(
+                "current transaction is aborted, commands ignored until end of transaction block",
+                "25P02",
+            )
         if isinstance(statement, SelectStatement):
             return self._select(statement, params, max_rows)
         if isinstance(statement, InsertStatement):
@@ -323,8 +453,6 @@ class Engine:
             return self._show(statement)
         if statement.__class__.__name__ == "SetStatement":
             return Result((), (), "SET")
-        if statement.__class__.__name__ == "TransactionStatement":
-            return Result((), (), statement.kind)
         if statement.__class__.__name__ == "DiscardStatement":
             return Result((), (), f"DISCARD {statement.what.upper()}")
         raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
@@ -459,7 +587,10 @@ class Engine:
             ):
                 continue
             keys.append(row[table.key])
-        deleted = self.db.delete_many(keys)
+        delete_many = getattr(self.db, "delete_many_count", None)
+        deleted = (
+            delete_many(keys) if delete_many is not None else self.db.delete_many(keys)
+        )
         return Result((), (), f"DELETE {deleted}")
 
     def _virtual(self, name: str):

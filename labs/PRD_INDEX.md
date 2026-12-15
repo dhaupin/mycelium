@@ -23,9 +23,9 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
-| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2/R3 open | - | R2 Node workspace or R3 SQL corpus |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpus done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1 writes, aggregates, planner, and stage-2 HTTP shipped | engine contract | C5 transactions or C7 dialects |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1 writes, aggregates, transactions, planner, corpus, and stage-2 HTTP shipped | engine contract | C4 joins/subqueries/CTEs |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
@@ -46,10 +46,18 @@ run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
 
+C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
+savepoints, staged reads, abort status, and exact transaction-local vector
+search. The HTTP query endpoint stays stateless. The C7 corpus is shipped:
+`sql/corpus/postgres/corpus.json` runs 36 cases with
+`python -m experiments.sql_corpus`, and `pg8000` connects as a real client in
+the dev test lane. The next SQL task is C4 joins/subqueries/CTEs.
+
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
-workspace) and R3 (SQL corpus/crate) remain open.
+workspace) remains open; R3 has its SQL corpus, while the `mycelium-sql` crate
+remains open.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
 first slices, including FAISS, pgvector, and Qdrant baselines and 1M/10M
@@ -65,7 +73,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L1 and `pgwire` pass; joins and full catalogs are open | `pgwire`, `pg_catalog`, and `information_schema` pass the corpus | call it "Postgres-style SQL", not native |
+| SQL native compatibility | L0/L1, `pgwire`, and the 36-case corpus pass; joins and full catalogs are open | `pgwire`, `pg_catalog`, and `information_schema` pass the corpus | call it "Postgres-style SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | later | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |

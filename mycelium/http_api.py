@@ -30,7 +30,14 @@ from .search_calibration import SearchCalibration
 
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
-from .sql.parser import DeleteStatement, InsertStatement, UpdateStatement, parse
+from .sql.parser import (
+    DeleteStatement,
+    InsertStatement,
+    SavepointStatement,
+    TransactionStatement,
+    UpdateStatement,
+    parse,
+)
 
 MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
@@ -441,6 +448,10 @@ class _Handler(BaseHTTPRequestHandler):
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
         statement = parse(sql)
+        if isinstance(statement, (TransactionStatement, SavepointStatement)):
+            raise ValueError(
+                "transactions are not supported on the HTTP query endpoint"
+            )
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
             self._writable()
         with self.server.api.read_lock():

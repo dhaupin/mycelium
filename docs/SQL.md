@@ -74,8 +74,9 @@ send the same JSON text through `$1`.
 - `SELECT` without `FROM` for constants and `version()`.
 - `SHOW` for a small set of settings (`server_version`, `client_encoding`,
   `transaction_isolation`, `search_path`, and similar).
-- `SET`, `BEGIN`, `COMMIT`, `ROLLBACK`, and `DISCARD` as no-ops so client
-  startup probes do not fail.
+- `SET` and `DISCARD` as no-ops so client startup probes do not fail.
+- `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
+  `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a pgwire connection.
 - `information_schema.tables` and `information_schema.columns`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
@@ -88,8 +89,8 @@ send the same JSON text through `$1`.
   latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. There are no joins,
-subqueries, CTEs, DDL, `RETURNING`, or transactions with effects. Writes
-autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
+subqueries, CTEs, DDL, or `RETURNING`. Writes autocommit outside a transaction
+block.
 
 Grouped example:
 
@@ -105,6 +106,47 @@ ORDER BY n DESC;
 A grouped select must put every non-aggregate column in `GROUP BY`; otherwise
 the query fails with SQLSTATE `42803`. An empty aggregate input returns
 `count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
+
+## Transactions
+
+Transactions are per pgwire connection. `BEGIN` (or `START TRANSACTION`) opens
+one, `COMMIT` applies every staged write as a single `write_batch` WAL frame,
+and `ROLLBACK` discards it. Reads on the same connection see staged writes,
+including `INSERT`, `UPDATE`, `DELETE`, aggregates, and vector ordering.
+Vector search inside a transaction scans exact staged vectors instead of using
+an approximate lane.
+
+`SAVEPOINT name`, `RELEASE [SAVEPOINT] name`, and
+`ROLLBACK TO [SAVEPOINT] name` provide savepoints inside the block. An error
+aborts the transaction; later statements fail with SQLSTATE `25P02` until
+`ROLLBACK` or `ROLLBACK TO SAVEPOINT` recovers. `COMMIT` in an aborted
+transaction rolls back and returns the `ROLLBACK` tag.
+
+The HTTP `/v1/query` endpoint is stateless and rejects transaction statements
+with 400. Use `/v1/collections/{name}/transaction` for one bounded write batch,
+or connect over pgwire for a multi-statement transaction.
+
+## Compatibility corpus
+
+The committed PostgreSQL corpus is
+`sql/corpus/postgres/corpus.json`. It has 36 cases over one deterministic
+fixture: projection, constants, `SHOW`, filters, `IN`, `LIKE`, `BETWEEN`,
+`IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`, `DISTINCT`, vector L2 and
+cosine order, aggregates, `GROUP BY`/`HAVING`, writes, transactions, savepoints,
+abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, and expected SQLSTATE failures.
+
+```bash
+python -m experiments.sql_corpus
+# postgres corpus: 36/36 passed, 0 failed
+```
+
+The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,
+per-case results, and failures. The dev extra includes `pg8000`, and
+`tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
+pgwire: connection startup, column descriptions, `SHOW`, transactions,
+savepoints, rollback, error abort status, aggregates, and vector ordering.
+Unsupported SQL is part of the corpus, so a new grammar feature must add a
+passing case and a clear failure case.
 
 ## Wire behavior
 

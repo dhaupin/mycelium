@@ -96,3 +96,48 @@ def test_readonly_commit_is_rejected(tmp_path):
             tx.commit()
     finally:
         db.close()
+
+
+def test_transaction_scan_and_search_overlay(tmp_path):
+    db = open_db(tmp_path / "tx.npz")
+    try:
+        db.put("a", [1, 0, 0, 0], {"v": 1})
+        db.put("b", [0, 1, 0, 0], {"v": 2})
+        tx = db.transaction()
+        tx.put("c", [0, 0, 1, 0], {"v": 3})
+        assert isinstance(tx.delete_many(["b"]), Transaction)
+        assert len(tx) == 2
+        assert "c" in tx and "b" not in tx
+        page = tx.scan(limit=10, include_vectors=True)
+        assert [item.key for item in page.items] == ["a", "c"]
+        assert page.items[1].vector.tolist() == [0, 0, 1, 0]
+        filtered = tx.scan(where={"v": {"$gte": 2}}, limit=10)
+        assert [item.key for item in filtered.items] == ["c"]
+        result = tx.search_with_budget([0, 0, 1, 0], k=1)
+        assert result.matches[0].key == "c"
+        assert result.explain.fallback == "transaction_scan"
+        tx.rollback()
+    finally:
+        db.close()
+
+
+def test_transaction_savepoints(tmp_path):
+    db = open_db(tmp_path / "tx.npz")
+    try:
+        db.put("a", [1, 0, 0, 0], {"v": 1})
+        tx = db.transaction()
+        tx.put("b", [0, 1, 0, 0], {"v": 2})
+        tx.savepoint("s1")
+        tx.put("c", [0, 0, 1, 0], {"v": 3})
+        tx.delete("a")
+        tx.rollback_to_savepoint("s1")
+        assert "a" in tx and "b" in tx and "c" not in tx
+        tx.release_savepoint("s1")
+        with pytest.raises(KeyError):
+            tx.release_savepoint("s1")
+        with pytest.raises(KeyError):
+            tx.rollback_to_savepoint("missing")
+        tx.commit()
+        assert sorted(db.keys()) == ["a", "b"]
+    finally:
+        db.close()

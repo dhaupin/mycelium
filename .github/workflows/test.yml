@@ -184,6 +184,7 @@ jobs:
           name: eyes-candidates
           path: labs/.eyes-candidates
           if-no-files-found: ignore
+          include-hidden-files: true
           retention-days: 7
       - run: npm run check
       - run: npm run doctor

@@ -1,25 +1,67 @@
 """Explicit write transactions with staged reads.
 
 A transaction collects puts and deletes, makes staged values visible to its own
-``get`` calls, and commits them as one ``write_batch`` WAL frame. Rollback
-discards the staged operations. It does not provide isolation from another
-writer or a reader outside the transaction; Mycelium still has one writer.
+reads, and commits them as one ``write_batch`` WAL frame. Rollback discards the
+staged operations. It does not provide isolation from another writer or a
+reader outside the transaction; Mycelium still has one writer.
 """
 
 from __future__ import annotations
 
+import time
+
+import numpy as np
+
+from .filters import compile_where
 from .jsonutil import validate_payload
+from .search_budget import BudgetedSearch, SearchBudget, SearchExplain
+from .store.kv import Match
+
+
+class _TransactionStore:
+    """Planner-facing store metadata; transactions always scan exact rows."""
+
+    def __init__(self, store):
+        self._store = store
+
+    @property
+    def index_name(self) -> str:
+        return "flat"
+
+    def payload_candidates(self, where):
+        return None
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
 
 
 class Transaction:
     def __init__(self, db):
         self.db = db
         self._operations = {}
+        self._savepoints: list[tuple[str, dict]] = []
         self._closed = False
+        self._store_view = _TransactionStore(db.store)
 
     @property
     def closed(self) -> bool:
         return self._closed
+
+    @property
+    def store(self):
+        return self._store_view
+
+    @property
+    def readonly(self) -> bool:
+        return self.db.readonly
+
+    @property
+    def dim(self) -> int:
+        return self.db.dim
+
+    @property
+    def scanned(self) -> str:
+        return "vectors"
 
     def _check_open(self):
         if self._closed:
@@ -56,10 +98,43 @@ class Transaction:
         return self
 
     def delete_many(self, keys) -> "Transaction":
-        self._check_open()
-        for key in keys:
-            self.delete(key)
+        self.delete_many_count(keys)
         return self
+
+    def delete_many_count(self, keys) -> int:
+        self._check_open()
+        if isinstance(keys, (str, bytes)):
+            raise TypeError("keys must be an iterable of strings")
+        deleted = 0
+        seen = set()
+        for key in keys:
+            if not isinstance(key, str):
+                raise TypeError("keys must be strings")
+            if key in seen:
+                continue
+            seen.add(key)
+            if key in self:
+                deleted += 1
+            self._operations[key] = ("delete",)
+        return deleted
+
+    def __contains__(self, key: str) -> bool:
+        self._check_open()
+        operation = self._operations.get(key)
+        if operation is not None:
+            return operation[0] == "put"
+        return key in self.db
+
+    def __len__(self) -> int:
+        self._check_open()
+        count = len(self.db)
+        for key, operation in self._operations.items():
+            exists = key in self.db
+            if operation[0] == "put" and not exists:
+                count += 1
+            elif operation[0] == "delete" and exists:
+                count -= 1
+        return count
 
     def get(self, key: str):
         self._check_open()
@@ -69,6 +144,176 @@ class Transaction:
                 raise KeyError(key)
             return operation[1], operation[2]
         return self.db.get(key)
+
+    def _records(self):
+        page = self.db.scan(
+            limit=max(1, len(self.db)), include_vectors=True
+        )
+        for item in page.items:
+            operation = self._operations.get(item.key)
+            if operation is None:
+                yield item.key, item.vector, item.payload
+            elif operation[0] == "put":
+                yield item.key, operation[1], operation[2]
+        for key, operation in self._operations.items():
+            if operation[0] == "put" and key not in self.db:
+                yield key, operation[1], operation[2]
+
+    def scan(
+        self,
+        prefix: str | None = None,
+        where=None,
+        limit: int = 100,
+        after: str | None = None,
+        before: str | None = None,
+        reverse: bool = False,
+        include_vectors: bool = False,
+        start: str | None = None,
+        end: str | None = None,
+    ):
+        self._check_open()
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("limit must be a positive integer")
+        for name, value in (
+            ("prefix", prefix),
+            ("after", after),
+            ("before", before),
+            ("start", start),
+            ("end", end),
+        ):
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{name} must be a string or None")
+        predicate = compile_where(where)
+        keys = sorted(
+            (key for key, _, _ in self._records()), reverse=reverse
+        )
+        if prefix is not None:
+            keys = [key for key in keys if key.startswith(prefix)]
+        if start is not None:
+            keys = [key for key in keys if key >= start]
+        if end is not None:
+            keys = [key for key in keys if key < end]
+        if after is not None:
+            keys = [key for key in keys if key < after] if reverse else [
+                key for key in keys if key > after
+            ]
+        if before is not None:
+            keys = [key for key in keys if key < before]
+        records = {key: (vector, payload) for key, vector, payload in self._records()}
+        if predicate is not None:
+            keys = [key for key in keys if predicate(records[key][1])]
+        page_keys = keys[:limit]
+        from .db import ScanItem, ScanPage
+
+        items = [
+            ScanItem(
+                key=key,
+                payload=records[key][1],
+                vector=(
+                    np.asarray(records[key][0], dtype=float).copy()
+                    if include_vectors
+                    else None
+                ),
+            )
+            for key in page_keys
+        ]
+        return ScanPage(
+            items=items,
+            next_after=page_keys[-1] if len(keys) > limit and page_keys else None,
+            has_more=len(keys) > limit,
+        )
+
+    def _search_candidate_count(self, where) -> int:
+        if where is None:
+            return len(self)
+        predicate = compile_where(where)
+        return sum(1 for _, _, payload in self._records() if predicate(payload))
+
+    def search_with_budget(
+        self,
+        vector,
+        k: int = 10,
+        where=None,
+        budget=None,
+        source: str | None = None,
+        calibration=None,
+        **kwargs,
+    ) -> BudgetedSearch:
+        self._check_open()
+        if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        if source not in (None, "vectors", "codes"):
+            raise ValueError("source must be 'vectors', 'codes', or None")
+        if calibration is not None:
+            raise ValueError("calibration is not supported inside a transaction")
+        budget = SearchBudget.from_dict(budget) if budget is not None else SearchBudget()
+        query = np.asarray(vector, dtype=float)
+        if query.shape != (self.dim,):
+            raise ValueError(f"query must have {self.dim} dimensions")
+        predicate = compile_where(where)
+        started = time.perf_counter()
+        scored = []
+        for key, value, payload in self._records():
+            if predicate is not None and not predicate(payload):
+                continue
+            distance = float(np.linalg.norm(np.asarray(value, dtype=float) - query))
+            scored.append((distance, key, payload))
+        scored.sort(key=lambda row: (row[0], row[1]))
+        matches = tuple(
+            Match(key, distance, payload)
+            for distance, key, payload in scored[:k]
+        )
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        budget_met = (
+            (budget.latency_budget_ms is None or latency_ms <= budget.latency_budget_ms)
+            and (budget.bytes_budget is None or budget.bytes_budget >= 0)
+            and (
+                budget.max_candidates is None
+                or len(scored) <= budget.max_candidates
+            )
+        )
+        explain = SearchExplain(
+            lane=None,
+            index="flat",
+            source="vectors",
+            candidates=len(scored),
+            nprobe=None,
+            shards=1,
+            bytes_read=0,
+            bytes_estimated=False,
+            latency_ms=latency_ms,
+            recall_target=budget.recall_target,
+            estimated_recall=1.0,
+            recall_target_met=(
+                True if budget.recall_target is not None else None
+            ),
+            budget_met=budget_met,
+            fallback="transaction_scan",
+        )
+        return BudgetedSearch(matches, explain)
+
+    def savepoint(self, name: str) -> None:
+        self._check_open()
+        if not isinstance(name, str) or not name:
+            raise ValueError("savepoint name must be a non-empty string")
+        self._savepoints.append((name, dict(self._operations)))
+
+    def release_savepoint(self, name: str) -> None:
+        self._check_open()
+        for index in range(len(self._savepoints) - 1, -1, -1):
+            if self._savepoints[index][0] == name:
+                del self._savepoints[index:]
+                return
+        raise KeyError(name)
+
+    def rollback_to_savepoint(self, name: str) -> None:
+        self._check_open()
+        for index in range(len(self._savepoints) - 1, -1, -1):
+            if self._savepoints[index][0] == name:
+                self._operations = dict(self._savepoints[index][1])
+                del self._savepoints[index + 1 :]
+                return
+        raise KeyError(name)
 
     def commit(self):
         self._check_open()
@@ -88,11 +333,17 @@ class Transaction:
         result = self.db.write_batch(operations)
         self._closed = True
         self._operations.clear()
+        self._savepoints.clear()
         return result
 
     def rollback(self):
         self._closed = True
         self._operations.clear()
+        self._savepoints.clear()
+
+    def close(self):
+        if not self._closed:
+            self.rollback()
 
     def __enter__(self) -> "Transaction":
         self._check_open()

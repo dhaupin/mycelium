@@ -48,8 +48,13 @@ KEYWORDS = {
     "SET",
     "TO",
     "BEGIN",
+    "START",
     "COMMIT",
     "ROLLBACK",
+    "SAVEPOINT",
+    "RELEASE",
+    "WORK",
+    "TRANSACTION",
     "DISCARD",
     "ALL",
     "DISTINCT",
@@ -303,6 +308,12 @@ class TransactionStatement:
 
 
 @dataclass(frozen=True)
+class SavepointStatement:
+    action: str
+    name: str
+
+
+@dataclass(frozen=True)
 class DiscardStatement:
     what: str
 
@@ -375,9 +386,32 @@ class Parser:
             if self.match("PUNCT", "=") or self.match_keyword("TO"):
                 value = self.parse_expression()
             return SetStatement(name, value)
-        if token.kind == "KEYWORD" and token.value in ("BEGIN", "COMMIT", "ROLLBACK"):
+        if token.kind == "KEYWORD" and token.value == "BEGIN":
             self.advance()
-            return TransactionStatement(token.value)
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("BEGIN")
+        if token.kind == "KEYWORD" and token.value == "START":
+            self.advance()
+            self.expect_keyword("TRANSACTION")
+            return TransactionStatement("BEGIN")
+        if token.kind == "KEYWORD" and token.value == "COMMIT":
+            self.advance()
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("COMMIT")
+        if token.kind == "KEYWORD" and token.value == "ROLLBACK":
+            self.advance()
+            if self.match_keyword("TO"):
+                self.match_keyword("SAVEPOINT")
+                return SavepointStatement("rollback_to", self.parse_identifier())
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("ROLLBACK")
+        if token.kind == "KEYWORD" and token.value == "SAVEPOINT":
+            self.advance()
+            return SavepointStatement("savepoint", self.parse_identifier())
+        if token.kind == "KEYWORD" and token.value == "RELEASE":
+            self.advance()
+            self.match_keyword("SAVEPOINT")
+            return SavepointStatement("release", self.parse_identifier())
         if token.kind == "KEYWORD" and token.value == "DISCARD":
             self.advance()
             what = self.parse_identifier() if self.peek().kind != "EOF" else "ALL"
