@@ -1236,6 +1236,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   corpus is now 75 cases. Tests: `tests/test_sql_engine.py`,
   `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report:
   `labs/reports/T183_SQL_RETURNING.md`.
+- T184: `mycelium/sql/dialect.py` selects `postgres` or `mysql` grammar over the
+  same engine. MySQL adds backtick/ANSI identifiers, `?` parameters, `#`
+  comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and
+  `CONCAT`/`IFNULL`/`NULLIF`. `Engine(dialect=...)`,
+  `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the
+  replica cluster thread it. The wire stays PostgreSQL and SQLSTATEs stay
+  shared; this is not MySQL protocol compatibility. Corpus:
+  `sql/corpus/mysql/corpus.json` (15 cases), receipt
+  `labs/data/sql_corpus_mysql_receipt.json`. Tests:
+  `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`,
+  `tests/test_http_api.py`; report: `labs/reports/T184_SQL_DIALECTS.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

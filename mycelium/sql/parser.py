@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+from .dialect import POSTGRES, Dialect, get_dialect
+
 
 class SQLSyntaxError(ValueError):
     pass
@@ -106,16 +108,27 @@ CLAUSE_KEYWORDS = {
 }
 
 
-def tokenize(sql: str) -> list[Token]:
+_BACKSLASH_ESCAPES = {
+    "0": "\0",
+    "b": "\b",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "Z": "\x1a",
+}
+
+
+def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
     tokens: list[Token] = []
     index = 0
     length = len(sql)
+    param_index = 0
     while index < length:
         char = sql[index]
         if char.isspace():
             index += 1
             continue
-        if sql.startswith("--", index):
+        if sql.startswith("--", index) or (char == "#" and dialect.hash_comments):
             newline = sql.find("\n", index)
             index = length if newline < 0 else newline + 1
             continue
@@ -123,6 +136,17 @@ def tokenize(sql: str) -> list[Token]:
             index += 1
             value = []
             while index < length:
+                if dialect.backslash_escapes and sql[index] == "\\":
+                    index += 1
+                    if index >= length:
+                        raise SQLSyntaxError("unterminated string literal")
+                    escaped = sql[index]
+                    if escaped in ("%", "_"):
+                        value.append("\\" + escaped)
+                    else:
+                        value.append(_BACKSLASH_ESCAPES.get(escaped, escaped))
+                    index += 1
+                    continue
                 if sql[index] == "'":
                     if index + 1 < length and sql[index + 1] == "'":
                         value.append("'")
@@ -136,13 +160,14 @@ def tokenize(sql: str) -> list[Token]:
                 raise SQLSyntaxError("unterminated string literal")
             tokens.append(Token("STRING", "".join(value)))
             continue
-        if char == '"':
+        if char in dialect.identifier_quotes:
+            quote = char
             index += 1
             value = []
             while index < length:
-                if sql[index] == '"':
-                    if index + 1 < length and sql[index + 1] == '"':
-                        value.append('"')
+                if sql[index] == quote:
+                    if index + 1 < length and sql[index + 1] == quote:
+                        value.append(quote)
                         index += 2
                         continue
                     index += 1
@@ -152,6 +177,11 @@ def tokenize(sql: str) -> list[Token]:
             else:
                 raise SQLSyntaxError("unterminated quoted identifier")
             tokens.append(Token("IDENT", "".join(value), quoted=True))
+            continue
+        if char == "?" and dialect.question_params:
+            param_index += 1
+            tokens.append(Token("PARAM", str(param_index)))
+            index += 1
             continue
         if char == "$":
             start = index + 1
@@ -385,8 +415,9 @@ class DiscardStatement:
 
 
 class Parser:
-    def __init__(self, tokens: list[Token]):
+    def __init__(self, tokens: list[Token], dialect: Dialect = POSTGRES):
         self.tokens = tokens
+        self.dialect = dialect
         self.index = 0
 
     def peek(self, offset: int = 0) -> Token:
@@ -443,6 +474,12 @@ class Parser:
             return self.parse_explain()
         if token.kind == "KEYWORD" and token.value == "SHOW":
             self.advance()
+            if (
+                self.dialect.show_tables
+                and self.peek().value.upper() == "TABLES"
+            ):
+                self.advance()
+                return ShowStatement("tables")
             name = self.parse_identifier()
             return ShowStatement(name)
         if token.kind == "KEYWORD" and token.value == "SET":
@@ -654,7 +691,12 @@ class Parser:
         limit = None
         offset = None
         if self.match_keyword("LIMIT"):
-            limit = self.parse_expression()
+            first = self.parse_expression()
+            if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
+                offset = first
+                limit = self.parse_expression()
+            else:
+                limit = first
         if self.match_keyword("OFFSET"):
             offset = self.parse_expression()
         self.match("PUNCT", ";")
@@ -909,11 +951,13 @@ class Parser:
         raise SQLSyntaxError(f"unexpected token {token.value or token.kind}")
 
 
-def parse(sql: str):
-    return Parser(tokenize(sql)).parse()
+def parse(sql: str, dialect: str | Dialect | None = None):
+    resolved = get_dialect(dialect)
+    return Parser(tokenize(sql, resolved), resolved).parse()
 
 
-def split_statements(sql: str) -> list[str]:
+def split_statements(sql: str, dialect: str | Dialect | None = None) -> list[str]:
+    resolved = get_dialect(dialect)
     statements: list[str] = []
     start = 0
     index = 0
@@ -921,6 +965,9 @@ def split_statements(sql: str) -> list[str]:
     while index < len(sql):
         char = sql[index]
         if quote:
+            if quote == "'" and resolved.backslash_escapes and char == "\\":
+                index += 2
+                continue
             if char == quote:
                 if index + 1 < len(sql) and sql[index + 1] == quote:
                     index += 2
@@ -928,7 +975,13 @@ def split_statements(sql: str) -> list[str]:
                 quote = None
             index += 1
             continue
-        if char in ("'", '"'):
+        if sql.startswith("--", index) or (
+            char == "#" and resolved.hash_comments
+        ):
+            newline = sql.find("\n", index)
+            index = len(sql) if newline < 0 else newline + 1
+            continue
+        if char == "'" or char in resolved.identifier_quotes:
             quote = char
             index += 1
             continue

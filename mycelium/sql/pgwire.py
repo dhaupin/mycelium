@@ -199,7 +199,7 @@ class PgConnection:
 
     async def _simple_query(self, payload: bytes) -> None:
         sql = payload[:-1].decode("utf-8") if payload.endswith(b"\x00") else payload.decode("utf-8")
-        statements = split_statements(sql)
+        statements = split_statements(sql, self.engine.dialect)
         if not statements:
             self.writer.write(_message(b"I"))
             self._ready()

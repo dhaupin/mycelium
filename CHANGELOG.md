@@ -49,6 +49,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   no rows. Returning expressions and duplicate keys are validated before writes.
   pgwire and HTTP expose the returned columns. The committed corpus grows to 75
   cases. Report: `labs/reports/T183_SQL_RETURNING.md`.
+- **MySQL grammar adapter (T184).** `mycelium/sql/dialect.py` selects
+  `postgres` or `mysql` grammar over the same engine. MySQL adds backtick or
+  ANSI identifiers, `?` parameters, `#` comments, backslash string escapes,
+  `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`.
+  `Engine(dialect=...)`, `python -m mycelium.sql --dialect`,
+  `serve-http --sql-dialect`, and the read-only replica cluster thread it. The
+  wire stays PostgreSQL and SQLSTATEs stay shared, so this is grammar
+  compatibility, not MySQL protocol support. A 15-case corpus at
+  `sql/corpus/mysql/corpus.json` writes
+  `labs/data/sql_corpus_mysql_receipt.json`. Report:
+  `labs/reports/T184_SQL_DIALECTS.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

@@ -1,18 +1,18 @@
 ---
 permalink: sql
 layout: default
-title: "SQL surface (PostgreSQL wire, stage 1)"
-description: "The PostgreSQL-wire SQL surface: SELECT with joins, subqueries, and CTEs plus a writable single-collection INSERT, UPDATE, and DELETE subset with RETURNING."
+title: "SQL surface (PostgreSQL wire and dialect adapters)"
+description: "The SQL surface: PostgreSQL wire, joins, subqueries, CTEs, RETURNING, and a MySQL grammar adapter over the same engine."
 ---
 
-# SQL surface (PostgreSQL wire, stage 1)
+# SQL surface (PostgreSQL wire and dialect adapters)
 
-Status: L2 read slice, L1 write slice, aggregates, and planner v1. The server
-speaks PostgreSQL protocol v3 and executes a deliberately small SELECT subset
-with joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
-single-table over one Mycelium collection. It is not a general PostgreSQL
-server and does not claim PostgreSQL compatibility beyond the messages and
-queries listed here.
+Status: L2 read slice, L1 write slice, aggregates, planner v1, and a MySQL
+grammar adapter. The server speaks PostgreSQL protocol v3 and executes a
+deliberately small SELECT subset with joins, derived tables, CTEs, and
+scalar/IN/EXISTS subqueries. Writes stay single-table over one Mycelium
+collection. It is not a general PostgreSQL or MySQL server and does not claim
+compatibility beyond the messages, grammar, and queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
@@ -28,11 +28,14 @@ python -m mycelium.sql \
   --vector embedding \
   --host 127.0.0.1 \
   --port 5432 \
+  --dialect postgres \
   --budget '{"max_candidates":256,"latency_budget_ms":25}'
 ```
 
 The database must already exist. The server opens it writable by default; pass
-`--read-only` to reject writes. It maps:
+`--read-only` to reject writes. `--dialect mysql` accepts MySQL grammar over the
+same PostgreSQL wire and engine; see [Dialect adapters](#dialect-adapters).
+It maps:
 
 - `id` to the Mycelium key;
 - `embedding` to the stored vector;
@@ -158,6 +161,36 @@ relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
 the duplicate right-hand column from an unqualified `SELECT *`, but
 `right_alias.column` remains available.
 
+## Dialect adapters
+
+A dialect changes grammar, not storage. `Engine(dialect=...)`, the
+`python -m mycelium.sql --dialect` flag, and
+`mycelium serve-http --sql-dialect` select one. The default is `postgres`.
+
+| Dialect | Grammar |
+| --- | --- |
+| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` comments, `LIMIT n OFFSET m`. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, and `NULLIF`. |
+
+```bash
+python -m mycelium.sql --db ./vectors.npz --dialect mysql
+```
+
+```sql
+SELECT `id`, CONCAT(`title`, '-', `id`) AS label
+FROM `documents`
+WHERE `tenant` = ?
+ORDER BY `id`
+LIMIT 1, 2;
+```
+
+The MySQL adapter is SQL-text compatibility, not protocol compatibility. The
+wire stays PostgreSQL v3, and engine errors keep the shared SQLSTATE codes
+(for example `42703` for an unknown column). MySQL-only forms such as
+`ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`, and MySQL vector
+functions are not implemented. Use the native API or the PostgreSQL vector
+ordering for vector search.
+
 ## Transactions
 
 Transactions are per pgwire connection. `BEGIN` (or `START TRANSACTION`) opens
@@ -190,13 +223,21 @@ correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 `EXPLAIN`,
 `EXPLAIN ANALYZE`, and expected SQLSTATE failures.
 
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 15 cases over the
+same fixture: backtick identifiers, `LIMIT offset, count`, `?` parameters in
+reads and writes, `#` comments, backslash strings, `CONCAT`/`IFNULL`,
+`SHOW TABLES`, joins, grouping, and an expected failure.
+
 ```bash
 python -m experiments.sql_corpus
 # postgres corpus: 75/75 passed, 0 failed
+python -m experiments.sql_corpus --dialect mysql
+# mysql corpus: 15/15 passed, 0 failed
 ```
 
-The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,
-per-case results, and failures. The dev extra includes `pg8000`, and
+The runner writes `labs/data/sql_corpus_receipt.json` and
+`labs/data/sql_corpus_mysql_receipt.json` with the corpus SHA-256, per-case
+results, and failures. The dev extra includes `pg8000`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
 savepoints, rollback, error abort status, aggregates, and vector ordering.
@@ -284,7 +325,7 @@ calibrated recall, and index-aware `ORDER BY` combined with joins.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_pgwire.py tests/test_sql_planner.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_pgwire.py tests/test_sql_planner.py
 ```
 
 The wire test drives startup, SSL refusal, simple reads and writes, an extended
@@ -298,3 +339,5 @@ The Supabase-compatible HTTP surface is not implemented. The generic JSON API
 in [HTTP_API.md](/mycelium/http-api) exists, but it is not the Supabase contract. A
 Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
 wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
+Dialect adapters live in `mycelium/sql/dialect.py` and configure the shared
+tokenizer and parser; they do not fork the engine.

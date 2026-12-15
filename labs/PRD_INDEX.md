@@ -25,7 +25,7 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpus done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1/L2 reads, writes, aggregates, joins, subqueries, CTEs, pg_catalog views, index/constraint catalogs, RETURNING, transactions, planner, corpus, and stage-2 HTTP shipped | engine contract | remaining C7 dialect adapters |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar adapter; Supabase HTTP stage 2 | active; L1/L2 reads, writes, aggregates, joins, subqueries, CTEs, pg_catalog views, index/constraint catalogs, RETURNING, transactions, planner, both dialect corpora, and stage-2 HTTP shipped | engine contract | next C7 door: another Postgres-family grammar or MySQL wire |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
@@ -55,7 +55,11 @@ the dev test lane. C4 joins, derived tables, non-recursive CTEs,
 scalar/correlated/`IN`/`EXISTS` subqueries, and the `pg_catalog`
 namespace/class/attribute/type/tables/index/constraint/indexes views are live,
 including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
-support `RETURNING`. The next SQL task is the remaining C7 dialect adapters.
+support `RETURNING`. The MySQL grammar adapter is live with a 15-case corpus
+at `sql/corpus/mysql/corpus.json`; it runs with
+`python -m experiments.sql_corpus --dialect mysql`. The next SQL task is
+another C7 door: another Postgres-family grammar or the separate MySQL wire
+protocol.
 
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
@@ -77,7 +81,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, and the 75-case corpus pass; index/constraint catalogs and `RETURNING` pass; dialect adapters are open | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, and CTEs pass the corpus | call it "Postgres-style SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 75-case Postgres corpus, and the 15-case MySQL grammar corpus pass; index/constraint catalogs and `RETURNING` pass; MySQL wire is open | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, and CTEs pass the corpus | call it "Postgres-style SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | later | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
