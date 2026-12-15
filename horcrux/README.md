@@ -18,9 +18,9 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 Refreshed 2026-12-15 at repo `staging` `ff2c867`. The stone carries only the
 Hypha brain (`Brains: 1`) and describes the current release at `a92c88e`, the
-SQL T178-T184 batch, and the T185-T191 lane work on `perf/engine-pass`. See
+SQL T178-T187 batch, and the T188-T192 lane work on `perf/engine-pass`. See
 [`/releases`](https://mycelium.creadev.org/releases) for the live version. The
-measured wall in this workspace is 1054 Python passed with 6 skipped and 247
+measured wall in this workspace is 1064 Python passed with 7 skipped and 247
 Node passed; the release recorded 16 Rust tests, and conformance is 123/123.
 
 SHA-256: `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`
