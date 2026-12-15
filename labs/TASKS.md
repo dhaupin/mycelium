@@ -1,10 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC10 are implemented on `hypha/engine-adapters-connectors`:
-adapters and connectors now live at the engine root, SQL is one family, and the
-matrix uses namespaced ids. Next is extracting the remaining parser/executor
-`dialect.name` branches.
+Current focus: AC1-AC10 are merged at `fe32330` (#103): adapters and connectors
+live at the engine root, SQL is one family, and the matrix uses namespaced ids.
+Next is extracting the remaining parser/executor `dialect.name` branches.
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
 (vectorized D4 batch build) is done.
@@ -390,7 +389,7 @@ future hypha work must not reuse the branch name.
 | SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/adapters/sql/sqlite/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
 | AC0 | Connectors/adapters and `/srv` PRD | done | `labs/PRD_CONNECTORS.md` defines engine-side adapters, connectors, principal/schema binding, the connector x adapter matrix, `/srv`, and a typed EFI bridge; links `PRD_INDEX.md` and `labs/README.md`; no code moved yet |
 | AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | First SQL-family slice; placement under `mycelium/sql/` was corrected by AC9. `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike; PR #102 |
-| AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py` |
+| AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py`; PR #103 |
 | AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
@@ -3494,7 +3493,8 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   adapter.
 - The connector matrix receipt now records connector and adapter families.
 - Tests: 10 connector/registry tests; 100 targeted SQL/connector tests.
-- Next: extract the remaining parser/executor `dialect.name` branches.
+- Merged as PR #103 (`fe32330`). Next: extract the remaining parser/executor
+  `dialect.name` branches.
 
 
 ## 2026-12-15 - AC1-AC8: connectors, adapters, `/srv`, and EFI
