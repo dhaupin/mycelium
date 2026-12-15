@@ -97,3 +97,10 @@ Tests:
 SQ2: DDL and the remaining write slice. `ON CONFLICT` is already implemented
 because the SQ0 corpus needed it. Do not add `sqlite_master`, `rowid`, or
 `PRAGMA` before SQ3.
+
+## SQ3 update
+
+SQ2 and SQ3 are now closed. The corpus has grown to 33 cases and 78 steps;
+it passes 33/33. `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`,
+and the small `PRAGMA` set are implemented. See
+`labs/reports/SQ3_SQLITE_CATALOG.md`.

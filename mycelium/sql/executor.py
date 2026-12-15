@@ -3,8 +3,8 @@
 The read slice supports SELECT with payload predicates, vector ordering,
 LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs, and
 scalar/IN/EXISTS subqueries. The write slice is single-table INSERT, UPDATE, and
-DELETE with RETURNING. DDL, recursive CTEs, and LATERAL are still rejected with
-a clear error rather than being approximated.
+DELETE with RETURNING, plus SQLite DDL. Recursive CTEs and LATERAL are still
+rejected with a clear error rather than being approximated.
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from .parser import (
     ListExpr,
     Literal,
     Param,
+    PragmaStatement,
     SavepointStatement,
     SelectStatement,
     ShowStatement,
@@ -128,9 +129,12 @@ _VIRTUAL_NAMES = {
     "pg_index",
     "pg_constraint",
     "pg_indexes",
+    "sqlite_master",
+    "sqlite_schema",
 }
 _VIRTUAL_INT_COLUMNS = {
     "oid",
+    "rootpage",
     "nspowner",
     "relnamespace",
     "relowner",
@@ -377,6 +381,33 @@ def _sqlite_type(data_type: str) -> str:
     raise SQLError(f"unsupported SQLite column type: {data_type}", "0A000")
 
 
+def _sqlite_declared_type(column: Column) -> str:
+    if column.data_type == "vector":
+        return "BLOB"
+    if column.data_type == "bigint":
+        return "INTEGER"
+    if column.data_type == "double precision":
+        return "REAL"
+    if column.data_type == "text":
+        return "TEXT"
+    return column.data_type.upper()
+
+
+def _sqlite_create_sql(table: Table) -> str:
+    definitions = []
+    for column in table.columns:
+        if column.name == table.key:
+            declaration = "TEXT PRIMARY KEY"
+        elif column.name == table.vector:
+            declaration = "BLOB"
+        else:
+            declaration = _sqlite_declared_type(column)
+            if not column.nullable:
+                declaration += " NOT NULL"
+        definitions.append(f'"{column.name}" {declaration}')
+    return f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
+
+
 def _coerce(value, data_type: str):
     if value is None:
         return None
@@ -490,6 +521,8 @@ class Engine:
         self._last_explain = None
         self._transaction = None
         self._transaction_failed = False
+        self._last_insert_rowid = 0
+        self._last_changes = 0
         self._outer_rows: list[dict] = []
         self._cte_scope: dict[str, Materialized] = {}
 
@@ -636,6 +669,8 @@ class Engine:
             return self._explain(statement, params)
         if isinstance(statement, ShowStatement):
             return self._show(statement)
+        if isinstance(statement, PragmaStatement):
+            return self._pragma(statement)
         if statement.__class__.__name__ == "SetStatement":
             return Result((), (), "SET")
         if statement.__class__.__name__ == "DiscardStatement":
@@ -655,6 +690,8 @@ class Engine:
             return (ResultColumn("QUERY PLAN", OID_JSON, -1),)
         if isinstance(statement, ShowStatement):
             return self._show_columns(statement)
+        if isinstance(statement, PragmaStatement):
+            return self._pragma_columns(statement.name)
         return ()
 
     def _param(self, params, name) -> object:
@@ -685,6 +722,17 @@ class Engine:
             return self.catalog.table(name)
         except KeyError as error:
             raise SQLError(f"relation does not exist: {name}", "42P01") from error
+
+    def _table_sources(self, table: Table, alias: str) -> list[SourceColumn]:
+        sources = [
+            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+            for column in table.columns
+        ]
+        if self.dialect.name == "sqlite":
+            sources.append(
+                SourceColumn(alias, "rowid", OID_TEXT, visible=False)
+            )
+        return sources
 
     def field_list(
         self, table_name: str, pattern: str | None = None
@@ -953,6 +1001,9 @@ class Engine:
             )
         for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
+        if prepared:
+            self._last_insert_rowid = prepared[-1][0]
+        self._last_changes = len(prepared)
         if result is not None:
             return result
         return Result((), (), tag)
@@ -982,6 +1033,7 @@ class Engine:
                 name: value
                 for name, value in row.items()
                 if name not in (table.key, table.vector)
+                and not (self.dialect.name == "sqlite" and name == "rowid")
             }
             for column, expression in assignments:
                 value = self._eval(expression, row, params)
@@ -1017,6 +1069,7 @@ class Engine:
             )
         for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
+        self._last_changes = len(prepared)
         if result is not None:
             return result
         return Result((), (), f"UPDATE {len(prepared)}")
@@ -1042,12 +1095,17 @@ class Engine:
         deleted = (
             delete_many(keys) if delete_many is not None else self.db.delete_many(keys)
         )
+        self._last_changes = deleted
         if result is not None:
             return replace(result, tag=f"DELETE {deleted}")
         return Result((), (), f"DELETE {deleted}")
 
     def _virtual(self, name: str):
         lowered = name.lower()
+        if lowered in ("sqlite_master", "sqlite_schema"):
+            if self.dialect.name != "sqlite":
+                raise SQLError(f"relation does not exist: {name}", "42P01")
+            return self._sqlite_master()
         if lowered in ("information_schema.tables", "tables"):
             return self.catalog.information_schema_tables()
         if lowered in ("information_schema.columns", "columns"):
@@ -1080,6 +1138,27 @@ class Engine:
         if lowered in _VIRTUAL_BOOL_COLUMNS:
             return OID_BOOL
         return OID_TEXT
+
+    def _sqlite_master(self) -> tuple[tuple[str, ...], list[tuple]]:
+        names = ("type", "name", "tbl_name", "rootpage", "sql")
+        rows = []
+        primary = [
+            table
+            for table in self.catalog.tables.values()
+            if table.db is None
+        ]
+        for table in sorted(primary, key=lambda item: item.name):
+            rows.append(
+                (
+                    "table",
+                    table.name,
+                    table.name,
+                    0,
+                    _sqlite_create_sql(table),
+                )
+            )
+            rows.append(("index", f"{table.name}_pkey", table.name, 0, None))
+        return names, rows
 
     def _select_columns(
         self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
@@ -1150,10 +1229,7 @@ class Engine:
                     for name in names
                 ]
             table = self._table(item.name)
-            return [
-                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
-                for column in table.columns
-            ]
+            return self._table_sources(table, alias)
         if isinstance(item, SubqueryRef):
             columns = self._select_columns(item.select, ctes)
             return [
@@ -1258,7 +1334,7 @@ class Engine:
                 return OID_FLOAT8
         if isinstance(expression, Function):
             name = expression.name.lower().split(".")[-1]
-            if name == "count":
+            if name in ("count", "changes"):
                 return OID_INT8
             if name in ("sum", "avg", "min", "max", "vector_distance"):
                 return OID_FLOAT8
@@ -1319,10 +1395,7 @@ class Engine:
         ):
             table = self._table(from_item.name)
             alias = from_item.alias or _bare_name(from_item.name)
-            sources = [
-                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
-                for column in table.columns
-            ]
+            sources = self._table_sources(table, alias)
             db = table.db or self.db
             plan = build_select_plan(
                 db, statement, params, table, limit, offset, self.budget
@@ -1543,10 +1616,7 @@ class Engine:
                 self._qualify_row(row, alias)
                 for row in self._collection_rows(table, db)
             ]
-            return rows, [
-                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
-                for column in table.columns
-            ]
+            return rows, self._table_sources(table, alias)
         if isinstance(item, SubqueryRef):
             previous_scope = self._cte_scope
             try:
@@ -1728,10 +1798,7 @@ class Engine:
 
     def _returning_columns(self, table: Table, returning) -> tuple[ResultColumn, ...]:
         alias = _bare_name(table.name)
-        sources = [
-            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
-            for column in table.columns
-        ]
+        sources = self._table_sources(table, alias)
         statement = SelectStatement(table=table.name, items=returning)
         return tuple(self._projection_columns(statement, sources))
 
@@ -1739,15 +1806,25 @@ class Engine:
         self, table: Table, returning, rows: list[dict], params, tag: str
     ) -> Result:
         alias = _bare_name(table.name)
-        sources = [
-            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
-            for column in table.columns
-        ]
+        sources = self._table_sources(table, alias)
         statement = SelectStatement(table=table.name, items=returning)
         columns = list(self._projection_columns(statement, sources))
         projected = [
             self._project_row(
-                statement, self._qualify_row(row, alias), sources, params
+                statement,
+                self._qualify_row(
+                    {
+                        **row,
+                        **(
+                            {"rowid": row.get(table.key)}
+                            if self.dialect.name == "sqlite"
+                            else {}
+                        ),
+                    },
+                    alias,
+                ),
+                sources,
+                params,
             )
             for row in rows
         ]
@@ -1853,13 +1930,21 @@ class Engine:
                 table.key: item.key,
                 table.vector: item.vector,
             }
+            if self.dialect.name == "sqlite":
+                row["rowid"] = item.key
             rows.append(self._qualify_row(row, alias))
         return rows
 
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
         vector, payload = db.get(match.key)
         payload = payload if isinstance(payload, dict) else {}
-        row = {**payload, table.key: match.key, table.vector: vector}
+        row = {
+            **payload,
+            table.key: match.key,
+            table.vector: vector,
+        }
+        if self.dialect.name == "sqlite":
+            row["rowid"] = match.key
         return self._qualify_row(row, alias)
 
     def _explain(self, statement: ExplainStatement, params) -> Result:
@@ -1951,7 +2036,13 @@ class Engine:
         rows = []
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
-            row = {**payload, table.key: item.key, table.vector: item.vector}
+            row = {
+                **payload,
+                table.key: item.key,
+                table.vector: item.vector,
+            }
+            if self.dialect.name == "sqlite":
+                row["rowid"] = item.key
             rows.append(row)
         return rows
 
@@ -2293,6 +2384,14 @@ class Engine:
             return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
         if name == "sqlite_version":
             return "3.45.0-mycelium"
+        if name == "last_insert_rowid":
+            if args:
+                raise SQLError("last_insert_rowid takes no arguments", "42883")
+            return self._last_insert_rowid
+        if name == "changes":
+            if args:
+                raise SQLError("changes takes no arguments", "42883")
+            return self._last_changes
         if name == "typeof" and len(args) == 1:
             value = args[0]
             if value is None:
@@ -2373,6 +2472,78 @@ class Engine:
         if name == "nullif" and len(args) == 2:
             return None if args[0] == args[1] else args[0]
         raise SQLError(f"function does not exist: {expression.name}", "42883")
+
+    @staticmethod
+    def _pragma_columns(name: str) -> tuple[ResultColumn, ...]:
+        key = name.lower().split(".")[-1]
+        if key == "table_info":
+            return (
+                ResultColumn("cid", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("type", OID_TEXT, -1),
+                ResultColumn("notnull", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("dflt_value", OID_TEXT, -1),
+                ResultColumn("pk", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        if key == "index_list":
+            return (
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("unique", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("origin", OID_TEXT, -1),
+                ResultColumn("partial", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        if key == "database_list":
+            return (
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("file", OID_TEXT, -1),
+            )
+        raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
+
+    def _pragma_table(self, name: str | None) -> Table | None:
+        if name is None:
+            raise SQLError("PRAGMA needs a table name", "42601")
+        try:
+            return self.catalog.table(name)
+        except KeyError:
+            return None
+
+    def _pragma(self, statement: PragmaStatement) -> Result:
+        name = statement.name.lower().split(".")[-1]
+        columns = self._pragma_columns(name)
+        if name == "table_info":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            rows = tuple(
+                (
+                    index,
+                    column.name,
+                    _sqlite_declared_type(column),
+                    0 if column.nullable else 1,
+                    None,
+                    1 if column.name == table.key else 0,
+                )
+                for index, column in enumerate(table.columns)
+            )
+            return Result(columns, rows, "PRAGMA")
+        if name == "index_list":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            return Result(
+                columns,
+                ((0, f"{table.name}_pkey", 1, "pk", 0),),
+                "PRAGMA",
+            )
+        if name == "database_list":
+            return Result(
+                columns,
+                ((0, "main", str(self._base_db.path)),),
+                "PRAGMA",
+            )
+        raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
 
     def _show_columns(self, statement: ShowStatement) -> tuple[ResultColumn, ...]:
         name = statement.name.lower()

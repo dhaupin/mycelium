@@ -93,3 +93,8 @@ unsupported features by status.
 SQ1: add the SQLite dialect adapter for L0 `SELECT` and make the executable
 corpus pass. Do not start SQ1 features that are still in `planned.json` without
 moving them into the corpus first.
+
+## SQ3 update
+
+SQ1-SQ3 are now closed. The corpus has grown to 33 cases and 78 steps; it
+passes 33/33. See `labs/reports/SQ3_SQLITE_CATALOG.md`.

@@ -25,73 +25,38 @@
     "ddl-create-table-not-null",
     "ddl-create-table-requires-vector",
     "ddl-drop-table",
-    "ddl-update-not-null"
+    "ddl-update-not-null",
+    "sqlite-master",
+    "rowid",
+    "last-insert-rowid",
+    "changes",
+    "pragma-table-info",
+    "pragma-index-list",
+    "pragma-database-list"
   ],
   "cases": {
-    "steps": 46,
-    "total": 26
+    "steps": 78,
+    "total": 33
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "fe7436391e4bf3005cfcfee36f35ea434f068fc16019a7b5c7e2e79cfbe1455e",
+  "corpus_sha256": "9901d3f912568ebd01e4541d942606f8c87495127a51d3170321e8e9f6396d0e",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-15T07:22:10+00:00",
+  "generated_at": "2026-12-15T07:59:44+00:00",
   "implemented": true,
-  "next_gate": "SQ3",
+  "next_gate": "SQ4",
   "notes": {
+    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
     "file_format": "No .sqlite file is read or written.",
-    "rowid": "SQ3 maps rowid to the primary key. The executable corpus uses id."
+    "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it."
   },
   "planned": {
     "by_gate": {
-      "SQ3": 7,
       "SQ4": 2,
       "SQ5": 3
     },
     "features": [
-      {
-        "gate": "SQ3",
-        "id": "sqlite-master",
-        "reason": "Read-only catalog view over the shared Catalog.",
-        "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-      },
-      {
-        "gate": "SQ3",
-        "id": "rowid",
-        "reason": "Maps rowid to the primary key; no hidden integer rowid.",
-        "sql": "SELECT rowid, id FROM documents ORDER BY id"
-      },
-      {
-        "gate": "SQ3",
-        "id": "last-insert-rowid",
-        "reason": "Returns the last key written on the connection.",
-        "sql": "SELECT last_insert_rowid()"
-      },
-      {
-        "gate": "SQ3",
-        "id": "changes",
-        "reason": "Returns the affected-row count of the last statement.",
-        "sql": "SELECT changes()"
-      },
-      {
-        "gate": "SQ3",
-        "id": "pragma-table-info",
-        "reason": "Maps catalog columns to cid/name/type/notnull/dflt_value/pk.",
-        "sql": "PRAGMA table_info(documents)"
-      },
-      {
-        "gate": "SQ3",
-        "id": "pragma-index-list",
-        "reason": "Exposes the implicit primary-key index.",
-        "sql": "PRAGMA index_list(documents)"
-      },
-      {
-        "gate": "SQ3",
-        "id": "pragma-database-list",
-        "reason": "One main database backed by the Mycelium store path.",
-        "sql": "PRAGMA database_list"
-      },
       {
         "body": {
           "params": [
@@ -146,8 +111,8 @@
       }
     ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "697d028a567f99f930938b43adf8f17050d709e877f04c80193c9f953f604d71",
-    "total": 12
+    "sha256": "22710fd445c15b2d30950c1e115a1033c42f42212e8f12fc219f4a1eccf34c30",
+    "total": 5
   },
   "unsupported": {
     "by_status": {

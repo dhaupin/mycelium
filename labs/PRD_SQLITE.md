@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.1 draft
-**Status:** active; SQ0 corpus, SQ1 dialect adapter, and SQ2 DDL are done, SQ3 catalog is next
+**Status:** active; SQ0 corpus, SQ1 dialect adapter, SQ2 DDL, and SQ3 catalog are done, SQ4 D1 HTTP is next
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -13,10 +13,10 @@
 
 - **Build:** a SQLite dialect adapter and a D1-style HTTP surface over the shared
   Mycelium SQL core.
-- **Start here:** SQ3. SQ2 added `CREATE TABLE [IF NOT EXISTS]` and
-  `DROP TABLE [IF EXISTS]` for the primary collection and the corpus passes
-  26/26. The next slice is `sqlite_master`, `rowid`, `last_insert_rowid()`,
-  `changes()`, and the small `PRAGMA` set. The corpus, `planned.json`,
+- **Start here:** SQ4. SQ3 added `sqlite_master`/`sqlite_schema`, `rowid`,
+  `last_insert_rowid()`, `changes()`, and `PRAGMA table_info|index_list|
+  database_list`; the corpus passes 33/33. The next slice is the D1-style
+  `POST /query` and `POST /execute` HTTP surface. The corpus, `planned.json`,
   `unsupported.json`, and receipts are committed; add a corpus case before
   implementing a planned feature.
 - **Do not:** implement the SQLite file format, a second storage engine, FTS,
@@ -112,11 +112,11 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: 26-case corpus, 12 remaining planned features, 15 unsupported features, plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ3 to 33 cases and 78 steps, 5 remaining planned features, 15 unsupported features, plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
-| SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | next: catalog tests |
-| SQ4 | D1-style HTTP endpoints | SQ2 | HTTP tests |
+| SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
+| SQ4 | D1-style HTTP endpoints | SQ3 | next: HTTP tests |
 | SQ5 | Dynamic affinity and later features | SQ4 | corpus pass |
 
 ## Acceptance evidence
@@ -152,10 +152,10 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- C7b (MySQL wire hardening), SQ0, SQ1, and SQ2 are closed. SQ3 is next.
+- C7b (MySQL wire hardening), SQ0, SQ1, SQ2, and SQ3 are closed. SQ4 is next.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
   SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, and `DROP TABLE`
   forms live behind the `sqlite` dialect.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records SQ2. Keep the sequence: MySQL wire first, SQLite second.
-  Do not start SQ3/SQ4 features that are still planned without a corpus case.
+- `TASKS.md` records SQ3. Keep the sequence: MySQL wire first, SQLite second.
+  Do not start SQ4/SQ5 features that are still planned without a corpus case.

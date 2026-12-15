@@ -3,48 +3,6 @@
   "dialect": "sqlite",
   "features": [
     {
-      "id": "sqlite-master",
-      "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-      "gate": "SQ3",
-      "reason": "Read-only catalog view over the shared Catalog."
-    },
-    {
-      "id": "rowid",
-      "sql": "SELECT rowid, id FROM documents ORDER BY id",
-      "gate": "SQ3",
-      "reason": "Maps rowid to the primary key; no hidden integer rowid."
-    },
-    {
-      "id": "last-insert-rowid",
-      "sql": "SELECT last_insert_rowid()",
-      "gate": "SQ3",
-      "reason": "Returns the last key written on the connection."
-    },
-    {
-      "id": "changes",
-      "sql": "SELECT changes()",
-      "gate": "SQ3",
-      "reason": "Returns the affected-row count of the last statement."
-    },
-    {
-      "id": "pragma-table-info",
-      "sql": "PRAGMA table_info(documents)",
-      "gate": "SQ3",
-      "reason": "Maps catalog columns to cid/name/type/notnull/dflt_value/pk."
-    },
-    {
-      "id": "pragma-index-list",
-      "sql": "PRAGMA index_list(documents)",
-      "gate": "SQ3",
-      "reason": "Exposes the implicit primary-key index."
-    },
-    {
-      "id": "pragma-database-list",
-      "sql": "PRAGMA database_list",
-      "gate": "SQ3",
-      "reason": "One main database backed by the Mycelium store path."
-    },
-    {
       "id": "d1-query",
       "http": "POST /query",
       "body": {

@@ -1,8 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ1 (SQLite L0 `SELECT` dialect adapter) is merged at `7e5e7fb`;
-SQ2 (DDL and remaining writes) is next. T187 (C7b) and SQ0 are merged at
+Current focus: SQ3 (SQLite catalog and connection state) is done on
+`hypha/sqlite-sq3`; SQ4 (D1-style HTTP) is next. SQ2 is merged at `a599bfe`,
+SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
 sequence is MySQL first, SQLite second.
@@ -369,6 +370,7 @@ future hypha work must not reuse the branch name.
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
+| SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3407,3 +3409,22 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - PR #96 squash-merged to `staging` as `a599bfe`; all CI jobs and Cloudflare
   Pages passed.
 - Next: SQ3 (catalog, rowid, and `PRAGMA`).
+
+## 2026-12-12 - SQ3: SQLite catalog and connection state
+
+- `mycelium/sql/parser.py` adds SQLite-only `PRAGMA name[(table)]` and
+  `PRAGMA name = table`; the PostgreSQL and MySQL dialects reject it.
+- `mycelium/sql/executor.py` adds `sqlite_master`/`sqlite_schema`, maps
+  `rowid` to the primary key, and tracks `last_insert_rowid()` and `changes()`
+  per engine connection. `rowid` is hidden from `SELECT *` and does not leak
+  into payloads on `UPDATE`.
+- `PRAGMA table_info`, `index_list`, and `database_list` are read-only.
+  Missing tables return no rows; unknown pragmas fail with SQLSTATE `0A000`.
+- `mycelium/sql/dialect.py` allows the two new functions only in SQLite.
+- Corpus grows to 33 cases / 78 steps and passes 33/33; PostgreSQL stays 75/75
+  and MySQL 15/15. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`. Tests:
+  `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`. Report:
+  `labs/reports/SQ3_SQLITE_CATALOG.md`.
+- Next: SQ4 (D1-style HTTP surface).

@@ -1,8 +1,8 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-15T07:24:45Z",
-  "registry_status": "live",
+  "generated_at": "2026-12-15T07:55:54Z",
+  "registry_status": "cached",
   "registry_checked_at": "2026-12-15T07:24:45Z",
   "registries": [
     {
@@ -347,6 +347,7 @@
           "SQLite/D1 corpus (SQ0). sql/corpus/sqlite/corpus.json collects 21 executable cases and 29 steps for the SQLite dialect: reads, parameters, aggregates, joins, CTEs, subqueries, writes, ON CONFLICT upsert/do-nothing, and INSERT OR REPLACE. planned.json lists 14 features by gate; unsupported.json lists 15 features (8 never, 7 later). python -m experiments.sqlite_corpus writes the plan receipt. Report: labs/reports/SQ0_SQLITE_CORPUS.md.",
           "SQLite L0 SELECT dialect (SQ1). The sqlite dialect is registered and the 21-case SQLite corpus passes 21/21. It adds ? parameters, LIMIT offset, count, ASCII case-insensitive LIKE, CASE, typeof, sqlite_version, ifnull, INSERT OR REPLACE/IGNORE, ON CONFLICT DO NOTHING|UPDATE with excluded.*, and RETURNING. The SQLite-only upsert forms are rejected by PostgreSQL and MySQL. No DDL, sqlite_master, rowid, PRAGMA, D1 HTTP, or .sqlite file format yet. Receipts: labs/data/sql_corpus_sqlite_receipt.json, labs/data/sqlite_corpus_plan.json. Report: labs/reports/SQ1_SQLITE_SELECT.md.",
           "SQLite DDL (SQ2). SQLite accepts CREATE TABLE [IF NOT EXISTS] with a TEXT PRIMARY KEY and one BLOB vector column, plus DROP TABLE [IF EXISTS]. Declared NOT NULL is enforced, CREATE TABLE adopts an inferred primary-collection schema, and the declared schema persists in <database>.schema.json so an empty table survives a reopen. DDL is rejected by PostgreSQL/MySQL and inside a transaction. The SQLite corpus grows to 26 cases and 46 steps and passes 26/26. Report: labs/reports/SQ2_SQLITE_DDL.md.",
+          "SQLite catalog and connection state (SQ3). SQLite accepts sqlite_master / sqlite_schema, maps rowid to the primary key, and adds last_insert_rowid(), changes(), and PRAGMA table_info, index_list, and database_list. The corpus grows to 33 cases and 78 steps and passes 33/33. SELECT * does not expose rowid, and unknown PRAGMA names fail closed. Report: labs/reports/SQ3_SQLITE_CATALOG.md.",
           "Service thread budget and index tuning (T166). serve-http accepts --native-threads, --nprobe, and --candidates; mycelium init accepts --nlist and --nprobe. On 1M SIFT E8-IVF at concurrency 4, one native thread per request and nprobe=12, candidates=150 measured recall 0.9695, p99 13.42 ms, and 504 QPS. Report: labs/reports/T166_SERVICE_THREADS.md.",
           "Search plan calibration (T171). experiments/search_perf.py sweeps fixed and adaptive E8-IVF probe/candidate plans against exact top-10 truth and writes a mycelium-search-perf@1 receipt. SearchCalibration selects the lowest-p99 measured fixed plan for a recall and p99 request, and MyceliumDB.search_with_budget(calibration=...) reports the measured recall instead of None. The default lane and default nprobe/candidates are unchanged. Report: labs/reports/T171_SEARCH_PERF.md; receipts: labs/data/search_perf.json, labs/data/search_perf_digits.json.",
           "Calibration-backed CLI and HTTP search (T172). mycelium search --calibration applies a measured mycelium-search-perf@1 plan to a budget, and mycelium serve-http --calibration loads one receipt for budgeted HTTP searches. The server validates the receipt against the open index and dimension at startup, /health reports its identity, and an unbudgeted calibration selects the fastest measured fixed plan. Report: labs/reports/T172_CALIBRATION_SURFACE.md.",

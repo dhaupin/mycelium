@@ -1274,22 +1274,26 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0/SQ1/SQ2: the SQLite dialect is registered and the 26-case corpus passes
-  26/26. `SQLITE` enables `?`/`?NNN` and named parameters, block comments,
-  `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII case-insensitive
-  `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
+- SQ0/SQ1/SQ2/SQ3: the SQLite dialect is registered and the 33-case corpus
+  passes 33/33. `SQLITE` enables `?`/`?NNN` and named parameters, block
+  comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
+  case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
-  `excluded.*`, and `CREATE TABLE [IF NOT EXISTS]` / `DROP TABLE [IF EXISTS]`.
-  A declared table needs one `TEXT PRIMARY KEY` and one `BLOB` vector column;
-  `NOT NULL` is enforced and the schema persists in `<database>.schema.json`.
-  The SQLite-only forms are rejected by PostgreSQL and MySQL. Receipts:
+  `excluded.*`, `CREATE TABLE [IF NOT EXISTS]` / `DROP TABLE [IF EXISTS]`,
+  `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`,
+  `changes()`, and `PRAGMA table_info|index_list|database_list`. A declared
+  table needs one `TEXT PRIMARY KEY` and one `BLOB` vector column; `NOT NULL`
+  is enforced and the schema persists in `<database>.schema.json`. `rowid` is
+  the primary key and is not part of `SELECT *`. The SQLite-only forms are
+  rejected by PostgreSQL and MySQL. Receipts:
   `labs/data/sql_corpus_sqlite_receipt.json`,
   `labs/data/sqlite_corpus_plan.json`; tests: `tests/test_sqlite_corpus.py`,
-  `tests/test_sqlite_dialect.py`, `tests/test_sqlite_ddl.py`; reports:
-  `labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`.
-- Sequence: MySQL first, SQLite second. C7b, SQ0, SQ1, and SQ2 are closed; SQ3
-  (`sqlite_master`, `rowid`, `PRAGMA`) is next. Still absent: `sqlite_master`,
-  `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA`, and D1 HTTP.
+  `tests/test_sqlite_dialect.py`, `tests/test_sqlite_ddl.py`,
+  `tests/test_sqlite_sq3.py`; reports: `labs/reports/SQ1_SQLITE_SELECT.md`,
+  `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`.
+- Sequence: MySQL first, SQLite second. C7b, SQ0, SQ1, SQ2, and SQ3 are
+  closed; SQ4 (D1-style HTTP) is next. Still absent: D1 HTTP and the SQ5
+  dynamic-affinity slice.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and
