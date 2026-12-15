@@ -177,7 +177,13 @@ class D4IVFPQIndex:
         )
         return np.argmin(distances, axis=1)
 
-    def add(self, vectors, payloads=None, _copy=True) -> "D4IVFPQIndex":
+    def add(
+        self,
+        vectors,
+        payloads=None,
+        _copy=True,
+        keep_vectors: bool = True,
+    ) -> "D4IVFPQIndex":
         array = np.asarray(vectors, dtype=float)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
@@ -205,7 +211,7 @@ class D4IVFPQIndex:
             self._lists[int(label)].append(index)
             self._labels.append(int(label))
         self._code_chunks.append(codes_chunk)
-        if self._vector_rows is None:
+        if keep_vectors and self._vector_rows is None:
             self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
         self._list_arrays = [None] * self.nlist
@@ -220,9 +226,25 @@ class D4IVFPQIndex:
         self._decoded_matrix = None
         return self
 
-    def add_matrix(self, matrix, payloads=None) -> "D4IVFPQIndex":
-        """Add an owned matrix without copying it again."""
-        return self.add(matrix, payloads, _copy=False)
+    def add_matrix(
+        self,
+        matrix,
+        payloads=None,
+        *,
+        keep_vectors: bool = True,
+    ) -> "D4IVFPQIndex":
+        """Add an owned matrix without copying it again.
+
+        ``keep_vectors=False`` is for a caller that keeps its own row matrix
+        and will call :meth:`set_vector_rows` before searching. It avoids a
+        second retained copy during a large build.
+        """
+        return self.add(
+            matrix,
+            payloads,
+            _copy=False,
+            keep_vectors=keep_vectors,
+        )
 
     def _encode_chunk(self, vectors, labels) -> np.ndarray:
         if not len(vectors):

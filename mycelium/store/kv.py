@@ -368,12 +368,15 @@ class MyceliumKV:
                 step = max(1, count // 10_000)
                 fit(np.asarray(self._vectors[::step]))
             batch_size = 100_000
+            add_matrix = getattr(self._index, "add_matrix", None)
             for start in range(0, count, batch_size):
                 end = min(start + batch_size, count)
-                self._index.add(
-                    np.asarray(self._vectors[start:end]),
-                    list(self._keys[start:end]),
-                )
+                batch = np.asarray(self._vectors[start:end])
+                keys = list(self._keys[start:end])
+                if add_matrix is not None:
+                    add_matrix(batch, keys, keep_vectors=False)
+                else:
+                    self._index.add(batch, keys)
             set_rows = getattr(self._index, "set_vector_rows", None)
             if set_rows is not None:
                 set_rows(self._vectors)
