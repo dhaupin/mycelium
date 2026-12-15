@@ -118,7 +118,6 @@ class D4IVFPQIndex:
         self.adaptive_nprobe = adaptive_nprobe
         self.adaptive_extra = max(1, int(adaptive_extra))
         self.centroids: np.ndarray | None = None
-        self._lists: list[list[int]] = []
         self._list_arrays: list[np.ndarray | None] = []
         self._list_offsets: np.ndarray | None = None
         self._list_ids: np.ndarray | None = None
@@ -157,7 +156,6 @@ class D4IVFPQIndex:
         self.centroids = kmeans(sample, self.nlist, seed=self.seed)
         labels = self._assign(sample)
         self.pq.fit(sample - self.centroids[labels])
-        self._lists = [[] for _ in range(self.nlist)]
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
         self._list_ids = None
@@ -205,11 +203,8 @@ class D4IVFPQIndex:
             self.centroids[labels].astype(np.float32)
             + self.pq.decode_batch(codes_chunk)
         )
-        for offset, (payload, label) in enumerate(zip(payloads, labels)):
-            index = self._length + offset
-            self._payloads.append(payload)
-            self._lists[int(label)].append(index)
-            self._labels.append(int(label))
+        self._payloads.extend(payloads)
+        self._labels.extend(labels.tolist())
         self._code_chunks.append(codes_chunk)
         if keep_vectors and self._vector_rows is None:
             self._vector_chunks.append(vector_chunk)
@@ -413,10 +408,14 @@ class D4IVFPQIndex:
             else np.empty(0, dtype=np.int64)
         )
         if q8 is not None and scale is not None:
-            positions, distances = l2.nearest_subset_i8(q8, scale, ids, query, limit)
+            positions, distances = l2.nearest_subset_i8_arrays(
+                q8, scale, ids, query, limit
+            )
         else:
-            positions, distances = l2.nearest_subset(matrix, ids, query, limit)
-        return ids[np.asarray(positions, dtype=np.int64)], distances
+            positions, distances = l2.nearest_subset_arrays(
+                matrix, ids, query, limit
+            )
+        return ids[positions], distances
 
     @staticmethod
     def _scan_chunks(chunks, ids, query, limit: int):
@@ -610,7 +609,7 @@ class D4IVFPQIndex:
         elif codes.dtype != self.code_dtype:
             codes = codes.astype(self.code_dtype)
         self._code_chunks = [codes]
-        self._labels = [int(value) for value in arrays["labels"]]
+        self._labels = arrays["labels"].tolist()
         vector_chunk = np.asarray(vectors)
         if vector_chunk.dtype.kind != "f":
             vector_chunk = vector_chunk.astype(np.float64)
@@ -624,9 +623,6 @@ class D4IVFPQIndex:
         self._decoded_chunks = [decoded_chunk]
         self._length = len(vector_chunk)
         self._payloads = list(payloads)
-        self._lists = [[] for _ in range(self.nlist)]
-        for index, label in enumerate(self._labels):
-            self._lists[label].append(index)
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
         self._list_ids = None

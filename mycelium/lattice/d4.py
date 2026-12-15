@@ -51,7 +51,17 @@ def quantize_batch(vectors) -> np.ndarray:
     arr = np.asarray(vectors, dtype=float)
     if arr.ndim != 2 or arr.shape[1] != 4:
         raise ValueError("quantize_batch expects an (N, 4) array")
-    return np.array([_nearest_single(row) for row in arr], dtype=np.int64)
+    points = np.rint(arr).astype(np.int64)
+    odd = points.sum(axis=1) % 2 != 0
+    if odd.any():
+        rows = np.nonzero(odd)[0]
+        deviation = np.abs(arr[rows] - points[rows])
+        columns = np.argmax(deviation, axis=1)
+        steps = np.where(
+            arr[rows, columns] >= points[rows, columns], 1, -1
+        )
+        points[rows, columns] += steps
+    return points
 
 
 def kissing_vectors() -> np.ndarray:
@@ -110,10 +120,38 @@ def _unpair(z: int) -> tuple[int, int]:
 
 def encode(x) -> int:
     """Bijective integer key for an integer 4-vector (and thus any D4 point)."""
-    z = [_zigzag(int(c)) for c in x]
-    key = z[0]
-    for value in z[1:]:
-        key = _pair(key, value)
+    c0, c1, c2, c3 = int(x[0]), int(x[1]), int(x[2]), int(x[3])
+    z0 = 2 * c0 if c0 >= 0 else -2 * c0 - 1
+    z1 = 2 * c1 if c1 >= 0 else -2 * c1 - 1
+    z2 = 2 * c2 if c2 >= 0 else -2 * c2 - 1
+    z3 = 2 * c3 if c3 >= 0 else -2 * c3 - 1
+    total = z0 + z1
+    key = total * (total + 1) // 2 + z1
+    total = key + z2
+    key = total * (total + 1) // 2 + z2
+    total = key + z3
+    return total * (total + 1) // 2 + z3
+
+
+def encode_batch(points) -> np.ndarray:
+    """Vectorized :func:`encode` for small integer coordinates.
+
+    Points with an absolute coordinate above 100 use the scalar path.
+    """
+    array = np.asarray(points)
+    if array.ndim != 2 or array.shape[1] != 4:
+        raise ValueError("encode_batch expects an (N, 4) array")
+    if not len(array):
+        return np.empty(0, dtype=np.int64)
+    if np.abs(array).max() > 100:
+        return np.array([encode(row) for row in array], dtype=np.int64)
+    values = array.astype(np.int64)
+    zigzag = np.where(values >= 0, 2 * values, -2 * values - 1)
+    key = zigzag[:, 0].copy()
+    for column in range(1, 4):
+        value = zigzag[:, column]
+        total = key + value
+        key = total * (total + 1) // 2 + value
     return key
 
 

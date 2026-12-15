@@ -141,12 +141,7 @@ class D4ProductQuantizer:
         blocks = array.reshape(len(array), self.n_blocks, 4)
         prepared = self._prepare(blocks)
         quantized = d4.quantize_batch(prepared.reshape(-1, 4))
-        quantized = quantized.reshape(len(array), self.n_blocks, 4)
-        codes = np.empty((len(array), self.n_blocks), dtype=np.int64)
-        for row in range(len(array)):
-            for block in range(self.n_blocks):
-                codes[row, block] = d4.encode(quantized[row, block])
-        return codes
+        return d4.encode_batch(quantized).reshape(len(array), self.n_blocks)
 
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
@@ -163,16 +158,31 @@ class D4ProductQuantizer:
         array = np.asarray(codes)
         if array.ndim != 2 or array.shape[1] != self.n_blocks:
             raise ValueError("codes must be (n, blocks)")
-        cache: dict[int, np.ndarray] = {}
         points = np.empty((len(array), self.n_blocks, 4), dtype=np.float32)
-        for row_index, row in enumerate(array):
-            for block_index, key in enumerate(row):
-                value = int(key)
-                point = cache.get(value)
-                if point is None:
-                    point = d4.decode(value).astype(np.float32)
-                    cache[value] = point
-                points[row_index, block_index] = point
+        cache: dict[int, np.ndarray] = {}
+        chunk_rows = max(1, 2_000_000 // max(1, self.n_blocks))
+        for start in range(0, len(array), chunk_rows):
+            chunk = array[start : start + chunk_rows]
+            unique, inverse = np.unique(chunk, return_inverse=True)
+            if len(unique) * 4 < chunk.size:
+                decoded = np.empty((len(unique), 4), dtype=np.float32)
+                for position, key in enumerate(unique.tolist()):
+                    point = cache.get(key)
+                    if point is None:
+                        point = d4.decode(key).astype(np.float32)
+                        cache[key] = point
+                    decoded[position] = point
+                points[start : start + len(chunk)] = decoded[inverse].reshape(
+                    len(chunk), self.n_blocks, 4
+                )
+                continue
+            for row_index, row in enumerate(chunk.tolist(), start=start):
+                for block_index, value in enumerate(row):
+                    point = cache.get(value)
+                    if point is None:
+                        point = d4.decode(value).astype(np.float32)
+                        cache[value] = point
+                    points[row_index, block_index] = point
         if self.affine:
             if self.center is None:
                 raise RuntimeError("fit the quantizer before decoding")

@@ -1,8 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ4 (D1-style HTTP) is merged at `1853e61` (#99); SQ5
-(dynamic affinity) is next. SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
+Current focus: T193 (vectorized D4 batch build) is done; SQ4 (D1-style HTTP)
+is merged at `1853e61` (#99); SQ5 (dynamic affinity) is next. SQ3 is merged at
+`3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -15,9 +16,13 @@ writable / 0.949 compact reopen, 17.1% first-query bytes at `nprobe=1`; a
 `--no-compact` control reopens at recall 1.000 with a 322 MB store); T191 takes
 the reliability slice to 17 scenarios and records the 10-minute soak (27,476
 cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
-search-performance regression gate. Reports: `labs/reports/T188_QUERY_HOTPATH.md`,
-`T189_BUILD_FLUSH.md`, `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`,
-`T192_SEARCH_GATE.md`.
+search-performance regression gate; T193 vectorizes D4 quantization and key
+encoding, chunks unique-key decoding, drops the unused IVF posting-list build,
+and returns NumPy arrays from the candidate scan. The 100k build falls from
+10.638 s to 0.556 s (19.1x) and search p50 from 1.476 ms to 1.348 ms. Reports:
+`labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
+`T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`, `T192_SEARCH_GATE.md`,
+`T193_D4_BATCH_BUILD.md`.
 The root README now links the website, docs, Creadev.org, npm, PyPI, and
 crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
@@ -368,6 +373,7 @@ future hypha work must not reuse the branch name.
 | T190 | Vector-shard batching, compact reopen, and streaming build | done | `VectorShardedDB.put_many()` groups by routed shard into one WAL frame per shard, keeps the last duplicate value, and removes a moved key from its old shard; `open()` trusts the recorded compact assignment and still rejects duplicate keys; `experiments/vector_stream_scale.py` builds 1M in 87 s at 2.57 GB peak RSS, writes 118.9 MB, and reads 17.1% of bytes at `nprobe=1`; report `labs/reports/T190_VECTOR_STREAM.md`; receipts `labs/data/vector_stream_1m*.json` |
 | T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
+| T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |

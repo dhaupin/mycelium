@@ -51,6 +51,19 @@ def test_encode_decode_roundtrip():
         assert np.array_equal(d4.decode(d4.encode(point)), point)
 
 
+def test_encode_batch_matches_scalar_and_falls_back_for_large_points():
+    rng = np.random.default_rng(7)
+    points = rng.integers(-20, 21, size=(200, 4))
+    points[:, 1] = np.where(points[:, 0] % 2, points[:, 1], points[:, 1] + 1)
+    assert np.array_equal(
+        d4.encode_batch(points), np.array([d4.encode(row) for row in points])
+    )
+    large = np.array([[101, 0, 0, 0], [-101, 0, 0, 0], [130, 0, 0, 0]])
+    assert np.array_equal(
+        d4.encode_batch(large), np.array([d4.encode(row) for row in large])
+    )
+
+
 def test_d4_beats_z4_at_equal_density():
     rng = np.random.default_rng(2)
     vectors = rng.uniform(-1, 1, (20000, 4))
@@ -67,6 +80,25 @@ def test_quantize_batch_shape_and_membership():
     assert all(d4.is_d4(point) for point in quantized)
 
 
+def test_quantize_batch_matches_single_on_ties_and_negatives():
+    vectors = np.array(
+        [
+            [0.5, 0.5, 0.5, 0.5],
+            [1.5, -1.5, 2.5, -2.5],
+            [-0.5, -0.5, -0.5, -0.5],
+            [0.5, 0.5, 0.5, -0.5],
+            [1.5, 1.5, -1.5, -1.5],
+            [-3.5, -2.5, -1.5, -0.5],
+        ]
+    )
+    expected = np.array([d4._nearest_single(row) for row in vectors])
+    assert np.array_equal(d4.quantize_batch(vectors), expected)
+
+
+def test_quantize_batch_empty():
+    assert d4.quantize_batch(np.empty((0, 4))).shape == (0, 4)
+
+
 def test_encode_batch_matches_single_vector_encoding():
     rng = np.random.default_rng(13)
     data = rng.normal(size=(17, 8))
@@ -75,3 +107,16 @@ def test_encode_batch_matches_single_vector_encoding():
     batch = quantizer.encode_batch(data)
     for row, vector in enumerate(data):
         assert batch[row].tolist() == list(quantizer.encode(vector))
+
+
+def test_decode_batch_matches_single_vector_decoding():
+    rng = np.random.default_rng(14)
+    data = rng.normal(size=(40, 8))
+    quantizer = D4ProductQuantizer(8, affine=True)
+    quantizer.fit(data)
+    codes = quantizer.encode_batch(data)
+    repeated = np.concatenate([codes, codes[:5]])
+    for batch in (codes, repeated):
+        decoded = quantizer.decode_batch(batch)
+        expected = np.array([quantizer.decode(code) for code in batch])
+        assert np.allclose(decoded, expected, rtol=0, atol=1e-6)

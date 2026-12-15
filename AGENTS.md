@@ -1345,6 +1345,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   native-off 20k candidate and gates it. Baseline:
   `labs/data/search_perf_baseline_20k.json`; report:
   `labs/reports/T192_SEARCH_GATE.md`.
+- T193: `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes
+  small-coordinate D4 keys with a scalar fallback above 100, and
+  `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk.
+  `D4IVFPQIndex` drops the unused `_lists` posting-list build, and `l2` returns
+  NumPy arrays to `_scan_sorted`. The 100k D4-IVFPQ build falls from 10.638 s
+  to 0.556 s (19.1x); search p50 falls from 1.476 ms to 1.348 ms. Report:
+  `labs/reports/T193_D4_BATCH_BUILD.md`; receipt:
+  `labs/data/t193_d4_batch_build.json`.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at
