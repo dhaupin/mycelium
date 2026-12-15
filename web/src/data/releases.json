@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-15T10:16:20Z",
+  "generated_at": "2026-12-15T11:13:55Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-15T10:16:20Z",
+  "registry_checked_at": "2026-12-15T11:13:55Z",
   "registries": [
     {
       "id": "npm",
@@ -334,7 +334,7 @@
       {
         "name": "Added",
         "notes": [
-          "Connectors, adapters, and /srv (AC1-AC8). Engine-side mycelium/sql/adapters/ now owns PostgreSQL, MySQL, and SQLite dialect specs; SQLite affinity moved under the SQLite adapter with a compatibility import. mycelium/sql/connectors/ owns principals, schema bindings, sessions, and the pgwire, mysql_wire, http_api, and d1_http surfaces; D1 handlers moved out of http_api.py. mycelium/srv/ adds a closed typed EFI registry, the Python sidecar serves /call, the Vant connector adds callAsync(), and srv/julia/ is an optional l2_topk spike. The matrix receipt is labs/data/connector_matrix.json.",
+          "Engine adapters, connectors, and /srv (AC1-AC10). Adapters and connectors are engine-level peers of /srv, not SQL submodules. mycelium/adapters/ owns the generic Adapter registry and the SQL family under adapters/sql/ (PostgreSQL, MySQL, SQLite, with SQLite affinity). mycelium/connectors/ owns Connector, Principal, Binding, Session, and ConnectorSpec; connectors/sql/ owns pgwire, mysql_wire, and D1, while connectors/http_api.py is adapter-agnostic. Canonical ids are namespaced (sql.postgres, sql.pgwire, http.api) with short aliases. D1 handlers moved out of http_api.py. mycelium/srv/ adds a closed typed EFI registry, the Python sidecar serves /call, the Vant connector adds callAsync(), and srv/julia/ is an optional l2_topk spike. The matrix receipt is labs/data/connector_matrix.json.",
           "SQL transactions and savepoints (T178). pgwire connections now fork a connection-local engine, so BEGIN/START TRANSACTION, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, and ROLLBACK TO SAVEPOINT stage writes and commit one WAL frame. Errors abort the block, ROLLBACK TO SAVEPOINT recovers, and the HTTP query endpoint rejects transaction statements because it is stateless. Report: labs/reports/T178_SQL_TRANSACTIONS.md.",
           "PostgreSQL dialect corpus and real-client certification (T179). The committed 36-case corpus in sql/corpus/postgres/corpus.json covers filters, vector order, aggregates, writes, transactions, savepoints, EXPLAIN, and expected SQLSTATE failures. python -m experiments.sql_corpus writes labs/data/sql_corpus_receipt.json; pg8000 joins the dev extra and a real-driver test connects over pgwire. A direct-engine transaction now aborts on any statement error. Report: labs/reports/T179_SQL_CORPUS.md.",
           "SQL joins, subqueries, and CTEs (T180). The SQL read slice now supports inner/left/right/full/cross/self and USING joins, derived tables, non-recursive WITH CTEs with column aliases, and scalar, correlated, IN, and EXISTS subqueries. alias.*, qualified columns, ambiguity errors, and EXPLAIN nested-loop plans are covered. Read-only catalog tables can join across collections; writes stay on the primary collection. The committed corpus grows to 59 cases with a tenants table. Nested-loop joins are capped at 1,000,000 estimated pairs. Report: labs/reports/T180_SQL_JOINS.md.",

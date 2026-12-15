@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from ..dialect import MYSQL
-from .base import Adapter
+from ...sql.dialect import MYSQL
+from .base import SqlAdapter
 
-ADAPTER = Adapter(
-    "mysql",
+ADAPTER = SqlAdapter(
+    "sql.mysql",
     1,
-    MYSQL,
+    "sql",
     {
         "returning": False,
         "transactions": True,
@@ -18,4 +18,6 @@ ADAPTER = Adapter(
         "binary_results": True,
         "vector_order": True,
     },
+    {},
+    MYSQL,
 )

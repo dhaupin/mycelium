@@ -161,10 +161,10 @@ DB contract is in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- PostgreSQL-wire and MySQL-wire SQL subsets with L1 writes, `RETURNING`,
-  prepared statements, MySQL and SQLite grammar adapters, SQLite DDL and
-  catalog surfaces, D1-style `/query` and `/execute`, plus a JSON HTTP API
-  with scoped auth.
+- Engine-level adapters and connectors with SQL as one family: PostgreSQL-wire
+  and MySQL-wire subsets with L1 writes, `RETURNING`, prepared statements,
+  PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and catalog surfaces,
+  D1-style `/query` and `/execute`, plus a JSON HTTP API with scoped auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.

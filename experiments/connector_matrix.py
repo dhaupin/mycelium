@@ -13,33 +13,33 @@ import argparse
 import json
 from pathlib import Path
 
-from mycelium.sql.adapters import ADAPTERS
-from mycelium.sql.connectors import CONNECTORS, connector_matrix
+from mycelium.adapters import ADAPTERS
+from mycelium.connectors import CONNECTORS, connector_matrix
 
 SCHEMA_VERSION = 1
 OUT = Path(__file__).resolve().parents[1] / "labs" / "data" / "connector_matrix.json"
 
 EVIDENCE = {
-    ("pgwire", "postgres"): [
+    ("sql.pgwire", "sql.postgres"): [
         "python -m pytest -q tests/test_sql_pgwire.py",
         "python -m pytest -q tests/test_pgwire_pg8000.py",
     ],
-    ("mysql_wire", "mysql"): [
+    ("sql.mysql_wire", "sql.mysql"): [
         "python -m pytest -q tests/test_mysql_wire.py",
         "python -m pytest -q tests/test_mysql_connector.py",
         "python -m pytest -q tests/test_mysql_pymysql.py",
     ],
-    ("d1_http", "sqlite"): [
+    ("sql.d1_http", "sql.sqlite"): [
         "python -m pytest -q tests/test_sqlite_http.py",
         "python -m experiments.sqlite_http_receipt",
     ],
-    ("http_api", "postgres"): [
+    ("http.api", "sql.postgres"): [
         "python -m pytest -q tests/test_http_api.py",
     ],
-    ("http_api", "mysql"): [
+    ("http.api", "sql.mysql"): [
         "python -m pytest -q tests/test_http_api.py",
     ],
-    ("http_api", "sqlite"): [
+    ("http.api", "sql.sqlite"): [
         "python -m pytest -q tests/test_http_api.py tests/test_sqlite_http.py",
     ],
 }

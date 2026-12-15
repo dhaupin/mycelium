@@ -183,8 +183,10 @@ mycelium/                 Python package
   geometry/               duoprisms, Penrose, polytopes, projections
   lattice/                D4 / E8 quantizers
   store/                  KV, indexes, codecs, deltas, LaneSpec, sharding
-  sql/adapters/           PostgreSQL/MySQL/SQLite dialect semantics
-  sql/connectors/         pgwire, mysql_wire, HTTP, D1 protocol surfaces
+  adapters/               engine adapter registry; SQL is one family
+  adapters/sql/           PostgreSQL/MySQL/SQLite dialect semantics
+  connectors/             engine connector registry; SQL and HTTP families
+  connectors/sql/         pgwire, mysql_wire, D1 protocol surfaces
   srv/                    typed sidecar/EFI contract
   portable.py             MYCS1/2/3/4 writer + reader
   portable_reader.py      Python reader for Node snapshots + deltas
@@ -1381,14 +1383,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1.551 -> 0.481 ms (3.22x), E8-IVF 1.531 -> 0.483 ms (3.17x), with identical
   top-10 order. Report: `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt:
   `labs/data/t194_ivf_range_scan.json`.
-- AC1-AC8: `mycelium/sql/adapters/` owns PostgreSQL, MySQL, and SQLite dialect
-  specs; SQLite affinity moved to `adapters/sqlite/affinity.py` with
-  `mycelium/sql/affinity.py` as a compatibility import.
-  `mycelium/sql/connectors/` owns principals, schema bindings, sessions, and
-  `pgwire`, `mysql_wire`, `http_api`, and `d1_http`; the D1 handlers moved out
-  of `http_api.py`. `mycelium/srv/` is a closed typed EFI registry, the Python
-  Vant sidecar serves `/call` and reports `srv_contract`, and `srv/julia/` is
-  an optional `l2_topk` spike. Matrix receipt:
+- AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
+  submodules. `mycelium/adapters/` owns the generic `Adapter` contract and
+  registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect
+  semantics. `mycelium/connectors/` owns `Connector`, `Principal`, `Binding`,
+  `Session`, and `ConnectorSpec`; `connectors/sql/` owns pgwire, mysql_wire,
+  and D1, while `connectors/http_api.py` is adapter-agnostic. Canonical ids are
+  namespaced (`sql.postgres`, `sql.pgwire`, `http.api`) with short aliases.
+  `mycelium/sql/` keeps the shared grammar/executor/wire code and no longer
+  owns adapters or connectors. `mycelium/srv/` remains the closed typed EFI
+  registry; the Python Vant sidecar serves `/call`, and `srv/julia/` is the
+  optional `l2_topk` spike. Matrix receipt:
   `labs/data/connector_matrix.json`; tests: `tests/test_connectors.py`,
   `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,

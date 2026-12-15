@@ -1,9 +1,10 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC8 are merged at `faf8d34` (#102): adapters, connectors,
-the connector matrix, `/srv`, EFI, and the optional Julia spike. Next is
-extracting the remaining parser/executor `dialect.name` branches.
+Current focus: AC1-AC10 are implemented on `hypha/engine-adapters-connectors`:
+adapters and connectors now live at the engine root, SQL is one family, and the
+matrix uses namespaced ids. Next is extracting the remaining parser/executor
+`dialect.name` branches.
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
 (vectorized D4 batch build) is done.
@@ -386,9 +387,11 @@ future hypha work must not reuse the branch name.
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
 | SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
-| SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/sql/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
+| SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/adapters/sql/sqlite/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
 | AC0 | Connectors/adapters and `/srv` PRD | done | `labs/PRD_CONNECTORS.md` defines engine-side adapters, connectors, principal/schema binding, the connector x adapter matrix, `/srv`, and a typed EFI bridge; links `PRD_INDEX.md` and `labs/README.md`; no code moved yet |
-| AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | `mycelium/sql/adapters/` (postgres/mysql/sqlite, affinity moved), `mycelium/sql/connectors/` (pgwire/mysql_wire/http_api/d1_http, D1 handlers moved), `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike, matrix receipt `labs/data/connector_matrix.json`; tests `tests/test_connectors.py`, `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`, sidecar 29/29; PR #102 |
+| AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | First SQL-family slice; placement under `mycelium/sql/` was corrected by AC9. `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike; PR #102 |
+| AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py` |
+| AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3475,16 +3478,34 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
 
+## 2026-12-15 - AC9: engine-level adapters and connectors
+
+- Moved adapters out of `mycelium/sql/` into `mycelium/adapters/`. The generic
+  `Adapter` contract now carries `id`, `version`, `family`, `capabilities`, and
+  `metadata`; SQL adds `SqlAdapter` with a `Dialect` under `adapters/sql/`.
+- Moved connectors out of `mycelium/sql/` into `mycelium/connectors/`. The
+  generic `Connector`, `Principal`, `Binding`, `Session`, and `ConnectorSpec`
+  no longer import SQL. `connectors/sql/` owns pgwire, mysql_wire, and D1;
+  `connectors/http_api.py` is the adapter-agnostic `http.api` surface.
+- Canonical ids are namespaced (`sql.postgres`, `sql.mysql`, `sql.sqlite`,
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `http.api`) with short aliases.
+- `mycelium/sql/` keeps the shared grammar, planner, executor, and wire packet
+  code. `mycelium/sql/affinity.py` remains a compatibility import to the SQL
+  adapter.
+- The connector matrix receipt now records connector and adapter families.
+- Tests: 10 connector/registry tests; 100 targeted SQL/connector tests.
+- Next: extract the remaining parser/executor `dialect.name` branches.
+
+
 ## 2026-12-15 - AC1-AC8: connectors, adapters, `/srv`, and EFI
 
-- Added `mycelium/sql/adapters/` with `Adapter`, registries, and PostgreSQL,
-  MySQL, and SQLite specs. SQLite affinity moved to
-  `adapters/sqlite/affinity.py`; `mycelium/sql/affinity.py` is a compatibility
-  import.
-- Added `mycelium/sql/connectors/` with `Principal`, `SchemaBinding`,
-  `Session`, `ConnectorSpec`, registries, and wrappers for `pgwire`,
-  `mysql_wire`, `http_api`, and `d1_http`. D1 `/query` and `/execute` moved to
-  `connectors/d1_http.py` as a mixin; HTTP health and behavior are unchanged.
+- Added the first adapter and connector packages with `Adapter`, registries,
+  and PostgreSQL, MySQL, and SQLite specs. SQLite affinity moved to a named
+  adapter module; `mycelium/sql/affinity.py` is a compatibility import.
+- Added `Principal`, `SchemaBinding`, `Session`, `ConnectorSpec`, registries,
+  and wrappers for `pgwire`, `mysql_wire`, `http_api`, and `d1_http`. D1
+  `/query` and `/execute` moved to a connector mixin; HTTP health and behavior
+  are unchanged. AC9 corrects the package placement.
 - `python -m experiments.connector_matrix` writes
   `labs/data/connector_matrix.json`; `--check` guards the six supported pairs.
 - Added `mycelium/srv/` with a closed typed `SrvRegistry`/EFI surface. The
@@ -3552,8 +3573,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Recorded the connector x adapter matrix: `pgwire` x postgres,
   `mysql_wire` x mysql, `d1_http` x sqlite, and the partial generic HTTP
   surface. SQLite file/embedded remains a no-go until a separate PRD.
-- Added AC0-AC9. AC1 is the first code slice: package scaffolds, thin
-  protocols, registries, and re-exports with no behavior change.
+- Added AC0-AC8. AC1 is the first code slice: package scaffolds, thin
+  protocols, registries, and re-exports with no behavior change. AC9 later
+  corrects the package placement to the engine root.
 - Julia is a candidate optional `/srv` runtime, not a base dependency. The
   first spike must expose one typed function and compare against a Python
   golden vector.

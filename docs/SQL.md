@@ -500,7 +500,7 @@ execution is sequential and has no atomicity guarantee; the response has one
 result page per entry.
 
 SQ5 adds SQLite dynamic type affinity and the remaining planned features.
-`mycelium/sql/adapters/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
+`mycelium/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
 affinity rules, including lossless integer conversion and text that stays text
 when it is not numeric. The declared type is preserved in
 `<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
@@ -521,16 +521,22 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 
 ## Connectors, adapters, and `/srv`
 
-The engine-side boundary is now explicit:
+The engine-side boundary is explicit and SQL is one family inside it:
 
-- `mycelium/sql/adapters/` owns dialect semantics. `postgres`, `mysql`, and
-  `sqlite` each expose an `Adapter` with an id, version, `Dialect`, and
-  capability flags. SQLite affinity lives in `adapters/sqlite/affinity.py`;
-  `mycelium/sql/affinity.py` remains a compatibility import.
-- `mycelium/sql/connectors/` owns protocol, principal, schema binding, session,
-  and wire metadata. `pgwire`, `mysql_wire`, `http_api`, and `d1_http` are
-  registered connectors. The D1 `/query` and `/execute` handlers now live in
-  `connectors/d1_http.py` and are mixed into the HTTP handler.
+- `mycelium/adapters/` owns the generic `Adapter` contract, the registry, and
+  family registration. `adapters/sql/` owns PostgreSQL, MySQL, and SQLite
+  dialect semantics. SQLite affinity lives at
+  `adapters/sql/sqlite/affinity.py`; `mycelium/sql/affinity.py` remains a
+  compatibility import.
+- `mycelium/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
+  `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
+  `sql.pgwire`, `sql.mysql_wire`, and `sql.d1_http`; `connectors/http_api.py`
+  is the adapter-agnostic `http.api` surface. The D1 `/query` and `/execute`
+  handlers live in `connectors/sql/d1_http.py` and are mixed into the HTTP
+  handler.
+- Canonical ids are namespaced: `sql.postgres`, `sql.mysql`, `sql.sqlite`,
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `http.api`. Short aliases
+  such as `postgres`, `pgwire`, `d1`, and `http` remain available.
 - `mycelium/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
   function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
   store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
@@ -547,7 +553,7 @@ python -m experiments.connector_matrix
 python -m experiments.connector_matrix --check
 ```
 
-Supported pairs are `pgwire` x `postgres`, `mysql_wire` x `mysql`,
-`d1_http` x `sqlite`, and `http_api` x all three adapters. `sqlite_file` /
-embedded remains out of scope. See `labs/PRD_CONNECTORS.md` and
-`srv/CONTRACT.md`.
+Supported pairs are `sql.pgwire` x `sql.postgres`,
+`sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`, and `http.api` x
+all three adapters. `sqlite_file` / embedded remains out of scope. See
+`labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`.

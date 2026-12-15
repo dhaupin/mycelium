@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ...dialect import SQLITE
-from ..base import Adapter
+from ....sql.dialect import SQLITE
+from ..base import SqlAdapter
 from .affinity import (
     BLOB,
     INTEGER,
@@ -14,10 +14,10 @@ from .affinity import (
     apply_sqlite_affinity,
 )
 
-ADAPTER = Adapter(
-    "sqlite",
+ADAPTER = SqlAdapter(
+    "sql.sqlite",
     1,
-    SQLITE,
+    "sql",
     {
         "returning": True,
         "transactions": False,
@@ -28,6 +28,8 @@ ADAPTER = Adapter(
         "vector_order": True,
         "type_affinity": True,
     },
+    {},
+    SQLITE,
 )
 
 __all__ = [

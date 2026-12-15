@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-from ..pgwire import PgServer
-from .base import ConnectorSpec
+from ...sql.pgwire import PgServer
+from ..base import Connector, ConnectorSpec
 
 
-class PgWireConnector:
-    id = "pgwire"
-    version = 1
-    default_adapter = "postgres"
-    default_port = 5432
+class PgWireConnector(Connector):
     spec = ConnectorSpec(
-        id,
-        version,
-        default_adapter,
+        "sql.pgwire",
+        1,
+        "sql",
         "tcp",
-        default_port,
+        5432,
+        "sql.postgres",
         "PostgreSQL frontend/backend protocol",
     )
 

@@ -1,71 +1,75 @@
-# PRD - connectors, adapters, and process bridges
+# PRD - adapters, connectors, and process bridges
 
-**Version:** 0.1
-**Status:** implemented for AC1-AC8
+**Version:** 0.2
+**Status:** implemented for AC1-AC10
 **Owner:** unassigned
 **Updated:** 2026-12-15
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
 
 ## Agent brief
 
-- **Build:** engine-side `/adapters`, `/connectors`, and `/srv` boundaries so a
-  new SQL dialect or a new connection surface is added by composition, not by
-  branching inside one parser, executor, and HTTP handler.
-- **Start here:** AC0 is this PRD and inventory. The first code slice is AC1:
-  package scaffolds, thin protocols, registries, and no behavior change.
+- **Build:** engine-level `mycelium/adapters/` and `mycelium/connectors/`
+  surfaces, with `mycelium/srv/` as the process bridge. They are peers of the
+  engine, not submodules of SQL.
+- **Start here:** AC0 is this PRD and inventory. AC1-AC8 built the first SQL
+  family. AC9 corrects the boundary: adapters and connectors move to the engine
+  root and become family registries.
 - **Do not:** move `parser.py` or `executor.py` wholesale; add Julia to the base
   install or required CI; claim SQLite file-format compatibility; implement
   auth/TLS in the first slice; add a second storage engine; change host-side
   Vant adapters/connectors.
-- **Done when:** the existing SQL receipts are unchanged, a connector-by-adapter
-  matrix is committed, the D1 handler and SQLite affinity have named homes, and
-  a `/srv` contract test exists without a required Julia dependency.
-- **Blocked by:** none for AC1-AC5. AC7/AC8 need the `/srv` contract and a
-  measured Julia use case.
-- **Read next:** [docs/SQL.md](../docs/SQL.md) for the current surfaces,
+- **Done when:** SQL, SQLite, PostgreSQL, MySQL, and future surfaces are
+  registered families under `mycelium/adapters/` and `mycelium/connectors/`;
+  the connector-by-adapter matrix is committed; the D1 handler and SQLite
+  affinity have named homes; and a `/srv` contract test exists without a
+  required Julia dependency.
+- **Read next:** [docs/SQL.md](../docs/SQL.md) for the SQL family,
   [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for the SQL lane, and
   [PRD_SQLITE.md](PRD_SQLITE.md) for the SQLite/D1 boundary.
 
 ## Problem
 
-SQL dialects will keep arriving. MySQL, SQLite, and PostgreSQL are already
-shipped or planned, and each new request tends to add another branch to the
-same parser, executor, and HTTP path. The current code is honest but mixed:
+SQL dialects will keep arriving, but SQL is not the only thing the engine will
+speak. The first implementation put adapters and connectors under
+`mycelium/sql/`. That was the wrong ownership boundary: it made SQL the parent
+of every adapter and connector, so a future HTTP payload adapter, storage
+adapter, or non-SQL protocol would either live under SQL or duplicate the
+registry.
+
+The engine needs two top-level extension surfaces, beside `mycelium/srv/`:
+
+- **adapters** for semantics and value handling;
+- **connectors** for protocols, transports, principals, and sessions.
+
+SQL, PostgreSQL, MySQL, SQLite, D1, and HTTP are then registered families
+inside those surfaces. Adding another family must not edit the SQL package.
+
+The current code still has honest mixed pieces:
 
 - `mycelium/sql/dialect.py` is a capability table, not a full adapter contract.
 - `mycelium/sql/parser.py` and `mycelium/sql/executor.py` branch on
   `dialect.name` in several places.
-- `mycelium/sql/affinity.py` is SQLite semantics living beside the shared
-  engine.
-- `mycelium/sql/pgwire.py` and `mycelium/sql/mysql_wire.py` are wire doors with
-  no common connector contract.
-- D1 `/query` and `/execute` live inside `mycelium/http_api.py` beside generic
-  HTTP and replication endpoints.
-- The Vant integration already uses `adapters/` and `connectors/`, but those
-  are host-side format and service adapters, not engine-side SQL boundaries.
-- Sidecars live under `integrations/vant/srv/`, and there is no shared `/srv`
-  contract for a second runtime such as Julia or a typed external function
-  interface.
-
-Without a boundary, the next dialect request invites copy-paste: a new parser
-fork, a new wire fork, or SQLite-specific behavior leaking into PostgreSQL and
-MySQL. Without a `/srv` contract, a Julia bridge becomes another bespoke
-sidecar rather than a measured, optional process bridge.
+- `mycelium/sql/affinity.py` is SQLite semantics kept as a compatibility shim.
+- `mycelium/sql/pgwire.py` and `mycelium/sql/mysql_wire.py` are protocol
+  implementations that a connector wraps.
+- D1 `/query` and `/execute` are SQL routes, but the HTTP server is a general
+  connector surface.
+- Sidecars live under `integrations/vant/srv/`, and `mycelium/srv/` is the
+  shared typed-function contract.
 
 ## Goals
 
-1. Define a thin **adapter** contract for SQL grammar, parameters, types,
-   coercion, comparison, functions, error mapping, and capability flags.
-2. Define a thin **connector** contract for protocol, authentication,
-   principal, schema binding, session, transactions, prepared statements, and
-   metadata presentation.
-3. Define a **`/srv`** contract for optional out-of-process runtimes and
-   sidecars, including a typed external-function surface.
-4. Make the **connector x adapter matrix** explicit, tested, and receipted.
-5. Prove one **Julia** sidecar use case without adding Julia to the base
-   install or the required CI path.
-6. Preserve every current SQL receipt and real-client test while the boundaries
-   are introduced.
+1. Make `mycelium/adapters/` a generic, extensible adapter registry. SQL is one
+   family under `adapters/sql/`, not the owner of the package.
+2. Make `mycelium/connectors/` a generic, extensible connector registry.
+   `pgwire`, MySQL, D1, and HTTP are registered surfaces; SQL is one family.
+3. Keep `mycelium/srv/` as the optional out-of-process runtime and typed EFI
+   bridge.
+4. Make the **connector x adapter matrix** explicit, tested, and receipted with
+   namespaced ids.
+5. Preserve every current SQL receipt and real-client test while the boundary
+   moves.
+6. Prove extension with a non-SQL registry test, not just documentation.
 
 ## Non-goals
 
@@ -74,9 +78,9 @@ sidecar rather than a measured, optional process bridge.
 - No native `sqlite3` driver claim. The current SQLite surface is D1 HTTP.
 - No authentication or TLS implementation in the first slice. Both wire doors
   stay trust-only and proxy-terminated until a separate auth lane.
-- No arbitrary `eval` or public plugin execution in `/srv`.
+- No arbitrary `eval` or public plugin execution in `/srv` or the registries.
 - No Julia dependency in the base package, required CI, or normal install.
-- No wholesale move of `parser.py` and `executor.py` in the first PR.
+- No wholesale move of `parser.py` and `executor.py` in this slice.
 - No SQL Server, Oracle, DuckDB, BigQuery, or other dialect in this PRD.
 - No multi-tenant principal store, row-level security, or multi-database
   sessions in the first slice.
@@ -87,19 +91,22 @@ sidecar rather than a measured, optional process bridge.
 
 ### Implementation status (2026-12-15)
 
-AC1-AC8 are implemented:
+AC1-AC10 are implemented:
 
-- `mycelium/sql/adapters/` contains the adapter contract and the PostgreSQL,
-  MySQL, and SQLite adapters. SQLite affinity moved to
-  `adapters/sqlite/affinity.py`; the old import path is a compatibility shim.
-- `mycelium/sql/connectors/` contains the connector contract, registries, and
-  the `pgwire`, `mysql_wire`, `http_api`, and `d1_http` connectors. The D1
-  handlers moved out of `http_api.py` into `connectors/d1_http.py`.
-- `python -m experiments.connector_matrix` writes
-  `labs/data/connector_matrix.json`; `--check` guards it in tests.
+- `mycelium/adapters/` owns the generic `Adapter` contract, the registry, and
+  family registration. `adapters/sql/` contains PostgreSQL, MySQL, and SQLite
+  adapters; SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
+- `mycelium/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
+  `Session`, and `ConnectorSpec` contracts. `connectors/sql/` contains
+  `pgwire`, `mysql_wire`, and `d1_http`; `connectors/http_api.py` is the
+  adapter-agnostic HTTP API surface.
+- `mycelium/sql/` is the shared SQL grammar, planner, executor, and wire
+  implementation. It no longer owns adapters or connectors.
 - `mycelium/srv/` defines the typed `SrvRegistry`/EFI contract. The Python Vant
   sidecar serves `/call`, reports `srv_contract`, and exposes its function
   manifest.
+- `python -m experiments.connector_matrix` writes
+  `labs/data/connector_matrix.json`; `--check` guards it in tests.
 - `srv/CONTRACT.md`, `srv/efi/`, `srv/python/`, and `srv/julia/` document and
   implement the process contract. The Julia sidecar is optional and mirrors
   `l2_topk`; it is not a base dependency or required CI path.
@@ -110,27 +117,53 @@ is dialect-free today.
 
 ## Design
 
+### Ownership
+
+| Package | Owns | Does not own |
+| --- | --- | --- |
+| `mycelium/adapters/` | Generic adapter contract, registry, families, and semantics | Sockets, auth, sessions, process lifecycle |
+| `mycelium/connectors/` | Generic connector contract, registry, protocols, principals, bindings, sessions | SQL grammar, value coercion, storage |
+| `mycelium/sql/` | SQL grammar, planner, executor, wire packet code | Adapter or connector ownership |
+| `mycelium/srv/` | Typed sidecar functions and process bridge | SQL grammar, storage ownership, arbitrary code |
+| `mycelium/store/` | Storage, WAL, snapshots, indexes | Protocol or dialect semantics |
+
 ### Terms
 
 | Term | Meaning |
 | --- | --- |
-| **Adapter** | SQL semantics for one dialect: grammar, parameters, types, affinity, coercion, comparison, functions, error codes, capability flags. |
-| **Connector** | A connection surface: protocol, auth/principal, schema binding, session, transaction state, prepared statements, and wire metadata. |
-| **Engine** | Shared parser/planner/executor/storage path. It does not know which wire door called it. |
-| **Principal** | The authenticated identity and its roles/scopes. Today both wire doors are trust-only. |
-| **Schema binding** | The mapping from logical database/schema/table names to a Mycelium path, collection, key column, and vector column. |
-| **Session** | Connector + adapter + principal + schema binding + transaction state + prepared statements. |
+| **Adapter** | A named semantic surface in a family. It owns grammar/value behavior, coercion, comparison, error mapping, and capability flags. |
+| **Adapter family** | A group of adapters with a shared contract. `sql` is the first family; `http`, `storage`, or `codec` can be added without editing SQL. |
+| **Connector** | A protocol or transport surface: handshake, auth/principal, binding, session, transaction state, prepared statements, and wire metadata. |
+| **Connector family** | A group of connectors with a shared contract. `sql` and `http` are the first families. |
+| **Binding** | The generic mapping from a connector surface to an engine target. SQL uses `SchemaBinding`. |
+| **Principal** | The authenticated identity and its roles/scopes. Both wire doors are trust-only today. |
+| **Session** | Connector + adapter + principal + binding + transaction state + prepared statements. |
 | **`/srv`** | Optional out-of-process runtime or sidecar. It owns process lifecycle, loopback transport, token checks, health, and a versioned function contract. |
-| **EFI** | The external function interface exposed by `/srv`. EFI is a sidecar surface: a closed, typed function registry, never arbitrary code execution. |
+| **EFI** | The external function interface exposed by `/srv`. EFI is a closed, typed function registry, never arbitrary code execution. |
 
-### Layer rules
+### Canonical ids and aliases
 
-| Layer | Owns | Must not own |
-| --- | --- | --- |
-| **Adapter** | Grammar, parameter markers, type affinity, coercion, comparison, functions, error mapping, capability flags | Sockets, handshakes, auth, sessions, schema binding |
-| **Connector** | Handshake, auth/principal, schema binding, session, transaction state, prepared statements, catalog/metadata wire shape | SQL grammar, SQLite affinity, dialect-specific coercion |
-| **Engine** | Planning, execution, storage, WAL, vector search | Client protocol details |
-| **`/srv`** | Process lifecycle, loopback transport, token, health, typed function dispatch, timeouts, payload bounds | SQL grammar, storage ownership, arbitrary remote code |
+Every adapter and connector has a namespaced id:
+
+```text
+adapter:   <family>.<name>      sql.postgres, sql.mysql, sql.sqlite
+connector: <family>.<name>      sql.pgwire, sql.mysql_wire, sql.d1_http,
+                                http.api
+```
+
+Short aliases stay available for humans and existing commands:
+`postgres`, `postgresql`, `pg`, `mysql`, `mariadb`, `sqlite`, `sqlite3`,
+`pgwire`, `mysql_wire`, `d1`, `d1_http`, `http`, and `http_api`.
+
+The registry is open for in-process extension:
+
+```python
+from mycelium.adapters import Adapter, register_adapter
+from mycelium.connectors import Connector, ConnectorSpec, register_connector
+```
+
+Registration is explicit Python. There is no dynamic import from user data, no
+`eval`, and no public plugin execution.
 
 ### Connector x adapter matrix
 
@@ -139,109 +172,121 @@ connector test and a corpus or real-client test.
 
 | Connector | Adapter | Current status | Evidence |
 | --- | --- | --- | --- |
-| `pgwire` | `postgres` | live | `pg8000`; 75/75 corpus |
-| `mysql_wire` | `mysql` | live | PyMySQL; Connector/Python; 15/15 corpus; 9/9 + 6/6 wire receipts |
-| `d1_http` | `sqlite` | live | 36/36 corpus; 8/8 D1 receipt |
-| `http_api` | `postgres`, `mysql`, `sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
-| `sqlite_file` / embedded | `sqlite` | not built | explicit no-go until a separate PRD |
+| `sql.pgwire` | `sql.postgres` | live | `pg8000`; 75/75 corpus |
+| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 15/15 corpus; 9/9 + 6/6 wire receipts |
+| `sql.d1_http` | `sql.sqlite` | live | 36/36 corpus; 8/8 D1 receipt |
+| `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
+| `sqlite_file` / embedded | `sql.sqlite` | not built | explicit no-go until a separate PRD |
 
 A connector may serve more than one adapter. An adapter may run over more than
-one connector. Do not encode a 1:1 assumption in the registry.
+one connector. The registry must not encode a 1:1 assumption.
 
-### Proposed layout
+### Layout
 
 ```text
-mycelium/sql/
+mycelium/
   adapters/
-    __init__.py
-    base.py
-    postgres.py
-    mysql.py
-    sqlite/
-      __init__.py
-      affinity.py
+    __init__.py           # ADAPTERS, register_adapter, get_adapter, families
+    base.py               # generic Adapter
+    sql/
+      __init__.py         # SQL_ADAPTERS, aliases, get_sql_adapter
+      base.py             # SqlAdapter(Adapter) + Dialect
+      postgres.py
+      mysql.py
+      sqlite/
+        __init__.py
+        affinity.py
   connectors/
+    __init__.py           # CONNECTORS, register_connector, get_connector
+    base.py               # Connector, Principal, Binding, Session, ConnectorSpec
+    values.py             # JSON-safe helpers shared by HTTP connectors
+    http_api.py           # adapter-agnostic HTTP API connector
+    sql/
+      __init__.py         # SQL_CONNECTORS, aliases
+      base.py             # SchemaBinding
+      pgwire.py
+      mysql_wire.py
+      d1_http.py
+  srv/
     __init__.py
-    base.py
-    pgwire.py
-    mysql_wire.py
-    d1_http.py
-    http_api.py
-  engine.py
-  planner.py
-  catalog.py
-  parser.py          # shared grammar core for now
-  executor.py        # shared engine for now
+    contract.py           # closed typed registry
+    efi.py                # built-in functions
+  sql/
+    dialect.py            # SQL dialect capability table
+    parser.py             # shared grammar core
+    executor.py           # shared engine
+    planner.py            # shared planner
+    pgwire.py             # PostgreSQL packet implementation
+    mysql_wire.py         # MySQL packet implementation
+    affinity.py           # compatibility import for the SQLite adapter
+
+srv/                      # process contract and language implementations
+  CONTRACT.md
+  efi/
+  python/
+  julia/
 ```
 
-`parser.py` and `executor.py` stay in place for AC1-AC5. The first scaffold
-re-exports existing implementations through the registries so imports and
-behavior do not change.
+`parser.py` and `executor.py` stay in `mycelium/sql/`. The adapter package owns
+dialect semantics; it does not fork the parser.
 
-### Current inventory and target
-
-| Current file | Today | Target | Notes |
-| --- | --- | --- | --- |
-| `mycelium/sql/dialect.py` | capability table | `adapters/base.py` + one module per adapter | Keep the existing `Dialect` data shape until a replacement is proven. |
-| `mycelium/sql/affinity.py` | SQLite rules | `adapters/sqlite/affinity.py` | Planner and executor imports stay stable during the move. |
-| `mycelium/sql/pgwire.py` | PostgreSQL wire | `connectors/pgwire.py` | Wrap first; do not rewrite the packet code. |
-| `mycelium/sql/mysql_wire.py` | MySQL wire | `connectors/mysql_wire.py` | Wrap first; keep prepared-statement behavior. |
-| `mycelium/http_api.py` D1 handlers | mixed into generic HTTP | `connectors/d1_http.py` | Behavior and receipts must stay identical. |
-| `integrations/vant/srv/mycelium-sidecar` | Vant-specific sidecar | `srv/` canonical contract, compatibility path retained | Do not break the existing sidecar command. |
-| `integrations/vant/lib/adapters/` | host-side Vant adapter | unchanged | Vant's adapter term is host-side format conversion. |
-| `integrations/vant/lib/connectors/` | host-side Vant connector | unchanged | Vant's connector term is host-side service integration. |
-
-### Adapter shape
-
-The exact names can change in AC1, but the boundary should be small:
+### Generic adapter shape
 
 ```python
+@dataclass(frozen=True)
 class Adapter:
-    id: str
+    id: str                 # sql.postgres
     version: int
-    capabilities: dict[str, bool]
+    family: str             # sql
+    capabilities: Mapping[str, bool]
+    metadata: Mapping[str, Any]
 
-    def parse(self, sql: str, params): ...
-    def coerce(self, value, column): ...
-    def compare(self, left, right, column=None): ...
-    def render_type(self, column) -> str: ...
-    def error(self, sqlstate: str) -> Exception: ...
+    def supports(self, capability: str) -> bool: ...
+    def describe(self) -> dict: ...
 ```
 
-The adapter does not open sockets, read credentials, or decide which database
-file to open.
+A family adds its own runtime object. SQL adds `SqlAdapter` with a `Dialect`:
 
-### Connector shape
+```python
+@dataclass(frozen=True)
+class SqlAdapter(Adapter):
+    dialect: Dialect
+```
+
+The generic adapter does not open sockets, read credentials, or decide which
+database file to open.
+
+### Generic connector shape
 
 ```python
 class Connector:
-    id: str
-    version: int
-    default_adapter: str
+    spec: ConnectorSpec
 
-    def serve(self, db, adapter, principals, bindings, **options): ...
-    def authenticate(self, handshake) -> Principal: ...
-    def bind_schema(self, principal, database: str) -> SchemaBinding: ...
-    def session(self, principal, binding, adapter) -> Session: ...
+    def create_server(self, engine, host, port, **options): ...
+    def session(self, principal, binding, adapter=None) -> Session: ...
 ```
 
-`Principal` and `SchemaBinding` are data objects owned by the connector:
+`Principal` and `Binding` are generic data objects:
 
 ```text
-Principal(id, roles, scopes, auth_method)
-SchemaBinding(database, schema, table, collection, key, vector, payload_map)
+Principal(id, roles, auth)
+Binding(kind, target, options)
 Session(connector, adapter, principal, binding, transaction, prepared)
 ```
 
-The first slice may use a trust principal and one database per connector. That
-is a placeholder, not a security claim.
+SQL adds `SchemaBinding(database, table, collection, key, vector, payload)` in
+`mycelium/connectors/sql/base.py`. Other families add their own binding types.
+A binding must expose `describe()` so session metadata stays JSON-safe.
+
+The first slice uses a trust principal and one database per connector. That is
+a placeholder, not a security claim.
 
 ### `/srv` and EFI
 
 `/srv` is the process boundary for runtimes that should not be linked into the
 main Python process. It is not a second engine.
 
-The contract should have:
+The contract has:
 
 - `GET /health` returning `{ok, lang, contract, functions}`;
 - `POST /call` with `{function, args}` and the token header for typed functions;
@@ -252,33 +297,11 @@ The contract should have:
 - a versioned function list;
 - no arbitrary `eval` in a production surface.
 
-The existing Python Vant sidecar is the first implementation to conform. A
-Julia sidecar is the first optional second runtime. A typed EFI registry is the
-preferred surface; a development-only `eval` may exist behind an explicit
-local flag, never as a public endpoint.
-
-Proposed layout:
-
-```text
-mycelium/srv/
-  contract.py             # closed typed registry
-  efi.py                  # built-in functions
-srv/
-  CONTRACT.md
-  python/README.md        # points at the Vant sidecar compatibility path
-  efi/
-    README.md
-    registry.py           # import shim for mycelium.srv
-  julia/
-    Project.toml
-    src/MyceliumSidecar.jl
-    bin/main.jl
-    test/runtests.jl
-```
-
-`integrations/vant/srv/mycelium-sidecar` remains the compatibility path until
-AC6 proves the canonical contract. A host may keep a thin wrapper; the process
-contract lives in `srv/`.
+The Python Vant sidecar is the first implementation to conform. The Vant
+connector adds `callAsync(functionName, args)`. A Julia sidecar is the first
+optional second runtime. A typed EFI registry is the preferred surface; a
+development-only `eval` may exist behind an explicit local flag, never as a
+public endpoint.
 
 ### Julia sidecar
 
@@ -287,41 +310,36 @@ numerical kernels, codec experiments, and benchmark harnesses that benefit from
 a second implementation for parity. It is not a reason to add a Julia
 dependency to the package, and it does not own SQL or storage.
 
-The first Julia spike should:
+The first Julia spike:
 
-1. speak the `/srv` contract;
-2. expose one typed function, not arbitrary code;
-3. compare against a Python golden vector;
-4. run only when Julia is installed;
-5. report a measured result or a clean skip.
+1. speaks the `/srv` contract;
+2. exposes one typed function, not arbitrary code;
+3. compares against a Python golden vector;
+4. runs only when Julia is installed;
+5. reports a measured result or a clean skip.
 
-Candidate first functions, in order of preference:
-
-- a top-k L2 kernel over a fixed vector set;
-- a D4 or E8 encode/decode parity function;
-- a lane-transform benchmark helper.
-
-The spike is a no-go if it needs a Julia toolchain in the base install or if it
-cannot match the Python/Rust result exactly.
+The current spike exposes `l2_topk` over a fixed vector set. It is a no-go if it
+needs a Julia toolchain in the base install or cannot match the Python result.
 
 ## Work breakdown
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
 | AC0 | Write this PRD, inventory the current files, and link it from the index | - | this file; `PRD_INDEX.md`; `labs/README.md` |
-| AC1 | Add `adapters/` and `connectors/` packages, protocols, registries, and re-exports with no behavior change | AC0 | existing tests pass; import graph check |
-| AC2 | Extract the D1 `/query` and `/execute` handler from `http_api.py` into `connectors/d1_http.py` | AC1 | `python -m experiments.sqlite_http_receipt` 8/8 |
-| AC3 | Move SQLite affinity under `adapters/sqlite/` and keep planner/executor imports stable | AC1 | `tests/test_sqlite_affinity.py`; 36/36 SQLite corpus |
+| AC1 | Add the first adapter and connector packages with no behavior change | AC0 | existing tests pass; import graph check |
+| AC2 | Extract the D1 `/query` and `/execute` handler from `http_api.py` | AC1 | `python -m experiments.sqlite_http_receipt` 8/8 |
+| AC3 | Move SQLite affinity under the SQL adapter | AC1 | `tests/test_sqlite_affinity.py`; 36/36 SQLite corpus |
 | AC4 | Wrap `pgwire.py` and `mysql_wire.py` as connectors without rewriting packet code | AC1 | `pg8000`; PyMySQL; Connector/Python; 9/9 + 6/6 receipts |
-| AC5 | Add `experiments/connector_matrix.py` and a committed `labs/data/connector_matrix.json` | AC2-AC4 | matrix receipt; CI check |
-| AC6 | Write `srv/CONTRACT.md` and make the existing Python sidecar conform | AC1 | sidecar contract test; existing 27 tests pass |
+| AC5 | Add `experiments/connector_matrix.py` and a committed receipt | AC2-AC4 | matrix receipt; CI check |
+| AC6 | Write `srv/CONTRACT.md` and make the Python sidecar conform | AC1 | sidecar contract test |
 | AC7 | Add an optional Julia sidecar spike with one typed function | AC6 | golden-vector test or clean skip |
-| AC8 | Define the typed EFI registry and reject arbitrary eval on the public surface | AC6 | negative test for `eval`; function registry test |
-| AC9 | Update `AGENTS.md`, `docs/SQL.md`, and `TASKS.md` with the final boundaries | AC2-AC8 | docs check; task handoff |
+| AC8 | Define the typed EFI registry and reject arbitrary eval | AC6 | negative test for `eval`; registry test |
+| AC9 | Correct the ownership boundary: move adapters and connectors to the engine root, namespace ids, and make SQL a family | AC1-AC8 | `tests/test_connectors.py`; `tests/test_connector_matrix.py`; matrix receipt |
+| AC10 | Update `AGENTS.md`, `docs/SQL.md`, `TASKS.md`, and the PRD with the final boundaries | AC2-AC9 | docs check; task handoff |
 
 ## Acceptance evidence
 
-The first slice is done when all of these pass:
+The slice is done when all of these pass:
 
 ```bash
 python -m pytest -q
@@ -347,44 +365,43 @@ And these remain true:
 - The existing sidecar command still works.
 - No `.sqlite` file is written or read.
 - No Julia install is required for the base test suite.
+- A non-SQL adapter and connector can be registered without editing SQL.
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| Refactor churn breaks SQL behavior | AC1 is wrappers only; move one boundary at a time; keep all receipts |
+| Refactor churn breaks SQL behavior | Move one boundary at a time; keep all receipts |
 | Over-abstraction creates a second parser | Adapter interface stays thin; `parser.py`/`executor.py` remain shared until a measured need |
-| Connector and adapter responsibilities blur | Enforce the "must not own" table in review |
+| Connector and adapter responsibilities blur | Enforce the ownership table in review |
+| SQL leaks back into the generic packages | Generic modules must not import `mycelium.sql`; SQL lives in `*/sql/` families |
 | Schema/principal work becomes a security claim | Keep trust-only documented; principal model is a seam, not auth |
 | Julia adds packaging and CI weight | Optional extra; skip when absent; no base dependency |
 | EFI becomes arbitrary code execution | Typed function registry; no public eval; loopback + token + bounds |
 | Connector x adapter matrix explodes | Capability flags; fail closed; every pair needs a receipt |
-| Host-side Vant terms collide with engine terms | Keep engine packages under `mycelium/sql/`; leave `integrations/vant` unchanged |
+| Host-side Vant terms collide with engine terms | Keep engine packages under `mycelium/adapters` and `mycelium/connectors`; leave `integrations/vant` unchanged |
 
 ## Open questions
 
-1. **EFI:** confirm the expansion and whether it is a typed function registry, a
-   binary ABI, or something else. Until confirmed, AC8 is a spike, not a
-   committed public API.
-2. **`/srv` location:** should the canonical contract live at root `srv/` with
-   the existing `integrations/vant/srv/` path retained as a compatibility
-   wrapper, or should every host keep its own `srv/`?
-3. **Julia first function:** is the first target a benchmark kernel, a codec
-   parity check, or a lane transform? The PRD prefers a typed top-k or
-   encode/decode function with a golden vector.
-4. **Session scope:** is one database per connector enough for the first slice,
-   or do we need multi-database sessions before AC5?
-5. **HTTP connector shape:** is `http_api` one connector with multiple dialects,
-   or two connectors (`http_api` and `d1_http`) with separate contracts?
-6. **Principal timing:** do we add a principal object now with a trust-only
-   implementation, or defer it until the auth lane?
+1. **EFI ABI:** keep JSON typed functions, or add a binary ABI for high-volume
+   kernels? JSON remains the only committed public surface.
+2. **Session scope:** is one database per connector enough for the first slice,
+   or do we need multi-database sessions before the next connector family?
+3. **Principal timing:** do we add a real principal store now, or defer it until
+   the auth lane? The current model is trust-only.
+4. **SQL branch extraction:** which `dialect.name` branches move into
+   `SqlAdapter` methods first? This is follow-on work, not part of AC9.
+5. **Additional families:** should the next adapter family be HTTP payloads,
+   storage backends, or codec formats? The registry is ready for any of them.
 
 ## Handoff
 
-- What changed: this PRD and the index links. No code has moved yet.
-- Next unblocked task: AC1, the no-behavior-change scaffold.
-- Do not touch: `parser.py`/`executor.py` internals, host-side Vant adapters and
-  connectors, or the SQLite file-format no-go.
+- What changed: AC1-AC10 are implemented. Adapters and connectors are engine
+  peers under `mycelium/adapters/` and `mycelium/connectors/`; SQL is a family.
+- Next unblocked task: extract the remaining parser/executor `dialect.name`
+  branches behind `SqlAdapter` methods.
+- Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
+  host-side Vant adapters and connectors, or the SQLite file-format no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if
   the boundary or order changes.
 
@@ -397,4 +414,4 @@ And these remain true:
 - [x] Acceptance has a command or artifact.
 - [x] Open questions are real decisions, not todos.
 - [x] Linked from `PRD_INDEX.md` and `labs/README.md`.
-- [ ] Added to `TASKS.md` when work starts.
+- [x] Added to `TASKS.md` when work starts.

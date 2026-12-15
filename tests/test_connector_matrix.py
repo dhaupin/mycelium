@@ -17,6 +17,11 @@ def test_matrix_counts_and_evidence():
         "supported": 6,
         "not_supported": 6,
     }
+    assert {pair["connector_family"] for pair in payload["pairs"]} == {
+        "http",
+        "sql",
+    }
+    assert {pair["adapter_family"] for pair in payload["pairs"]} == {"sql"}
     for pair in payload["pairs"]:
         if pair["status"] == "supported":
             assert pair["evidence"], pair
