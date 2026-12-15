@@ -22,50 +22,27 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-import numpy as np
-
 from . import __version__
 from .db import MyceliumDB
 from pathlib import Path
 from .search_calibration import SearchCalibration
 
 from .sql.catalog import Catalog
+from .sql.connectors.d1_http import D1Connector, D1Mixin, MAX_LIMIT
+from .sql.connectors.values import database_bytes as _database_bytes, jsonable as _jsonable
 from .sql.executor import Engine, SQLError
 from .sql.parser import (
-    CreateTableStatement,
     DeleteStatement,
-    DiscardStatement,
-    DropTableStatement,
-    ExplainStatement,
     InsertStatement,
-    PragmaStatement,
     SavepointStatement,
-    SelectStatement,
-    SetStatement,
-    ShowStatement,
     TransactionStatement,
     UpdateStatement,
     parse,
 )
 
 MAX_BODY = 1_048_576
-MAX_LIMIT = 1000
 
-D1_WRITE_STATEMENTS = (
-    InsertStatement,
-    UpdateStatement,
-    DeleteStatement,
-    CreateTableStatement,
-    DropTableStatement,
-)
-D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
-D1_MAX_BATCH = 100
-D1_UNSUPPORTED_STATEMENTS = (
-    ExplainStatement,
-    ShowStatement,
-    SetStatement,
-    DiscardStatement,
-)
+D1_CONNECTOR = D1Connector()
 
 
 class _Metrics:
@@ -291,7 +268,7 @@ class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
     allow_reuse_port = True
 
 
-class _Handler(BaseHTTPRequestHandler):
+class _Handler(D1Mixin, BaseHTTPRequestHandler):
     server_version = "MyceliumHTTP/1"
     protocol_version = "HTTP/1.1"
 
@@ -430,11 +407,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "request_timeout": api.request_timeout,
                 "worker_id": api.worker_id,
                 "index": _index_health(api.db.store),
-                "d1": {
-                    "enabled": True,
-                    "dialect": "sqlite",
-                    "endpoints": ["/query", "/execute"],
-                },
+                "d1": D1_CONNECTOR.health(),
                 "calibration": (
                     None
                     if api.calibration is None
@@ -510,136 +483,6 @@ class _Handler(BaseHTTPRequestHandler):
                 ],
                 "rows": [list(row) for row in result.rows],
                 "tag": result.tag,
-            },
-        )
-
-    def _d1(self, endpoint: str):
-        try:
-            return self._d1_inner(endpoint)
-        except SQLError as error:
-            self._d1_error(400, str(error), error.code)
-        except PermissionError as error:
-            self._d1_error(403, str(error), "42501")
-        except (ValueError, TypeError, KeyError) as error:
-            self._d1_error(400, str(error), "22023")
-
-    def _d1_inner(self, endpoint: str):
-        body = self._body(allow_list=True)
-        if isinstance(body, list):
-            if not body:
-                raise ValueError("D1 batch must contain at least one statement")
-            if len(body) > D1_MAX_BATCH:
-                raise ValueError(
-                    f"D1 batch supports at most {D1_MAX_BATCH} statements"
-                )
-            pages = [self._d1_page(item) for item in body]
-            self._send(
-                200,
-                {
-                    "success": True,
-                    "errors": [],
-                    "messages": [],
-                    "result": pages,
-                },
-            )
-            return
-        self._send(
-            200,
-            {
-                "success": True,
-                "errors": [],
-                "messages": [],
-                "result": [self._d1_page(body)],
-            },
-        )
-
-    def _d1_page(self, body) -> dict:
-        api = self.server.api
-        if not isinstance(body, dict):
-            raise ValueError("D1 batch entries must be objects")
-        sql = body.get("sql")
-        if not isinstance(sql, str) or not sql.strip():
-            raise ValueError("sql must be a non-empty string")
-        params = body.get("params")
-        if params is not None:
-            if not isinstance(params, list):
-                raise ValueError("params must be an array")
-            if any(isinstance(value, (dict, list)) for value in params):
-                raise ValueError("params must contain JSON scalars")
-        max_rows = body.get("max_rows")
-        if max_rows is None:
-            max_rows = MAX_LIMIT
-        if (
-            not isinstance(max_rows, int)
-            or isinstance(max_rows, bool)
-            or max_rows < 0
-            or max_rows > MAX_LIMIT
-        ):
-            raise ValueError(
-                f"max_rows must be an integer between 0 and {MAX_LIMIT}"
-            )
-        engine = api.d1_engine
-        statement = parse(sql, engine.dialect)
-        if isinstance(statement, (TransactionStatement, SavepointStatement)):
-            raise ValueError("transactions are not supported on the D1 endpoint")
-        if isinstance(statement, D1_UNSUPPORTED_STATEMENTS):
-            raise ValueError(
-                f"{type(statement).__name__} is not supported on the D1 endpoint"
-            )
-        if not isinstance(statement, D1_WRITE_STATEMENTS + D1_READ_STATEMENTS):
-            raise ValueError(
-                f"{type(statement).__name__} is not supported on the D1 endpoint"
-            )
-        writes = isinstance(statement, D1_WRITE_STATEMENTS)
-        if writes:
-            self._writable()
-        started = time.perf_counter()
-        if writes:
-            with api.write_lock():
-                result = engine.execute(sql, params, max_rows)
-                last_insert = engine.last_insert_rowid
-                changes = engine.changes
-        else:
-            with api.read_lock():
-                result = engine.execute(sql, params, max_rows)
-            last_insert = 0
-            changes = 0
-        elapsed = time.perf_counter() - started
-        ddl = isinstance(statement, (CreateTableStatement, DropTableStatement))
-        changed_db = writes and (changes > 0 or ddl)
-        last_row_id = (
-            last_insert
-            if isinstance(statement, InsertStatement) and changes > 0
-            else 0
-        )
-        columns = [column.name for column in result.columns]
-        rows = [
-            {name: _jsonable(value) for name, value in zip(columns, row)}
-            for row in result.rows
-        ]
-        return {
-            "success": True,
-            "results": rows,
-            "meta": {
-                "changed_db": changed_db,
-                "changes": changes,
-                "duration": elapsed,
-                "last_row_id": _jsonable(last_row_id),
-                "rows_read": 0 if writes else len(rows),
-                "rows_written": changes if writes else 0,
-                "size_after": _database_bytes(api.db),
-                "timings": {"sql_duration_ms": elapsed * 1000.0},
-            },
-        }
-
-    def _d1_error(self, status: int, message: str, code: str):
-        self._send(
-            status,
-            {
-                "success": False,
-                "errors": [{"code": code, "message": message}],
-                "messages": [],
-                "result": None,
             },
         )
 
@@ -1034,36 +877,6 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.api.metrics.response(status)
         if body:
             self.wfile.write(body)
-
-
-def _database_bytes(db) -> int:
-    total = 0
-    for path in (getattr(db, "path", None), getattr(db.store, "log_path", None)):
-        if not path:
-            continue
-        try:
-            candidate = Path(path)
-            if candidate.is_file():
-                total += candidate.stat().st_size
-        except OSError:
-            continue
-    return total
-
-
-def _jsonable(value):
-    if isinstance(value, np.ndarray):
-        return _jsonable(value.tolist())
-    if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, (bytes, bytearray, memoryview)):
-        return list(bytes(value))
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    return value
 
 
 def _reject_constant(value):

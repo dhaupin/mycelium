@@ -500,7 +500,7 @@ execution is sequential and has no atomicity guarantee; the response has one
 result page per entry.
 
 SQ5 adds SQLite dynamic type affinity and the remaining planned features.
-`mycelium/sql/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
+`mycelium/sql/adapters/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
 affinity rules, including lossless integer conversion and text that stays text
 when it is not numeric. The declared type is preserved in
 `<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
@@ -517,3 +517,37 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, and
 `labs/reports/SQ5_SQLITE_AFFINITY.md`.
+
+
+## Connectors, adapters, and `/srv`
+
+The engine-side boundary is now explicit:
+
+- `mycelium/sql/adapters/` owns dialect semantics. `postgres`, `mysql`, and
+  `sqlite` each expose an `Adapter` with an id, version, `Dialect`, and
+  capability flags. SQLite affinity lives in `adapters/sqlite/affinity.py`;
+  `mycelium/sql/affinity.py` remains a compatibility import.
+- `mycelium/sql/connectors/` owns protocol, principal, schema binding, session,
+  and wire metadata. `pgwire`, `mysql_wire`, `http_api`, and `d1_http` are
+  registered connectors. The D1 `/query` and `/execute` handlers now live in
+  `connectors/d1_http.py` and are mixed into the HTTP handler.
+- `mycelium/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
+  function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
+  store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
+  are never callable.
+- `srv/` is the process contract and language implementations. The Python Vant
+  sidecar remains the compatibility path and now serves `/call`; the Vant
+  connector adds `callAsync()`, and `srv/julia/` is the optional second-runtime
+  spike with the same `l2_topk` golden vector.
+
+The registry receipt is `labs/data/connector_matrix.json`:
+
+```bash
+python -m experiments.connector_matrix
+python -m experiments.connector_matrix --check
+```
+
+Supported pairs are `pgwire` x `postgres`, `mysql_wire` x `mysql`,
+`d1_http` x `sqlite`, and `http_api` x all three adapters. `sqlite_file` /
+embedded remains out of scope. See `labs/PRD_CONNECTORS.md` and
+`srv/CONTRACT.md`.

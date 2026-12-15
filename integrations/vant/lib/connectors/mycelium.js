@@ -398,6 +398,24 @@ class MyceliumConnector {
         });
     }
 
+    async callAsync(functionName, args = {}) {
+        if (typeof functionName !== 'string' || !functionName) {
+            throw new MyceliumError(
+                'callAsync needs a function name',
+                'MYCELIUM_BAD_FUNCTION',
+                false
+            );
+        }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) {
+            throw new MyceliumError(
+                'callAsync args must be an object',
+                'MYCELIUM_BAD_ARGUMENT',
+                false
+            );
+        }
+        return this._request('POST', '/call', { function: functionName, args });
+    }
+
     async flushAsync() {
         return this._request('POST', '/flush', {});
     }

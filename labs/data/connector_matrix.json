@@ -1,0 +1,190 @@
+{
+  "adapters": [
+    {
+      "capabilities": {
+        "binary_results": true,
+        "catalog_views": true,
+        "prepared_statements": true,
+        "returning": false,
+        "savepoints": true,
+        "transactions": true,
+        "vector_order": true
+      },
+      "dialect": "mysql",
+      "id": "mysql",
+      "version": 1
+    },
+    {
+      "capabilities": {
+        "binary_results": false,
+        "catalog_views": true,
+        "prepared_statements": true,
+        "returning": true,
+        "savepoints": true,
+        "transactions": true,
+        "vector_order": true
+      },
+      "dialect": "postgres",
+      "id": "postgres",
+      "version": 1
+    },
+    {
+      "capabilities": {
+        "binary_results": false,
+        "catalog_views": true,
+        "prepared_statements": true,
+        "returning": true,
+        "savepoints": false,
+        "transactions": false,
+        "type_affinity": true,
+        "vector_order": true
+      },
+      "dialect": "sqlite",
+      "id": "sqlite",
+      "version": 1
+    }
+  ],
+  "connectors": [
+    {
+      "default_adapter": "sqlite",
+      "default_port": 0,
+      "description": "Cloudflare D1-compatible JSON /query and /execute routes",
+      "id": "d1_http",
+      "transport": "http",
+      "version": 1
+    },
+    {
+      "default_adapter": "postgres",
+      "default_port": 0,
+      "description": "Stage-2 JSON query and collection API",
+      "id": "http_api",
+      "transport": "http",
+      "version": 1
+    },
+    {
+      "default_adapter": "mysql",
+      "default_port": 3306,
+      "description": "MySQL client/server protocol",
+      "id": "mysql_wire",
+      "transport": "tcp",
+      "version": 1
+    },
+    {
+      "default_adapter": "postgres",
+      "default_port": 5432,
+      "description": "PostgreSQL frontend/backend protocol",
+      "id": "pgwire",
+      "transport": "tcp",
+      "version": 1
+    }
+  ],
+  "counts": {
+    "adapters": 3,
+    "connectors": 4,
+    "not_supported": 6,
+    "supported": 6
+  },
+  "pairs": [
+    {
+      "adapter": "postgres",
+      "connector": "pgwire",
+      "default": true,
+      "evidence": [
+        "python -m pytest -q tests/test_sql_pgwire.py",
+        "python -m pytest -q tests/test_pgwire_pg8000.py"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "mysql",
+      "connector": "pgwire",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "sqlite",
+      "connector": "pgwire",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "postgres",
+      "connector": "mysql_wire",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "mysql",
+      "connector": "mysql_wire",
+      "default": true,
+      "evidence": [
+        "python -m pytest -q tests/test_mysql_wire.py",
+        "python -m pytest -q tests/test_mysql_connector.py",
+        "python -m pytest -q tests/test_mysql_pymysql.py"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "sqlite",
+      "connector": "mysql_wire",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "postgres",
+      "connector": "http_api",
+      "default": true,
+      "evidence": [
+        "python -m pytest -q tests/test_http_api.py"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "mysql",
+      "connector": "http_api",
+      "default": false,
+      "evidence": [
+        "python -m pytest -q tests/test_http_api.py"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "sqlite",
+      "connector": "http_api",
+      "default": false,
+      "evidence": [
+        "python -m pytest -q tests/test_http_api.py tests/test_sqlite_http.py"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "postgres",
+      "connector": "d1_http",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "mysql",
+      "connector": "d1_http",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "sqlite",
+      "connector": "d1_http",
+      "default": true,
+      "evidence": [
+        "python -m pytest -q tests/test_sqlite_http.py",
+        "python -m experiments.sqlite_http_receipt"
+      ],
+      "status": "supported"
+    }
+  ],
+  "schema": 1
+}

@@ -1,7 +1,7 @@
 # PRD - connectors, adapters, and process bridges
 
-**Version:** 0.1 draft
-**Status:** proposed
+**Version:** 0.1
+**Status:** implemented for AC1-AC8
 **Owner:** unassigned
 **Updated:** 2026-12-15
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
@@ -85,16 +85,28 @@ sidecar rather than a measured, optional process bridge.
 
 ## Scope
 
-### First slice
+### Implementation status (2026-12-15)
 
-AC1-AC5: establish the engine-side boundaries, move the clearest existing
-pieces behind them, and prove behavior is unchanged.
+AC1-AC8 are implemented:
 
-### Later slices
+- `mycelium/sql/adapters/` contains the adapter contract and the PostgreSQL,
+  MySQL, and SQLite adapters. SQLite affinity moved to
+  `adapters/sqlite/affinity.py`; the old import path is a compatibility shim.
+- `mycelium/sql/connectors/` contains the connector contract, registries, and
+  the `pgwire`, `mysql_wire`, `http_api`, and `d1_http` connectors. The D1
+  handlers moved out of `http_api.py` into `connectors/d1_http.py`.
+- `python -m experiments.connector_matrix` writes
+  `labs/data/connector_matrix.json`; `--check` guards it in tests.
+- `mycelium/srv/` defines the typed `SrvRegistry`/EFI contract. The Python Vant
+  sidecar serves `/call`, reports `srv_contract`, and exposes its function
+  manifest.
+- `srv/CONTRACT.md`, `srv/efi/`, `srv/python/`, and `srv/julia/` document and
+  implement the process contract. The Julia sidecar is optional and mirrors
+  `l2_topk`; it is not a base dependency or required CI path.
 
-AC6-AC8: standardize `/srv`, prove one Julia sidecar, and define the typed
-external-function interface. These are gated by a measured need and must remain
-optional.
+The parser and executor still branch on `dialect.name` in places. Moving those
+branches behind adapter methods is follow-on work, not a claim that the engine
+is dialect-free today.
 
 ## Design
 
@@ -109,7 +121,7 @@ optional.
 | **Schema binding** | The mapping from logical database/schema/table names to a Mycelium path, collection, key column, and vector column. |
 | **Session** | Connector + adapter + principal + schema binding + transaction state + prepared statements. |
 | **`/srv`** | Optional out-of-process runtime or sidecar. It owns process lifecycle, loopback transport, token checks, health, and a versioned function contract. |
-| **EFI** | The external function interface exposed by `/srv`. This PRD treats it as a typed function registry, not arbitrary code execution; the name and exact contract are an open question. |
+| **EFI** | The external function interface exposed by `/srv`. EFI is a sidecar surface: a closed, typed function registry, never arbitrary code execution. |
 
 ### Layer rules
 
@@ -232,8 +244,8 @@ main Python process. It is not a second engine.
 The contract should have:
 
 - `GET /health` returning `{ok, lang, contract, functions}`;
-- `POST /call` with `{token, function, args}` for typed functions;
-- `POST /stop` with the same token for lifecycle;
+- `POST /call` with `{function, args}` and the token header for typed functions;
+- `POST /stop` with the same token header for lifecycle;
 - loopback-only binding;
 - one token per process;
 - bounded body, timeout, and output;
@@ -248,14 +260,20 @@ local flag, never as a public endpoint.
 Proposed layout:
 
 ```text
+mycelium/srv/
+  contract.py             # closed typed registry
+  efi.py                  # built-in functions
 srv/
   CONTRACT.md
-  python/
-    mycelium-sidecar/
-  julia/
-    mycelium-sidecar/
+  python/README.md        # points at the Vant sidecar compatibility path
   efi/
     README.md
+    registry.py           # import shim for mycelium.srv
+  julia/
+    Project.toml
+    src/MyceliumSidecar.jl
+    bin/main.jl
+    test/runtests.jl
 ```
 
 `integrations/vant/srv/mycelium-sidecar` remains the compatibility path until
