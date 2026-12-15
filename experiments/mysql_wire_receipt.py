@@ -20,9 +20,9 @@ import pymysql
 from pymysql.err import MySQLError
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
-from mycelium.sql.mysql_wire import MySqlServer, SERVER_VERSION
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
+from mycelium.connectors.sql.mysql_wire_server import MySqlServer, SERVER_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT_PATH = ROOT / "labs/data/mysql_wire_receipt.json"

@@ -511,10 +511,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   outlier corpus, and a 1,071-chunk LSA text holdout. Text sits at the E8 recall
   ceiling and shows no gain, so Hadamard stays opt-in. Report:
   `labs/reports/T83_TEXT_TRANSFORM_GATE.md`.
-- SQL stage 1: `python -m mycelium.sql` serves a PostgreSQL-wire subset
+- SQL stage 1: `python -m mycelium.connectors.sql` serves a PostgreSQL-wire subset
   (`SELECT`, payload predicates, vector `<->`, `LIMIT/OFFSET`, catalog,
-  aggregates, `GROUP BY`/`HAVING`, and `INSERT`/`UPDATE`/`DELETE`). T97 adds
-  writes; `--read-only` opts out. Trust auth only; no TLS or joins.
+  aggregates, `GROUP BY`/`HAVING`, joins, and `INSERT`/`UPDATE`/`DELETE`).
+  T97 adds writes; `--read-only` opts out. Trust auth only; no TLS.
   `docs/SQL.md`.
 - Current suite: 996 Python with the native wheel, 247 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
@@ -773,10 +773,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `read_record`, and `parse_snapshot`; Node exposes `parseMycs4` and
   `readMycs4Record`. `MYCS3` remains the default writer. Tests:
   `tests/test_portable4.py`, `tests/portable4_node.test.mjs`.
-- T97: SQL L1 writes live in `mycelium/sql/parser.py` and
-  `mycelium/sql/executor.py`. `INSERT` rejects duplicate keys, `UPDATE` rejects
+- T97: SQL L1 writes live in `mycelium/adapters/sql/parser.py` and
+  `mycelium/adapters/sql/executor.py`. `INSERT` rejects duplicate keys, `UPDATE` rejects
   primary-key changes, values are coerced to catalog types, and pgwire returns
-  standard command tags. `python -m mycelium.sql` is writable by default;
+  standard command tags. `python -m mycelium.connectors.sql` is writable by default;
   `--read-only` opts out. Tests: `tests/test_sql_engine.py`,
   `tests/test_sql_pgwire.py`.
 - T98: Query budgets live in `mycelium/search_budget.py` and
@@ -797,7 +797,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the header/manifest and fetches one record's index/key/payload/code ranges.
   CLI: `remote-info`, `remote-record`. Docs: `docs/REMOTE.md`; tests:
   `tests/test_remote_snapshot.py`.
-- T101: `mycelium/planner.py` is the SQL planner. `build_select_plan()` chooses
+- T101: `mycelium/adapters/sql/planner.py` is the SQL planner. `build_select_plan()` chooses
   `vector_search` for one L2 `<->` order with a limit, otherwise `scan`;
   `to_json_filter()` translates supported SQL predicates for payload-index
   pushdown. `Engine` executes `EXPLAIN`/`EXPLAIN ANALYZE` as a JSON `QUERY
@@ -1229,7 +1229,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   namespace OID is `2200`; table OIDs start at `16384` in table-name order.
   `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
   `has_table_privilege`, and `current_schemas` are supported. Shared type OIDs
-  live in `mycelium/sql/types.py`. The corpus is now 67 cases. Tests:
+  live in `mycelium/adapters/sql/types.py`. The corpus is now 67 cases. Tests:
   `tests/test_sql_catalog.py`; report: `labs/reports/T181_SQL_CATALOG.md`.
 - T182: every table exposes its implicit `<table>_pkey` primary-key index
   through `pg_index`, `pg_constraint`, and `pg_indexes`. Index OIDs start at
@@ -1247,11 +1247,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   corpus is now 75 cases. Tests: `tests/test_sql_engine.py`,
   `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report:
   `labs/reports/T183_SQL_RETURNING.md`.
-- T184: `mycelium/sql/dialect.py` selects `postgres` or `mysql` grammar over the
+- T184: `mycelium/adapters/sql/dialect.py` selects `postgres` or `mysql` grammar over the
   same engine. MySQL adds backtick/ANSI identifiers, `?` parameters, `#`
   comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and
   `CONCAT`/`IFNULL`/`NULLIF`. `Engine(dialect=...)`,
-  `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the
+  `python -m mycelium.connectors.sql --dialect`, `serve-http --sql-dialect`, and the
   replica cluster thread it. This entry is grammar compatibility; the MySQL
   protocol door lands in T186. Corpus:
   `sql/corpus/mysql/corpus.json` (15 cases), receipt
@@ -1263,11 +1263,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   functions; PostgreSQL rejects MySQL-only functions. `VERSION()` is
   dialect-aware, and the parser accepts `SET NAMES` / `SET CHARACTER SET` /
   `SET SESSION|GLOBAL` startup probes. Tests: `tests/test_sql_dialects.py`.
-- T186: first MySQL wire slice. `mycelium/sql/mysql_wire.py` implements
+- T186: first MySQL wire slice. `mycelium/connectors/sql/mysql_wire_server.py` implements
   handshake v10, `mysql_native_password` trust auth, `COM_QUERY` text result
   sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`,
   `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and
-  SQLSTATE-to-MySQL error numbers. `python -m mycelium.sql --wire mysql`
+  SQLSTATE-to-MySQL error numbers. `python -m mycelium.connectors.sql --wire mysql`
   defaults to port 3306. `pymysql>=1.1` is in the dev extra. Tests:
   `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt:
   `labs/data/mysql_wire_receipt.json` (9/9); docs: `docs/SQL.md`; report:
@@ -1312,7 +1312,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   atomicity claim. Transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are
   rejected. `meta.last_row_id` is the written text key. `python -m
   experiments.sqlite_http_receipt` passes 8/8.
-- SQ5: `mycelium/sql/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and
+- SQ5: `mycelium/adapters/sql/sqlite/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and
   NUMERIC affinity; non-numeric text stays text, and declared types survive a
   reopen. SQLite comparisons apply column affinity and order storage classes.
   Ordered range predicates fall back to an exact scan instead of a numeric
@@ -1390,12 +1390,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `Session`, and `ConnectorSpec`; `connectors/sql/` owns pgwire, mysql_wire,
   and D1, while `connectors/http_api.py` is adapter-agnostic. Canonical ids are
   namespaced (`sql.postgres`, `sql.pgwire`, `http.api`) with short aliases.
-  `mycelium/sql/` keeps the shared grammar/executor/wire code and no longer
-  owns adapters or connectors. `mycelium/srv/` remains the closed typed EFI
+  At AC9, `mycelium/sql/` still held the shared grammar/executor/wire code;
+  AC11 later retires it. `mycelium/srv/` remains the closed typed EFI
   registry; the Python Vant sidecar serves `/call`, and `srv/julia/` is the
   optional `l2_topk` spike. Matrix receipt:
   `labs/data/connector_matrix.json`; tests: `tests/test_connectors.py`,
   `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`.
+- AC11: `mycelium/sql/` is retired. `mycelium/adapters/sql/` owns the SQL
+  dialect table, types, parser, planner, catalog, and executor.
+  `mycelium/connectors/sql/` owns the pgwire and MySQL protocol servers, D1,
+  and the SQL runner. The old package and the `affinity.py` shim are gone;
+  `python -m mycelium.connectors.sql` replaces `python -m mycelium.sql`.
+  SQL corpora, D1, MySQL wire, and prepared-statement receipts remain green.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at

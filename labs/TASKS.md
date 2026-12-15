@@ -1,9 +1,11 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC10 are merged at `fe32330` (#103): adapters and connectors
-live at the engine root, SQL is one family, and the matrix uses namespaced ids.
-Next is extracting the remaining parser/executor `dialect.name` branches.
+Current focus: AC1-AC11 are implemented on `hypha/retire-sql-package`:
+`mycelium/sql/` is retired, SQL engine internals live under
+`mycelium/adapters/sql/`, and wire servers plus the runner live under
+`mycelium/connectors/sql/`. Next is extracting the remaining parser/executor
+`dialect.name` branches.
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
 (vectorized D4 batch build) is done.
@@ -149,7 +151,8 @@ coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
 docs. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
-planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
+engine is in `mycelium/adapters/sql/` with wire doors in
+`mycelium/connectors/sql/`. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
 collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
@@ -300,7 +303,7 @@ future hypha work must not reuse the branch name.
 | T81 | Docs/root truth sweep | done | Lane visibility across PRDs/docs/glossary/flows; `SearchSpec` marked identity-only; public default corrected; stale test/task counts fixed |
 | T82 | Codec registry + `scalar-int8` pilot | done | `codec_registry.py` dispatch + `validate_codec`; per-dim int8 with Python/Node golden bytes; snapshot round-trip; `docs/CODECS.md`; not a default lane |
 | T83 | Text holdout for Hadamard | done | 1,071-chunk LSA holdout from repo prose; gate covers digits + outlier + text; text at E8 ceiling, D4 +0.18pt, Hadamard stays opt-in; `labs/reports/T83_TEXT_TRANSFORM_GATE.md` |
-| T84 | PostgreSQL-wire read-only SQL slice | done | `mycelium/sql/`: catalog, parser, executor, pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
+| T84 | PostgreSQL-wire read-only SQL slice | done | SQL engine and pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
 | T85 | Live sidecar CI interpreter | done | Node tests probe for an interpreter that can import `numpy` and `mycelium`; PR #55's node job passes |
 | T86 | Default compact lane for 4D | done | issue #45; `MyceliumKV` picks `packed-d4` for compact dimensions that are multiples of 4 but not 8; explicit E8 refusal names the D4 override |
 | T87 | Empty delta sidecar | done | issue #50; zero-byte `.delta` is an empty `MYCD3` journal in Python and Node; tests on both readers |
@@ -367,12 +370,12 @@ future hypha work must not reuse the branch name.
 | T178 | SQL transactions and savepoints | done | pgwire sessions fork a connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes and commit one `write_batch` frame; `Transaction` now overlays `scan`, `search_with_budget`, `in`, and `len`, and exposes savepoints; `ReadyForQuery` reports `I`/`T`/`E`; errors abort until rollback, and `ROLLBACK TO SAVEPOINT` recovers; HTTP `/v1/query` rejects transactions; docs `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`, `tests/test_transactions.py`, `tests/test_http_api.py`; report `labs/reports/T178_SQL_TRANSACTIONS.md` |
 | T179 | PostgreSQL dialect corpus and real-client certification | done | 36 golden cases in `sql/corpus/postgres/corpus.json` cover projection, filters, vector order, aggregates, DML, transactions, savepoints, abort state, `EXPLAIN`, and expected SQLSTATE failures; `python -m experiments.sql_corpus` writes `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire; direct `Engine.execute` now aborts a transaction on any statement error; docs `docs/SQL.md`; report `labs/reports/T179_SQL_CORPUS.md` |
 | T180 | SQL joins, subqueries, and CTEs | done | parser and executor support inner/left/right/full/cross/self/`USING` joins, derived tables, non-recursive `WITH` CTEs with column aliases, and scalar/correlated/`IN`/`EXISTS` subqueries; `alias.*`, qualified columns, ambiguity errors, and `EXPLAIN` nested-loop plans; read-only cross-collection catalog tables; nested-loop guard at 1,000,000 pairs; corpus grows to 59 cases with a `tenants` table; `tests/test_sql_c4.py`; report `labs/reports/T180_SQL_JOINS.md`; merged at `11d41fc` |
-| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py`; merged at `01073db` |
+| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/adapters/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py`; merged at `01073db` |
 | T182 | PostgreSQL index and constraint catalogs | done | add `pg_index`, `pg_constraint`, and `pg_indexes`; model the implicit `<table>_pkey` primary-key index with OIDs from `20000` and constraint OIDs from `21000`; `pg_class` lists table and index relations, `pg_attribute` lists index key attributes, and `pg_tables.hasindexes`/`pg_class.relhasindex` are true; corpus grows to 71 cases; tests `tests/test_sql_catalog.py`, `tests/test_pgwire_pg8000.py`; report `labs/reports/T182_SQL_INDEX_CATALOG.md` |
 | T183 | PostgreSQL `RETURNING` | done | add `RETURNING` to `INSERT`, `UPDATE`, and `DELETE`; support `*`, `table.*`, expressions, aliases, and empty results with columns; validate returning expressions and duplicate keys before writing; expose columns over pgwire and HTTP; corpus grows to 75 cases; tests `tests/test_sql_engine.py`, `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report `labs/reports/T183_SQL_RETURNING.md` |
-| T184 | MySQL grammar adapter | done | `mycelium/sql/dialect.py` selects `postgres` or `mysql`; MySQL accepts backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`; `Engine`, `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the replica cluster thread the dialect; `sql/corpus/mysql/corpus.json` has 15 cases and writes `labs/data/sql_corpus_mysql_receipt.json`; tests `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`, `tests/test_http_api.py`; report `labs/reports/T184_SQL_DIALECTS.md` |
+| T184 | MySQL grammar adapter | done | `mycelium/adapters/sql/dialect.py` selects `postgres` or `mysql`; MySQL accepts backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`; `Engine`, `python -m mycelium.connectors.sql --dialect`, `serve-http --sql-dialect`, and the replica cluster thread the dialect; `sql/corpus/mysql/corpus.json` has 15 cases and writes `labs/data/sql_corpus_mysql_receipt.json`; tests `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`, `tests/test_http_api.py`; report `labs/reports/T184_SQL_DIALECTS.md` |
 | T185 | Dialect capability contract | done | `Dialect` carries `returning`, function allowlists, and SQLSTATE-to-engine error mapping; MySQL rejects `RETURNING` and PostgreSQL-only functions, and PostgreSQL rejects MySQL-only functions; `VERSION()` is dialect-aware; parser accepts `SET NAMES` / `SET CHARACTER SET` / `SET SESSION|GLOBAL` startup probes; tests `tests/test_sql_dialects.py` |
-| T186 | MySQL wire first slice | done | `mycelium/sql/mysql_wire.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
+| T186 | MySQL wire first slice | done | `mycelium/connectors/sql/mysql_wire_server.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.connectors.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
 | T187 | MySQL wire hardening (C7b) | done | `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET` with typed parameters and binary rows; `COM_FIELD_LIST`; `SHOW VARIABLES`/`COLUMNS`/`FIELDS`/`WARNINGS`; `@@variable`; `information_schema.schemata`; TLS terminates at a proxy; MySQL Connector/Python prepared receipt 6/6; tests `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`, `tests/test_sql_dialects.py`; docs `docs/SQL.md`; report `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58 |
 | SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md` |
 | T188 | Vectorized IVF candidate handoff | done | `D4IVFPQIndex._scan_sorted` returns candidate ids as a NumPy array; `search` maps the whole array through `_decoded_order` in one vectorized operation and keeps the existing rerank/tie order; report `labs/reports/T188_QUERY_HOTPATH.md` |
@@ -391,6 +394,7 @@ future hypha work must not reuse the branch name.
 | AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | First SQL-family slice; placement under `mycelium/sql/` was corrected by AC9. `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike; PR #102 |
 | AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py`; PR #103 |
 | AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
+| AC11 | Retire `mycelium/sql/` | done | SQL dialect, types, parser, planner, catalog, and executor moved to `mycelium/adapters/sql/`; pgwire/MySQL servers, D1, and the runner moved to `mycelium/connectors/sql/`; old package and shim removed; `python -m mycelium.connectors.sql`; guard test `tests/test_sql_layout.py`; all SQL corpora and receipts pass |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -410,7 +414,7 @@ future hypha work must not reuse the branch name.
 | T104 | Adaptive lane selection | done | `LaneSelector`/`select_lane()` over measured Pareto rows; bytes/recall/MSE/kernel filters; bytes/recall/mse/balanced/latency preferences; index recommendation; CLI `lane-recommend` |
 | T103 | Snapshot branches and time travel | done | `BranchStore` with immutable branch snapshots, parent lineage, `HEAD`, SHA-256 verification, checkout to a new database, delete, and retention GC; CLI `branch`/`branches`/`branch-log`/`branch-checkout`/`branch-delete`/`branch-gc` |
 | T102 | Browser/Node MYCS4 range reader | done | `mycelium-range.js`: `HttpRangeSource` + `RemoteMycs4` on `fetch`/`Uint8Array`/`DataView`; bounded record reads, `If-Match`/ETag checks, optional section verification, CORS test fixture |
-| T101 | SQL planner v1 and `EXPLAIN` | done | `mycelium/planner.py` chooses vector search vs. scan; supported predicates push into the payload index; SQL `EXPLAIN`/`EXPLAIN ANALYZE` reports plan, execution, and `SearchExplain`; `--budget` server flag |
+| T101 | SQL planner v1 and `EXPLAIN` | done | `mycelium/adapters/sql/planner.py` chooses vector search vs. scan; supported predicates push into the payload index; SQL `EXPLAIN`/`EXPLAIN ANALYZE` reports plan, execution, and `SearchExplain`; `--budget` server flag |
 | T100 | HTTP/R2 range reader | done | `HttpRangeSource` with HEAD size discovery, `Range` reads, `If-Match`/ETag checks, and fail-closed handling of ignored ranges; `RemoteSnapshot` reads MYCS4 header/manifest and one record with bounded requests; CLI `remote-info`/`remote-record` |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
@@ -3339,11 +3343,11 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   PostgreSQL-only functions; PostgreSQL rejects MySQL-only functions.
   `SET NAMES`, `SET CHARACTER SET`, and `SET SESSION/GLOBAL` are accepted so
   MySQL client startup probes succeed.
-- Wire: `mycelium/sql/mysql_wire.py` adds handshake v10,
+- Wire: `mycelium/connectors/sql/mysql_wire_server.py` adds handshake v10,
   `mysql_native_password` trust auth, `COM_QUERY` text result sets, OK/ERR/EOF
   packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
   `COM_SET_OPTION`, multi-statement status flags, and MySQL error numbers.
-  `python -m mycelium.sql --wire mysql` defaults to port 3306.
+  `python -m mycelium.connectors.sql --wire mysql` defaults to port 3306.
 - Evidence: `tests/test_mysql_wire.py` (raw packets), `tests/test_mysql_pymysql.py`
   (real PyMySQL client), and `python -m experiments.mysql_wire_receipt` writes
   `labs/data/mysql_wire_receipt.json` at 9/9. PostgreSQL 75/75 and MySQL 15/15
@@ -3354,7 +3358,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 
 ## 2026-12-12 - T187/SQ0: MySQL hardening and SQLite corpus
 
-- T187 (C7b) is done on `hypha/mysql-c7b`. `mycelium/sql/mysql_wire.py` adds
+- T187 (C7b) is done on `hypha/mysql-c7b`. `mycelium/connectors/sql/mysql_wire_server.py` adds
   `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, `COM_STMT_RESET`,
   typed parameters, binary rows, `COM_FIELD_LIST`, and the metadata commands.
   `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`, `SHOW WARNINGS|ERRORS`,
@@ -3381,15 +3385,15 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 ## 2026-12-12 - SQ1: SQLite L0 SELECT dialect and corpus pass
 
 - PR #93 (T187/SQ0) squash-merged to `staging` as `ff2c867`.
-- `mycelium/sql/dialect.py` registers `SQLITE` (`sqlite3` alias) with
+- `mycelium/adapters/sql/dialect.py` registers `SQLITE` (`sqlite3` alias) with
   `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and
   `LIMIT -1`, `RETURNING`, ASCII case-insensitive `LIKE`, and a SQLite
   function allowlist.
-- `mycelium/sql/parser.py` adds `CASE`/`WHEN`/`THEN`/`ELSE`/`END`,
+- `mycelium/adapters/sql/parser.py` adds `CASE`/`WHEN`/`THEN`/`ELSE`/`END`,
   `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
   `ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...`. The upsert forms are
   SQLite-only.
-- `mycelium/sql/executor.py` adds `CASE` evaluation, `typeof()`,
+- `mycelium/adapters/sql/executor.py` adds `CASE` evaluation, `typeof()`,
   `sqlite_version()`, `ifnull()`, and conflict handling with `excluded.*`.
   `ON CONFLICT` targets must be the primary key. `DO NOTHING` reports
   `INSERT 0 0`; `DO UPDATE` reports `INSERT 0 1` and works with `RETURNING`.
@@ -3405,16 +3409,16 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 
 ## 2026-12-12 - SQ2: SQLite DDL and remaining writes
 
-- `mycelium/sql/parser.py` adds SQLite-only `CREATE TABLE [IF NOT EXISTS]`
+- `mycelium/adapters/sql/parser.py` adds SQLite-only `CREATE TABLE [IF NOT EXISTS]`
   and `DROP TABLE [IF EXISTS]`. Columns accept `TEXT`, `VARCHAR(n)`,
   `INTEGER`, `REAL`, `NUMERIC`, `BOOLEAN`, `JSON`, and `BLOB`; inline or
   table-level `PRIMARY KEY` and `NOT NULL` are supported.
-- `mycelium/sql/executor.py` requires one `TEXT PRIMARY KEY` and one `BLOB`
+- `mycelium/adapters/sql/executor.py` requires one `TEXT PRIMARY KEY` and one `BLOB`
   vector column, enforces declared `NOT NULL` on `INSERT`/`UPDATE`, and keeps
   DDL outside transactions. `CREATE TABLE` adopts an inferred schema on the
   primary collection; a later duplicate fails with SQLSTATE `42P07`.
   `DROP TABLE` deletes the collection's rows and schema.
-- `mycelium/sql/catalog.py` persists the declared schema in
+- `mycelium/adapters/sql/catalog.py` persists the declared schema in
   `<database>.schema.json` and validates it on `Catalog.from_store()`, so an
   empty table survives a reopen. The sidecar is fail-closed on malformed data
   or a table-name mismatch.
@@ -3432,15 +3436,15 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 
 ## 2026-12-12 - SQ3: SQLite catalog and connection state
 
-- `mycelium/sql/parser.py` adds SQLite-only `PRAGMA name[(table)]` and
+- `mycelium/adapters/sql/parser.py` adds SQLite-only `PRAGMA name[(table)]` and
   `PRAGMA name = table`; the PostgreSQL and MySQL dialects reject it.
-- `mycelium/sql/executor.py` adds `sqlite_master`/`sqlite_schema`, maps
+- `mycelium/adapters/sql/executor.py` adds `sqlite_master`/`sqlite_schema`, maps
   `rowid` to the primary key, and tracks `last_insert_rowid()` and `changes()`
   per engine connection. `rowid` is hidden from `SELECT *` and does not leak
   into payloads on `UPDATE`.
 - `PRAGMA table_info`, `index_list`, and `database_list` are read-only.
   Missing tables return no rows; unknown pragmas fail with SQLSTATE `0A000`.
-- `mycelium/sql/dialect.py` allows the two new functions only in SQLite.
+- `mycelium/adapters/sql/dialect.py` allows the two new functions only in SQLite.
 - Corpus grows to 33 cases / 78 steps and passes 33/33; PostgreSQL stays 75/75
   and MySQL 15/15. Receipts:
   `labs/data/sql_corpus_sqlite_receipt.json`,
@@ -3477,6 +3481,23 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
 
+## 2026-12-15 - AC11: retire the SQL package
+
+- Retired `mycelium/sql/`. The shared SQL family implementation now lives in
+  `mycelium/adapters/sql/`: `dialect.py`, `types.py`, `parser.py`, `planner.py`,
+  `catalog.py`, and `executor.py`.
+- Moved `pgwire.py` and `mysql_wire.py` into
+  `mycelium/connectors/sql/pgwire_server.py` and `mysql_wire_server.py`. The
+  connector modules keep the registry wrappers and re-export the servers.
+- Moved `mycelium/sql/__main__.py` to `mycelium/connectors/sql/__main__.py`.
+  The SQL runner is now `python -m mycelium.connectors.sql`.
+- Removed `mycelium/sql/__init__.py` and the `mycelium/sql/affinity.py` shim.
+  Core, test, and experiment imports now point at the new homes.
+- Updated the SQL corpora, D1, MySQL wire, and prepared-statement receipts;
+  `mycelium/sql/` no longer exists in the tree.
+- Next: extract the remaining parser/executor `dialect.name` branches.
+
+
 ## 2026-12-15 - AC9: engine-level adapters and connectors
 
 - Moved adapters out of `mycelium/sql/` into `mycelium/adapters/`. The generic
@@ -3488,9 +3509,9 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `connectors/http_api.py` is the adapter-agnostic `http.api` surface.
 - Canonical ids are namespaced (`sql.postgres`, `sql.mysql`, `sql.sqlite`,
   `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `http.api`) with short aliases.
-- `mycelium/sql/` keeps the shared grammar, planner, executor, and wire packet
-  code. `mycelium/sql/affinity.py` remains a compatibility import to the SQL
-  adapter.
+- At the AC9 point, `mycelium/sql/` still held the shared grammar, planner,
+  executor, and wire packet code. AC11 later retires it and moves those modules
+  into `mycelium/adapters/sql/` and `mycelium/connectors/sql/`.
 - The connector matrix receipt now records connector and adapter families.
 - Tests: 10 connector/registry tests; 100 targeted SQL/connector tests.
 - Merged as PR #103 (`fe32330`). Next: extract the remaining parser/executor
@@ -3501,7 +3522,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 
 - Added the first adapter and connector packages with `Adapter`, registries,
   and PostgreSQL, MySQL, and SQLite specs. SQLite affinity moved to a named
-  adapter module; `mycelium/sql/affinity.py` is a compatibility import.
+  adapter module; `mycelium/adapters/sql/sqlite/affinity.py` is a compatibility import.
 - Added `Principal`, `SchemaBinding`, `Session`, `ConnectorSpec`, registries,
   and wrappers for `pgwire`, `mysql_wire`, `http_api`, and `d1_http`. D1
   `/query` and `/execute` moved to a connector mixin; HTTP health and behavior
@@ -3542,7 +3563,7 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 
 ## 2026-12-15 - SQ5: SQLite dynamic affinity and remaining features
 
-- `mycelium/sql/affinity.py` applies the SQLite affinity rules. INTEGER,
+- `mycelium/adapters/sql/sqlite/affinity.py` applies the SQLite affinity rules. INTEGER,
   REAL, and NUMERIC convert only whole numeric text; non-numeric text stays
   text. INTEGER and NUMERIC collapse lossless reals. TEXT converts numbers and
   booleans; BLOB leaves the value alone.

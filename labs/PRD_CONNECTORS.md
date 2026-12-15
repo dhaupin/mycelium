@@ -1,7 +1,7 @@
 # PRD - adapters, connectors, and process bridges
 
-**Version:** 0.2
-**Status:** implemented for AC1-AC10
+**Version:** 0.3
+**Status:** implemented for AC1-AC11
 **Owner:** unassigned
 **Updated:** 2026-12-15
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
@@ -13,16 +13,17 @@
   engine, not submodules of SQL.
 - **Start here:** AC0 is this PRD and inventory. AC1-AC8 built the first SQL
   family. AC9 corrects the boundary: adapters and connectors move to the engine
-  root and become family registries.
-- **Do not:** move `parser.py` or `executor.py` wholesale; add Julia to the base
-  install or required CI; claim SQLite file-format compatibility; implement
-  auth/TLS in the first slice; add a second storage engine; change host-side
-  Vant adapters/connectors.
+  root and become family registries. AC11 retires the old `mycelium/sql/`
+  package and absorbs it into those families.
+- **Do not:** fork `parser.py`, `planner.py`, or `executor.py` per dialect; add
+  Julia to the base install or required CI; claim SQLite file-format
+  compatibility; implement auth/TLS in the first slice; add a second storage
+  engine; change host-side Vant adapters/connectors.
 - **Done when:** SQL, SQLite, PostgreSQL, MySQL, and future surfaces are
   registered families under `mycelium/adapters/` and `mycelium/connectors/`;
-  the connector-by-adapter matrix is committed; the D1 handler and SQLite
-  affinity have named homes; and a `/srv` contract test exists without a
-  required Julia dependency.
+  `mycelium/sql/` no longer exists; the connector-by-adapter matrix is
+  committed; the D1 handler and SQLite affinity have named homes; and a `/srv`
+  contract test exists without a required Julia dependency.
 - **Read next:** [docs/SQL.md](../docs/SQL.md) for the SQL family,
   [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for the SQL lane, and
   [PRD_SQLITE.md](PRD_SQLITE.md) for the SQLite/D1 boundary.
@@ -42,15 +43,21 @@ The engine needs two top-level extension surfaces, beside `mycelium/srv/`:
 - **connectors** for protocols, transports, principals, and sessions.
 
 SQL, PostgreSQL, MySQL, SQLite, D1, and HTTP are then registered families
-inside those surfaces. Adding another family must not edit the SQL package.
+inside those surfaces. Adding another family must not edit the SQL family.
+
+AC11 removes the old package. The SQL grammar, planner, catalog, executor,
+types, and dialect table now live in `mycelium/adapters/sql/`; the wire servers
+and the SQL runner live in `mycelium/connectors/sql/`. The old
+`python -m mycelium.sql` command is now
+`python -m mycelium.connectors.sql`.
 
 The current code still has honest mixed pieces:
 
-- `mycelium/sql/dialect.py` is a capability table, not a full adapter contract.
-- `mycelium/sql/parser.py` and `mycelium/sql/executor.py` branch on
+- `mycelium/adapters/sql/dialect.py` is a capability table, not a full adapter contract.
+- `mycelium/adapters/sql/parser.py` and `mycelium/adapters/sql/executor.py` branch on
   `dialect.name` in several places.
-- `mycelium/sql/affinity.py` is SQLite semantics kept as a compatibility shim.
-- `mycelium/sql/pgwire.py` and `mycelium/sql/mysql_wire.py` are protocol
+- `mycelium/adapters/sql/sqlite/affinity.py` is SQLite semantics kept as a compatibility shim.
+- `mycelium/connectors/sql/pgwire_server.py` and `mycelium/connectors/sql/mysql_wire_server.py` are protocol
   implementations that a connector wraps.
 - D1 `/query` and `/execute` are SQL routes, but the HTTP server is a general
   connector surface.
@@ -80,7 +87,7 @@ The current code still has honest mixed pieces:
   stay trust-only and proxy-terminated until a separate auth lane.
 - No arbitrary `eval` or public plugin execution in `/srv` or the registries.
 - No Julia dependency in the base package, required CI, or normal install.
-- No wholesale move of `parser.py` and `executor.py` in this slice.
+- No fork of `parser.py`, `planner.py`, or `executor.py` per dialect.
 - No SQL Server, Oracle, DuckDB, BigQuery, or other dialect in this PRD.
 - No multi-tenant principal store, row-level security, or multi-database
   sessions in the first slice.
@@ -91,17 +98,23 @@ The current code still has honest mixed pieces:
 
 ### Implementation status (2026-12-15)
 
-AC1-AC10 are implemented:
+AC1-AC11 are implemented:
 
 - `mycelium/adapters/` owns the generic `Adapter` contract, the registry, and
   family registration. `adapters/sql/` contains PostgreSQL, MySQL, and SQLite
-  adapters; SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
+  adapters plus the shared SQL family implementation: `dialect.py`, `types.py`,
+  `parser.py`, `planner.py`, `catalog.py`, and `executor.py`. SQLite affinity
+  lives at `adapters/sql/sqlite/affinity.py`.
 - `mycelium/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
   `Session`, and `ConnectorSpec` contracts. `connectors/sql/` contains
-  `pgwire`, `mysql_wire`, and `d1_http`; `connectors/http_api.py` is the
-  adapter-agnostic HTTP API surface.
-- `mycelium/sql/` is the shared SQL grammar, planner, executor, and wire
-  implementation. It no longer owns adapters or connectors.
+  `pgwire`, `mysql_wire`, `d1_http`, the protocol servers
+  `pgwire_server.py` and `mysql_wire_server.py`, and the SQL runner
+  `__main__.py`. `connectors/http_api.py` is the adapter-agnostic HTTP API
+  surface.
+- `mycelium/sql/` is retired. Its engine internals moved to
+  `mycelium/adapters/sql/`; its wire implementations and CLI moved to
+  `mycelium/connectors/sql/`. The new command is
+  `python -m mycelium.connectors.sql`.
 - `mycelium/srv/` defines the typed `SrvRegistry`/EFI contract. The Python Vant
   sidecar serves `/call`, reports `srv_contract`, and exposes its function
   manifest.
@@ -122,8 +135,9 @@ is dialect-free today.
 | Package | Owns | Does not own |
 | --- | --- | --- |
 | `mycelium/adapters/` | Generic adapter contract, registry, families, and semantics | Sockets, auth, sessions, process lifecycle |
+| `mycelium/adapters/sql/` | SQL dialect table, parser, planner, catalog, executor, and SQL value types | Wire handshakes, principals, sessions |
 | `mycelium/connectors/` | Generic connector contract, registry, protocols, principals, bindings, sessions | SQL grammar, value coercion, storage |
-| `mycelium/sql/` | SQL grammar, planner, executor, wire packet code | Adapter or connector ownership |
+| `mycelium/connectors/sql/` | pgwire, MySQL wire, D1, protocol servers, and the SQL runner | SQL grammar or storage ownership |
 | `mycelium/srv/` | Typed sidecar functions and process bridge | SQL grammar, storage ownership, arbitrary code |
 | `mycelium/store/` | Storage, WAL, snapshots, indexes | Protocol or dialect semantics |
 
@@ -191,6 +205,12 @@ mycelium/
     sql/
       __init__.py         # SQL_ADAPTERS, aliases, get_sql_adapter
       base.py             # SqlAdapter(Adapter) + Dialect
+      dialect.py          # SQL dialect capability table
+      types.py            # SQL value and PostgreSQL OID types
+      parser.py           # shared SQL grammar
+      planner.py          # shared SQL planner
+      catalog.py          # SQL catalog over the store
+      executor.py         # shared SQL engine
       postgres.py
       mysql.py
       sqlite/
@@ -204,22 +224,16 @@ mycelium/
     sql/
       __init__.py         # SQL_CONNECTORS, aliases
       base.py             # SchemaBinding
-      pgwire.py
-      mysql_wire.py
+      pgwire.py           # PgWireConnector + PgServer export
+      pgwire_server.py    # PostgreSQL packet implementation
+      mysql_wire.py       # MySqlWireConnector + MySqlServer export
+      mysql_wire_server.py # MySQL packet implementation
       d1_http.py
+      __main__.py         # python -m mycelium.connectors.sql
   srv/
     __init__.py
     contract.py           # closed typed registry
     efi.py                # built-in functions
-  sql/
-    dialect.py            # SQL dialect capability table
-    parser.py             # shared grammar core
-    executor.py           # shared engine
-    planner.py            # shared planner
-    pgwire.py             # PostgreSQL packet implementation
-    mysql_wire.py         # MySQL packet implementation
-    affinity.py           # compatibility import for the SQLite adapter
-
 srv/                      # process contract and language implementations
   CONTRACT.md
   efi/
@@ -227,8 +241,9 @@ srv/                      # process contract and language implementations
   julia/
 ```
 
-`parser.py` and `executor.py` stay in `mycelium/sql/`. The adapter package owns
-dialect semantics; it does not fork the parser.
+`parser.py`, `planner.py`, and `executor.py` live in
+`mycelium/adapters/sql/`. The SQL family owns grammar and execution; the
+connector family wraps it and does not fork the parser.
 
 ### Generic adapter shape
 
@@ -336,6 +351,7 @@ needs a Julia toolchain in the base install or cannot match the Python result.
 | AC8 | Define the typed EFI registry and reject arbitrary eval | AC6 | negative test for `eval`; registry test |
 | AC9 | Correct the ownership boundary: move adapters and connectors to the engine root, namespace ids, and make SQL a family | AC1-AC8 | `tests/test_connectors.py`; `tests/test_connector_matrix.py`; matrix receipt |
 | AC10 | Update `AGENTS.md`, `docs/SQL.md`, `TASKS.md`, and the PRD with the final boundaries | AC2-AC9 | docs check; task handoff |
+| AC11 | Retire `mycelium/sql/`: move grammar, planner, catalog, executor, types, and dialect into `adapters/sql/`; move wire servers and the runner into `connectors/sql/`; remove the old package | AC9-AC10 | `python -m pytest -q`; all SQL corpora and receipts; `python -m mycelium.connectors.sql --help`; no `mycelium/sql/` imports |
 
 ## Acceptance evidence
 
@@ -351,7 +367,8 @@ python -m experiments.sql_corpus --dialect sqlite
 python -m experiments.sqlite_http_receipt
 python -m experiments.mysql_wire_receipt
 python -m experiments.mysql_prepared_receipt
-python -m experiments.connector_matrix
+python -m experiments.connector_matrix --check
+python -m mycelium.connectors.sql --help
 python scripts/check_docs.py
 python scripts/check_release.py
 git diff --check
@@ -366,6 +383,8 @@ And these remain true:
 - No `.sqlite` file is written or read.
 - No Julia install is required for the base test suite.
 - A non-SQL adapter and connector can be registered without editing SQL.
+- `mycelium/sql/` does not exist, and `python -m mycelium.connectors.sql` is the
+  SQL runner.
 
 ## Risks
 
@@ -374,7 +393,7 @@ And these remain true:
 | Refactor churn breaks SQL behavior | Move one boundary at a time; keep all receipts |
 | Over-abstraction creates a second parser | Adapter interface stays thin; `parser.py`/`executor.py` remain shared until a measured need |
 | Connector and adapter responsibilities blur | Enforce the ownership table in review |
-| SQL leaks back into the generic packages | Generic modules must not import `mycelium.sql`; SQL lives in `*/sql/` families |
+| SQL leaks back into the generic packages | SQL lives only in `adapters/sql/` and `connectors/sql/`; `mycelium/sql/` is removed, and generic modules must not import either family |
 | Schema/principal work becomes a security claim | Keep trust-only documented; principal model is a seam, not auth |
 | Julia adds packaging and CI weight | Optional extra; skip when absent; no base dependency |
 | EFI becomes arbitrary code execution | Typed function registry; no public eval; loopback + token + bounds |
@@ -396,10 +415,13 @@ And these remain true:
 
 ## Handoff
 
-- What changed: AC1-AC10 are implemented. Adapters and connectors are engine
+- What changed: AC1-AC11 are implemented. Adapters and connectors are engine
   peers under `mycelium/adapters/` and `mycelium/connectors/`; SQL is a family.
+  `mycelium/sql/` is retired; the SQL engine lives in `adapters/sql/` and the
+  wire servers and runner live in `connectors/sql/`.
 - Next unblocked task: extract the remaining parser/executor `dialect.name`
-  branches behind `SqlAdapter` methods.
+  branches behind `SqlAdapter` methods. The package move does not remove those
+  branches.
 - Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
   host-side Vant adapters and connectors, or the SQLite file-format no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if
@@ -414,4 +436,5 @@ And these remain true:
 - [x] Acceptance has a command or artifact.
 - [x] Open questions are real decisions, not todos.
 - [x] Linked from `PRD_INDEX.md` and `labs/README.md`.
+- [x] AC11 records the retirement of `mycelium/sql/`.
 - [x] Added to `TASKS.md` when work starts.

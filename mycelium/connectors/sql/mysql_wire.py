@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...sql.mysql_wire import MySqlServer
+from .mysql_wire_server import MySqlServer
 from ..base import Connector, ConnectorSpec
 
 

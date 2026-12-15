@@ -3,8 +3,8 @@ import json
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
 
 
 @pytest.fixture()

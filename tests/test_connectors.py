@@ -27,7 +27,7 @@ from mycelium.connectors import (
     get_connector,
     register_connector,
 )
-from mycelium.sql.dialect import POSTGRES, SQLITE
+from mycelium.adapters.sql.dialect import POSTGRES, SQLITE
 
 
 def test_adapter_registry_is_namespaced_and_aliasable():

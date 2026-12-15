@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .executor import Engine, Result, ResultColumn, SQLError
-from .parser import SQLSyntaxError, split_statements
+from ...adapters.sql.executor import Engine, Result, ResultColumn, SQLError
+from ...adapters.sql.parser import SQLSyntaxError, split_statements
 
 PROTOCOL_VERSION = 196608
 SSL_REQUEST = 80877103

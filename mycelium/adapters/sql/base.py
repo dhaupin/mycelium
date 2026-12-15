@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ...sql.dialect import Dialect
+from .dialect import Dialect
 from ..base import Adapter
 
 

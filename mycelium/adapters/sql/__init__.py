@@ -1,8 +1,8 @@
-"""SQL adapter family: PostgreSQL, MySQL, SQLite, and future dialects."""
+"""SQL adapter family: dialect semantics and the shared SQL engine."""
 
 from __future__ import annotations
 
-from ...sql.dialect import Dialect
+from .dialect import Dialect
 from ..base import Adapter
 from .base import SqlAdapter
 from .mysql import ADAPTER as MYSQL_ADAPTER

@@ -2,7 +2,7 @@
 
 This is the protocol door, not a second SQL engine. It accepts the MySQL
 handshake, authenticates with trust-only ``mysql_native_password``, and maps
-``COM_QUERY`` onto :class:`mycelium.sql.executor.Engine` using the ``mysql``
+``COM_QUERY`` onto :class:`mycelium.adapters.sql.executor.Engine` using the ``mysql``
 grammar dialect.
 
 It supports text and binary result sets, ``COM_PING``, ``COM_INIT_DB``,
@@ -21,9 +21,9 @@ from dataclasses import dataclass, fields, is_dataclass
 
 import numpy as np
 
-from .executor import Engine, Result, ResultColumn, SQLError
-from .parser import Param, SQLSyntaxError, parse, split_statements
-from .types import OID_BOOL, OID_FLOAT8, OID_INT4, OID_INT8, OID_JSON, OID_TEXT
+from ...adapters.sql.executor import Engine, Result, ResultColumn, SQLError
+from ...adapters.sql.parser import Param, SQLSyntaxError, parse, split_statements
+from ...adapters.sql.types import OID_BOOL, OID_FLOAT8, OID_INT4, OID_INT8, OID_JSON, OID_TEXT
 
 PROTOCOL_VERSION = 10
 SERVER_VERSION = "8.0.36-mycelium"

@@ -36,9 +36,9 @@ from .replication import (
     compare,
     replicate,
 )
-from .sql.catalog import Catalog
-from .sql.dialect import DIALECTS
-from .sql.executor import Engine
+from .adapters.sql.catalog import Catalog
+from .adapters.sql.dialect import DIALECTS
+from .adapters.sql.executor import Engine
 from .store import native
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec

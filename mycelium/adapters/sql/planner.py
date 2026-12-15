@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from .adapters.sql.sqlite.affinity import apply_sqlite_affinity
-from .sql.parser import (
+from .sqlite.affinity import apply_sqlite_affinity
+from .parser import (
     Binary,
     ColumnRef,
     Function,

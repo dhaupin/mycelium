@@ -1,9 +1,10 @@
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql import Engine, SQLError, get_dialect
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.parser import SQLSyntaxError, parse, split_statements
+from mycelium.adapters.sql.dialect import get_dialect
+from mycelium.adapters.sql.executor import Engine, SQLError
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.parser import SQLSyntaxError, parse, split_statements
 
 
 @pytest.fixture()

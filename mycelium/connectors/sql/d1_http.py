@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from ...sql.executor import SQLError
-from ...sql.parser import (
+from ...adapters.sql.executor import SQLError
+from ...adapters.sql.parser import (
     CreateTableStatement,
     DeleteStatement,
     DiscardStatement,

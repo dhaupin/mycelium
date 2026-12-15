@@ -9,8 +9,8 @@ import urllib.request
 import pytest
 
 from mycelium import HttpApiServer, MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
 
 
 def make_db(tmp_path, readonly=False):

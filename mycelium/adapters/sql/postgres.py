@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...sql.dialect import POSTGRES
+from .dialect import POSTGRES
 from .base import SqlAdapter
 
 ADAPTER = SqlAdapter(

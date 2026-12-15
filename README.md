@@ -161,10 +161,12 @@ DB contract is in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- Engine-level adapters and connectors with SQL as one family: PostgreSQL-wire
-  and MySQL-wire subsets with L1 writes, `RETURNING`, prepared statements,
+- Engine-level adapters and connectors with SQL as one family. The SQL engine
+  lives in `mycelium/adapters/sql/`; the PostgreSQL/MySQL wire doors and runner
+  live in `mycelium/connectors/sql/`. PostgreSQL-wire and MySQL-wire subsets
+  support L1 writes, `RETURNING`, and prepared statements, alongside
   PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and catalog surfaces,
-  D1-style `/query` and `/execute`, plus a JSON HTTP API with scoped auth.
+  D1-style `/query` and `/execute`, and a JSON HTTP API with scoped auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.

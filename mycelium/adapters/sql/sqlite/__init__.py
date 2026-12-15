@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ....sql.dialect import SQLITE
+from ..dialect import SQLITE
 from ..base import SqlAdapter
 from .affinity import (
     BLOB,

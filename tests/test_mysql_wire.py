@@ -7,9 +7,9 @@ import json
 import struct
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
-from mycelium.sql.mysql_wire import (
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
+from mycelium.connectors.sql.mysql_wire_server import (
     CLIENT_CONNECT_WITH_DB,
     CLIENT_LONG_PASSWORD,
     CLIENT_MULTI_RESULTS,

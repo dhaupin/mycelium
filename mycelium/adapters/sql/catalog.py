@@ -17,7 +17,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..db import MyceliumDB
+from ...db import MyceliumDB
 from .types import (
     TYPE_BYVAL,
     TYPE_CATEGORY,

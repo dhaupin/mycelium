@@ -9,7 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Engine adapters, connectors, and `/srv` (AC1-AC10).** Adapters and
+- **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium/adapters/` owns the generic `Adapter` registry and the SQL family
   under `adapters/sql/` (PostgreSQL, MySQL, SQLite, with SQLite affinity).
@@ -19,7 +19,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`sql.postgres`, `sql.pgwire`, `http.api`) with short aliases. D1 handlers
   moved out of `http_api.py`. `mycelium/srv/` adds a closed typed EFI registry,
   the Python sidecar serves `/call`, the Vant connector adds `callAsync()`, and
-  `srv/julia/` is an optional `l2_topk` spike. The matrix receipt is
+  `srv/julia/` is an optional `l2_topk` spike. AC11 retires `mycelium/sql/`:
+  the SQL grammar, planner, catalog, executor, types, and dialect table move to
+  `mycelium/adapters/sql/`; the wire servers and runner move to
+  `mycelium/connectors/sql/`. The matrix receipt is
   `labs/data/connector_matrix.json`.
 - **SQL transactions and savepoints (T178).** pgwire connections now fork a
   connection-local engine, so `BEGIN`/`START TRANSACTION`, `COMMIT`,
@@ -61,11 +64,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   no rows. Returning expressions and duplicate keys are validated before writes.
   pgwire and HTTP expose the returned columns. The committed corpus grows to 75
   cases. Report: `labs/reports/T183_SQL_RETURNING.md`.
-- **MySQL grammar adapter (T184).** `mycelium/sql/dialect.py` selects
+- **MySQL grammar adapter (T184).** `mycelium/adapters/sql/dialect.py` selects
   `postgres` or `mysql` grammar over the same engine. MySQL adds backtick or
   ANSI identifiers, `?` parameters, `#` comments, backslash string escapes,
   `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`.
-  `Engine(dialect=...)`, `python -m mycelium.sql --dialect`,
+  `Engine(dialect=...)`, `python -m mycelium.connectors.sql --dialect`,
   `serve-http --sql-dialect`, and the read-only replica cluster thread it. This
   entry is grammar compatibility; the MySQL protocol door follows in T186. A
   15-case corpus at `sql/corpus/mysql/corpus.json` writes
@@ -76,7 +79,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `RETURNING` and PostgreSQL-only functions; PostgreSQL rejects MySQL-only
   functions. `VERSION()` is dialect-aware, and `SET NAMES`,
   `SET CHARACTER SET`, and `SET SESSION|GLOBAL` startup probes are accepted.
-- **MySQL wire first slice (T186).** `python -m mycelium.sql --wire mysql`
+- **MySQL wire first slice (T186).** `python -m mycelium.connectors.sql --wire mysql`
   serves MySQL protocol 4.1 with handshake v10, `mysql_native_password` trust
   auth, `COM_QUERY` text result sets, OK/ERR/EOF packets, `COM_PING`,
   `COM_INIT_DB`, multi-statement status flags, and SQLSTATE-to-MySQL error
@@ -133,7 +136,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/sqlite_http_receipt.json` (7/7 in SQ4; 8/8 after SQ5). Report:
   `labs/reports/SQ4_SQLITE_HTTP.md`.
 - **SQLite dynamic affinity and remaining features (SQ5).**
-  `mycelium/sql/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and NUMERIC
+  `mycelium/adapters/sql/sqlite/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and NUMERIC
   affinity; non-numeric text stays text, and INTEGER/NUMERIC collapse only
   lossless reals. Declared types such as `VARCHAR(255)` survive reopen in
   `<database>.schema.json` and appear in `PRAGMA table_info`. SQLite
@@ -174,6 +177,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Retire the SQL package (AC11).** `mycelium/sql/` is removed.
+  `mycelium/adapters/sql/` now owns `dialect.py`, `types.py`, `parser.py`,
+  `planner.py`, `catalog.py`, and `executor.py`. `mycelium/connectors/sql/`
+  owns the pgwire and MySQL protocol servers, D1, and the SQL runner.
+  `python -m mycelium.connectors.sql` replaces `python -m mycelium.sql`; the
+  old `mycelium/sql/affinity.py` shim is gone. Core, test, and experiment
+  imports move to the new homes. SQL corpora, D1, MySQL wire, and prepared
+  receipts stay green.
 - **Root README links.** The top of `README.md` now links the live website,
   the docs site, and Creadev.org next to the package badges.
 - **Coreforge 1.7.0 (T176).** The site rig moves from coreforge 1.5.1 to
@@ -585,7 +596,7 @@ portable format.
   ranges, reports request/byte stats, sends `If-Match`, and fails closed on
   ignored ranges or ETag changes. The test server includes the CORS headers a
   browser needs.
-- **SQL planner v1 and `EXPLAIN`.** `mycelium/planner.py` chooses vector search
+- **SQL planner v1 and `EXPLAIN`.** `mycelium/adapters/sql/planner.py` chooses vector search
   or scan, translates supported SQL predicates into the payload filter
   language, and records fallbacks for unsupported metrics, descending order, or
   missing limits. SQL `EXPLAIN`/`EXPLAIN ANALYZE` returns a deterministic JSON
@@ -611,7 +622,7 @@ portable format.
   `INSERT`, `UPDATE`, and `DELETE` with expressions and parameters. Values are
   coerced to the inferred column types, duplicate keys and primary-key updates
   are rejected, and the wire returns `INSERT 0 n`, `UPDATE n`, and `DELETE n`
-  command tags. `python -m mycelium.sql` opens writable by default and accepts
+  command tags. `python -m mycelium.connectors.sql` opens writable by default and accepts
   `--read-only`.
 - **`MYCS4` section-directory snapshots.** `export_portable(format="mycs4")`
   and `mycelium export --format mycs4` write a 64-byte header, a sorted section

@@ -10,9 +10,9 @@ pymysql = pytest.importorskip("pymysql")
 from pymysql.err import MySQLError
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
-from mycelium.sql.mysql_wire import MySqlServer
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
+from mycelium.connectors.sql.mysql_wire_server import MySqlServer
 
 
 def _open_db(path):

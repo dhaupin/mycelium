@@ -8,9 +8,9 @@ import struct
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
-from mycelium.sql.pgwire import MAX_MESSAGE_BYTES, PgServer
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine
+from mycelium.connectors.sql.pgwire_server import MAX_MESSAGE_BYTES, PgServer
 
 
 async def read_message(reader):

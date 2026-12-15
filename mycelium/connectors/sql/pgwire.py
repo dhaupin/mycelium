@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...sql.pgwire import PgServer
+from .pgwire_server import PgServer
 from ..base import Connector, ConnectorSpec
 
 

@@ -20,8 +20,8 @@ from pathlib import Path
 
 from .db import MyceliumDB
 from .http_api import MAX_BODY, HttpApiServer
-from .sql.catalog import Catalog
-from .sql.executor import Engine
+from .adapters.sql.catalog import Catalog
+from .adapters.sql.executor import Engine
 
 
 class ReplicaError(RuntimeError):

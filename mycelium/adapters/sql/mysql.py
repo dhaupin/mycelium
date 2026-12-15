@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...sql.dialect import MYSQL
+from .dialect import MYSQL
 from .base import SqlAdapter
 
 ADAPTER = SqlAdapter(

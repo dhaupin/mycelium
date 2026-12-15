@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine, SQLError, _coerce, _like
-from mycelium.sql.parser import SQLSyntaxError
+from mycelium.adapters.sql.catalog import Catalog
+from mycelium.adapters.sql.executor import Engine, SQLError, _coerce, _like
+from mycelium.adapters.sql.parser import SQLSyntaxError
 
 
 @pytest.fixture()

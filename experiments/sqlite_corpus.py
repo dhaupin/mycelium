@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from experiments.sql_corpus import load_corpus
-from mycelium.sql.dialect import DIALECTS
+from mycelium.adapters.sql.dialect import DIALECTS
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "sql/corpus/sqlite/corpus.json"
