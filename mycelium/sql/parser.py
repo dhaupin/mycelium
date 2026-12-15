@@ -67,6 +67,12 @@ KEYWORDS = {
     "DELETE",
     "SET",
     "RETURNING",
+    "CREATE",
+    "DROP",
+    "TABLE",
+    "IF",
+    "PRIMARY",
+    "KEY",
     "EXPLAIN",
     "ANALYZE",
     "VERBOSE",
@@ -440,6 +446,27 @@ class DeleteStatement:
 
 
 @dataclass(frozen=True)
+class ColumnDef:
+    name: str
+    data_type: str
+    primary_key: bool = False
+    not_null: bool = False
+
+
+@dataclass(frozen=True)
+class CreateTableStatement:
+    table: str
+    columns: tuple[ColumnDef, ...]
+    if_not_exists: bool = False
+
+
+@dataclass(frozen=True)
+class DropTableStatement:
+    table: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
 class ExplainStatement:
     statement: object
     analyze: bool = False
@@ -624,7 +651,132 @@ class Parser:
             self.advance()
             what = self.parse_identifier() if self.peek().kind != "EOF" else "ALL"
             return DiscardStatement(what)
+        if token.kind == "KEYWORD" and token.value == "CREATE":
+            return self.parse_create()
+        if token.kind == "KEYWORD" and token.value == "DROP":
+            return self.parse_drop()
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
+
+    def parse_create(self) -> CreateTableStatement:
+        self.expect_keyword("CREATE")
+        if not self.match_keyword("TABLE"):
+            raise SQLSyntaxError("only CREATE TABLE is supported")
+        if self.dialect.name != "sqlite":
+            raise SQLSyntaxError(
+                "CREATE TABLE is only supported by the sqlite dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        table = self.parse_identifier()
+        self.expect("PUNCT", "(")
+        columns = []
+        table_key = None
+        while True:
+            if (
+                self.peek().kind == "KEYWORD"
+                and self.peek().value == "PRIMARY"
+                and self.peek(1).kind == "KEYWORD"
+                and self.peek(1).value == "KEY"
+            ):
+                self.advance()
+                self.advance()
+                self.expect("PUNCT", "(")
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                if len(names) != 1:
+                    raise SQLSyntaxError(
+                        "composite primary keys are not supported"
+                    )
+                if table_key is not None:
+                    raise SQLSyntaxError("table has more than one primary key")
+                table_key = names[0]
+            else:
+                name = self.parse_identifier()
+                data_type = self.parse_type_name()
+                primary_key = False
+                not_null = False
+                while not (
+                    self.peek().kind == "PUNCT"
+                    and self.peek().value in (",", ")")
+                ):
+                    if self.match_keyword("PRIMARY"):
+                        self.expect_keyword("KEY")
+                        primary_key = True
+                    elif self.match_keyword("NOT"):
+                        self.expect_keyword("NULL")
+                        not_null = True
+                    else:
+                        token = self.peek()
+                        raise SQLSyntaxError(
+                            f"unsupported column constraint: "
+                            f"{token.value or token.kind}"
+                        )
+                columns.append(ColumnDef(name, data_type, primary_key, not_null))
+            if self.match("PUNCT", ","):
+                continue
+            self.expect("PUNCT", ")")
+            break
+        if not columns:
+            raise SQLSyntaxError("CREATE TABLE needs at least one column")
+        if table_key is not None:
+            found = False
+            for index, column in enumerate(columns):
+                if column.name.lower() == table_key.lower():
+                    columns[index] = replace(column, primary_key=True)
+                    found = True
+                    break
+            if not found:
+                raise SQLSyntaxError(
+                    f"primary key column does not exist: {table_key}"
+                )
+        return CreateTableStatement(table, tuple(columns), if_not_exists)
+
+    def parse_drop(self) -> DropTableStatement:
+        self.expect_keyword("DROP")
+        if not self.match_keyword("TABLE"):
+            raise SQLSyntaxError("only DROP TABLE is supported")
+        if self.dialect.name != "sqlite":
+            raise SQLSyntaxError(
+                "DROP TABLE is only supported by the sqlite dialect"
+            )
+        if_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("EXISTS")
+            if_exists = True
+        return DropTableStatement(self.parse_identifier(), if_exists)
+
+    def parse_type_name(self) -> str:
+        token = self.advance()
+        if token.kind not in ("IDENT", "KEYWORD"):
+            raise SQLSyntaxError(
+                f"expected a column type, found {token.value or token.kind}"
+            )
+        name = token.value.lower()
+        if (
+            name == "double"
+            and self.peek().kind in ("IDENT", "KEYWORD")
+            and self.peek().value.upper() == "PRECISION"
+        ):
+            self.advance()
+            name = "double precision"
+        if self.match("PUNCT", "("):
+            depth = 1
+            while depth:
+                token = self.advance()
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("unterminated column type")
+                if token.kind == "PUNCT" and token.value == "(":
+                    depth += 1
+                elif token.kind == "PUNCT" and token.value == ")":
+                    depth -= 1
+        return name
 
     def parse_explain(self) -> ExplainStatement:
         self.expect_keyword("EXPLAIN")

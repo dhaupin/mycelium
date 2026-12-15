@@ -83,7 +83,7 @@ def plan() -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dialect": "sqlite",
         "implemented": implemented,
-        "next_gate": "SQ2" if implemented else "SQ1",
+        "next_gate": "SQ3" if implemented else "SQ1",
         "corpus": str(CORPUS_PATH.relative_to(ROOT)),
         "corpus_sha256": _sha256(CORPUS_PATH),
         "cases": {"total": len(corpus["cases"]), "steps": steps},

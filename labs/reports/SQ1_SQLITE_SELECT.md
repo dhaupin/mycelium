@@ -5,6 +5,9 @@
 **Branch:** `hypha/sqlite-sq1`
 **Base:** `staging`
 **Related:** SQ0 corpus, `PRD_SQLITE.md`, `docs/SQL.md`
+**Note:** SQ2 has since added SQLite DDL; the "not implemented" list below is
+the SQ1 snapshot, not the current lane state. See
+[SQ2_SQLITE_DDL.md](SQ2_SQLITE_DDL.md).
 
 ## Goal
 

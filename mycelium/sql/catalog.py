@@ -3,13 +3,19 @@
 The catalog is intentionally small: each table maps to one collection, the key
 column maps to the Mycelium key, the vector column maps to the stored vector,
 and every other column is a payload field. A table may carry a separate
-database handle, which lets a join read another collection. The first slice
-infers the schema from a sample of rows; `CREATE TABLE` is not supported yet.
+database handle, which lets a join read another collection.
+
+The first slice infers the schema from a sample of rows. SQLite `CREATE TABLE`
+can replace that inferred schema for the primary collection and records it in
+``<database>.schema.json`` so an empty table survives a reopen.
 """
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from ..db import MyceliumDB
 from .types import (
@@ -44,6 +50,7 @@ class Table:
     columns: list[Column]
     metric: str = "l2"
     db: object | None = field(default=None, repr=False, compare=False)
+    declared: bool = False
 
     def column(self, name: str) -> Column:
         lowered = name.lower()
@@ -108,6 +115,7 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
 @dataclass
 class Catalog:
     tables: dict[str, Table] = field(default_factory=dict)
+    schema_path: Path | None = None
 
     @classmethod
     def from_store(
@@ -117,6 +125,7 @@ class Catalog:
         key: str = "id",
         vector: str = "embedding",
         sample: int = 200,
+        schema_path: str | Path | None = None,
     ) -> "Catalog":
         rows: list[dict] = []
         page = db.scan(limit=sample, include_vectors=False)
@@ -126,12 +135,141 @@ class Catalog:
         if not rows:
             rows = [{key: "id", vector: None}]
         columns = _infer_columns(rows, key, vector)
-        catalog = cls()
+        path = Path(schema_path) if schema_path is not None else Path(
+            f"{db.path}.schema.json"
+        )
+        catalog = cls(schema_path=path)
         catalog.add(Table(table, key, vector, db.dim, columns))
+        if path.is_file():
+            catalog._load_schema(table)
         return catalog
 
     def add(self, table: Table) -> None:
         self.tables[table.name.lower()] = table
+
+    def remove(self, name: str) -> None:
+        self.tables.pop(name.lower().split(".")[-1], None)
+        self.save_schema()
+
+    def save_schema(self) -> None:
+        if self.schema_path is None:
+            return
+        primary = [table for table in self.tables.values() if table.db is None]
+        if not primary:
+            self._write_schema(
+                {"version": 1, "table": None, "dropped": True}
+            )
+            return
+        if len(primary) != 1:
+            raise ValueError("SQL schema supports one primary table")
+        table = primary[0]
+        self._write_schema(
+            {
+                "version": 1,
+                "table": table.name,
+                "key": table.key,
+                "vector": table.vector,
+                "dim": table.dim,
+                "columns": [
+                    {
+                        "name": column.name,
+                        "data_type": column.data_type,
+                        "nullable": column.nullable,
+                    }
+                    for column in table.columns
+                ],
+            }
+        )
+
+    def _write_schema(self, payload: dict) -> None:
+        self.schema_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.schema_path.with_name(
+            f".{self.schema_path.name}.tmp-{os.getpid()}"
+        )
+        temporary.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(temporary, self.schema_path)
+
+    def _load_schema(self, table_name: str) -> None:
+        try:
+            data = json.loads(self.schema_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: {error}"
+            ) from None
+        if not isinstance(data, dict) or data.get("version") != 1:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad version"
+            )
+        if data.get("dropped") is True:
+            self.tables.pop(table_name.lower(), None)
+            return
+        schema_table = data.get("table")
+        if not isinstance(schema_table, str) or not schema_table:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad table"
+            )
+        if schema_table.lower() != table_name.lower():
+            if table_name.lower() != "documents":
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: table mismatch"
+                )
+            self.tables.pop(table_name.lower(), None)
+            table_name = schema_table
+        key = data.get("key")
+        vector = data.get("vector")
+        dim = data.get("dim")
+        if (
+            not isinstance(key, str)
+            or not key
+            or not isinstance(vector, str)
+            or not vector
+            or not isinstance(dim, int)
+            or dim <= 0
+        ):
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad table"
+            )
+        columns = []
+        for spec in data.get("columns", []):
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad column"
+                )
+            name = spec.get("name")
+            data_type = spec.get("data_type")
+            nullable = spec.get("nullable", True)
+            if (
+                not isinstance(name, str)
+                or not name
+                or not isinstance(data_type, str)
+                or not data_type
+                or not isinstance(nullable, bool)
+            ):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad column"
+                )
+            columns.append(Column(name, data_type, nullable))
+        if not columns:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: no columns"
+            )
+        table = Table(data["table"], key, vector, dim, columns, declared=True)
+        current = self.tables.get(table_name.lower())
+        if current is not None and table.dim != current.dim:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: dimension mismatch"
+            )
+        try:
+            table.column(table.key)
+            table.column(table.vector)
+        except KeyError:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: missing key or vector"
+            ) from None
+        self.add(table)
 
     def table(self, name: str) -> Table:
         key = name.lower().split(".")[-1]

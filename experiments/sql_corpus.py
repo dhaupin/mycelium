@@ -152,6 +152,8 @@ def load_corpus(
         steps = case.get("steps")
         if not isinstance(steps, list) or not steps:
             raise ValueError(f"corpus case {case_id} needs at least one step")
+        if "empty" in case and not isinstance(case["empty"], bool):
+            raise ValueError(f"corpus case {case_id} empty must be a boolean")
         for step in steps:
             if not isinstance(step, dict):
                 raise ValueError(f"corpus case {case_id} steps must be objects")
@@ -299,8 +301,9 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
     )
     extra_dbs = []
     try:
-        for row in corpus["rows"]:
-            db.put(row["key"], row["vector"], row["payload"])
+        if not case.get("empty"):
+            for row in corpus["rows"]:
+                db.put(row["key"], row["vector"], row["payload"])
         catalog = Catalog.from_store(
             db, table=corpus["table"], key=corpus["key"], vector=corpus["vector"]
         )
