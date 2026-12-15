@@ -449,10 +449,10 @@ tokenizer and parser; they do not fork the engine.
 SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
 The SQLite dialect is implemented for the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 33 executable cases, 78 steps;
-- `sql/corpus/sqlite/planned.json` - 3 remaining features by owning gate;
-- `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 33/33 corpus pass;
+- `sql/corpus/sqlite/corpus.json` - 36 executable cases, 92 steps;
+- `sql/corpus/sqlite/planned.json` - no remaining features;
+- `sql/corpus/sqlite/unsupported.json` - 14 features marked `later` or `never`;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 36/36 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
@@ -493,11 +493,27 @@ SQ4 adds the D1-style HTTP surface in `mycelium/http_api.py`.
 `rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
 `/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
 reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
-parser. Batch bodies and transactions are rejected until SQ5. Mycelium keys
-are text, so `meta.last_row_id` is the written key string rather than SQLite's
-integer rowid.
+parser. Transactions are still rejected on the D1 endpoint. Mycelium keys are
+text, so `meta.last_row_id` is the written key string rather than SQLite's
+integer rowid. A JSON array body is a D1 batch of up to 100 statements. Batch
+execution is sequential and has no atomicity guarantee; the response has one
+result page per entry.
 
-Not implemented yet: the SQ5 dynamic affinity slice. No `.sqlite` / `.sqlite3`
-file is read or written. See `labs/PRD_SQLITE.md`,
-`labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
-`labs/reports/SQ3_SQLITE_CATALOG.md`, and `labs/reports/SQ4_SQLITE_HTTP.md`.
+SQ5 adds SQLite dynamic type affinity and the remaining planned features.
+`mycelium/sql/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
+affinity rules, including lossless integer conversion and text that stays text
+when it is not numeric. The declared type is preserved in
+`<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
+reopen and appear in `PRAGMA table_info`. Comparisons apply the column
+affinity and order mixed storage classes as SQLite does; ordered range
+predicates fall back to an exact scan instead of a numeric payload-index
+pushdown. `EXPLAIN QUERY PLAN` returns the SQLite `id`, `parent`, `notused`,
+and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
+`DELETE`.
+
+PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
+accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
+See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
+`labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
+`labs/reports/SQ4_SQLITE_HTTP.md`, and
+`labs/reports/SQ5_SQLITE_AFFINITY.md`.

@@ -1,9 +1,10 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: T193 (vectorized D4 batch build) is done; SQ4 (D1-style HTTP)
-is merged at `1853e61` (#99); SQ5 (dynamic affinity) is next. SQ3 is merged at
-`3a6b0fa`, SQ2 at `a599bfe`,
+Current focus: SQ5 (SQLite dynamic affinity, query plans, and D1 batch) is
+implemented on `hypha/sqlite-sq5`; PR #100 is open against `staging`. T193
+(vectorized D4 batch build) is done. SQ4 is merged at `1853e61` (#99). SQ3 is
+merged at `3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -378,6 +379,7 @@ future hypha work must not reuse the branch name.
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
 | SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
+| SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/sql/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3463,3 +3465,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - PR #99 squash-merged to `staging` as `1853e61`; 18 checks passed; the docs deploy job skipped.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
+
+## 2026-12-15 - SQ5: SQLite dynamic affinity and remaining features
+
+- `mycelium/sql/affinity.py` applies the SQLite affinity rules. INTEGER,
+  REAL, and NUMERIC convert only whole numeric text; non-numeric text stays
+  text. INTEGER and NUMERIC collapse lossless reals. TEXT converts numbers and
+  booleans; BLOB leaves the value alone.
+- `Column.declared_type` preserves `VARCHAR(255)` and `DECIMAL(10,2)` across
+  `<database>.schema.json`. `PRAGMA table_info` and `sqlite_master.sql` use the
+  original declaration. Old schema files without the field still load.
+- SQLite comparisons apply column affinity and order NULL, numeric, text, and
+  blob storage classes. Ordered range predicates are not pushed into the
+  numeric payload index; they use an exact scan.
+- `EXPLAIN QUERY PLAN` is SQLite-only and returns `id`, `parent`, `notused`,
+  and `detail` rows. PostgreSQL and MySQL reject it.
+- D1 `/query` and `/execute` accept a JSON array batch of up to 100 statements.
+  Batch execution is sequential and has no atomicity claim.
+- `sql/corpus/sqlite/planned.json` is empty; `unsupported.json` has 14
+  features (6 later / 8 never). The corpus is 36 cases and 92 steps.
+- Evidence: PostgreSQL 75/75, MySQL 15/15, SQLite 36/36; D1 receipt 8/8;
+  `tests/test_sqlite_affinity.py` passes 7 tests. Report:
+  `labs/reports/SQ5_SQLITE_AFFINITY.md`.
+- Not done: the explicitly unsupported SQLite features.
+- Next: review and merge the SQ5 PR, then decide whether to open a new
+  corpus-backed SQLite subset or move to another lane.

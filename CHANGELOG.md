@@ -116,10 +116,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
   over the shared SQLite engine. Responses use the D1
   `{success, errors, messages, result}` envelope with column-keyed `results`
   and `meta.changes`, `last_row_id`, `changed_db`, `rows_read`, `rows_written`,
-  `size_after`, and timings. Writes require write scope; batch, transactions,
-  `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected until SQ5. Receipt:
-  `labs/data/sqlite_http_receipt.json` (7/7). Report:
+  `size_after`, and timings. Writes require write scope; transactions, `SHOW`,
+  `SET`, `DISCARD`, and `EXPLAIN` are rejected. Receipt:
+  `labs/data/sqlite_http_receipt.json` (7/7 in SQ4; 8/8 after SQ5). Report:
   `labs/reports/SQ4_SQLITE_HTTP.md`.
+- **SQLite dynamic affinity and remaining features (SQ5).**
+  `mycelium/sql/affinity.py` applies INTEGER, REAL, TEXT, BLOB, and NUMERIC
+  affinity; non-numeric text stays text, and INTEGER/NUMERIC collapse only
+  lossless reals. Declared types such as `VARCHAR(255)` survive reopen in
+  `<database>.schema.json` and appear in `PRAGMA table_info`. SQLite
+  comparisons apply column affinity and storage-class order; ordered range
+  predicates fall back to an exact scan instead of a numeric payload-index
+  pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`, `notused`, and
+  `detail`. D1 `/query` and `/execute` accept sequential batches of up to 100
+  statements with no atomicity claim. The SQLite corpus grows to 36 cases and
+  92 steps, the planned list is empty, and the D1 receipt passes 8/8.
+  PostgreSQL and MySQL keep strict coercion. Report:
+  `labs/reports/SQ5_SQLITE_AFFINITY.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

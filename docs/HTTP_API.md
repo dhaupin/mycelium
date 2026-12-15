@@ -70,9 +70,9 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
-| `GET` | `/v1/tables` | Collection and inferred column metadata. |
+| `GET` | `/v1/tables` | Collection and column metadata; SQLite declared columns include `declared_type`. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |
-| `POST` | `/query` | D1-style SQLite query: one statement, D1 result objects, and query metadata. |
+| `POST` | `/query` | D1-style SQLite query: one statement or a batch, D1 result objects, and metadata. |
 | `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
 | `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
@@ -165,10 +165,13 @@ last written primary key in `last_row_id`. Mycelium keys are text, so
 `size_after` is the snapshot plus WAL bytes currently on disk. `duration` is in
 seconds and `timings.sql_duration_ms` repeats it in milliseconds.
 
-Only one statement is accepted. D1 batch bodies are rejected until SQ5. A
-transaction, `SHOW`, `SET`, `DISCARD`, or `EXPLAIN` statement is rejected with
-the D1 error shape. Writes need `write` or `admin` scope and a writable
-database; a read-only server answers `403` with `success: false`.
+The body may be one object or a JSON array of up to 100 objects. An array is a
+D1 batch: each entry accepts `sql`, `params`, and `max_rows`, and `result`
+contains one page per entry. Batch execution is sequential and is not atomic;
+a later failure can leave earlier writes in place. A transaction, `SHOW`,
+`SET`, `DISCARD`, or `EXPLAIN` statement is rejected with the D1 error shape.
+Writes need `write` or `admin` scope and a writable database; a read-only
+server answers `403` with `success: false`.
 
 ### Search
 

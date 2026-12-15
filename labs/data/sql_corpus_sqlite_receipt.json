@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 33,
-    "total": 33
+    "passed": 36,
+    "total": 36
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "9901d3f912568ebd01e4541d942606f8c87495127a51d3170321e8e9f6396d0e",
+  "corpus_sha256": "7e672c70aa6f06946d4c7572726520e16aea025b38999de2c7e45edd6e869de2",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T07:59:44+00:00",
+  "generated_at": "2026-12-15T08:48:20+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -686,6 +686,108 @@
           "rows": 1,
           "sql": "PRAGMA database_list",
           "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "affinity-dynamic-types",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, n INTEGER, r REAL, t TEXT, num NUMERIC, flag BOOLEAN)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('a', '[1,0,0,0]', '10', '10', 10, '3.0', '1')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('b', '[0,1,0,0]', '3.5', '3.5', 3.5, '3.5', 0)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('c', '[0,0,1,0]', 'abc', 'abc', 'abc', 'abc', 'abc')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, n, r, t, num, flag, typeof(n), typeof(r), typeof(t), typeof(num), typeof(flag) FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE n = '3.5' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE t = 10 ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WHERE n > '3' ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "returning",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id, title",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET title = 'delta2' WHERE id = 'd' RETURNING id, title",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "DELETE FROM documents WHERE id = 'd' RETURNING id",
+          "tag": "DELETE 1"
+        }
+      ]
+    },
+    {
+      "id": "explain-query-plan",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
+          "tag": "EXPLAIN"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN QUERY PLAN SELECT 1",
+          "tag": "EXPLAIN"
         }
       ]
     }

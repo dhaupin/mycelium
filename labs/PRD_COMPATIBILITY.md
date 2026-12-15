@@ -6,8 +6,9 @@ door, prepared statements, field-list/metadata surface, and the TLS proxy
 policy are shipped. Aggregates, `GROUP BY`, joins, subqueries, CTEs, the
 `pg_catalog` compatibility views, index/constraint catalog rows, `RETURNING`,
 both committed grammar corpora, and both MySQL wire receipts are done. The
-SQLite/D1 lane has its SQ0 corpus, SQ1 dialect, SQ2 DDL, SQ3 catalog, and SQ4
-D1 HTTP surface; the corpus passes 33/33 and the D1 receipt passes 7/7.
+SQLite/D1 lane has its SQ0 corpus, SQ1 dialect, SQ2 DDL, SQ3 catalog, SQ4 D1
+HTTP surface, and SQ5 dynamic affinity; the corpus passes 36/36 and the D1
+receipt passes 8/8.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -19,9 +20,9 @@ D1 HTTP surface; the corpus passes 33/33 and the D1 receipt passes 7/7.
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
   grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
   `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
-- **Start here:** C7c, SQLite/D1 SQ5. SQ0-SQ4 are done: 33 cases, 78 steps,
-  33/33 passing, 3 remaining planned features, 15 unsupported features, and a
-  live D1 `/query`/`/execute` surface. The MySQL
+- **Start here:** C7c is closed. SQ0-SQ5 are done: 36 cases, 92 steps, 36/36
+  passing, no remaining planned features, 14 unsupported features, and a live
+  D1 `/query`/`/execute` surface with sequential batch support. The MySQL
   grammar corpus is `sql/corpus/mysql/corpus.json`; the
   text and prepared wire receipts are `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. MySQL covers handshake,
@@ -37,9 +38,9 @@ D1 HTTP surface; the corpus passes 33/33 and the D1 receipt passes 7/7.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus and the
   PostgreSQL client lane still pass.
-- **Blocked by:** nothing for SQ5. The SQ4 D1 surface passes its receipt; add
-  dynamic affinity and the remaining planned features next, per the product
-  sequence in `PRD_INDEX.md`.
+- **Blocked by:** nothing. The SQLite lane's documented subset is complete;
+  the remaining items are explicitly unsupported. Keep PostgreSQL, MySQL, and
+  SQLite corpora green together.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -153,8 +154,8 @@ Recommended order:
 Product sequence now: **MySQL first, then SQLite**. The MySQL grammar adapter is
 done (T184), the first wire slice is done (T186), and C7b hardening is done
 (T187): prepared statements, the TLS proxy policy, `COM_FIELD_LIST`, and a
-small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 SQ4 D1
-HTTP surface passes its receipt and the 33-case corpus; SQ5 is next. Redshift,
+small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 lane
+passes its 36-case corpus and the 8-check D1 receipt; SQ5 is done. Redshift,
 Athena, and Spark stay behind both.
 
 Before we commit to AWS compatibility, decide:
@@ -412,7 +413,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 15-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | SQ4 D1 HTTP passes 7/7; SQ5 next in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | done: 36/36 corpus, D1 HTTP 8/8, SQ0-SQ5 complete in `PRD_SQLITE.md` |
 
 ## Open questions
 
@@ -457,7 +458,11 @@ python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
+python -m experiments.sql_corpus --dialect sqlite
+# sqlite corpus: 36/36 passed, 0 failed
+python -m experiments.sqlite_http_receipt
+# sqlite D1 HTTP: 8/8 passed, 0 failed
 ```
 
-The next gate is SQLite/D1 SQ5. Do not advertise MySQL protocol support beyond
-the receipts and the tests named in [../docs/SQL.md](../docs/SQL.md).
+C7c is closed. Do not advertise MySQL protocol support beyond the receipts and
+the tests named in [../docs/SQL.md](../docs/SQL.md).

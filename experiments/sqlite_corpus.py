@@ -40,8 +40,8 @@ def _load_features(path: Path, *, statuses: set[str] | None = None) -> list[dict
     if data.get("dialect") != "sqlite":
         raise ValueError(f"{path.name} dialect must be sqlite")
     features = data.get("features")
-    if not isinstance(features, list) or not features:
-        raise ValueError(f"{path.name} features must be a non-empty list")
+    if not isinstance(features, list):
+        raise ValueError(f"{path.name} features must be a list")
     ids = set()
     for feature in features:
         feature_id = feature.get("id")

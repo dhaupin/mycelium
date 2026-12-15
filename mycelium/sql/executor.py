@@ -20,6 +20,7 @@ from .. import __version__
 from ..db import MyceliumDB
 from ..planner import build_select_plan
 from ..search_budget import SearchBudget
+from .affinity import affinity_for, apply_sqlite_affinity
 from .catalog import Catalog, Column, Table
 from .types import (
     OID_BOOL,
@@ -382,6 +383,8 @@ def _sqlite_type(data_type: str) -> str:
 
 
 def _sqlite_declared_type(column: Column) -> str:
+    if column.declared_type:
+        return column.declared_type
     if column.data_type == "vector":
         return "BLOB"
     if column.data_type == "bigint":
@@ -408,12 +411,19 @@ def _sqlite_create_sql(table: Table) -> str:
     return f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
 
 
-def _coerce(value, data_type: str):
+def _coerce(
+    value,
+    data_type: str,
+    dialect: str = "postgres",
+    declared_type: str | None = None,
+):
     if value is None:
         return None
     lowered = data_type.lower()
     if lowered == "vector":
         raise SQLError("vector values are handled separately", "22000")
+    if dialect == "sqlite":
+        return apply_sqlite_affinity(value, declared_type or data_type)
     if lowered in ("boolean", "bool"):
         if isinstance(value, bool):
             return value
@@ -525,6 +535,7 @@ class Engine:
         self._last_changes = 0
         self._outer_rows: list[dict] = []
         self._cte_scope: dict[str, Materialized] = {}
+        self._affinity_cache: dict[str, str] | None = None
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
@@ -823,7 +834,9 @@ class Engine:
                     )
                 vector = definition.name
                 nullable = False
-            columns.append(Column(definition.name, data_type, nullable))
+            columns.append(
+                Column(definition.name, data_type, nullable, definition.data_type)
+            )
         if key is None:
             raise SQLError("CREATE TABLE needs a TEXT PRIMARY KEY", "42601")
         if vector is None:
@@ -840,6 +853,7 @@ class Engine:
         )
         self.catalog.add(table)
         self.catalog.save_schema()
+        self._affinity_cache = None
         return Result((), (), "CREATE TABLE")
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
@@ -931,7 +945,12 @@ class Engine:
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
-                    else _coerce(value, column.data_type)
+                    else _coerce(
+                        value,
+                        column.data_type,
+                        self.dialect.name,
+                        column.declared_type,
+                    )
                 )
             if table.declared:
                 for column in table.columns:
@@ -986,7 +1005,12 @@ class Engine:
                     if column.name == table.vector:
                         vector = _as_vector(value, table.dim)
                     else:
-                        payload[column.name] = _coerce(value, column.data_type)
+                        payload[column.name] = _coerce(
+                            value,
+                            column.data_type,
+                            self.dialect.name,
+                            column.declared_type,
+                        )
             else:
                 vector = _as_vector(row[table.vector], table.dim)
                 payload = {
@@ -1048,7 +1072,12 @@ class Engine:
                 if column.name == table.vector:
                     vector = _as_vector(value, table.dim)
                 else:
-                    payload[column.name] = _coerce(value, column.data_type)
+                    payload[column.name] = _coerce(
+                        value,
+                        column.data_type,
+                        self.dialect.name,
+                        column.declared_type,
+                    )
             if table.declared:
                 for column in table.columns:
                     if column.name == table.key:
@@ -1406,7 +1435,14 @@ class Engine:
             sources = self._table_sources(table, alias)
             db = table.db or self.db
             plan = build_select_plan(
-                db, statement, params, table, limit, offset, self.budget
+                db,
+                statement,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.dialect.name,
             )
             self._last_plan = plan.to_dict()
             if plan.strategy == "vector_search":
@@ -1959,6 +1995,8 @@ class Engine:
         inner = statement.statement
         if not isinstance(inner, SelectStatement):
             raise SQLError("EXPLAIN supports SELECT statements only", "0A000")
+        if statement.query_plan:
+            return self._sqlite_query_plan(inner, params)
         cte_names = {cte.name.lower() for cte in inner.ctes}
         simple = (
             isinstance(inner.from_item, TableRef)
@@ -1981,7 +2019,14 @@ class Engine:
                 else None
             )
             plan = build_select_plan(
-                db, inner, params, table, limit, offset, self.budget
+                db,
+                inner,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.dialect.name,
             ).to_dict()
         elif inner.from_item is None:
             plan = {
@@ -2021,6 +2066,74 @@ class Engine:
             ((payload,),),
             "EXPLAIN",
         )
+
+    def _sqlite_query_plan(self, statement: SelectStatement, params) -> Result:
+        cte_names = {cte.name.lower() for cte in statement.ctes}
+        simple = (
+            isinstance(statement.from_item, TableRef)
+            and statement.table is not None
+            and statement.table.lower() not in cte_names
+            and not self._is_virtual(statement.table)
+            and not statement.ctes
+        )
+        if simple:
+            table = self._table(statement.table)
+            db = table.db or self.db
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
+            plan = build_select_plan(
+                db,
+                statement,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.dialect.name,
+            )
+            if plan.strategy == "vector_search":
+                details = [
+                    f"SEARCH {table.name} USING INDEX {plan.index}"
+                ]
+            else:
+                details = [f"SCAN {table.name}"]
+        elif statement.from_item is None:
+            details = ["SCAN CONSTANT ROW"]
+        else:
+            details = self._sqlite_scan_details(statement.from_item)
+        rows = tuple(
+            (index + 1, 0, 0, detail)
+            for index, detail in enumerate(details)
+        )
+        return Result(
+            (
+                ResultColumn("id", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("parent", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("notused", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("detail", OID_TEXT, -1),
+            ),
+            rows,
+            "EXPLAIN",
+        )
+
+    def _sqlite_scan_details(self, item) -> list[str]:
+        if isinstance(item, TableRef):
+            return [f"SCAN {item.name.split('.')[-1]}"]
+        if isinstance(item, SubqueryRef):
+            return [f"SCAN SUBQUERY {item.alias or 'subquery'}"]
+        if isinstance(item, Join):
+            return self._sqlite_scan_details(
+                item.left
+            ) + self._sqlite_scan_details(item.right)
+        return ["SCAN"]
 
     @staticmethod
     def _from_plan(item):
@@ -2108,6 +2221,69 @@ class Engine:
 
     def _truth(self, value) -> bool:
         return bool(value) if value is not None else False
+
+    def _column_affinity(self, name: str) -> str | None:
+        if self._affinity_cache is None:
+            affinities: dict[str, str] = {}
+            ambiguous: set[str] = set()
+            for table in self.catalog.tables.values():
+                for column in table.columns:
+                    affinity = affinity_for(
+                        column.declared_type or column.data_type
+                    )
+                    for key in (
+                        column.name.lower(),
+                        f"{table.name.lower()}.{column.name.lower()}",
+                    ):
+                        previous = affinities.get(key)
+                        if previous is not None and previous != affinity:
+                            ambiguous.add(key)
+                        else:
+                            affinities[key] = affinity
+            for key in ambiguous:
+                affinities.pop(key, None)
+            self._affinity_cache = affinities
+        return self._affinity_cache.get(name.lower())
+
+    def _expression_affinity(self, expression) -> str | None:
+        if not isinstance(expression, ColumnRef):
+            return None
+        return self._column_affinity(expression.name)
+
+    @staticmethod
+    def _sqlite_order(value):
+        if value is None:
+            return (0, 0)
+        if isinstance(value, bool):
+            value = int(value)
+        if isinstance(value, (int, float)):
+            return (1, float(value))
+        if isinstance(value, str):
+            return (2, value)
+        if isinstance(value, (bytes, bytearray, memoryview)):
+            return (3, bytes(value))
+        return (2, str(value))
+
+    def _sqlite_compare(self, left_expr, right_expr, left, right):
+        left_affinity = self._expression_affinity(left_expr)
+        right_affinity = self._expression_affinity(right_expr)
+        if left_affinity is None and right_affinity is None:
+            return self._sqlite_order(left), self._sqlite_order(right)
+        if left_affinity is None:
+            left = apply_sqlite_affinity(left, right_affinity)
+        elif right_affinity is None:
+            right = apply_sqlite_affinity(right, left_affinity)
+        elif left_affinity in ("INTEGER", "REAL", "NUMERIC") and right_affinity in (
+            "TEXT",
+            "BLOB",
+        ):
+            right = apply_sqlite_affinity(right, left_affinity)
+        elif right_affinity in ("INTEGER", "REAL", "NUMERIC") and left_affinity in (
+            "TEXT",
+            "BLOB",
+        ):
+            left = apply_sqlite_affinity(left, right_affinity)
+        return self._sqlite_order(left), self._sqlite_order(right)
 
     def _lookup_row(self, row: dict, name: str):
         if "." in name:
@@ -2197,7 +2373,12 @@ class Engine:
                     )
                     if value is None or candidate is None:
                         continue
-                    left, right = _compare(value, candidate)
+                    if self.dialect.name == "sqlite":
+                        left, right = self._sqlite_compare(
+                            expression.operand, when, value, candidate
+                        )
+                    else:
+                        left, right = _compare(value, candidate)
                     if left == right:
                         return self._eval(
                             then, row, params, aliases, group_rows
@@ -2287,7 +2468,12 @@ class Engine:
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
                 if left is None or right is None:
                     return False
-                left, right = _compare(left, right)
+                if self.dialect.name == "sqlite":
+                    left, right = self._sqlite_compare(
+                        expression.left, expression.right, left, right
+                    )
+                else:
+                    left, right = _compare(left, right)
                 if expression.op == "=":
                     return left == right
                 if expression.op in ("!=", "<>"):
@@ -2302,10 +2488,24 @@ class Engine:
             if expression.op == "LIKE":
                 return _like(left, right, self.dialect.like_case_insensitive)
             if expression.op == "IN":
-                return left in [
+                candidates = [
                     self._eval(value, row, params, aliases, group_rows)
                     for value in expression.right.values
                 ]
+                if self.dialect.name == "sqlite":
+                    for candidate, candidate_expr in zip(
+                        candidates, expression.right.values
+                    ):
+                        pair = self._sqlite_compare(
+                            expression.left,
+                            candidate_expr,
+                            left,
+                            candidate,
+                        )
+                        if pair[0] == pair[1]:
+                            return True
+                    return False
+                return left in candidates
             if expression.op == "BETWEEN":
                 low = self._eval(
                     expression.right.values[0], row, params, aliases, group_rows
@@ -2313,6 +2513,23 @@ class Engine:
                 high = self._eval(
                     expression.right.values[1], row, params, aliases, group_rows
                 )
+                if self.dialect.name == "sqlite":
+                    low_pair = self._sqlite_compare(
+                        expression.left,
+                        expression.right.values[0],
+                        left,
+                        low,
+                    )
+                    high_pair = self._sqlite_compare(
+                        expression.left,
+                        expression.right.values[1],
+                        left,
+                        high,
+                    )
+                    return (
+                        low_pair[1] <= low_pair[0]
+                        and high_pair[0] <= high_pair[1]
+                    )
                 return low <= left <= high
             if expression.op == "+":
                 return left + right

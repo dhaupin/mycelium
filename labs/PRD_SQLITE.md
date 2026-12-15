@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.1 draft
-**Status:** active; SQ0 corpus, SQ1 dialect adapter, SQ2 DDL, SQ3 catalog, and SQ4 D1 HTTP are done, SQ5 is next
+**Status:** active; SQ0 corpus, SQ1 dialect adapter, SQ2 DDL, SQ3 catalog, SQ4 D1 HTTP, and SQ5 dynamic affinity are done
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -13,12 +13,9 @@
 
 - **Build:** a SQLite dialect adapter and a D1-style HTTP surface over the shared
   Mycelium SQL core.
-- **Start here:** SQ5. SQ4 added D1-style `POST /query` and `POST /execute`
-  endpoints in `mycelium/http_api.py`; the corpus still passes 33/33 and the
-  D1 receipt is `labs/data/sqlite_http_receipt.json`. The next slice is dynamic
-  affinity and the remaining planned features. The corpus, `planned.json`,
-  `unsupported.json`, and receipts are committed; add a corpus case before
-  implementing a planned feature.
+- **Start here:** SQ5 is done. The corpus passes 36/36, the plan list is empty,
+  and the D1 receipt is 8/8. The documented SQLite subset is complete. Add a
+  corpus case before extending the subset, and keep the unsupported list honest.
 - **Do not:** implement the SQLite file format, a second storage engine, FTS,
   extensions, or full `PRAGMA` parity. Do not block PostgreSQL or MySQL on this
   lane, and do not merge SQLite grammar into the MySQL adapter.
@@ -69,14 +66,22 @@ and blur the compatibility claim. This lane keeps the concern separate.
 - A small `PRAGMA` set: `table_info`, `index_list`, `database_list`.
 - D1-style `POST /query` and `POST /execute` HTTP endpoints.
 
-### Later
+### Done in SQ5
 
 - Dynamic type affinity and coercion.
+- `EXPLAIN QUERY PLAN`.
+- D1 batch execution (sequential, no atomicity claim).
+- `RETURNING` corpus coverage.
+
+### Later
+
 - `AUTOINCREMENT`.
 - `WITHOUT ROWID`.
 - JSON1 path operators.
-- `EXPLAIN QUERY PLAN`.
-- D1 batch and transaction semantics.
+- D1 transaction semantics.
+- Window functions.
+- SQLite savepoints.
+- Full `PRAGMA` parity.
 
 ### Never
 
@@ -112,12 +117,12 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ4 to 33 cases and 78 steps, 3 remaining planned features, 15 unsupported features, plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ5 to 36 cases and 92 steps, no remaining planned features, 14 unsupported features, plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
 | SQ4 | D1-style HTTP endpoints | SQ3 | done: `/query` and `/execute` with D1 envelope, `meta.changes`/`last_row_id`/`changed_db`, SQLite-only grammar, scoped writes, batch/transaction rejection; `tests/test_sqlite_http.py`; receipt `labs/data/sqlite_http_receipt.json` |
-| SQ5 | Dynamic affinity and later features | SQ4 | next: corpus cases for remaining planned features |
+| SQ5 | Dynamic affinity and later features | SQ4 | done: INTEGER/REAL/TEXT/BLOB/NUMERIC affinity, declared-type persistence, affinity-aware comparisons, SQLite `EXPLAIN QUERY PLAN`, D1 batch up to 100 statements, `RETURNING` corpus; 36/36 corpus pass; D1 receipt 8/8; `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
 
 ## Acceptance evidence
 
@@ -126,7 +131,7 @@ KV, filters, vector search, snapshot
 - `sqlite_master` returns the expected tables and indexes.
 - `rowid` behavior matches the documented subset.
 - D1-style HTTP works against a local snapshot.
-- The D1 receipt reports 7/7 endpoint checks.
+- The D1 receipt reports 8/8 endpoint checks.
 - Embedded and server results match the native API.
 - No `.sqlite` file is read or written.
 
@@ -148,18 +153,20 @@ KV, filters, vector search, snapshot
 4. Do we expose a SQLite-like embedded API, or only SQL text?
 5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
    both are supported; `INSERT OR IGNORE` is also mapped.
-6. Do we need dynamic type affinity in v1?
+6. ~~Do we need dynamic type affinity in v1?~~ Resolved: yes; SQ5 implements
+   the SQLite affinity rules and preserves declared types.
 7. ~~Which D1 HTTP response shape do we match?~~ Resolved: the D1 envelope
    `{success, errors, messages, result}` with per-page `results` and `meta`;
    Mycelium's text keys make `last_row_id` a string.
 
 ## Handoff
 
-- C7b (MySQL wire hardening), SQ0, SQ1, SQ2, SQ3, and SQ4 are closed. SQ5 is
-  next.
+- C7b (MySQL wire hardening) and SQ0-SQ5 are closed. The documented SQLite
+  subset is complete; the remaining items are explicitly unsupported.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
   SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, and `DROP TABLE`
   forms live behind the `sqlite` dialect.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records SQ4. Keep the sequence: MySQL wire first, SQLite second.
-  Do not start SQ5 features that are still planned without a corpus case.
+- `TASKS.md` records SQ5. Keep the sequence: MySQL wire first, SQLite second.
+  Do not add a SQLite feature without a corpus case and an unsupported-list
+  decision.

@@ -39,6 +39,7 @@ class Column:
     name: str
     data_type: str
     nullable: bool = True
+    declared_type: str | None = None
 
 
 @dataclass
@@ -175,6 +176,7 @@ class Catalog:
                         "name": column.name,
                         "data_type": column.data_type,
                         "nullable": column.nullable,
+                        "declared_type": column.declared_type,
                     }
                     for column in table.columns
                 ],
@@ -241,17 +243,22 @@ class Catalog:
             name = spec.get("name")
             data_type = spec.get("data_type")
             nullable = spec.get("nullable", True)
+            declared_type = spec.get("declared_type")
             if (
                 not isinstance(name, str)
                 or not name
                 or not isinstance(data_type, str)
                 or not data_type
                 or not isinstance(nullable, bool)
+                or (
+                    declared_type is not None
+                    and (not isinstance(declared_type, str) or not declared_type)
+                )
             ):
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad column"
                 )
-            columns.append(Column(name, data_type, nullable))
+            columns.append(Column(name, data_type, nullable, declared_type))
         if not columns:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: no columns"
