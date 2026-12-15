@@ -1,0 +1,220 @@
+{
+  "generated": "2026-12-15T06:12:30Z",
+  "python": "3.13.15",
+  "schema": "mycelium-soak@1",
+  "soak": {
+    "complete": true,
+    "cumulative_seconds": 600.035,
+    "cycles": 27476,
+    "errors": [],
+    "operations": 2649435,
+    "p50_ms": 6.549,
+    "p99_ms": 81.63,
+    "reason": "complete",
+    "resumed": false,
+    "retain_cycles": 100,
+    "rss_budget_exceeded": false,
+    "rss_end_mb": 59.7,
+    "rss_growth_mb": 10.9,
+    "rss_max_mb": 59.7,
+    "rss_peak_mb": 59.7,
+    "rss_samples": [
+      {
+        "rss_mb": 48.8,
+        "s": 0.0
+      },
+      {
+        "rss_mb": 55.6,
+        "s": 30.0
+      },
+      {
+        "rss_mb": 56.1,
+        "s": 60.0
+      },
+      {
+        "rss_mb": 57.1,
+        "s": 90.0
+      },
+      {
+        "rss_mb": 57.1,
+        "s": 120.1
+      },
+      {
+        "rss_mb": 57.1,
+        "s": 150.1
+      },
+      {
+        "rss_mb": 58.7,
+        "s": 180.0
+      },
+      {
+        "rss_mb": 58.8,
+        "s": 210.0
+      },
+      {
+        "rss_mb": 59.0,
+        "s": 240.0
+      },
+      {
+        "rss_mb": 59.0,
+        "s": 270.0
+      },
+      {
+        "rss_mb": 59.1,
+        "s": 300.0
+      },
+      {
+        "rss_mb": 59.1,
+        "s": 330.0
+      },
+      {
+        "rss_mb": 59.2,
+        "s": 360.0
+      },
+      {
+        "rss_mb": 59.2,
+        "s": 390.0
+      },
+      {
+        "rss_mb": 59.3,
+        "s": 420.0
+      },
+      {
+        "rss_mb": 59.3,
+        "s": 450.0
+      },
+      {
+        "rss_mb": 59.4,
+        "s": 480.0
+      },
+      {
+        "rss_mb": 59.5,
+        "s": 510.0
+      },
+      {
+        "rss_mb": 59.6,
+        "s": 540.0
+      },
+      {
+        "rss_mb": 59.6,
+        "s": 570.0
+      },
+      {
+        "rss_mb": 59.7,
+        "s": 600.0
+      }
+    ],
+    "rss_start_mb": 48.8,
+    "seconds": 600.0,
+    "segments": [
+      {
+        "cycles": 27476,
+        "ended_at": "2026-12-15T06:12:30Z",
+        "operations": 2649435,
+        "reason": "complete",
+        "seconds": 600.035,
+        "started_at": "2026-12-15T06:02:30Z"
+      }
+    ],
+    "snapshot_bytes": 47754,
+    "target_seconds": 600.0,
+    "verify_ok": true,
+    "wal_bytes": 0,
+    "wal_repairs": [],
+    "wall_seconds": 600.047,
+    "windows": [
+      {
+        "cycles": 3031,
+        "operations": 290493,
+        "p50_ms": 6.314,
+        "p99_ms": 58.491,
+        "rss_mb": 56.1,
+        "start_s": 0.0
+      },
+      {
+        "cycles": 2480,
+        "operations": 239320,
+        "p50_ms": 7.355,
+        "p99_ms": 98.888,
+        "rss_mb": 57.1,
+        "start_s": 60.0
+      },
+      {
+        "cycles": 2193,
+        "operations": 211623,
+        "p50_ms": 9.277,
+        "p99_ms": 109.91,
+        "rss_mb": 58.7,
+        "start_s": 120.1
+      },
+      {
+        "cycles": 2284,
+        "operations": 220406,
+        "p50_ms": 8.949,
+        "p99_ms": 93.55,
+        "rss_mb": 59.0,
+        "start_s": 180.1
+      },
+      {
+        "cycles": 2453,
+        "operations": 236716,
+        "p50_ms": 7.163,
+        "p99_ms": 113.311,
+        "rss_mb": 59.1,
+        "start_s": 240.1
+      },
+      {
+        "cycles": 2859,
+        "operations": 275892,
+        "p50_ms": 6.479,
+        "p99_ms": 72.172,
+        "rss_mb": 59.2,
+        "start_s": 300.1
+      },
+      {
+        "cycles": 3001,
+        "operations": 289598,
+        "p50_ms": 6.368,
+        "p99_ms": 57.166,
+        "rss_mb": 59.3,
+        "start_s": 360.2
+      },
+      {
+        "cycles": 3056,
+        "operations": 294903,
+        "p50_ms": 6.3,
+        "p99_ms": 54.087,
+        "rss_mb": 59.4,
+        "start_s": 420.2
+      },
+      {
+        "cycles": 3050,
+        "operations": 294325,
+        "p50_ms": 6.28,
+        "p99_ms": 54.548,
+        "rss_mb": 59.6,
+        "start_s": 480.2
+      },
+      {
+        "cycles": 3069,
+        "operations": 296159,
+        "p50_ms": 6.266,
+        "p99_ms": 53.207,
+        "rss_mb": 59.7,
+        "start_s": 540.2
+      }
+    ]
+  },
+  "summary": {
+    "complete": true,
+    "cumulative_seconds": 600.035,
+    "cycles": 27476,
+    "elapsed_s": 600.056,
+    "operations": 2649435,
+    "reason": "complete",
+    "segments": 1,
+    "soak_errors": 0,
+    "target_seconds": 600.0,
+    "wal_repairs": 0
+  }
+}

@@ -220,6 +220,8 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.vector_stream_scale --corpus clustered --count 1000000 --dim 64 --queries 100 --shards 8 --index flat --nprobe 1 --root /tmp/vector-1m --portable /tmp/vector-1m-portable --out /tmp/vector-1m.json
+python -m experiments.search_gate --baseline labs/data/search_perf_baseline_20k.json --candidate /tmp/search-perf.json
 python scripts/ops/audit.py doctor
 python scripts/ops/audit.py soak --level smoke
 python scripts/ops/audit.py soak --level 24h --resume
@@ -1292,3 +1294,40 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   adopt wave, and `npm run eyes:gate` is the browserless ledger check. CI runs
   both in the `web` job and uploads candidates on failure. Docs:
   `docs/VISUAL.md`; candidates are gitignored.
+- T185: `D4IVFPQIndex.add(..., keep_vectors=False)` and `add_matrix` avoid
+  retaining a second float32 copy when the caller already owns the row matrix.
+  Report: `labs/reports/T188_BUILD_MEMORY.md`.
+- T186: `MyceliumKV.flush()` writes `<snapshot>.tmp`, then atomically replaces
+  the target; a failed replace removes the temporary file and leaves the prior
+  snapshot intact. The reliability slice covers ENOSPC.
+- T187: `VectorShardedDB.put_many()` groups by routed shard, writes one WAL
+  frame per shard, keeps the last duplicate value, and deletes a moved key from
+  its old shard. `open()` trusts the recorded shard assignment: compact
+  snapshots store decoded vectors, and a decoded vector can cross a routing
+  boundary; duplicate keys across shards still fail closed.
+- T188/T190: the bounded reliability slice now runs 17 scenarios, including
+  shared read-only readers, writer-blocks-reader, and snapshot-flush failure.
+  The 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors,
+  `verify()` true, and RSS 48.8 -> 59.7 MB. Report:
+  `labs/reports/T190_RELIABILITY.md`; receipt: `labs/data/s5_soak_600.json`.
+- T189: `experiments/vector_stream_scale.py` builds vector shards from bounded
+  blocks, exports MYCS4, and emits a `mycelium-scale-run@1` receipt. A 1M
+  clustered, 64D, 8-shard, `nprobe=1` run builds in 87 s at 2.57 GB peak RSS,
+  writes 118.9 MB, recalls 1.000 while writable and 0.949 after compact reopen,
+  and reads 20.4 MB (17.1%) on the first range query. A `--no-compact` control
+  keeps exact rows and reopens at recall 1.000 with a 322 MB local store.
+  Report:
+  `labs/reports/T189_VECTOR_STREAM.md`; receipt:
+  `labs/data/vector_stream_1m.json` and `labs/data/vector_stream_1m_sweep.json`.
+- T191: `experiments/search_gate.py` compares two `mycelium-search-perf@1`
+  receipts on the selected plan (recall, p99, QPS, bytes/query); exit 0/1/2.
+  `search_perf` now writes `chosen` into its receipt. `scale-gate.yml` builds a
+  native-off 20k candidate and gates it. Baseline:
+  `labs/data/search_perf_baseline_20k.json`; report:
+  `labs/reports/T191_SEARCH_GATE.md`.
+- Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
+  0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
+  installed at `models/private/hypha`, and the boot stone is installed at
+  `models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg`; `vant start`
+  loads it. The tracked source remains
+  `horcrux/hypha-p_mycelium-lattice-2026.svg`.

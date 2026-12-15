@@ -1,0 +1,69 @@
+{
+  "schema": "mycelium-vector-fanout-sweep@1",
+  "corpus": {
+    "name": "synthetic-clustered",
+    "dim": 64,
+    "count": 1000000,
+    "synthetic": true,
+    "seed": 20261214
+  },
+  "shards": 8,
+  "snapshot_bytes": 118913304,
+  "note": "cold is the first query after opening the MYCS4 reader; warm is the next query after the code sections are cached",
+  "rows": [
+    {
+      "nprobe": 1,
+      "recall_at_10": 0.949,
+      "p50_ms": 10.19,
+      "p99_ms": 50.57,
+      "qps": 95.8,
+      "cold_bytes_per_query": 20356352,
+      "warm_bytes_per_query": 18267573
+    },
+    {
+      "nprobe": 2,
+      "recall_at_10": 0.949,
+      "p50_ms": 18.73,
+      "p99_ms": 23.47,
+      "qps": 55.9,
+      "cold_bytes_per_query": 38623924,
+      "warm_bytes_per_query": 18850080
+    },
+    {
+      "nprobe": 3,
+      "recall_at_10": 0.949,
+      "p50_ms": 26.43,
+      "p99_ms": 48.91,
+      "qps": 37.3,
+      "cold_bytes_per_query": 57473583,
+      "warm_bytes_per_query": 1259
+    },
+    {
+      "nprobe": 4,
+      "recall_at_10": 0.949,
+      "p50_ms": 34.21,
+      "p99_ms": 44.4,
+      "qps": 28.6,
+      "cold_bytes_per_query": 71945639,
+      "warm_bytes_per_query": 9484516
+    },
+    {
+      "nprobe": 6,
+      "recall_at_10": 0.949,
+      "p50_ms": 47.79,
+      "p99_ms": 54.41,
+      "qps": 21.0,
+      "cold_bytes_per_query": 85053804,
+      "warm_bytes_per_query": 6505357
+    },
+    {
+      "nprobe": 8,
+      "recall_at_10": 0.949,
+      "p50_ms": 51.21,
+      "p99_ms": 57.88,
+      "qps": 19.4,
+      "cold_bytes_per_query": 93003350,
+      "warm_bytes_per_query": 3355
+    }
+  ]
+}

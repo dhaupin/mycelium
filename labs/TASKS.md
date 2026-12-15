@@ -1,13 +1,24 @@
 # TASKS
 
-Last updated: 2026-12-12
+Last updated: 2026-12-15
 Current focus: T187 (C7b MySQL wire hardening) is implemented on
 `hypha/mysql-c7b`; T185/T186 are merged at `c006792`. T184 (`MySQL` grammar
 adapter) is merged at `09e060b`; T183 (`RETURNING`) is merged at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. T187 and SQ0 are
 on PR #93 (`hypha/mysql-c7b`), CI green; integration owns the merge. The product
-sequence is MySQL first, SQLite second. The root README now
-links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
+sequence is MySQL first, SQLite second.
+Lanes batch on `perf/engine-pass`: T188 vectorizes the IVF candidate handoff;
+T189 removes a retained D4-IVF vector copy and makes snapshot flush atomic;
+T190 groups vector-shard `put_many`, fixes compact reopen, and adds the bounded
+streaming vector build (1M: 2.57 GB peak RSS, 118.9 MB MYCS4, recall 1.000
+writable / 0.949 compact reopen, 17.1% first-query bytes at `nprobe=1`; a
+`--no-compact` control reopens at recall 1.000 with a 322 MB store); T191 takes
+the reliability slice to 17 scenarios and records the 10-minute soak (27,476
+cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
+search-performance regression gate. Reports: `labs/reports/T188_QUERY_HOTPATH.md`,
+`T189_BUILD_FLUSH.md`, `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`,
+`T192_SEARCH_GATE.md`.
+The root README now links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are

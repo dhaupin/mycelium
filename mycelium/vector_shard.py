@@ -328,9 +328,10 @@ class VectorShardedDB:
             self._keys = {}
             for number, shard in enumerate(self.shards):
                 for key in shard.keys():
-                    vector, _ = shard.get(key)
-                    if self.spec.shard_for(vector) != number:
-                        raise ValueError(f"key {key!r} is in the wrong vector shard")
+                    if key in self._keys:
+                        raise ValueError(f"duplicate vector shard key: {key!r}")
+                    # Compact snapshots store decoded vectors. A decoded vector
+                    # can cross a routing boundary, so the recorded shard wins.
                     self._keys[key] = number
         else:
             if spec is None:
@@ -432,8 +433,31 @@ class VectorShardedDB:
             payloads = [None] * len(key_list)
         if len(payloads) != len(key_list):
             raise ValueError("payloads must match the number of vectors")
+        latest = {}
         for key, vector, payload in zip(key_list, vectors, payloads):
-            self.put(key, vector, payload)
+            if not isinstance(key, str):
+                raise TypeError("keys must be strings")
+            latest[key] = (_vector(vector, self.dim), payload)
+        groups = [([], [], []) for _ in range(self.spec.shards)]
+        for key, (vector, payload) in latest.items():
+            number = self.spec.shard_for(vector)
+            previous = self._keys.get(key)
+            if previous is not None and previous != number:
+                self.shards[previous].delete(key)
+            group_keys, group_vectors, group_payloads = groups[number]
+            group_keys.append(key)
+            group_vectors.append(vector)
+            group_payloads.append(payload)
+        for number, (group_keys, group_vectors, group_payloads) in enumerate(groups):
+            if not group_keys:
+                continue
+            self.shards[number].put_many(
+                group_keys,
+                group_vectors,
+                group_payloads,
+            )
+            for key in group_keys:
+                self._keys[key] = number
         return self
 
     def get(self, key: str):

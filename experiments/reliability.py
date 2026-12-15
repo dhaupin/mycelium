@@ -340,6 +340,72 @@ def scenario_second_writer(root: Path):
     return f"second writer rejected: {detail}; reopen after close passed"
 
 
+def scenario_shared_readers(root: Path):
+    path = root / "shared-readers.npz"
+    _make_db(path, count=16).close()
+    readers = [MyceliumDB(path, dim=DIM, readonly=True) for _ in range(2)]
+    try:
+        for reader in readers:
+            assert reader.get("k000")[0].shape == (DIM,)
+            assert len(reader.search(_vector(0), k=3)) == 3
+            assert len(reader.scan(limit=5).items) == 5
+    finally:
+        for reader in readers:
+            reader.close()
+    return "two read-only readers held the shared sidecar lock together"
+
+
+def scenario_writer_blocks_reader(root: Path):
+    path = root / "writer-blocks-reader.npz"
+    writer = _make_db(path, count=8)
+    try:
+        try:
+            MyceliumDB(path, dim=DIM, readonly=True)
+        except DatabaseLockedError:
+            pass
+        else:
+            raise AssertionError("read-only open bypassed the writer lock")
+    finally:
+        writer.close()
+    reader = MyceliumDB(path, dim=DIM, readonly=True)
+    try:
+        assert len(reader) == 8
+    finally:
+        reader.close()
+    return "reader is rejected while the writer lock is held, then opens after close"
+
+
+def scenario_snapshot_flush_failure(root: Path):
+    import mycelium.store.kv as kv_module
+
+    path = root / "flush-failure.npz"
+    db = MyceliumDB(path, dim=DIM, auto_flush=False, fsync=False)
+    try:
+        db.put("seed", _vector(0))
+        db.flush()
+        before = path.read_bytes()
+        real_replace = kv_module.os.replace
+
+        def fail_replace(source, destination):
+            if Path(destination) == path:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_replace(source, destination)
+
+        with mock.patch.object(kv_module.os, "replace", fail_replace):
+            db.put("unacked", _vector(1))
+            try:
+                db.flush()
+            except OSError:
+                pass
+            else:
+                raise AssertionError("snapshot flush did not report ENOSPC")
+        assert path.read_bytes() == before
+        assert not (root / "flush-failure.npz.tmp").exists()
+    finally:
+        db.close()
+    return "snapshot replace failure left the previous snapshot intact"
+
+
 def scenario_restore_stale_wal(root: Path):
     source = root / "restore-source.npz"
     backup = root / "restore-backup.npz"
@@ -916,6 +982,18 @@ def run(args) -> dict:
             _scenario("mycs4_section_crc_rejected", lambda: scenario_mycs4_section_crc(root)),
             _scenario("atomic_backup_failure", lambda: scenario_atomic_backup_failure(root)),
             _scenario("second_writer_rejected", lambda: scenario_second_writer(root)),
+            _scenario(
+                "shared_readers",
+                lambda: scenario_shared_readers(root),
+            ),
+            _scenario(
+                "writer_blocks_reader",
+                lambda: scenario_writer_blocks_reader(root),
+            ),
+            _scenario(
+                "snapshot_flush_failure",
+                lambda: scenario_snapshot_flush_failure(root),
+            ),
             _scenario("restore_stale_wal_refused", lambda: scenario_restore_stale_wal(root)),
             _scenario("restore_corrupt_refused", lambda: scenario_restore_corrupt(root)),
         ]

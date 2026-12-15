@@ -1204,20 +1204,24 @@ class MyceliumKV:
                 dtype=np.uint8,
             )
         temporary = target.parent / (target.name + ".tmp")
-        with open(temporary, "wb") as handle:
-            np.savez_compressed(
-                handle,
-                compresslevel=self.snapshot_compresslevel,
-                meta=np.array(json.dumps(meta, allow_nan=False)),
-                index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
-                **arrays,
-                **index_arrays,
-                **payload_index_arrays,
-            )
-            handle.flush()
-            if self.fsync:
-                os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        try:
+            with open(temporary, "wb") as handle:
+                np.savez_compressed(
+                    handle,
+                    compresslevel=self.snapshot_compresslevel,
+                    meta=np.array(json.dumps(meta, allow_nan=False)),
+                    index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
+                    **arrays,
+                    **index_arrays,
+                    **payload_index_arrays,
+                )
+                handle.flush()
+                if self.fsync:
+                    os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
         if self.fsync:
             try:
                 directory = os.open(target.parent, os.O_RDONLY)
