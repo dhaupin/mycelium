@@ -2,8 +2,8 @@
 
 **Version:** 0.1 draft
 **Status:** active; C0-C3, C5, and C6 are done for the single-table slice.
-Aggregates and `GROUP BY` are done; joins, subqueries, CTEs, and the full
-catalog remain open.
+Aggregates, `GROUP BY`, and the committed dialect corpus are done; joins,
+subqueries, CTEs, additional dialects, and the full catalog remain open.
 **Updated:** 2026-12-14
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -14,14 +14,16 @@ catalog remain open.
 
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
   Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** the C7 dialect corpus. L0/L1, `pgwire`, aggregates,
-  transactions/savepoints, the planner, and the stage-2 JSON HTTP surface are
-  live.
+- **Start here:** C4 joins/subqueries/CTEs, gated by the committed corpus in
+  `sql/corpus/postgres/corpus.json`. L0/L1, `pgwire`, aggregates,
+  transactions/savepoints, the planner, the corpus, and the stage-2 JSON HTTP
+  surface are live.
 - **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
-  implement SQLite here; add joins without a corpus.
+  implement SQLite here; add a dialect feature that the corpus cannot prove.
 - **Done when:** a Postgres client can connect, run the documented single-table
   queries, and introspect the catalog, with results matching the native API.
-- **Blocked by:** nothing for C7; the remaining work is a corpus and tests.
+- **Blocked by:** nothing; the corpus and client lane are in place, and C4 is
+  the next feature slice.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -337,7 +339,9 @@ corpus. Do not let stage 2 delay `pgwire`.
 
 ## Compatibility testing
 
-- A golden query corpus per dialect.
+- A golden query corpus per dialect. The PostgreSQL corpus is committed at
+  `sql/corpus/postgres/corpus.json` and runs with
+  `python -m experiments.sql_corpus`.
 - `sqllogictest`-style cases where applicable.
 - Parser fuzz tests for malformed SQL.
 - Planner tests for filter pushdown and vector index choice.
@@ -352,14 +356,14 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done |
+| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done; corpus committed at `sql/corpus/postgres/corpus.json` |
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice |
 | C4 | aggregates, group by, joins, subqueries, CTEs | aggregates and `GROUP BY` done; joins/subqueries/CTEs open |
 | C5 | transactions/savepoints within one shard | done for pgwire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7 | additional Postgres-family surfaces and dialects | later |
+| C7 | additional Postgres-family surfaces and dialects | corpus shipped; additional dialect adapters later |
 
 ## Open questions
 
@@ -368,8 +372,9 @@ The compatibility claim is the test corpus, not the parser's grammar.
 2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
 3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?
-4. Which Postgres client is the first certification target: `psql`, a Python
-   driver, a Node driver, or an ORM?
+4. ~~Which Postgres client is the first certification target: `psql`, a Python
+   driver, a Node driver, or an ORM?~~ Resolved: `pg8000` is the first Python
+   driver in the dev test lane; `psql` and ORM certification remain open.
 5. Is the first interface HTTP SQL, an SDK, or a CLI?
 6. What type system do we expose: strict Postgres types or a smaller set?
 7. Which vector syntax is canonical?
@@ -384,4 +389,9 @@ The compatibility claim is the test corpus, not the parser's grammar.
 A user can write a familiar single-table SQL query with a vector `ORDER BY`,
 filter on payload fields, and get the same result as the native API. The query
 plan shows the Mycelium index and lane. Unsupported SQL fails clearly. A
-documented dialect corpus proves the compatibility claim.
+documented dialect corpus proves the compatibility claim:
+
+```bash
+python -m experiments.sql_corpus
+# postgres corpus: 36/36 passed, 0 failed
+```

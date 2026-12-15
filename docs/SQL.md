@@ -126,6 +126,28 @@ The HTTP `/v1/query` endpoint is stateless and rejects transaction statements
 with 400. Use `/v1/collections/{name}/transaction` for one bounded write batch,
 or connect over pgwire for a multi-statement transaction.
 
+## Compatibility corpus
+
+The committed PostgreSQL corpus is
+`sql/corpus/postgres/corpus.json`. It has 36 cases over one deterministic
+fixture: projection, constants, `SHOW`, filters, `IN`, `LIKE`, `BETWEEN`,
+`IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`, `DISTINCT`, vector L2 and
+cosine order, aggregates, `GROUP BY`/`HAVING`, writes, transactions, savepoints,
+abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, and expected SQLSTATE failures.
+
+```bash
+python -m experiments.sql_corpus
+# postgres corpus: 36/36 passed, 0 failed
+```
+
+The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,
+per-case results, and failures. The dev extra includes `pg8000`, and
+`tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
+pgwire: connection startup, column descriptions, `SHOW`, transactions,
+savepoints, rollback, error abort status, aggregates, and vector ordering.
+Unsupported SQL is part of the corpus, so a new grammar feature must add a
+passing case and a clear failure case.
+
 ## Wire behavior
 
 `mycelium/sql/pgwire.py` implements:

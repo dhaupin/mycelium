@@ -395,7 +395,9 @@ def test_transaction_abort_and_savepoint_errors(engine):
     with pytest.raises(SQLError) as error:
         engine.execute("BEGIN")
     assert error.value.code == "25001"
-    engine.fail_transaction()
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT missing FROM documents")
+    assert error.value.code == "42703"
     with pytest.raises(SQLError) as error:
         engine.execute("SELECT id FROM documents")
     assert error.value.code == "25P02"
@@ -404,7 +406,9 @@ def test_transaction_abort_and_savepoint_errors(engine):
 
     engine.execute("BEGIN")
     engine.execute("SAVEPOINT recover")
-    engine.fail_transaction()
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT missing FROM documents")
+    assert error.value.code == "42703"
     assert engine.execute("ROLLBACK TO SAVEPOINT recover").tag == "ROLLBACK"
     assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
     engine.execute("ROLLBACK")
