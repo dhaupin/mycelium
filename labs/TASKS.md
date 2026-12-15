@@ -3404,4 +3404,6 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `labs/reports/SQ2_SQLITE_DDL.md`.
 - Not done: `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`, the
   small `PRAGMA` set, and D1 HTTP. Those remain SQ3/SQ4.
-- Next: merge SQ2, then SQ3 (catalog, rowid, and `PRAGMA`).
+- PR #96 squash-merged to `staging` as `a599bfe`; all CI jobs and Cloudflare
+  Pages passed.
+- Next: SQ3 (catalog, rowid, and `PRAGMA`).
