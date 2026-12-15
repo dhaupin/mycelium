@@ -3454,6 +3454,6 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   MySQL 15/15, SQLite 33/33. `python -m experiments.sqlite_http_receipt`
   passes 7/7 and writes `labs/data/sqlite_http_receipt.json`. Report:
   `labs/reports/SQ4_SQLITE_HTTP.md`.
-- PR #99 squash-merged to `staging` as `1853e61`; all 19 checks passed.
+- PR #99 squash-merged to `staging` as `1853e61`; 18 checks passed; the docs deploy job skipped.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
