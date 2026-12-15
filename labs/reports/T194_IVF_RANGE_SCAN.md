@@ -2,6 +2,7 @@
 
 Date: 2026-12-15
 Branch: `perf/t194-ivf-range-scan`
+PR: #101
 Scope: D4/E8 IVF candidate scan. No format, lane, default, or API change.
 
 ## What changed
