@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from ..dialect import POSTGRES
-from .base import Adapter
+from ...sql.dialect import POSTGRES
+from .base import SqlAdapter
 
-ADAPTER = Adapter(
-    "postgres",
+ADAPTER = SqlAdapter(
+    "sql.postgres",
     1,
-    POSTGRES,
+    "sql",
     {
         "returning": True,
         "transactions": True,
@@ -18,4 +18,6 @@ ADAPTER = Adapter(
         "binary_results": False,
         "vector_order": True,
     },
+    {},
+    POSTGRES,
 )

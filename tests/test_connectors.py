@@ -1,36 +1,80 @@
-"""Adapters and connectors: registries, aliases, and session metadata."""
+"""Engine adapters and connectors: registries, families, and sessions."""
 
 from __future__ import annotations
 
 import pytest
 
-from mycelium.sql.adapters import ADAPTERS, Adapter, adapter_for, get_adapter
-from mycelium.sql.affinity import affinity_for
-from mycelium.sql.connectors import (
+from mycelium.adapters import (
+    ADAPTERS,
+    Adapter,
+    adapter_families,
+    adapter_for,
+    get_adapter,
+    register_adapter,
+)
+from mycelium.adapters.sql import get_sql_adapter
+from mycelium.adapters.sql.sqlite.affinity import affinity_for
+from mycelium.connectors import (
+    Binding,
     CONNECTORS,
+    Connector,
+    ConnectorSpec,
     Principal,
     SchemaBinding,
     Session,
+    connector_families,
     connector_matrix,
     get_connector,
+    register_connector,
 )
 from mycelium.sql.dialect import POSTGRES, SQLITE
 
 
-def test_adapter_registry_and_aliases():
-    assert sorted(ADAPTERS) == ["mysql", "postgres", "sqlite"]
-    assert get_adapter("postgresql") is ADAPTERS["postgres"]
-    assert get_adapter("mariadb") is ADAPTERS["mysql"]
-    assert get_adapter("sqlite3") is ADAPTERS["sqlite"]
-    assert get_adapter(SQLITE) is ADAPTERS["sqlite"]
-    assert adapter_for(POSTGRES) is ADAPTERS["postgres"]
-    assert ADAPTERS["sqlite"].supports("type_affinity")
-    assert not ADAPTERS["postgres"].supports("type_affinity")
+def test_adapter_registry_is_namespaced_and_aliasable():
+    assert sorted(ADAPTERS) == ["sql.mysql", "sql.postgres", "sql.sqlite"]
+    assert get_adapter("sql.postgres") is ADAPTERS["sql.postgres"]
+    assert get_adapter("postgres") is ADAPTERS["sql.postgres"]
+    assert get_adapter("postgresql") is ADAPTERS["sql.postgres"]
+    assert get_adapter("mariadb") is ADAPTERS["sql.mysql"]
+    assert get_adapter("sqlite3") is ADAPTERS["sql.sqlite"]
+    assert get_adapter(SQLITE) is ADAPTERS["sql.sqlite"]
+    assert adapter_for(POSTGRES) is ADAPTERS["sql.postgres"]
+    assert get_sql_adapter("pg") is ADAPTERS["sql.postgres"]
+    assert adapter_families() == ["sql"]
 
 
 def test_adapter_rejects_unknown_name():
-    with pytest.raises(ValueError, match="unknown SQL adapter"):
+    with pytest.raises(ValueError, match="unknown adapter"):
         get_adapter("oracle")
+
+
+def test_adapter_registry_accepts_a_new_family():
+    demo = Adapter("demo.json", 1, "demo", {"stream": True}, {"format": "json"})
+    register_adapter(demo)
+    try:
+        assert get_adapter("demo.json") is demo
+        assert "demo" in adapter_families()
+        assert demo.supports("stream")
+        assert not demo.supports("missing")
+        assert demo.describe() == {
+            "id": "demo.json",
+            "version": 1,
+            "family": "demo",
+            "capabilities": {"stream": True},
+            "metadata": {"format": "json"},
+        }
+        with pytest.raises(ValueError, match="already registered"):
+            register_adapter(demo)
+    finally:
+        ADAPTERS.pop("demo.json", None)
+
+
+def test_sql_adapter_describe_keeps_the_dialect():
+    described = ADAPTERS["sql.sqlite"].describe()
+    assert described["id"] == "sql.sqlite"
+    assert described["family"] == "sql"
+    assert described["dialect"] == "sqlite"
+    assert described["capabilities"]["type_affinity"] is True
 
 
 def test_affinity_compatibility_path_matches_adapter():
@@ -38,14 +82,25 @@ def test_affinity_compatibility_path_matches_adapter():
     assert affinity_for("VARCHAR(20)") == "TEXT"
 
 
-def test_connector_registry_and_aliases():
-    assert sorted(CONNECTORS) == ["d1_http", "http_api", "mysql_wire", "pgwire"]
-    assert get_connector("postgres").id == "pgwire"
-    assert get_connector("mysql").id == "mysql_wire"
-    assert get_connector("d1").id == "d1_http"
-    assert get_connector("http").id == "http_api"
-    assert get_connector("d1_http").default_adapter == "sqlite"
-    assert all(item.default_adapter in ADAPTERS for item in CONNECTORS.values())
+def test_connector_registry_is_namespaced_and_aliasable():
+    assert sorted(CONNECTORS) == [
+        "http.api",
+        "sql.d1_http",
+        "sql.mysql_wire",
+        "sql.pgwire",
+    ]
+    assert get_connector("sql.pgwire") is CONNECTORS["sql.pgwire"]
+    assert get_connector("pgwire") is CONNECTORS["sql.pgwire"]
+    assert get_connector("postgres").id == "sql.pgwire"
+    assert get_connector("mysql").id == "sql.mysql_wire"
+    assert get_connector("d1").id == "sql.d1_http"
+    assert get_connector("http").id == "http.api"
+    assert get_connector("http_api").id == "http.api"
+    assert connector_families() == ["http", "sql"]
+    assert all(
+        item.default_adapter is None or item.default_adapter in ADAPTERS
+        for item in CONNECTORS.values()
+    )
 
 
 def test_connector_rejects_unknown_name():
@@ -53,7 +108,32 @@ def test_connector_rejects_unknown_name():
         get_connector("oracle")
 
 
-def test_principal_roles_and_session_description():
+def test_connector_registry_accepts_a_new_family():
+    class DemoConnector(Connector):
+        spec = ConnectorSpec(
+            "demo.tcp",
+            1,
+            "demo",
+            "tcp",
+            9999,
+            "demo.json",
+            "Demo connector",
+        )
+
+    demo = DemoConnector()
+    register_connector(demo)
+    try:
+        assert get_connector("demo.tcp") is demo
+        assert demo.family == "demo"
+        assert demo.default_port == 9999
+        assert demo.describe()["default_adapter"] == "demo.json"
+        with pytest.raises(ValueError, match="already registered"):
+            register_connector(demo)
+    finally:
+        CONNECTORS.pop("demo.tcp", None)
+
+
+def test_principal_binding_and_session_description():
     read = Principal("reader", ("read",), "token")
     assert read.allows("read")
     assert not read.allows("write")
@@ -61,18 +141,24 @@ def test_principal_roles_and_session_description():
     with pytest.raises(ValueError):
         read.allows("owner")
 
-    session = Session(
-        connector="pgwire",
-        adapter="postgres",
-        principal=read,
-        binding=SchemaBinding("vectors.npz", "documents", "default", "id", "embedding"),
+    binding = SchemaBinding(
+        "vectors.npz", "documents", "default", "id", "embedding"
     )
+    session = Session("sql.pgwire", "sql.postgres", read, binding)
     described = session.describe()
-    assert described["connector"] == "pgwire"
-    assert described["adapter"] == "postgres"
+    assert described["connector"] == "sql.pgwire"
+    assert described["adapter"] == "sql.postgres"
     assert described["principal"]["roles"] == ["read"]
+    assert described["binding"]["kind"] == "sql.table"
     assert described["binding"]["table"] == "documents"
     assert described["in_transaction"] is False
+
+    generic = Binding("http.collection", "notes", {"dim": 4})
+    assert generic.describe() == {
+        "kind": "http.collection",
+        "target": "notes",
+        "options": {"dim": 4},
+    }
 
 
 def test_matrix_marks_only_declared_pairs_supported():
@@ -83,25 +169,15 @@ def test_matrix_marks_only_declared_pairs_supported():
         if pair["status"] == "supported"
     }
     assert supported == {
-        ("pgwire", "postgres"),
-        ("mysql_wire", "mysql"),
-        ("d1_http", "sqlite"),
-        ("http_api", "postgres"),
-        ("http_api", "mysql"),
-        ("http_api", "sqlite"),
+        ("sql.pgwire", "sql.postgres"),
+        ("sql.mysql_wire", "sql.mysql"),
+        ("sql.d1_http", "sql.sqlite"),
+        ("http.api", "sql.postgres"),
+        ("http.api", "sql.mysql"),
+        ("http.api", "sql.sqlite"),
     }
     assert all(
         pair["status"] == "supported"
         for pair in pairs
-        if pair["connector"] == "http_api"
+        if pair["connector"] == "http.api"
     )
-
-
-def test_adapter_describe_is_json_safe():
-    described = Adapter("test", 1, SQLITE, {"x": True}).describe()
-    assert described == {
-        "id": "test",
-        "version": 1,
-        "dialect": "sqlite",
-        "capabilities": {"x": True},
-    }

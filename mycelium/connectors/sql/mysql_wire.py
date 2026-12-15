@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-from ..mysql_wire import MySqlServer
-from .base import ConnectorSpec
+from ...sql.mysql_wire import MySqlServer
+from ..base import Connector, ConnectorSpec
 
 
-class MySqlWireConnector:
-    id = "mysql_wire"
-    version = 1
-    default_adapter = "mysql"
-    default_port = 3306
+class MySqlWireConnector(Connector):
     spec = ConnectorSpec(
-        id,
-        version,
-        default_adapter,
+        "sql.mysql_wire",
+        1,
+        "sql",
         "tcp",
-        default_port,
+        3306,
+        "sql.mysql",
         "MySQL client/server protocol",
     )
 

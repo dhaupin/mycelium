@@ -28,8 +28,8 @@ from pathlib import Path
 from .search_calibration import SearchCalibration
 
 from .sql.catalog import Catalog
-from .sql.connectors.d1_http import D1Connector, D1Mixin, MAX_LIMIT
-from .sql.connectors.values import database_bytes as _database_bytes, jsonable as _jsonable
+from .connectors.sql.d1_http import D1Connector, D1Mixin, MAX_LIMIT
+from .connectors.values import database_bytes as _database_bytes, jsonable as _jsonable
 from .sql.executor import Engine, SQLError
 from .sql.parser import (
     DeleteStatement,

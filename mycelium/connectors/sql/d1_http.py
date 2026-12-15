@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from ..executor import SQLError
-from ..parser import (
+from ...sql.executor import SQLError
+from ...sql.parser import (
     CreateTableStatement,
     DeleteStatement,
     DiscardStatement,
@@ -21,8 +21,8 @@ from ..parser import (
     UpdateStatement,
     parse,
 )
-from .base import ConnectorSpec
-from .values import database_bytes, jsonable
+from ..base import Connector, ConnectorSpec
+from ..values import database_bytes, jsonable
 
 MAX_LIMIT = 1000
 D1_MAX_BATCH = 100
@@ -38,7 +38,7 @@ D1_UNSUPPORTED_STATEMENTS = (
     ExplainStatement,
     ShowStatement,
     SetStatement,
-    DiscardStatement if False else ExplainStatement,
+    DiscardStatement,
 )
 
 
@@ -176,17 +176,14 @@ class D1Mixin:
         )
 
 
-class D1Connector:
-    id = "d1_http"
-    version = 1
-    default_adapter = "sqlite"
-    default_port = 0
+class D1Connector(Connector):
     spec = ConnectorSpec(
-        id,
-        version,
-        default_adapter,
+        "sql.d1_http",
+        1,
+        "sql",
         "http",
-        default_port,
+        None,
+        "sql.sqlite",
         "Cloudflare D1-compatible JSON /query and /execute routes",
     )
 

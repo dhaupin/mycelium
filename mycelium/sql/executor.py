@@ -20,7 +20,7 @@ from .. import __version__
 from ..db import MyceliumDB
 from ..planner import build_select_plan
 from ..search_budget import SearchBudget
-from .adapters.sqlite.affinity import affinity_for, apply_sqlite_affinity
+from ..adapters.sql.sqlite.affinity import affinity_for, apply_sqlite_affinity
 from .catalog import Catalog, Column, Table
 from .types import (
     OID_BOOL,

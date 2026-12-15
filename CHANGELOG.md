@@ -9,14 +9,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Connectors, adapters, and `/srv` (AC1-AC8).** Engine-side
-  `mycelium/sql/adapters/` now owns PostgreSQL, MySQL, and SQLite dialect
-  specs; SQLite affinity moved under the SQLite adapter with a compatibility
-  import. `mycelium/sql/connectors/` owns principals, schema bindings,
-  sessions, and the `pgwire`, `mysql_wire`, `http_api`, and `d1_http` surfaces;
-  D1 handlers moved out of `http_api.py`. `mycelium/srv/` adds a closed typed
-  EFI registry, the Python sidecar serves `/call`, the Vant connector adds
-  `callAsync()`, and `srv/julia/` is an optional `l2_topk` spike. The matrix receipt is
+- **Engine adapters, connectors, and `/srv` (AC1-AC10).** Adapters and
+  connectors are engine-level peers of `/srv`, not SQL submodules.
+  `mycelium/adapters/` owns the generic `Adapter` registry and the SQL family
+  under `adapters/sql/` (PostgreSQL, MySQL, SQLite, with SQLite affinity).
+  `mycelium/connectors/` owns `Connector`, `Principal`, `Binding`, `Session`,
+  and `ConnectorSpec`; `connectors/sql/` owns pgwire, mysql_wire, and D1, while
+  `connectors/http_api.py` is adapter-agnostic. Canonical ids are namespaced
+  (`sql.postgres`, `sql.pgwire`, `http.api`) with short aliases. D1 handlers
+  moved out of `http_api.py`. `mycelium/srv/` adds a closed typed EFI registry,
+  the Python sidecar serves `/call`, the Vant connector adds `callAsync()`, and
+  `srv/julia/` is an optional `l2_topk` spike. The matrix receipt is
   `labs/data/connector_matrix.json`.
 - **SQL transactions and savepoints (T178).** pgwire connections now fork a
   connection-local engine, so `BEGIN`/`START TRANSACTION`, `COMMIT`,

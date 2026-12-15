@@ -22,7 +22,7 @@ from ..db import MyceliumDB
 from .catalog import Catalog
 from .dialect import DIALECTS
 from .executor import Engine
-from .connectors import get_connector
+from ..connectors import get_connector
 
 
 def build_engine(
