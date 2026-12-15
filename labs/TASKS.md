@@ -368,6 +368,7 @@ future hypha work must not reuse the branch name.
 | T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
+| SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3379,3 +3380,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   Those remain SQ2/SQ3/SQ4.
 - PR #95 is open against `staging`; CI is 18 successful, 1 skipped.
 - Next: merge SQ1, then SQ2 (DDL and remaining writes).
+
+## 2026-12-12 - SQ2: SQLite DDL and remaining writes
+
+- `mycelium/sql/parser.py` adds SQLite-only `CREATE TABLE [IF NOT EXISTS]`
+  and `DROP TABLE [IF EXISTS]`. Columns accept `TEXT`, `VARCHAR(n)`,
+  `INTEGER`, `REAL`, `NUMERIC`, `BOOLEAN`, `JSON`, and `BLOB`; inline or
+  table-level `PRIMARY KEY` and `NOT NULL` are supported.
+- `mycelium/sql/executor.py` requires one `TEXT PRIMARY KEY` and one `BLOB`
+  vector column, enforces declared `NOT NULL` on `INSERT`/`UPDATE`, and keeps
+  DDL outside transactions. `CREATE TABLE` adopts an inferred schema on the
+  primary collection; a later duplicate fails with SQLSTATE `42P07`.
+  `DROP TABLE` deletes the collection's rows and schema.
+- `mycelium/sql/catalog.py` persists the declared schema in
+  `<database>.schema.json` and validates it on `Catalog.from_store()`, so an
+  empty table survives a reopen. The sidecar is fail-closed on malformed data
+  or a table-name mismatch.
+- Evidence: `python -m experiments.sql_corpus --dialect sqlite` passes 26/26;
+  PostgreSQL stays 75/75 and MySQL 15/15. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`. Tests:
+  `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`. Report:
+  `labs/reports/SQ2_SQLITE_DDL.md`.
+- Not done: `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`, the
+  small `PRAGMA` set, and D1 HTTP. Those remain SQ3/SQ4.
+- Next: merge SQ2, then SQ3 (catalog, rowid, and `PRAGMA`).

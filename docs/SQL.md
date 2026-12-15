@@ -136,6 +136,11 @@ send the same JSON text through `$1`.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- SQLite `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one
+  `BLOB` vector column, and `DROP TABLE [IF EXISTS]`. DDL declares or replaces
+  the primary collection's schema and persists it in
+  `<database>.schema.json`; it is rejected by the PostgreSQL and MySQL
+  dialects and inside a transaction.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
   updated, or deleted rows; an empty match returns columns with no rows.
@@ -143,10 +148,10 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. DDL, MySQL
-`ON DUPLICATE KEY UPDATE`, recursive CTEs, `LATERAL`, `NATURAL` joins, `UNION`,
-and window functions are not supported. Writes autocommit outside a transaction
-block.
+Every other statement fails with a SQLSTATE error. DDL outside the SQLite
+dialect, MySQL `ON DUPLICATE KEY UPDATE`, recursive CTEs, `LATERAL`, `NATURAL`
+joins, `UNION`, and window functions are not supported. Writes autocommit
+outside a transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -356,12 +361,16 @@ The key is `text`; the vector column is reported as `vector` in
 
 The catalog is a snapshot of the schema at server start. Add a column by writing
 a payload field and restarting the server; there is no online schema migration
-yet.
+yet. A SQLite `CREATE TABLE` writes `<database>.schema.json`, which is read on
+the next `Catalog.from_store()` even when the collection is empty. The sidecar
+is validated and fails closed when it is malformed or names a different table.
 
 ## Safety
 
 - `INSERT`, `UPDATE`, and `DELETE` are available by default; `--read-only`
-  rejects them with SQLSTATE `25006`. DDL is rejected by the parser.
+  rejects them with SQLSTATE `25006`. DDL outside the SQLite dialect is rejected
+  by the parser. SQLite DDL takes the same write guard and is rejected inside a
+  transaction.
 - Writes autocommit and take the normal Mycelium single-writer lock. There is no
   rollback after a multi-row statement has started writing. `SET autocommit` is
   accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
@@ -435,12 +444,12 @@ tokenizer and parser; they do not fork the engine.
 ## SQLite/D1 lane
 
 SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
-The SQLite dialect is implemented for the committed SQ0 corpus:
+The SQLite dialect is implemented for the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 21 executable cases, 29 steps;
-- `sql/corpus/sqlite/planned.json` - 14 features by owning gate;
+- `sql/corpus/sqlite/corpus.json` - 26 executable cases, 46 steps;
+- `sql/corpus/sqlite/planned.json` - 12 remaining features by owning gate;
 - `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 21/21 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 26/26 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
@@ -451,7 +460,20 @@ case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
 with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
 first in ascending order, matching SQLite.
 
-Not implemented yet: `CREATE TABLE`/DDL (SQ2), `sqlite_master`, `rowid`,
-`last_insert_rowid()`, `changes()`, and the small `PRAGMA` set (SQ3), and the
-D1-style HTTP surface (SQ4). No `.sqlite` / `.sqlite3` file is read or written.
-See `labs/PRD_SQLITE.md` and `labs/reports/SQ1_SQLITE_SELECT.md`.
+SQ2 adds `CREATE TABLE [IF NOT EXISTS]` and `DROP TABLE [IF EXISTS]` for the
+primary collection. A table needs one `TEXT PRIMARY KEY` and one `BLOB` vector
+column; `NOT NULL` is enforced for declared columns. The declared schema is
+stored in `<database>.schema.json`, so an empty table survives a reopen. The
+sidecar is not inside the snapshot; copy it with the database when moving or
+backing up a SQLite-schema database. `CREATE TABLE` adopts an inferred schema
+on an existing collection, and a later duplicate fails with SQLSTATE `42P07`.
+`DROP TABLE` deletes the rows and writes a tombstone to the schema sidecar, so
+the table stays gone after a reopen. DDL is SQLite-only and rejected inside a
+transaction. The lane still writes one collection per database; a second
+`CREATE TABLE` name is rejected.
+
+Not implemented yet: `sqlite_master`, `rowid`, `last_insert_rowid()`,
+`changes()`, and the small `PRAGMA` set (SQ3), and the D1-style HTTP surface
+(SQ4). No `.sqlite` / `.sqlite3` file is read or written. See
+`labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`, and
+`labs/reports/SQ2_SQLITE_DDL.md`.

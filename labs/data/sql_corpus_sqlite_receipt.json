@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 21,
-    "total": 21
+    "passed": 26,
+    "total": 26
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "0386b6444ceeb8ec66b08bda094b278973f28a0c3d709024accbf50a19a47a05",
+  "corpus_sha256": "fe7436391e4bf3005cfcfee36f35ea434f068fc16019a7b5c7e2e79cfbe1455e",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T06:49:25+00:00",
+  "generated_at": "2026-12-15T07:22:09+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -308,6 +308,150 @@
           "rows": 1,
           "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
           "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', '10')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "error": {
+            "code": "42P07",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-not-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "error": {
+            "code": "23502",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-requires-vector",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, tenant TEXT)"
+        }
+      ]
+    },
+    {
+      "id": "ddl-drop-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE IF EXISTS documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "DROP TABLE documents"
+        }
+      ]
+    },
+    {
+      "id": "ddl-update-not-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant) VALUES ('a', '[1,0,0,0]', 't1')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "error": {
+            "code": "23502",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'"
         }
       ]
     }

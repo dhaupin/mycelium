@@ -162,8 +162,8 @@ DB contract is in
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
 - PostgreSQL-wire and MySQL-wire SQL subsets with L1 writes, `RETURNING`,
-  prepared statements, and MySQL and SQLite grammar adapters, plus a JSON HTTP
-  API with scoped auth.
+  prepared statements, MySQL and SQLite grammar adapters, SQLite DDL, plus a
+  JSON HTTP API with scoped auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.

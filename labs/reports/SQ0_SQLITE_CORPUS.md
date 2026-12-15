@@ -5,8 +5,9 @@
 **Branch:** `hypha/mysql-c7b`
 **Base:** `staging`
 **Related:** T187 MySQL wire hardening, ADR-57, `PRD_SQLITE.md`
-**Later:** SQ1 registered the SQLite dialect and made the corpus pass 21/21; see
-`labs/reports/SQ1_SQLITE_SELECT.md`.
+**Later:** SQ1 registered the SQLite dialect and made the corpus pass 21/21;
+SQ2 added DDL and grew the corpus to 26/26. See
+`labs/reports/SQ1_SQLITE_SELECT.md` and `labs/reports/SQ2_SQLITE_DDL.md`.
 
 ## Goal
 

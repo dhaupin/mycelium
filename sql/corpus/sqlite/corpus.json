@@ -665,11 +665,167 @@
           }
         }
       ]
+    },
+    {
+      "id": "ddl-create-table",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', '10')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, title, price FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "title",
+              "price"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha",
+                10
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P07",
+            "message": "already exists"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-not-null",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')",
+          "error": {
+            "kind": "SQLError",
+            "code": "23502",
+            "message": "NOT NULL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-requires-vector",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, tenant TEXT)",
+          "error": {
+            "kind": "SQLError",
+            "code": "42601",
+            "message": "BLOB vector"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddl-drop-table",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "DROP TABLE documents",
+          "expect": {
+            "tag": "DROP TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        },
+        {
+          "sql": "DROP TABLE IF EXISTS documents",
+          "expect": {
+            "tag": "DROP TABLE"
+          }
+        },
+        {
+          "sql": "DROP TABLE documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddl-update-not-null",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant) VALUES ('a', '[1,0,0,0]', 't1')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'",
+          "error": {
+            "kind": "SQLError",
+            "code": "23502",
+            "message": "NOT NULL"
+          }
+        }
+      ]
     }
   ],
   "notes": {
     "rowid": "SQ3 maps rowid to the primary key. The executable corpus uses id.",
-    "ddl": "CREATE TABLE is planned in planned.json for SQ2/SQ3.",
+    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
     "file_format": "No .sqlite file is read or written."
   }
 }

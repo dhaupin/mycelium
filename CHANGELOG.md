@@ -97,6 +97,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/sql_corpus_sqlite_receipt.json`,
   `labs/data/sqlite_corpus_plan.json`. Report:
   `labs/reports/SQ1_SQLITE_SELECT.md`.
+- **SQLite DDL (SQ2).** SQLite accepts `CREATE TABLE [IF NOT EXISTS]` with a
+  `TEXT PRIMARY KEY` and one `BLOB` vector column, plus `DROP TABLE
+  [IF EXISTS]`. Declared `NOT NULL` is enforced, `CREATE TABLE` adopts an
+  inferred primary-collection schema, and the declared schema persists in
+  `<database>.schema.json` so an empty table survives a reopen. DDL is rejected
+  by PostgreSQL/MySQL and inside a transaction. The SQLite corpus grows to 26
+  cases and 46 steps and passes 26/26. Report:
+  `labs/reports/SQ2_SQLITE_DDL.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

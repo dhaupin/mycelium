@@ -20,7 +20,7 @@ from .. import __version__
 from ..db import MyceliumDB
 from ..planner import build_select_plan
 from ..search_budget import SearchBudget
-from .catalog import Catalog, Table
+from .catalog import Catalog, Column, Table
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
@@ -37,7 +37,9 @@ from .parser import (
     CaseExpr,
     CTE,
     ColumnRef,
+    CreateTableStatement,
     DeleteStatement,
+    DropTableStatement,
     Exists,
     ExplainStatement,
     Function,
@@ -351,6 +353,30 @@ def _as_vector(value, dim: int) -> np.ndarray:
     return vector
 
 
+def _sqlite_type(data_type: str) -> str:
+    name = data_type.lower().split("(", 1)[0].strip()
+    if name in {"text", "varchar", "char", "character", "clob", "string"}:
+        return "text"
+    if name in {"integer", "int", "bigint", "smallint", "tinyint"}:
+        return "bigint"
+    if name in {
+        "real",
+        "double",
+        "double precision",
+        "float",
+        "numeric",
+        "decimal",
+    }:
+        return "double precision"
+    if name in {"blob", "vector"}:
+        return "vector"
+    if name in {"boolean", "bool"}:
+        return "boolean"
+    if name == "json":
+        return "json"
+    raise SQLError(f"unsupported SQLite column type: {data_type}", "0A000")
+
+
 def _coerce(value, data_type: str):
     if value is None:
         return None
@@ -596,6 +622,10 @@ class Engine:
             )
         if isinstance(statement, SelectStatement):
             return self._select(statement, params, max_rows)
+        if isinstance(statement, CreateTableStatement):
+            return self._create_table(statement)
+        if isinstance(statement, DropTableStatement):
+            return self._drop_table(statement)
         if isinstance(statement, InsertStatement):
             return self._insert(statement, params)
         if isinstance(statement, UpdateStatement):
@@ -682,6 +712,103 @@ class Engine:
             )
         return table
 
+    def _primary_table(self) -> Table | None:
+        for table in self.catalog.tables.values():
+            if table.db is None:
+                return table
+        return None
+
+    def _create_table(self, statement: CreateTableStatement) -> Result:
+        self._write_check("CREATE TABLE")
+        if self._transaction is not None:
+            raise SQLError(
+                "DDL is not supported inside a transaction", "0A000"
+            )
+        name = statement.table.split(".")[-1]
+        existing = self.catalog.tables.get(name.lower())
+        primary = self._primary_table()
+        if existing is not None and existing.db is not None:
+            raise SQLError(
+                f"table {existing.name} is read-only in this catalog", "0A000"
+            )
+        if existing is not None and existing.declared:
+            if statement.if_not_exists:
+                return Result((), (), "CREATE TABLE")
+            raise SQLError(f"table {existing.name} already exists", "42P07")
+        if existing is None and primary is not None:
+            raise SQLError(
+                "CREATE TABLE is limited to the primary collection", "0A000"
+            )
+        columns = []
+        key = None
+        vector = None
+        seen = set()
+        for definition in statement.columns:
+            if definition.name.lower() in seen:
+                raise SQLError(
+                    f"duplicate column name: {definition.name}", "42701"
+                )
+            seen.add(definition.name.lower())
+            data_type = _sqlite_type(definition.data_type)
+            nullable = not definition.not_null
+            if definition.primary_key:
+                if key is not None:
+                    raise SQLError("table has more than one primary key", "42601")
+                if data_type != "text":
+                    raise SQLError(
+                        "SQLite primary key must be TEXT", "0A000"
+                    )
+                key = definition.name
+                nullable = False
+            if data_type == "vector":
+                if vector is not None:
+                    raise SQLError(
+                        "table has more than one BLOB vector column", "42601"
+                    )
+                vector = definition.name
+                nullable = False
+            columns.append(Column(definition.name, data_type, nullable))
+        if key is None:
+            raise SQLError("CREATE TABLE needs a TEXT PRIMARY KEY", "42601")
+        if vector is None:
+            raise SQLError(
+                "CREATE TABLE needs a BLOB vector column", "42601"
+            )
+        table = Table(
+            statement.table.split(".")[-1],
+            key,
+            vector,
+            self._base_db.dim,
+            columns,
+            declared=True,
+        )
+        self.catalog.add(table)
+        self.catalog.save_schema()
+        return Result((), (), "CREATE TABLE")
+
+    def _drop_table(self, statement: DropTableStatement) -> Result:
+        self._write_check("DROP TABLE")
+        if self._transaction is not None:
+            raise SQLError(
+                "DDL is not supported inside a transaction", "0A000"
+            )
+        name = statement.table.split(".")[-1]
+        table = self.catalog.tables.get(name.lower())
+        if table is None:
+            if statement.if_exists:
+                return Result((), (), "DROP TABLE")
+            raise SQLError(f"relation does not exist: {statement.table}", "42P01")
+        if table.db is not None:
+            raise SQLError(
+                f"table {table.name} is read-only in this catalog", "0A000"
+            )
+        page = self._base_db.scan(limit=max(1, len(self._base_db)))
+        keys = [item.key for item in page.items]
+        if keys:
+            self._base_db.delete_many(keys)
+        self.catalog.remove(table.name)
+        return Result((), (), "DROP TABLE")
+
     def _column(self, table: Table, name: str):
         try:
             return table.column(name)
@@ -750,6 +877,13 @@ class Engine:
                     if column.data_type.lower() == "vector"
                     else _coerce(value, column.data_type)
                 )
+            if table.declared:
+                for column in table.columns:
+                    if not column.nullable and row.get(column.name) is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{column.name}",
+                            "23502",
+                        )
             if table.key not in row or row[table.key] is None:
                 raise SQLError(f"INSERT needs a {table.key} value", "23502")
             if table.vector not in row or row[table.vector] is None:
@@ -855,6 +989,20 @@ class Engine:
                     vector = _as_vector(value, table.dim)
                 else:
                     payload[column.name] = _coerce(value, column.data_type)
+            if table.declared:
+                for column in table.columns:
+                    if column.name == table.key:
+                        continue
+                    value = (
+                        vector
+                        if column.name == table.vector
+                        else payload.get(column.name)
+                    )
+                    if not column.nullable and value is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{column.name}",
+                            "23502",
+                        )
             prepared.append(
                 (key, vector, payload, {**payload, table.key: key, table.vector: vector})
             )
