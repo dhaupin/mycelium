@@ -1329,5 +1329,6 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at
   `models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg`; `vant start`
-  loads it. The tracked source remains
-  `horcrux/hypha-p_mycelium-lattice-2026.svg`.
+  loads it. The tracked source is `horcrux/hypha-p_mycelium-lattice-2026.svg`;
+  the 2026-12-15 refresh is SHA-256
+  `93fcce15df404080a5e8ddcb058bd993d5c72ecdb812a92048408d612f680495`.
