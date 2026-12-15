@@ -16,14 +16,14 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-15 at repo `staging` `5d6b871`. The stone carries only the
+Refreshed 2026-12-15 at repo `staging` `ff2c867`. The stone carries only the
 Hypha brain (`Brains: 1`) and describes the current release at `a92c88e`, the
 SQL T178-T184 batch, and the T185-T191 lane work on `perf/engine-pass`. See
 [`/releases`](https://mycelium.creadev.org/releases) for the live version. The
 measured wall in this workspace is 1054 Python passed with 6 skipped and 247
 Node passed; the release recorded 16 Rust tests, and conformance is 123/123.
 
-SHA-256: `93fcce15df404080a5e8ddcb058bd993d5c72ecdb812a92048408d612f680495`
+SHA-256: `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
@@ -37,8 +37,8 @@ the boot stone, then copy it into this repository:
 cd /workspace/project/vant
 VANT_BRAIN=hypha VANT_BRAIN_PASSWORD=mycelium-lattice-2026 \
   node bin/vant.js horcrux create \
-  models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
-  mycelium-lattice-2026 --brains hypha --force
+  models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg "" \
+  --brains hypha --force
 cp models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
   /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
 sha256sum /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
@@ -46,10 +46,9 @@ sha256sum /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
 
 Use `create --brains hypha`, not `refresh`. `refresh` can include every brain
 in the Vant tree; the shared stone should carry only Hypha. `--force` is needed
-because the boot stone already exists; the overwrite is intentional. Vant
-deprecates a positional password because it is visible in `ps`; use
-`VANT_BRAIN_PASSWORD` as above. The filename value is public metadata, not a
-secret against repository readers.
+because the boot stone already exists; the overwrite is intentional. The empty
+`""` placeholder keeps the password in `VANT_BRAIN_PASSWORD` instead of argv.
+The filename value is public metadata, not a secret against repository readers.
 
 The stone is point-in-time. Refresh it after meaningful brain changes, update
 the SHA-256 above, and commit the new stone. The committed copy is the durable

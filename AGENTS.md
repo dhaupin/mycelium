@@ -1333,4 +1333,4 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg`; `vant start`
   loads it. The tracked source is `horcrux/hypha-p_mycelium-lattice-2026.svg`;
   the 2026-12-15 refresh is SHA-256
-  `93fcce15df404080a5e8ddcb058bd993d5c72ecdb812a92048408d612f680495`.
+  `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`.
