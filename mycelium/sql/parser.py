@@ -1,7 +1,8 @@
 """A deliberately small SQL parser for the PostgreSQL slice.
 
 The parser accepts SELECT, single-table INSERT/UPDATE/DELETE with RETURNING,
-transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not a PostgreSQL grammar.
+SQLite DDL and PRAGMA, transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not
+a PostgreSQL grammar.
 Unsupported syntax raises a clear error instead of being silently rewritten.
 """
 
@@ -103,6 +104,7 @@ KEYWORDS = {
     "NOTHING",
     "REPLACE",
     "IGNORE",
+    "PRAGMA",
 }
 
 CLAUSE_KEYWORDS = {
@@ -467,6 +469,12 @@ class DropTableStatement:
 
 
 @dataclass(frozen=True)
+class PragmaStatement:
+    name: str
+    table: str | None = None
+
+
+@dataclass(frozen=True)
 class ExplainStatement:
     statement: object
     analyze: bool = False
@@ -655,6 +663,8 @@ class Parser:
             return self.parse_create()
         if token.kind == "KEYWORD" and token.value == "DROP":
             return self.parse_drop()
+        if token.kind == "KEYWORD" and token.value == "PRAGMA":
+            return self.parse_pragma()
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
 
     def parse_create(self) -> CreateTableStatement:
@@ -737,6 +747,28 @@ class Parser:
                     f"primary key column does not exist: {table_key}"
                 )
         return CreateTableStatement(table, tuple(columns), if_not_exists)
+
+    def parse_pragma(self) -> PragmaStatement:
+        self.expect_keyword("PRAGMA")
+        if self.dialect.name != "sqlite":
+            raise SQLSyntaxError(
+                "PRAGMA is only supported by the sqlite dialect"
+            )
+        name = self.parse_identifier()
+        table = None
+        if self.match("PUNCT", "("):
+            table = self.parse_pragma_target()
+            self.expect("PUNCT", ")")
+        elif self.match("PUNCT", "="):
+            table = self.parse_pragma_target()
+        return PragmaStatement(name, table)
+
+    def parse_pragma_target(self) -> str:
+        token = self.peek()
+        if token.kind == "STRING":
+            self.advance()
+            return token.value
+        return self.parse_identifier()
 
     def parse_drop(self) -> DropTableStatement:
         self.expect_keyword("DROP")

@@ -60,6 +60,8 @@ SQLITE_FUNCTIONS = frozenset(
     {
         "typeof",
         "sqlite_version",
+        "last_insert_rowid",
+        "changes",
         "vector_distance",
         "lower",
         "upper",

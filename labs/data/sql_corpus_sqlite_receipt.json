@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 26,
-    "total": 26
+    "passed": 33,
+    "total": 33
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "fe7436391e4bf3005cfcfee36f35ea434f068fc16019a7b5c7e2e79cfbe1455e",
+  "corpus_sha256": "9901d3f912568ebd01e4541d942606f8c87495127a51d3170321e8e9f6396d0e",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T07:22:09+00:00",
+  "generated_at": "2026-12-15T07:59:44+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -452,6 +452,240 @@
           },
           "ok": true,
           "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-master",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT type, name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT rowid, id FROM documents ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT documents.rowid, id FROM documents WHERE rowid = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "last-insert-rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "changes",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET title = 'beta2' WHERE id = 'b'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT OR IGNORE INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'ignored')",
+          "tag": "INSERT 0 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM documents WHERE id = 'a'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "pragma-table-info",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "PRAGMA table_info(documents)",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "PRAGMA table_info = documents",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA table_info(missing)",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "pragma-index-list",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA index_list(documents)",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA index_list(missing)",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "pragma-database-list",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA database_list",
+          "tag": "PRAGMA"
         }
       ]
     }

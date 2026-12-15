@@ -821,11 +821,458 @@
           }
         }
       ]
+    },
+    {
+      "id": "sqlite-master",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+          "expect": {
+            "columns": [
+              "type",
+              "name"
+            ],
+            "rows": [
+              [
+                "table",
+                "documents"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT type, name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+          "expect": {
+            "columns": [
+              "type",
+              "name"
+            ],
+            "rows": [
+              [
+                "table",
+                "documents"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rowid",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "expect": {
+            "tag": "INSERT 0 2"
+          }
+        },
+        {
+          "sql": "SELECT rowid, id FROM documents ORDER BY id",
+          "expect": {
+            "columns": [
+              "rowid",
+              "id"
+            ],
+            "rows": [
+              [
+                "a",
+                "a"
+              ],
+              [
+                "b",
+                "b"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT documents.rowid, id FROM documents WHERE rowid = 'b'",
+          "expect": {
+            "columns": [
+              "rowid",
+              "id"
+            ],
+            "rows": [
+              [
+                "b",
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "last-insert-rowid",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "SELECT last_insert_rowid()",
+          "expect": {
+            "columns": [
+              "last_insert_rowid"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT last_insert_rowid()",
+          "expect": {
+            "columns": [
+              "last_insert_rowid"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('b', '[0,1,0,0]', 'beta')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT last_insert_rowid()",
+          "expect": {
+            "columns": [
+              "last_insert_rowid"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "changes",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "SELECT changes()",
+          "expect": {
+            "columns": [
+              "changes"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "expect": {
+            "tag": "INSERT 0 2"
+          }
+        },
+        {
+          "sql": "SELECT changes()",
+          "expect": {
+            "columns": [
+              "changes"
+            ],
+            "rows": [
+              [
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "UPDATE documents SET title = 'beta2' WHERE id = 'b'",
+          "expect": {
+            "tag": "UPDATE 1"
+          }
+        },
+        {
+          "sql": "SELECT changes()",
+          "expect": {
+            "columns": [
+              "changes"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "INSERT OR IGNORE INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'ignored')",
+          "expect": {
+            "tag": "INSERT 0 0"
+          }
+        },
+        {
+          "sql": "SELECT changes()",
+          "expect": {
+            "columns": [
+              "changes"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "DELETE FROM documents WHERE id = 'a'",
+          "expect": {
+            "tag": "DELETE 1"
+          }
+        },
+        {
+          "sql": "SELECT changes()",
+          "expect": {
+            "columns": [
+              "changes"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pragma-table-info",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "PRAGMA table_info(documents)",
+          "expect": {
+            "columns": [
+              "cid",
+              "name",
+              "type",
+              "notnull",
+              "dflt_value",
+              "pk"
+            ],
+            "rows": [
+              [
+                0,
+                "id",
+                "TEXT",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "embedding",
+                "BLOB",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "tenant",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                3,
+                "title",
+                "TEXT",
+                0,
+                null,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA table_info = documents",
+          "expect": {
+            "columns": [
+              "cid",
+              "name",
+              "type",
+              "notnull",
+              "dflt_value",
+              "pk"
+            ],
+            "rows": [
+              [
+                0,
+                "id",
+                "TEXT",
+                1,
+                null,
+                1
+              ],
+              [
+                1,
+                "embedding",
+                "BLOB",
+                1,
+                null,
+                0
+              ],
+              [
+                2,
+                "tenant",
+                "TEXT",
+                1,
+                null,
+                0
+              ],
+              [
+                3,
+                "title",
+                "TEXT",
+                0,
+                null,
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA table_info(missing)",
+          "expect": {
+            "columns": [
+              "cid",
+              "name",
+              "type",
+              "notnull",
+              "dflt_value",
+              "pk"
+            ],
+            "rows": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "pragma-index-list",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "PRAGMA index_list(documents)",
+          "expect": {
+            "columns": [
+              "seq",
+              "name",
+              "unique",
+              "origin",
+              "partial"
+            ],
+            "rows": [
+              [
+                0,
+                "documents_pkey",
+                1,
+                "pk",
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA index_list(missing)",
+          "expect": {
+            "columns": [
+              "seq",
+              "name",
+              "unique",
+              "origin",
+              "partial"
+            ],
+            "rows": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "pragma-database-list",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "PRAGMA database_list",
+          "expect": {
+            "columns": [
+              "seq",
+              "name",
+              "file"
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {
-    "rowid": "SQ3 maps rowid to the primary key. The executable corpus uses id.",
+    "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
-    "file_format": "No .sqlite file is read or written."
+    "file_format": "No .sqlite file is read or written.",
+    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only."
   }
 }

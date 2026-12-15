@@ -105,6 +105,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   by PostgreSQL/MySQL and inside a transaction. The SQLite corpus grows to 26
   cases and 46 steps and passes 26/26. Report:
   `labs/reports/SQ2_SQLITE_DDL.md`.
+- **SQLite catalog and connection state (SQ3).** SQLite accepts
+  `sqlite_master` / `sqlite_schema`, maps `rowid` to the primary key, and adds
+  `last_insert_rowid()`, `changes()`, and `PRAGMA table_info`, `index_list`,
+  and `database_list`. The corpus grows to 33 cases and 78 steps and passes
+  33/33. `SELECT *` does not expose `rowid`, and unknown `PRAGMA` names fail
+  closed. Report: `labs/reports/SQ3_SQLITE_CATALOG.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

@@ -141,6 +141,9 @@ send the same JSON text through `$1`.
   the primary collection's schema and persists it in
   `<database>.schema.json`; it is rejected by the PostgreSQL and MySQL
   dialects and inside a transaction.
+- SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
+  `last_insert_rowid()`, `changes()`, and `PRAGMA table_info`, `index_list`,
+  and `database_list`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
   updated, or deleted rows; an empty match returns columns with no rows.
@@ -446,10 +449,10 @@ tokenizer and parser; they do not fork the engine.
 SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
 The SQLite dialect is implemented for the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 26 executable cases, 46 steps;
-- `sql/corpus/sqlite/planned.json` - 12 remaining features by owning gate;
+- `sql/corpus/sqlite/corpus.json` - 33 executable cases, 78 steps;
+- `sql/corpus/sqlite/planned.json` - 5 remaining features by owning gate;
 - `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 26/26 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 33/33 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
@@ -472,8 +475,17 @@ the table stays gone after a reopen. DDL is SQLite-only and rejected inside a
 transaction. The lane still writes one collection per database; a second
 `CREATE TABLE` name is rejected.
 
-Not implemented yet: `sqlite_master`, `rowid`, `last_insert_rowid()`,
-`changes()`, and the small `PRAGMA` set (SQ3), and the D1-style HTTP surface
-(SQ4). No `.sqlite` / `.sqlite3` file is read or written. See
-`labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`, and
-`labs/reports/SQ2_SQLITE_DDL.md`.
+SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
+`sqlite_schema` expose the primary collection's table and implicit
+`<table>_pkey` index; extra read-only collections are not in the main catalog.
+`rowid` maps to the primary key for explicit references but is not part of
+`SELECT *`. `last_insert_rowid()` returns the last key written on the
+connection, and `changes()` returns the affected-row count of the last
+`INSERT`, `UPDATE`, or `DELETE`. `PRAGMA table_info`, `index_list`, and
+`database_list` are read-only; `table_info` and `index_list` return no rows for
+a missing table, and other `PRAGMA` names fail closed with SQLSTATE `0A000`.
+
+Not implemented yet: the D1-style HTTP surface (SQ4) and the SQ5 dynamic
+affinity slice. No `.sqlite` / `.sqlite3` file is read or written. See
+`labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
+`labs/reports/SQ2_SQLITE_DDL.md`, and `labs/reports/SQ3_SQLITE_CATALOG.md`.
