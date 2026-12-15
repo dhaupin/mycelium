@@ -1310,7 +1310,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. The SQLite planned list is
-  empty; 14 features remain explicitly unsupported.
+  empty; 14 features remain explicitly unsupported. SQ5 merged at `eec0610`
+  (#100).
 - Sequence: MySQL first, SQLite second. C7b and SQ0-SQ5 are closed. The next
   SQLite work is maintenance or a new corpus-backed subset decision.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures

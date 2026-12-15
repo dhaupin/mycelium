@@ -2,9 +2,8 @@
 
 Last updated: 2026-12-15
 Current focus: SQ5 (SQLite dynamic affinity, query plans, and D1 batch) is
-implemented on `hypha/sqlite-sq5`; PR #100 is open against `staging`. T193
-(vectorized D4 batch build) is done. SQ4 is merged at `1853e61` (#99). SQ3 is
-merged at `3a6b0fa`, SQ2 at `a599bfe`,
+merged at `eec0610` (#100). T193 (vectorized D4 batch build) is done. SQ4 is
+merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -3488,5 +3487,5 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `tests/test_sqlite_affinity.py` passes 7 tests. Report:
   `labs/reports/SQ5_SQLITE_AFFINITY.md`.
 - Not done: the explicitly unsupported SQLite features.
-- Next: review and merge the SQ5 PR, then decide whether to open a new
-  corpus-backed SQLite subset or move to another lane.
+- Next: SQ5 is merged. Decide whether to open a new corpus-backed SQLite
+  subset or move to another lane.
