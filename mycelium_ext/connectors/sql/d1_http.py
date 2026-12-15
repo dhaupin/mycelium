@@ -111,7 +111,7 @@ class D1Mixin:
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
         engine = api.d1_engine
-        statement = parse(sql, engine.dialect)
+        statement = parse(sql, engine.adapter)
         if isinstance(statement, (TransactionStatement, SavepointStatement)):
             raise ValueError("transactions are not supported on the D1 endpoint")
         if isinstance(statement, D1_UNSUPPORTED_STATEMENTS):

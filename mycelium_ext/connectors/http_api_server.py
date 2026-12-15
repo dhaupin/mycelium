@@ -465,7 +465,7 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise ValueError(
                 f"max_rows must be an integer between 0 and {MAX_LIMIT}"
             )
-        statement = parse(sql, self.server.api.engine.dialect)
+        statement = parse(sql, self.server.api.engine.adapter)
         if isinstance(statement, (TransactionStatement, SavepointStatement)):
             raise ValueError(
                 "transactions are not supported on the HTTP query endpoint"

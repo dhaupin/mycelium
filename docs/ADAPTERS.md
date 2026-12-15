@@ -76,7 +76,10 @@ runtime object, such as a `Dialect`.
 gates, rowid and `sqlite_master`, coercion, comparison, IN/BETWEEN, system
 variables, SHOW surfaces, and version text. The shared parser, planner, and
 executor call those methods instead of branching on `dialect.name`; the name
-remains only in error text.
+remains only in error text. `Engine(dialect=...)`, `parse()`,
+`split_statements()`, `build_select_plan()`, and `to_json_filter()` accept a
+dialect name, a `Dialect`, or a `SqlAdapter`; the engine passes its adapter
+object to the parser and planner so a subclass hook is honored end to end.
 
 ## Validation rules
 

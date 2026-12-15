@@ -472,7 +472,7 @@ class MySqlConnection:
         except UnicodeDecodeError:
             await self._error(SQLError("query is not valid UTF-8", "08S01"))
             return
-        statements = split_statements(sql, self.engine.dialect)
+        statements = split_statements(sql, self.engine.adapter)
         if not statements:
             self._write(self._ok())
             return
@@ -511,7 +511,7 @@ class MySqlConnection:
     async def _prepare(self, payload: bytes) -> None:
         try:
             sql = payload.decode("utf-8")
-            statement = parse(sql, self.engine.dialect)
+            statement = parse(sql, self.engine.adapter)
             num_params = _count_params(statement)
             columns = self.engine.describe(sql)
         except (UnicodeDecodeError, SQLSyntaxError, SQLError, ValueError) as error:

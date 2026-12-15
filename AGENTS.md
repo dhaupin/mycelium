@@ -926,6 +926,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
   Tests: `tests/test_sql_dialects.py`. SQL corpora: 75/75, 15/15, 36/36; D1 8/8.
+- T196: the adapter object must reach the parser, not only the executor.
+  `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
+  now pass `engine.adapter` to `parse`/`split_statements`. A custom
+  `SqlAdapter` hook is therefore honored end to end. Planner helpers keep the
+  `dialect=` keyword and resolve a name, `Dialect`, or adapter. Tests:
+  `test_engine_uses_adapter_grammar_hooks`,
+  `test_planner_keeps_the_dialect_keyword`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers

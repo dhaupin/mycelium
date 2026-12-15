@@ -388,6 +388,7 @@ future hypha work must not reuse the branch name.
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
 | T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
+| T196 | SQL adapter review follow-up | done | `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors now pass the engine's `SqlAdapter` object to `parse`/`split_statements` instead of only its `Dialect`, so a custom adapter's grammar hooks are honored end to end; planner helpers keep the `dialect=` keyword while accepting an adapter; regression tests `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`, `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword`; full Python 1166, Node 249, sidecar 29, docs/release/extensions checks pass |
 | T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
@@ -3685,3 +3686,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: no second SQL family; no SQLite file-format claim.
 - Next: run the full Python, Node, and sidecar suites, then continue the
   compatibility gaps in `labs/PRD_COMPATIBILITY.md`.
+
+## 2026-12-15 - T196: SQL adapter review follow-up
+
+- Reviewed the T195 adapter extraction against the merged tree. The extraction
+  itself is sound for the three built-ins: coercion, comparison/IN/BETWEEN,
+  rowid, `sqlite_master`, negative LIMIT, system variables, SHOW surfaces, and
+  payload-range pushdown all match the pre-refactor behavior.
+- Found one end-to-end gap: `Engine.execute`/`describe` parsed with
+  `self.dialect`, and the wire/HTTP doors pre-parsed with `engine.dialect`.
+  A custom `SqlAdapter` subclass could therefore expose a grammar hook that the
+  executor honored but the parser never saw. The engine now parses with
+  `self.adapter`, and the pgwire, MySQL, D1, and HTTP query doors pass
+  `engine.adapter`. Planner helpers keep the `dialect=` keyword for callers and
+  resolve either a dialect name or an adapter object.
+- Evidence: `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`
+  proves a SQLite adapter that disables `CREATE TABLE` is rejected through
+  `Engine.execute` and `Engine.describe`;
+  `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword` proves the
+  planner compatibility path. Full Python 1166 passed, Node 249 passed, sidecar
+  29 passed, `check_docs.py`, `check_release.py`, `check_extensions.py`, and
+  `git diff --check` pass.
+- Not done: no change to the three built-in adapters' semantics; no new
+  connector; no second SQL family.
+- Next: explore `labs/PRD_COMPATIBILITY.md` and continue closing compatibility
+  gaps.

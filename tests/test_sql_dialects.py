@@ -238,3 +238,30 @@ def test_parser_accepts_an_adapter_object():
 
     with pytest.raises(SQLSyntaxError):
         parse("SELECT $name", "postgres")
+
+
+def test_engine_uses_adapter_grammar_hooks(tmp_path):
+    from mycelium_ext.adapters.sql.dialect import SQLITE
+    from mycelium_ext.adapters.sql.sqlite import SQLiteAdapter
+
+    class NoCreateSQLite(SQLiteAdapter):
+        def supports_create_table(self):
+            return False
+
+    db = MyceliumDB.open(
+        tmp_path / "custom-adapter.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    adapter = NoCreateSQLite("sql.no-create", 1, "sql", {}, {}, SQLITE)
+    engine = Engine(db, Catalog.from_store(db), dialect=adapter)
+    try:
+        with pytest.raises(SQLSyntaxError, match="CREATE TABLE"):
+            engine.execute("CREATE TABLE custom_table (id TEXT PRIMARY KEY)")
+        with pytest.raises(SQLSyntaxError, match="CREATE TABLE"):
+            engine.describe("CREATE TABLE custom_table (id TEXT PRIMARY KEY)")
+    finally:
+        db.close()

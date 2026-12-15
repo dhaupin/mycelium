@@ -556,7 +556,7 @@ class Engine:
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
         statement = None
         try:
-            statement = parse(sql, self.dialect)
+            statement = parse(sql, self.adapter)
             return self._run_statement(statement, params, max_rows)
         except Exception:
             nested_begin = (
@@ -610,7 +610,7 @@ class Engine:
         raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
 
     def describe(self, sql: str) -> tuple[ResultColumn, ...]:
-        statement = parse(sql, self.dialect)
+        statement = parse(sql, self.adapter)
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):

@@ -93,9 +93,9 @@ def build_select_plan(
     limit: int | None,
     offset: int,
     budget=None,
-    adapter=None,
+    dialect=None,
 ) -> SelectPlan:
-    adapter = resolve_sql_adapter(adapter)
+    adapter = resolve_sql_adapter(dialect)
     where = (
         to_json_filter(statement.where, table, params, adapter)
         if statement.where is not None
@@ -174,8 +174,8 @@ def resolve_alias(statement: SelectStatement, expression):
     return expression
 
 
-def to_json_filter(expression, table, params, adapter=None):
-    adapter = resolve_sql_adapter(adapter)
+def to_json_filter(expression, table, params, dialect=None):
+    adapter = resolve_sql_adapter(dialect)
     if isinstance(expression, Binary):
         if expression.op in ("AND", "OR"):
             children = [
@@ -232,8 +232,8 @@ def to_json_filter(expression, table, params, adapter=None):
     return None
 
 
-def _field_and_value(expression: Binary, table, params, adapter=None):
-    adapter = resolve_sql_adapter(adapter)
+def _field_and_value(expression: Binary, table, params, dialect=None):
+    adapter = resolve_sql_adapter(dialect)
     left_field = _payload_field(expression.left, table)
     if left_field is not None:
         value = _literal(expression.right, params)
@@ -295,8 +295,8 @@ def _literal(expression, params):
     return _UNSUPPORTED
 
 
-def _coerce(value, table, field: str, adapter=None):
-    adapter = resolve_sql_adapter(adapter)
+def _coerce(value, table, field: str, dialect=None):
+    adapter = resolve_sql_adapter(dialect)
     try:
         column = table.column(field)
     except KeyError:
