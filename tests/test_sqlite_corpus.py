@@ -38,10 +38,10 @@ def test_sqlite_plan_receipt(tmp_path):
     receipt = json.loads(out.read_text(encoding="utf-8"))
     assert receipt["format"] == "mycelium-sqlite-corpus-plan@1"
     assert receipt["implemented"] is True
-    assert receipt["next_gate"] == "SQ4"
+    assert receipt["next_gate"] == "SQ5"
     assert receipt["cases"] == {"total": 33, "steps": 78}
-    assert receipt["planned"]["total"] == 5
-    assert receipt["planned"]["by_gate"] == {"SQ4": 2, "SQ5": 3}
+    assert receipt["planned"]["total"] == 3
+    assert receipt["planned"]["by_gate"] == {"SQ5": 3}
     assert receipt["unsupported"]["total"] == 15
     assert receipt["unsupported"]["by_status"] == {"later": 7, "never": 8}
     assert len(receipt["case_ids"]) == len(set(receipt["case_ids"]))

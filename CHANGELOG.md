@@ -111,6 +111,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and `database_list`. The corpus grows to 33 cases and 78 steps and passes
   33/33. `SELECT *` does not expose `rowid`, and unknown `PRAGMA` names fail
   closed. Report: `labs/reports/SQ3_SQLITE_CATALOG.md`.
+- **SQLite D1 HTTP endpoints (SQ4).** `serve-http` now exposes D1-style
+  `POST /query` and `POST /execute` (plus `/d1/...` and `/v1/d1/...` aliases)
+  over the shared SQLite engine. Responses use the D1
+  `{success, errors, messages, result}` envelope with column-keyed `results`
+  and `meta.changes`, `last_row_id`, `changed_db`, `rows_read`, `rows_written`,
+  `size_after`, and timings. Writes require write scope; batch, transactions,
+  `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected until SQ5. Receipt:
+  `labs/data/sqlite_http_receipt.json` (7/7). Report:
+  `labs/reports/SQ4_SQLITE_HTTP.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

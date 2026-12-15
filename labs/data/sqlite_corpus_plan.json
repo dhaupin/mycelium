@@ -42,9 +42,9 @@
   "corpus_sha256": "9901d3f912568ebd01e4541d942606f8c87495127a51d3170321e8e9f6396d0e",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-15T07:59:44+00:00",
+  "generated_at": "2026-12-15T08:25:32+00:00",
   "implemented": true,
-  "next_gate": "SQ4",
+  "next_gate": "SQ5",
   "notes": {
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
@@ -53,36 +53,9 @@
   },
   "planned": {
     "by_gate": {
-      "SQ4": 2,
       "SQ5": 3
     },
     "features": [
-      {
-        "body": {
-          "params": [
-            "t1"
-          ],
-          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id"
-        },
-        "gate": "SQ4",
-        "http": "POST /query",
-        "id": "d1-query",
-        "reason": "D1-style JSON query surface."
-      },
-      {
-        "body": {
-          "params": [
-            "d",
-            "[0,0,0,1]",
-            "delta"
-          ],
-          "sql": "INSERT INTO documents (id, embedding, title) VALUES (?, ?, ?)"
-        },
-        "gate": "SQ4",
-        "http": "POST /execute",
-        "id": "d1-execute",
-        "reason": "D1-style JSON write surface."
-      },
       {
         "body": [
           {
@@ -111,8 +84,8 @@
       }
     ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "22710fd445c15b2d30950c1e115a1033c42f42212e8f12fc219f4a1eccf34c30",
-    "total": 5
+    "sha256": "d81ffca4b78fd36c4e58afceb532adba4d49e967aed7a3a4fb526314459eac5e",
+    "total": 3
   },
   "unsupported": {
     "by_status": {

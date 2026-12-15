@@ -3,7 +3,8 @@
 This is the stage-2 HTTP surface described in the SQL decision record. It
 reuses ``Engine``, ``Catalog``, ``SearchBudget``, and the same result objects as
 the PostgreSQL wire server, so the two surfaces cannot drift into separate
-query implementations.
+query implementations. The D1-style ``/query`` and ``/execute`` endpoints use
+the same engine with the SQLite dialect and return the D1 JSON envelope.
 
 The server is intentionally small: standard-library HTTP, one collection, JSON
 only, optional bearer token, and no authentication beyond that token. Put it
@@ -31,9 +32,17 @@ from .search_calibration import SearchCalibration
 from .sql.catalog import Catalog
 from .sql.executor import Engine, SQLError
 from .sql.parser import (
+    CreateTableStatement,
     DeleteStatement,
+    DiscardStatement,
+    DropTableStatement,
+    ExplainStatement,
     InsertStatement,
+    PragmaStatement,
     SavepointStatement,
+    SelectStatement,
+    SetStatement,
+    ShowStatement,
     TransactionStatement,
     UpdateStatement,
     parse,
@@ -41,6 +50,21 @@ from .sql.parser import (
 
 MAX_BODY = 1_048_576
 MAX_LIMIT = 1000
+
+D1_WRITE_STATEMENTS = (
+    InsertStatement,
+    UpdateStatement,
+    DeleteStatement,
+    CreateTableStatement,
+    DropTableStatement,
+)
+D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
+D1_UNSUPPORTED_STATEMENTS = (
+    ExplainStatement,
+    ShowStatement,
+    SetStatement,
+    DiscardStatement,
+)
 
 
 class _Metrics:
@@ -133,6 +157,11 @@ class HttpApiServer:
     ):
         self.db = db
         self.engine = engine or Engine(db, Catalog.from_store(db))
+        self.d1_engine = (
+            self.engine
+            if self.engine.dialect.name == "sqlite"
+            else Engine(db, self.engine.catalog, dialect="sqlite")
+        )
         if calibration is not None and not isinstance(calibration, SearchCalibration):
             calibration = SearchCalibration.from_receipt(calibration)
         if calibration is not None:
@@ -339,6 +368,15 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._metrics()
             if method == "POST" and parts == ["v1", "query"]:
                 return self._query()
+            if method == "POST" and parts in (
+                ["query"],
+                ["execute"],
+                ["d1", "query"],
+                ["d1", "execute"],
+                ["v1", "d1", "query"],
+                ["v1", "d1", "execute"],
+            ):
+                return self._d1(parts[-1])
             if len(parts) >= 3 and parts[:2] == ["v1", "collections"]:
                 return self._collection(method, parts[2], parts[3:], query)
             return self._error(404, "not found", "404")
@@ -391,6 +429,11 @@ class _Handler(BaseHTTPRequestHandler):
                 "request_timeout": api.request_timeout,
                 "worker_id": api.worker_id,
                 "index": _index_health(api.db.store),
+                "d1": {
+                    "enabled": True,
+                    "dialect": "sqlite",
+                    "endpoints": ["/query", "/execute"],
+                },
                 "calibration": (
                     None
                     if api.calibration is None
@@ -465,6 +508,117 @@ class _Handler(BaseHTTPRequestHandler):
                 ],
                 "rows": [list(row) for row in result.rows],
                 "tag": result.tag,
+            },
+        )
+
+    def _d1(self, endpoint: str):
+        try:
+            return self._d1_inner(endpoint)
+        except SQLError as error:
+            self._d1_error(400, str(error), error.code)
+        except PermissionError as error:
+            self._d1_error(403, str(error), "42501")
+        except (ValueError, TypeError, KeyError) as error:
+            self._d1_error(400, str(error), "22023")
+
+    def _d1_inner(self, endpoint: str):
+        api = self.server.api
+        body = self._body(allow_list=True)
+        if isinstance(body, list):
+            raise ValueError("D1 batch queries are not supported yet (SQ5)")
+        sql = body.get("sql")
+        if not isinstance(sql, str) or not sql.strip():
+            raise ValueError("sql must be a non-empty string")
+        params = body.get("params")
+        if params is not None:
+            if not isinstance(params, list):
+                raise ValueError("params must be an array")
+            if any(isinstance(value, (dict, list)) for value in params):
+                raise ValueError("params must contain JSON scalars")
+        max_rows = body.get("max_rows")
+        if max_rows is None:
+            max_rows = MAX_LIMIT
+        if (
+            not isinstance(max_rows, int)
+            or isinstance(max_rows, bool)
+            or max_rows < 0
+            or max_rows > MAX_LIMIT
+        ):
+            raise ValueError(
+                f"max_rows must be an integer between 0 and {MAX_LIMIT}"
+            )
+        engine = api.d1_engine
+        statement = parse(sql, engine.dialect)
+        if isinstance(statement, (TransactionStatement, SavepointStatement)):
+            raise ValueError("transactions are not supported on the D1 endpoint")
+        if isinstance(statement, D1_UNSUPPORTED_STATEMENTS):
+            raise ValueError(
+                f"{type(statement).__name__} is not supported on the D1 endpoint"
+            )
+        if not isinstance(statement, D1_WRITE_STATEMENTS + D1_READ_STATEMENTS):
+            raise ValueError(
+                f"{type(statement).__name__} is not supported on the D1 endpoint"
+            )
+        writes = isinstance(statement, D1_WRITE_STATEMENTS)
+        if writes:
+            self._writable()
+        started = time.perf_counter()
+        if writes:
+            with api.write_lock():
+                result = engine.execute(sql, params, max_rows)
+                last_insert = engine.last_insert_rowid
+                changes = engine.changes
+        else:
+            with api.read_lock():
+                result = engine.execute(sql, params, max_rows)
+            last_insert = 0
+            changes = 0
+        elapsed = time.perf_counter() - started
+        ddl = isinstance(statement, (CreateTableStatement, DropTableStatement))
+        changed_db = writes and (changes > 0 or ddl)
+        last_row_id = (
+            last_insert
+            if isinstance(statement, InsertStatement) and changes > 0
+            else 0
+        )
+        columns = [column.name for column in result.columns]
+        rows = [
+            {name: _jsonable(value) for name, value in zip(columns, row)}
+            for row in result.rows
+        ]
+        self._send(
+            200,
+            {
+                "success": True,
+                "errors": [],
+                "messages": [],
+                "result": [
+                    {
+                        "success": True,
+                        "results": rows,
+                        "meta": {
+                            "changed_db": changed_db,
+                            "changes": changes,
+                            "duration": elapsed,
+                            "last_row_id": _jsonable(last_row_id),
+                            "rows_read": 0 if writes else len(rows),
+                            "rows_written": changes if writes else 0,
+                            "size_after": _database_bytes(api.db),
+                            "timings": {"sql_duration_ms": elapsed * 1000.0},
+                        },
+                    }
+                ],
+            },
+        )
+
+    def _d1_error(self, status: int, message: str, code: str):
+        self._send(
+            status,
+            {
+                "success": False,
+                "errors": [{"code": code, "message": message}],
+                "messages": [],
+                "result": None,
             },
         )
 
@@ -773,7 +927,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.server.api.db.readonly:
             raise PermissionError("database is read-only")
 
-    def _body(self):
+    def _body(self, *, allow_list: bool = False):
         if (self.headers.get("Transfer-Encoding") or "").lower() not in (
             "",
             "identity",
@@ -804,7 +958,9 @@ class _Handler(BaseHTTPRequestHandler):
             data = json.loads(raw, parse_constant=_reject_constant)
         except json.JSONDecodeError as error:
             raise ValueError(f"invalid JSON: {error.msg}") from error
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) and not (
+            allow_list and isinstance(data, list)
+        ):
             raise ValueError("request body must be an object")
         return data
 
@@ -859,11 +1015,27 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
+def _database_bytes(db) -> int:
+    total = 0
+    for path in (getattr(db, "path", None), getattr(db.store, "log_path", None)):
+        if not path:
+            continue
+        try:
+            candidate = Path(path)
+            if candidate.is_file():
+                total += candidate.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
 def _jsonable(value):
     if isinstance(value, np.ndarray):
         return _jsonable(value.tolist())
     if isinstance(value, np.generic):
         value = value.item()
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return list(bytes(value))
     if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, dict):

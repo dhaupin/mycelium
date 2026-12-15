@@ -450,7 +450,7 @@ SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
 The SQLite dialect is implemented for the committed corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 33 executable cases, 78 steps;
-- `sql/corpus/sqlite/planned.json` - 5 remaining features by owning gate;
+- `sql/corpus/sqlite/planned.json` - 3 remaining features by owning gate;
 - `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 33/33 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
@@ -485,7 +485,19 @@ connection, and `changes()` returns the affected-row count of the last
 `database_list` are read-only; `table_info` and `index_list` return no rows for
 a missing table, and other `PRAGMA` names fail closed with SQLSTATE `0A000`.
 
-Not implemented yet: the D1-style HTTP surface (SQ4) and the SQ5 dynamic
-affinity slice. No `.sqlite` / `.sqlite3` file is read or written. See
-`labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
-`labs/reports/SQ2_SQLITE_DDL.md`, and `labs/reports/SQ3_SQLITE_CATALOG.md`.
+SQ4 adds the D1-style HTTP surface in `mycelium/http_api.py`.
+`POST /query` and `POST /execute` always use the SQLite grammar, accept
+`{"sql": "...", "params": [...]}`, and return the D1 envelope
+`{"success", "errors", "messages", "result"}`. Each result page carries
+`results` as objects and `meta` with `changed_db`, `changes`, `last_row_id`,
+`rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
+`/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
+reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
+parser. Batch bodies and transactions are rejected until SQ5. Mycelium keys
+are text, so `meta.last_row_id` is the written key string rather than SQLite's
+integer rowid.
+
+Not implemented yet: the SQ5 dynamic affinity slice. No `.sqlite` / `.sqlite3`
+file is read or written. See `labs/PRD_SQLITE.md`,
+`labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
+`labs/reports/SQ3_SQLITE_CATALOG.md`, and `labs/reports/SQ4_SQLITE_HTTP.md`.

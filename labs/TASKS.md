@@ -1,8 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ3 (SQLite catalog and connection state) is merged at
-`3a6b0fa`; SQ4 (D1-style HTTP) is next. SQ2 is merged at `a599bfe`,
+Current focus: SQ4 (D1-style HTTP) is implemented on `hypha/sqlite-sq4`;
+SQ5 (dynamic affinity) is next. SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -371,6 +371,7 @@ future hypha work must not reuse the branch name.
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
+| SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3430,3 +3431,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - PR #98 squash-merged to `staging` as `3a6b0fa`; all CI jobs and Cloudflare
   Pages passed.
 - Next: SQ4 (D1-style HTTP surface).
+
+## 2026-12-15 - SQ4: D1-style SQLite HTTP endpoints
+
+- `mycelium/http_api.py` adds `POST /query` and `POST /execute`, plus
+  `/d1/query`, `/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` aliases.
+  The endpoints always use a SQLite `Engine`, even when `/v1/query` is
+  configured for PostgreSQL or MySQL.
+- Responses use the D1 envelope `{success, errors, messages, result}`. Each
+  page has `results` as column-keyed objects and `meta` with `changed_db`,
+  `changes`, `last_row_id`, `rows_read`, `rows_written`, `size_after`,
+  `duration`, and `timings.sql_duration_ms`. Mycelium text keys mean
+  `last_row_id` is the written key string, or `0` when no insert applied.
+- Writes require `write`/`admin` scope and a writable database. Batch bodies,
+  transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected with the
+  D1 error shape. `Engine.last_insert_rowid` and `Engine.changes` expose the
+  connection state used for `meta`.
+- `sql/corpus/sqlite/planned.json` drops the two SQ4 HTTP features; 3 features
+  remain for SQ5. `python -m experiments.sqlite_corpus` reports `next_gate:
+  SQ5`.
+- Evidence: `tests/test_sqlite_http.py` passes 8 tests; PostgreSQL 75/75,
+  MySQL 15/15, SQLite 33/33. `python -m experiments.sqlite_http_receipt`
+  passes 7/7 and writes `labs/data/sqlite_http_receipt.json`. Report:
+  `labs/reports/SQ4_SQLITE_HTTP.md`.
+- Not done: SQ5 dynamic affinity and the remaining planned features.
+- Next: SQ5.
