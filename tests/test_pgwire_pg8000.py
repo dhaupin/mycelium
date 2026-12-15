@@ -52,6 +52,13 @@ async def _scenario(tmp_path):
             cursor.execute("SHOW server_version")
             assert [list(row) for row in cursor.fetchall()] == [["16.0"]]
 
+            cursor.execute(
+                "SELECT relname FROM pg_catalog.pg_class ORDER BY relname"
+            )
+            assert [list(row) for row in cursor.fetchall()] == [["documents"]]
+            cursor.execute("SELECT count(*) AS n FROM pg_catalog.pg_attribute")
+            assert [list(row) for row in cursor.fetchall()] == [[5]]
+
             connection.commit()
             connection.autocommit = True
             cursor.execute("BEGIN")

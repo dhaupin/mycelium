@@ -28,6 +28,10 @@ def test_corpus_is_valid_and_covers_the_gate():
         "subquery-in",
         "subquery-exists",
         "explain-join",
+        "catalog-pg-class",
+        "catalog-pg-attribute",
+        "catalog-join",
+        "catalog-functions",
         "error-ambiguous-column",
     } <= ids
 

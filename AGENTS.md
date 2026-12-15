@@ -1213,6 +1213,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tenants` table. Nested-loop joins are capped at 1,000,000 estimated pairs
   (`54000`). Tests: `tests/test_sql_c4.py`; report:
   `labs/reports/T180_SQL_JOINS.md`.
+- T181: `pg_catalog.pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and
+  `pg_tables` are compatibility views over the local `Catalog`. The public
+  namespace OID is `2200`; table OIDs start at `16384` in table-name order.
+  `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
+  `has_table_privilege`, and `current_schemas` are supported. Shared type OIDs
+  live in `mycelium/sql/types.py`. The corpus is now 67 cases. Tests:
+  `tests/test_sql_catalog.py`; report: `labs/reports/T181_SQL_CATALOG.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

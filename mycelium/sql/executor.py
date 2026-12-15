@@ -21,6 +21,16 @@ from ..db import MyceliumDB
 from ..planner import build_select_plan
 from ..search_budget import SearchBudget
 from .catalog import Catalog, Table
+from .types import (
+    OID_BOOL,
+    OID_FLOAT8,
+    OID_INT8,
+    OID_JSON,
+    OID_TEXT,
+    TYPE_NAMES,
+    TYPE_SIZES,
+    type_oid,
+)
 from .parser import (
     Binary,
     CTE,
@@ -49,23 +59,7 @@ from .parser import (
     parse,
 )
 
-OID_BOOL = 16
-OID_INT8 = 20
-OID_INT4 = 23
-OID_TEXT = 25
-OID_JSON = 114
-OID_FLOAT8 = 701
-
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
-
-TYPE_SIZES = {
-    OID_BOOL: 1,
-    OID_INT8: 8,
-    OID_INT4: 4,
-    OID_TEXT: -1,
-    OID_JSON: -1,
-    OID_FLOAT8: 8,
-}
 
 
 class SQLError(ValueError):
@@ -90,6 +84,42 @@ class Result:
 
 _QUALIFIED_PREFIX = "\x00q:"
 MAX_JOIN_ROWS = 1_000_000
+_VIRTUAL_NAMES = {
+    "tables",
+    "columns",
+    "pg_tables",
+    "pg_class",
+    "pg_attribute",
+    "pg_type",
+    "pg_namespace",
+}
+_VIRTUAL_INT_COLUMNS = {
+    "oid",
+    "nspowner",
+    "relnamespace",
+    "relowner",
+    "relnatts",
+    "attrelid",
+    "atttypid",
+    "attnum",
+    "attlen",
+    "atttypmod",
+    "typnamespace",
+    "typlen",
+    "ordinal_position",
+}
+_VIRTUAL_BOOL_COLUMNS = {
+    "relhasindex",
+    "relrowsecurity",
+    "attnotnull",
+    "attisdropped",
+    "typbyval",
+    "typisdefined",
+    "hasindexes",
+    "hasrules",
+    "hastriggers",
+    "rowsecurity",
+}
 
 
 class _Ambiguous:
@@ -122,16 +152,7 @@ def _bare_name(name: str) -> str:
 
 
 def _oid_for_type(data_type: str) -> int:
-    lowered = data_type.lower()
-    if lowered in ("boolean", "bool"):
-        return OID_BOOL
-    if lowered in ("bigint", "integer", "smallint"):
-        return OID_INT8
-    if lowered in ("double precision", "real", "numeric", "float"):
-        return OID_FLOAT8
-    if lowered == "json":
-        return OID_JSON
-    return OID_TEXT
+    return type_oid(data_type)
 
 
 def _oid_for_value(value) -> int:
@@ -644,12 +665,29 @@ class Engine:
     def _virtual(self, name: str):
         lowered = name.lower()
         if lowered in ("information_schema.tables", "tables"):
-            columns, rows = self.catalog.information_schema_tables()
-            return columns, rows
+            return self.catalog.information_schema_tables()
         if lowered in ("information_schema.columns", "columns"):
-            columns, rows = self.catalog.information_schema_columns()
-            return columns, rows
+            return self.catalog.information_schema_columns()
+        if lowered in ("pg_catalog.pg_namespace", "pg_namespace"):
+            return self.catalog.pg_namespace()
+        if lowered in ("pg_catalog.pg_class", "pg_class"):
+            return self.catalog.pg_class()
+        if lowered in ("pg_catalog.pg_attribute", "pg_attribute"):
+            return self.catalog.pg_attribute()
+        if lowered in ("pg_catalog.pg_type", "pg_type"):
+            return self.catalog.pg_type()
+        if lowered in ("pg_catalog.pg_tables", "pg_tables"):
+            return self.catalog.pg_tables()
         raise SQLError(f"relation does not exist: {name}", "42P01")
+
+    @staticmethod
+    def _virtual_oid(column: str) -> int:
+        lowered = column.lower()
+        if lowered in _VIRTUAL_INT_COLUMNS:
+            return OID_INT8
+        if lowered in _VIRTUAL_BOOL_COLUMNS:
+            return OID_BOOL
+        return OID_TEXT
 
     def _select_columns(
         self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
@@ -713,14 +751,10 @@ class Engine:
                     SourceColumn(alias, column.name, column.oid)
                     for column in ctes[key]
                 ]
-            if key.startswith("information_schema.") or key in ("tables", "columns"):
+            if self._is_virtual(item.name):
                 names, _ = self._virtual(item.name)
                 return [
-                    SourceColumn(
-                        alias,
-                        name,
-                        OID_INT8 if name == "ordinal_position" else OID_TEXT,
-                    )
+                    SourceColumn(alias, name, self._virtual_oid(name))
                     for name in names
                 ]
             table = self._table(item.name)
@@ -1075,7 +1109,7 @@ class Engine:
     @staticmethod
     def _is_virtual(name: str) -> bool:
         key = name.lower()
-        return key.startswith("information_schema.") or key in ("tables", "columns")
+        return key.startswith(("information_schema.", "pg_catalog.")) or key in _VIRTUAL_NAMES
 
     def _relation_rows(
         self,
@@ -1102,11 +1136,7 @@ class Engine:
                     row = dict(zip(names, raw))
                     rows.append(self._qualify_row(row, alias))
                 return rows, [
-                    SourceColumn(
-                        alias,
-                        name,
-                        OID_INT8 if name == "ordinal_position" else OID_TEXT,
-                    )
+                    SourceColumn(alias, name, self._virtual_oid(name))
                     for name in names
                 ]
             table = self._table(item.name)
@@ -1820,6 +1850,18 @@ class Engine:
             return 1 if name == "pg_backend_pid" else "2026-01-01 00:00:00+00"
         if name == "pg_is_in_recovery":
             return False
+        if name == "pg_get_userbyid" and len(args) == 1:
+            return "mycelium"
+        if name == "pg_table_is_visible" and len(args) == 1:
+            return self.catalog.is_table_visible(args[0])
+        if name == "format_type" and args:
+            if args[0] is None:
+                return None
+            return TYPE_NAMES.get(int(args[0]), "text")
+        if name == "has_table_privilege":
+            return True
+        if name == "current_schemas":
+            return ["public"]
         if name == "vector_distance":
             if len(args) not in (2, 3):
                 raise SQLError("vector_distance takes 2 or 3 arguments", "42883")

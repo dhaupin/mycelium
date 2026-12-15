@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 59,
-    "total": 59
+    "passed": 67,
+    "total": 67
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "1d16349a22c1a3ad7d5ecb82faa97860b141afc0506d1f26dd496a2d8a237c17",
+  "corpus_sha256": "77c122599e105baef43810711dffbef82ce2dcd08c1ea6a693e7606a9abd6320",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T01:56:06+00:00",
+  "generated_at": "2026-12-15T02:36:35+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -860,6 +860,104 @@
           },
           "ok": true,
           "sql": "INSERT INTO tenants (id, embedding, name) VALUES ('t4', '[1,1]', 'Tenant Four')"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-namespace",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT * FROM pg_catalog.pg_namespace",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-class",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT oid, relname, relkind, relnatts FROM pg_catalog.pg_class ORDER BY relname",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-attribute",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 10,
+          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute ORDER BY attrelid, attnum",
+          "tag": "SELECT 10"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-type",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 6,
+          "sql": "SELECT oid, typname FROM pg_catalog.pg_type ORDER BY oid",
+          "tag": "SELECT 6"
+        }
+      ]
+    },
+    {
+      "id": "catalog-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 10,
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid ORDER BY a.attrelid, a.attnum",
+          "tag": "SELECT 10"
+        }
+      ]
+    },
+    {
+      "id": "catalog-functions",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "catalog-explain",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN SELECT * FROM pg_catalog.pg_class",
+          "tag": "EXPLAIN"
+        }
+      ]
+    },
+    {
+      "id": "error-catalog-write",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "INSERT INTO pg_catalog.pg_class (oid, relname) VALUES (1, 'x')"
         }
       ]
     }
