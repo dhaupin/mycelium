@@ -3,8 +3,8 @@
 The read slice supports SELECT with payload predicates, vector ordering,
 LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs, and
 scalar/IN/EXISTS subqueries. The write slice is single-table INSERT, UPDATE, and
-DELETE. DDL, recursive CTEs, and LATERAL are still rejected with a clear error
-rather than being approximated.
+DELETE with RETURNING. DDL, recursive CTEs, and LATERAL are still rejected with
+a clear error rather than being approximated.
 """
 
 from __future__ import annotations
@@ -550,6 +550,9 @@ class Engine:
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
+            if statement.returning is not None:
+                table = self._table(statement.table)
+                return self._returning_columns(table, statement.returning)
             return ()
         if isinstance(statement, ExplainStatement):
             return (ResultColumn("QUERY PLAN", OID_JSON, -1),)
@@ -606,6 +609,8 @@ class Engine:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
+        prepared = []
+        keys = set()
         for values in statement.rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
@@ -621,21 +626,37 @@ class Engine:
                 raise SQLError(f"INSERT needs a {table.key} value", "23502")
             if table.vector not in row or row[table.vector] is None:
                 raise SQLError(f"INSERT needs an {table.vector} value", "23502")
-            key = row.pop(table.key)
+            key = row[table.key]
             if not isinstance(key, str):
                 key = str(key)
-            if key in self.db:
+            if key in self.db or key in keys:
                 raise SQLError(
                     f"duplicate key value violates unique constraint: {key}", "23505"
                 )
-            vector = _as_vector(row.pop(table.vector), table.dim)
+            keys.add(key)
+            vector = _as_vector(row[table.vector], table.dim)
             payload = {
                 name: value
                 for name, value in row.items()
                 if name not in (table.key, table.vector)
             }
+            prepared.append(
+                (key, vector, payload, {**payload, table.key: key, table.vector: vector})
+            )
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table,
+                statement.returning,
+                [row for _, _, _, row in prepared],
+                params,
+                f"INSERT 0 {len(prepared)}",
+            )
+        for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
-        return Result((), (), f"INSERT 0 {len(statement.rows)}")
+        if result is not None:
+            return result
+        return Result((), (), f"INSERT 0 {len(prepared)}")
 
     def _update(self, statement: UpdateStatement, params) -> Result:
         self._write_check("UPDATE")
@@ -650,7 +671,7 @@ class Engine:
             raise SQLError("UPDATE needs at least one assignment", "42601")
         if len({column.name.lower() for column, _ in assignments}) != len(assignments):
             raise SQLError("UPDATE has duplicate columns", "42701")
-        updated = 0
+        prepared = []
         for row in self._collection_rows(table):
             if statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
@@ -669,24 +690,47 @@ class Engine:
                     vector = _as_vector(value, table.dim)
                 else:
                     payload[column.name] = _coerce(value, column.data_type)
+            prepared.append(
+                (key, vector, payload, {**payload, table.key: key, table.vector: vector})
+            )
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table,
+                statement.returning,
+                [row for _, _, _, row in prepared],
+                params,
+                f"UPDATE {len(prepared)}",
+            )
+        for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
-            updated += 1
-        return Result((), (), f"UPDATE {updated}")
+        if result is not None:
+            return result
+        return Result((), (), f"UPDATE {len(prepared)}")
 
     def _delete(self, statement: DeleteStatement, params) -> Result:
         self._write_check("DELETE")
         table = self._write_table(statement.table)
+        rows = []
         keys = []
         for row in self._collection_rows(table):
             if statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
+            rows.append(row)
             keys.append(row[table.key])
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table, statement.returning, rows, params, f"DELETE {len(keys)}"
+            )
         delete_many = getattr(self.db, "delete_many_count", None)
         deleted = (
             delete_many(keys) if delete_many is not None else self.db.delete_many(keys)
         )
+        if result is not None:
+            return replace(result, tag=f"DELETE {deleted}")
         return Result((), (), f"DELETE {deleted}")
 
     def _virtual(self, name: str):
@@ -1360,6 +1404,34 @@ class Engine:
             else:
                 values.append(self._eval(item.expression, row, params))
         return tuple(values)
+
+    def _returning_columns(self, table: Table, returning) -> tuple[ResultColumn, ...]:
+        alias = _bare_name(table.name)
+        sources = [
+            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+            for column in table.columns
+        ]
+        statement = SelectStatement(table=table.name, items=returning)
+        return tuple(self._projection_columns(statement, sources))
+
+    def _returning_result(
+        self, table: Table, returning, rows: list[dict], params, tag: str
+    ) -> Result:
+        alias = _bare_name(table.name)
+        sources = [
+            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+            for column in table.columns
+        ]
+        statement = SelectStatement(table=table.name, items=returning)
+        columns = list(self._projection_columns(statement, sources))
+        projected = [
+            self._project_row(
+                statement, self._qualify_row(row, alias), sources, params
+            )
+            for row in rows
+        ]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), tag)
 
     @staticmethod
     def _apply_result_oids(columns, projected) -> None:

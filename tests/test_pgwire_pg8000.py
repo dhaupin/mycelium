@@ -84,6 +84,22 @@ async def _scenario(tmp_path):
                 ["a"], ["b"], ["c"], ["d"]
             ]
 
+            cursor.execute(
+                "INSERT INTO documents (id, embedding, title) "
+                "VALUES ('e', '[0,0,1,0]', 'epsilon') RETURNING id, title"
+            )
+            assert [column[0] for column in cursor.description] == ["id", "title"]
+            assert [list(row) for row in cursor.fetchall()] == [["e", "epsilon"]]
+
+            cursor.execute(
+                "UPDATE documents SET title = 'epsilon2' WHERE id = 'e' "
+                "RETURNING id, title"
+            )
+            assert [list(row) for row in cursor.fetchall()] == [["e", "epsilon2"]]
+
+            cursor.execute("DELETE FROM documents WHERE id = 'e' RETURNING id")
+            assert [list(row) for row in cursor.fetchall()] == [["e"]]
+
             cursor.execute("BEGIN")
             with pytest.raises(DatabaseError) as duplicate:
                 cursor.execute(

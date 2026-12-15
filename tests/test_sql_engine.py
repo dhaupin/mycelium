@@ -219,6 +219,73 @@ def test_insert_update_delete(engine):
         engine.execute("SELECT * FROM documents JOIN other ON documents.id = other.id")
 
 
+def test_insert_update_delete_returning(engine):
+    inserted = engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price, tag) "
+        "VALUES ('d', $1, 't2', 'delta', 40, 'z') RETURNING id, title, price",
+        [[0, 0, 0, 1]],
+    )
+    assert inserted.tag == "INSERT 0 1"
+    assert [column.name for column in inserted.columns] == ["id", "title", "price"]
+    assert inserted.rows == (("d", "delta", 40),)
+
+    updated = engine.execute(
+        "UPDATE documents SET price = price + 5 WHERE id = 'd' "
+        "RETURNING id, price, price * 2 AS doubled"
+    )
+    assert updated.tag == "UPDATE 1"
+    assert updated.rows == (("d", 45, 90),)
+
+    deleted = engine.execute(
+        "DELETE FROM documents WHERE id = 'd' RETURNING documents.*"
+    )
+    assert deleted.tag == "DELETE 1"
+    assert [column.name for column in deleted.columns] == [
+        "id",
+        "embedding",
+        "tenant",
+        "title",
+        "price",
+        "tag",
+    ]
+    assert deleted.rows[0][0] == "d"
+    assert deleted.rows[0][3] == "delta"
+    assert deleted.rows[0][4] == 45
+
+
+def test_returning_empty_result_keeps_columns(engine):
+    result = engine.execute(
+        "UPDATE documents SET price = 0 WHERE id = 'missing' RETURNING id, price"
+    )
+    assert result.tag == "UPDATE 0"
+    assert result.rows == ()
+    assert [column.name for column in result.columns] == ["id", "price"]
+
+    result = engine.execute(
+        "DELETE FROM documents WHERE id = 'missing' RETURNING id"
+    )
+    assert result.tag == "DELETE 0"
+    assert result.rows == ()
+    assert [column.name for column in result.columns] == ["id"]
+
+
+def test_returning_validation_has_no_side_effect(engine):
+    with pytest.raises(SQLError, match="column does not exist"):
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('f', $1) RETURNING missing",
+            [[0, 0, 0, 1]],
+        )
+    assert engine.execute("SELECT count(*) FROM documents").rows == ((3,),)
+
+    with pytest.raises(SQLError, match="duplicate key"):
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('f', $1), ('f', $1) "
+            "RETURNING id",
+            [[0, 0, 0, 1]],
+        )
+    assert engine.execute("SELECT count(*) FROM documents").rows == ((3,),)
+
+
 def test_write_validation_and_read_only(tmp_path):
     db = MyceliumDB.open(
         tmp_path / "readonly.npz",

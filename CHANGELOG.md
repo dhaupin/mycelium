@@ -36,6 +36,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `pg_get_userbyid`, `format_type`, `has_table_privilege`, and
   `current_schemas` are supported. The committed corpus grows to 67 cases.
   Report: `labs/reports/T181_SQL_CATALOG.md`.
+- **PostgreSQL index and constraint catalogs (T182).** Every table now exposes
+  its implicit `<table>_pkey` primary-key index through `pg_index`,
+  `pg_constraint`, and `pg_indexes`. `pg_class` lists the index relation
+  (`relkind = 'i'`, btree access method `403`) and `pg_attribute` lists its key
+  attribute; `pg_tables.hasindexes` and `pg_class.relhasindex` are true. The
+  committed corpus grows to 71 cases. Report:
+  `labs/reports/T182_SQL_INDEX_CATALOG.md`.
+- **PostgreSQL `RETURNING` (T183).** `INSERT`, `UPDATE`, and `DELETE` accept
+  `RETURNING`, including `*`, `table.*`, expressions, and aliases. The result
+  carries the write tag and returned rows; an empty match keeps the columns with
+  no rows. Returning expressions and duplicate keys are validated before writes.
+  pgwire and HTTP expose the returned columns. The committed corpus grows to 75
+  cases. Report: `labs/reports/T183_SQL_RETURNING.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

@@ -459,6 +459,20 @@ def test_scoped_api_keys(tmp_path):
         )
         assert status == 200
         assert body["tag"] == "UPDATE 1"
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {
+                "sql": "UPDATE documents SET title = 'alpha2' "
+                "WHERE id = 'a' RETURNING id, title"
+            },
+            token="writer",
+        )
+        assert status == 200
+        assert body["tag"] == "UPDATE 1"
+        assert [column["name"] for column in body["columns"]] == ["id", "title"]
+        assert body["rows"] == [["a", "alpha2"]]
     finally:
         api.stop()
         db.close()

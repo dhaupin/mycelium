@@ -158,8 +158,8 @@ DB contract is in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- A PostgreSQL-wire SQL subset with L1 writes, plus a JSON HTTP API with scoped
-  auth.
+- A PostgreSQL-wire SQL subset with L1 writes and `RETURNING`, plus a JSON HTTP
+  API with scoped auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.
