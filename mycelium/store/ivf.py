@@ -60,6 +60,7 @@ def kmeans(
 
 
 Q8_MIN_ROWS = 4096
+RANGE_SCAN_MIN_ROWS = 8192
 
 
 class D4IVFPQIndex:
@@ -122,6 +123,7 @@ class D4IVFPQIndex:
         self._list_offsets: np.ndarray | None = None
         self._list_ids: np.ndarray | None = None
         self._decoded_order: np.ndarray | None = None
+        self._decoded_norms: np.ndarray | None = None
         self._decoded_q8: np.ndarray | None = None
         self._decoded_scale: np.ndarray | None = None
         self._decoded_released = False
@@ -160,6 +162,7 @@ class D4IVFPQIndex:
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
@@ -213,6 +216,7 @@ class D4IVFPQIndex:
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
@@ -328,6 +332,7 @@ class D4IVFPQIndex:
             decoded = decoded[self._decoded_order]
         self._decoded_chunks = [decoded]
         self._decoded_matrix = decoded
+        self._decoded_norms = None
         self._decoded_released = False
 
     def _release_decoded(self) -> None:
@@ -335,6 +340,7 @@ class D4IVFPQIndex:
             return
         self._decoded_chunks = []
         self._decoded_matrix = None
+        self._decoded_norms = None
         self._decoded_released = True
 
     def _ensure_decoded_order(self) -> None:
@@ -355,9 +361,31 @@ class D4IVFPQIndex:
         self._decoded_chunks = [matrix[self._list_ids]]
         self._decoded_matrix = self._decoded_chunks[0]
         self._decoded_order = self._list_ids
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
+
+    def _ensure_decoded_norms(self) -> np.ndarray:
+        if self._decoded_norms is None:
+            self._ensure_decoded_order()
+            matrix = self._decoded_chunks[0]
+            self._decoded_norms = np.einsum("ij,ij->i", matrix, matrix)
+        return self._decoded_norms
+
+    @staticmethod
+    def _range_ids(ranges, positions) -> np.ndarray:
+        starts = np.fromiter(
+            (start for start, _ in ranges), dtype=np.int64, count=len(ranges)
+        )
+        ends = np.fromiter(
+            (end for _, end in ranges), dtype=np.int64, count=len(ranges)
+        )
+        offsets = np.empty(len(ranges) + 1, dtype=np.int64)
+        offsets[0] = 0
+        np.cumsum(ends - starts, out=offsets[1:])
+        which = np.searchsorted(offsets[1:], positions, side="right")
+        return starts[which] + positions - offsets[which]
 
     def _ensure_q8(self) -> None:
         """Quantize the decoded matrix once; rerank still uses exact vectors."""
@@ -398,8 +426,25 @@ class D4IVFPQIndex:
             for cell in cells
         ]
 
-    @staticmethod
-    def _scan_sorted(matrix, ranges, query, limit: int, q8=None, scale=None):
+    def _scan_sorted(self, matrix, ranges, query, limit: int, q8=None, scale=None):
+        if q8 is not None and scale is not None:
+            ids = (
+                np.concatenate(
+                    [np.arange(start, end, dtype=np.int64) for start, end in ranges]
+                )
+                if ranges
+                else np.empty(0, dtype=np.int64)
+            )
+            positions, distances = l2.nearest_subset_i8_arrays(
+                q8, scale, ids, query, limit
+            )
+            return ids[positions], distances
+        if sum(end - start for start, end in ranges) >= RANGE_SCAN_MIN_ROWS:
+            norms = self._ensure_decoded_norms()
+            positions, distances = l2.nearest_ranges_arrays(
+                self._decoded_chunks[0], ranges, query, limit, norms
+            )
+            return self._range_ids(ranges, positions), distances
         ids = (
             np.concatenate(
                 [np.arange(start, end, dtype=np.int64) for start, end in ranges]
@@ -407,14 +452,9 @@ class D4IVFPQIndex:
             if ranges
             else np.empty(0, dtype=np.int64)
         )
-        if q8 is not None and scale is not None:
-            positions, distances = l2.nearest_subset_i8_arrays(
-                q8, scale, ids, query, limit
-            )
-        else:
-            positions, distances = l2.nearest_subset_arrays(
-                matrix, ids, query, limit
-            )
+        positions, distances = l2.nearest_subset_arrays(
+            matrix, ids, query, limit
+        )
         return ids[positions], distances
 
     @staticmethod
@@ -627,6 +667,7 @@ class D4IVFPQIndex:
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False

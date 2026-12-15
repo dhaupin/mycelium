@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from mycelium.store import D4IVFPQIndex, E8IVFPQIndex, kmeans, native
+from mycelium.store import ivf as ivf_module
 
 
 def _blobs(seed=0, n=300):
@@ -218,3 +219,30 @@ def test_adaptive_nprobe_expands_and_batch_matches_single():
     batch = index.search_batch([query, data[8]], k=5, nprobe=2)
     single = [index.search(query, k=5, nprobe=2), index.search(data[8], k=5, nprobe=2)]
     assert batch == single
+
+
+def test_ivf_range_scan_matches_gather_path(monkeypatch):
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=50, affine=True)
+    index.fit(data).add(data)
+    query = data[0]
+    monkeypatch.setattr(ivf_module, "RANGE_SCAN_MIN_ROWS", 10**9)
+    exact = index.search(query, k=10)
+    monkeypatch.setattr(ivf_module, "RANGE_SCAN_MIN_ROWS", 0)
+    ranged = index.search(query, k=10)
+    assert ranged == exact
+    assert index._decoded_norms is not None
+
+
+def test_ivf_range_scan_rebuilds_norms_after_add(monkeypatch):
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=50, affine=True)
+    index.fit(data).add(data[:150])
+    monkeypatch.setattr(ivf_module, "RANGE_SCAN_MIN_ROWS", 0)
+    index.search(data[0], k=10)
+    assert index._decoded_norms is not None
+    index.add(data[150:])
+    assert index._decoded_norms is None
+    truth = int(np.argmin(np.sum((data - data[0]) ** 2, axis=1)))
+    found, _ = index.search(data[0], k=1)
+    assert found[0] == truth
