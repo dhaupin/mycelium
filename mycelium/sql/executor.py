@@ -408,7 +408,22 @@ class Engine:
         return Result((), (), tag)
 
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
-        statement = parse(sql)
+        statement = None
+        try:
+            statement = parse(sql)
+            return self._run_statement(statement, params, max_rows)
+        except Exception:
+            nested_begin = (
+                isinstance(statement, TransactionStatement)
+                and statement.kind == "BEGIN"
+            )
+            if self._transaction is not None and not nested_begin:
+                self._transaction_failed = True
+            raise
+
+    def _run_statement(
+        self, statement, params=None, max_rows: int | None = None
+    ) -> Result:
         if isinstance(statement, TransactionStatement):
             if statement.kind == "BEGIN":
                 return self._begin()

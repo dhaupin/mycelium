@@ -9,6 +9,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL transactions and savepoints (T178).** pgwire connections now fork a
+  connection-local engine, so `BEGIN`/`START TRANSACTION`, `COMMIT`,
+  `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes
+  and commit one WAL frame. Errors abort the block, `ROLLBACK TO SAVEPOINT`
+  recovers, and the HTTP query endpoint rejects transaction statements because
+  it is stateless. Report: `labs/reports/T178_SQL_TRANSACTIONS.md`.
+- **PostgreSQL dialect corpus and real-client certification (T179).** The
+  committed 36-case corpus in `sql/corpus/postgres/corpus.json` covers filters,
+  vector order, aggregates, writes, transactions, savepoints, `EXPLAIN`, and
+  expected SQLSTATE failures. `python -m experiments.sql_corpus` writes
+  `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and a
+  real-driver test connects over pgwire. A direct-engine transaction now aborts
+  on any statement error. Report: `labs/reports/T179_SQL_CORPUS.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

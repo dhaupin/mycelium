@@ -1,0 +1,40 @@
+import json
+
+import pytest
+
+from experiments.sql_corpus import CORPUS_PATH, load_corpus, run_corpus
+
+
+def test_corpus_is_valid_and_covers_the_gate():
+    corpus = load_corpus()
+    ids = {case["id"] for case in corpus["cases"]}
+    assert len(ids) == len(corpus["cases"])
+    assert {
+        "select-projection",
+        "vector-l2-order",
+        "aggregate-summary",
+        "transaction-rollback",
+        "savepoint-recover",
+        "transaction-abort",
+        "explain-vector",
+        "error-join-unsupported",
+    } <= ids
+
+
+def test_corpus_passes_against_the_engine():
+    receipt = run_corpus(write=False)
+    assert receipt["format"] == "mycelium-sql-corpus@1"
+    assert receipt["dialect"] == "postgres"
+    assert receipt["cases"]["failed"] == 0
+    assert receipt["cases"]["passed"] == receipt["cases"]["total"]
+    assert receipt["cases"]["total"] >= 30
+    assert len(receipt["corpus_sha256"]) == 64
+
+
+def test_corpus_rejects_duplicate_case_ids(tmp_path):
+    corpus = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
+    corpus["cases"].append(corpus["cases"][0])
+    path = tmp_path / "duplicate.json"
+    path.write_text(json.dumps(corpus), encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate corpus case id"):
+        load_corpus(path)

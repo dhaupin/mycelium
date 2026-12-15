@@ -186,6 +186,7 @@ mycelium/                 Python package
 experiments/              reproducible benchmarks + legacy site builder
 scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
+sql/corpus/postgres/      committed PostgreSQL dialect corpus
 site.config.js            site identity, routes, theme, docs URL
 web/src/                  React pages and shell components
 web/public/               static inputs, data, headers, redirects
@@ -211,6 +212,7 @@ python -m examples.quickstart
 python -m experiments.package_vslice
 python -m experiments.db_vslice
 python -m experiments.filter_receipt
+python -m experiments.sql_corpus
 python -m mycelium --help
 python -m mycelium serve-snapshots --help
 node integrations/vant/bin/mycelium-db.js --help
@@ -1195,6 +1197,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`,
   `tests/test_transactions.py`, `tests/test_http_api.py`; report:
   `labs/reports/T178_SQL_TRANSACTIONS.md`.
+- T179: the PostgreSQL corpus is `sql/corpus/postgres/corpus.json` (36 cases).
+  Run `python -m experiments.sql_corpus`; it writes
+  `labs/data/sql_corpus_receipt.json`. The dev extra includes `pg8000`, and
+  `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire.
+  `Engine.execute` now marks a transaction failed on any statement error, so
+  direct engine use and pgwire agree; `ROLLBACK TO SAVEPOINT` still recovers.
+  Report: `labs/reports/T179_SQL_CORPUS.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and
