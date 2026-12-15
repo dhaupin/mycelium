@@ -86,6 +86,7 @@ KEYWORDS = {
     "EXISTS",
     "LATERAL",
     "NATURAL",
+    "COLLATE",
 }
 
 CLAUSE_KEYWORDS = {
@@ -232,7 +233,7 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
                 break
         if matched:
             continue
-        if char in "(),;.*+-/=<>":
+        if char in "(),;.*+-/=<>@":
             tokens.append(Token("PUNCT", char))
             index += 1
             continue
@@ -254,6 +255,11 @@ class Literal:
 @dataclass(frozen=True)
 class Param:
     name: int | str
+
+
+@dataclass(frozen=True)
+class VariableRef:
+    name: str
 
 
 @dataclass(frozen=True)
@@ -390,6 +396,8 @@ class ExplainStatement:
 @dataclass(frozen=True)
 class ShowStatement:
     name: str
+    table: str | None = None
+    pattern: str | None = None
 
 
 @dataclass(frozen=True)
@@ -480,6 +488,25 @@ class Parser:
             ):
                 self.advance()
                 return ShowStatement("tables")
+            if (
+                self.peek().value.upper() in ("SESSION", "GLOBAL")
+                and self.peek(1).value.upper() == "VARIABLES"
+            ):
+                self.advance()
+            if self.peek().value.upper() == "VARIABLES":
+                self.advance()
+                return ShowStatement("variables", pattern=self.parse_show_pattern())
+            if self.peek().value.upper() in ("COLUMNS", "FIELDS"):
+                self.advance()
+                if not (self.match_keyword("FROM") or self.match_keyword("IN")):
+                    raise SQLSyntaxError("SHOW COLUMNS requires FROM")
+                table = self.parse_identifier()
+                return ShowStatement(
+                    "columns", table=table, pattern=self.parse_show_pattern()
+                )
+            if self.peek().value.upper() in ("WARNINGS", "ERRORS"):
+                name = self.advance().value.lower()
+                return ShowStatement(name)
             name = self.parse_identifier()
             return ShowStatement(name)
         if token.kind == "KEYWORD" and token.value == "SET":
@@ -488,18 +515,31 @@ class Parser:
                 return SetStatement("all")
             if self.peek().value.upper() == "NAMES":
                 self.advance()
-                return SetStatement("names", self.parse_expression())
+                value = self.parse_expression()
+                if self.match_keyword("COLLATE"):
+                    self.parse_expression()
+                return SetStatement("names", value)
             if self.peek().value.upper() == "CHARACTER":
                 self.advance()
                 self.match_keyword("SET")
                 return SetStatement("character_set", self.parse_expression())
+            if self.match("PUNCT", "@"):
+                self.match("PUNCT", "@")
+                return SetStatement(self.parse_variable_name(), self.parse_set_value())
+            if self.peek().value.upper() == "TRANSACTION":
+                self.advance()
+                while self.peek().kind != "EOF":
+                    self.advance()
+                return SetStatement("transaction", None)
             if self.peek().value.upper() in ("SESSION", "LOCAL", "GLOBAL"):
                 self.advance()
+                if self.peek().value.upper() == "TRANSACTION":
+                    self.advance()
+                    while self.peek().kind != "EOF":
+                        self.advance()
+                    return SetStatement("transaction", None)
             name = self.parse_identifier()
-            value = None
-            if self.match("PUNCT", "=") or self.match_keyword("TO"):
-                value = self.parse_expression()
-            return SetStatement(name, value)
+            return SetStatement(name, self.parse_set_value())
         if token.kind == "KEYWORD" and token.value == "BEGIN":
             self.advance()
             self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
@@ -661,6 +701,25 @@ class Parser:
                 f"RETURNING is not supported by the {self.dialect.name} dialect"
             )
         return tuple(self.parse_select_items())
+
+    def parse_show_pattern(self) -> str | None:
+        if not self.match_keyword("LIKE"):
+            return None
+        value = self.parse_expression()
+        if not isinstance(value, Literal) or not isinstance(value.value, str):
+            raise SQLSyntaxError("SHOW ... LIKE requires a string literal")
+        return value.value
+
+    def parse_variable_name(self) -> str:
+        parts = [self.parse_identifier()]
+        while self.match("PUNCT", "."):
+            parts.append(self.parse_identifier())
+        return ".".join(parts)
+
+    def parse_set_value(self):
+        if self.match("PUNCT", "=") or self.match_keyword("TO"):
+            return self.parse_expression()
+        return None
 
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")
@@ -931,6 +990,10 @@ class Parser:
         if token.kind == "PARAM":
             self.advance()
             return Param(int(token.value))
+        if self.match("PUNCT", "@"):
+            if not self.match("PUNCT", "@"):
+                raise SQLSyntaxError("user variables are not supported")
+            return VariableRef(self.parse_variable_name())
         if token.kind == "NAMED_PARAM":
             self.advance()
             return Param(token.value)

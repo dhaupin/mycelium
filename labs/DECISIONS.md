@@ -798,3 +798,40 @@ Consequences: do not start SQ1 before C7b is reviewed. Do not add SQLite grammar
 to the MySQL adapter. The MySQL wire receipt and the named client tests are the
 evidence for C7b; a passing grammar corpus is not enough. Redshift, Athena, and
 Spark stay behind both doors.
+
+## ADR-58 - MySQL wire hardening: prepared statements in, TLS at the proxy
+
+Context: C7b asks whether the MySQL door needs server-side prepared statements
+and how it handles TLS. The door is a local, trust-auth protocol adapter over
+the shared SQL engine, not a network perimeter.
+
+Decision:
+
+1. Implement `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, and
+   `COM_STMT_RESET` with typed integer, float, decimal, string, blob, bit, and
+   null parameters and binary result rows. Reject cursors
+   (`COM_STMT_FETCH`), `COM_STMT_SEND_LONG_DATA`, and non-zero execute flags
+   with error `1235`.
+2. Certify prepared statements with MySQL Connector/Python
+   (`cursor(prepared=True)`). PyMySQL remains the text-protocol client; it does
+   not use prepared statements.
+3. Do not terminate TLS in-process. Do not advertise `CLIENT_SSL`. A client
+   that sends an SSL request fails closed with SQLSTATE `08S01`. Deploy behind
+   a trusted proxy that terminates TLS, or run on a trusted local network with
+   TLS disabled.
+4. Add `COM_FIELD_LIST`, `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`,
+   `SHOW WARNINGS|ERRORS`, a documented `@@variable` set, and
+   `information_schema.schemata`. These are the small metadata surface clients
+   probe at startup, not a claim of full MySQL catalog parity.
+
+Why: prepared statements are the main client feature that was missing, and the
+shared engine already accepts positional parameters. TLS belongs at the proxy
+because certificate lifecycle, ALPN, and trust configuration are deployment
+concerns, and adding them inside an asyncio trust-auth door would enlarge the
+security surface without changing the SQL contract.
+
+Consequences: a client that requires in-process TLS or server-side cursors must
+use a proxy or a different door. The wire receipt now has a separate
+prepared/metadata receipt (`mycelium-mysql-prepared@1`) alongside the existing
+text-protocol receipt. Compression and full `information_schema` parity remain
+out of scope. SQLite/D1 SQ0 can start after this gate.

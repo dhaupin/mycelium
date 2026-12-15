@@ -41,6 +41,10 @@ MYSQL_FUNCTIONS = frozenset(
     {
         "version",
         "current_database",
+        "database",
+        "user",
+        "current_user",
+        "connection_id",
         "vector_distance",
         "lower",
         "upper",

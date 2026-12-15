@@ -1,0 +1,144 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 6,
+    "total": 6
+  },
+  "client": "mysql-connector-python",
+  "client_version": "26.10.0",
+  "dialect": "mysql",
+  "format": "mycelium-mysql-prepared@1",
+  "generated_at": "2026-12-15T05:41:57+00:00",
+  "results": [
+    {
+      "id": "prepared-select",
+      "passed": true,
+      "value": {
+        "columns": [
+          "id",
+          "title",
+          "price"
+        ],
+        "rows": [
+          [
+            "b",
+            "beta",
+            20
+          ],
+          [
+            "a",
+            "alpha",
+            10
+          ]
+        ]
+      }
+    },
+    {
+      "id": "prepared-write",
+      "passed": true,
+      "value": [
+        [
+          "d",
+          "delta2",
+          41
+        ]
+      ]
+    },
+    {
+      "id": "show-variables",
+      "passed": true,
+      "value": [
+        [
+          "version",
+          "8.0.36-mycelium"
+        ],
+        [
+          "version_comment",
+          "MyceliumDB MySQL-compatible wire"
+        ]
+      ]
+    },
+    {
+      "id": "show-columns",
+      "passed": true,
+      "value": [
+        [
+          "id",
+          "text",
+          "NO",
+          "PRI",
+          null,
+          ""
+        ],
+        [
+          "embedding",
+          "vector",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "tenant",
+          "text",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "title",
+          "text",
+          "NO",
+          "",
+          null,
+          ""
+        ],
+        [
+          "price",
+          "bigint",
+          "NO",
+          "",
+          null,
+          ""
+        ]
+      ]
+    },
+    {
+      "id": "system-variables",
+      "passed": true,
+      "value": [
+        [
+          "MyceliumDB MySQL-compatible wire",
+          "mycelium",
+          "mycelium@localhost",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "information-schema-schemata",
+      "passed": true,
+      "value": {
+        "columns": [
+          "catalog_name",
+          "schema_name",
+          "default_character_set_name",
+          "default_collation_name",
+          "sql_path"
+        ],
+        "rows": [
+          [
+            "def",
+            "mycelium",
+            "utf8mb4",
+            "utf8mb4_general_ci",
+            null
+          ]
+        ]
+      }
+    }
+  ],
+  "server_version": "8.0.36-mycelium",
+  "wire": "mysql"
+}

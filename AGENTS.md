@@ -1260,10 +1260,28 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   defaults to port 3306. `pymysql>=1.1` is in the dev extra. Tests:
   `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt:
   `labs/data/mysql_wire_receipt.json` (9/9); docs: `docs/SQL.md`; report:
-  `labs/reports/T186_MYSQL_WIRE.md`. Not done: prepared statements, TLS,
-  compression, `COM_FIELD_LIST`, full `information_schema`/`SHOW VARIABLES`.
-- Sequence: MySQL first, SQLite second. C7b wire hardening is next; SQLite
-  starts at SQ0 only after that gate.
+  `labs/reports/T186_MYSQL_WIRE.md`.
+- T187: MySQL wire hardening (C7b). `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET`
+  use typed integer, float, decimal, string, blob, bit, and null parameters and
+  binary rows. `COM_FIELD_LIST`, `SHOW VARIABLES|COLUMNS|FIELDS|WARNINGS`,
+  `@@variable`, `SET NAMES ... COLLATE ...`, and
+  `information_schema.schemata` are live. TLS terminates at a proxy; the door
+  does not advertise `CLIENT_SSL`. Cursors and long data fail with `1235`.
+  `mysql-connector-python>=9.0` joins the dev extra. Tests:
+  `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`,
+  `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
+  (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
+  ADR-58.
+- SQ0: SQLite/D1 corpus and unsupported list are committed.
+  `sql/corpus/sqlite/corpus.json` has 21 cases / 29 steps;
+  `planned.json` has 14 features by gate; `unsupported.json` has 15 features
+  (8 never, 7 later). `python -m experiments.sqlite_corpus` writes
+  `labs/data/sqlite_corpus_plan.json`; tests: `tests/test_sqlite_corpus.py`;
+  report: `labs/reports/SQ0_SQLITE_CORPUS.md`. The SQLite dialect is not
+  implemented: `DIALECTS` has no `sqlite`, and the corpus runner refuses the
+  planned dialect.
+- Sequence: MySQL first, SQLite second. C7b and SQ0 are closed; SQ1 (SQLite L0
+  `SELECT` dialect adapter) is next.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

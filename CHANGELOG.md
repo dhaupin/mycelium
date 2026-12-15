@@ -69,10 +69,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
   auth, `COM_QUERY` text result sets, OK/ERR/EOF packets, `COM_PING`,
   `COM_INIT_DB`, multi-statement status flags, and SQLSTATE-to-MySQL error
   numbers. PyMySQL certifies the door, and
-  `python -m experiments.mysql_wire_receipt` writes a 9/9 receipt. Prepared
-  statements, TLS, compression, `COM_FIELD_LIST`, and the full
-  `information_schema` / `SHOW VARIABLES` surface remain open for C7b. Report:
+  `python -m experiments.mysql_wire_receipt` writes a 9/9 receipt. Report:
   `labs/reports/T186_MYSQL_WIRE.md`.
+- **MySQL wire hardening (T187).** `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`,
+  `COM_STMT_CLOSE`, and `COM_STMT_RESET` support typed integer, float,
+  decimal, string, blob, bit, and null parameters and binary result rows.
+  `COM_FIELD_LIST`, `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`,
+  `SHOW WARNINGS|ERRORS`, `@@variable`, and `information_schema.schemata` are
+  live. MySQL Connector/Python certifies prepared statements with a 6/6
+  receipt. TLS terminates at a trusted proxy; the door does not advertise
+  `CLIENT_SSL`. Compression, cursors, long data, and full catalog parity remain
+  out of scope. Report: `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58.
+- **SQLite/D1 corpus (SQ0).** `sql/corpus/sqlite/corpus.json` collects 21
+  executable cases and 29 steps for the SQLite dialect: reads, parameters,
+  aggregates, joins, CTEs, subqueries, writes, `ON CONFLICT` upsert/do-nothing,
+  and `INSERT OR REPLACE`. `planned.json` lists 14 features by gate;
+  `unsupported.json` lists 15 features (8 never, 7 later).
+  `python -m experiments.sqlite_corpus` writes the plan receipt. The SQLite
+  dialect is not implemented yet. Report: `labs/reports/SQ0_SQLITE_CORPUS.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

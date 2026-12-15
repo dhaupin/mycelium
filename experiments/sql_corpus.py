@@ -31,11 +31,14 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATHS = {
     "postgres": ROOT / "sql/corpus/postgres/corpus.json",
     "mysql": ROOT / "sql/corpus/mysql/corpus.json",
+    "sqlite": ROOT / "sql/corpus/sqlite/corpus.json",
 }
 RECEIPT_PATHS = {
     "postgres": ROOT / "labs/data/sql_corpus_receipt.json",
     "mysql": ROOT / "labs/data/sql_corpus_mysql_receipt.json",
+    "sqlite": ROOT / "labs/data/sql_corpus_sqlite_receipt.json",
 }
+PLANNED_DIALECTS = {"sqlite"}
 CORPUS_PATH = CORPUS_PATHS["postgres"]
 RECEIPT_PATH = RECEIPT_PATHS["postgres"]
 FORMAT = "mycelium-sql-corpus@1"
@@ -56,13 +59,18 @@ def _finite(value) -> None:
             _finite(item)
 
 
-def load_corpus(path: Path = CORPUS_PATH, dialect: str | None = None) -> dict:
+def load_corpus(
+    path: Path = CORPUS_PATH,
+    dialect: str | None = None,
+    *,
+    allow_planned: bool = False,
+) -> dict:
     corpus = json.loads(path.read_text(encoding="utf-8"))
     _finite(corpus)
     if corpus.get("version") != 1:
         raise ValueError("unsupported SQL corpus version")
     name = corpus.get("dialect")
-    if name not in DIALECTS:
+    if name not in DIALECTS and not (allow_planned and name in PLANNED_DIALECTS):
         raise ValueError(f"SQL corpus dialect must be one of {sorted(DIALECTS)}")
     if dialect is not None and name != dialect:
         raise ValueError(f"SQL corpus dialect is {name!r}, not {dialect!r}")
@@ -336,7 +344,11 @@ def run_corpus(
     receipt_path: Path | None = None,
     dialect: str | None = None,
 ) -> dict:
-    corpus = load_corpus(corpus_path, dialect)
+    corpus = load_corpus(corpus_path, dialect, allow_planned=True)
+    if corpus["dialect"] in PLANNED_DIALECTS:
+        raise ValueError(
+            f"SQL dialect {corpus['dialect']!r} is planned but not implemented"
+        )
     if receipt_path is None:
         receipt_path = RECEIPT_PATHS[corpus["dialect"]]
     results = []
@@ -385,12 +397,16 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     dialect = args.dialect or ("postgres" if args.corpus is None else None)
     corpus_path = args.corpus or CORPUS_PATHS[dialect]
-    receipt = run_corpus(
-        corpus_path,
-        write=not args.no_write,
-        receipt_path=args.out,
-        dialect=dialect,
-    )
+    try:
+        receipt = run_corpus(
+            corpus_path,
+            write=not args.no_write,
+            receipt_path=args.out,
+            dialect=dialect,
+        )
+    except ValueError as error:
+        print(f"error: {error}")
+        return 2
     if args.json:
         print(json.dumps(receipt, indent=2, sort_keys=True))
     else:

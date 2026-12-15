@@ -17,9 +17,14 @@ from mycelium.sql.mysql_wire import (
     CLIENT_PLUGIN_AUTH,
     CLIENT_PROTOCOL_41,
     CLIENT_SECURE_CONNECTION,
+    CLIENT_SSL,
     CLIENT_TRANSACTIONS,
+    COM_FIELD_LIST,
     COM_PING,
     COM_QUERY,
+    COM_STMT_CLOSE,
+    COM_STMT_EXECUTE,
+    COM_STMT_PREPARE,
     MySqlServer,
 )
 
@@ -143,6 +148,110 @@ async def query(reader, writer, sql):
     return await read_result(reader)
 
 
+async def field_list(reader, writer, table, pattern="%"):
+    payload = (
+        bytes([COM_FIELD_LIST])
+        + table.encode("utf-8")
+        + b"\x00"
+        + pattern.encode("utf-8")
+        + b"\x00"
+    )
+    write_packet(writer, payload, 0)
+    await writer.drain()
+    names = []
+    while True:
+        _, packet = await read_packet(reader)
+        if packet[0] == 0xFE and len(packet) < 9:
+            return names
+        names.append(_column_name(packet))
+
+
+async def prepare(reader, writer, sql):
+    write_packet(writer, bytes([COM_STMT_PREPARE]) + sql.encode("utf-8"), 0)
+    await writer.drain()
+    _, packet = await read_packet(reader)
+    assert packet[0] == 0
+    statement_id = struct.unpack_from("<I", packet, 1)[0]
+    num_columns = struct.unpack_from("<H", packet, 5)[0]
+    num_params = struct.unpack_from("<H", packet, 7)[0]
+    param_names = []
+    for _ in range(num_params):
+        _, definition = await read_packet(reader)
+        param_names.append(_column_name(definition))
+    if num_params:
+        _, eof = await read_packet(reader)
+        assert eof[0] == 0xFE
+    columns = []
+    for _ in range(num_columns):
+        _, definition = await read_packet(reader)
+        columns.append(_column_name(definition))
+    if num_columns:
+        _, eof = await read_packet(reader)
+        assert eof[0] == 0xFE
+    return statement_id, num_params, columns, param_names
+
+
+async def send_execute(writer, statement_id, params):
+    null_bitmap = bytearray((len(params) + 7) // 8)
+    types = b""
+    values = b""
+    for index, value in enumerate(params):
+        if value is None:
+            null_bitmap[index // 8] |= 1 << (index % 8)
+            types += bytes([0x06, 0x00])
+        elif isinstance(value, int):
+            types += bytes([0x08, 0x00])
+            values += struct.pack("<q", value)
+        else:
+            raw = str(value).encode("utf-8")
+            types += bytes([0xFE, 0x00])
+            values += bytes([len(raw)]) + raw
+    payload = (
+        bytes([COM_STMT_EXECUTE])
+        + struct.pack("<I", statement_id)
+        + b"\x00"
+        + struct.pack("<I", 1)
+        + bytes(null_bitmap)
+        + b"\x01"
+        + types
+        + values
+    )
+    write_packet(writer, payload, 0)
+    await writer.drain()
+
+
+async def read_binary_result(reader, string_columns):
+    _, first = await read_packet(reader)
+    if first[0] == 0xFF:
+        return {"error": (struct.unpack_from("<H", first, 1)[0], first[9:].decode("utf-8"))}
+    count, _ = _read_lenenc(first, 0)
+    columns = []
+    for _ in range(count):
+        _, definition = await read_packet(reader)
+        columns.append(_column_name(definition))
+    _, eof = await read_packet(reader)
+    assert eof[0] == 0xFE
+    rows = []
+    while True:
+        _, packet = await read_packet(reader)
+        if packet[0] == 0xFE and len(packet) < 9:
+            break
+        offset = 1
+        null_bitmap = packet[offset : offset + (count + 7) // 8]
+        offset += (count + 7) // 8
+        values = []
+        for index in range(count):
+            if null_bitmap[index // 8] & (1 << (index % 8)):
+                values.append(None)
+            elif index in string_columns:
+                value, offset = _read_lenenc_str(packet, offset)
+                values.append(value.decode("utf-8"))
+            else:
+                raise AssertionError("test only decodes string columns")
+        rows.append(tuple(values))
+    return {"columns": columns, "rows": rows}
+
+
 async def scenario(tmp_path):
     db = MyceliumDB.open(
         tmp_path / "mysql-wire.npz",
@@ -184,6 +293,84 @@ async def scenario(tmp_path):
         assert result["rows"] == [("documents",)]
 
         result = await query(
+            reader, writer, "SHOW VARIABLES LIKE 'version%'"
+        )
+        assert result["columns"] == ["Variable_name", "Value"]
+        assert result["rows"] == [
+            ("version", "8.0.36-mycelium"),
+            ("version_comment", "MyceliumDB MySQL-compatible wire"),
+        ]
+
+        result = await query(reader, writer, "SHOW COLUMNS FROM documents")
+        assert result["columns"] == [
+            "Field",
+            "Type",
+            "Null",
+            "Key",
+            "Default",
+            "Extra",
+        ]
+        assert result["rows"][0] == ("id", "text", "NO", "PRI", None, "")
+        assert result["rows"][1] == ("embedding", "vector", "NO", "", None, "")
+
+        result = await query(
+            reader,
+            writer,
+            "SELECT @@version_comment, @@sql_mode, DATABASE(), USER()",
+        )
+        assert result["rows"][0][0] == "MyceliumDB MySQL-compatible wire"
+        assert result["rows"][0][2:] == ("mycelium", "mycelium@localhost")
+
+        result = await query(
+            reader, writer, "SELECT * FROM information_schema.schemata"
+        )
+        assert result["columns"] == [
+            "catalog_name",
+            "schema_name",
+            "default_character_set_name",
+            "default_collation_name",
+            "sql_path",
+        ]
+        assert result["rows"] == [
+            ("def", "mycelium", "utf8mb4", "utf8mb4_general_ci", None)
+        ]
+
+        assert await field_list(reader, writer, "documents") == [
+            "id",
+            "embedding",
+            "tenant",
+            "title",
+            "price",
+        ]
+        assert await field_list(reader, writer, "documents", "t%") == [
+            "tenant",
+            "title",
+        ]
+
+        statement_id, num_params, columns, param_names = await prepare(
+            reader,
+            writer,
+            "SELECT id, title FROM documents WHERE tenant = ? ORDER BY price DESC",
+        )
+        assert num_params == 1
+        assert columns == ["id", "title"]
+        assert param_names == ["?"]
+        await send_execute(writer, statement_id, ["t1"])
+        result = await read_binary_result(reader, {0, 1})
+        assert result["columns"] == ["id", "title"]
+        assert result["rows"] == [("b", "beta"), ("a", "alpha")]
+
+        write_packet(
+            writer,
+            bytes([COM_STMT_CLOSE]) + struct.pack("<I", statement_id),
+            0,
+        )
+        await writer.drain()
+        await send_execute(writer, statement_id, ["t1"])
+        result = await read_binary_result(reader, set())
+        assert result["error"][0] == 1235
+
+        result = await query(
             reader,
             writer,
             "INSERT INTO documents (id, embedding, title) "
@@ -213,6 +400,26 @@ async def scenario(tmp_path):
             "VALUES ('d', '[0,0,0,1]') RETURNING id"
         )
         assert result["error"][0] == 1064
+
+        ssl_reader, ssl_writer = await asyncio.open_connection(
+            "127.0.0.1", server.port
+        )
+        try:
+            await read_packet(ssl_reader)
+            ssl_payload = (
+                struct.pack("<I", CLIENT_SSL | CLIENT_PROTOCOL_41)
+                + struct.pack("<I", 0)
+                + bytes([0x21])
+                + b"\x00" * 23
+            )
+            write_packet(ssl_writer, ssl_payload, 1)
+            await ssl_writer.drain()
+            _, error = await read_packet(ssl_reader)
+            assert error[0] == 0xFF
+            assert error[4:9] == b"08S01"
+        finally:
+            ssl_writer.close()
+            await ssl_writer.wait_closed()
 
         plain_reader, plain_writer = await asyncio.open_connection(
             "127.0.0.1", server.port

@@ -57,10 +57,38 @@ from .parser import (
     TupleExpr,
     Unary,
     UpdateStatement,
+    VariableRef,
     parse,
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
+
+MYSQL_VARIABLES = {
+    "autocommit": "ON",
+    "character_set_client": "utf8mb4",
+    "character_set_connection": "utf8mb4",
+    "character_set_database": "utf8mb4",
+    "character_set_results": "utf8mb4",
+    "character_set_server": "utf8mb4",
+    "collation_connection": "utf8mb4_general_ci",
+    "collation_database": "utf8mb4_general_ci",
+    "collation_server": "utf8mb4_general_ci",
+    "init_connect": "",
+    "interactive_timeout": "28800",
+    "license": "MIT",
+    "lower_case_table_names": "0",
+    "max_allowed_packet": "16777216",
+    "sql_mode": (
+        "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,"
+        "ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
+    ),
+    "system_time_zone": "UTC",
+    "time_zone": "+00:00",
+    "transaction_isolation": "READ-COMMITTED",
+    "version": "8.0.36-mycelium",
+    "version_comment": "MyceliumDB MySQL-compatible wire",
+    "wait_timeout": "28800",
+}
 
 
 class SQLError(ValueError):
@@ -88,6 +116,7 @@ MAX_JOIN_ROWS = 1_000_000
 _VIRTUAL_NAMES = {
     "tables",
     "columns",
+    "schemata",
     "pg_tables",
     "pg_class",
     "pg_attribute",
@@ -179,6 +208,16 @@ def _bare_name(name: str) -> str:
     return name.split(".")[-1].lower()
 
 
+def _like_matches(name: str, pattern: str | None) -> bool:
+    if not pattern or pattern == "%":
+        return True
+    regex = "".join(
+        ".*" if char == "%" else "." if char == "_" else re.escape(char)
+        for char in pattern
+    )
+    return re.match(f"^{regex}$", name, re.IGNORECASE) is not None
+
+
 def _oid_for_type(data_type: str) -> int:
     return type_oid(data_type)
 
@@ -200,6 +239,8 @@ def _name_of(expression) -> str:
         return expression.name.split(".")[-1]
     if isinstance(expression, Function):
         return expression.name.split(".")[-1]
+    if isinstance(expression, VariableRef):
+        return expression.name
     return "?column?"
 
 
@@ -559,7 +600,7 @@ class Engine:
         if isinstance(statement, ExplainStatement):
             return (ResultColumn("QUERY PLAN", OID_JSON, -1),)
         if isinstance(statement, ShowStatement):
-            return (ResultColumn(statement.name, OID_TEXT, -1),)
+            return self._show_columns(statement)
         return ()
 
     def _param(self, params, name) -> object:
@@ -573,11 +614,35 @@ class Engine:
             raise SQLError(f"missing parameter :{name}", "42P02")
         return params[name]
 
+    def _variable(self, name: str) -> str:
+        if self.dialect.name != "mysql":
+            raise SQLError(f"unknown system variable: {name}", "42704")
+        key = name.lower()
+        for prefix in ("session.", "global.", "local."):
+            if key.startswith(prefix):
+                key = key[len(prefix) :]
+                break
+        if key not in MYSQL_VARIABLES:
+            raise SQLError(f"unknown system variable: {key}", "42704")
+        return MYSQL_VARIABLES[key]
+
     def _table(self, name: str) -> Table:
         try:
             return self.catalog.table(name)
         except KeyError as error:
             raise SQLError(f"relation does not exist: {name}", "42P01") from error
+
+    def field_list(
+        self, table_name: str, pattern: str | None = None
+    ) -> tuple[ResultColumn, ...]:
+        table = self._table(table_name)
+        columns = []
+        for column in table.columns:
+            if not _like_matches(column.name, pattern):
+                continue
+            oid = _oid_for_type(column.data_type)
+            columns.append(ResultColumn(column.name, oid, TYPE_SIZES[oid]))
+        return tuple(columns)
 
     def _write_check(self, statement: str) -> None:
         if getattr(self.db, "readonly", False):
@@ -741,6 +806,8 @@ class Engine:
             return self.catalog.information_schema_tables()
         if lowered in ("information_schema.columns", "columns"):
             return self.catalog.information_schema_columns()
+        if lowered in ("information_schema.schemata", "schemata"):
+            return self.catalog.information_schema_schemata()
         if lowered in ("pg_catalog.pg_namespace", "pg_namespace"):
             return self.catalog.pg_namespace()
         if lowered in ("pg_catalog.pg_class", "pg_class"):
@@ -905,6 +972,8 @@ class Engine:
             return self._source_oid(expression, sources)
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
+        if isinstance(expression, VariableRef):
+            return OID_TEXT
         if isinstance(expression, Exists):
             return OID_BOOL
         if isinstance(expression, SubqueryExpr):
@@ -1746,6 +1815,8 @@ class Engine:
             return expression.value
         if isinstance(expression, Param):
             return self._param(params, expression.name)
+        if isinstance(expression, VariableRef):
+            return self._variable(expression.name)
         if isinstance(expression, SubqueryExpr):
             previous_scope = self._cte_scope
             try:
@@ -1939,12 +2010,16 @@ class Engine:
         ]
         if name in ("version", "pg_version"):
             if self.dialect.name == "mysql":
-                return "8.0.36-mycelium"
+                return MYSQL_VARIABLES["version"]
             return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
         if name == "current_schema":
             return "public"
-        if name == "current_database":
+        if name in ("current_database", "database"):
             return "mycelium"
+        if name in ("user", "current_user"):
+            return "mycelium@localhost"
+        if name == "connection_id":
+            return 1
         if name == "current_setting" and len(args) >= 1:
             key = str(args[0]).lower()
             settings = {
@@ -2005,8 +2080,35 @@ class Engine:
             return None if args[0] == args[1] else args[0]
         raise SQLError(f"function does not exist: {expression.name}", "42883")
 
+    def _show_columns(self, statement: ShowStatement) -> tuple[ResultColumn, ...]:
+        name = statement.name.lower()
+        if name == "tables":
+            return (ResultColumn("Tables_in_mycelium", OID_TEXT, -1),)
+        if name == "variables":
+            return (
+                ResultColumn("Variable_name", OID_TEXT, -1),
+                ResultColumn("Value", OID_TEXT, -1),
+            )
+        if name in ("warnings", "errors"):
+            return (
+                ResultColumn("Level", OID_TEXT, -1),
+                ResultColumn("Code", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("Message", OID_TEXT, -1),
+            )
+        if name in ("columns", "fields"):
+            return (
+                ResultColumn("Field", OID_TEXT, -1),
+                ResultColumn("Type", OID_TEXT, -1),
+                ResultColumn("Null", OID_TEXT, -1),
+                ResultColumn("Key", OID_TEXT, -1),
+                ResultColumn("Default", OID_TEXT, -1),
+                ResultColumn("Extra", OID_TEXT, -1),
+            )
+        return (ResultColumn(statement.name, OID_TEXT, -1),)
+
     def _show(self, statement: ShowStatement) -> Result:
         name = statement.name.lower()
+        columns = self._show_columns(statement)
         if name == "tables" and self.dialect.show_tables:
             rows = tuple(
                 (table.name,)
@@ -2014,9 +2116,35 @@ class Engine:
                     self.catalog.tables.values(), key=lambda item: item.name
                 )
             )
-            return Result(
-                (ResultColumn("Tables_in_mycelium", OID_TEXT, -1),), rows, "SHOW"
+            return Result(columns, rows, "SHOW")
+        if name == "variables" and self.dialect.name == "mysql":
+            rows = tuple(
+                (key, value)
+                for key, value in sorted(MYSQL_VARIABLES.items())
+                if _like_matches(key, statement.pattern)
             )
+            return Result(columns, rows, "SHOW")
+        if name in ("warnings", "errors") and self.dialect.name == "mysql":
+            return Result(columns, (), "SHOW")
+        if name in ("columns", "fields") and self.dialect.name == "mysql":
+            if statement.table is None:
+                raise SQLError("SHOW COLUMNS requires a table", "42601")
+            table = self._table(statement.table)
+            rows = []
+            for column in table.columns:
+                if not _like_matches(column.name, statement.pattern):
+                    continue
+                rows.append(
+                    (
+                        column.name,
+                        column.data_type,
+                        "YES" if column.nullable else "NO",
+                        "PRI" if column.name == table.key else "",
+                        None,
+                        "",
+                    )
+                )
+            return Result(columns, tuple(rows), "SHOW")
         values = {
             "server_version": "16.0",
             "server_version_num": "160000",
@@ -2028,4 +2156,4 @@ class Engine:
         }
         if name not in values:
             raise SQLError(f"unrecognized configuration parameter: {name}", "42704")
-        return Result((ResultColumn(name, OID_TEXT, -1),), ((values[name],),), "SHOW")
+        return Result(columns, ((values[name],),), "SHOW")
