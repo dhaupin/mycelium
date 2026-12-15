@@ -20,9 +20,9 @@ from pathlib import Path
 import mysql.connector
 
 from mycelium import MyceliumDB
-from mycelium.adapters.sql.catalog import Catalog
-from mycelium.adapters.sql.executor import Engine
-from mycelium.connectors.sql.mysql_wire_server import MySqlServer, SERVER_VERSION
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+from mycelium_ext.connectors.sql.mysql_wire_server import MySqlServer, SERVER_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT_PATH = ROOT / "labs/data/mysql_prepared_receipt.json"

@@ -11,8 +11,9 @@ A connector owns the door. It handles transport, handshake, authentication,
 principal binding, session state, and protocol errors. It calls an adapter for
 semantics and the store for data. It does not own SQL grammar or value coercion.
 
-The base contract is `mycelium.connectors.base.Connector`. The pgwire, MySQL
-wire, D1, and HTTP surfaces are the built-in examples.
+The base contract is `mycelium_ext.connectors.base.Connector`. The pgwire, MySQL
+wire, D1, and HTTP surfaces are the built-in examples. Connectors live in the
+optional `mycelium_ext` package; the core `mycelium` package never imports them.
 
 ## Manifest
 
@@ -45,7 +46,7 @@ session or binding, not in ad hoc manifest keys.
 ## Registration
 
 ```python
-from mycelium.connectors import Connector, ConnectorSpec, register_connector
+from mycelium_ext.connectors import Connector, ConnectorSpec, register_connector
 
 class DemoConnector(Connector):
     spec = ConnectorSpec(
@@ -79,7 +80,7 @@ columns. A binding must expose `describe()` so session metadata stays JSON-safe.
 binding, transaction flag, and prepared names. It never stores raw secrets.
 
 ```python
-from mycelium.connectors import Binding, Principal, Session
+from mycelium_ext.connectors import Binding, Principal, Session
 
 session = Session(
     "demo.tcp",
@@ -99,7 +100,7 @@ factory and can be overridden when a protocol needs more state.
 
 ## The matrix
 
-`mycelium.connectors.connector_matrix()` lists every connector x adapter pair.
+`mycelium_ext.connectors.connector_matrix()` lists every connector x adapter pair.
 A pair is `supported` only when `default_adapter` matches or the connector
 declares that it is adapter-agnostic. `experiments/connector_matrix.py` writes
 the receipt and `--check` gates it.
@@ -124,7 +125,7 @@ one connector. Do not encode a 1:1 assumption in the registry.
 
 ## Adding a connector
 
-1. Add `mycelium/connectors/<family>/` with the family base and one module per
+1. Add `mycelium_ext/connectors/<family>/` with the family base and one module per
    connector.
 2. Define a `ConnectorSpec` and a `Connector` subclass.
 3. Implement `create_server()` when the connector owns a listener, or document

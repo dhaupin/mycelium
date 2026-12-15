@@ -43,7 +43,7 @@ D1_UNSUPPORTED_STATEMENTS = (
 
 
 class D1Mixin:
-    """Route helpers mixed into ``mycelium.http_api._Handler``."""
+    """Route helpers mixed into ``mycelium_ext.connectors.http_api_server._Handler``."""
 
     def _d1(self, endpoint: str):
         try:
@@ -195,6 +195,6 @@ class D1Connector(Connector):
         }
 
     def create_server(self, engine, host: str = "127.0.0.1", port: int = 0, **options):
-        from ...http_api import HttpApiServer
+        from ..http_api_server import HttpApiServer
 
         return HttpApiServer(engine.db, engine=engine, host=host, port=port, **options)

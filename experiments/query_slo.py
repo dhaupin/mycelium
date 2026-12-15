@@ -24,7 +24,7 @@ import numpy as np
 
 from mycelium import __version__
 from mycelium.db import MyceliumDB
-from mycelium.http_api import HttpApiServer
+from mycelium_ext.connectors.http_api import HttpApiServer
 from mycelium.store import native
 
 SCHEMA = "mycelium-query-slo@1"
@@ -237,7 +237,7 @@ def run(args) -> dict:
     cluster = None
     try:
         if workers > 1:
-            from mycelium.http_replicas import HttpReplicaCluster
+            from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
             cluster = HttpReplicaCluster(
                 args.path,

@@ -10,7 +10,8 @@ description: "The typed sidecar process contract, function manifest, argument va
 `/srv` is the optional out-of-process bridge. It is for runtimes that should not
 be linked into the main Python process: a sidecar, a Julia kernel, or a future
 language runtime. It is not a second database and it never evaluates source
-text.
+text. The Python contract lives in `mycelium_ext.srv`; the core `mycelium`
+package never imports it.
 
 EFI means typed external functions. The sidecar exposes a closed registry of
 named functions. A caller sends a function name and a JSON object. The sidecar
@@ -67,7 +68,7 @@ The schema is [`schemas/srv.schema.json`](../schemas/srv.schema.json).
 ## Registration
 
 ```python
-from mycelium.srv import SrvFunction, SrvRegistry
+from mycelium_ext.srv import SrvFunction, SrvRegistry
 
 registry = SrvRegistry()
 registry.register(
@@ -131,7 +132,7 @@ source text.
 
 ## Built-in functions
 
-`mycelium.srv.builtin_registry()` registers:
+`mycelium_ext.srv.builtin_registry()` registers:
 
 | Name | Input | Output |
 | --- | --- | --- |

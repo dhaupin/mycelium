@@ -1,7 +1,7 @@
 """Run the SQL wire slice.
 
-    python -m mycelium.connectors.sql --db ./vectors.npz --table documents --port 5432
-    python -m mycelium.connectors.sql --db ./vectors.npz --wire mysql --port 3306
+    python -m mycelium_ext.connectors.sql --db ./vectors.npz --table documents --port 5432
+    python -m mycelium_ext.connectors.sql --db ./vectors.npz --wire mysql --port 3306
 
 The server uses trust authentication. Writes are enabled by default; pass
 `--read-only` to serve a read-only database. Bind it to localhost or a trusted
@@ -18,7 +18,7 @@ import argparse
 import asyncio
 import json
 
-from ...db import MyceliumDB
+from mycelium.db import MyceliumDB
 from ...adapters.sql.catalog import Catalog
 from ...adapters.sql.dialect import DIALECTS
 from ...adapters.sql.executor import Engine

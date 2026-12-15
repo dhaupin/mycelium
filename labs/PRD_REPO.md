@@ -68,7 +68,8 @@ then `web/functions` is correct and the static output must be a child such as
 │       ├── node/             # Node API, fs, locks, CLI
 │       ├── browser/          # browser API, memory/IndexedDB
 │       └── cli/              # shared CLI surface if needed
-├── mycelium/                 # Python package (keep at root for now)
+├── mycelium/                 # core Python package: DB, store, codecs, engine
+├── mycelium_ext/             # optional adapters, connectors, and /srv package
 ├── sql/
 │   ├── corpus/postgres/      # golden queries and expected results
 │   ├── corpus/mysql/         # MySQL grammar corpus

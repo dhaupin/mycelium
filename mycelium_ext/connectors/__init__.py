@@ -11,7 +11,7 @@ from .base import (
     validate_connector,
     validate_connector_spec,
 )
-from .http_api import HttpApiConnector
+from .http_api import HttpApiConnector, HttpApiServer
 from .sql import (
     D1Connector,
     D1Mixin,
@@ -87,6 +87,7 @@ __all__ = [
     "D1Connector",
     "D1Mixin",
     "HttpApiConnector",
+    "HttpApiServer",
     "MySqlWireConnector",
     "PgWireConnector",
     "Principal",

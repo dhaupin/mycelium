@@ -13,8 +13,8 @@ import argparse
 import json
 from pathlib import Path
 
-from mycelium.adapters import ADAPTERS
-from mycelium.connectors import CONNECTORS, connector_matrix
+from mycelium_ext.adapters import ADAPTERS
+from mycelium_ext.connectors import CONNECTORS, connector_matrix
 
 SCHEMA_VERSION = 1
 OUT = Path(__file__).resolve().parents[1] / "labs" / "data" / "connector_matrix.json"

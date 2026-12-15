@@ -7,7 +7,7 @@ import numpy as np
 
 from experiments.query_slo import evaluate_budget, latency_summary, percentile, run_load
 from mycelium.db import MyceliumDB
-from mycelium.http_api import HttpApiServer
+from mycelium_ext.connectors.http_api import HttpApiServer
 
 
 def test_percentile_handles_edges():

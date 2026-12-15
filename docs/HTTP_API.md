@@ -2,14 +2,16 @@
 permalink: http-api
 layout: default
 title: "JSON HTTP API (stage 2)"
-description: "mycelium/http_api.py is the stage-2 HTTP surface from the SQL decision record."
+description: "mycelium_ext/connectors/http_api_server.py is the stage-2 HTTP surface from the SQL decision record."
 ---
 
 # JSON HTTP API (stage 2)
 
-`mycelium/http_api.py` is the stage-2 HTTP surface from the SQL decision record.
+`mycelium_ext/connectors/http_api_server.py` is the stage-2 HTTP surface from the SQL decision record.
 It reuses the same `Engine`, `Catalog`, `SearchBudget`, and result objects as
 the PostgreSQL wire server. It is a small JSON API, not a second SQL parser.
+The server is part of the optional `mycelium_ext` package; the core `mycelium`
+package never imports it.
 
 The server is one collection, standard-library HTTP, JSON only, and optional
 bearer-token auth. Bind it to localhost or put it behind a trusted proxy.

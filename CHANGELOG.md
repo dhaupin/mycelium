@@ -11,18 +11,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
-  `mycelium/adapters/` owns the generic `Adapter` registry and the SQL family
-  under `adapters/sql/` (PostgreSQL, MySQL, SQLite, with SQLite affinity).
-  `mycelium/connectors/` owns `Connector`, `Principal`, `Binding`, `Session`,
-  and `ConnectorSpec`; `connectors/sql/` owns pgwire, mysql_wire, and D1, while
-  `connectors/http_api.py` is adapter-agnostic. Canonical ids are namespaced
-  (`sql.postgres`, `sql.pgwire`, `http.api`) with short aliases. D1 handlers
-  moved out of `http_api.py`. `mycelium/srv/` adds a closed typed EFI registry,
+  `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL
+  family under `adapters/sql/` (PostgreSQL, MySQL, SQLite, with SQLite
+  affinity). `mycelium_ext/connectors/` owns `Connector`, `Principal`,
+  `Binding`, `Session`, and `ConnectorSpec`; `connectors/sql/` owns pgwire,
+  mysql_wire, and D1, while `connectors/http_api.py` is adapter-agnostic.
+  Canonical ids are namespaced (`sql.postgres`, `sql.pgwire`, `http.api`) with
+  short aliases. D1 handlers moved out of `http_api.py`.
+  `mycelium_ext/srv/` adds a closed typed EFI registry,
   the Python sidecar serves `/call`, the Vant connector adds `callAsync()`, and
   `srv/julia/` is an optional `l2_topk` spike. AC11 retires `mycelium/sql/`:
   the SQL grammar, planner, catalog, executor, types, and dialect table move to
-  `mycelium/adapters/sql/`; the wire servers and runner move to
-  `mycelium/connectors/sql/`. The matrix receipt is
+  `mycelium_ext/adapters/sql/`; the wire servers and runner move to
+  `mycelium_ext/connectors/sql/`. The matrix receipt is
   `labs/data/connector_matrix.json`.
 - **Extension specs, schemas, and gates (AC12).** Adapter, connector, and
   `/srv` manifests now validate namespaced ids, family prefixes, versions,
@@ -185,11 +186,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Separate the core and extension packages (AC13).** `mycelium/` is now the
+  core DB, store, codec, and engine package. `mycelium_ext/` owns `adapters/`,
+  `connectors/`, `srv/`, the shared validation helpers, the JSON HTTP server,
+  and the read-only replica cluster. `import mycelium` never imports
+  `mycelium_ext`, and `mycelium.adapters`, `mycelium.connectors`, and
+  `mycelium.srv` no longer exist. `HttpApiServer`, `HttpReplicaCluster`, and
+  `ReplicaError` move to `mycelium_ext.connectors.http_api` and
+  `mycelium_ext.connectors.http_replicas`; `mycelium serve-http` stays and
+  imports the extension lazily. SQL is still one adapter and connector family.
 - **Retire the SQL package (AC11).** `mycelium/sql/` is removed.
-  `mycelium/adapters/sql/` now owns `dialect.py`, `types.py`, `parser.py`,
-  `planner.py`, `catalog.py`, and `executor.py`. `mycelium/connectors/sql/`
+  `mycelium_ext/adapters/sql/` now owns `dialect.py`, `types.py`, `parser.py`,
+  `planner.py`, `catalog.py`, and `executor.py`. `mycelium_ext/connectors/sql/`
   owns the pgwire and MySQL protocol servers, D1, and the SQL runner.
-  `python -m mycelium.connectors.sql` replaces `python -m mycelium.sql`; the
+  `python -m mycelium_ext.connectors.sql` replaces `python -m mycelium.sql`; the
   old `mycelium/sql/affinity.py` shim is gone. Core, test, and experiment
   imports move to the new homes. SQL corpora, D1, MySQL wire, and prepared
   receipts stay green.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .base import Connector, ConnectorSpec
+from .http_api_server import HttpApiServer
 
 
 class HttpApiConnector(Connector):
@@ -17,6 +18,7 @@ class HttpApiConnector(Connector):
     )
 
     def create_server(self, engine, host: str = "127.0.0.1", port: int = 0, **options):
-        from ..http_api import HttpApiServer
-
         return HttpApiServer(engine.db, engine=engine, host=host, port=port, **options)
+
+
+__all__ = ["HttpApiConnector", "HttpApiServer"]

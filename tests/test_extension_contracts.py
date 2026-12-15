@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from mycelium.adapters import Adapter, adapter_manifest
-from mycelium.connectors import (
+from mycelium_ext.adapters import Adapter, adapter_manifest
+from mycelium_ext.connectors import (
     Binding,
     Connector,
     ConnectorSpec,
@@ -18,7 +18,7 @@ from mycelium.connectors import (
     connector_manifest,
     validate_connector,
 )
-from mycelium.srv import SrvError, SrvFunction, SrvRegistry, builtin_registry
+from mycelium_ext.srv import SrvError, SrvFunction, SrvRegistry, builtin_registry
 
 ROOT = Path(__file__).resolve().parent.parent
 

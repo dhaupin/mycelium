@@ -26,7 +26,7 @@ goes into `DECISIONS.md`.
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; Supabase HTTP stage 2 | active; C0-C7c done; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ5 shipped | engine contract | next compatibility lane |
-| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC12 implemented; parser/executor dialect branches remain follow-on | PRD_COMPATIBILITY + PRD_SQLITE | extract remaining `dialect.name` branches |
+| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; parser/executor dialect branches remain follow-on | PRD_COMPATIBILITY + PRD_SQLITE | extract remaining `dialect.name` branches |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
@@ -59,7 +59,7 @@ including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
 support `RETURNING`. The MySQL grammar adapter is live with a 15-case corpus
 at `sql/corpus/mysql/corpus.json`; it runs with
 `python -m experiments.sql_corpus --dialect mysql`. The MySQL wire door is live
-in `mycelium/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
+in `mycelium_ext/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
 results, prepared statements, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`,
 `@@variables`, and SQLSTATE-to-MySQL error numbers. PyMySQL and MySQL
 Connector/Python connect in the dev test lane;
@@ -72,7 +72,7 @@ supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
 `INSERT OR REPLACE`, `ON CONFLICT`, `CREATE TABLE [IF NOT EXISTS]`,
 `DROP TABLE [IF EXISTS]`, `sqlite_master`, `rowid`, `last_insert_rowid()`,
 `changes()`, and the small `PRAGMA` set. The D1-style `POST /query` and
-`POST /execute` endpoints are live in `mycelium/http_api.py`; their receipt is
+`POST /execute` endpoints are live in `mycelium_ext/connectors/http_api_server.py`; their receipt is
 `labs/data/sqlite_http_receipt.json` (8/8). SQ5 adds dynamic affinity,
 SQLite-shaped `EXPLAIN QUERY PLAN`, sequential D1 batches, and `RETURNING`
 coverage. The planned list is empty; 14 features remain explicitly unsupported.
@@ -136,8 +136,9 @@ A PRD slice is done when:
   support. Do not block PostgreSQL or MySQL on it.
 - **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and
   connector registries, with SQL as one family, the connector x adapter matrix,
-  and optional `/srv` sidecar/EFI bridges. AC1-AC12 are implemented; the matrix
-  receipt is `labs/data/connector_matrix.json`. The public specs, schemas, and
+  and optional `/srv` sidecar/EFI bridges. AC1-AC13 are implemented; the matrix
+  receipt is `labs/data/connector_matrix.json`. The core `mycelium` package does
+  not import the optional `mycelium_ext` package. The public specs, schemas, and
   guides are `docs/EXTENSIONS.md`, `docs/ADAPTERS.md`, `docs/CONNECTORS.md`,
   `docs/SRV.md`, and `schemas/`; the gate is
   `python scripts/check_extensions.py`.

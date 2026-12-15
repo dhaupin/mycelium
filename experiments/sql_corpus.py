@@ -22,10 +22,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mycelium import MyceliumDB
-from mycelium.adapters.sql.catalog import Catalog
-from mycelium.adapters.sql.dialect import DIALECTS
-from mycelium.adapters.sql.executor import Engine, SQLError
-from mycelium.adapters.sql.parser import SQLSyntaxError
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.dialect import DIALECTS
+from mycelium_ext.adapters.sql.executor import Engine, SQLError
+from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATHS = {

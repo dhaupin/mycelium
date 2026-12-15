@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mycelium.srv import (
+from mycelium_ext.srv import (
     SRV_CONTRACT_VERSION,
     SrvError,
     SrvFunction,

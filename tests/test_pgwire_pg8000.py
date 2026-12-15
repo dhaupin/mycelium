@@ -6,9 +6,9 @@ pg8000 = pytest.importorskip("pg8000")
 from pg8000.dbapi import DatabaseError, connect
 
 from mycelium import MyceliumDB
-from mycelium.adapters.sql.catalog import Catalog
-from mycelium.adapters.sql.executor import Engine
-from mycelium.connectors.sql.pgwire_server import PgServer
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+from mycelium_ext.connectors.sql.pgwire_server import PgServer
 
 
 def _open_db(path):

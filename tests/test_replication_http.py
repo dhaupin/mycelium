@@ -7,13 +7,13 @@ import pytest
 
 import mycelium.replication as replication
 from mycelium import (
-    HttpApiServer,
     HttpReplicationTarget,
     MyceliumDB,
     ReplicationConflict,
     ReplicationError,
     replicate,
 )
+from mycelium_ext.connectors.http_api import HttpApiServer
 
 
 class RedirectHandler(BaseHTTPRequestHandler):

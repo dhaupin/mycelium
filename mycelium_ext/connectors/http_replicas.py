@@ -18,10 +18,10 @@ import threading
 import time
 from pathlib import Path
 
-from .db import MyceliumDB
-from .http_api import MAX_BODY, HttpApiServer
-from .adapters.sql.catalog import Catalog
-from .adapters.sql.executor import Engine
+from mycelium.db import MyceliumDB
+from .http_api_server import MAX_BODY, HttpApiServer
+from ..adapters.sql.catalog import Catalog
+from ..adapters.sql.executor import Engine
 
 
 class ReplicaError(RuntimeError):

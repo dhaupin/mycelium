@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mycelium.adapters import (
+from mycelium_ext.adapters import (
     ADAPTERS,
     Adapter,
     adapter_families,
@@ -12,9 +12,9 @@ from mycelium.adapters import (
     get_adapter,
     register_adapter,
 )
-from mycelium.adapters.sql import get_sql_adapter
-from mycelium.adapters.sql.sqlite.affinity import affinity_for
-from mycelium.connectors import (
+from mycelium_ext.adapters.sql import get_sql_adapter
+from mycelium_ext.adapters.sql.sqlite.affinity import affinity_for
+from mycelium_ext.connectors import (
     Binding,
     CONNECTORS,
     Connector,
@@ -27,7 +27,7 @@ from mycelium.connectors import (
     get_connector,
     register_connector,
 )
-from mycelium.adapters.sql.dialect import POSTGRES, SQLITE
+from mycelium_ext.adapters.sql.dialect import POSTGRES, SQLITE
 
 
 def test_adapter_registry_is_namespaced_and_aliasable():

@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.adapters.sql.catalog import Catalog
-from mycelium.adapters.sql.executor import Engine, SQLError
-from mycelium.adapters.sql.parser import SQLSyntaxError
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine, SQLError
+from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 
 def _open(tmp_path, **options):

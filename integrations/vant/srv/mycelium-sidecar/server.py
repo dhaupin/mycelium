@@ -30,7 +30,7 @@ from backends import (
     normalize_top_k,
 )
 from mycelium import __version__
-from mycelium.srv import SRV_CONTRACT_VERSION, SrvError, builtin_registry
+from mycelium_ext.srv import SRV_CONTRACT_VERSION, SrvError, builtin_registry
 
 VERSION = f"mycelium-sidecar/{__version__}"
 CONTRACT = 2

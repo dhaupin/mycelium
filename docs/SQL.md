@@ -23,7 +23,7 @@ SQLite/D1 is a separate lane with no file-format compatibility claim.
 ## Run it
 
 ```bash
-python -m mycelium.connectors.sql \
+python -m mycelium_ext.connectors.sql \
   --db ./vectors.npz \
   --table documents \
   --key id \
@@ -33,7 +33,7 @@ python -m mycelium.connectors.sql \
   --wire postgres \
   --budget '{"max_candidates":256,"latency_budget_ms":25}'
 
-python -m mycelium.connectors.sql \
+python -m mycelium_ext.connectors.sql \
   --db ./vectors.npz \
   --host 127.0.0.1 \
   --port 3306 \
@@ -201,7 +201,7 @@ the duplicate right-hand column from an unqualified `SELECT *`, but
 ## Dialect adapters
 
 A dialect changes grammar, not storage. `Engine(dialect=...)`, the
-`python -m mycelium.connectors.sql --dialect` flag, and
+`python -m mycelium_ext.connectors.sql --dialect` flag, and
 `mycelium serve-http --sql-dialect` select one. The default is `postgres`.
 
 | Dialect | Grammar |
@@ -211,7 +211,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; and `ON CONFLICT`. |
 
 ```bash
-python -m mycelium.connectors.sql --db ./vectors.npz --dialect mysql
+python -m mycelium_ext.connectors.sql --db ./vectors.npz --dialect mysql
 ```
 
 ```sql
@@ -230,7 +230,7 @@ vector ordering for vector search.
 
 ## MySQL wire
 
-`--wire mysql` starts `mycelium/connectors/sql/mysql_wire_server.py` on port 3306. It speaks MySQL
+`--wire mysql` starts `mycelium_ext/connectors/sql/mysql_wire_server.py` on port 3306. It speaks MySQL
 protocol 4.1 with `mysql_native_password` and trust authentication: any username
 and password are accepted, and the connection must stay on localhost or a
 trusted network.
@@ -261,7 +261,7 @@ The wire implements:
   `information_schema.schemata`.
 
 ```bash
-python -m mycelium.connectors.sql --db ./vectors.npz --wire mysql --port 3306
+python -m mycelium_ext.connectors.sql --db ./vectors.npz --wire mysql --port 3306
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
@@ -340,7 +340,7 @@ case.
 
 ## Wire behavior
 
-`mycelium/connectors/sql/pgwire_server.py` implements:
+`mycelium_ext/connectors/sql/pgwire_server.py` implements:
 
 - startup, `SSLRequest` refusal (`N`), trust authentication, parameter status,
   backend key data, and `ReadyForQuery`;
@@ -389,7 +389,7 @@ is validated and fails closed when it is malformed or names a different table.
 
 ## Planner and performance
 
-`mycelium/adapters/sql/planner.py` chooses one of two strategies:
+`mycelium_ext/adapters/sql/planner.py` chooses one of two strategies:
 
 - **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
   through `MyceliumDB.search_with_budget()`, so the configured index, source
@@ -414,7 +414,7 @@ The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
 
 ```bash
-python -m mycelium.connectors.sql --db ./vectors.npz \
+python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
 
@@ -441,7 +441,7 @@ The Supabase-compatible HTTP surface is not implemented. The generic JSON API
 in [HTTP_API.md](/mycelium/http-api) exists, but it is not the Supabase contract. A
 Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
 wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
-Dialect adapters live in `mycelium/adapters/sql/dialect.py` and configure the shared
+Dialect adapters live in `mycelium_ext/adapters/sql/dialect.py` and configure the shared
 tokenizer and parser; they do not fork the engine.
 
 ## SQLite/D1 lane
@@ -485,7 +485,7 @@ connection, and `changes()` returns the affected-row count of the last
 `database_list` are read-only; `table_info` and `index_list` return no rows for
 a missing table, and other `PRAGMA` names fail closed with SQLSTATE `0A000`.
 
-SQ4 adds the D1-style HTTP surface in `mycelium/http_api.py`.
+SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
 `POST /query` and `POST /execute` always use the SQLite grammar, accept
 `{"sql": "...", "params": [...]}`, and return the D1 envelope
 `{"success", "errors", "messages", "result"}`. Each result page carries
@@ -500,7 +500,7 @@ execution is sequential and has no atomicity guarantee; the response has one
 result page per entry.
 
 SQ5 adds SQLite dynamic type affinity and the remaining planned features.
-`mycelium/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
+`mycelium_ext/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
 affinity rules, including lossless integer conversion and text that stays text
 when it is not numeric. The declared type is preserved in
 `<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
@@ -523,14 +523,15 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 
 The engine-side boundary is explicit and SQL is one family inside it. The old
 `mycelium/sql/` package is retired; `python -m mycelium.sql` is now
-`python -m mycelium.connectors.sql`.
+`python -m mycelium_ext.connectors.sql`. The core `mycelium` package never
+imports `mycelium_ext`; SQL is optional at runtime.
 
-- `mycelium/adapters/` owns the generic `Adapter` contract, the registry, and
+- `mycelium_ext/adapters/` owns the generic `Adapter` contract, the registry, and
   family registration. `adapters/sql/` owns PostgreSQL, MySQL, and SQLite
   dialect semantics plus the shared SQL family implementation: `dialect.py`,
   `types.py`, `parser.py`, `planner.py`, `catalog.py`, and `executor.py`.
   SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
-- `mycelium/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
+- `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
   `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
   `sql.pgwire`, `sql.mysql_wire`, and `sql.d1_http`; the packet
   implementations live in `pgwire_server.py` and `mysql_wire_server.py`, and
@@ -540,7 +541,7 @@ The engine-side boundary is explicit and SQL is one family inside it. The old
 - Canonical ids are namespaced: `sql.postgres`, `sql.mysql`, `sql.sqlite`,
   `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `http.api`. Short aliases
   such as `postgres`, `pgwire`, `d1`, and `http` remain available.
-- `mycelium/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
+- `mycelium_ext/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
   function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
   store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
   are never callable.

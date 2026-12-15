@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 class SchemaError(ValueError):
@@ -99,9 +101,9 @@ def _load(name: str) -> Mapping[str, Any]:
 
 
 def manifests():
-    from mycelium.adapters import adapter_manifest
-    from mycelium.connectors import connector_manifest
-    from mycelium.srv import SRV_CONTRACT_VERSION, builtin_registry
+    from mycelium_ext.adapters import adapter_manifest
+    from mycelium_ext.connectors import connector_manifest
+    from mycelium_ext.srv import SRV_CONTRACT_VERSION, builtin_registry
 
     for item in adapter_manifest():
         yield "adapter", f"adapter:{item['id']}", item
@@ -114,7 +116,7 @@ def manifests():
 
 
 def main() -> int:
-    from mycelium.srv import builtin_registry
+    from mycelium_ext.srv import builtin_registry
 
     schemas = {
         "adapter": _load("adapter.schema.json"),
@@ -130,8 +132,8 @@ def main() -> int:
             validate(manifest, schemas[kind], schemas[kind], label)
         except (SchemaError, TypeError, ValueError) as error:
             errors.append(f"{label}: {error}")
-    from mycelium.adapters import ADAPTERS
-    from mycelium.connectors import CONNECTORS
+    from mycelium_ext.adapters import ADAPTERS
+    from mycelium_ext.connectors import CONNECTORS
 
     for adapter in ADAPTERS.values():
         if adapter.id.split(".", 1)[0] != adapter.family:

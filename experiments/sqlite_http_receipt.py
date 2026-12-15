@@ -15,7 +15,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from mycelium import HttpApiServer, MyceliumDB
+from mycelium import MyceliumDB
+from mycelium_ext.connectors.http_api import HttpApiServer
 
 ROOT = Path(__file__).resolve().parents[1]
 RECEIPT_PATH = ROOT / "labs/data/sqlite_http_receipt.json"

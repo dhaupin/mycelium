@@ -26,8 +26,8 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True, auto_flush=False) as db:
 
 Rules:
 
-- `import mycelium` pulls no `experiments`, `web`, `functions`, or optional
-  `plot`/`experiments` dependencies.
+- `import mycelium` pulls no `experiments`, `web`, `functions`, `mycelium_ext`,
+  or optional `plot`/`experiments` dependencies.
 - `MyceliumDB`, `MyceliumKV`, `LaneSpec`, and `SearchSpec` are the public
   surface; research helpers stay in `experiments/`.
 - The default lane must be competitive, not merely the current Pareto winner.

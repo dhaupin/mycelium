@@ -152,10 +152,11 @@ DB contract is in
 
 ## Extend
 
-The runtime stays small because optional surfaces register through three
-folders: `mycelium/adapters/` for semantics and dialects,
-`mycelium/connectors/` for protocols and transports, and `mycelium/srv/` for
-typed sidecar functions. The contracts and JSON schemas are in
+The core package stays small because optional surfaces live in a separate
+`mycelium_ext` package: `mycelium_ext/adapters/` for semantics and dialects,
+`mycelium_ext/connectors/` for protocols and transports, and
+`mycelium_ext/srv/` for typed sidecar functions. `import mycelium` does not
+import the extension package. The contracts and JSON schemas are in
 [docs/EXTENSIONS.md](docs/EXTENSIONS.md); the gate is
 `python scripts/check_extensions.py`.
 
@@ -175,9 +176,11 @@ typed sidecar functions. The contracts and JSON schemas are in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- Engine-level adapters and connectors with SQL as one family. The SQL engine
-  lives in `mycelium/adapters/sql/`; the PostgreSQL/MySQL wire doors and runner
-  live in `mycelium/connectors/sql/`. PostgreSQL-wire and MySQL-wire subsets
+- Optional `mycelium_ext` adapters, connectors, `/srv`, JSON HTTP server, and
+  read-only replicas. The core `mycelium` package never imports it. SQL is one
+  family: the engine lives in `mycelium_ext/adapters/sql/`; the PostgreSQL/MySQL
+  wire doors and runner live in `mycelium_ext/connectors/sql/`. PostgreSQL-wire
+  and MySQL-wire subsets
   support L1 writes, `RETURNING`, and prepared statements, alongside
   PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and catalog surfaces,
   D1-style `/query` and `/execute`, and a JSON HTTP API with scoped auth.

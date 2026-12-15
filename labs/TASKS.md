@@ -1,12 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC12 are implemented on `hypha/retire-sql-package`:
-`mycelium/sql/` is retired, SQL engine internals live under
-`mycelium/adapters/sql/`, and wire servers plus the runner live under
-`mycelium/connectors/sql/`. The adapter, connector, and `/srv` surfaces now have
-specs, JSON schemas, runtime validation, guides, and a CI gate. Next is
-extracting the remaining parser/executor `dialect.name` branches.
+Current focus: AC1-AC13 are implemented on `hypha/retire-sql-package`.
+The core `mycelium` package owns the DB, store, codecs, and engine. The optional
+`mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
+HTTP server, and the replica cluster. `import mycelium` never imports
+`mycelium_ext`; the core CLI loads `serve-http` lazily. Next is extracting the
+remaining parser/executor `dialect.name` branches.
 
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
@@ -153,8 +153,9 @@ coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
 docs. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
-engine is in `mycelium/adapters/sql/` with wire doors in
-`mycelium/connectors/sql/`. E1 Phase 3
+engine is in `mycelium_ext/adapters/sql/` with wire doors in
+`mycelium_ext/connectors/sql/`. AC13 keeps the core package free of extension
+imports. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
 collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
@@ -398,6 +399,7 @@ future hypha work must not reuse the branch name.
 | AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
 | AC11 | Retire `mycelium/sql/` | done | SQL dialect, types, parser, planner, catalog, and executor moved to `mycelium/adapters/sql/`; pgwire/MySQL servers, D1, and the runner moved to `mycelium/connectors/sql/`; old package and shim removed; `python -m mycelium.connectors.sql`; guard test `tests/test_sql_layout.py`; all SQL corpora and receipts pass |
 | AC12 | Extension specs, schemas, and docs | done | `schemas/adapter.schema.json`, `connector.schema.json`, and `srv.schema.json`; runtime validation for ids, family prefixes, versions, JSON-safe manifests, ports, bindings, and typed srv args/results; `scripts/check_extensions.py` in CI; guides `docs/EXTENSIONS.md`, `ADAPTERS.md`, `CONNECTORS.md`, `SRV.md`; tests `tests/test_extension_contracts.py` |
+| AC13 | Core and extension package separation | done | `mycelium/` is core only; `mycelium_ext/` owns `adapters/`, `connectors/`, `srv/`, `validation.py`, the JSON HTTP server, and the replica cluster; `mycelium/__init__.py` no longer exports HTTP classes; `serve-http` imports the extension lazily; boundary test `tests/test_sql_layout.py`; full Python, Node, and sidecar suites pass |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3629,5 +3631,33 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   3 adapters, 4 connectors, and 1 srv manifest.
 - Not done: no external adapter/connector package, no signing/registry service,
   and no auth/TLS claim.
+- Next: extract the remaining parser/executor `dialect.name` branches behind
+  `SqlAdapter` methods.
+
+
+## 2026-12-15 - AC13: separate the core and extension packages
+
+- `mycelium/` is now the core package only: DB, store, codecs, geometry,
+  replication, sharding, and the public `MyceliumDB` surface.
+- `mycelium_ext/` is the optional extension package: `adapters/`,
+  `connectors/`, `srv/`, shared `validation.py`, `connectors/http_api_server.py`,
+  and `connectors/http_replicas.py`.
+- `mycelium/__init__.py` no longer exports `HttpApiServer`,
+  `HttpReplicaCluster`, or `ReplicaError`. Import them from
+  `mycelium_ext.connectors.http_api` or
+  `mycelium_ext.connectors.http_replicas`.
+- `mycelium/cli.py` imports extension classes only inside `cmd_serve_http`.
+  The SQL dialect choices are a stable tuple, so `import mycelium.cli` does not
+  load the extension package.
+- The Vant sidecar imports `mycelium_ext.srv`; `srv/efi/registry.py` does the
+  same.
+- Boundary tests: `tests/test_sql_layout.py` asserts `mycelium.adapters`,
+  `mycelium.connectors`, and `mycelium.srv` do not exist, and a subprocess
+  asserts `import mycelium` does not load `mycelium_ext`.
+- Evidence: 1162 Python tests pass, 249 Node tests pass, 29 sidecar tests pass,
+  and `python scripts/check_extensions.py` reports 3 adapters, 4 connectors,
+  and 1 srv manifest.
+- Not done: no separate distribution artifact for `mycelium_ext`; it ships in
+  the same wheel but is never imported by core.
 - Next: extract the remaining parser/executor `dialect.name` branches behind
   `SqlAdapter` methods.

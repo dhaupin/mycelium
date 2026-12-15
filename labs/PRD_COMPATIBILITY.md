@@ -124,7 +124,7 @@ reading or writing the SQLite file format.
 
 ### Adapter contract
 
-`mycelium/adapters/sql/dialect.py` is the only dialect switch. A `Dialect` changes
+`mycelium_ext/adapters/sql/dialect.py` is the only dialect switch. A `Dialect` changes
 tokenizer and parser behavior, not storage: identifier quotes, parameter
 markers, comments, string escapes, `LIMIT` spelling, and a small function and
 statement allowlist. The `Engine`, catalog, planner, WAL, and snapshot stay

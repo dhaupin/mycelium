@@ -35,7 +35,8 @@ from experiments.scale_run import (
     exact_top_k,
 )
 from experiments.service_contract import ContractError, validate_result
-from mycelium import HttpApiServer, MyceliumDB
+from mycelium import MyceliumDB
+from mycelium_ext.connectors.http_api import HttpApiServer
 
 
 def _post(api, vector, k: int, timeout: float = 60.0):

@@ -11,8 +11,9 @@ An adapter owns the meaning of a surface. It answers how values are parsed,
 coerced, compared, and reported, and which capabilities a connector may rely
 on. It does not own a socket, a database path, credentials, or session state.
 
-The base contract is `mycelium.adapters.base.Adapter`. The SQL family is the
-reference implementation in `mycelium/adapters/sql/`.
+The base contract is `mycelium_ext.adapters.base.Adapter`. The SQL family is the
+reference implementation in `mycelium_ext/adapters/sql/`. Adapters live in the
+optional `mycelium_ext` package; the core `mycelium` package never imports them.
 
 ## Manifest
 
@@ -42,7 +43,7 @@ The schema is [`schemas/adapter.schema.json`](../schemas/adapter.schema.json).
 ## Registration
 
 ```python
-from mycelium.adapters import Adapter, register_adapter
+from mycelium_ext.adapters import Adapter, register_adapter
 
 demo = Adapter(
     "demo.json",
@@ -61,7 +62,7 @@ register_adapter(demo)
 An adapter family may add a runtime subclass. SQL does this:
 
 ```python
-from mycelium.adapters.sql import get_sql_adapter
+from mycelium_ext.adapters.sql import get_sql_adapter
 
 adapter = get_sql_adapter("postgres")
 assert adapter.supports("returning")
@@ -102,7 +103,7 @@ SQL examples:
 
 ## Adding a family
 
-1. Add `mycelium/adapters/<family>/` with the family base and one module per
+1. Add `mycelium_ext/adapters/<family>/` with the family base and one module per
    adapter.
 2. Build the manifests with `Adapter` or a family subclass.
 3. Call `register_adapter()` from the family package.
@@ -118,5 +119,5 @@ SQL examples:
 - Let an adapter import a connector. The dependency direction is adapter then
   connector.
 - Fork the SQL parser per dialect. SQL dialects share
-  `mycelium/adapters/sql/parser.py` and `executor.py`.
+  `mycelium_ext/adapters/sql/parser.py` and `executor.py`.
 - Change an existing adapter's capability meaning without a version bump.

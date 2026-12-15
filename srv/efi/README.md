@@ -4,14 +4,14 @@ EFI is the sidecar function surface, not arbitrary code execution. A caller
 sends a function name and a JSON object. The sidecar looks the name up in a
 closed registry, validates the arguments, and returns JSON.
 
-The Python implementation is `mycelium.srv.efi.builtin_registry()`:
+The Python implementation is `mycelium_ext.srv.efi.builtin_registry()`:
 
 - `echo`
 - `l2_topk`
 - `store_stats` when a backend is supplied
 - `count` when a backend is supplied
 
-`mycelium.srv.contract.SrvRegistry` rejects duplicate names, invalid names, and
+`mycelium_ext.srv.contract.SrvRegistry` rejects duplicate names, invalid names, and
 the reserved names `eval`, `exec`, `system`, `run`, `include`, and `require`.
 It validates `args` against `input_schema` and the handler result against
 `output_schema`. The Julia sidecar mirrors `echo` and `l2_topk`.

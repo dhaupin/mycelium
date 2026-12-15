@@ -2,7 +2,7 @@
 
 This is the protocol door, not a second SQL engine. It accepts the MySQL
 handshake, authenticates with trust-only ``mysql_native_password``, and maps
-``COM_QUERY`` onto :class:`mycelium.adapters.sql.executor.Engine` using the ``mysql``
+``COM_QUERY`` onto :class:`mycelium_ext.adapters.sql.executor.Engine` using the ``mysql``
 grammar dialect.
 
 It supports text and binary result sets, ``COM_PING``, ``COM_INIT_DB``,

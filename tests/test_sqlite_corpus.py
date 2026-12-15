@@ -6,7 +6,7 @@ import json
 
 from experiments.sql_corpus import load_corpus, run_corpus
 from experiments.sqlite_corpus import CORPUS_PATH, main, plan
-from mycelium.adapters.sql.dialect import DIALECTS, get_dialect
+from mycelium_ext.adapters.sql.dialect import DIALECTS, get_dialect
 
 
 def test_sqlite_dialect_is_implemented():

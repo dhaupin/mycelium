@@ -14,14 +14,14 @@ public `MyceliumDB` surface. It should register through one of these folders.
 
 | Surface | Owns | Does not own | Schema | Guide |
 | --- | --- | --- | --- | --- |
-| `mycelium/adapters/` | Grammar, value semantics, coercion, comparison, error mapping, capability flags | Sockets, auth, sessions, process lifecycle | [`schemas/adapter.schema.json`](../schemas/adapter.schema.json) | [Adapters](/mycelium/adapters) |
-| `mycelium/connectors/` | Handshake, transport, principals, bindings, sessions, prepared state | SQL grammar, storage, value coercion | [`schemas/connector.schema.json`](../schemas/connector.schema.json) | [Connectors](/mycelium/connectors) |
-| `mycelium/srv/` | Typed sidecar functions and the process bridge | Storage ownership, arbitrary code, SQL grammar | [`schemas/srv.schema.json`](../schemas/srv.schema.json) | [/srv and EFI](/mycelium/srv) |
+| `mycelium_ext/adapters/` | Grammar, value semantics, coercion, comparison, error mapping, capability flags | Sockets, auth, sessions, process lifecycle | [`schemas/adapter.schema.json`](../schemas/adapter.schema.json) | [Adapters](/mycelium/adapters) |
+| `mycelium_ext/connectors/` | Handshake, transport, principals, bindings, sessions, prepared state | SQL grammar, storage, value coercion | [`schemas/connector.schema.json`](../schemas/connector.schema.json) | [Connectors](/mycelium/connectors) |
+| `mycelium_ext/srv/` | Typed sidecar functions and the process bridge | Storage ownership, arbitrary code, SQL grammar | [`schemas/srv.schema.json`](../schemas/srv.schema.json) | [/srv and EFI](/mycelium/srv) |
 
 The three surfaces are peers. SQL is one adapter family and one connector
 family, not the parent of either. `mycelium/sql/` is retired; its engine lives
-under `mycelium/adapters/sql/` and its wire doors live under
-`mycelium/connectors/sql/`.
+under `mycelium_ext/adapters/sql/` and its wire doors live under
+`mycelium_ext/connectors/sql/`.
 
 ## Golden rules
 
@@ -58,23 +58,29 @@ ship.
 ## What lives where
 
 ```text
-mycelium/
+mycelium/                # core DB, store, codecs, and engine
+mycelium_ext/
+  validation.py          # shared JSON-safe checks
   adapters/
-    base.py          # Adapter + validate_adapter
-    sql/             # built-in SQL family
+    base.py              # Adapter + validate_adapter
+    sql/                 # built-in SQL family
   connectors/
-    base.py          # Connector, Principal, Binding, Session, ConnectorSpec
-    sql/             # built-in pgwire, MySQL wire, D1, runner
+    base.py              # Connector, Principal, Binding, Session, ConnectorSpec
+    http_api.py          # HttpApiConnector + HttpApiServer re-export
+    http_api_server.py   # stage-2 JSON HTTP surface
+    http_replicas.py     # read-only HTTP replica cluster
+    sql/                 # built-in pgwire, MySQL wire, D1, runner
   srv/
-    contract.py      # SrvFunction, SrvRegistry, typed validation
-    efi.py           # built-in echo, l2_topk, store_stats, count
+    contract.py          # SrvFunction, SrvRegistry, typed validation
+    efi.py               # built-in echo, l2_topk, store_stats, count
 schemas/
   adapter.schema.json
   connector.schema.json
   srv.schema.json
 ```
 
-The runtime imports only the built-in families it ships. A third-party package
+`import mycelium` never imports `mycelium_ext`; a test enforces that boundary.
+`mycelium_ext` imports the core as a normal consumer. A third-party package
 registers its own adapter or connector at import time and keeps its optional
 dependencies out of the base install.
 
