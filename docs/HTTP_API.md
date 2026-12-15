@@ -72,6 +72,8 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
 | `GET` | `/v1/tables` | Collection and inferred column metadata. |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |
+| `POST` | `/query` | D1-style SQLite query: one statement, D1 result objects, and query metadata. |
+| `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
 | `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
 | `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
@@ -114,6 +116,59 @@ Response:
 
 `EXPLAIN` and `EXPLAIN ANALYZE` work through the same endpoint. The single
 `QUERY PLAN` value is a JSON string, exactly as on the PostgreSQL wire.
+
+### D1-style SQLite endpoints
+
+`POST /query` and `POST /execute` are the D1-shaped door. They always use the
+`sqlite` grammar, even when `--sql-dialect postgres` or `--sql-dialect mysql`
+is set for `/v1/query`. `/d1/query`, `/d1/execute`, `/v1/d1/query`, and
+`/v1/d1/execute` are aliases.
+
+```bash
+curl -s http://127.0.0.1:8080/query \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+    "params": ["acme"]
+  }'
+```
+
+```json
+{
+  "success": true,
+  "errors": [],
+  "messages": [],
+  "result": [
+    {
+      "success": true,
+      "results": [{"id": "doc-1", "title": "Example"}],
+      "meta": {
+        "changed_db": false,
+        "changes": 0,
+        "duration": 0.0004,
+        "last_row_id": 0,
+        "rows_read": 1,
+        "rows_written": 0,
+        "size_after": 4096,
+        "timings": {"sql_duration_ms": 0.4}
+      }
+    }
+  ]
+}
+```
+
+`/execute` uses the same body and response. A write returns its affected-row
+count in `changes`, `rows_written`, and `changed_db`; an insert returns the
+last written primary key in `last_row_id`. Mycelium keys are text, so
+`last_row_id` is a string for an insert and `0` when no row was inserted. The
+`rows_read` value is the number of returned rows, not an index-read counter.
+`size_after` is the snapshot plus WAL bytes currently on disk. `duration` is in
+seconds and `timings.sql_duration_ms` repeats it in milliseconds.
+
+Only one statement is accepted. D1 batch bodies are rejected until SQ5. A
+transaction, `SHOW`, `SET`, `DISCARD`, or `EXPLAIN` statement is rejected with
+the D1 error shape. Writes need `write` or `admin` scope and a writable
+database; a read-only server answers `403` with `success: false`.
 
 ### Search
 
@@ -220,21 +275,25 @@ traceback.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_http_api.py tests/test_http_replicas.py
+python -m pytest -q tests/test_http_api.py tests/test_http_replicas.py \
+  tests/test_sqlite_http.py
+python -m experiments.sqlite_http_receipt
 ```
 
 The tests start a real `ThreadingHTTPServer`, exercise health, catalog, SQL,
 `EXPLAIN`, search, record CRUD, pagination, auth, read-only rejection, CORS,
 malformed JSON, bad `Content-Length`, oversized bodies, transaction caps,
 scoped-key write rejection, the `max_concurrent` `503` path, request timeouts,
-metrics, and a two-worker read-only replica set.
+metrics, a two-worker read-only replica set, and the D1 `/query` and `/execute`
+surface. The receipt is `labs/data/sqlite_http_receipt.json`.
 
 ## Authentication
 
 The optional bearer token is configured with `--token` (admin scope). For
 scoped keys, pass `--api-key TOKEN:read|write|admin` one or more times. `read`
-allows GET/query/search; `write` and `admin` also allow puts, deletes, and
-transactions. Without any token or keys, the server is open and acts as admin.
+allows GET/query/search; `write` and `admin` also allow puts, deletes,
+transactions, and D1 writes. Without any token or keys, the server is open and
+acts as admin.
 
 Portable `MYCS4` snapshots are served by a separate read-only server,
 `python -m mycelium serve-snapshots`, with the same token scopes plus an

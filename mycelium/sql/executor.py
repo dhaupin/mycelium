@@ -694,6 +694,14 @@ class Engine:
             return self._pragma_columns(statement.name)
         return ()
 
+    @property
+    def last_insert_rowid(self):
+        return self._last_insert_rowid
+
+    @property
+    def changes(self) -> int:
+        return self._last_changes
+
     def _param(self, params, name) -> object:
         if isinstance(name, int):
             if isinstance(params, dict):

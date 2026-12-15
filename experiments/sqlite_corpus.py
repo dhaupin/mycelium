@@ -78,12 +78,13 @@ def plan() -> dict:
     gates = Counter(feature["gate"] for feature in planned)
     statuses = Counter(feature["status"] for feature in unsupported)
     implemented = "sqlite" in DIALECTS
+    next_gate = next((gate for gate in ("SQ4", "SQ5") if gate in gates), "done")
     return {
         "format": FORMAT,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dialect": "sqlite",
         "implemented": implemented,
-        "next_gate": "SQ4" if implemented else "SQ1",
+        "next_gate": next_gate if implemented else "SQ1",
         "corpus": str(CORPUS_PATH.relative_to(ROOT)),
         "corpus_sha256": _sha256(CORPUS_PATH),
         "cases": {"total": len(corpus["cases"]), "steps": steps},

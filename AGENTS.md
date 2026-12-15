@@ -1274,7 +1274,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0/SQ1/SQ2/SQ3: the SQLite dialect is registered and the 33-case corpus
+- SQ0-SQ4: the SQLite dialect is registered and the 33-case corpus
   passes 33/33. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
@@ -1287,13 +1287,21 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the primary key and is not part of `SELECT *`. The SQLite-only forms are
   rejected by PostgreSQL and MySQL. Receipts:
   `labs/data/sql_corpus_sqlite_receipt.json`,
-  `labs/data/sqlite_corpus_plan.json`; tests: `tests/test_sqlite_corpus.py`,
-  `tests/test_sqlite_dialect.py`, `tests/test_sqlite_ddl.py`,
-  `tests/test_sqlite_sq3.py`; reports: `labs/reports/SQ1_SQLITE_SELECT.md`,
-  `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`.
-- Sequence: MySQL first, SQLite second. C7b, SQ0, SQ1, SQ2, and SQ3 are
-  closed; SQ4 (D1-style HTTP) is next. Still absent: D1 HTTP and the SQ5
-  dynamic-affinity slice.
+  `labs/data/sqlite_corpus_plan.json`, `labs/data/sqlite_http_receipt.json`;
+  tests: `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`,
+  `tests/test_sqlite_ddl.py`, `tests/test_sqlite_sq3.py`,
+  `tests/test_sqlite_http.py`; reports: `labs/reports/SQ1_SQLITE_SELECT.md`,
+  `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
+  `labs/reports/SQ4_SQLITE_HTTP.md`.
+- SQ4: `mycelium/http_api.py` adds D1-style `POST /query` and `POST /execute`
+  (plus `/d1/...` and `/v1/d1/...` aliases). They always use the SQLite
+  grammar, return the D1 envelope `{success, errors, messages, result}` with
+  per-page `results` and `meta`, and require write scope for writes. Batch
+  bodies, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected.
+  `meta.last_row_id` is the written text key. `python -m
+  experiments.sqlite_http_receipt` passes 7/7.
+- Sequence: MySQL first, SQLite second. C7b and SQ0-SQ4 are closed; SQ5
+  (dynamic affinity and the remaining planned features) is next.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

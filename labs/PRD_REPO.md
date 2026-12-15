@@ -278,7 +278,7 @@ is a map, not a checklist for one commit.
 | R0 | Web cutover: coreforge `web/src` + `web/public` + `web/functions`; `web/dist` generated | done 2026-12-13 | preview + production smoke |
 | R1 | Rust workspace `crates/mycelium-core`; PyO3 and WASM bindings | done | `cargo test --workspace` |
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | open | npm pack + tests |
-| R3 | `sql/` corpus and `mycelium-sql` crate | Postgres, MySQL, and SQLite corpora done; SQLite SQ3 passes 33/33; both MySQL wire receipts done; crate open | `python -m experiments.sql_corpus` passes 75/75; `--dialect mysql` passes 15/15; `--dialect sqlite` passes 33/33; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 33 cases |
+| R3 | `sql/` corpus and `mycelium-sql` crate | Postgres, MySQL, and SQLite corpora done; SQLite SQ4 passes 33/33 and D1 HTTP 7/7; both MySQL wire receipts done; crate open | `python -m experiments.sql_corpus` passes 75/75; `--dialect mysql` passes 15/15; `--dialect sqlite` passes 33/33; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 33 cases; `python -m experiments.sqlite_http_receipt` passes 7/7 |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
 | R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | dry run `48777250618`; non-tag lane `48777615314`; `scripts/check_published.py` |
 

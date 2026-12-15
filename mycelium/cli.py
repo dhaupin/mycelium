@@ -2005,7 +2005,9 @@ def build_parser() -> argparse.ArgumentParser:
     replicate.add_argument("--dry-run", action="store_true")
     replicate.set_defaults(handler=cmd_replicate)
 
-    serve_http = _command(subparsers, "serve-http", "serve the JSON HTTP API")
+    serve_http = _command(
+        subparsers, "serve-http", "serve the JSON and D1-style SQLite HTTP API"
+    )
     serve_http.add_argument("path")
     serve_http.add_argument("--host", default="127.0.0.1")
     serve_http.add_argument("--port", type=int, default=8080)
