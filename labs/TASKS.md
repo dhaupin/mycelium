@@ -1,9 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T180 (joins, subqueries, and CTEs) is done on
-`hypha/sql-joins`; T179 is merged and fast-forwarded to `staging` and `main` at
-`b386c16`. The `release` job
+Current focus: T181 (`pg_catalog` compatibility views) is done on
+`hypha/sql-catalog`; T180 is merged and fast-forwarded to `staging` and `main`
+at `11d41fc`. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -65,12 +65,14 @@ cover engine, transaction, pgwire, and HTTP behavior. T179 is done:
 runs transactions and savepoints, sees aborted state, and reads vector
 distances over pgwire. The corpus also found and fixed a direct-engine gap:
 an error inside a transaction now aborts it without waiting for the wire
-layer. T180 is done: the SQL read slice now runs inner, left, right, full,
-cross, self, and `USING` joins; derived tables; non-recursive CTEs with column
-aliases; and scalar, correlated, `IN`, and `EXISTS` subqueries. The committed
-corpus grows to 59 cases with a second `tenants` table, and the join executor
-is a bounded nested loop. The next product gate is the durable-host 24-hour
-soak.
+layer. T180 is merged at `11d41fc`: the SQL read slice runs inner, left, right,
+full, cross, self, and `USING` joins; derived tables; non-recursive CTEs with
+column aliases; and scalar, correlated, `IN`, and `EXISTS` subqueries. T181
+adds the `pg_catalog` namespace/class/attribute/type/tables compatibility
+views, stable public/table OIDs, and the `pg_table_is_visible`,
+`pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`
+helpers. The committed corpus is now 67 cases. The next product gate remains
+the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -326,7 +328,8 @@ future hypha work must not reuse the branch name.
 | T176 | Coreforge 1.7.0 site and docs update | done | `coreforge` moves from 1.5.1 to 1.7.0; `poststruct` moves to exact `1.6.0`; the docs lane moves to freestruct `1.6.0`; `check-lock` passes 10 pins; `coreforge doctor` and the 27-route web build pass; shell `docs/shell-cli.md` and `docs/theme.md` are adopted under a Site rig nav section; report `labs/reports/T176_COREFORGE_170.md` |
 | T178 | SQL transactions and savepoints | done | pgwire sessions fork a connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes and commit one `write_batch` frame; `Transaction` now overlays `scan`, `search_with_budget`, `in`, and `len`, and exposes savepoints; `ReadyForQuery` reports `I`/`T`/`E`; errors abort until rollback, and `ROLLBACK TO SAVEPOINT` recovers; HTTP `/v1/query` rejects transactions; docs `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`, `tests/test_transactions.py`, `tests/test_http_api.py`; report `labs/reports/T178_SQL_TRANSACTIONS.md` |
 | T179 | PostgreSQL dialect corpus and real-client certification | done | 36 golden cases in `sql/corpus/postgres/corpus.json` cover projection, filters, vector order, aggregates, DML, transactions, savepoints, abort state, `EXPLAIN`, and expected SQLSTATE failures; `python -m experiments.sql_corpus` writes `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire; direct `Engine.execute` now aborts a transaction on any statement error; docs `docs/SQL.md`; report `labs/reports/T179_SQL_CORPUS.md` |
-| T180 | SQL joins, subqueries, and CTEs | done | parser and executor support inner/left/right/full/cross/self/`USING` joins, derived tables, non-recursive `WITH` CTEs with column aliases, and scalar/correlated/`IN`/`EXISTS` subqueries; `alias.*`, qualified columns, ambiguity errors, and `EXPLAIN` nested-loop plans; read-only cross-collection catalog tables; nested-loop guard at 1,000,000 pairs; corpus grows to 59 cases with a `tenants` table; `tests/test_sql_c4.py`; report `labs/reports/T180_SQL_JOINS.md` |
+| T180 | SQL joins, subqueries, and CTEs | done | parser and executor support inner/left/right/full/cross/self/`USING` joins, derived tables, non-recursive `WITH` CTEs with column aliases, and scalar/correlated/`IN`/`EXISTS` subqueries; `alias.*`, qualified columns, ambiguity errors, and `EXPLAIN` nested-loop plans; read-only cross-collection catalog tables; nested-loop guard at 1,000,000 pairs; corpus grows to 59 cases with a `tenants` table; `tests/test_sql_c4.py`; report `labs/reports/T180_SQL_JOINS.md`; merged at `11d41fc` |
+| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

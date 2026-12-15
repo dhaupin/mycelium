@@ -88,6 +88,12 @@ send the same JSON text through `$1`.
 - `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
   `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a pgwire connection.
 - `information_schema.tables` and `information_schema.columns`.
+- Compatibility views `pg_catalog.pg_namespace`, `pg_catalog.pg_class`,
+  `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, and
+  `pg_catalog.pg_tables`. The public namespace OID is `2200`; table OIDs start
+  at `16384` in table-name order.
+- Catalog helpers `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
+  `has_table_privilege`, and `current_schemas`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
   the collection dimension.
@@ -166,18 +172,18 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 59 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 67 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
 inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
-correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, writes, transactions,
-savepoints, abort state, `EXPLAIN`, `EXPLAIN ANALYZE`, and expected SQLSTATE
-failures.
+correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `pg_catalog` views and
+helpers, writes, transactions, savepoints, abort state, `EXPLAIN`,
+`EXPLAIN ANALYZE`, and expected SQLSTATE failures.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 59/59 passed, 0 failed
+# postgres corpus: 67/67 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,

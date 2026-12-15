@@ -1386,6 +1386,287 @@
           }
         }
       ]
+    },
+    {
+      "id": "catalog-pg-namespace",
+      "steps": [
+        {
+          "sql": "SELECT * FROM pg_catalog.pg_namespace",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "oid",
+              "nspname",
+              "nspowner",
+              "nspacl"
+            ],
+            "rows": [
+              [
+                2200,
+                "public",
+                10,
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-class",
+      "steps": [
+        {
+          "sql": "SELECT oid, relname, relkind, relnatts FROM pg_catalog.pg_class ORDER BY relname",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "oid",
+              "relname",
+              "relkind",
+              "relnatts"
+            ],
+            "rows": [
+              [
+                16384,
+                "documents",
+                "r",
+                6
+              ],
+              [
+                16385,
+                "tenants",
+                "r",
+                4
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-attribute",
+      "steps": [
+        {
+          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute ORDER BY attrelid, attnum",
+          "expect": {
+            "tag": "SELECT 10",
+            "columns": [
+              "attname",
+              "atttypid",
+              "attnum"
+            ],
+            "rows": [
+              [
+                "id",
+                25,
+                1
+              ],
+              [
+                "embedding",
+                25,
+                2
+              ],
+              [
+                "tenant",
+                25,
+                3
+              ],
+              [
+                "title",
+                25,
+                4
+              ],
+              [
+                "price",
+                20,
+                5
+              ],
+              [
+                "tag",
+                25,
+                6
+              ],
+              [
+                "id",
+                25,
+                1
+              ],
+              [
+                "embedding",
+                25,
+                2
+              ],
+              [
+                "name",
+                25,
+                3
+              ],
+              [
+                "region",
+                25,
+                4
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-type",
+      "steps": [
+        {
+          "sql": "SELECT oid, typname FROM pg_catalog.pg_type ORDER BY oid",
+          "expect": {
+            "tag": "SELECT 6",
+            "columns": [
+              "oid",
+              "typname"
+            ],
+            "rows": [
+              [
+                16,
+                "bool"
+              ],
+              [
+                20,
+                "int8"
+              ],
+              [
+                23,
+                "int4"
+              ],
+              [
+                25,
+                "text"
+              ],
+              [
+                114,
+                "json"
+              ],
+              [
+                701,
+                "float8"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-join",
+      "steps": [
+        {
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid ORDER BY a.attrelid, a.attnum",
+          "expect": {
+            "tag": "SELECT 10",
+            "columns": [
+              "relname",
+              "attname"
+            ],
+            "rows": [
+              [
+                "documents",
+                "id"
+              ],
+              [
+                "documents",
+                "embedding"
+              ],
+              [
+                "documents",
+                "tenant"
+              ],
+              [
+                "documents",
+                "title"
+              ],
+              [
+                "documents",
+                "price"
+              ],
+              [
+                "documents",
+                "tag"
+              ],
+              [
+                "tenants",
+                "id"
+              ],
+              [
+                "tenants",
+                "embedding"
+              ],
+              [
+                "tenants",
+                "name"
+              ],
+              [
+                "tenants",
+                "region"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-functions",
+      "steps": [
+        {
+          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "visible",
+              "owner"
+            ],
+            "rows": [
+              [
+                true,
+                "mycelium"
+              ],
+              [
+                true,
+                "mycelium"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-explain",
+      "steps": [
+        {
+          "sql": "EXPLAIN SELECT * FROM pg_catalog.pg_class",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "QUERY PLAN"
+            ],
+            "plan": {
+              "strategy": "scan",
+              "from": {
+                "type": "table",
+                "name": "pg_catalog.pg_class"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-catalog-write",
+      "steps": [
+        {
+          "sql": "INSERT INTO pg_catalog.pg_class (oid, relname) VALUES (1, 'x')",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

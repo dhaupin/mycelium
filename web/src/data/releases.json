@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-15T01:51:41Z",
+  "generated_at": "2026-12-15T02:33:20Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-15T01:51:41Z",
+  "registry_checked_at": "2026-12-15T02:33:20Z",
   "registries": [
     {
       "id": "npm",
@@ -337,6 +337,7 @@
           "SQL transactions and savepoints (T178). pgwire connections now fork a connection-local engine, so BEGIN/START TRANSACTION, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, and ROLLBACK TO SAVEPOINT stage writes and commit one WAL frame. Errors abort the block, ROLLBACK TO SAVEPOINT recovers, and the HTTP query endpoint rejects transaction statements because it is stateless. Report: labs/reports/T178_SQL_TRANSACTIONS.md.",
           "PostgreSQL dialect corpus and real-client certification (T179). The committed 36-case corpus in sql/corpus/postgres/corpus.json covers filters, vector order, aggregates, writes, transactions, savepoints, EXPLAIN, and expected SQLSTATE failures. python -m experiments.sql_corpus writes labs/data/sql_corpus_receipt.json; pg8000 joins the dev extra and a real-driver test connects over pgwire. A direct-engine transaction now aborts on any statement error. Report: labs/reports/T179_SQL_CORPUS.md.",
           "SQL joins, subqueries, and CTEs (T180). The SQL read slice now supports inner/left/right/full/cross/self and USING joins, derived tables, non-recursive WITH CTEs with column aliases, and scalar, correlated, IN, and EXISTS subqueries. alias.*, qualified columns, ambiguity errors, and EXPLAIN nested-loop plans are covered. Read-only catalog tables can join across collections; writes stay on the primary collection. The committed corpus grows to 59 cases with a tenants table. Nested-loop joins are capped at 1,000,000 estimated pairs. Report: labs/reports/T180_SQL_JOINS.md.",
+          "PostgreSQL pg_catalog compatibility views (T181). pg_namespace, pg_class, pg_attribute, pg_type, and pg_tables now describe the local catalog with stable public/table OIDs, and pg_table_is_visible, pg_get_userbyid, format_type, has_table_privilege, and current_schemas are supported. The committed corpus grows to 67 cases. Report: labs/reports/T181_SQL_CATALOG.md.",
           "Service thread budget and index tuning (T166). serve-http accepts --native-threads, --nprobe, and --candidates; mycelium init accepts --nlist and --nprobe. On 1M SIFT E8-IVF at concurrency 4, one native thread per request and nprobe=12, candidates=150 measured recall 0.9695, p99 13.42 ms, and 504 QPS. Report: labs/reports/T166_SERVICE_THREADS.md.",
           "Search plan calibration (T171). experiments/search_perf.py sweeps fixed and adaptive E8-IVF probe/candidate plans against exact top-10 truth and writes a mycelium-search-perf@1 receipt. SearchCalibration selects the lowest-p99 measured fixed plan for a recall and p99 request, and MyceliumDB.search_with_budget(calibration=...) reports the measured recall instead of None. The default lane and default nprobe/candidates are unchanged. Report: labs/reports/T171_SEARCH_PERF.md; receipts: labs/data/search_perf.json, labs/data/search_perf_digits.json.",
           "Calibration-backed CLI and HTTP search (T172). mycelium search --calibration applies a measured mycelium-search-perf@1 plan to a budget, and mycelium serve-http --calibration loads one receipt for budgeted HTTP searches. The server validates the receipt against the open index and dimension at startup, /health reports its identity, and an unbudgeted calibration selects the fastest measured fixed plan. Report: labs/reports/T172_CALIBRATION_SURFACE.md.",

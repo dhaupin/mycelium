@@ -12,6 +12,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..db import MyceliumDB
+from .types import (
+    TYPE_BYVAL,
+    TYPE_CATEGORY,
+    TYPE_NAMES,
+    TYPE_SIZES,
+    type_oid,
+)
+
+PUBLIC_NAMESPACE_OID = 2200
+TABLE_OID_BASE = 16384
+OWNER_OID = 10
 
 
 @dataclass(frozen=True)
@@ -129,7 +140,7 @@ class Catalog:
         columns = ["table_schema", "table_name", "table_type"]
         rows = [
             ("public", table.name, "BASE TABLE")
-            for table in sorted(self.tables.values(), key=lambda item: item.name)
+            for table in self._ordered_tables()
         ]
         return columns, rows
 
@@ -143,7 +154,7 @@ class Catalog:
             "is_nullable",
         ]
         rows = []
-        for table in sorted(self.tables.values(), key=lambda item: item.name):
+        for table in self._ordered_tables():
             for position, column in enumerate(table.columns, start=1):
                 rows.append(
                     (
@@ -155,4 +166,123 @@ class Catalog:
                         "YES" if column.nullable else "NO",
                     )
                 )
+        return columns, rows
+
+    def _ordered_tables(self) -> list[Table]:
+        return sorted(self.tables.values(), key=lambda item: item.name)
+
+    def table_oids(self) -> dict[str, int]:
+        return {
+            table.name: TABLE_OID_BASE + index
+            for index, table in enumerate(self._ordered_tables())
+        }
+
+    def is_table_visible(self, oid) -> bool:
+        return oid in self.table_oids().values()
+
+    def pg_namespace(self) -> tuple[list[str], list[tuple]]:
+        columns = ["oid", "nspname", "nspowner", "nspacl"]
+        return columns, [(PUBLIC_NAMESPACE_OID, "public", OWNER_OID, None)]
+
+    def pg_class(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "oid",
+            "relname",
+            "relnamespace",
+            "relkind",
+            "relowner",
+            "relnatts",
+            "relhasindex",
+            "relpersistence",
+            "relrowsecurity",
+        ]
+        rows = []
+        table_oids = self.table_oids()
+        for table in self._ordered_tables():
+            rows.append(
+                (
+                    table_oids[table.name],
+                    table.name,
+                    PUBLIC_NAMESPACE_OID,
+                    "r",
+                    OWNER_OID,
+                    len(table.columns),
+                    False,
+                    "p",
+                    False,
+                )
+            )
+        return columns, rows
+
+    def pg_attribute(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "attrelid",
+            "attname",
+            "atttypid",
+            "attnum",
+            "attnotnull",
+            "attisdropped",
+            "attlen",
+            "atttypmod",
+        ]
+        rows = []
+        table_oids = self.table_oids()
+        for table in self._ordered_tables():
+            for position, column in enumerate(table.columns, start=1):
+                oid = type_oid(column.data_type)
+                rows.append(
+                    (
+                        table_oids[table.name],
+                        column.name,
+                        oid,
+                        position,
+                        not column.nullable,
+                        False,
+                        TYPE_SIZES.get(oid, -1),
+                        -1,
+                    )
+                )
+        return columns, rows
+
+    def pg_type(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "oid",
+            "typname",
+            "typnamespace",
+            "typlen",
+            "typbyval",
+            "typtype",
+            "typcategory",
+            "typisdefined",
+        ]
+        rows = [
+            (
+                oid,
+                TYPE_NAMES[oid],
+                PUBLIC_NAMESPACE_OID,
+                TYPE_SIZES[oid],
+                TYPE_BYVAL[oid],
+                "b",
+                TYPE_CATEGORY[oid],
+                True,
+            )
+            for oid in sorted(TYPE_NAMES)
+        ]
+        return columns, rows
+
+    def pg_tables(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "schemaname",
+            "tablename",
+            "tableowner",
+            "tablespace",
+            "hasindexes",
+            "hasrules",
+            "hastriggers",
+            "rowsecurity",
+        ]
+        rows = [
+            ("public", table.name, "mycelium", None, False, False, False, False)
+            for table in self._ordered_tables()
+        ]
         return columns, rows

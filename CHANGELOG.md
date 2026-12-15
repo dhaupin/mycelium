@@ -30,6 +30,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   across collections; writes stay on the primary collection. The committed
   corpus grows to 59 cases with a `tenants` table. Nested-loop joins are capped
   at 1,000,000 estimated pairs. Report: `labs/reports/T180_SQL_JOINS.md`.
+- **PostgreSQL `pg_catalog` compatibility views (T181).** `pg_namespace`,
+  `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` now describe the local
+  catalog with stable public/table OIDs, and `pg_table_is_visible`,
+  `pg_get_userbyid`, `format_type`, `has_table_privilege`, and
+  `current_schemas` are supported. The committed corpus grows to 67 cases.
+  Report: `labs/reports/T181_SQL_CATALOG.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native
