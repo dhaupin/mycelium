@@ -1,13 +1,14 @@
-"""Run the PostgreSQL-wire SQL slice.
+"""Run the SQL wire slice.
 
     python -m mycelium.sql --db ./vectors.npz --table documents --port 5432
+    python -m mycelium.sql --db ./vectors.npz --wire mysql --port 3306
 
 The server uses trust authentication. Writes are enabled by default; pass
 `--read-only` to serve a read-only database. Bind it to localhost or a trusted
 network only.
 
-`--dialect` selects the SQL grammar (`postgres` or `mysql`). The wire protocol
-stays PostgreSQL v3 either way; MySQL clients cannot connect.
+`--wire` selects the protocol door. `--dialect` selects the SQL grammar and
+defaults to the wire dialect. PostgreSQL and MySQL grammar share one engine.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from ..db import MyceliumDB
 from .catalog import Catalog
 from .dialect import DIALECTS
 from .executor import Engine
+from .mysql_wire import MySqlServer
 from .pgwire import PgServer
 
 
@@ -49,7 +51,13 @@ def main(argv=None) -> int:
     parser.add_argument("--key", default="id", help="payload key column")
     parser.add_argument("--vector", default="embedding", help="vector column")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=5432)
+    parser.add_argument(
+        "--wire",
+        choices=("postgres", "mysql"),
+        default="postgres",
+        help="protocol door (default: postgres)",
+    )
+    parser.add_argument("--port", type=int, help="port; defaults to 5432 or 3306")
     parser.add_argument(
         "--read-only",
         action="store_true",
@@ -59,11 +67,12 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--dialect",
         choices=sorted(DIALECTS),
-        default="postgres",
-        help="SQL grammar dialect",
+        help="SQL grammar dialect; defaults to --wire",
     )
     args = parser.parse_args(argv)
 
+    dialect = args.dialect or args.wire
+    port = args.port or (3306 if args.wire == "mysql" else 5432)
     budget = None
     if args.budget:
         try:
@@ -77,12 +86,16 @@ def main(argv=None) -> int:
         args.vector,
         readonly=args.read_only,
         budget=budget,
-        dialect=args.dialect,
+        dialect=dialect,
     )
-    server = PgServer(engine, args.host, args.port)
+    server = (
+        MySqlServer(engine, args.host, port)
+        if args.wire == "mysql"
+        else PgServer(engine, args.host, port)
+    )
     print(
-        f"mycelium sql: table {args.table} dialect {args.dialect} "
-        f"on {args.host}:{args.port}"
+        f"mycelium sql: {args.wire} wire table {args.table} dialect {dialect} "
+        f"on {args.host}:{port}"
     )
     try:
         asyncio.run(server.serve_forever())

@@ -1,9 +1,9 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.1 draft
-**Status:** later; separate lane
+**Status:** next after the MySQL wire gate; not started
 **Owner:** unassigned
-**Updated:** 2026-12-10
+**Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_INDEX.md](PRD_INDEX.md), [TASKS.md](TASKS.md),
@@ -13,14 +13,16 @@
 
 - **Build:** a SQLite dialect adapter and a D1-style HTTP surface over the shared
   Mycelium SQL core.
-- **Start here:** after the shared SQL core has a working L0 PostgreSQL path.
-  Start with a SQLite/D1 query corpus.
+- **Start here:** after the C7b MySQL wire gate is reviewed. The first task is
+  SQ0: collect the SQLite/D1 query corpus and the unsupported-feature list.
+  Do not start SQ1 before the corpus exists.
 - **Do not:** implement the SQLite file format, a second storage engine, FTS,
-  extensions, or full `PRAGMA` parity. Do not block PostgreSQL on this lane.
+  extensions, or full `PRAGMA` parity. Do not block PostgreSQL or MySQL on this
+  lane, and do not merge SQLite grammar into the MySQL adapter.
 - **Done when:** the documented SQLite subset passes its corpus, the D1-style
   HTTP surface works, and embedded/local results match the native API.
-- **Blocked by:** shared SQL parser, catalog, and L0 executor from
-  [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md).
+- **Blocked by:** the C7b MySQL wire gate and the shared SQL parser, catalog,
+  and executor from [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md).
 - **Read next:** `PRD_COMPATIBILITY.md`, `PRD_INDEX.md`, `TASKS.md`.
 
 ## Problem
@@ -146,7 +148,9 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- This lane does not start until the shared SQL core has L0.
-- Do not add SQLite syntax to the Postgres dialect adapter.
+- This lane does not start until C7b (MySQL wire hardening) is reviewed.
+- Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- Update `TASKS.md` with the first unblocked SQ task when work starts.
+- Update `TASKS.md` with SQ0 when the C7b gate closes.
+- Keep the sequence: MySQL wire first, SQLite second. Do not start SQ1 early
+  because the corpus is missing.

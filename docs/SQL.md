@@ -1,18 +1,19 @@
 ---
 permalink: sql
 layout: default
-title: "SQL surface (PostgreSQL wire and dialect adapters)"
-description: "The SQL surface: PostgreSQL wire, joins, subqueries, CTEs, RETURNING, and a MySQL grammar adapter over the same engine."
+title: "SQL surface (PostgreSQL and MySQL wire doors)"
+description: "The SQL surface: PostgreSQL wire, MySQL wire, joins, subqueries, CTEs, RETURNING, and dialect adapters over the same engine."
 ---
 
-# SQL surface (PostgreSQL wire and dialect adapters)
+# SQL surface (PostgreSQL and MySQL wire doors)
 
-Status: L2 read slice, L1 write slice, aggregates, planner v1, and a MySQL
-grammar adapter. The server speaks PostgreSQL protocol v3 and executes a
-deliberately small SELECT subset with joins, derived tables, CTEs, and
-scalar/IN/EXISTS subqueries. Writes stay single-table over one Mycelium
-collection. It is not a general PostgreSQL or MySQL server and does not claim
-compatibility beyond the messages, grammar, and queries listed here.
+Status: L2 read slice, L1 write slice, aggregates, planner v1, a MySQL grammar
+adapter, and the first MySQL wire slice. The server speaks PostgreSQL protocol
+v3 and MySQL protocol 4.1 and executes a deliberately small SELECT subset with
+joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
+single-table over one Mycelium collection. It is not a general PostgreSQL or
+MySQL server and does not claim compatibility beyond the messages, grammar, and
+queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
@@ -28,23 +29,36 @@ python -m mycelium.sql \
   --vector embedding \
   --host 127.0.0.1 \
   --port 5432 \
-  --dialect postgres \
+  --wire postgres \
   --budget '{"max_candidates":256,"latency_budget_ms":25}'
+
+python -m mycelium.sql \
+  --db ./vectors.npz \
+  --host 127.0.0.1 \
+  --port 3306 \
+  --wire mysql
 ```
 
 The database must already exist. The server opens it writable by default; pass
-`--read-only` to reject writes. `--dialect mysql` accepts MySQL grammar over the
-same PostgreSQL wire and engine; see [Dialect adapters](#dialect-adapters).
+`--read-only` to reject writes. `--wire` selects the protocol door and
+`--dialect` defaults to that wire. The MySQL door uses the MySQL grammar; see
+[Dialect adapters](#dialect-adapters) and [MySQL wire](#mysql-wire).
 It maps:
 
 - `id` to the Mycelium key;
 - `embedding` to the stored vector;
 - every other payload field to a SQL column.
 
-Then connect with any PostgreSQL client:
+Then connect with a PostgreSQL client or the certified PyMySQL client:
 
 ```bash
 psql "host=127.0.0.1 port=5432 user=test dbname=test"
+```
+
+```python
+import pymysql
+
+connection = pymysql.connect(host="127.0.0.1", port=3306, user="test", database="mycelium")
 ```
 
 ```sql
@@ -89,7 +103,8 @@ send the same JSON text through `$1`.
   `transaction_isolation`, `search_path`, and similar).
 - `SET` and `DISCARD` as no-ops so client startup probes do not fail.
 - `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
-  `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a pgwire connection.
+  `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a PostgreSQL or MySQL wire
+  connection.
 - `information_schema.tables` and `information_schema.columns`.
 - Compatibility views `pg_catalog.pg_namespace`, `pg_catalog.pg_class`,
   `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, `pg_catalog.pg_tables`,
@@ -184,16 +199,52 @@ ORDER BY `id`
 LIMIT 1, 2;
 ```
 
-The MySQL adapter is SQL-text compatibility, not protocol compatibility. The
-wire stays PostgreSQL v3, and engine errors keep the shared SQLSTATE codes
-(for example `42703` for an unknown column). MySQL-only forms such as
-`ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`, and MySQL vector
-functions are not implemented. Use the native API or the PostgreSQL vector
-ordering for vector search.
+The MySQL grammar adapter is SQL-text compatibility. It can run over either
+wire door, but only `--wire mysql` speaks the MySQL protocol. MySQL-only forms
+such as `ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`, and MySQL
+vector functions are not implemented. Use the native API or the PostgreSQL
+vector ordering for vector search.
+
+## MySQL wire
+
+`--wire mysql` starts `mycelium/sql/mysql_wire.py` on port 3306. It speaks MySQL
+protocol 4.1 with `mysql_native_password` and trust authentication: any username
+and password are accepted, and the connection must stay on localhost or a
+trusted network. TLS and compression are not advertised.
+
+The first slice implements:
+
+- handshake v10 and auth switch;
+- `COM_QUERY` with text result sets, column definitions, EOF, and OK packets;
+- `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
+  `COM_SET_OPTION`, and `COM_QUIT`;
+- multi-statement queries with `SERVER_MORE_RESULTS_EXISTS`;
+- MySQL error numbers for the shared SQLSTATEs, for example `42703` becomes
+  `1054`;
+- `SET NAMES`, `SET CHARACTER SET`, and `SET SESSION/GLOBAL` no-ops so client
+  startup probes succeed.
+
+```bash
+python -m mycelium.sql --db ./vectors.npz --wire mysql --port 3306
+python -m experiments.mysql_wire_receipt
+# mysql wire: 9/9 passed, 0 failed
+```
+
+`tests/test_mysql_pymysql.py` certifies the real PyMySQL client: startup,
+`SELECT VERSION()`, parameterized reads and writes, `SHOW TABLES`, transactions,
+`ping()`, and the unknown-column error code. `tests/test_mysql_wire.py` checks
+the raw packet sequence, result set, error packet, and `RETURNING` rejection.
+
+Not implemented yet: prepared statements (`COM_STMT_PREPARE` /
+`COM_STMT_EXECUTE`), TLS, compression, `COM_FIELD_LIST`, full MySQL
+`information_schema` / `SHOW VARIABLES` compatibility, and `@@session`
+variables. Those are the next C7b gates. A MySQL client that requires prepared
+statements will fail closed with error `1235`. PyMySQL is certified; the
+`mysql` CLI startup probe is not.
 
 ## Transactions
 
-Transactions are per pgwire connection. `BEGIN` (or `START TRANSACTION`) opens
+Transactions are per wire connection. `BEGIN` (or `START TRANSACTION`) opens
 one, `COMMIT` applies every staged write as a single `write_batch` WAL frame,
 and `ROLLBACK` discards it. Reads on the same connection see staged writes,
 including `INSERT`, `UPDATE`, `DELETE`, aggregates, and vector ordering.
@@ -237,12 +288,15 @@ python -m experiments.sql_corpus --dialect mysql
 
 The runner writes `labs/data/sql_corpus_receipt.json` and
 `labs/data/sql_corpus_mysql_receipt.json` with the corpus SHA-256, per-case
-results, and failures. The dev extra includes `pg8000`, and
+results, and failures. The dev extra includes `pg8000` and `pymysql`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
 savepoints, rollback, error abort status, aggregates, and vector ordering.
-Unsupported SQL is part of the corpus, so a new grammar feature must add a
-passing case and a clear failure case.
+`tests/test_mysql_pymysql.py` certifies PyMySQL over the MySQL wire, and
+`python -m experiments.mysql_wire_receipt` writes
+`labs/data/mysql_wire_receipt.json` (9/9 cases). Unsupported SQL is part of the
+corpus, so a new grammar feature must add a passing case and a clear failure
+case.
 
 ## Wire behavior
 
@@ -277,7 +331,9 @@ yet.
 - `INSERT`, `UPDATE`, and `DELETE` are available by default; `--read-only`
   rejects them with SQLSTATE `25006`. DDL is rejected by the parser.
 - Writes autocommit and take the normal Mycelium single-writer lock. There is no
-  rollback after a multi-row statement has started writing.
+  rollback after a multi-row statement has started writing. `SET autocommit` is
+  accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
+  transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards; there is no escape character.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
@@ -325,13 +381,15 @@ calibrated recall, and index-aware `ORDER BY` combined with joins.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_pgwire.py tests/test_sql_planner.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
 ```
 
-The wire test drives startup, SSL refusal, simple reads and writes, an extended
-query with portal suspension, and an error response using raw protocol bytes. A local
+The wire tests drive startup, SSL refusal, simple reads and writes, an extended
+query with portal suspension, MySQL packet sequencing, text result sets, error
+packets, and multi-statement status flags using raw protocol bytes. A local
 smoke with `psycopg` 3.3 (not a project dependency) also returned typed rows for
-simple and parameterized queries.
+simple and parameterized queries. PyMySQL is the real MySQL client in the dev
+test lane.
 
 ## Stage 2
 

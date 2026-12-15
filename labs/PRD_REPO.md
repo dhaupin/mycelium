@@ -278,7 +278,7 @@ is a map, not a checklist for one commit.
 | R0 | Web cutover: coreforge `web/src` + `web/public` + `web/functions`; `web/dist` generated | done 2026-12-13 | preview + production smoke |
 | R1 | Rust workspace `crates/mycelium-core`; PyO3 and WASM bindings | done | `cargo test --workspace` |
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | open | npm pack + tests |
-| R3 | `sql/` corpus and `mycelium-sql` crate | Postgres and MySQL corpora done; crate open | `python -m experiments.sql_corpus` passes 75/75; `--dialect mysql` passes 15/15 |
+| R3 | `sql/` corpus and `mycelium-sql` crate | Postgres and MySQL corpora done; MySQL wire receipt done; crate open | `python -m experiments.sql_corpus` passes 75/75; `--dialect mysql` passes 15/15; `python -m experiments.mysql_wire_receipt` passes 9/9 |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
 | R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | dry run `48777250618`; non-tag lane `48777615314`; `scripts/check_published.py` |
 
@@ -290,7 +290,8 @@ is a map, not a checklist for one commit.
   doctor, and baked contract test.
 - `cargo test --workspace` passes.
 - `python -m experiments.sql_corpus` passes the committed PostgreSQL corpus;
-  `--dialect mysql` passes the MySQL grammar corpus.
+  `--dialect mysql` passes the MySQL grammar corpus; and
+  `python -m experiments.mysql_wire_receipt` passes the MySQL wire receipt.
 - Python and Node tests still pass from their new locations.
 - `pip install mycelium-db` and `npm pack mycelium-db` work without a Rust
   toolchain.

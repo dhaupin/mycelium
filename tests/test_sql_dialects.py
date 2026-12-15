@@ -105,6 +105,28 @@ def test_postgres_rejects_mysql_ifnull(engine):
         postgres.execute("SELECT IFNULL(tag, 'none') FROM documents")
 
 
+def test_mysql_rejects_postgres_functions(engine):
+    with pytest.raises(SQLError, match="function does not exist"):
+        engine.execute("SELECT pg_backend_pid()")
+
+
+def test_mysql_rejects_returning(engine):
+    with pytest.raises(SQLSyntaxError, match="RETURNING is not supported"):
+        engine.execute(
+            "INSERT INTO documents (id, embedding, title) "
+            "VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id"
+        )
+
+
+def test_mysql_error_codes_and_capabilities():
+    assert get_dialect("mysql").returning is False
+    assert get_dialect("mysql").supports_function("ifnull")
+    assert not get_dialect("mysql").supports_function("pg_backend_pid")
+    assert get_dialect("mysql").error_code("42703") == 1054
+    assert get_dialect("mysql").error_code("XX000") == 1105
+    assert get_dialect("postgres").returning is True
+
+
 def test_mysql_engine_writes(engine):
     engine.execute(
         "INSERT INTO `documents` (`id`, `embedding`, `title`) "

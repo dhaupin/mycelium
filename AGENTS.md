@@ -1241,12 +1241,29 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and
   `CONCAT`/`IFNULL`/`NULLIF`. `Engine(dialect=...)`,
   `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the
-  replica cluster thread it. The wire stays PostgreSQL and SQLSTATEs stay
-  shared; this is not MySQL protocol compatibility. Corpus:
+  replica cluster thread it. This entry is grammar compatibility; the MySQL
+  protocol door lands in T186. Corpus:
   `sql/corpus/mysql/corpus.json` (15 cases), receipt
   `labs/data/sql_corpus_mysql_receipt.json`. Tests:
   `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`,
   `tests/test_http_api.py`; report: `labs/reports/T184_SQL_DIALECTS.md`.
+- T185: dialect capability contract. `Dialect` carries `returning`, a function
+  allowlist, and `error_code()`. MySQL rejects `RETURNING` and PostgreSQL-only
+  functions; PostgreSQL rejects MySQL-only functions. `VERSION()` is
+  dialect-aware, and the parser accepts `SET NAMES` / `SET CHARACTER SET` /
+  `SET SESSION|GLOBAL` startup probes. Tests: `tests/test_sql_dialects.py`.
+- T186: first MySQL wire slice. `mycelium/sql/mysql_wire.py` implements
+  handshake v10, `mysql_native_password` trust auth, `COM_QUERY` text result
+  sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`,
+  `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and
+  SQLSTATE-to-MySQL error numbers. `python -m mycelium.sql --wire mysql`
+  defaults to port 3306. `pymysql>=1.1` is in the dev extra. Tests:
+  `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt:
+  `labs/data/mysql_wire_receipt.json` (9/9); docs: `docs/SQL.md`; report:
+  `labs/reports/T186_MYSQL_WIRE.md`. Not done: prepared statements, TLS,
+  compression, `COM_FIELD_LIST`, full `information_schema`/`SHOW VARIABLES`.
+- Sequence: MySQL first, SQLite second. C7b wire hardening is next; SQLite
+  starts at SQ0 only after that gate.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

@@ -1,13 +1,70 @@
-"""SQL dialect settings shared by the parser and executor.
+"""SQL dialect capabilities shared by the parser, executor, and wire doors.
 
-The engine keeps one logical plan and one storage format. A dialect only
-changes the grammar a client may send: identifier quoting, string escapes,
-comments, parameter markers, and a few statement forms.
+The engine keeps one logical plan and one storage format. A dialect changes
+only what a client may send and how a wire door presents the shared result:
+identifier quoting, escapes, comments, parameter markers, statement forms,
+function names, catalog surfaces, and error-code mapping.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+
+POSTGRES_FUNCTIONS = frozenset(
+    {
+        "version",
+        "pg_version",
+        "current_schema",
+        "current_database",
+        "current_setting",
+        "set_config",
+        "pg_backend_pid",
+        "pg_postmaster_start_time",
+        "pg_is_in_recovery",
+        "pg_get_userbyid",
+        "pg_table_is_visible",
+        "format_type",
+        "has_table_privilege",
+        "current_schemas",
+        "vector_distance",
+        "lower",
+        "upper",
+        "length",
+        "coalesce",
+        "concat",
+        "nullif",
+    }
+)
+
+MYSQL_FUNCTIONS = frozenset(
+    {
+        "version",
+        "current_database",
+        "vector_distance",
+        "lower",
+        "upper",
+        "length",
+        "coalesce",
+        "concat",
+        "ifnull",
+        "nullif",
+    }
+)
+
+MYSQL_ERROR_CODES = (
+    ("42601", 1064),
+    ("42703", 1054),
+    ("42P01", 1146),
+    ("42P02", 1064),
+    ("23505", 1062),
+    ("42883", 1305),
+    ("42704", 1193),
+    ("0A000", 1235),
+    ("25P02", 1105),
+    ("22023", 1366),
+    ("54000", 1105),
+)
 
 
 @dataclass(frozen=True)
@@ -19,6 +76,20 @@ class Dialect:
     question_params: bool = False
     limit_offset_comma: bool = False
     show_tables: bool = False
+    returning: bool = True
+    identifier_case: str = "lower"
+    functions: frozenset[str] = field(default_factory=lambda: POSTGRES_FUNCTIONS)
+    catalog_views: tuple[str, ...] = ("pg_catalog", "information_schema")
+    error_map: tuple[tuple[str, int], ...] = ()
+
+    def supports_function(self, name: str) -> bool:
+        return name.lower() in self.functions
+
+    def error_code(self, sqlstate: str, default: int = 1105) -> int:
+        for code, value in self.error_map:
+            if code == sqlstate:
+                return value
+        return default
 
 
 POSTGRES = Dialect("postgres")
@@ -30,6 +101,11 @@ MYSQL = Dialect(
     question_params=True,
     limit_offset_comma=True,
     show_tables=True,
+    returning=False,
+    identifier_case="preserve",
+    functions=MYSQL_FUNCTIONS,
+    catalog_views=("information_schema",),
+    error_map=MYSQL_ERROR_CODES,
 )
 
 DIALECTS = {"postgres": POSTGRES, "mysql": MYSQL}

@@ -1,9 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T184 (`MySQL` grammar adapter) is merged at `09e060b`;
-T183 (`RETURNING`) is merged at `ceaf907`, T182 at `a886d01`, T181 at
-`01073db`, and T180 at `11d41fc`. The root README now
+Current focus: T186 (first MySQL wire slice) is implemented on
+`hypha/mysql-wire`; T185 (dialect capability contract) is in the same branch.
+T184 (`MySQL` grammar adapter) is merged at `09e060b`; T183 (`RETURNING`) is
+merged at `ceaf907`, T182 at `a886d01`, T181 at `01073db`, and T180 at
+`11d41fc`. Next: C7b MySQL wire hardening, then SQLite SQ0. The product
+sequence is MySQL first, SQLite second. The root README now
 links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
@@ -344,6 +347,8 @@ future hypha work must not reuse the branch name.
 | T182 | PostgreSQL index and constraint catalogs | done | add `pg_index`, `pg_constraint`, and `pg_indexes`; model the implicit `<table>_pkey` primary-key index with OIDs from `20000` and constraint OIDs from `21000`; `pg_class` lists table and index relations, `pg_attribute` lists index key attributes, and `pg_tables.hasindexes`/`pg_class.relhasindex` are true; corpus grows to 71 cases; tests `tests/test_sql_catalog.py`, `tests/test_pgwire_pg8000.py`; report `labs/reports/T182_SQL_INDEX_CATALOG.md` |
 | T183 | PostgreSQL `RETURNING` | done | add `RETURNING` to `INSERT`, `UPDATE`, and `DELETE`; support `*`, `table.*`, expressions, aliases, and empty results with columns; validate returning expressions and duplicate keys before writing; expose columns over pgwire and HTTP; corpus grows to 75 cases; tests `tests/test_sql_engine.py`, `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report `labs/reports/T183_SQL_RETURNING.md` |
 | T184 | MySQL grammar adapter | done | `mycelium/sql/dialect.py` selects `postgres` or `mysql`; MySQL accepts backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`; `Engine`, `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the replica cluster thread the dialect; `sql/corpus/mysql/corpus.json` has 15 cases and writes `labs/data/sql_corpus_mysql_receipt.json`; tests `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`, `tests/test_http_api.py`; report `labs/reports/T184_SQL_DIALECTS.md` |
+| T185 | Dialect capability contract | done | `Dialect` carries `returning`, function allowlists, and SQLSTATE-to-engine error mapping; MySQL rejects `RETURNING` and PostgreSQL-only functions, and PostgreSQL rejects MySQL-only functions; `VERSION()` is dialect-aware; parser accepts `SET NAMES` / `SET CHARACTER SET` / `SET SESSION|GLOBAL` startup probes; tests `tests/test_sql_dialects.py` |
+| T186 | MySQL wire first slice | done | `mycelium/sql/mysql_wire.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3284,3 +3289,23 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `check_release.py` 0.2.0; Python 909 passed (23 skipped); Node 247 passed.
 - Next: cut a coreforge release that contains PR #184, consume it, and remove
   `web/public/theme-default.js`.
+
+## 2026-12-12 - T185/T186: MySQL capability contract and wire door
+
+- Dialects: `Dialect` now carries `returning`, a function allowlist, and
+  SQLSTATE-to-engine error mapping. MySQL rejects `RETURNING` and
+  PostgreSQL-only functions; PostgreSQL rejects MySQL-only functions.
+  `SET NAMES`, `SET CHARACTER SET`, and `SET SESSION/GLOBAL` are accepted so
+  MySQL client startup probes succeed.
+- Wire: `mycelium/sql/mysql_wire.py` adds handshake v10,
+  `mysql_native_password` trust auth, `COM_QUERY` text result sets, OK/ERR/EOF
+  packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
+  `COM_SET_OPTION`, multi-statement status flags, and MySQL error numbers.
+  `python -m mycelium.sql --wire mysql` defaults to port 3306.
+- Evidence: `tests/test_mysql_wire.py` (raw packets), `tests/test_mysql_pymysql.py`
+  (real PyMySQL client), and `python -m experiments.mysql_wire_receipt` writes
+  `labs/data/mysql_wire_receipt.json` at 9/9. PostgreSQL 75/75 and MySQL 15/15
+  grammar corpora still pass.
+- Not done: prepared statements, TLS, compression, `COM_FIELD_LIST`, and full
+  `information_schema` / `SHOW VARIABLES`. Those are the C7b hardening gate.
+- Next: C7b hardening, then SQLite SQ0. MySQL first, SQLite second.
