@@ -16,11 +16,12 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from mycelium import __version__
 from mycelium.db import MyceliumDB
+from .base import resolve_sql_adapter
+from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
-from .sqlite.affinity import affinity_for, apply_sqlite_affinity
+from .sqlite.affinity import affinity_for
 from .catalog import Catalog, Column, Table
 from .types import (
     OID_BOOL,
@@ -32,7 +33,6 @@ from .types import (
     TYPE_SIZES,
     type_oid,
 )
-from .dialect import get_dialect
 from .parser import (
     Binary,
     CaseExpr,
@@ -67,39 +67,6 @@ from .parser import (
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
-
-MYSQL_VARIABLES = {
-    "autocommit": "ON",
-    "character_set_client": "utf8mb4",
-    "character_set_connection": "utf8mb4",
-    "character_set_database": "utf8mb4",
-    "character_set_results": "utf8mb4",
-    "character_set_server": "utf8mb4",
-    "collation_connection": "utf8mb4_general_ci",
-    "collation_database": "utf8mb4_general_ci",
-    "collation_server": "utf8mb4_general_ci",
-    "init_connect": "",
-    "interactive_timeout": "28800",
-    "license": "MIT",
-    "lower_case_table_names": "0",
-    "max_allowed_packet": "16777216",
-    "sql_mode": (
-        "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,"
-        "ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION"
-    ),
-    "system_time_zone": "UTC",
-    "time_zone": "+00:00",
-    "transaction_isolation": "READ-COMMITTED",
-    "version": "8.0.36-mycelium",
-    "version_comment": "MyceliumDB MySQL-compatible wire",
-    "wait_timeout": "28800",
-}
-
-
-class SQLError(ValueError):
-    def __init__(self, message: str, code: str = "42000"):
-        super().__init__(message)
-        self.code = code
 
 
 @dataclass(frozen=True)
@@ -414,45 +381,12 @@ def _sqlite_create_sql(table: Table) -> str:
 def _coerce(
     value,
     data_type: str,
-    dialect: str = "postgres",
+    dialect="postgres",
     declared_type: str | None = None,
 ):
-    if value is None:
-        return None
-    lowered = data_type.lower()
-    if lowered == "vector":
-        raise SQLError("vector values are handled separately", "22000")
-    if dialect == "sqlite":
-        return apply_sqlite_affinity(value, declared_type or data_type)
-    if lowered in ("boolean", "bool"):
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, str) and value.strip().lower() in ("t", "true", "1", "yes", "on"):
-            return True
-        if isinstance(value, str) and value.strip().lower() in ("f", "false", "0", "no", "off"):
-            return False
-        raise SQLError(f"invalid boolean value: {value!r}", "22P02")
-    if lowered in ("bigint", "integer", "smallint"):
-        try:
-            number = float(value) if isinstance(value, str) else value
-            if isinstance(number, float) and not number.is_integer():
-                raise ValueError
-            return int(number)
-        except (TypeError, ValueError, OverflowError):
-            raise SQLError(f"invalid integer value: {value!r}", "22P02") from None
-    if lowered in ("double precision", "real", "numeric", "float"):
-        try:
-            return float(value)
-        except (TypeError, ValueError, OverflowError):
-            raise SQLError(f"invalid numeric value: {value!r}", "22P02") from None
-    if lowered == "json":
-        if isinstance(value, str):
-            try:
-                return json.loads(value)
-            except json.JSONDecodeError:
-                raise SQLError(f"invalid JSON value: {value!r}", "22P02") from None
-        return value
-    return value if isinstance(value, str) else str(value)
+    return resolve_sql_adapter(dialect).coerce_value(
+        value, data_type, declared_type
+    )
 
 
 def _distance(left, right, metric: str) -> float:
@@ -506,26 +440,13 @@ def _like(value, pattern, case_insensitive: bool = False) -> bool:
     return pattern_index == len(pattern)
 
 
-def _compare(left, right):
-    if isinstance(left, (int, float)) and isinstance(right, str):
-        try:
-            return left, float(right)
-        except ValueError:
-            return str(left), right
-    if isinstance(right, (int, float)) and isinstance(left, str):
-        try:
-            return float(left), right
-        except ValueError:
-            return left, str(right)
-    return left, right
-
-
 class Engine:
     def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None, dialect=None):
         self._base_db = db
         self.db = db
         self.catalog = catalog
-        self.dialect = get_dialect(dialect)
+        self.adapter = resolve_sql_adapter(dialect)
+        self.dialect = self.adapter.dialect
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
         self._last_plan = None
         self._last_explain = None
@@ -539,7 +460,7 @@ class Engine:
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
-        clone = Engine(self._base_db, self.catalog, dialect=self.dialect)
+        clone = Engine(self._base_db, self.catalog, dialect=self.adapter)
         clone.budget = self.budget
         return clone
 
@@ -725,16 +646,12 @@ class Engine:
         return params[name]
 
     def _variable(self, name: str) -> str:
-        if self.dialect.name != "mysql":
+        if not self.adapter.supports_system_variables():
             raise SQLError(f"unknown system variable: {name}", "42704")
-        key = name.lower()
-        for prefix in ("session.", "global.", "local."):
-            if key.startswith(prefix):
-                key = key[len(prefix) :]
-                break
-        if key not in MYSQL_VARIABLES:
-            raise SQLError(f"unknown system variable: {key}", "42704")
-        return MYSQL_VARIABLES[key]
+        value = self.adapter.system_variable(name)
+        if value is None:
+            raise SQLError(f"unknown system variable: {name}", "42704")
+        return value
 
     def _table(self, name: str) -> Table:
         try:
@@ -747,7 +664,7 @@ class Engine:
             SourceColumn(alias, column.name, _oid_for_type(column.data_type))
             for column in table.columns
         ]
-        if self.dialect.name == "sqlite":
+        if self.adapter.has_rowid():
             sources.append(
                 SourceColumn(alias, "rowid", OID_TEXT, visible=False)
             )
@@ -945,10 +862,9 @@ class Engine:
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
-                    else _coerce(
+                    else self.adapter.coerce_value(
                         value,
                         column.data_type,
-                        self.dialect.name,
                         column.declared_type,
                     )
                 )
@@ -1005,10 +921,9 @@ class Engine:
                     if column.name == table.vector:
                         vector = _as_vector(value, table.dim)
                     else:
-                        payload[column.name] = _coerce(
+                        payload[column.name] = self.adapter.coerce_value(
                             value,
                             column.data_type,
-                            self.dialect.name,
                             column.declared_type,
                         )
             else:
@@ -1065,17 +980,16 @@ class Engine:
                 name: value
                 for name, value in row.items()
                 if name not in (table.key, table.vector)
-                and not (self.dialect.name == "sqlite" and name == "rowid")
+                and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
                 value = self._eval(expression, row, params)
                 if column.name == table.vector:
                     vector = _as_vector(value, table.dim)
                 else:
-                    payload[column.name] = _coerce(
+                    payload[column.name] = self.adapter.coerce_value(
                         value,
                         column.data_type,
-                        self.dialect.name,
                         column.declared_type,
                     )
             if table.declared:
@@ -1139,10 +1053,10 @@ class Engine:
 
     def _virtual(self, name: str):
         lowered = name.lower()
-        if lowered in ("sqlite_master", "sqlite_schema"):
-            if self.dialect.name != "sqlite":
-                raise SQLError(f"relation does not exist: {name}", "42P01")
+        if self.adapter.is_sqlite_master(lowered):
             return self._sqlite_master()
+        if lowered in ("sqlite_master", "sqlite_schema"):
+            raise SQLError(f"relation does not exist: {name}", "42P01")
         if lowered in ("information_schema.tables", "tables"):
             return self.catalog.information_schema_tables()
         if lowered in ("information_schema.columns", "columns"):
@@ -1442,7 +1356,7 @@ class Engine:
                 limit,
                 offset,
                 self.budget,
-                self.dialect.name,
+                self.adapter,
             )
             self._last_plan = plan.to_dict()
             if plan.strategy == "vector_search":
@@ -1802,7 +1716,9 @@ class Engine:
                 right_value = self._side_value(right, name)
                 if left_value is None or right_value is None:
                     return False
-                left_value, right_value = _compare(left_value, right_value)
+                left_value, right_value = self.adapter.compare_values(
+                    None, None, left_value, right_value
+                )
                 if left_value != right_value:
                     return False
             return True
@@ -1861,7 +1777,7 @@ class Engine:
                         **row,
                         **(
                             {"rowid": row.get(table.key)}
-                            if self.dialect.name == "sqlite"
+                            if self.adapter.has_rowid()
                             else {}
                         ),
                     },
@@ -1974,7 +1890,7 @@ class Engine:
                 table.key: item.key,
                 table.vector: item.vector,
             }
-            if self.dialect.name == "sqlite":
+            if self.adapter.has_rowid():
                 row["rowid"] = item.key
             rows.append(self._qualify_row(row, alias))
         return rows
@@ -1987,7 +1903,7 @@ class Engine:
             table.key: match.key,
             table.vector: vector,
         }
-        if self.dialect.name == "sqlite":
+        if self.adapter.has_rowid():
             row["rowid"] = match.key
         return self._qualify_row(row, alias)
 
@@ -2026,7 +1942,7 @@ class Engine:
                 limit,
                 offset,
                 self.budget,
-                self.dialect.name,
+                self.adapter,
             ).to_dict()
         elif inner.from_item is None:
             plan = {
@@ -2097,7 +2013,7 @@ class Engine:
                 limit,
                 offset,
                 self.budget,
-                self.dialect.name,
+                self.adapter,
             )
             if plan.strategy == "vector_search":
                 details = [
@@ -2162,7 +2078,7 @@ class Engine:
                 table.key: item.key,
                 table.vector: item.vector,
             }
-            if self.dialect.name == "sqlite":
+            if self.adapter.has_rowid():
                 row["rowid"] = item.key
             rows.append(row)
         return rows
@@ -2214,7 +2130,7 @@ class Engine:
         except (TypeError, ValueError, OverflowError) as error:
             raise SQLError(f"{label} must be an integer", "42601") from error
         if number < 0:
-            if label == "LIMIT" and self.dialect.name == "sqlite":
+            if label == "LIMIT" and self.adapter.negative_limit_is_unbounded():
                 return None
             raise SQLError(f"{label} must not be negative", "42601")
         return number
@@ -2249,41 +2165,6 @@ class Engine:
         if not isinstance(expression, ColumnRef):
             return None
         return self._column_affinity(expression.name)
-
-    @staticmethod
-    def _sqlite_order(value):
-        if value is None:
-            return (0, 0)
-        if isinstance(value, bool):
-            value = int(value)
-        if isinstance(value, (int, float)):
-            return (1, float(value))
-        if isinstance(value, str):
-            return (2, value)
-        if isinstance(value, (bytes, bytearray, memoryview)):
-            return (3, bytes(value))
-        return (2, str(value))
-
-    def _sqlite_compare(self, left_expr, right_expr, left, right):
-        left_affinity = self._expression_affinity(left_expr)
-        right_affinity = self._expression_affinity(right_expr)
-        if left_affinity is None and right_affinity is None:
-            return self._sqlite_order(left), self._sqlite_order(right)
-        if left_affinity is None:
-            left = apply_sqlite_affinity(left, right_affinity)
-        elif right_affinity is None:
-            right = apply_sqlite_affinity(right, left_affinity)
-        elif left_affinity in ("INTEGER", "REAL", "NUMERIC") and right_affinity in (
-            "TEXT",
-            "BLOB",
-        ):
-            right = apply_sqlite_affinity(right, left_affinity)
-        elif right_affinity in ("INTEGER", "REAL", "NUMERIC") and left_affinity in (
-            "TEXT",
-            "BLOB",
-        ):
-            left = apply_sqlite_affinity(left, right_affinity)
-        return self._sqlite_order(left), self._sqlite_order(right)
 
     def _lookup_row(self, row: dict, name: str):
         if "." in name:
@@ -2373,12 +2254,13 @@ class Engine:
                     )
                     if value is None or candidate is None:
                         continue
-                    if self.dialect.name == "sqlite":
-                        left, right = self._sqlite_compare(
-                            expression.operand, when, value, candidate
-                        )
-                    else:
-                        left, right = _compare(value, candidate)
+                    left, right = self.adapter.compare_values(
+                        expression.operand,
+                        when,
+                        value,
+                        candidate,
+                        self._expression_affinity,
+                    )
                     if left == right:
                         return self._eval(
                             then, row, params, aliases, group_rows
@@ -2468,12 +2350,13 @@ class Engine:
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
                 if left is None or right is None:
                     return False
-                if self.dialect.name == "sqlite":
-                    left, right = self._sqlite_compare(
-                        expression.left, expression.right, left, right
-                    )
-                else:
-                    left, right = _compare(left, right)
+                left, right = self.adapter.compare_values(
+                    expression.left,
+                    expression.right,
+                    left,
+                    right,
+                    self._expression_affinity,
+                )
                 if expression.op == "=":
                     return left == right
                 if expression.op in ("!=", "<>"):
@@ -2492,20 +2375,13 @@ class Engine:
                     self._eval(value, row, params, aliases, group_rows)
                     for value in expression.right.values
                 ]
-                if self.dialect.name == "sqlite":
-                    for candidate, candidate_expr in zip(
-                        candidates, expression.right.values
-                    ):
-                        pair = self._sqlite_compare(
-                            expression.left,
-                            candidate_expr,
-                            left,
-                            candidate,
-                        )
-                        if pair[0] == pair[1]:
-                            return True
-                    return False
-                return left in candidates
+                return self.adapter.contains(
+                    expression.left,
+                    expression.right.values,
+                    left,
+                    candidates,
+                    self._expression_affinity,
+                )
             if expression.op == "BETWEEN":
                 low = self._eval(
                     expression.right.values[0], row, params, aliases, group_rows
@@ -2513,24 +2389,15 @@ class Engine:
                 high = self._eval(
                     expression.right.values[1], row, params, aliases, group_rows
                 )
-                if self.dialect.name == "sqlite":
-                    low_pair = self._sqlite_compare(
-                        expression.left,
-                        expression.right.values[0],
-                        left,
-                        low,
-                    )
-                    high_pair = self._sqlite_compare(
-                        expression.left,
-                        expression.right.values[1],
-                        left,
-                        high,
-                    )
-                    return (
-                        low_pair[1] <= low_pair[0]
-                        and high_pair[0] <= high_pair[1]
-                    )
-                return low <= left <= high
+                return self.adapter.between(
+                    expression.left,
+                    expression.right.values[0],
+                    expression.right.values[1],
+                    left,
+                    low,
+                    high,
+                    self._expression_affinity,
+                )
             if expression.op == "+":
                 return left + right
             if expression.op == "-":
@@ -2604,9 +2471,7 @@ class Engine:
             for value in expression.args
         ]
         if name in ("version", "pg_version"):
-            if self.dialect.name == "mysql":
-                return MYSQL_VARIABLES["version"]
-            return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
+            return self.adapter.version_string()
         if name == "sqlite_version":
             return "3.45.0-mycelium"
         if name == "last_insert_rowid":
@@ -2807,16 +2672,16 @@ class Engine:
                 )
             )
             return Result(columns, rows, "SHOW")
-        if name == "variables" and self.dialect.name == "mysql":
+        if name == "variables" and self.adapter.supports_show_variables():
             rows = tuple(
                 (key, value)
-                for key, value in sorted(MYSQL_VARIABLES.items())
+                for key, value in sorted(self.adapter.show_variables().items())
                 if _like_matches(key, statement.pattern)
             )
             return Result(columns, rows, "SHOW")
-        if name in ("warnings", "errors") and self.dialect.name == "mysql":
+        if name in ("warnings", "errors") and self.adapter.supports_show_warnings():
             return Result(columns, (), "SHOW")
-        if name in ("columns", "fields") and self.dialect.name == "mysql":
+        if name in ("columns", "fields") and self.adapter.supports_show_columns():
             if statement.table is None:
                 raise SQLError("SHOW COLUMNS requires a table", "42601")
             table = self._table(statement.table)

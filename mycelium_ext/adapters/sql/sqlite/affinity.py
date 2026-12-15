@@ -139,3 +139,47 @@ def apply_sqlite_affinity(value, declared_type: str):
     if affinity == REAL:
         return _real_value(value)
     return _numeric_value(value)
+
+
+def sqlite_order(value):
+    """Return the SQLite storage-class sort key for one value."""
+    if value is None:
+        return (0, 0)
+    if isinstance(value, bool):
+        value = int(value)
+    if isinstance(value, (int, float)):
+        return (1, float(value))
+    if isinstance(value, str):
+        return (2, value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return (3, bytes(value))
+    return (2, str(value))
+
+
+def sqlite_compare(
+    left_expr,
+    right_expr,
+    left,
+    right,
+    expression_affinity,
+):
+    """Compare two values using SQLite storage-class and column affinity."""
+    left_affinity = expression_affinity(left_expr)
+    right_affinity = expression_affinity(right_expr)
+    if left_affinity is None and right_affinity is None:
+        return sqlite_order(left), sqlite_order(right)
+    if left_affinity is None:
+        left = apply_sqlite_affinity(left, right_affinity)
+    elif right_affinity is None:
+        right = apply_sqlite_affinity(right, left_affinity)
+    elif left_affinity in (INTEGER, REAL, NUMERIC) and right_affinity in (
+        TEXT,
+        BLOB,
+    ):
+        right = apply_sqlite_affinity(right, left_affinity)
+    elif right_affinity in (INTEGER, REAL, NUMERIC) and left_affinity in (
+        TEXT,
+        BLOB,
+    ):
+        left = apply_sqlite_affinity(left, right_affinity)
+    return sqlite_order(left), sqlite_order(right)

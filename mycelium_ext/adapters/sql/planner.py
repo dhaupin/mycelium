@@ -9,10 +9,10 @@ exact scan; the plan records why.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 
-from .sqlite.affinity import apply_sqlite_affinity
+from .base import resolve_sql_adapter
+from .errors import SQLError
 from .parser import (
     Binary,
     ColumnRef,
@@ -93,10 +93,11 @@ def build_select_plan(
     limit: int | None,
     offset: int,
     budget=None,
-    dialect: str | None = None,
+    adapter=None,
 ) -> SelectPlan:
+    adapter = resolve_sql_adapter(adapter)
     where = (
-        to_json_filter(statement.where, table, params, dialect)
+        to_json_filter(statement.where, table, params, adapter)
         if statement.where is not None
         else None
     )
@@ -173,22 +174,26 @@ def resolve_alias(statement: SelectStatement, expression):
     return expression
 
 
-def to_json_filter(expression, table, params, dialect: str | None = None):
+def to_json_filter(expression, table, params, adapter=None):
+    adapter = resolve_sql_adapter(adapter)
     if isinstance(expression, Binary):
         if expression.op in ("AND", "OR"):
             children = [
-                to_json_filter(expression.left, table, params, dialect),
-                to_json_filter(expression.right, table, params, dialect),
+                to_json_filter(expression.left, table, params, adapter),
+                to_json_filter(expression.right, table, params, adapter),
             ]
             if any(child is None for child in children):
                 return None
             return {"$and" if expression.op == "AND" else "$or": children}
         if expression.op in COMPARISONS:
-            if dialect == "sqlite" and expression.op in ("<", "<=", ">", ">="):
+            if (
+                not adapter.supports_payload_range_pushdown()
+                and expression.op in ("<", "<=", ">", ">=")
+            ):
                 # SQLite orders storage classes, so a numeric payload index
                 # cannot represent "text is greater than any number".
                 return None
-            field, value = _field_and_value(expression, table, params, dialect)
+            field, value = _field_and_value(expression, table, params, adapter)
             if field is None:
                 return None
             operator = COMPARISONS[expression.op]
@@ -201,7 +206,7 @@ def to_json_filter(expression, table, params, dialect: str | None = None):
             if any(value is _UNSUPPORTED for value in values):
                 return None
             coerced = [
-                _coerce(value, table, field, dialect) for value in values
+                _coerce(value, table, field, adapter) for value in values
             ]
             if any(value is _UNSUPPORTED for value in coerced):
                 return None
@@ -214,8 +219,8 @@ def to_json_filter(expression, table, params, dialect: str | None = None):
             high = _literal(expression.right.values[1], params)
             if low is _UNSUPPORTED or high is _UNSUPPORTED:
                 return None
-            low = _coerce(low, table, field, dialect)
-            high = _coerce(high, table, field, dialect)
+            low = _coerce(low, table, field, adapter)
+            high = _coerce(high, table, field, adapter)
             if low is _UNSUPPORTED or high is _UNSUPPORTED:
                 return None
             return {field: {"$gte": low, "$lte": high}}
@@ -227,13 +232,14 @@ def to_json_filter(expression, table, params, dialect: str | None = None):
     return None
 
 
-def _field_and_value(expression: Binary, table, params, dialect: str | None = None):
+def _field_and_value(expression: Binary, table, params, adapter=None):
+    adapter = resolve_sql_adapter(adapter)
     left_field = _payload_field(expression.left, table)
     if left_field is not None:
         value = _literal(expression.right, params)
         if value is _UNSUPPORTED:
             return None, None
-        value = _coerce(value, table, left_field, dialect)
+        value = _coerce(value, table, left_field, adapter)
         if value is _UNSUPPORTED:
             return None, None
         return left_field, value
@@ -242,7 +248,7 @@ def _field_and_value(expression: Binary, table, params, dialect: str | None = No
         value = _literal(expression.left, params)
         if value is _UNSUPPORTED:
             return None, None
-        value = _coerce(value, table, right_field, dialect)
+        value = _coerce(value, table, right_field, adapter)
         if value is _UNSUPPORTED:
             return None, None
         return right_field, value
@@ -289,38 +295,20 @@ def _literal(expression, params):
     return _UNSUPPORTED
 
 
-def _coerce(value, table, field: str, dialect: str | None = None):
+def _coerce(value, table, field: str, adapter=None):
+    adapter = resolve_sql_adapter(adapter)
     try:
         column = table.column(field)
     except KeyError:
         return value
-    data_type = column.data_type.lower()
     if value is None:
         return None
-    if dialect == "sqlite":
-        return apply_sqlite_affinity(
-            value, column.declared_type or column.data_type
-        )
     try:
-        if data_type in ("bigint", "integer", "smallint"):
-            return int(float(value)) if isinstance(value, str) else int(value)
-        if data_type in ("double precision", "real", "numeric", "float"):
-            return float(value)
-        if data_type in ("boolean", "bool"):
-            if isinstance(value, bool):
-                return value
-            if str(value).lower() in ("t", "true", "1", "yes", "on"):
-                return True
-            if str(value).lower() in ("f", "false", "0", "no", "off"):
-                return False
-            return _UNSUPPORTED
-        if data_type == "json" and isinstance(value, str):
-            return json.loads(value)
-        if data_type == "text" and not isinstance(value, str):
-            return str(value)
-    except (TypeError, ValueError, OverflowError, json.JSONDecodeError):
+        return adapter.coerce_value(
+            value, column.data_type, column.declared_type
+        )
+    except SQLError:
         return _UNSUPPORTED
-    return value
 
 
 def _scan_candidates(db, where) -> int:

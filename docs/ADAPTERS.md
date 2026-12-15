@@ -72,6 +72,12 @@ assert adapter.describe()["dialect"] == "postgres"
 The subclass keeps the generic manifest fields and adds only the family
 runtime object, such as a `Dialect`.
 
+`SqlAdapter` also owns dialect behavior hooks: named-parameter prefixes, grammar
+gates, rowid and `sqlite_master`, coercion, comparison, IN/BETWEEN, system
+variables, SHOW surfaces, and version text. The shared parser, planner, and
+executor call those methods instead of branching on `dialect.name`; the name
+remains only in error text.
+
 ## Validation rules
 
 `validate_adapter()` rejects:

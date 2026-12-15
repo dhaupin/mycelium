@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..dialect import SQLITE
 from ..base import SqlAdapter
+from ..errors import SQLError
 from .affinity import (
     BLOB,
     INTEGER,
@@ -12,9 +13,117 @@ from .affinity import (
     TEXT,
     affinity_for,
     apply_sqlite_affinity,
+    sqlite_compare,
 )
 
-ADAPTER = SqlAdapter(
+
+class SQLiteAdapter(SqlAdapter):
+    def named_parameter_prefixes(self) -> frozenset[str]:
+        return frozenset({":", "$", "@"})
+
+    def supports_create_table(self) -> bool:
+        return True
+
+    def supports_drop_table(self) -> bool:
+        return True
+
+    def supports_pragma(self) -> bool:
+        return True
+
+    def supports_explain_query_plan(self) -> bool:
+        return True
+
+    def supports_insert_or(self) -> bool:
+        return True
+
+    def supports_on_conflict(self) -> bool:
+        return True
+
+    def has_rowid(self) -> bool:
+        return True
+
+    def is_sqlite_master(self, name: str) -> bool:
+        return name.lower() in ("sqlite_master", "sqlite_schema")
+
+    def negative_limit_is_unbounded(self) -> bool:
+        return True
+
+    def supports_payload_range_pushdown(self) -> bool:
+        return False
+
+    def coerce_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        if data_type.lower() == "vector":
+            raise SQLError("vector values are handled separately", "22000")
+        return apply_sqlite_affinity(value, declared_type or data_type)
+
+    def compare_values(
+        self,
+        left_expr,
+        right_expr,
+        left,
+        right,
+        expression_affinity=None,
+    ):
+        if expression_affinity is None:
+            return super().compare_values(left_expr, right_expr, left, right)
+        return sqlite_compare(
+            left_expr,
+            right_expr,
+            left,
+            right,
+            expression_affinity,
+        )
+
+    def contains(
+        self,
+        left_expr,
+        candidate_exprs,
+        left,
+        candidates,
+        expression_affinity=None,
+    ):
+        for candidate, candidate_expr in zip(candidates, candidate_exprs):
+            pair = self.compare_values(
+                left_expr,
+                candidate_expr,
+                left,
+                candidate,
+                expression_affinity,
+            )
+            if pair[0] == pair[1]:
+                return True
+        return False
+
+    def between(
+        self,
+        left_expr,
+        low_expr,
+        high_expr,
+        left,
+        low,
+        high,
+        expression_affinity=None,
+    ):
+        low_pair = self.compare_values(
+            left_expr,
+            low_expr,
+            left,
+            low,
+            expression_affinity,
+        )
+        high_pair = self.compare_values(
+            left_expr,
+            high_expr,
+            left,
+            high,
+            expression_affinity,
+        )
+        return low_pair[1] <= low_pair[0] and high_pair[0] <= high_pair[1]
+
+
+ADAPTER = SQLiteAdapter(
     "sql.sqlite",
     1,
     "sql",

@@ -1,12 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC13 are implemented on `hypha/retire-sql-package`.
+Current focus: AC1-AC13 and the SQL adapter behavior extraction are implemented.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports
-`mycelium_ext`; the core CLI loads `serve-http` lazily. Next is extracting the
-remaining parser/executor `dialect.name` branches.
+`mycelium_ext`; the core CLI loads `serve-http` lazily. Parser, planner, and
+executor dialect behavior now goes through `SqlAdapter` methods.
 
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
@@ -387,6 +387,7 @@ future hypha work must not reuse the branch name.
 | T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
+| T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
 | T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
@@ -3661,3 +3662,26 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   the same wheel but is never imported by core.
 - Next: extract the remaining parser/executor `dialect.name` branches behind
   `SqlAdapter` methods.
+
+
+## 2026-12-15 - T195: SQL adapter dialect behavior extraction
+
+- `SqlAdapter` now owns dialect behavior hooks: named-parameter prefixes,
+  CREATE/DROP/PRAGMA/EXPLAIN QUERY PLAN/INSERT OR/ON CONFLICT gates, rowid and
+  `sqlite_master` handling, negative LIMIT, type coercion, comparison, IN,
+  BETWEEN, MySQL system variables and SHOW surfaces, version text, and SQLite
+  payload-range pushdown.
+- `MySQLAdapter` and `SQLiteAdapter` are the concrete subclasses. The generic
+  `SqlAdapter` keeps PostgreSQL defaults.
+- `parser.py`, `planner.py`, and `executor.py` call adapter methods instead of
+  `dialect.name`. `dialect.name` remains only in user-facing error text.
+- SQLite comparison and coercion helpers moved to
+  `mycelium_ext/adapters/sql/sqlite/affinity.py`; MySQL variables moved to
+  `mycelium_ext/adapters/sql/mysql.py`.
+- Evidence: `tests/test_sql_dialects.py` adds adapter hook and adapter-object
+  parser tests; targeted SQL suite 100 passed; PostgreSQL corpus 75/75, MySQL
+  15/15, SQLite 36/36; D1 receipt 8/8; `scripts/check_extensions.py` reports
+  3 adapters, 4 connectors, and 1 srv manifest.
+- Not done: no second SQL family; no SQLite file-format claim.
+- Next: run the full Python, Node, and sidecar suites, then continue the
+  compatibility gaps in `labs/PRD_COMPATIBILITY.md`.

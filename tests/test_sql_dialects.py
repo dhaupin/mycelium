@@ -1,6 +1,7 @@
 import pytest
 
 from mycelium import MyceliumDB
+from mycelium_ext.adapters import get_adapter
 from mycelium_ext.adapters.sql.dialect import get_dialect
 from mycelium_ext.adapters.sql.executor import Engine, SQLError
 from mycelium_ext.adapters.sql.catalog import Catalog
@@ -193,3 +194,47 @@ def test_mysql_system_variables_and_metadata(engine):
         engine.execute("SELECT @@missing_variable")
     with pytest.raises(SQLError, match="unknown system variable"):
         Engine(engine.db, engine.catalog).execute("SELECT @@version_comment")
+
+
+def test_sql_adapters_expose_dialect_behavior_hooks():
+    postgres = get_adapter("sql.postgres")
+    mysql = get_adapter("sql.mysql")
+    sqlite = get_adapter("sql.sqlite")
+
+    assert postgres.named_parameter_prefixes() == frozenset({":"})
+    assert sqlite.named_parameter_prefixes() == frozenset({":", "$", "@"})
+    assert not postgres.supports_create_table()
+    assert sqlite.supports_create_table()
+    assert sqlite.supports_drop_table()
+    assert sqlite.supports_pragma()
+    assert sqlite.supports_explain_query_plan()
+    assert sqlite.supports_insert_or()
+    assert sqlite.supports_on_conflict()
+    assert sqlite.has_rowid()
+    assert sqlite.is_sqlite_master("sqlite_schema")
+    assert not postgres.is_sqlite_master("sqlite_schema")
+    assert sqlite.negative_limit_is_unbounded()
+    assert not sqlite.supports_payload_range_pushdown()
+    assert postgres.supports_payload_range_pushdown()
+
+    assert mysql.supports_system_variables()
+    assert mysql.system_variable("session.autocommit") == "ON"
+    assert mysql.system_variable("missing") is None
+    assert mysql.supports_show_variables()
+    assert mysql.version_string() == "8.0.36-mycelium"
+    assert postgres.version_string().startswith("MyceliumDB ")
+
+    assert sqlite.coerce_value("5", "INTEGER") == 5
+    assert sqlite.coerce_value("not-a-number", "INTEGER") == "not-a-number"
+    assert postgres.coerce_value("5", "integer") == 5
+    with pytest.raises(SQLError, match="invalid integer"):
+        postgres.coerce_value("not-a-number", "integer")
+
+
+def test_parser_accepts_an_adapter_object():
+    sqlite = get_adapter("sql.sqlite")
+    statement = parse("SELECT $name, @other", sqlite)
+    assert [item.expression.name for item in statement.items] == ["name", "other"]
+
+    with pytest.raises(SQLSyntaxError):
+        parse("SELECT $name", "postgres")

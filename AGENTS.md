@@ -919,6 +919,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   imports the extension classes lazily. Boundary tests:
   `tests/test_sql_layout.py`. The SQL runner is
   `python -m mycelium_ext.connectors.sql`.
+- T195: `SqlAdapter` owns SQL dialect behavior. Concrete `MySQLAdapter` and
+  `SQLiteAdapter` subclasses provide named-parameter prefixes, grammar gates,
+  rowid and `sqlite_master`, coercion, comparison/IN/BETWEEN, system variables,
+  SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
+  call those methods; `dialect.name` remains only in error text. SQLite affinity
+  comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 75/75, 15/15, 36/36; D1 8/8.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers

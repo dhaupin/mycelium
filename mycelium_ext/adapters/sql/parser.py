@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from .dialect import POSTGRES, Dialect, get_dialect
+from .base import SqlAdapter, resolve_sql_adapter
+from .dialect import Dialect
 
 
 class SQLSyntaxError(ValueError):
@@ -139,7 +140,11 @@ _BACKSLASH_ESCAPES = {
 }
 
 
-def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
+def tokenize(
+    sql: str, dialect: str | Dialect | SqlAdapter | None = None
+) -> list[Token]:
+    adapter = resolve_sql_adapter(dialect)
+    dialect = adapter.dialect
     tokens: list[Token] = []
     index = 0
     length = len(sql)
@@ -228,7 +233,7 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
             if index > start:
                 tokens.append(Token("PARAM", sql[start:index]))
                 continue
-            if dialect.name == "sqlite" and index < length and (
+            if adapter.supports_named_parameter("$") and index < length and (
                 sql[index].isalpha() or sql[index] == "_"
             ):
                 index += 1
@@ -237,7 +242,7 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
                 tokens.append(Token("NAMED_PARAM", sql[start:index]))
                 continue
             raise SQLSyntaxError("expected a positional parameter after $")
-        if char == "@" and dialect.name == "sqlite":
+        if char == "@" and adapter.supports_named_parameter("@"):
             start = index + 1
             index = start
             while index < length and (sql[index].isalnum() or sql[index] == "_"):
@@ -246,7 +251,7 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
                 raise SQLSyntaxError("expected a named parameter after @")
             tokens.append(Token("NAMED_PARAM", sql[start:index]))
             continue
-        if char == ":":
+        if char == ":" and adapter.supports_named_parameter(":"):
             start = index + 1
             index = start
             while index < length and (sql[index].isalnum() or sql[index] == "_"):
@@ -515,9 +520,14 @@ class DiscardStatement:
 
 
 class Parser:
-    def __init__(self, tokens: list[Token], dialect: Dialect = POSTGRES):
+    def __init__(
+        self,
+        tokens: list[Token],
+        dialect: str | Dialect | SqlAdapter | None = None,
+    ):
         self.tokens = tokens
-        self.dialect = dialect
+        self.adapter = resolve_sql_adapter(dialect)
+        self.dialect = self.adapter.dialect
         self.index = 0
 
     def peek(self, offset: int = 0) -> Token:
@@ -674,7 +684,7 @@ class Parser:
         self.expect_keyword("CREATE")
         if not self.match_keyword("TABLE"):
             raise SQLSyntaxError("only CREATE TABLE is supported")
-        if self.dialect.name != "sqlite":
+        if not self.adapter.supports_create_table():
             raise SQLSyntaxError(
                 "CREATE TABLE is only supported by the sqlite dialect"
             )
@@ -753,7 +763,7 @@ class Parser:
 
     def parse_pragma(self) -> PragmaStatement:
         self.expect_keyword("PRAGMA")
-        if self.dialect.name != "sqlite":
+        if not self.adapter.supports_pragma():
             raise SQLSyntaxError(
                 "PRAGMA is only supported by the sqlite dialect"
             )
@@ -777,7 +787,7 @@ class Parser:
         self.expect_keyword("DROP")
         if not self.match_keyword("TABLE"):
             raise SQLSyntaxError("only DROP TABLE is supported")
-        if self.dialect.name != "sqlite":
+        if not self.adapter.supports_drop_table():
             raise SQLSyntaxError(
                 "DROP TABLE is only supported by the sqlite dialect"
             )
@@ -822,7 +832,7 @@ class Parser:
         query_plan = False
         if self.match_keyword("QUERY"):
             self.expect_keyword("PLAN")
-            if self.dialect.name != "sqlite":
+            if not self.adapter.supports_explain_query_plan():
                 raise SQLSyntaxError(
                     "EXPLAIN QUERY PLAN is only supported by the sqlite dialect"
                 )
@@ -892,7 +902,7 @@ class Parser:
         replace_existing = False
         on_conflict = None
         if self.match_keyword("OR"):
-            if self.dialect.name != "sqlite":
+            if not self.adapter.supports_insert_or():
                 raise SQLSyntaxError("INSERT OR is only supported by the sqlite dialect")
             if self.match_keyword("REPLACE"):
                 replace_existing = True
@@ -929,7 +939,7 @@ class Parser:
         conflict_columns = None
         conflict_assignments = ()
         if self.match_keyword("ON"):
-            if self.dialect.name != "sqlite":
+            if not self.adapter.supports_on_conflict():
                 raise SQLSyntaxError(
                     "ON CONFLICT is only supported by the sqlite dialect"
                 )
@@ -1354,13 +1364,15 @@ class Parser:
         raise SQLSyntaxError(f"unexpected token {token.value or token.kind}")
 
 
-def parse(sql: str, dialect: str | Dialect | None = None):
-    resolved = get_dialect(dialect)
-    return Parser(tokenize(sql, resolved), resolved).parse()
+def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
+    adapter = resolve_sql_adapter(dialect)
+    return Parser(tokenize(sql, adapter), adapter).parse()
 
 
-def split_statements(sql: str, dialect: str | Dialect | None = None) -> list[str]:
-    resolved = get_dialect(dialect)
+def split_statements(
+    sql: str, dialect: str | Dialect | SqlAdapter | None = None
+) -> list[str]:
+    resolved = resolve_sql_adapter(dialect).dialect
     statements: list[str] = []
     start = 0
     index = 0

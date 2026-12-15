@@ -1,7 +1,7 @@
 # PRD - adapters, connectors, and process bridges
 
-**Version:** 0.4
-**Status:** implemented for AC1-AC13
+**Version:** 0.5
+**Status:** implemented for AC1-AC13 and the SQL adapter behavior extraction
 **Owner:** unassigned
 **Updated:** 2026-12-15
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
@@ -59,9 +59,11 @@ and the SQL runner live in `mycelium_ext/connectors/sql/`. The old
 The current code still has honest mixed pieces:
 
 - `mycelium_ext/adapters/sql/dialect.py` is a capability table, not a full adapter contract.
-- `mycelium_ext/adapters/sql/parser.py` and `mycelium_ext/adapters/sql/executor.py` branch on
-  `dialect.name` in several places.
-- `mycelium_ext/adapters/sql/sqlite/affinity.py` is SQLite semantics kept as a compatibility shim.
+- `mycelium_ext/adapters/sql/parser.py`, `planner.py`, and `executor.py` call
+  `SqlAdapter` behavior hooks. Direct `dialect.name` use remains only in error
+  text.
+- `mycelium_ext/adapters/sql/sqlite/affinity.py` holds SQLite affinity,
+  storage-class comparison, and coercion used by `SQLiteAdapter`.
 - `mycelium_ext/connectors/sql/pgwire_server.py` and `mycelium_ext/connectors/sql/mysql_wire_server.py` are protocol
   implementations that a connector wraps.
 - D1 `/query` and `/execute` are SQL routes, but the HTTP server is a general
@@ -133,9 +135,10 @@ AC1-AC12 are implemented:
   `scripts/check_extensions.py`; and the guides `docs/EXTENSIONS.md`,
   `docs/ADAPTERS.md`, `docs/CONNECTORS.md`, and `docs/SRV.md`.
 
-The parser and executor still branch on `dialect.name` in places. Moving those
-branches behind adapter methods is follow-on work, not a claim that the engine
-is dialect-free today.
+The parser, planner, and executor call `SqlAdapter` methods for dialect
+behavior. The adapter split does not make the engine dialect-free: the SQL
+grammar still has one shared parser and one shared executor, and the adapter
+selects the supported subset.
 
 ## Design
 
@@ -426,23 +429,23 @@ And these remain true:
    or do we need multi-database sessions before the next connector family?
 3. **Principal timing:** do we add a real principal store now, or defer it until
    the auth lane? The current model is trust-only.
-4. **SQL branch extraction:** which `dialect.name` branches move into
-   `SqlAdapter` methods first? This is follow-on work, not part of AC9.
+4. **SQL branch extraction:** resolved. Parser, planner, and executor call
+   `SqlAdapter` hooks; `dialect.name` remains only in error text.
 5. **Additional families:** should the next adapter family be HTTP payloads,
    storage backends, or codec formats? The registry is ready for any of them.
 
 ## Handoff
 
-- What changed: AC1-AC13 are implemented. The core `mycelium` package owns the
-  DB, store, codecs, and engine. The optional `mycelium_ext` package owns
+- What changed: AC1-AC13 and the SQL adapter behavior extraction are
+  implemented. The core `mycelium` package owns the DB, store, codecs, and
+  engine. The optional `mycelium_ext` package owns
   adapters, connectors, `/srv`, validation, the JSON HTTP server, and the
   replica cluster. `import mycelium` never imports `mycelium_ext`; the core CLI
   loads `serve-http` lazily. SQL is a family under `adapters/sql/` and
   `connectors/sql/`. The three extension surfaces have specs, JSON schemas,
   runtime validation, guides, and a CI gate.
-- Next unblocked task: extract the remaining parser/executor `dialect.name`
-  branches behind `SqlAdapter` methods. The package move does not remove those
-  branches.
+- Next unblocked task: run the full Python, Node, and sidecar suites, then
+  continue the compatibility gaps in `labs/PRD_COMPATIBILITY.md`.
 - Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
   host-side Vant adapters and connectors, or the SQLite file-format no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if
