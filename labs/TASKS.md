@@ -1,9 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T184 (`MySQL` grammar adapter) is done on
-`hypha/sql-dialect-adapters`; T183 (`RETURNING`) is merged at `ceaf907`, T182
-at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The root README now
+Current focus: T184 (`MySQL` grammar adapter) is merged at `09e060b`;
+T183 (`RETURNING`) is merged at `ceaf907`, T182 at `a886d01`, T181 at
+`01073db`, and T180 at `11d41fc`. The root README now
 links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
