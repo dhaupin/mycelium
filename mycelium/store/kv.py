@@ -368,12 +368,15 @@ class MyceliumKV:
                 step = max(1, count // 10_000)
                 fit(np.asarray(self._vectors[::step]))
             batch_size = 100_000
+            add_matrix = getattr(self._index, "add_matrix", None)
             for start in range(0, count, batch_size):
                 end = min(start + batch_size, count)
-                self._index.add(
-                    np.asarray(self._vectors[start:end]),
-                    list(self._keys[start:end]),
-                )
+                batch = np.asarray(self._vectors[start:end])
+                keys = list(self._keys[start:end])
+                if add_matrix is not None:
+                    add_matrix(batch, keys, keep_vectors=False)
+                else:
+                    self._index.add(batch, keys)
             set_rows = getattr(self._index, "set_vector_rows", None)
             if set_rows is not None:
                 set_rows(self._vectors)
@@ -1201,20 +1204,24 @@ class MyceliumKV:
                 dtype=np.uint8,
             )
         temporary = target.parent / (target.name + ".tmp")
-        with open(temporary, "wb") as handle:
-            np.savez_compressed(
-                handle,
-                compresslevel=self.snapshot_compresslevel,
-                meta=np.array(json.dumps(meta, allow_nan=False)),
-                index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
-                **arrays,
-                **index_arrays,
-                **payload_index_arrays,
-            )
-            handle.flush()
-            if self.fsync:
-                os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        try:
+            with open(temporary, "wb") as handle:
+                np.savez_compressed(
+                    handle,
+                    compresslevel=self.snapshot_compresslevel,
+                    meta=np.array(json.dumps(meta, allow_nan=False)),
+                    index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
+                    **arrays,
+                    **index_arrays,
+                    **payload_index_arrays,
+                )
+                handle.flush()
+                if self.fsync:
+                    os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
         if self.fsync:
             try:
                 directory = os.open(target.parent, os.O_RDONLY)

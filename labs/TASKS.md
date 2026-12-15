@@ -1,12 +1,24 @@
 # TASKS
 
-Last updated: 2026-12-12
-Current focus: SQ1 (SQLite L0 `SELECT` dialect adapter) is implemented on
-`hypha/sqlite-sq1`; the 21-case SQLite corpus passes 21/21. T187 (C7b) and SQ0
-are merged at `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at
-`ceaf907`, T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The
-product sequence is MySQL first, SQLite second. The root README now
-links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
+Last updated: 2026-12-15
+Current focus: SQ1 (SQLite L0 `SELECT` dialect adapter) is merged at `7e5e7fb`;
+SQ2 (DDL and remaining writes) is next. T187 (C7b) and SQ0 are merged at
+`ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
+T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
+sequence is MySQL first, SQLite second.
+Lanes batch on `perf/engine-pass`: T188 vectorizes the IVF candidate handoff;
+T189 removes a retained D4-IVF vector copy and makes snapshot flush atomic;
+T190 groups vector-shard `put_many`, fixes compact reopen, and adds the bounded
+streaming vector build (1M: 2.57 GB peak RSS, 118.9 MB MYCS4, recall 1.000
+writable / 0.949 compact reopen, 17.1% first-query bytes at `nprobe=1`; a
+`--no-compact` control reopens at recall 1.000 with a 322 MB store); T191 takes
+the reliability slice to 17 scenarios and records the 10-minute soak (27,476
+cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
+search-performance regression gate. Reports: `labs/reports/T188_QUERY_HOTPATH.md`,
+`T189_BUILD_FLUSH.md`, `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`,
+`T192_SEARCH_GATE.md`.
+The root README now links the website, docs, Creadev.org, npm, PyPI, and
+crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -350,6 +362,11 @@ future hypha work must not reuse the branch name.
 | T186 | MySQL wire first slice | done | `mycelium/sql/mysql_wire.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
 | T187 | MySQL wire hardening (C7b) | done | `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET` with typed parameters and binary rows; `COM_FIELD_LIST`; `SHOW VARIABLES`/`COLUMNS`/`FIELDS`/`WARNINGS`; `@@variable`; `information_schema.schemata`; TLS terminates at a proxy; MySQL Connector/Python prepared receipt 6/6; tests `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`, `tests/test_sql_dialects.py`; docs `docs/SQL.md`; report `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58 |
 | SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md` |
+| T188 | Vectorized IVF candidate handoff | done | `D4IVFPQIndex._scan_sorted` returns candidate ids as a NumPy array; `search` maps the whole array through `_decoded_order` in one vectorized operation and keeps the existing rerank/tie order; report `labs/reports/T188_QUERY_HOTPATH.md` |
+| T189 | Build-memory and atomic-flush slice | done | `D4IVFPQIndex.add(..., keep_vectors=False)` and `add_matrix` avoid a retained float32 row copy; `MyceliumKV.flush()` writes `<snapshot>.tmp`, fsyncs, atomically replaces, and removes the temporary file on failure; 1M build peak falls 3321.5 -> 2817.1 MB; report `labs/reports/T189_BUILD_FLUSH.md` |
+| T190 | Vector-shard batching, compact reopen, and streaming build | done | `VectorShardedDB.put_many()` groups by routed shard into one WAL frame per shard, keeps the last duplicate value, and removes a moved key from its old shard; `open()` trusts the recorded compact assignment and still rejects duplicate keys; `experiments/vector_stream_scale.py` builds 1M in 87 s at 2.57 GB peak RSS, writes 118.9 MB, and reads 17.1% of bytes at `nprobe=1`; report `labs/reports/T190_VECTOR_STREAM.md`; receipts `labs/data/vector_stream_1m*.json` |
+| T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
+| T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |

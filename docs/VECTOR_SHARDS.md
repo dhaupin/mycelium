@@ -91,9 +91,12 @@ The directory contains one `MyceliumKV` snapshot per shard plus `manifest.json`:
 ```
 
 On open, the database verifies the manifest schema, spec hash, each shard
-SHA-256 and dimension, and that every key sits in the shard of its nearest
-centroid. A misplaced key or edited snapshot fails closed. Moving a key to a
-different vector deletes it from the old shard before writing the new one.
+SHA-256 and dimension, and rejects a duplicate key across shards. It trusts the
+recorded shard assignment instead of re-routing decoded vectors: compact
+snapshots store decoded vectors, and a decoded vector can cross a routing
+boundary. Moving a key to a different vector deletes it from the old shard
+before writing the new one. `put_many()` groups a batch by routed shard, writes
+one WAL frame per shard, and keeps the last value for duplicate keys.
 
 ## MYCS4 export and remote fanout
 
@@ -116,6 +119,30 @@ snapshot at `nprobe` 1 / 2 / 4, with recall 0.396 / 0.672 / 0.996. The code
 section is the dominant read; keys and payloads are only fetched for the
 returned top-k. Receipt: `labs/data/vector_fanout_receipt.json`; report:
 `labs/reports/S3_STREAM.md`.
+
+## Streaming build
+
+`experiments/vector_stream_scale.py` is the bounded-memory builder for large
+corpora. It trains the routing spec on a bounded sample, writes fixed blocks,
+builds one shard at a time, searches only routed shards, and exports MYCS4:
+
+```bash
+python -m experiments.vector_stream_scale \
+  --corpus clustered --count 1000000 --dim 64 --queries 100 \
+  --shards 8 --index flat --nprobe 1 --train-sample 50000 \
+  --batch 10000 --compact --warm-index \
+  --root /tmp/vector-1m --portable /tmp/vector-1m-portable \
+  --out labs/data/vector_stream_1m.json
+```
+
+A 1M synthetic clustered receipt (8 shards, `nprobe=1`) builds in 87 s at
+2.57 GB peak RSS, writes a 118.9 MB MYCS4 snapshot, recalls 1.000 while the
+writable rows are present, and recalls 0.949 after compact reopen. The first
+range query reads 20.4 MB, 17.1% of the snapshot; probing more shards does not
+raise the compact-codec recall. A `--no-compact` control keeps exact rows and
+recalls 1.000 after reopen at p50 10.15 ms, but its local store is 322 MB
+(2.7x). The nprobe sweep is in `labs/data/vector_stream_1m_sweep.json` and the
+report is `labs/reports/T190_VECTOR_STREAM.md`.
 
 `ShardedDB.export_portable(format="mycs4")` writes the same per-shard MYCS4
 format for key-hash shards. `ShardedDB.load_portable()` intentionally rejects

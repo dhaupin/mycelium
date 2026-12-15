@@ -386,15 +386,15 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     receipt = run(args)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-
     chosen = choose_plan(
         receipt["rows"],
         recall_target=args.recall_target,
         p99_budget_ms=args.p99_budget_ms,
         max_candidates=args.max_candidates,
     )
+    receipt["chosen"] = chosen
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(
         json.dumps(
             {

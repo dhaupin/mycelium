@@ -1,0 +1,69 @@
+{
+  "schema": "mycelium-scale-run@1",
+  "code_version": "0.3.0+c77f2e3",
+  "corpus": {
+    "name": "synthetic-clustered",
+    "dim": 64,
+    "count": 1000000,
+    "synthetic": true,
+    "seed": 20261214
+  },
+  "lane": "flat.vector-shard.8",
+  "index": "flat",
+  "hardware": {
+    "cpu": "AMD EPYC 9B14",
+    "cores": 4,
+    "ram_gb": 15.6
+  },
+  "runtime": {
+    "python": "3.13.15",
+    "platform": "Linux-6.8.0-1055-gke-x86_64-with-glibc2.41"
+  },
+  "metrics": {
+    "recall_at_10": 1.0,
+    "qps": 82.59,
+    "p50_ms": 11.3234,
+    "p95_ms": 27.1819,
+    "p99_ms": 68.8851,
+    "max_ms": 71.5552,
+    "rss_mb": 2568.7,
+    "build_s": 87.105,
+    "index_bytes": 118913304,
+    "bytes_per_query": 20356352.0,
+    "warm_bytes_per_query": 18267573.0,
+    "bytes_basis": "remote_first_query",
+    "truth_s": 5.928,
+    "index_warm_s": 87.105,
+    "count": 1000000,
+    "shards": 8,
+    "nprobe": 1,
+    "distribution": [
+      38973,
+      155609,
+      101966,
+      15547,
+      196421,
+      69923,
+      202680,
+      218881
+    ]
+  },
+  "config": {
+    "stream": true,
+    "shard_by": "vector",
+    "shards": 8,
+    "train_sample": 50000,
+    "train_iterations": 10,
+    "batch": 10000,
+    "k": 10,
+    "queries": 100,
+    "nprobe": 1,
+    "nlist": null,
+    "candidates": null,
+    "compact": true,
+    "warm_index": true,
+    "exact_chunk": 50000,
+    "portable": "/workspace/project/vs-1m-clu1-portable"
+  },
+  "failures": []
+}

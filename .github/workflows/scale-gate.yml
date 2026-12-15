@@ -36,3 +36,21 @@ jobs:
             --max-rss-regression 2.0 \
             --max-bytes-regression 0.02 \
             --max-build-regression 2.0
+      - name: Build the search-perf candidate
+        env:
+          MYCELIUM_NATIVE: "off"
+        run: |
+          rm -f /tmp/search-perf.npz /tmp/search-perf.npz.wal
+          python -m experiments.search_perf \
+            --corpus synthetic --count 20000 --dim 64 --queries 50 \
+            --matrix quick --path /tmp/search-perf.npz \
+            --out /tmp/search-perf.json
+      - name: Gate search metrics
+        run: |
+          python -m experiments.search_gate \
+            --baseline labs/data/search_perf_baseline_20k.json \
+            --candidate /tmp/search-perf.json \
+            --max-recall-drop 0.01 \
+            --max-p99-regression 1.0 \
+            --max-qps-regression 0.4 \
+            --max-bytes-regression 0.02

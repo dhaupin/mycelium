@@ -183,6 +183,21 @@ def test_ivf_q8_release_rebuilds_before_add():
     assert index._decoded_chunks == []
 
 
+def test_add_matrix_can_defer_vector_storage_to_the_caller():
+    data, _ = _blobs()
+    index = D4IVFPQIndex(4, nlist=3, nprobe=3, candidates=len(data), affine=True)
+    index.fit(data)
+    index.add_matrix(data[:150], keep_vectors=False)
+    index.add_matrix(data[150:], keep_vectors=False)
+    assert index._vector_chunks == []
+
+    index.set_vector_rows(list(data))
+    assert index._vector_chunks == []
+    truth = int(np.argmin(np.sum((data - data[0]) ** 2, axis=1)))
+    found, _ = index.search(data[0], k=1)
+    assert found[0] == truth
+
+
 def test_adaptive_nprobe_expands_and_batch_matches_single():
     data = np.random.default_rng(11).normal(size=(2000, 8))
     index = E8IVFPQIndex(
