@@ -14,9 +14,9 @@ public `MyceliumDB` surface. It should register through one of these folders.
 
 | Surface | Owns | Does not own | Schema | Guide |
 | --- | --- | --- | --- | --- |
-| `mycelium_ext/adapters/` | Grammar, value semantics, coercion, comparison, error mapping, capability flags | Sockets, auth, sessions, process lifecycle | [`schemas/adapter.schema.json`](../schemas/adapter.schema.json) | [Adapters](/mycelium/adapters) |
-| `mycelium_ext/connectors/` | Handshake, transport, principals, bindings, sessions, prepared state | SQL grammar, storage, value coercion | [`schemas/connector.schema.json`](../schemas/connector.schema.json) | [Connectors](/mycelium/connectors) |
-| `mycelium_ext/srv/` | Typed sidecar functions and the process bridge | Storage ownership, arbitrary code, SQL grammar | [`schemas/srv.schema.json`](../schemas/srv.schema.json) | [/srv and EFI](/mycelium/srv) |
+| `mycelium_ext/adapters/` | Grammar, value semantics, coercion, comparison, error mapping, capability flags | Sockets, auth, sessions, process lifecycle | [`schemas/adapter.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/adapter.schema.json) | [Adapters](/mycelium/adapters) |
+| `mycelium_ext/connectors/` | Handshake, transport, principals, bindings, sessions, prepared state | SQL grammar, storage, value coercion | [`schemas/connector.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/connector.schema.json) | [Connectors](/mycelium/connectors) |
+| `mycelium_ext/srv/` | Typed sidecar functions and the process bridge | Storage ownership, arbitrary code, SQL grammar | [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/srv.schema.json) | [/srv and EFI](/mycelium/srv) |
 
 The three surfaces are peers. SQL is one adapter family and one connector
 family, not the parent of either. `mycelium/sql/` is retired; its engine lives

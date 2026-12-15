@@ -38,7 +38,7 @@ optional `mycelium_ext` package; the core `mycelium` package never imports them.
 Family-specific fields are allowed. SQL adds `dialect`, for example
 `"dialect": "postgres"`.
 
-The schema is [`schemas/adapter.schema.json`](../schemas/adapter.schema.json).
+The schema is [`schemas/adapter.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/adapter.schema.json).
 
 ## Registration
 

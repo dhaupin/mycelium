@@ -35,7 +35,7 @@ JSON.
 | `/call` | POST | `{ "function": "name", "args": {...} }` |
 | `/stop` | POST | graceful shutdown; admin token |
 
-The shared process text is in [`srv/CONTRACT.md`](../srv/CONTRACT.md).
+The shared process text is in [`srv/CONTRACT.md`](https://github.com/dhaupin/mycelium/blob/main/srv/CONTRACT.md).
 
 ## Function manifest
 
@@ -63,7 +63,7 @@ The shared process text is in [`srv/CONTRACT.md`](../srv/CONTRACT.md).
 ```
 
 The `/health` body wraps the list as `{ "contract": 1, "functions": [...] }`.
-The schema is [`schemas/srv.schema.json`](../schemas/srv.schema.json).
+The schema is [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/srv.schema.json).
 
 ## Registration
 

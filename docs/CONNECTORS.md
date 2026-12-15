@@ -39,7 +39,7 @@ optional `mycelium_ext` package; the core `mycelium` package never imports them.
 | `default_adapter` | `null` or a namespaced adapter id |
 | `description` | non-empty string |
 
-The schema is [`schemas/connector.schema.json`](../schemas/connector.schema.json).
+The schema is [`schemas/connector.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/connector.schema.json).
 The manifest has no extra fields. Connector-specific options belong in the
 session or binding, not in ad hoc manifest keys.
 
