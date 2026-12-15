@@ -1,7 +1,8 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.1 draft
-**Status:** next after the MySQL wire gate; not started
+**Status:** active; C7b MySQL wire gate is closed, SQ0 corpus is done, SQ1
+dialect adapter is next
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -13,16 +14,19 @@
 
 - **Build:** a SQLite dialect adapter and a D1-style HTTP surface over the shared
   Mycelium SQL core.
-- **Start here:** after the C7b MySQL wire gate is reviewed. The first task is
-  SQ0: collect the SQLite/D1 query corpus and the unsupported-feature list.
-  Do not start SQ1 before the corpus exists.
+- **Start here:** SQ1. The SQ0 corpus is committed at
+  `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps), with
+  `planned.json`, `unsupported.json`, and the plan receipt
+  `labs/data/sqlite_corpus_plan.json`. Add the dialect adapter and make the
+  executable corpus pass. Do not start a planned feature without moving it into
+  the corpus first.
 - **Do not:** implement the SQLite file format, a second storage engine, FTS,
   extensions, or full `PRAGMA` parity. Do not block PostgreSQL or MySQL on this
   lane, and do not merge SQLite grammar into the MySQL adapter.
 - **Done when:** the documented SQLite subset passes its corpus, the D1-style
   HTTP surface works, and embedded/local results match the native API.
-- **Blocked by:** the C7b MySQL wire gate and the shared SQL parser, catalog,
-  and executor from [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md).
+- **Blocked by:** the shared SQL parser, catalog, and executor from
+  [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md). The C7b gate is closed.
 - **Read next:** `PRD_COMPATIBILITY.md`, `PRD_INDEX.md`, `TASKS.md`.
 
 ## Problem
@@ -109,7 +113,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | corpus file |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: 21-case corpus, 14 planned features, 15 unsupported features, plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | corpus pass |
 | SQ2 | Writes and `ON CONFLICT` | SQ1, C2 | write tests |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | catalog tests |
@@ -148,9 +152,8 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- This lane does not start until C7b (MySQL wire hardening) is reviewed.
+- C7b (MySQL wire hardening) is closed. SQ0 is done; SQ1 is next.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- Update `TASKS.md` with SQ0 when the C7b gate closes.
-- Keep the sequence: MySQL wire first, SQLite second. Do not start SQ1 early
-  because the corpus is missing.
+- `TASKS.md` records SQ0. Keep the sequence: MySQL wire first, SQLite second.
+  Do not start SQ1 features that are still planned without a corpus case.

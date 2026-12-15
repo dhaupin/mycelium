@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "features": [
+    {
+      "id": "sqlite-file-format",
+      "status": "never",
+      "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format."
+    },
+    {
+      "id": "attach-database",
+      "status": "never",
+      "reason": "No second database attachment in v1."
+    },
+    {
+      "id": "fts3-fts4-fts5",
+      "status": "never",
+      "reason": "No full-text extension engine."
+    },
+    {
+      "id": "r-tree",
+      "status": "never",
+      "reason": "No R-Tree virtual table module."
+    },
+    {
+      "id": "load-extension",
+      "status": "never",
+      "reason": "No loadable extensions or arbitrary code."
+    },
+    {
+      "id": "triggers",
+      "status": "never",
+      "reason": "No trigger execution in v1."
+    },
+    {
+      "id": "views",
+      "status": "never",
+      "reason": "No view definitions in v1; CTEs cover the query shape."
+    },
+    {
+      "id": "virtual-tables",
+      "status": "never",
+      "reason": "No virtual table modules in v1."
+    },
+    {
+      "id": "json1-path-operators",
+      "status": "later",
+      "reason": "JSON1 functions and ->/->> operators are later; payload JSON text remains readable."
+    },
+    {
+      "id": "auto-increment",
+      "status": "later",
+      "reason": "The key is caller-supplied; AUTOINCREMENT is not part of the first slice."
+    },
+    {
+      "id": "without-rowid",
+      "status": "later",
+      "reason": "No hidden rowid, so WITHOUT ROWID is not meaningful in v1."
+    },
+    {
+      "id": "dynamic-type-affinity",
+      "status": "later",
+      "reason": "The first slice uses declared types and existing coercion; affinity is SQ5."
+    },
+    {
+      "id": "window-functions",
+      "status": "later",
+      "reason": "Not in the shared SQL executor."
+    },
+    {
+      "id": "savepoints",
+      "status": "later",
+      "reason": "Shared transactions exist; SQLite savepoint parity is not promised yet."
+    },
+    {
+      "id": "pragma-full-parity",
+      "status": "later",
+      "reason": "Only table_info, index_list, and database_list are planned."
+    }
+  ]
+}

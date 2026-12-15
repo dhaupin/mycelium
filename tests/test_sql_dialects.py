@@ -146,3 +146,49 @@ def test_mysql_engine_writes(engine):
 def test_describe_uses_dialect(engine):
     columns = engine.describe("SELECT `id`, `title` FROM `documents`")
     assert [column.name for column in columns] == ["id", "title"]
+
+
+def test_mysql_system_variables_and_metadata(engine):
+    result = engine.execute(
+        "SELECT @@version_comment, @@session.autocommit, DATABASE(), USER()"
+    )
+    assert result.rows == (
+        ("MyceliumDB MySQL-compatible wire", "ON", "mycelium", "mycelium@localhost"),
+    )
+
+    result = engine.execute("SHOW VARIABLES LIKE 'version%'")
+    assert [column.name for column in result.columns] == ["Variable_name", "Value"]
+    assert result.rows == (
+        ("version", "8.0.36-mycelium"),
+        ("version_comment", "MyceliumDB MySQL-compatible wire"),
+    )
+
+    result = engine.execute("SHOW COLUMNS FROM documents")
+    assert [column.name for column in result.columns] == [
+        "Field",
+        "Type",
+        "Null",
+        "Key",
+        "Default",
+        "Extra",
+    ]
+    assert result.rows[0] == ("id", "text", "NO", "PRI", None, "")
+
+    result = engine.execute("SELECT * FROM information_schema.schemata")
+    assert result.rows == (("def", "mycelium", "utf8mb4", "utf8mb4_general_ci", None),)
+
+    assert engine.execute("SET NAMES 'utf8mb4' COLLATE 'utf8mb4_general_ci'").tag == "SET"
+    assert engine.execute("SET @@session.autocommit = 1").tag == "SET"
+    assert engine.execute(
+        "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"
+    ).tag == "SET"
+    assert engine.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").tag == "SET"
+    assert engine.execute("SHOW SESSION VARIABLES LIKE 'version%'").rows == (
+        ("version", "8.0.36-mycelium"),
+        ("version_comment", "MyceliumDB MySQL-compatible wire"),
+    )
+
+    with pytest.raises(SQLError, match="unknown system variable"):
+        engine.execute("SELECT @@missing_variable")
+    with pytest.raises(SQLError, match="unknown system variable"):
+        Engine(engine.db, engine.catalog).execute("SELECT @@version_comment")

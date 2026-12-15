@@ -1,0 +1,246 @@
+{
+  "case_ids": [
+    "select-basic",
+    "select-where-order",
+    "select-limit-comma",
+    "select-limit-params",
+    "select-question-params",
+    "select-coalesce",
+    "select-typeof",
+    "select-case",
+    "select-like-in-between",
+    "select-null",
+    "select-distinct",
+    "select-aggregate",
+    "select-join",
+    "select-cte",
+    "select-subquery",
+    "insert-select",
+    "update-select",
+    "delete-select",
+    "on-conflict-update",
+    "on-conflict-nothing",
+    "insert-or-replace"
+  ],
+  "cases": {
+    "steps": 29,
+    "total": 21
+  },
+  "corpus": "sql/corpus/sqlite/corpus.json",
+  "corpus_sha256": "0386b6444ceeb8ec66b08bda094b278973f28a0c3d709024accbf50a19a47a05",
+  "dialect": "sqlite",
+  "format": "mycelium-sqlite-corpus-plan@1",
+  "generated_at": "2026-12-15T05:41:57+00:00",
+  "implemented": false,
+  "next_gate": "SQ1",
+  "notes": {
+    "ddl": "CREATE TABLE is planned in planned.json for SQ2/SQ3.",
+    "file_format": "No .sqlite file is read or written.",
+    "rowid": "SQ3 maps rowid to the primary key. The executable corpus uses id."
+  },
+  "planned": {
+    "by_gate": {
+      "SQ2": 2,
+      "SQ3": 7,
+      "SQ4": 2,
+      "SQ5": 3
+    },
+    "features": [
+      {
+        "gate": "SQ2",
+        "id": "create-table",
+        "reason": "DDL is the first write slice; the shared engine currently derives tables from the store.",
+        "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)"
+      },
+      {
+        "gate": "SQ2",
+        "id": "create-table-if-not-exists",
+        "reason": "Idempotent DDL probe used by D1 migrations.",
+        "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, title TEXT)"
+      },
+      {
+        "gate": "SQ3",
+        "id": "sqlite-master",
+        "reason": "Read-only catalog view over the shared Catalog.",
+        "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+      },
+      {
+        "gate": "SQ3",
+        "id": "rowid",
+        "reason": "Maps rowid to the primary key; no hidden integer rowid.",
+        "sql": "SELECT rowid, id FROM documents ORDER BY id"
+      },
+      {
+        "gate": "SQ3",
+        "id": "last-insert-rowid",
+        "reason": "Returns the last key written on the connection.",
+        "sql": "SELECT last_insert_rowid()"
+      },
+      {
+        "gate": "SQ3",
+        "id": "changes",
+        "reason": "Returns the affected-row count of the last statement.",
+        "sql": "SELECT changes()"
+      },
+      {
+        "gate": "SQ3",
+        "id": "pragma-table-info",
+        "reason": "Maps catalog columns to cid/name/type/notnull/dflt_value/pk.",
+        "sql": "PRAGMA table_info(documents)"
+      },
+      {
+        "gate": "SQ3",
+        "id": "pragma-index-list",
+        "reason": "Exposes the implicit primary-key index.",
+        "sql": "PRAGMA index_list(documents)"
+      },
+      {
+        "gate": "SQ3",
+        "id": "pragma-database-list",
+        "reason": "One main database backed by the Mycelium store path.",
+        "sql": "PRAGMA database_list"
+      },
+      {
+        "body": {
+          "params": [
+            "t1"
+          ],
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id"
+        },
+        "gate": "SQ4",
+        "http": "POST /query",
+        "id": "d1-query",
+        "reason": "D1-style JSON query surface."
+      },
+      {
+        "body": {
+          "params": [
+            "d",
+            "[0,0,0,1]",
+            "delta"
+          ],
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES (?, ?, ?)"
+        },
+        "gate": "SQ4",
+        "http": "POST /execute",
+        "id": "d1-execute",
+        "reason": "D1-style JSON write surface."
+      },
+      {
+        "body": [
+          {
+            "sql": "SELECT 1"
+          },
+          {
+            "sql": "SELECT 2"
+          }
+        ],
+        "gate": "SQ5",
+        "http": "POST /query",
+        "id": "d1-batch",
+        "reason": "D1 batch semantics are later; no atomicity claim."
+      },
+      {
+        "gate": "SQ5",
+        "id": "returning",
+        "reason": "SQLite 3.35 supports RETURNING; the shared engine already has it for PostgreSQL and MySQL.",
+        "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id"
+      },
+      {
+        "gate": "SQ5",
+        "id": "explain-query-plan",
+        "reason": "SQLite-shaped plan output is later; use the shared EXPLAIN JSON first.",
+        "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'"
+      }
+    ],
+    "path": "sql/corpus/sqlite/planned.json",
+    "sha256": "ed935d79c412c0db0dfc91816b6b950b00685047b5b6d7dd65531068162c991b",
+    "total": 14
+  },
+  "unsupported": {
+    "by_status": {
+      "later": 7,
+      "never": 8
+    },
+    "features": [
+      {
+        "id": "sqlite-file-format",
+        "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format.",
+        "status": "never"
+      },
+      {
+        "id": "attach-database",
+        "reason": "No second database attachment in v1.",
+        "status": "never"
+      },
+      {
+        "id": "fts3-fts4-fts5",
+        "reason": "No full-text extension engine.",
+        "status": "never"
+      },
+      {
+        "id": "r-tree",
+        "reason": "No R-Tree virtual table module.",
+        "status": "never"
+      },
+      {
+        "id": "load-extension",
+        "reason": "No loadable extensions or arbitrary code.",
+        "status": "never"
+      },
+      {
+        "id": "triggers",
+        "reason": "No trigger execution in v1.",
+        "status": "never"
+      },
+      {
+        "id": "views",
+        "reason": "No view definitions in v1; CTEs cover the query shape.",
+        "status": "never"
+      },
+      {
+        "id": "virtual-tables",
+        "reason": "No virtual table modules in v1.",
+        "status": "never"
+      },
+      {
+        "id": "json1-path-operators",
+        "reason": "JSON1 functions and ->/->> operators are later; payload JSON text remains readable.",
+        "status": "later"
+      },
+      {
+        "id": "auto-increment",
+        "reason": "The key is caller-supplied; AUTOINCREMENT is not part of the first slice.",
+        "status": "later"
+      },
+      {
+        "id": "without-rowid",
+        "reason": "No hidden rowid, so WITHOUT ROWID is not meaningful in v1.",
+        "status": "later"
+      },
+      {
+        "id": "dynamic-type-affinity",
+        "reason": "The first slice uses declared types and existing coercion; affinity is SQ5.",
+        "status": "later"
+      },
+      {
+        "id": "window-functions",
+        "reason": "Not in the shared SQL executor.",
+        "status": "later"
+      },
+      {
+        "id": "savepoints",
+        "reason": "Shared transactions exist; SQLite savepoint parity is not promised yet.",
+        "status": "later"
+      },
+      {
+        "id": "pragma-full-parity",
+        "reason": "Only table_info, index_list, and database_list are planned.",
+        "status": "later"
+      }
+    ],
+    "path": "sql/corpus/sqlite/unsupported.json",
+    "sha256": "ac9890b2268a1a4ec2775cd2cbfde13ab99d4421b18f13ecb99fd1a0dec7f629",
+    "total": 15
+  }
+}

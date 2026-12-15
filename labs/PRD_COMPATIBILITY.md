@@ -1,12 +1,12 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C6 are done, and C7 has two completed doors: the MySQL
-grammar adapter and the first MySQL wire slice. Aggregates, `GROUP BY`, joins,
-subqueries, CTEs, the `pg_catalog` compatibility views, index/constraint catalog
-rows, `RETURNING`, both committed grammar corpora, and the MySQL wire receipt
-are done. MySQL prepared statements/TLS and the SQLite/D1 lane remain open;
-SQLite is next after the MySQL wire gate.
+**Status:** active; C0-C7b are done. The MySQL grammar adapter, MySQL wire
+door, prepared statements, field-list/metadata surface, and the TLS proxy
+policy are shipped. Aggregates, `GROUP BY`, joins, subqueries, CTEs, the
+`pg_catalog` compatibility views, index/constraint catalog rows, `RETURNING`,
+both committed grammar corpora, and both MySQL wire receipts are done. The
+SQLite/D1 lane starts next at SQ0.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -18,23 +18,24 @@ SQLite is next after the MySQL wire gate.
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
   grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
   `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
-- **Start here:** C7b, MySQL wire hardening. The grammar corpus is
-  `sql/corpus/mysql/corpus.json`; the wire receipt is
-  `labs/data/mysql_wire_receipt.json`. The first slice covers handshake,
-  `mysql_native_password`, `COM_QUERY`, text results, `COM_PING`,
-  `COM_INIT_DB`, multi-statement status flags, and SQLSTATE-to-MySQL error
-  mapping. Next are prepared statements, TLS, `COM_FIELD_LIST`, and the
-  `information_schema` / `SHOW VARIABLES` subset. C4 joins, subqueries, CTEs,
-  and the `pg_catalog` compatibility views are gated by
+- **Start here:** C7c, SQLite/D1 SQ0. Collect the corpus and unsupported list
+  before SQ1. The MySQL grammar corpus is `sql/corpus/mysql/corpus.json`; the
+  text and prepared wire receipts are `labs/data/mysql_wire_receipt.json` and
+  `labs/data/mysql_prepared_receipt.json`. MySQL covers handshake,
+  `mysql_native_password`, `COM_QUERY`, text and binary results, prepared
+  statements, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`, and
+  SQLSTATE-to-MySQL error mapping. TLS terminates at a proxy. C4 joins,
+  subqueries, CTEs, and the `pg_catalog` compatibility views are gated by
   `sql/corpus/postgres/corpus.json`.
-- **Do not:** claim full MySQL protocol parity from the first wire slice; claim
-  native Supabase/RDS beyond the tested single-table slice; implement SQLite
-  here; add a dialect feature that the corpus cannot prove.
+- **Do not:** claim full MySQL protocol parity; claim native Supabase/RDS
+  beyond the tested single-table slice; implement SQLite here; add a dialect
+  feature that the corpus cannot prove; terminate TLS in the MySQL door.
 - **Done when:** a real MySQL client can connect, run the documented reads and
-  writes, receive MySQL error numbers, and pass the wire receipt; the MySQL
-  grammar corpus and the PostgreSQL client lane still pass.
-- **Blocked by:** nothing for C7b. SQLite/D1 starts only after the MySQL wire
-  gate is reviewed, per the product sequence in `PRD_INDEX.md`.
+  writes, use prepared statements and metadata probes, receive MySQL error
+  numbers, and pass both wire receipts; the MySQL grammar corpus and the
+  PostgreSQL client lane still pass.
+- **Blocked by:** nothing for SQ0. SQLite/D1 SQ1 starts only after the SQ0
+  corpus exists, per the product sequence in `PRD_INDEX.md`.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -71,7 +72,7 @@ SQL is the first door.
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
 | L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections; HTTP stays stateless |
-| L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire first slice | PostgreSQL done; MySQL handshake, `COM_QUERY`, text results, and error mapping done; prepared statements/TLS next |
+| L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; TLS at the proxy |
 | L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
 
 Each level is a contract. Do not advertise L2 because the parser accepts a
@@ -110,7 +111,7 @@ reading or writing the SQLite file format.
 | --- | --- | --- |
 | SQLite | embedded/local, Cloudflare D1, single-file mental model | separate lane: `PRD_SQLITE.md` |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
-| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter live; MySQL wire later |
+| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter and wire door live; prepared statements certified |
 | Redshift | AWS warehouse SQL | later |
 | Athena/Trino | AWS federated/read-only SQL over S3 | later |
 | Spark SQL | AWS Glue/EMR analytics | later |
@@ -138,19 +139,18 @@ and `pgwire` unlocks existing clients and tools.
 Recommended order:
 
 1. PostgreSQL (Aurora/RDS) — SQL text and, later, `pgwire`.
-2. MySQL/MariaDB (Aurora/RDS) — grammar adapter and first wire slice done;
-   prepared statements/TLS next.
+2. MySQL/MariaDB (Aurora/RDS) — grammar adapter, wire door, and prepared
+   statements done; TLS terminates at a proxy.
 3. Redshift — warehouse SQL; PostgreSQL-derived but not identical.
 4. Athena/Trino — read-only federated SQL over S3; separate connector.
 5. Spark SQL (Glue/EMR) — batch/analytics; later.
 6. PartiQL (DynamoDB) — not SQL; a separate door, not part of this PRD.
 
 Product sequence now: **MySQL first, then SQLite**. The MySQL grammar adapter is
-done (T184), and the first MySQL wire slice is done (T186). The next MySQL gate
-is wire hardening: prepared statements, TLS policy, `COM_FIELD_LIST`, and a
-small `information_schema` / `SHOW VARIABLES` surface. Only after that gate is
-reviewed does the SQLite/D1 lane start at SQ0. Redshift, Athena, and Spark stay
-behind both.
+done (T184), the first wire slice is done (T186), and C7b hardening is done
+(T187): prepared statements, the TLS proxy policy, `COM_FIELD_LIST`, and a
+small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 lane now
+starts at SQ0. Redshift, Athena, and Spark stay behind both.
 
 Before we commit to AWS compatibility, decide:
 
@@ -363,9 +363,9 @@ corpus. Do not let stage 2 delay `pgwire`.
 - SQLite dialect or file-format work in this PRD; see `PRD_SQLITE.md`.
 - Full Supabase platform parity (Auth, RLS, Realtime, Storage) unless stage 2
   explicitly approves it.
-- Full MySQL protocol parity in the first wire slice: prepared statements,
-  TLS, compression, `COM_FIELD_LIST`, and the full `information_schema` /
-  `SHOW VARIABLES` surface are later C7b work.
+- Full MySQL protocol parity: compression, server-side cursors, long data,
+  in-process TLS, and the full `information_schema` / `SHOW VARIABLES` surface
+  remain out of scope.
 - Redshift, Athena, or Spark in stage 1. They stay behind MySQL and SQLite.
 - Stored procedures, triggers, foreign keys, and user-defined functions.
 - Multi-writer or cross-shard transactions.
@@ -406,8 +406,8 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 15-case corpus |
-| C7b | MySQL wire door | first slice done: handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, `COM_PING`, `COM_INIT_DB`, multi-statement status flags, MySQL error numbers; PyMySQL receipt 9/9; prepared statements/TLS/`COM_FIELD_LIST` next |
-| C7c | SQLite/D1 lane | next after C7b; starts at SQ0 in `PRD_SQLITE.md` |
+| C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
+| C7c | SQLite/D1 lane | next; starts at SQ0 in `PRD_SQLITE.md` |
 
 ## Open questions
 
@@ -432,9 +432,9 @@ The compatibility claim is the test corpus, not the parser's grammar.
     `Catalog` and exposed through `information_schema` and the `pg_catalog`
     compatibility views. Index and constraint metadata is the implicit
     primary-key index and constraint; additional index types remain open.
-11. Which MySQL wire features are required before SQLite SQ0: prepared
-    statements only, or also TLS and `COM_FIELD_LIST`? The first slice leaves
-    all three open and fails closed with a clear error.
+11. ~~Which MySQL wire features are required before SQLite SQ0?~~ Resolved:
+    prepared statements, `COM_FIELD_LIST`, and a small metadata surface are in;
+    TLS terminates at a proxy; cursors and long data are no-go.
 
 ## Success definition
 
@@ -450,8 +450,9 @@ python -m experiments.sql_corpus --dialect mysql
 # mysql corpus: 15/15 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
+python -m experiments.mysql_prepared_receipt
+# mysql prepared: 6/6 passed, 0 failed
 ```
 
-The next release gate is C7b wire hardening, then SQLite SQ0. Do not advertise
-MySQL protocol support beyond the receipt and the tests named in
-[../docs/SQL.md](../docs/SQL.md).
+The next gate is SQLite/D1 SQ0. Do not advertise MySQL protocol support beyond
+the receipts and the tests named in [../docs/SQL.md](../docs/SQL.md).

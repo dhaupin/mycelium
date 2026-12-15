@@ -8,8 +8,9 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, joins, subqueries, C
 # SQL surface (PostgreSQL and MySQL wire doors)
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, a MySQL grammar
-adapter, and the first MySQL wire slice. The server speaks PostgreSQL protocol
-v3 and MySQL protocol 4.1 and executes a deliberately small SELECT subset with
+adapter, and a hardened MySQL wire slice with prepared statements. The server
+speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a deliberately
+small SELECT subset with
 joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
 single-table over one Mycelium collection. It is not a general PostgreSQL or
 MySQL server and does not claim compatibility beyond the messages, grammar, and
@@ -99,13 +100,19 @@ send the same JSON text through `$1`.
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
-- `SHOW` for a small set of settings (`server_version`, `client_encoding`,
-  `transaction_isolation`, `search_path`, and similar).
-- `SET` and `DISCARD` as no-ops so client startup probes do not fail.
+- `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
+  [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`, and `SHOW
+  WARNINGS|ERRORS`.
+- MySQL `@@variable` and `@@session.variable` reads for the documented
+  variable set.
+- `SET` and `DISCARD` as no-ops so client startup probes do not fail, including
+  `SET NAMES ... COLLATE ...`, `SET @@session.variable`, and
+  `SET SESSION TRANSACTION ISOLATION LEVEL ...`.
 - `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
   `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a PostgreSQL or MySQL wire
   connection.
-- `information_schema.tables` and `information_schema.columns`.
+- `information_schema.tables`, `information_schema.columns`, and
+  `information_schema.schemata`.
 - Compatibility views `pg_catalog.pg_namespace`, `pg_catalog.pg_class`,
   `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, `pg_catalog.pg_tables`,
   `pg_catalog.pg_index`, `pg_catalog.pg_constraint`, and
@@ -210,37 +217,54 @@ vector ordering for vector search.
 `--wire mysql` starts `mycelium/sql/mysql_wire.py` on port 3306. It speaks MySQL
 protocol 4.1 with `mysql_native_password` and trust authentication: any username
 and password are accepted, and the connection must stay on localhost or a
-trusted network. TLS and compression are not advertised.
+trusted network.
 
-The first slice implements:
+TLS policy: the door does not advertise or terminate TLS. Put it behind a
+trusted proxy that terminates TLS, or use a client with TLS disabled on a
+trusted network. A client that sends `CLIENT_SSL` fails closed with SQLSTATE
+`08S01`.
+
+The wire implements:
 
 - handshake v10 and auth switch;
 - `COM_QUERY` with text result sets, column definitions, EOF, and OK packets;
+- `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, and
+  `COM_STMT_RESET` with typed integer, float, decimal, string, blob, bit, and
+  null parameters and binary result rows;
+- `COM_FIELD_LIST` with `%` / `_` wildcards;
 - `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
   `COM_SET_OPTION`, and `COM_QUIT`;
 - multi-statement queries with `SERVER_MORE_RESULTS_EXISTS`;
 - MySQL error numbers for the shared SQLSTATEs, for example `42703` becomes
   `1054`;
-- `SET NAMES`, `SET CHARACTER SET`, and `SET SESSION/GLOBAL` no-ops so client
-  startup probes succeed.
+- `SET NAMES ... [COLLATE ...]`, `SET CHARACTER SET`, `SET @@session.variable`,
+  `SET SESSION TRANSACTION ...`, and `SET SESSION/GLOBAL` no-ops so client
+  startup probes succeed;
+- `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`,
+  `SHOW WARNINGS|ERRORS`, `@@variable` reads, and
+  `information_schema.schemata`.
 
 ```bash
 python -m mycelium.sql --db ./vectors.npz --wire mysql --port 3306
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
+python -m experiments.mysql_prepared_receipt
+# mysql prepared: 6/6 passed, 0 failed
 ```
 
 `tests/test_mysql_pymysql.py` certifies the real PyMySQL client: startup,
 `SELECT VERSION()`, parameterized reads and writes, `SHOW TABLES`, transactions,
-`ping()`, and the unknown-column error code. `tests/test_mysql_wire.py` checks
-the raw packet sequence, result set, error packet, and `RETURNING` rejection.
+`ping()`, and the unknown-column error code. `tests/test_mysql_connector.py`
+certifies MySQL Connector/Python with `prepared=True`: prepared reads, writes,
+metadata, and system variables. `tests/test_mysql_wire.py` checks the raw packet
+sequence, field list, prepared packets, binary rows, error packets, and
+`RETURNING` rejection.
 
-Not implemented yet: prepared statements (`COM_STMT_PREPARE` /
-`COM_STMT_EXECUTE`), TLS, compression, `COM_FIELD_LIST`, full MySQL
-`information_schema` / `SHOW VARIABLES` compatibility, and `@@session`
-variables. Those are the next C7b gates. A MySQL client that requires prepared
-statements will fail closed with error `1235`. PyMySQL is certified; the
-`mysql` CLI startup probe is not.
+Still not implemented: compression, cursors (`COM_STMT_FETCH`),
+`COM_STMT_SEND_LONG_DATA`, full `information_schema` / `SHOW VARIABLES`
+compatibility, and the `mysql` CLI startup probe. Those are not required for
+the documented subset. Prepared statements are certified by MySQL
+Connector/Python; PyMySQL does not use them.
 
 ## Transactions
 
@@ -399,3 +423,18 @@ Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
 wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
 Dialect adapters live in `mycelium/sql/dialect.py` and configure the shared
 tokenizer and parser; they do not fork the engine.
+
+## SQLite/D1 lane
+
+SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
+SQ0 has collected the corpus and the unsupported list:
+
+- `sql/corpus/sqlite/corpus.json` - 21 executable cases, 29 steps;
+- `sql/corpus/sqlite/planned.json` - 14 features by owning gate;
+- `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
+- `labs/data/sqlite_corpus_plan.json` - validated plan receipt.
+
+The dialect is not implemented. `mycelium/sql/dialect.py` has no `sqlite`
+entry, and `python -m experiments.sql_corpus --dialect sqlite` refuses the
+planned dialect. No `.sqlite` / `.sqlite3` file is read or written. See
+`labs/PRD_SQLITE.md` and `labs/reports/SQ0_SQLITE_CORPUS.md`.

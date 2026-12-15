@@ -5,9 +5,10 @@ handshake, authenticates with trust-only ``mysql_native_password``, and maps
 ``COM_QUERY`` onto :class:`mycelium.sql.executor.Engine` using the ``mysql``
 grammar dialect.
 
-The first slice supports text result sets, ``COM_PING``, ``COM_INIT_DB``,
-``COM_QUIT``, and multi-statement queries. Prepared statements, TLS, and
-compression are rejected with clear errors.
+It supports text and binary result sets, ``COM_PING``, ``COM_INIT_DB``,
+``COM_QUIT``, multi-statement queries, ``COM_FIELD_LIST``, and server-side
+prepared statements. TLS and compression are rejected; terminate TLS at a
+trusted proxy instead.
 """
 
 from __future__ import annotations
@@ -16,12 +17,12 @@ import asyncio
 import json
 import secrets
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 
 import numpy as np
 
 from .executor import Engine, Result, ResultColumn, SQLError
-from .parser import SQLSyntaxError, split_statements
+from .parser import Param, SQLSyntaxError, parse, split_statements
 from .types import OID_BOOL, OID_FLOAT8, OID_INT4, OID_INT8, OID_JSON, OID_TEXT
 
 PROTOCOL_VERSION = 10
@@ -39,6 +40,7 @@ CLIENT_TRANSACTIONS = 0x00002000
 CLIENT_SECURE_CONNECTION = 0x00008000
 CLIENT_MULTI_STATEMENTS = 0x00010000
 CLIENT_MULTI_RESULTS = 0x00020000
+CLIENT_PS_MULTI_RESULTS = 0x00040000
 CLIENT_PLUGIN_AUTH = 0x00080000
 CLIENT_CONNECT_ATTRS = 0x00100000
 CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA = 0x00200000
@@ -52,6 +54,7 @@ SERVER_CAPABILITIES = (
     | CLIENT_SECURE_CONNECTION
     | CLIENT_MULTI_STATEMENTS
     | CLIENT_MULTI_RESULTS
+    | CLIENT_PS_MULTI_RESULTS
     | CLIENT_PLUGIN_AUTH
     | CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA
 )
@@ -70,14 +73,58 @@ COM_DEBUG = 0x0D
 COM_STATISTICS = 0x09
 COM_STMT_PREPARE = 0x16
 COM_STMT_EXECUTE = 0x17
+COM_STMT_SEND_LONG_DATA = 0x18
+COM_STMT_CLOSE = 0x19
+COM_STMT_RESET = 0x1A
 COM_SET_OPTION = 0x1B
+COM_STMT_FETCH = 0x1C
 COM_RESET_CONNECTION = 0x1F
 
+MYSQL_TYPE_DECIMAL = 0x00
 MYSQL_TYPE_TINY = 0x01
-MYSQL_TYPE_LONGLONG = 0x08
+MYSQL_TYPE_SHORT = 0x02
+MYSQL_TYPE_LONG = 0x03
+MYSQL_TYPE_FLOAT = 0x04
 MYSQL_TYPE_DOUBLE = 0x05
-MYSQL_TYPE_VAR_STRING = 0xFD
+MYSQL_TYPE_NULL = 0x06
+MYSQL_TYPE_TIMESTAMP = 0x07
+MYSQL_TYPE_LONGLONG = 0x08
+MYSQL_TYPE_INT24 = 0x09
+MYSQL_TYPE_DATE = 0x0A
+MYSQL_TYPE_TIME = 0x0B
+MYSQL_TYPE_DATETIME = 0x0C
+MYSQL_TYPE_YEAR = 0x0D
+MYSQL_TYPE_VARCHAR = 0x0F
+MYSQL_TYPE_BIT = 0x10
 MYSQL_TYPE_JSON = 0xF5
+MYSQL_TYPE_NEWDECIMAL = 0xF6
+MYSQL_TYPE_TINY_BLOB = 0xF9
+MYSQL_TYPE_MEDIUM_BLOB = 0xFA
+MYSQL_TYPE_LONG_BLOB = 0xFB
+MYSQL_TYPE_BLOB = 0xFC
+MYSQL_TYPE_VAR_STRING = 0xFD
+MYSQL_TYPE_STRING = 0xFE
+
+STRING_TYPES = {
+    MYSQL_TYPE_DECIMAL,
+    MYSQL_TYPE_NEWDECIMAL,
+    MYSQL_TYPE_VARCHAR,
+    MYSQL_TYPE_JSON,
+    MYSQL_TYPE_TINY_BLOB,
+    MYSQL_TYPE_MEDIUM_BLOB,
+    MYSQL_TYPE_LONG_BLOB,
+    MYSQL_TYPE_BLOB,
+    MYSQL_TYPE_VAR_STRING,
+    MYSQL_TYPE_STRING,
+}
+INTEGER_TYPES = {
+    MYSQL_TYPE_TINY: ("<b", 1),
+    MYSQL_TYPE_SHORT: ("<h", 2),
+    MYSQL_TYPE_LONG: ("<i", 4),
+    MYSQL_TYPE_INT24: (None, 3),
+    MYSQL_TYPE_LONGLONG: ("<q", 8),
+}
+MAX_PREPARED_STATEMENTS = 1024
 
 
 class MySQLProtocolError(SQLError):
@@ -148,6 +195,36 @@ def _read_cstring(payload: bytes, offset: int) -> tuple[str, int]:
     return value, end + 1
 
 
+def _read_lenenc_bytes(payload: bytes, offset: int) -> tuple[bytes, int]:
+    length, offset = _read_lenenc_int(payload, offset)
+    end = offset + length
+    if end > len(payload):
+        raise MySQLProtocolError("truncated length-encoded value", "08S01")
+    return payload[offset:end], end
+
+
+def _count_params(value) -> int:
+    if isinstance(value, Param):
+        return 1
+    if is_dataclass(value):
+        return sum(_count_params(getattr(value, field.name)) for field in fields(value))
+    if isinstance(value, (tuple, list)):
+        return sum(_count_params(item) for item in value)
+    return 0
+
+
+def _binary_value(value, column: ResultColumn) -> bytes:
+    type_code, _, _ = _mysql_type(column)
+    if type_code == MYSQL_TYPE_TINY:
+        return struct.pack("<b", 1 if value else 0)
+    if type_code == MYSQL_TYPE_LONGLONG:
+        return struct.pack("<q", int(value))
+    if type_code == MYSQL_TYPE_DOUBLE:
+        return struct.pack("<d", float(value))
+    encoded = _encode_value(value)
+    return _lenenc_str(encoded if encoded is not None else b"")
+
+
 def _encode_value(value) -> bytes | None:
     if value is None:
         return None
@@ -198,6 +275,14 @@ class ClientHandshake:
     auth_plugin: str
 
 
+@dataclass
+class PreparedStatement:
+    sql: str
+    num_params: int
+    columns: tuple[ResultColumn, ...]
+    param_types: tuple[int, ...] | None = None
+
+
 class MySqlConnection:
     def __init__(
         self,
@@ -215,6 +300,8 @@ class MySqlConnection:
         self.capabilities = SERVER_CAPABILITIES
         self.database = "mycelium"
         self.salt = secrets.token_bytes(20)
+        self.prepared: dict[int, PreparedStatement] = {}
+        self._next_statement_id = 1
 
     async def handle(self) -> None:
         try:
@@ -243,15 +330,26 @@ class MySqlConnection:
                     self._write(self._eof())
                 elif command == COM_RESET_CONNECTION:
                     self.engine.close_transaction()
+                    self.prepared.clear()
                     self._write(self._ok())
                 elif command in (COM_PROCESS_KILL,):
                     self._write(self._ok())
-                elif command in (COM_DEBUG, COM_FIELD_LIST):
+                elif command == COM_DEBUG:
                     self._write(self._eof())
-                elif command in (COM_STMT_PREPARE, COM_STMT_EXECUTE):
+                elif command == COM_FIELD_LIST:
+                    await self._field_list(payload[1:])
+                elif command == COM_STMT_PREPARE:
+                    await self._prepare(payload[1:])
+                elif command == COM_STMT_EXECUTE:
+                    await self._execute_prepared(payload[1:])
+                elif command == COM_STMT_CLOSE:
+                    await self._close_prepared(payload[1:])
+                elif command == COM_STMT_RESET:
+                    await self._reset_prepared(payload[1:])
+                elif command in (COM_STMT_SEND_LONG_DATA, COM_STMT_FETCH):
                     await self._error(
                         SQLError(
-                            "prepared statements are not supported yet",
+                            "prepared statement long data and cursors are not supported",
                             "0A000",
                         )
                     )
@@ -283,7 +381,10 @@ class MySqlConnection:
         self.sequence = sequence
         if len(payload) == 32 and struct.unpack_from("<I", payload, 0)[0] & CLIENT_SSL:
             await self._error(
-                SQLError("TLS is not supported; connect without SSL", "08S01")
+                SQLError(
+                    "TLS is not terminated in-process; terminate TLS at a trusted proxy",
+                    "08S01",
+                )
             )
             raise MySQLProtocolError("TLS requested", "08S01")
         client = self._parse_handshake_response(payload)
@@ -390,7 +491,201 @@ class MySqlConnection:
             self._write_result(result, more_results=more)
         await self.writer.drain()
 
-    def _write_result(self, result: Result, *, more_results: bool = False) -> None:
+    async def _field_list(self, payload: bytes) -> None:
+        try:
+            table_name, offset = _read_cstring(payload, 0)
+            pattern, offset = _read_cstring(payload, offset)
+        except (MySQLProtocolError, ValueError) as error:
+            await self._error(error)
+            return
+        try:
+            columns = self.engine.field_list(table_name, pattern)
+        except SQLError as error:
+            await self._error(error)
+            return
+        for column in columns:
+            self._write(self._column_definition(column))
+        self._write(self._eof())
+        await self.writer.drain()
+
+    async def _prepare(self, payload: bytes) -> None:
+        try:
+            sql = payload.decode("utf-8")
+            statement = parse(sql, self.engine.dialect)
+            num_params = _count_params(statement)
+            columns = self.engine.describe(sql)
+        except (UnicodeDecodeError, SQLSyntaxError, SQLError, ValueError) as error:
+            await self._error(error)
+            return
+        if len(self.prepared) >= MAX_PREPARED_STATEMENTS:
+            await self._error(
+                SQLError("too many prepared statements on this connection", "0A000")
+            )
+            return
+        statement_id = self._next_statement_id
+        self._next_statement_id = (self._next_statement_id + 1) & 0xFFFFFFFF
+        self.prepared[statement_id] = PreparedStatement(sql, num_params, columns)
+        self._write(
+            b"\x00"
+            + _i32(statement_id)
+            + _i16(len(columns))
+            + _i16(num_params)
+            + b"\x00"
+            + _i16(0)
+        )
+        parameter_column = ResultColumn("?", OID_TEXT, -1)
+        for _ in range(num_params):
+            self._write(self._column_definition(parameter_column))
+        if num_params:
+            self._write(self._eof())
+        for column in columns:
+            self._write(self._column_definition(column))
+        if columns:
+            self._write(self._eof())
+        await self.writer.drain()
+
+    async def _execute_prepared(self, payload: bytes) -> None:
+        if len(payload) < 9:
+            await self._error(MySQLProtocolError("truncated COM_STMT_EXECUTE", "08S01"))
+            return
+        statement_id = struct.unpack_from("<I", payload, 0)[0]
+        flags = payload[4]
+        iteration_count = struct.unpack_from("<I", payload, 5)[0]
+        statement = self.prepared.get(statement_id)
+        if statement is None:
+            await self._error(
+                SQLError("unknown prepared statement handler", "0A000")
+            )
+            return
+        if flags:
+            await self._error(SQLError("prepared statement cursors are not supported", "0A000"))
+            return
+        if iteration_count != 1:
+            await self._error(
+                SQLError("prepared statement iteration count must be 1", "0A000")
+            )
+            return
+        null_length = (statement.num_params + 7) // 8
+        offset = 9
+        if statement.num_params:
+            if offset + null_length + 1 > len(payload):
+                await self._error(
+                    MySQLProtocolError("truncated COM_STMT_EXECUTE", "08S01")
+                )
+                return
+            null_bitmap = payload[offset : offset + null_length]
+            offset += null_length
+            new_params_bound = payload[offset]
+            offset += 1
+        else:
+            null_bitmap = b""
+            new_params_bound = 0
+        if new_params_bound:
+            types = []
+            for _ in range(statement.num_params):
+                if offset + 2 > len(payload):
+                    await self._error(
+                        MySQLProtocolError("truncated parameter types", "08S01")
+                    )
+                    return
+                types.append(payload[offset])
+                offset += 2
+            statement.param_types = tuple(types)
+        if statement.num_params and statement.param_types is None:
+            await self._error(
+                SQLError("prepared statement has no bound parameter types", "0A000")
+            )
+            return
+        params = []
+        try:
+            for index, type_code in enumerate(statement.param_types or ()):
+                if null_bitmap[index // 8] & (1 << (index % 8)):
+                    params.append(None)
+                    continue
+                value, offset = self._decode_param(payload, offset, type_code)
+                params.append(value)
+        except (MySQLProtocolError, ValueError, struct.error) as error:
+            await self._error(error)
+            return
+        if offset != len(payload):
+            await self._error(
+                MySQLProtocolError("trailing bytes in COM_STMT_EXECUTE", "08S01")
+            )
+            return
+        try:
+            result = self.engine.execute(statement.sql, params)
+        except (SQLError, SQLSyntaxError, ValueError) as error:
+            await self._error(error)
+            return
+        self._write_result(result, binary=True)
+        await self.writer.drain()
+
+    async def _close_prepared(self, payload: bytes) -> None:
+        if len(payload) >= 4:
+            self.prepared.pop(struct.unpack_from("<I", payload, 0)[0], None)
+
+    async def _reset_prepared(self, payload: bytes) -> None:
+        if len(payload) < 4:
+            await self._error(MySQLProtocolError("truncated COM_STMT_RESET", "08S01"))
+            return
+        statement = self.prepared.get(struct.unpack_from("<I", payload, 0)[0])
+        if statement is None:
+            await self._error(
+                SQLError("unknown prepared statement handler", "0A000")
+            )
+            return
+        statement.param_types = None
+        self._write(self._ok())
+        await self.writer.drain()
+
+    def _decode_param(self, payload: bytes, offset: int, type_code: int):
+        if type_code == MYSQL_TYPE_NULL:
+            return None, offset
+        if type_code in INTEGER_TYPES:
+            fmt, size = INTEGER_TYPES[type_code]
+            if offset + size > len(payload):
+                raise MySQLProtocolError("truncated integer parameter", "08S01")
+            if fmt is None:
+                value = int.from_bytes(
+                    payload[offset : offset + size], "little", signed=True
+                )
+            else:
+                value = struct.unpack_from(fmt, payload, offset)[0]
+            return value, offset + size
+        if type_code == MYSQL_TYPE_FLOAT:
+            if offset + 4 > len(payload):
+                raise MySQLProtocolError("truncated float parameter", "08S01")
+            return struct.unpack_from("<f", payload, offset)[0], offset + 4
+        if type_code == MYSQL_TYPE_DOUBLE:
+            if offset + 8 > len(payload):
+                raise MySQLProtocolError("truncated double parameter", "08S01")
+            return struct.unpack_from("<d", payload, offset)[0], offset + 8
+        if type_code == MYSQL_TYPE_BIT:
+            raw, offset = _read_lenenc_bytes(payload, offset)
+            return int.from_bytes(raw, "big"), offset
+        if type_code in STRING_TYPES:
+            raw, offset = _read_lenenc_bytes(payload, offset)
+            if type_code in (
+                MYSQL_TYPE_TINY_BLOB,
+                MYSQL_TYPE_MEDIUM_BLOB,
+                MYSQL_TYPE_LONG_BLOB,
+                MYSQL_TYPE_BLOB,
+            ):
+                return raw, offset
+            text = raw.decode("utf-8")
+            if type_code in (MYSQL_TYPE_DECIMAL, MYSQL_TYPE_NEWDECIMAL):
+                try:
+                    return float(text), offset
+                except ValueError:
+                    return text, offset
+            return text, offset
+        raise SQLError(
+            f"unsupported MySQL parameter type: 0x{type_code:02x}", "0A000"
+        )
+
+    def _write_result(
+        self, result: Result, *, more_results: bool = False, binary: bool = False
+    ) -> None:
         status = self._status(more_results)
         if result.columns:
             self._write(_lenenc_int(len(result.columns)))
@@ -398,7 +693,9 @@ class MySqlConnection:
                 self._write(self._column_definition(column))
             self._write(self._eof(status))
             for row in result.rows:
-                self._write(self._row(row))
+                self._write(
+                    self._binary_row(row, result.columns) if binary else self._row(row)
+                )
             self._write(self._eof(status))
             return
         self._write(
@@ -441,6 +738,18 @@ class MySqlConnection:
             else:
                 payload.append(_lenenc_str(encoded))
         return b"".join(payload)
+
+    def _binary_row(
+        self, row: tuple, columns: tuple[ResultColumn, ...]
+    ) -> bytes:
+        null_bitmap = bytearray((len(columns) + 7) // 8)
+        values = []
+        for index, (value, column) in enumerate(zip(row, columns)):
+            if value is None:
+                null_bitmap[index // 8] |= 1 << (index % 8)
+            else:
+                values.append(_binary_value(value, column))
+        return b"\x00" + bytes(null_bitmap) + b"".join(values)
 
     def _status(self, more_results: bool) -> int:
         status = SERVER_STATUS_AUTOCOMMIT

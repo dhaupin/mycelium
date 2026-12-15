@@ -147,6 +147,16 @@ class Catalog:
         ]
         return columns, rows
 
+    def information_schema_schemata(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "catalog_name",
+            "schema_name",
+            "default_character_set_name",
+            "default_collation_name",
+            "sql_path",
+        ]
+        return columns, [("def", "mycelium", "utf8mb4", "utf8mb4_general_ci", None)]
+
     def information_schema_columns(self) -> tuple[list[str], list[tuple]]:
         columns = [
             "table_schema",

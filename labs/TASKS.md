@@ -1,12 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T186 (first MySQL wire slice) is implemented on
-`hypha/mysql-wire`; T185 (dialect capability contract) is in the same branch.
-T184 (`MySQL` grammar adapter) is merged at `09e060b`; T183 (`RETURNING`) is
-merged at `ceaf907`, T182 at `a886d01`, T181 at `01073db`, and T180 at
-`11d41fc`. Next: C7b MySQL wire hardening, then SQLite SQ0. The product
-sequence is MySQL first, SQLite second. The root README now
+Current focus: T187 (C7b MySQL wire hardening) is implemented on
+`hypha/mysql-c7b`; T185/T186 are merged at `c006792`. T184 (`MySQL` grammar
+adapter) is merged at `09e060b`; T183 (`RETURNING`) is merged at `ceaf907`,
+T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. Next: merge T187;
+SQ0 (SQLite/D1 corpus) is done. The product sequence is MySQL first, SQLite
+second. The root README now
 links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
@@ -349,6 +349,8 @@ future hypha work must not reuse the branch name.
 | T184 | MySQL grammar adapter | done | `mycelium/sql/dialect.py` selects `postgres` or `mysql`; MySQL accepts backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`; `Engine`, `python -m mycelium.sql --dialect`, `serve-http --sql-dialect`, and the replica cluster thread the dialect; `sql/corpus/mysql/corpus.json` has 15 cases and writes `labs/data/sql_corpus_mysql_receipt.json`; tests `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`, `tests/test_http_api.py`; report `labs/reports/T184_SQL_DIALECTS.md` |
 | T185 | Dialect capability contract | done | `Dialect` carries `returning`, function allowlists, and SQLSTATE-to-engine error mapping; MySQL rejects `RETURNING` and PostgreSQL-only functions, and PostgreSQL rejects MySQL-only functions; `VERSION()` is dialect-aware; parser accepts `SET NAMES` / `SET CHARACTER SET` / `SET SESSION|GLOBAL` startup probes; tests `tests/test_sql_dialects.py` |
 | T186 | MySQL wire first slice | done | `mycelium/sql/mysql_wire.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
+| T187 | MySQL wire hardening (C7b) | done | `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET` with typed parameters and binary rows; `COM_FIELD_LIST`; `SHOW VARIABLES`/`COLUMNS`/`FIELDS`/`WARNINGS`; `@@variable`; `information_schema.schemata`; TLS terminates at a proxy; MySQL Connector/Python prepared receipt 6/6; tests `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`, `tests/test_sql_dialects.py`; docs `docs/SQL.md`; report `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58 |
+| SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md`; SQLite dialect remains unimplemented |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3309,3 +3311,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: prepared statements, TLS, compression, `COM_FIELD_LIST`, and full
   `information_schema` / `SHOW VARIABLES`. Those are the C7b hardening gate.
 - Next: C7b hardening, then SQLite SQ0. MySQL first, SQLite second.
+
+## 2026-12-12 - T187/SQ0: MySQL hardening and SQLite corpus
+
+- T187 (C7b) is done on `hypha/mysql-c7b`. `mycelium/sql/mysql_wire.py` adds
+  `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, `COM_STMT_RESET`,
+  typed parameters, binary rows, `COM_FIELD_LIST`, and the metadata commands.
+  `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`, `SHOW WARNINGS|ERRORS`,
+  `@@variable`, and `information_schema.schemata` work through the shared
+  engine. TLS terminates at a trusted proxy; the door does not advertise
+  `CLIENT_SSL`.
+- Evidence: `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`,
+  `tests/test_mysql_pymysql.py`, `tests/test_sql_dialects.py`;
+  `python -m experiments.mysql_prepared_receipt` writes 6/6 at
+  `labs/data/mysql_prepared_receipt.json`. The text receipt stays 9/9.
+- Decisions: ADR-58. Prepared statements are in; cursors and long data are
+  no-go; TLS is proxy-only. `mysql-connector-python>=9.0` joins the dev extra.
+- SQ0 is done. `sql/corpus/sqlite/corpus.json` has 21 cases and 29 steps;
+  `planned.json` has 14 features by gate; `unsupported.json` has 15 features
+  (8 never, 7 later). `python -m experiments.sqlite_corpus` writes
+  `labs/data/sqlite_corpus_plan.json`.
+- The SQLite dialect is not implemented. `DIALECTS` does not contain `sqlite`,
+  and `experiments.sql_corpus` refuses the planned dialect. No `.sqlite` file is
+  read or written.
+- Next: merge T187, then SQ1 (SQLite L0 `SELECT` dialect adapter). Do not start
+  planned SQLite features without a corpus case.
