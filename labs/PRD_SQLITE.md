@@ -1,8 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.1 draft
-**Status:** active; C7b MySQL wire gate is closed, SQ0 corpus is done, SQ1
-dialect adapter is next
+**Status:** active; SQ0 corpus and SQ1 dialect adapter are done, SQ2 DDL is next
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -14,12 +13,10 @@ dialect adapter is next
 
 - **Build:** a SQLite dialect adapter and a D1-style HTTP surface over the shared
   Mycelium SQL core.
-- **Start here:** SQ1. The SQ0 corpus is committed at
-  `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps), with
-  `planned.json`, `unsupported.json`, and the plan receipt
-  `labs/data/sqlite_corpus_plan.json`. Add the dialect adapter and make the
-  executable corpus pass. Do not start a planned feature without moving it into
-  the corpus first.
+- **Start here:** SQ2. SQ1 registered the `sqlite` dialect and the executable
+  corpus passes 21/21. The next slice is DDL and the remaining write work. The
+  corpus, `planned.json`, `unsupported.json`, and receipts are committed; add a
+  corpus case before implementing a planned feature.
 - **Do not:** implement the SQLite file format, a second storage engine, FTS,
   extensions, or full `PRAGMA` parity. Do not block PostgreSQL or MySQL on this
   lane, and do not merge SQLite grammar into the MySQL adapter.
@@ -114,8 +111,8 @@ KV, filters, vector search, snapshot
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
 | SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: 21-case corpus, 14 planned features, 15 unsupported features, plan receipt |
-| SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | corpus pass |
-| SQ2 | Writes and `ON CONFLICT` | SQ1, C2 | write tests |
+| SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
+| SQ2 | DDL and remaining writes | SQ1, C2 | DDL tests |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | catalog tests |
 | SQ4 | D1-style HTTP endpoints | SQ2 | HTTP tests |
 | SQ5 | Dynamic affinity and later features | SQ4 | corpus pass |
@@ -146,14 +143,17 @@ KV, filters, vector search, snapshot
 2. Do we support `rowid` only for single-column primary keys?
 3. Which `PRAGMA` statements are in the promised subset?
 4. Do we expose a SQLite-like embedded API, or only SQL text?
-5. Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?
+5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
+   both are supported; `INSERT OR IGNORE` is also mapped.
 6. Do we need dynamic type affinity in v1?
 7. Which D1 HTTP response shape do we match?
 
 ## Handoff
 
-- C7b (MySQL wire hardening) is closed. SQ0 is done; SQ1 is next.
-- Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters.
+- C7b (MySQL wire hardening), SQ0, and SQ1 are closed. SQ2 is next.
+- Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
+  SQLite-only `INSERT OR ...` and `ON CONFLICT` forms live behind the
+  `sqlite` dialect.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records SQ0. Keep the sequence: MySQL wire first, SQLite second.
-  Do not start SQ1 features that are still planned without a corpus case.
+- `TASKS.md` records SQ1. Keep the sequence: MySQL wire first, SQLite second.
+  Do not start SQ2/SQ3 features that are still planned without a corpus case.

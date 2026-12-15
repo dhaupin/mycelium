@@ -87,6 +87,16 @@ KEYWORDS = {
     "LATERAL",
     "NATURAL",
     "COLLATE",
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "END",
+    "CONFLICT",
+    "DO",
+    "NOTHING",
+    "REPLACE",
+    "IGNORE",
 }
 
 CLAUSE_KEYWORDS = {
@@ -128,6 +138,12 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
         char = sql[index]
         if char.isspace():
             index += 1
+            continue
+        if sql.startswith("/*", index):
+            close = sql.find("*/", index + 2)
+            if close < 0:
+                raise SQLSyntaxError("unterminated block comment")
+            index = close + 2
             continue
         if sql.startswith("--", index) or (char == "#" and dialect.hash_comments):
             newline = sql.find("\n", index)
@@ -180,18 +196,45 @@ def tokenize(sql: str, dialect: Dialect = POSTGRES) -> list[Token]:
             tokens.append(Token("IDENT", "".join(value), quoted=True))
             continue
         if char == "?" and dialect.question_params:
-            param_index += 1
-            tokens.append(Token("PARAM", str(param_index)))
-            index += 1
+            start = index + 1
+            index = start
+            while index < length and sql[index].isdigit():
+                index += 1
+            if index > start:
+                number = int(sql[start:index])
+                if number < 1:
+                    raise SQLSyntaxError("parameter index must be positive")
+                param_index = max(param_index, number)
+                tokens.append(Token("PARAM", str(number)))
+            else:
+                param_index += 1
+                tokens.append(Token("PARAM", str(param_index)))
             continue
         if char == "$":
             start = index + 1
             index = start
             while index < length and sql[index].isdigit():
                 index += 1
+            if index > start:
+                tokens.append(Token("PARAM", sql[start:index]))
+                continue
+            if dialect.name == "sqlite" and index < length and (
+                sql[index].isalpha() or sql[index] == "_"
+            ):
+                index += 1
+                while index < length and (sql[index].isalnum() or sql[index] == "_"):
+                    index += 1
+                tokens.append(Token("NAMED_PARAM", sql[start:index]))
+                continue
+            raise SQLSyntaxError("expected a positional parameter after $")
+        if char == "@" and dialect.name == "sqlite":
+            start = index + 1
+            index = start
+            while index < length and (sql[index].isalnum() or sql[index] == "_"):
+                index += 1
             if index == start:
-                raise SQLSyntaxError("expected a positional parameter after $")
-            tokens.append(Token("PARAM", sql[start:index]))
+                raise SQLSyntaxError("expected a named parameter after @")
+            tokens.append(Token("NAMED_PARAM", sql[start:index]))
             continue
         if char == ":":
             start = index + 1
@@ -298,6 +341,13 @@ class TupleExpr:
 
 
 @dataclass(frozen=True)
+class CaseExpr:
+    operand: object | None
+    branches: tuple[tuple[object, object], ...]
+    otherwise: object | None = None
+
+
+@dataclass(frozen=True)
 class SubqueryExpr:
     select: object
 
@@ -368,6 +418,10 @@ class InsertStatement:
     columns: tuple[str, ...] | None
     rows: tuple[tuple, ...]
     returning: tuple[SelectItem, ...] | None = None
+    replace_existing: bool = False
+    on_conflict: str | None = None
+    conflict_columns: tuple[str, ...] | None = None
+    conflict_assignments: tuple[tuple[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -634,6 +688,17 @@ class Parser:
 
     def parse_insert(self) -> InsertStatement:
         self.expect_keyword("INSERT")
+        replace_existing = False
+        on_conflict = None
+        if self.match_keyword("OR"):
+            if self.dialect.name != "sqlite":
+                raise SQLSyntaxError("INSERT OR is only supported by the sqlite dialect")
+            if self.match_keyword("REPLACE"):
+                replace_existing = True
+            elif self.match_keyword("IGNORE"):
+                on_conflict = "nothing"
+            else:
+                raise SQLSyntaxError("INSERT OR requires REPLACE or IGNORE")
         self.expect_keyword("INTO")
         table = self.parse_identifier()
         columns = None
@@ -660,9 +725,50 @@ class Parser:
             rows.append(tuple(values))
             if not self.match("PUNCT", ","):
                 break
+        conflict_columns = None
+        conflict_assignments = ()
+        if self.match_keyword("ON"):
+            if self.dialect.name != "sqlite":
+                raise SQLSyntaxError(
+                    "ON CONFLICT is only supported by the sqlite dialect"
+                )
+            self.expect_keyword("CONFLICT")
+            if self.match("PUNCT", "("):
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                conflict_columns = tuple(names)
+            self.expect_keyword("DO")
+            if self.match_keyword("NOTHING"):
+                on_conflict = "nothing"
+            elif self.match_keyword("UPDATE"):
+                self.expect_keyword("SET")
+                assignments = []
+                while True:
+                    name = self.parse_identifier()
+                    self.expect("PUNCT", "=")
+                    assignments.append((name, self.parse_expression()))
+                    if not self.match("PUNCT", ","):
+                        break
+                conflict_assignments = tuple(assignments)
+                on_conflict = "update"
+            else:
+                raise SQLSyntaxError("ON CONFLICT requires DO NOTHING or DO UPDATE")
         returning = self.parse_returning()
         self.match("PUNCT", ";")
-        return InsertStatement(table, columns, tuple(rows), returning)
+        return InsertStatement(
+            table,
+            columns,
+            tuple(rows),
+            returning,
+            replace_existing,
+            on_conflict,
+            conflict_columns,
+            conflict_assignments,
+        )
 
     def parse_update(self) -> UpdateStatement:
         self.expect_keyword("UPDATE")
@@ -977,8 +1083,29 @@ class Parser:
             return self.parse_unary()
         return self.parse_primary()
 
+    def parse_case(self) -> CaseExpr:
+        self.expect_keyword("CASE")
+        operand = None
+        if not (self.peek().kind == "KEYWORD" and self.peek().value == "WHEN"):
+            operand = self.parse_expression()
+        branches = []
+        while self.match_keyword("WHEN"):
+            condition = self.parse_expression()
+            self.expect_keyword("THEN")
+            result = self.parse_expression()
+            branches.append((condition, result))
+        if not branches:
+            raise SQLSyntaxError("CASE needs at least one WHEN branch")
+        otherwise = None
+        if self.match_keyword("ELSE"):
+            otherwise = self.parse_expression()
+        self.expect_keyword("END")
+        return CaseExpr(operand, tuple(branches), otherwise)
+
     def parse_primary(self):
         token = self.peek()
+        if token.kind == "KEYWORD" and token.value == "CASE":
+            return self.parse_case()
         if self.match("PUNCT", "*"):
             return Star()
         if token.kind == "NUMBER":
@@ -1049,6 +1176,10 @@ def split_statements(sql: str, dialect: str | Dialect | None = None) -> list[str
                     continue
                 quote = None
             index += 1
+            continue
+        if sql.startswith("/*", index):
+            close = sql.find("*/", index + 2)
+            index = len(sql) if close < 0 else close + 2
             continue
         if sql.startswith("--", index) or (
             char == "#" and resolved.hash_comments

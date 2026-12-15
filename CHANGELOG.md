@@ -85,8 +85,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   aggregates, joins, CTEs, subqueries, writes, `ON CONFLICT` upsert/do-nothing,
   and `INSERT OR REPLACE`. `planned.json` lists 14 features by gate;
   `unsupported.json` lists 15 features (8 never, 7 later).
-  `python -m experiments.sqlite_corpus` writes the plan receipt. The SQLite
-  dialect is not implemented yet. Report: `labs/reports/SQ0_SQLITE_CORPUS.md`.
+  `python -m experiments.sqlite_corpus` writes the plan receipt. Report:
+  `labs/reports/SQ0_SQLITE_CORPUS.md`.
+- **SQLite L0 SELECT dialect (SQ1).** The `sqlite` dialect is registered and the
+  21-case SQLite corpus passes 21/21. It adds `?` parameters, `LIMIT offset,
+  count`, ASCII case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`,
+  `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
+  `excluded.*`, and `RETURNING`. The SQLite-only upsert forms are rejected by
+  PostgreSQL and MySQL. No DDL, `sqlite_master`, `rowid`, `PRAGMA`, D1 HTTP, or
+  `.sqlite` file format yet. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`. Report:
+  `labs/reports/SQ1_SQLITE_SELECT.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

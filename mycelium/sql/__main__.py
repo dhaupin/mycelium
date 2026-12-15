@@ -8,7 +8,8 @@ The server uses trust authentication. Writes are enabled by default; pass
 network only.
 
 `--wire` selects the protocol door. `--dialect` selects the SQL grammar and
-defaults to the wire dialect. PostgreSQL and MySQL grammar share one engine.
+defaults to the wire dialect. PostgreSQL, MySQL, and SQLite grammar share one
+engine.
 """
 
 from __future__ import annotations

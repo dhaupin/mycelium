@@ -835,3 +835,38 @@ use a proxy or a different door. The wire receipt now has a separate
 prepared/metadata receipt (`mycelium-mysql-prepared@1`) alongside the existing
 text-protocol receipt. Compression and full `information_schema` parity remain
 out of scope. SQLite/D1 SQ0 can start after this gate.
+
+## ADR-59 - SQLite is a dialect adapter, not a file format
+
+Context: SQ1 adds a SQLite door over the shared SQL engine. SQLite users expect
+`?` parameters, `LIMIT offset, count`, `ON CONFLICT`, `INSERT OR REPLACE`,
+`typeof`, and case-insensitive `LIKE`. They may also expect `.sqlite` files,
+hidden `rowid` values, `sqlite_master`, and `PRAGMA`.
+
+Decision:
+
+1. Implement SQLite as a `Dialect` over the same parser, catalog, executor, and
+   Mycelium snapshot. Do not add a second storage engine or read/write
+   `.sqlite` / `.sqlite3` files.
+2. Support `?` positional parameters, `LIMIT offset, count`, `RETURNING`, ASCII
+   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
+   `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
+   `ON CONFLICT DO NOTHING|DO UPDATE SET ...` with `excluded.*`.
+3. Limit `ON CONFLICT` targets to the primary key. A row is identified by its
+   Mycelium key, so a target on another column cannot be honored. Reject it with
+   `0A000`.
+4. Treat `INSERT OR REPLACE` as a whole-row replacement and `INSERT OR IGNORE`
+   as `ON CONFLICT DO NOTHING`. Report `INSERT 0 0` when every row is skipped.
+5. Keep `CASE` in the shared parser, not in the SQLite adapter. It is valid in
+   the PostgreSQL grammar too.
+6. Defer `CREATE TABLE`, `sqlite_master`, `rowid`, `last_insert_rowid()`,
+   `changes()`, the small `PRAGMA` set, and D1 HTTP to SQ2/SQ3/SQ4.
+
+Why: the shared engine already has the relational core. A dialect adapter keeps
+one plan and one storage format, and it prevents SQLite semantics from leaking
+into the MySQL or PostgreSQL doors. The primary-key restriction is honest: the
+engine cannot enforce an arbitrary SQLite unique index yet.
+
+Consequences: no `.sqlite` file compatibility claim. `rowid` will map to the
+primary key when SQ3 adds it, not to a hidden integer. `ON CONFLICT` on a
+non-key column fails clearly instead of silently ignoring the target.
