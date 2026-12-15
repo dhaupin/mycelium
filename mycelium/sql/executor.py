@@ -34,6 +34,7 @@ from .types import (
 from .dialect import get_dialect
 from .parser import (
     Binary,
+    CaseExpr,
     CTE,
     ColumnRef,
     DeleteStatement,
@@ -255,6 +256,11 @@ def _is_aggregate(expression) -> bool:
         return _is_aggregate(expression.operand)
     if isinstance(expression, (ListExpr, TupleExpr)):
         return any(_is_aggregate(value) for value in expression.values)
+    if isinstance(expression, CaseExpr):
+        return any(
+            _is_aggregate(when) or _is_aggregate(then)
+            for when, then in expression.branches
+        ) or (expression.otherwise is not None and _is_aggregate(expression.otherwise))
     return False
 
 
@@ -314,6 +320,16 @@ def _columns_outside_aggregate(expression) -> list[str]:
         names = []
         for value in expression.values:
             names.extend(_columns_outside_aggregate(value))
+        return names
+    if isinstance(expression, CaseExpr):
+        names = []
+        if expression.operand is not None:
+            names.extend(_columns_outside_aggregate(expression.operand))
+        for when, then in expression.branches:
+            names.extend(_columns_outside_aggregate(when))
+            names.extend(_columns_outside_aggregate(then))
+        if expression.otherwise is not None:
+            names.extend(_columns_outside_aggregate(expression.otherwise))
         return names
     return []
 
@@ -385,11 +401,19 @@ def _distance(left, right, metric: str) -> float:
     return float(np.linalg.norm(a - b))
 
 
-def _like(value, pattern) -> bool:
+_ASCII_LOWER = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
+)
+
+
+def _like(value, pattern, case_insensitive: bool = False) -> bool:
     if value is None or pattern is None:
         return False
     value = str(value)
     pattern = str(pattern)
+    if case_insensitive:
+        value = value.translate(_ASCII_LOWER)
+        pattern = pattern.translate(_ASCII_LOWER)
     value_index = pattern_index = 0
     wildcard = -1
     resume = 0
@@ -664,9 +688,28 @@ class Engine:
         except KeyError:
             raise SQLError(f"column does not exist: {name}", "42703") from None
 
+    def _existing_row(self, table: Table, key: str) -> dict | None:
+        try:
+            vector, payload = self.db.get(key)
+        except KeyError:
+            return None
+        payload = payload if isinstance(payload, dict) else {}
+        return {**payload, table.key: key, table.vector: vector}
+
+    def _conflict_target(self, table: Table, columns) -> None:
+        if columns is None:
+            return
+        target = tuple(self._column(table, name).name for name in columns)
+        if target != (table.key,):
+            raise SQLError("ON CONFLICT target must be the primary key", "0A000")
+
     def _insert(self, statement: InsertStatement, params) -> Result:
         self._write_check("INSERT")
         table = self._write_table(statement.table)
+        if statement.replace_existing and statement.on_conflict is not None:
+            raise SQLError(
+                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
+            )
         columns = (
             [self._column(table, name) for name in statement.columns]
             if statement.columns is not None
@@ -676,8 +719,26 @@ class Engine:
             raise SQLError("INSERT needs at least one column", "42601")
         if len({column.name.lower() for column in columns}) != len(columns):
             raise SQLError("INSERT has duplicate columns", "42701")
+        self._conflict_target(table, statement.conflict_columns)
+        conflict_assignments = []
+        if statement.on_conflict == "update":
+            if not statement.conflict_assignments:
+                raise SQLError(
+                    "ON CONFLICT DO UPDATE needs at least one assignment", "42601"
+                )
+            for name, expression in statement.conflict_assignments:
+                column = self._column(table, name)
+                if column.name == table.key:
+                    raise SQLError(
+                        "primary key updates are not supported", "0A000"
+                    )
+                conflict_assignments.append((column, expression))
+        elif statement.on_conflict not in (None, "nothing"):
+            raise SQLError(
+                f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
+            )
         prepared = []
-        keys = set()
+        pending: dict[str, dict] = {}
         for values in statement.rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
@@ -696,20 +757,57 @@ class Engine:
             key = row[table.key]
             if not isinstance(key, str):
                 key = str(key)
-            if key in self.db or key in keys:
-                raise SQLError(
-                    f"duplicate key value violates unique constraint: {key}", "23505"
+            existing = pending.get(key)
+            if existing is None:
+                if statement.on_conflict == "update":
+                    existing = self._existing_row(table, key)
+                elif key in self.db:
+                    existing = True
+            if existing is not None:
+                if statement.on_conflict == "nothing":
+                    continue
+                if not statement.replace_existing and statement.on_conflict != "update":
+                    raise SQLError(
+                        f"duplicate key value violates unique constraint: {key}",
+                        "23505",
+                    )
+            if existing is not None and statement.on_conflict == "update":
+                excluded = {column.name: None for column in table.columns}
+                excluded.update(row)
+                aliases = {
+                    f"excluded.{name}": value for name, value in excluded.items()
+                }
+                aliases.update(
+                    {
+                        f"excluded.{name}".lower(): value
+                        for name, value in excluded.items()
+                    }
                 )
-            keys.add(key)
-            vector = _as_vector(row[table.vector], table.dim)
-            payload = {
-                name: value
-                for name, value in row.items()
-                if name not in (table.key, table.vector)
-            }
-            prepared.append(
-                (key, vector, payload, {**payload, table.key: key, table.vector: vector})
-            )
+                vector = np.asarray(existing[table.vector], dtype=float)
+                payload = {
+                    name: value
+                    for name, value in existing.items()
+                    if name not in (table.key, table.vector)
+                }
+                for column, expression in conflict_assignments:
+                    value = self._eval(
+                        expression, existing, params, aliases=aliases
+                    )
+                    if column.name == table.vector:
+                        vector = _as_vector(value, table.dim)
+                    else:
+                        payload[column.name] = _coerce(value, column.data_type)
+            else:
+                vector = _as_vector(row[table.vector], table.dim)
+                payload = {
+                    name: value
+                    for name, value in row.items()
+                    if name not in (table.key, table.vector)
+                }
+            result_row = {**payload, table.key: key, table.vector: vector}
+            prepared.append((key, vector, payload, result_row))
+            pending[key] = result_row
+        tag = f"INSERT 0 {len(prepared)}"
         result = None
         if statement.returning is not None:
             result = self._returning_result(
@@ -717,13 +815,13 @@ class Engine:
                 statement.returning,
                 [row for _, _, _, row in prepared],
                 params,
-                f"INSERT 0 {len(prepared)}",
+                tag,
             )
         for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
         if result is not None:
             return result
-        return Result((), (), f"INSERT 0 {len(prepared)}")
+        return Result((), (), tag)
 
     def _update(self, statement: UpdateStatement, params) -> Result:
         self._write_check("UPDATE")
@@ -973,6 +1071,8 @@ class Engine:
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
         if isinstance(expression, VariableRef):
+            return OID_TEXT
+        if isinstance(expression, CaseExpr):
             return OID_TEXT
         if isinstance(expression, Exists):
             return OID_BOOL
@@ -1579,10 +1679,10 @@ class Engine:
                     group_rows=group_rows,
                 )
                 if value is None:
-                    return (1, 0)
+                    return (0 if self.dialect.nulls_first else 1, 0, 0)
                 if isinstance(value, (int, float, bool)):
-                    return (0, value)
-                return (0, str(value))
+                    return (1 if self.dialect.nulls_first else 0, 1, value)
+                return (1 if self.dialect.nulls_first else 0, 2, str(value))
 
             groups = sorted(groups, key=key, reverse=item.descending)
         return groups
@@ -1738,14 +1838,14 @@ class Engine:
                 }
                 value = self._eval(item.expression, row, params, aliases)
                 if value is None:
-                    return (1, 0)
+                    return (0 if self.dialect.nulls_first else 1, 0, 0)
                 if isinstance(value, (int, float, bool)):
-                    return (0, value)
-                return (0, str(value))
+                    return (1 if self.dialect.nulls_first else 0, 1, value)
+                return (1 if self.dialect.nulls_first else 0, 2, str(value))
             rows = sorted(rows, key=key, reverse=item.descending)
         return rows
 
-    def _limit_value(self, expression, params, label: str) -> int:
+    def _limit_value(self, expression, params, label: str) -> int | None:
         value = self._eval(expression, {}, params)
         if isinstance(value, bool):
             raise SQLError(f"{label} must be an integer", "42601")
@@ -1754,6 +1854,8 @@ class Engine:
         except (TypeError, ValueError, OverflowError) as error:
             raise SQLError(f"{label} must be an integer", "42601") from error
         if number < 0:
+            if label == "LIMIT" and self.dialect.name == "sqlite":
+                return None
             raise SQLError(f"{label} must not be negative", "42601")
         return number
 
@@ -1837,6 +1939,35 @@ class Engine:
                     "21000",
                 )
             return result.rows[0][0] if result.rows else None
+        if isinstance(expression, CaseExpr):
+            if expression.operand is not None:
+                value = self._eval(
+                    expression.operand, row, params, aliases, group_rows
+                )
+                for when, then in expression.branches:
+                    candidate = self._eval(
+                        when, row, params, aliases, group_rows
+                    )
+                    if value is None or candidate is None:
+                        continue
+                    left, right = _compare(value, candidate)
+                    if left == right:
+                        return self._eval(
+                            then, row, params, aliases, group_rows
+                        )
+            else:
+                for when, then in expression.branches:
+                    if self._truth(
+                        self._eval(when, row, params, aliases, group_rows)
+                    ):
+                        return self._eval(
+                            then, row, params, aliases, group_rows
+                        )
+            if expression.otherwise is None:
+                return None
+            return self._eval(
+                expression.otherwise, row, params, aliases, group_rows
+            )
         if isinstance(expression, Exists):
             previous_scope = self._cte_scope
             try:
@@ -1922,7 +2053,7 @@ class Engine:
                     return left > right
                 return left >= right
             if expression.op == "LIKE":
-                return _like(left, right)
+                return _like(left, right, self.dialect.like_case_insensitive)
             if expression.op == "IN":
                 return left in [
                     self._eval(value, row, params, aliases, group_rows)
@@ -2012,6 +2143,21 @@ class Engine:
             if self.dialect.name == "mysql":
                 return MYSQL_VARIABLES["version"]
             return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
+        if name == "sqlite_version":
+            return "3.45.0-mycelium"
+        if name == "typeof" and len(args) == 1:
+            value = args[0]
+            if value is None:
+                return "null"
+            if isinstance(value, bool):
+                return "integer"
+            if isinstance(value, int):
+                return "integer"
+            if isinstance(value, float):
+                return "real"
+            if isinstance(value, (bytes, bytearray, memoryview, np.ndarray)):
+                return "blob"
+            return "text"
         if name == "current_schema":
             return "public"
         if name in ("current_database", "database"):
@@ -2074,7 +2220,7 @@ class Engine:
             if any(value is None for value in args):
                 return None
             return "".join(str(value) for value in args)
-        if name == "ifnull" and len(args) == 2 and self.dialect.name == "mysql":
+        if name == "ifnull" and len(args) == 2:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:
             return None if args[0] == args[1] else args[0]

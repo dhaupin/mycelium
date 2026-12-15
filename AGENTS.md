@@ -1274,16 +1274,19 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0: SQLite/D1 corpus and unsupported list are committed.
-  `sql/corpus/sqlite/corpus.json` has 21 cases / 29 steps;
-  `planned.json` has 14 features by gate; `unsupported.json` has 15 features
-  (8 never, 7 later). `python -m experiments.sqlite_corpus` writes
-  `labs/data/sqlite_corpus_plan.json`; tests: `tests/test_sqlite_corpus.py`;
-  report: `labs/reports/SQ0_SQLITE_CORPUS.md`. The SQLite dialect is not
-  implemented: `DIALECTS` has no `sqlite`, and the corpus runner refuses the
-  planned dialect.
-- Sequence: MySQL first, SQLite second. C7b and SQ0 are closed; SQ1 (SQLite L0
-  `SELECT` dialect adapter) is next.
+- SQ0/SQ1: the SQLite dialect is registered and the 21-case corpus passes
+  21/21. `SQLITE` enables `?`/`?NNN` and named parameters, block comments,
+  `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII case-insensitive
+  `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
+  `INSERT OR REPLACE`/`IGNORE`, and `ON CONFLICT DO NOTHING|UPDATE` with
+  `excluded.*`. `ON CONFLICT` targets must be the primary key. The SQLite-only
+  upsert forms are rejected by PostgreSQL and MySQL. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`; tests: `tests/test_sqlite_corpus.py`,
+  `tests/test_sqlite_dialect.py`; report: `labs/reports/SQ1_SQLITE_SELECT.md`.
+- Sequence: MySQL first, SQLite second. C7b, SQ0, and SQ1 are closed; SQ2 (DDL
+  and remaining writes) is next. Still absent: `CREATE TABLE`, `sqlite_master`,
+  `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA`, and D1 HTTP.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

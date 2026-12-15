@@ -30,9 +30,9 @@
   "corpus_sha256": "0386b6444ceeb8ec66b08bda094b278973f28a0c3d709024accbf50a19a47a05",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-15T05:41:57+00:00",
-  "implemented": false,
-  "next_gate": "SQ1",
+  "generated_at": "2026-12-15T06:49:26+00:00",
+  "implemented": true,
+  "next_gate": "SQ2",
   "notes": {
     "ddl": "CREATE TABLE is planned in planned.json for SQ2/SQ3.",
     "file_format": "No .sqlite file is read or written.",

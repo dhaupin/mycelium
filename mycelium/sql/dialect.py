@@ -56,6 +56,20 @@ MYSQL_FUNCTIONS = frozenset(
     }
 )
 
+SQLITE_FUNCTIONS = frozenset(
+    {
+        "typeof",
+        "sqlite_version",
+        "vector_distance",
+        "lower",
+        "upper",
+        "length",
+        "coalesce",
+        "ifnull",
+        "nullif",
+    }
+)
+
 MYSQL_ERROR_CODES = (
     ("42601", 1064),
     ("42703", 1054),
@@ -77,6 +91,8 @@ class Dialect:
     identifier_quotes: tuple[str, ...] = ('"',)
     backslash_escapes: bool = False
     hash_comments: bool = False
+    like_case_insensitive: bool = False
+    nulls_first: bool = False
     question_params: bool = False
     limit_offset_comma: bool = False
     show_tables: bool = False
@@ -112,8 +128,21 @@ MYSQL = Dialect(
     error_map=MYSQL_ERROR_CODES,
 )
 
-DIALECTS = {"postgres": POSTGRES, "mysql": MYSQL}
-_ALIASES = {"postgresql": POSTGRES, "mariadb": MYSQL}
+SQLITE = Dialect(
+    "sqlite",
+    identifier_quotes=('"', "`"),
+    like_case_insensitive=True,
+    nulls_first=True,
+    question_params=True,
+    limit_offset_comma=True,
+    returning=True,
+    identifier_case="preserve",
+    functions=SQLITE_FUNCTIONS,
+    catalog_views=("sqlite_master", "sqlite_schema"),
+)
+
+DIALECTS = {"postgres": POSTGRES, "mysql": MYSQL, "sqlite": SQLITE}
+_ALIASES = {"postgresql": POSTGRES, "mariadb": MYSQL, "sqlite3": SQLITE}
 
 
 def get_dialect(value: str | Dialect | None) -> Dialect:

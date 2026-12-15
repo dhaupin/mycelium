@@ -3,9 +3,10 @@
     python -m experiments.sqlite_corpus
     python -m experiments.sqlite_corpus --json
 
-SQ0 is corpus collection, not execution. The executable corpus is checked for
-shape only; the SQLite dialect is not implemented yet, so this runner never
-opens a store or claims a passing SQL corpus.
+SQ0 is corpus collection, not execution. This runner validates the corpus and
+the planned/unsupported lists; it never opens a store or claims a passing SQL
+corpus. SQ1 is implemented separately, and the executable corpus is run with
+``python -m experiments.sql_corpus --dialect sqlite``.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from experiments.sql_corpus import load_corpus
+from mycelium.sql.dialect import DIALECTS
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "sql/corpus/sqlite/corpus.json"
@@ -75,12 +77,13 @@ def plan() -> dict:
     steps = sum(len(case["steps"]) for case in corpus["cases"])
     gates = Counter(feature["gate"] for feature in planned)
     statuses = Counter(feature["status"] for feature in unsupported)
+    implemented = "sqlite" in DIALECTS
     return {
         "format": FORMAT,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "dialect": "sqlite",
-        "implemented": False,
-        "next_gate": "SQ1",
+        "implemented": implemented,
+        "next_gate": "SQ2" if implemented else "SQ1",
         "corpus": str(CORPUS_PATH.relative_to(ROOT)),
         "corpus_sha256": _sha256(CORPUS_PATH),
         "cases": {"total": len(corpus["cases"]), "steps": steps},
