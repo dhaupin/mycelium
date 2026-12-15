@@ -2,7 +2,8 @@
 
 ## Verdict
 
-SQ4 passes. `mycelium/http_api.py` now exposes `POST /query` and
+SQ4 passes and is merged. PR #99 squash-merged to `staging` as `1853e61`;
+all 19 CI checks passed. `mycelium/http_api.py` now exposes `POST /query` and
 `POST /execute` with the D1 response envelope over the shared SQL engine. The
 endpoints always use the SQLite grammar, return column-keyed result objects and
 query metadata, and reuse the same `Engine` and `Catalog` as `/v1/query`.

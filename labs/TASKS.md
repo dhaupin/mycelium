@@ -1,8 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ4 (D1-style HTTP) is implemented on `hypha/sqlite-sq4`;
-SQ5 (dynamic affinity) is next. SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
+Current focus: SQ4 (D1-style HTTP) is merged at `1853e61` (#99); SQ5
+(dynamic affinity) is next. SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -3454,5 +3454,6 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   MySQL 15/15, SQLite 33/33. `python -m experiments.sqlite_http_receipt`
   passes 7/7 and writes `labs/data/sqlite_http_receipt.json`. Report:
   `labs/reports/SQ4_SQLITE_HTTP.md`.
+- PR #99 squash-merged to `staging` as `1853e61`; all 19 checks passed.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
