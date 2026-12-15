@@ -1,8 +1,8 @@
-"""A deliberately small SQL parser for the read-only PostgreSQL slice.
+"""A deliberately small SQL parser for the PostgreSQL slice.
 
-The parser accepts single-table SELECT, payload predicates, and one vector
-ordering form. It is not a PostgreSQL grammar. Unsupported syntax raises a
-clear error instead of being silently rewritten.
+The parser accepts SELECT, single-table INSERT/UPDATE/DELETE with RETURNING,
+transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not a PostgreSQL grammar.
+Unsupported syntax raises a clear error instead of being silently rewritten.
 """
 
 from __future__ import annotations
@@ -331,6 +331,7 @@ class InsertStatement:
     table: str
     columns: tuple[str, ...] | None
     rows: tuple[tuple, ...]
+    returning: tuple[SelectItem, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -338,12 +339,14 @@ class UpdateStatement:
     table: str
     assignments: tuple[tuple[str, object], ...]
     where: object | None = None
+    returning: tuple[SelectItem, ...] | None = None
 
 
 @dataclass(frozen=True)
 class DeleteStatement:
     table: str
     where: object | None = None
+    returning: tuple[SelectItem, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -571,10 +574,11 @@ class Parser:
             rows.append(tuple(values))
             if not self.match("PUNCT", ","):
                 break
+        returning = None
         if self.match_keyword("RETURNING"):
-            raise SQLSyntaxError("RETURNING is not supported yet")
+            returning = tuple(self.parse_select_items())
         self.match("PUNCT", ";")
-        return InsertStatement(table, columns, tuple(rows))
+        return InsertStatement(table, columns, tuple(rows), returning)
 
     def parse_update(self) -> UpdateStatement:
         self.expect_keyword("UPDATE")
@@ -590,10 +594,11 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
+        returning = None
         if self.match_keyword("RETURNING"):
-            raise SQLSyntaxError("RETURNING is not supported yet")
+            returning = tuple(self.parse_select_items())
         self.match("PUNCT", ";")
-        return UpdateStatement(table, tuple(assignments), where)
+        return UpdateStatement(table, tuple(assignments), where, returning)
 
     def parse_delete(self) -> DeleteStatement:
         self.expect_keyword("DELETE")
@@ -602,10 +607,11 @@ class Parser:
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
+        returning = None
         if self.match_keyword("RETURNING"):
-            raise SQLSyntaxError("RETURNING is not supported yet")
+            returning = tuple(self.parse_select_items())
         self.match("PUNCT", ";")
-        return DeleteStatement(table, where)
+        return DeleteStatement(table, where, returning)
 
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")

@@ -2,7 +2,7 @@
 permalink: sql
 layout: default
 title: "SQL surface (PostgreSQL wire, stage 1)"
-description: "The PostgreSQL-wire SQL surface: SELECT with joins, subqueries, and CTEs plus a writable single-collection INSERT, UPDATE, and DELETE subset."
+description: "The PostgreSQL-wire SQL surface: SELECT with joins, subqueries, and CTEs plus a writable single-collection INSERT, UPDATE, and DELETE subset with RETURNING."
 ---
 
 # SQL surface (PostgreSQL wire, stage 1)
@@ -105,11 +105,14 @@ send the same JSON text through `$1`.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
+  `table.*`, expressions, and aliases. The returned rows are the inserted,
+  updated, or deleted rows; an empty match returns columns with no rows.
 - `EXPLAIN [ANALYZE] [VERBOSE] [ ( FORMAT JSON ) ] SELECT ...`; the result is
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. DDL, `RETURNING`,
+Every other statement fails with a SQLSTATE error. DDL, `ON CONFLICT`,
 recursive CTEs, `LATERAL`, `NATURAL` joins, `UNION`, and window functions are
 not supported. Writes autocommit outside a transaction block.
 
@@ -177,18 +180,19 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 67 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 75 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
 inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
-correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `pg_catalog` views and
-helpers, writes, transactions, savepoints, abort state, `EXPLAIN`,
+correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
+`pg_catalog` views and helpers, writes, transactions, savepoints, abort state,
+`EXPLAIN`,
 `EXPLAIN ANALYZE`, and expected SQLSTATE failures.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 67/67 passed, 0 failed
+# postgres corpus: 75/75 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` with the corpus SHA-256,

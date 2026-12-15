@@ -365,10 +365,10 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 71-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 75-case corpus |
 | C5 | transactions/savepoints within one shard | done for pgwire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views and primary-key index/constraint rows shipped; additional dialect adapters next |
+| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views, primary-key index/constraint rows, and `RETURNING` shipped; additional dialect adapters next |
 
 ## Open questions
 
@@ -403,5 +403,5 @@ SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 71/71 passed, 0 failed
+# postgres corpus: 75/75 passed, 0 failed
 ```

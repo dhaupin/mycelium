@@ -830,13 +830,14 @@
       ]
     },
     {
-      "id": "error-returning-unsupported",
+      "id": "error-returning-unknown-column",
       "steps": [
         {
-          "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id",
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING missing",
           "error": {
-            "kind": "SQLSyntaxError",
-            "message": "RETURNING is not supported"
+            "kind": "SQLError",
+            "code": "42703",
+            "message": "column does not exist"
           }
         }
       ]
@@ -1810,6 +1811,89 @@
                 "id"
               ]
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "insert-returning",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40) RETURNING id, title, price",
+          "expect": {
+            "tag": "INSERT 0 1",
+            "columns": [
+              "id",
+              "title",
+              "price"
+            ],
+            "rows": [
+              [
+                "d",
+                "delta",
+                40
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-returning",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET price = price + 5 WHERE id = 'a' RETURNING id, price, price * 2 AS doubled",
+          "expect": {
+            "tag": "UPDATE 1",
+            "columns": [
+              "id",
+              "price",
+              "doubled"
+            ],
+            "rows": [
+              [
+                "a",
+                15,
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-returning",
+      "steps": [
+        {
+          "sql": "DELETE FROM documents WHERE tenant = 't2' RETURNING id, title",
+          "expect": {
+            "tag": "DELETE 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "c",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "returning-empty",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET price = 0 WHERE id = 'missing' RETURNING id, price",
+          "expect": {
+            "tag": "UPDATE 0",
+            "columns": [
+              "id",
+              "price"
+            ],
+            "rows": []
           }
         }
       ]

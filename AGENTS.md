@@ -1228,6 +1228,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   The corpus is now 71 cases. Tests: `tests/test_sql_catalog.py`,
   `tests/test_pgwire_pg8000.py`; report:
   `labs/reports/T182_SQL_INDEX_CATALOG.md`.
+- T183: `INSERT`, `UPDATE`, and `DELETE` accept `RETURNING`, including `*`,
+  `table.*`, expressions, and aliases. The result carries the write tag and the
+  returned rows; an empty match keeps the columns with no rows. Returning
+  expressions and duplicate keys are validated before writes, so an invalid
+  returning column has no side effect. pgwire and HTTP expose the columns. The
+  corpus is now 75 cases. Tests: `tests/test_sql_engine.py`,
+  `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report:
+  `labs/reports/T183_SQL_RETURNING.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

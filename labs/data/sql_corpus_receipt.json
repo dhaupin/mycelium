@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 71,
-    "total": 71
+    "passed": 75,
+    "total": 75
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "66a1bf22ee987173fdb145c81c9636ec7dcbf8e59ef15d2079c12da7ce7b744d",
+  "corpus_sha256": "d9f930bc5212b09330f797d33006cbc9abd7cc95d8ddd89ede3aa47b821f9ce6",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T03:15:37+00:00",
+  "generated_at": "2026-12-15T03:28:32+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -536,16 +536,16 @@
       ]
     },
     {
-      "id": "error-returning-unsupported",
+      "id": "error-returning-unknown-column",
       "ok": true,
       "steps": [
         {
           "error": {
-            "code": null,
-            "kind": "SQLSyntaxError"
+            "code": "42703",
+            "kind": "SQLError"
           },
           "ok": true,
-          "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id"
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING missing"
         }
       ]
     },
@@ -1006,6 +1006,54 @@
           "rows": 2,
           "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'i' ORDER BY c.relname",
           "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "insert-returning",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40) RETURNING id, title, price",
+          "tag": "INSERT 0 1"
+        }
+      ]
+    },
+    {
+      "id": "update-returning",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET price = price + 5 WHERE id = 'a' RETURNING id, price, price * 2 AS doubled",
+          "tag": "UPDATE 1"
+        }
+      ]
+    },
+    {
+      "id": "delete-returning",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "DELETE FROM documents WHERE tenant = 't2' RETURNING id, title",
+          "tag": "DELETE 1"
+        }
+      ]
+    },
+    {
+      "id": "returning-empty",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = 0 WHERE id = 'missing' RETURNING id, price",
+          "tag": "UPDATE 0"
         }
       ]
     }
