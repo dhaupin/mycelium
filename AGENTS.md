@@ -1366,6 +1366,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   to 0.556 s (19.1x); search p50 falls from 1.476 ms to 1.348 ms. Report:
   `labs/reports/T193_D4_BATCH_BUILD.md`; receipt:
   `labs/data/t193_d4_batch_build.json`.
+- T194: `l2.nearest_ranges_arrays` scans contiguous IVF cell ranges with
+  cached row norms and the dot-product distance, so the candidate scan no
+  longer gathers rows or allocates an `N x dim` broadcast temporary.
+  `D4IVFPQIndex` caches decoded norms and clears them with the decoded cache;
+  the range path starts at 8,192 scanned rows, and the native q8 path is
+  unchanged. 100k x 64D synthetic, native off, 200 queries: D4-IVF p50
+  1.551 -> 0.481 ms (3.22x), E8-IVF 1.531 -> 0.483 ms (3.17x), with identical
+  top-10 order. Report: `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt:
+  `labs/data/t194_ivf_range_scan.json`.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at

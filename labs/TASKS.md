@@ -2,10 +2,10 @@
 
 Last updated: 2026-12-15
 Current focus: AC0, the connectors/adapters and `/srv` PRD, is drafted. Next is
-AC1, the no-behavior-change scaffold. SQ5 (SQLite dynamic affinity, query plans,
-and D1 batch) is merged at `eec0610` (#100). T193 (vectorized D4 batch build) is
-done. SQ4 is merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at
-`a599bfe`,
+AC1, the no-behavior-change scaffold. T194 (IVF range scan) is done on
+`perf/t194-ivf-range-scan`. SQ5 (SQLite dynamic affinity, query plans, and D1
+batch) is merged at `eec0610` (#100). T193 (vectorized D4 batch build) is done.
+SQ4 is merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -21,10 +21,13 @@ cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
 search-performance regression gate; T193 vectorizes D4 quantization and key
 encoding, chunks unique-key decoding, drops the unused IVF posting-list build,
 and returns NumPy arrays from the candidate scan. The 100k build falls from
-10.638 s to 0.556 s (19.1x) and search p50 from 1.476 ms to 1.348 ms. Reports:
-`labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
+10.638 s to 0.556 s (19.1x) and search p50 from 1.476 ms to 1.348 ms. T194
+scans IVF row ranges with cached norms and a dot-product distance, cutting
+100k search p50 from 1.551 ms to 0.481 ms (3.22x) for D4-IVF and 1.531 ms to
+0.483 ms (3.17x) for E8-IVF, with identical top-10 order on 200 queries.
+Reports: `labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
 `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`, `T192_SEARCH_GATE.md`,
-`T193_D4_BATCH_BUILD.md`.
+`T193_D4_BATCH_BUILD.md`, `T194_IVF_RANGE_SCAN.md`.
 The root README now links the website, docs, Creadev.org, npm, PyPI, and
 crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
@@ -376,6 +379,7 @@ future hypha work must not reuse the branch name.
 | T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
 | T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
 | T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
+| T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
@@ -3467,6 +3471,27 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - PR #99 squash-merged to `staging` as `1853e61`; 18 checks passed; the docs deploy job skipped.
 - Not done: SQ5 dynamic affinity and the remaining planned features.
 - Next: SQ5.
+
+## 2026-12-15 - T194: IVF range-scan distance evaluation
+
+- `l2.nearest_ranges_arrays()` evaluates selected contiguous IVF cell ranges
+  with `norm - 2 * row @ query + query_norm` instead of gathering rows and
+  broadcasting a subtraction. It returns positions into the concatenated
+  ranges; `D4IVFPQIndex._range_ids` maps them back to global row ids.
+- `D4IVFPQIndex` caches decoded row norms once per decoded matrix. The cache is
+  cleared on `fit`, `add`, `load_state`, decoded reorder, and q8 release. The
+  range path starts at 8,192 scanned rows, so small-corpus tie behavior and
+  tests stay exact. The native q8 path is unchanged.
+- Evidence: 100k x 64D synthetic clusters, native off, 200 queries, median of
+  three runs. D4-IVF p50 1.551 -> 0.481 ms, p99 1.875 -> 0.631 ms, QPS 647.7 ->
+  2,054.9. E8-IVF p50 1.531 -> 0.483 ms, p99 1.870 -> 0.684 ms, QPS 658.8 ->
+  2,042.8. All 200 D4 and 200 E8 top-10 lists match T193 in set and order.
+- Tests: 1103 Python (23 skipped), 247 Node. New coverage in `tests/test_l2.py`
+  and `tests/test_ivf.py`. Receipt: `labs/data/t194_ivf_range_scan.json`.
+  Report: `labs/reports/T194_IVF_RANGE_SCAN.md`. PR #101.
+- Not done: native q8 range scan; SIFT1M or 10M gate. The synthetic result is
+  a hot-path measurement, not a scale claim.
+- Next: merge this perf lane, then continue with the engine/search backlog.
 
 ## 2026-12-15 - SQ5: SQLite dynamic affinity and remaining features
 
