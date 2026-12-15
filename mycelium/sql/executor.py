@@ -92,12 +92,16 @@ _VIRTUAL_NAMES = {
     "pg_attribute",
     "pg_type",
     "pg_namespace",
+    "pg_index",
+    "pg_constraint",
+    "pg_indexes",
 }
 _VIRTUAL_INT_COLUMNS = {
     "oid",
     "nspowner",
     "relnamespace",
     "relowner",
+    "relam",
     "relnatts",
     "attrelid",
     "atttypid",
@@ -106,6 +110,17 @@ _VIRTUAL_INT_COLUMNS = {
     "atttypmod",
     "typnamespace",
     "typlen",
+    "indexrelid",
+    "indrelid",
+    "indnatts",
+    "indnkeyatts",
+    "connamespace",
+    "conrelid",
+    "contypid",
+    "conindid",
+    "conparentid",
+    "confrelid",
+    "coninhcount",
     "ordinal_position",
 }
 _VIRTUAL_BOOL_COLUMNS = {
@@ -115,6 +130,18 @@ _VIRTUAL_BOOL_COLUMNS = {
     "attisdropped",
     "typbyval",
     "typisdefined",
+    "indisunique",
+    "indisprimary",
+    "indisclustered",
+    "indisvalid",
+    "indisready",
+    "indislive",
+    "indisreplident",
+    "condeferrable",
+    "condeferred",
+    "convalidated",
+    "conislocal",
+    "connoinherit",
     "hasindexes",
     "hasrules",
     "hastriggers",
@@ -678,6 +705,12 @@ class Engine:
             return self.catalog.pg_type()
         if lowered in ("pg_catalog.pg_tables", "pg_tables"):
             return self.catalog.pg_tables()
+        if lowered in ("pg_catalog.pg_index", "pg_index"):
+            return self.catalog.pg_index()
+        if lowered in ("pg_catalog.pg_constraint", "pg_constraint"):
+            return self.catalog.pg_constraint()
+        if lowered in ("pg_catalog.pg_indexes", "pg_indexes"):
+            return self.catalog.pg_indexes()
         raise SQLError(f"relation does not exist: {name}", "42P01")
 
     @staticmethod

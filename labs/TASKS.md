@@ -1,9 +1,9 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T181 (`pg_catalog` compatibility views) is done on
-`hypha/sql-catalog`; T180 is merged and fast-forwarded to `staging` and `main`
-at `11d41fc`. The `release` job
+Current focus: T182 (index and constraint catalogs) is done on
+`hypha/sql-index-catalog`; T181 is merged at `01073db`, and T180 at `11d41fc`.
+The root README now links the website, docs, and Creadev.org. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -71,8 +71,11 @@ column aliases; and scalar, correlated, `IN`, and `EXISTS` subqueries. T181
 adds the `pg_catalog` namespace/class/attribute/type/tables compatibility
 views, stable public/table OIDs, and the `pg_table_is_visible`,
 `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`
-helpers. The committed corpus is now 67 cases. The next product gate remains
-the durable-host 24-hour soak.
+helpers. T182 adds `pg_index`, `pg_constraint`, and `pg_indexes`, plus the
+primary-key index relation and its key attribute in `pg_class`/`pg_attribute`;
+`pg_tables.hasindexes` and `pg_class.relhasindex` are now true. The committed
+corpus is 71 cases. The next SQL task is C7 dialect adapters; the next product
+gate remains the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -329,7 +332,8 @@ future hypha work must not reuse the branch name.
 | T178 | SQL transactions and savepoints | done | pgwire sessions fork a connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes and commit one `write_batch` frame; `Transaction` now overlays `scan`, `search_with_budget`, `in`, and `len`, and exposes savepoints; `ReadyForQuery` reports `I`/`T`/`E`; errors abort until rollback, and `ROLLBACK TO SAVEPOINT` recovers; HTTP `/v1/query` rejects transactions; docs `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`, `tests/test_transactions.py`, `tests/test_http_api.py`; report `labs/reports/T178_SQL_TRANSACTIONS.md` |
 | T179 | PostgreSQL dialect corpus and real-client certification | done | 36 golden cases in `sql/corpus/postgres/corpus.json` cover projection, filters, vector order, aggregates, DML, transactions, savepoints, abort state, `EXPLAIN`, and expected SQLSTATE failures; `python -m experiments.sql_corpus` writes `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire; direct `Engine.execute` now aborts a transaction on any statement error; docs `docs/SQL.md`; report `labs/reports/T179_SQL_CORPUS.md` |
 | T180 | SQL joins, subqueries, and CTEs | done | parser and executor support inner/left/right/full/cross/self/`USING` joins, derived tables, non-recursive `WITH` CTEs with column aliases, and scalar/correlated/`IN`/`EXISTS` subqueries; `alias.*`, qualified columns, ambiguity errors, and `EXPLAIN` nested-loop plans; read-only cross-collection catalog tables; nested-loop guard at 1,000,000 pairs; corpus grows to 59 cases with a `tenants` table; `tests/test_sql_c4.py`; report `labs/reports/T180_SQL_JOINS.md`; merged at `11d41fc` |
-| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py` |
+| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py`; merged at `01073db` |
+| T182 | PostgreSQL index and constraint catalogs | done | add `pg_index`, `pg_constraint`, and `pg_indexes`; model the implicit `<table>_pkey` primary-key index with OIDs from `20000` and constraint OIDs from `21000`; `pg_class` lists table and index relations, `pg_attribute` lists index key attributes, and `pg_tables.hasindexes`/`pg_class.relhasindex` are true; corpus grows to 71 cases; tests `tests/test_sql_catalog.py`, `tests/test_pgwire_pg8000.py`; report `labs/reports/T182_SQL_INDEX_CATALOG.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |

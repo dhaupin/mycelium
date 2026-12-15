@@ -3,8 +3,8 @@
 **Version:** 0.1 draft
 **Status:** active; C0-C6 are done for the documented PostgreSQL slice.
 Aggregates, `GROUP BY`, joins, subqueries, CTEs, the `pg_catalog` compatibility
-views, and the committed dialect corpus are done; additional dialects and
-catalog objects such as indexes and constraints remain open.
+views, index/constraint catalog rows, and the committed dialect corpus are done;
+additional dialects and the remaining catalog surface remain open.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -15,10 +15,10 @@ catalog objects such as indexes and constraints remain open.
 
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
   Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** C7 dialect adapters, or catalog objects such as `pg_index`
-  and `pg_constraint`. C4 joins, subqueries, CTEs, and the `pg_catalog`
-  compatibility views are live and gated by the committed corpus in
-  `sql/corpus/postgres/corpus.json`. L0/L2, `pgwire`, aggregates,
+- **Start here:** C7 dialect adapters. C4 joins, subqueries, CTEs, and the
+  `pg_catalog` compatibility views, including `pg_index`, `pg_constraint`, and
+  the primary-key index rows in `pg_class`, are live and gated by the committed
+  corpus in `sql/corpus/postgres/corpus.json`. L0/L2, `pgwire`, aggregates,
   transactions/savepoints, the planner, the corpus, and the stage-2 JSON HTTP
   surface are live.
 - **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
@@ -364,11 +364,11 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done; corpus committed at `sql/corpus/postgres/corpus.json` |
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
-| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; `pg_catalog` namespace/class/attribute/type/tables views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 67-case corpus |
+| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 71-case corpus |
 | C5 | transactions/savepoints within one shard | done for pgwire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views shipped; `pg_index`/`pg_constraint` and additional dialect adapters later |
+| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views and primary-key index/constraint rows shipped; additional dialect adapters next |
 
 ## Open questions
 
@@ -391,7 +391,8 @@ The compatibility claim is the test corpus, not the parser's grammar.
    stateless and uses the transaction write endpoint instead.
 10. ~~Where does the catalog live?~~ Resolved: it is derived from the local
     `Catalog` and exposed through `information_schema` and the `pg_catalog`
-    compatibility views. Index and constraint metadata remain open.
+    compatibility views. Index and constraint metadata is the implicit
+    primary-key index and constraint; additional index types remain open.
 
 ## Success definition
 
@@ -402,5 +403,5 @@ SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 67/67 passed, 0 failed
+# postgres corpus: 71/71 passed, 0 failed
 ```

@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 67,
-    "total": 67
+    "passed": 71,
+    "total": 71
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "77c122599e105baef43810711dffbef82ce2dcd08c1ea6a693e7606a9abd6320",
+  "corpus_sha256": "66a1bf22ee987173fdb145c81c9636ec7dcbf8e59ef15d2079c12da7ce7b744d",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T02:36:35+00:00",
+  "generated_at": "2026-12-15T03:15:37+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -881,9 +881,9 @@
       "steps": [
         {
           "ok": true,
-          "rows": 2,
-          "sql": "SELECT oid, relname, relkind, relnatts FROM pg_catalog.pg_class ORDER BY relname",
-          "tag": "SELECT 2"
+          "rows": 4,
+          "sql": "SELECT oid, relname, relkind, relam, relnatts, relhasindex FROM pg_catalog.pg_class ORDER BY relname",
+          "tag": "SELECT 4"
         }
       ]
     },
@@ -894,7 +894,7 @@
         {
           "ok": true,
           "rows": 10,
-          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute ORDER BY attrelid, attnum",
+          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM pg_catalog.pg_class WHERE relkind = 'r') ORDER BY attrelid, attnum",
           "tag": "SELECT 10"
         }
       ]
@@ -918,7 +918,7 @@
         {
           "ok": true,
           "rows": 10,
-          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid ORDER BY a.attrelid, a.attnum",
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'r' ORDER BY a.attrelid, a.attnum",
           "tag": "SELECT 10"
         }
       ]
@@ -930,7 +930,7 @@
         {
           "ok": true,
           "rows": 2,
-          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class",
+          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class WHERE relkind = 'r'",
           "tag": "SELECT 2"
         }
       ]
@@ -958,6 +958,54 @@
           },
           "ok": true,
           "sql": "INSERT INTO pg_catalog.pg_class (oid, relname) VALUES (1, 'x')"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-index",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT i.indexrelid, c.relname, i.indnatts, i.indisunique, i.indisprimary, i.indkey FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indrelid ORDER BY c.relname",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-constraint",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT ct.conname, ct.contype, c.relname, ct.conindid, ct.conkey FROM pg_catalog.pg_constraint ct JOIN pg_catalog.pg_class c ON c.oid = ct.conrelid ORDER BY c.relname",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-indexes",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT schemaname, tablename, indexname FROM pg_catalog.pg_indexes ORDER BY tablename",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "catalog-index-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'i' ORDER BY c.relname",
+          "tag": "SELECT 2"
         }
       ]
     }

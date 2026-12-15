@@ -1416,27 +1416,49 @@
       "id": "catalog-pg-class",
       "steps": [
         {
-          "sql": "SELECT oid, relname, relkind, relnatts FROM pg_catalog.pg_class ORDER BY relname",
+          "sql": "SELECT oid, relname, relkind, relam, relnatts, relhasindex FROM pg_catalog.pg_class ORDER BY relname",
           "expect": {
-            "tag": "SELECT 2",
+            "tag": "SELECT 4",
             "columns": [
               "oid",
               "relname",
               "relkind",
-              "relnatts"
+              "relam",
+              "relnatts",
+              "relhasindex"
             ],
             "rows": [
               [
                 16384,
                 "documents",
                 "r",
-                6
+                0,
+                6,
+                true
+              ],
+              [
+                20000,
+                "documents_pkey",
+                "i",
+                403,
+                1,
+                false
               ],
               [
                 16385,
                 "tenants",
                 "r",
-                4
+                0,
+                4,
+                true
+              ],
+              [
+                20001,
+                "tenants_pkey",
+                "i",
+                403,
+                1,
+                false
               ]
             ]
           }
@@ -1447,7 +1469,7 @@
       "id": "catalog-pg-attribute",
       "steps": [
         {
-          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute ORDER BY attrelid, attnum",
+          "sql": "SELECT attname, atttypid, attnum FROM pg_catalog.pg_attribute WHERE attrelid IN (SELECT oid FROM pg_catalog.pg_class WHERE relkind = 'r') ORDER BY attrelid, attnum",
           "expect": {
             "tag": "SELECT 10",
             "columns": [
@@ -1556,7 +1578,7 @@
       "id": "catalog-join",
       "steps": [
         {
-          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid ORDER BY a.attrelid, a.attnum",
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'r' ORDER BY a.attrelid, a.attnum",
           "expect": {
             "tag": "SELECT 10",
             "columns": [
@@ -1613,7 +1635,7 @@
       "id": "catalog-functions",
       "steps": [
         {
-          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class",
+          "sql": "SELECT pg_catalog.pg_table_is_visible(oid) AS visible, pg_catalog.pg_get_userbyid(relowner) AS owner FROM pg_catalog.pg_class WHERE relkind = 'r'",
           "expect": {
             "tag": "SELECT 2",
             "columns": [
@@ -1664,6 +1686,130 @@
             "kind": "SQLError",
             "code": "42P01",
             "message": "relation does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-index",
+      "steps": [
+        {
+          "sql": "SELECT i.indexrelid, c.relname, i.indnatts, i.indisunique, i.indisprimary, i.indkey FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indrelid ORDER BY c.relname",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "indexrelid",
+              "relname",
+              "indnatts",
+              "indisunique",
+              "indisprimary",
+              "indkey"
+            ],
+            "rows": [
+              [
+                20000,
+                "documents",
+                1,
+                true,
+                true,
+                "1"
+              ],
+              [
+                20001,
+                "tenants",
+                1,
+                true,
+                true,
+                "1"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-constraint",
+      "steps": [
+        {
+          "sql": "SELECT ct.conname, ct.contype, c.relname, ct.conindid, ct.conkey FROM pg_catalog.pg_constraint ct JOIN pg_catalog.pg_class c ON c.oid = ct.conrelid ORDER BY c.relname",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "conname",
+              "contype",
+              "relname",
+              "conindid",
+              "conkey"
+            ],
+            "rows": [
+              [
+                "documents_pkey",
+                "p",
+                "documents",
+                20000,
+                "1"
+              ],
+              [
+                "tenants_pkey",
+                "p",
+                "tenants",
+                20001,
+                "1"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-pg-indexes",
+      "steps": [
+        {
+          "sql": "SELECT schemaname, tablename, indexname FROM pg_catalog.pg_indexes ORDER BY tablename",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "schemaname",
+              "tablename",
+              "indexname"
+            ],
+            "rows": [
+              [
+                "public",
+                "documents",
+                "documents_pkey"
+              ],
+              [
+                "public",
+                "tenants",
+                "tenants_pkey"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "catalog-index-join",
+      "steps": [
+        {
+          "sql": "SELECT c.relname, a.attname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid WHERE c.relkind = 'i' ORDER BY c.relname",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "relname",
+              "attname"
+            ],
+            "rows": [
+              [
+                "documents_pkey",
+                "id"
+              ],
+              [
+                "tenants_pkey",
+                "id"
+              ]
+            ]
           }
         }
       ]

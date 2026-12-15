@@ -1220,6 +1220,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `has_table_privilege`, and `current_schemas` are supported. Shared type OIDs
   live in `mycelium/sql/types.py`. The corpus is now 67 cases. Tests:
   `tests/test_sql_catalog.py`; report: `labs/reports/T181_SQL_CATALOG.md`.
+- T182: every table exposes its implicit `<table>_pkey` primary-key index
+  through `pg_index`, `pg_constraint`, and `pg_indexes`. Index OIDs start at
+  `20000`, constraint OIDs at `21000`, and the index uses btree OID `403`.
+  `pg_class` lists the index relation (`relkind = 'i'`), `pg_attribute` lists
+  its key attribute, and `pg_tables.hasindexes`/`pg_class.relhasindex` are true.
+  The corpus is now 71 cases. Tests: `tests/test_sql_catalog.py`,
+  `tests/test_pgwire_pg8000.py`; report:
+  `labs/reports/T182_SQL_INDEX_CATALOG.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

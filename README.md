@@ -6,6 +6,10 @@
 [![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
 [![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)
 
+**[Website](https://mycelium.creadev.org)** ·
+**[Docs](https://docs.creadev.org/mycelium)** ·
+**[Creadev.org](https://creadev.org)**
+
 **A database engine for geometric vector codes.**
 
 **Research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
