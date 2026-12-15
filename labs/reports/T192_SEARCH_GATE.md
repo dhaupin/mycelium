@@ -1,4 +1,4 @@
-# T191: search-performance regression gate
+# T192: search-performance regression gate
 
 Date: 2026-12-15
 Branch: `perf/engine-pass`

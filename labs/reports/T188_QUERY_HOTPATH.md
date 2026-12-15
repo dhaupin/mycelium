@@ -1,4 +1,4 @@
-# T187: vectorized IVF candidate handoff
+# T188: vectorized IVF candidate handoff
 
 Date: 2026-12-15
 Branch: `perf/engine-pass`

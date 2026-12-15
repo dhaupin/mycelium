@@ -1294,37 +1294,39 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   adopt wave, and `npm run eyes:gate` is the browserless ledger check. CI runs
   both in the `web` job and uploads candidates on failure. Docs:
   `docs/VISUAL.md`; candidates are gitignored.
-- T185: `D4IVFPQIndex.add(..., keep_vectors=False)` and `add_matrix` avoid
+- T188: `D4IVFPQIndex._scan_sorted` returns candidate ids as a NumPy array and
+  `search` maps the whole array through `_decoded_order` in one vectorized
+  operation. The rerank path and tie order are unchanged. Report:
+  `labs/reports/T188_QUERY_HOTPATH.md`.
+- T189: `D4IVFPQIndex.add(..., keep_vectors=False)` and `add_matrix` avoid
   retaining a second float32 copy when the caller already owns the row matrix.
-  Report: `labs/reports/T188_BUILD_MEMORY.md`.
-- T186: `MyceliumKV.flush()` writes `<snapshot>.tmp`, then atomically replaces
-  the target; a failed replace removes the temporary file and leaves the prior
-  snapshot intact. The reliability slice covers ENOSPC.
-- T187: `VectorShardedDB.put_many()` groups by routed shard, writes one WAL
+  `MyceliumKV.flush()` writes `<snapshot>.tmp`, then atomically replaces the
+  target; a failed replace removes the temporary file and leaves the prior
+  snapshot intact. Report: `labs/reports/T189_BUILD_FLUSH.md`.
+- T190: `VectorShardedDB.put_many()` groups by routed shard, writes one WAL
   frame per shard, keeps the last duplicate value, and deletes a moved key from
   its old shard. `open()` trusts the recorded shard assignment: compact
   snapshots store decoded vectors, and a decoded vector can cross a routing
   boundary; duplicate keys across shards still fail closed.
-- T188/T190: the bounded reliability slice now runs 17 scenarios, including
-  shared read-only readers, writer-blocks-reader, and snapshot-flush failure.
-  The 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors,
-  `verify()` true, and RSS 48.8 -> 59.7 MB. Report:
-  `labs/reports/T190_RELIABILITY.md`; receipt: `labs/data/s5_soak_600.json`.
-- T189: `experiments/vector_stream_scale.py` builds vector shards from bounded
-  blocks, exports MYCS4, and emits a `mycelium-scale-run@1` receipt. A 1M
-  clustered, 64D, 8-shard, `nprobe=1` run builds in 87 s at 2.57 GB peak RSS,
-  writes 118.9 MB, recalls 1.000 while writable and 0.949 after compact reopen,
-  and reads 20.4 MB (17.1%) on the first range query. A `--no-compact` control
+  `experiments/vector_stream_scale.py` builds vector shards from bounded blocks,
+  exports MYCS4, and emits a `mycelium-scale-run@1` receipt. A 1M clustered,
+  64D, 8-shard, `nprobe=1` run builds in 87 s at 2.57 GB peak RSS, writes
+  118.9 MB, recalls 1.000 while writable and 0.949 after compact reopen, and
+  reads 20.4 MB (17.1%) on the first range query. A `--no-compact` control
   keeps exact rows and reopens at recall 1.000 with a 322 MB local store.
-  Report:
-  `labs/reports/T189_VECTOR_STREAM.md`; receipt:
+  Report: `labs/reports/T190_VECTOR_STREAM.md`; receipt:
   `labs/data/vector_stream_1m.json` and `labs/data/vector_stream_1m_sweep.json`.
-- T191: `experiments/search_gate.py` compares two `mycelium-search-perf@1`
+- T191: the bounded reliability slice now runs 17 scenarios, including shared
+  read-only readers, writer-blocks-reader, and snapshot-flush failure. The
+  600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors,
+  `verify()` true, and RSS 48.8 -> 59.7 MB. Report:
+  `labs/reports/T191_RELIABILITY.md`; receipt: `labs/data/s5_soak_600.json`.
+- T192: `experiments/search_gate.py` compares two `mycelium-search-perf@1`
   receipts on the selected plan (recall, p99, QPS, bytes/query); exit 0/1/2.
   `search_perf` now writes `chosen` into its receipt. `scale-gate.yml` builds a
   native-off 20k candidate and gates it. Baseline:
   `labs/data/search_perf_baseline_20k.json`; report:
-  `labs/reports/T191_SEARCH_GATE.md`.
+  `labs/reports/T192_SEARCH_GATE.md`.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at

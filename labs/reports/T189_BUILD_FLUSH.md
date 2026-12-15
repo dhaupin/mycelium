@@ -1,8 +1,9 @@
-# T188: one fewer retained vector copy during index build
+# T189: one fewer retained vector copy and atomic flush
 
 Date: 2026-12-15
 Branch: `perf/engine-pass`
-Scope: first build-memory slice. No format change and no change to query results.
+Scope: first build-memory and flush slice. No format change and no change to
+query results.
 
 ## What changed
 
@@ -14,6 +15,10 @@ CSR lists without retaining a second vector copy.
 100k-row build batches, then calls `set_vector_rows(self._vectors)` once. The
 index still reads the store's row list for rerank, so search behavior is
 unchanged.
+
+`MyceliumKV.flush()` writes `<snapshot>.tmp`, fsyncs it, and atomically replaces
+the target. A failed replace removes the temporary file and leaves the prior
+snapshot intact. The reliability slice covers the ENOSPC path.
 
 ## Measurement
 

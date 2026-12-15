@@ -120,7 +120,7 @@ python -m experiments.search_gate \
 Exit `0` is pass, `1` is a regression, and `2` is invalid input. The gate checks
 recall, p99, QPS, and `bytes_per_query`; the baseline is native-off so CI and a
 local pure-Python run compare the same path. `scale-gate.yml` runs this pair
-after the flat scale gate. Report: `labs/reports/T191_SEARCH_GATE.md`.
+after the flat scale gate. Report: `labs/reports/T192_SEARCH_GATE.md`.
 
 ## Limits
 

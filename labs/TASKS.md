@@ -18,7 +18,8 @@ cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
 search-performance regression gate. Reports: `labs/reports/T188_QUERY_HOTPATH.md`,
 `T189_BUILD_FLUSH.md`, `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`,
 `T192_SEARCH_GATE.md`.
-The root README now links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
+The root README now links the website, docs, Creadev.org, npm, PyPI, and
+crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are

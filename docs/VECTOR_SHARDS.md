@@ -142,7 +142,7 @@ range query reads 20.4 MB, 17.1% of the snapshot; probing more shards does not
 raise the compact-codec recall. A `--no-compact` control keeps exact rows and
 recalls 1.000 after reopen at p50 10.15 ms, but its local store is 322 MB
 (2.7x). The nprobe sweep is in `labs/data/vector_stream_1m_sweep.json` and the
-report is `labs/reports/T189_VECTOR_STREAM.md`.
+report is `labs/reports/T190_VECTOR_STREAM.md`.
 
 `ShardedDB.export_portable(format="mycs4")` writes the same per-shard MYCS4
 format for key-hash shards. `ShardedDB.load_portable()` intentionally rejects

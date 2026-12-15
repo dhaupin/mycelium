@@ -1,4 +1,4 @@
-# T190: bounded reliability slice and 600 s soak
+# T191: bounded reliability slice and 600 s soak
 
 Date: 2026-12-15
 Branch: `perf/engine-pass`

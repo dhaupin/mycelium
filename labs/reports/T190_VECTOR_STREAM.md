@@ -1,4 +1,4 @@
-# T189: streaming vector-sharded build and bounded fanout
+# T190: vector-shard batching, compact reopen, and streaming build
 
 Date: 2026-12-15
 Branch: `perf/engine-pass`
