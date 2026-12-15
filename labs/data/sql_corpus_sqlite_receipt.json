@@ -1,0 +1,315 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 21,
+    "total": 21
+  },
+  "corpus": "sql/corpus/sqlite/corpus.json",
+  "corpus_sha256": "0386b6444ceeb8ec66b08bda094b278973f28a0c3d709024accbf50a19a47a05",
+  "dialect": "sqlite",
+  "failures": [],
+  "format": "mycelium-sql-corpus@1",
+  "generated_at": "2026-12-15T06:49:25+00:00",
+  "results": [
+    {
+      "id": "select-basic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-where-order",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY price DESC",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-comma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT ? OFFSET ?",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-coalesce",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, COALESCE(tag, 'none') AS tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-typeof",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT typeof(price) AS t FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-case",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, CASE WHEN price >= 20 THEN 'high' ELSE 'low' END AS band FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-like-in-between",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE tenant IN ('t1') ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE price BETWEEN 10 AND 20 ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "select-distinct",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-aggregate",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, COUNT(*) AS n, SUM(price) AS total FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id, t.name FROM documents AS d JOIN tenants AS t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-cte",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "WITH expensive AS (SELECT id, price FROM documents WHERE price >= 20) SELECT id FROM expensive ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE price > (SELECT AVG(price) FROM documents) ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'd'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "update-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = 25 WHERE id = 'b'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "delete-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM documents WHERE id = 'c'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "on-conflict-update",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha2', 11) ON CONFLICT(id) DO UPDATE SET title = excluded.title, price = excluded.price",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "on-conflict-nothing",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21) ON CONFLICT(id) DO NOTHING",
+          "tag": "INSERT 0 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-or-replace",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT OR REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    }
+  ]
+}

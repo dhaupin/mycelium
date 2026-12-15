@@ -1,12 +1,11 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T187 (C7b MySQL wire hardening) is implemented on
-`hypha/mysql-c7b`; T185/T186 are merged at `c006792`. T184 (`MySQL` grammar
-adapter) is merged at `09e060b`; T183 (`RETURNING`) is merged at `ceaf907`,
-T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. T187 and SQ0 are
-on PR #93 (`hypha/mysql-c7b`), CI green; integration owns the merge. The product
-sequence is MySQL first, SQLite second. The root README now
+Current focus: SQ1 (SQLite L0 `SELECT` dialect adapter) is implemented on
+`hypha/sqlite-sq1`; the 21-case SQLite corpus passes 21/21. T187 (C7b) and SQ0
+are merged at `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at
+`ceaf907`, T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The
+product sequence is MySQL first, SQLite second. The root README now
 links the website, docs, Creadev.org, npm, PyPI, and crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
@@ -350,7 +349,8 @@ future hypha work must not reuse the branch name.
 | T185 | Dialect capability contract | done | `Dialect` carries `returning`, function allowlists, and SQLSTATE-to-engine error mapping; MySQL rejects `RETURNING` and PostgreSQL-only functions, and PostgreSQL rejects MySQL-only functions; `VERSION()` is dialect-aware; parser accepts `SET NAMES` / `SET CHARACTER SET` / `SET SESSION|GLOBAL` startup probes; tests `tests/test_sql_dialects.py` |
 | T186 | MySQL wire first slice | done | `mycelium/sql/mysql_wire.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
 | T187 | MySQL wire hardening (C7b) | done | `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET` with typed parameters and binary rows; `COM_FIELD_LIST`; `SHOW VARIABLES`/`COLUMNS`/`FIELDS`/`WARNINGS`; `@@variable`; `information_schema.schemata`; TLS terminates at a proxy; MySQL Connector/Python prepared receipt 6/6; tests `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`, `tests/test_sql_dialects.py`; docs `docs/SQL.md`; report `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58 |
-| SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md`; SQLite dialect remains unimplemented |
+| SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md` |
+| SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3331,10 +3331,34 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `planned.json` has 14 features by gate; `unsupported.json` has 15 features
   (8 never, 7 later). `python -m experiments.sqlite_corpus` writes
   `labs/data/sqlite_corpus_plan.json`.
-- The SQLite dialect is not implemented. `DIALECTS` does not contain `sqlite`,
-  and `experiments.sql_corpus` refuses the planned dialect. No `.sqlite` file is
-  read or written.
-- PR #93 is open against `staging`; every CI job and Cloudflare Pages passed.
-  Integration owns the merge.
-- Next: merge PR #93, then SQ1 (SQLite L0 `SELECT` dialect adapter). Do not
-  start planned SQLite features without a corpus case.
+- At SQ0 time the SQLite dialect was not implemented. SQ1 later registered it;
+  no `.sqlite` file is read or written.
+- PR #93 merged to `staging` as `ff2c867`; every CI job and Cloudflare Pages
+  passed.
+- Next: merge SQ1, then SQ2 (DDL and remaining writes). Do not start planned
+  SQLite features without a corpus case.
+
+## 2026-12-12 - SQ1: SQLite L0 SELECT dialect and corpus pass
+
+- PR #93 (T187/SQ0) squash-merged to `staging` as `ff2c867`.
+- `mycelium/sql/dialect.py` registers `SQLITE` (`sqlite3` alias) with
+  `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and
+  `LIMIT -1`, `RETURNING`, ASCII case-insensitive `LIKE`, and a SQLite
+  function allowlist.
+- `mycelium/sql/parser.py` adds `CASE`/`WHEN`/`THEN`/`ELSE`/`END`,
+  `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
+  `ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...`. The upsert forms are
+  SQLite-only.
+- `mycelium/sql/executor.py` adds `CASE` evaluation, `typeof()`,
+  `sqlite_version()`, `ifnull()`, and conflict handling with `excluded.*`.
+  `ON CONFLICT` targets must be the primary key. `DO NOTHING` reports
+  `INSERT 0 0`; `DO UPDATE` reports `INSERT 0 1` and works with `RETURNING`.
+- Evidence: `python -m experiments.sql_corpus --dialect sqlite` passes 21/21;
+  PostgreSQL stays 75/75 and MySQL 15/15. `python -m pytest -q` passes 1082.
+  Receipts: `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`.
+- Not done: DDL (`CREATE TABLE`), `sqlite_master`, `rowid`,
+  `last_insert_rowid()`, `changes()`, the small `PRAGMA` set, and D1 HTTP.
+  Those remain SQ2/SQ3/SQ4.
+- PR #95 is open against `staging`; CI is 18 successful, 1 skipped.
+- Next: merge SQ1, then SQ2 (DDL and remaining writes).

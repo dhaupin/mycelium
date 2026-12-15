@@ -1,16 +1,16 @@
 ---
 permalink: sql
 layout: default
-title: "SQL surface (PostgreSQL and MySQL wire doors)"
-description: "The SQL surface: PostgreSQL wire, MySQL wire, joins, subqueries, CTEs, RETURNING, and dialect adapters over the same engine."
+title: "SQL surface (PostgreSQL, MySQL, and SQLite)"
+description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, joins, subqueries, CTEs, RETURNING, and dialect adapters over the same engine."
 ---
 
-# SQL surface (PostgreSQL and MySQL wire doors)
+# SQL surface (PostgreSQL, MySQL, and SQLite)
 
-Status: L2 read slice, L1 write slice, aggregates, planner v1, a MySQL grammar
-adapter, and a hardened MySQL wire slice with prepared statements. The server
-speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a deliberately
-small SELECT subset with
+Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
+grammar adapters, and a hardened MySQL wire slice with prepared statements. The
+server speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
+deliberately small SELECT subset with
 joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
 single-table over one Mycelium collection. It is not a general PostgreSQL or
 MySQL server and does not claim compatibility beyond the messages, grammar, and
@@ -88,6 +88,8 @@ send the same JSON text through `$1`.
   supported.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
+- `CASE` expressions, both searched (`CASE WHEN ... THEN ... ELSE ... END`)
+  and simple (`CASE value WHEN ... THEN ... END`).
 - `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
   can refer to a select alias.
 - Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
@@ -127,6 +129,10 @@ send the same JSON text through `$1`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
   the collection dimension.
+- SQLite `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
+  `ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...` with `excluded.*`.
+  `ON CONFLICT` targets must be the primary key. PostgreSQL and MySQL reject
+  these SQLite-only forms.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
@@ -137,9 +143,10 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. DDL, `ON CONFLICT`,
-recursive CTEs, `LATERAL`, `NATURAL` joins, `UNION`, and window functions are
-not supported. Writes autocommit outside a transaction block.
+Every other statement fails with a SQLSTATE error. DDL, MySQL
+`ON DUPLICATE KEY UPDATE`, recursive CTEs, `LATERAL`, `NATURAL` joins, `UNION`,
+and window functions are not supported. Writes autocommit outside a transaction
+block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -191,8 +198,9 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 
 | Dialect | Grammar |
 | --- | --- |
-| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` comments, `LIMIT n OFFSET m`. |
+| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
 | `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, and `NULLIF`. |
+| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; and `ON CONFLICT`. |
 
 ```bash
 python -m mycelium.sql --db ./vectors.npz --dialect mysql
@@ -427,14 +435,23 @@ tokenizer and parser; they do not fork the engine.
 ## SQLite/D1 lane
 
 SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
-SQ0 has collected the corpus and the unsupported list:
+The SQLite dialect is implemented for the committed SQ0 corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 21 executable cases, 29 steps;
 - `sql/corpus/sqlite/planned.json` - 14 features by owning gate;
 - `sql/corpus/sqlite/unsupported.json` - 15 features marked `later` or `never`;
-- `labs/data/sqlite_corpus_plan.json` - validated plan receipt.
+- `labs/data/sql_corpus_sqlite_receipt.json` - 21/21 corpus pass;
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
 
-The dialect is not implemented. `mycelium/sql/dialect.py` has no `sqlite`
-entry, and `python -m experiments.sql_corpus --dialect sqlite` refuses the
-planned dialect. No `.sqlite` / `.sqlite3` file is read or written. See
-`labs/PRD_SQLITE.md` and `labs/reports/SQ0_SQLITE_CORPUS.md`.
+`python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
+dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
+comments, `LIMIT offset, count`, `LIMIT -1` as unlimited, `RETURNING`, ASCII
+case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
+`INSERT OR REPLACE`, `INSERT OR IGNORE`, and `ON CONFLICT DO NOTHING|UPDATE`
+with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
+first in ascending order, matching SQLite.
+
+Not implemented yet: `CREATE TABLE`/DDL (SQ2), `sqlite_master`, `rowid`,
+`last_insert_rowid()`, `changes()`, and the small `PRAGMA` set (SQ3), and the
+D1-style HTTP surface (SQ4). No `.sqlite` / `.sqlite3` file is read or written.
+See `labs/PRD_SQLITE.md` and `labs/reports/SQ1_SQLITE_SELECT.md`.

@@ -38,7 +38,7 @@ RECEIPT_PATHS = {
     "mysql": ROOT / "labs/data/sql_corpus_mysql_receipt.json",
     "sqlite": ROOT / "labs/data/sql_corpus_sqlite_receipt.json",
 }
-PLANNED_DIALECTS = {"sqlite"}
+PLANNED_DIALECTS: set[str] = set()
 CORPUS_PATH = CORPUS_PATHS["postgres"]
 RECEIPT_PATH = RECEIPT_PATHS["postgres"]
 FORMAT = "mycelium-sql-corpus@1"

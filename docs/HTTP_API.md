@@ -36,8 +36,8 @@ mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 808
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
-`--sql-dialect postgres|mysql` selects the `/v1/query` grammar; the default is
-`postgres`. See [SQL.md](/mycelium/sql).
+`--sql-dialect postgres|mysql|sqlite` selects the `/v1/query` grammar; the
+default is `postgres`. See [SQL.md](/mycelium/sql).
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
 limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
