@@ -26,6 +26,7 @@ goes into `DECISIONS.md`.
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; Supabase HTTP stage 2 | active; C0-C7c done; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ5 shipped | engine contract | next compatibility lane |
+| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-side adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | proposed; AC0 PRD and inventory done | PRD_COMPATIBILITY + PRD_SQLITE | AC1 no-behavior-change scaffold |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
@@ -133,6 +134,9 @@ A PRD slice is done when:
 - **SQLite:** `PRD_SQLITE.md`. Separate lane. SQ0-SQ5 are done, the corpus
   passes 36/36, and D1 `/query`/`/execute` are live with sequential batch
   support. Do not block PostgreSQL or MySQL on it.
+- **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-side adapter and
+  connector contracts, the connector x adapter matrix, and optional `/srv`
+  sidecar/EFI bridges. Proposed; AC1 is the first no-behavior-change slice.
 - **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read,
   browser, and site/operations.
 - **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.

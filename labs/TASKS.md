@@ -1,9 +1,11 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: SQ5 (SQLite dynamic affinity, query plans, and D1 batch) is
-merged at `eec0610` (#100). T193 (vectorized D4 batch build) is done. SQ4 is
-merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
+Current focus: AC0, the connectors/adapters and `/srv` PRD, is drafted. Next is
+AC1, the no-behavior-change scaffold. SQ5 (SQLite dynamic affinity, query plans,
+and D1 batch) is merged at `eec0610` (#100). T193 (vectorized D4 batch build) is
+done. SQ4 is merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at
+`a599bfe`,
 SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
 `ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
 T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
@@ -379,6 +381,7 @@ future hypha work must not reuse the branch name.
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
 | SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
 | SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/sql/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 sequential statements with no atomicity claim; `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; `python -m experiments.sqlite_http_receipt` passes 8/8; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
+| AC0 | Connectors/adapters and `/srv` PRD | done | `labs/PRD_CONNECTORS.md` defines engine-side adapters, connectors, principal/schema binding, the connector x adapter matrix, `/srv`, and a typed EFI bridge; links `PRD_INDEX.md` and `labs/README.md`; no code moved yet |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3489,3 +3492,20 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: the explicitly unsupported SQLite features.
 - Next: SQ5 is merged. Decide whether to open a new corpus-backed SQLite
   subset or move to another lane.
+
+## 2026-12-15 - AC0: connectors, adapters, and `/srv` PRD
+
+- Added `labs/PRD_CONNECTORS.md`. It separates engine-side adapters (dialect
+  semantics) from connectors (protocol, principal, schema binding, session) and
+  adds an optional `/srv` contract for sidecars and a typed EFI surface.
+- Recorded the connector x adapter matrix: `pgwire` x postgres,
+  `mysql_wire` x mysql, `d1_http` x sqlite, and the partial generic HTTP
+  surface. SQLite file/embedded remains a no-go until a separate PRD.
+- Added AC0-AC9. AC1 is the first code slice: package scaffolds, thin
+  protocols, registries, and re-exports with no behavior change.
+- Julia is a candidate optional `/srv` runtime, not a base dependency. The
+  first spike must expose one typed function and compare against a Python
+  golden vector.
+- Linked the PRD from `PRD_INDEX.md` and `labs/README.md`.
+- Not done: no code moved; no new dependency; no auth/TLS work.
+- Next: AC1 scaffold.

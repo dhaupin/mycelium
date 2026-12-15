@@ -242,6 +242,7 @@ viewers are still public.
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
 | Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, MySQL and SQLite grammar adapters, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md) — engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md) — JSON query, search, records, auth, CORS |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) — key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md) — vector-aware shards |
 | Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md) — Python and browser/Node bounded range readers |
