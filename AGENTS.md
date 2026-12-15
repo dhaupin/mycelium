@@ -25,6 +25,8 @@ Read first:
 - [docs/MIGRATION.md](./docs/MIGRATION.md) - lane migration and rollback
 - [docs/BROWSER_COMPUTE.md](./docs/BROWSER_COMPUTE.md) - opt-in browser compute contract
 - [docs/FORMAT.md](./docs/FORMAT.md) - shared byte formats: `MYCS3`, `MYCD3`, packed codes, checksums
+- [docs/SQL.md](./docs/SQL.md) - SQL adapters, connectors, D1, and `/srv`
+- [srv/CONTRACT.md](./srv/CONTRACT.md) - sidecar `/health`, `/call`, `/stop`, and EFI
 - [docs/FORMAT_PLAN.md](./docs/FORMAT_PLAN.md) - `MYCS4` section-directory plan
 - [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
 - [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents
@@ -181,9 +183,13 @@ mycelium/                 Python package
   geometry/               duoprisms, Penrose, polytopes, projections
   lattice/                D4 / E8 quantizers
   store/                  KV, indexes, codecs, deltas, LaneSpec, sharding
+  sql/adapters/           PostgreSQL/MySQL/SQLite dialect semantics
+  sql/connectors/         pgwire, mysql_wire, HTTP, D1 protocol surfaces
+  srv/                    typed sidecar/EFI contract
   portable.py             MYCS1/2/3/4 writer + reader
   portable_reader.py      Python reader for Node snapshots + deltas
   db.py                   MyceliumDB facade
+srv/                      /srv contract + optional Julia sidecar
 experiments/              reproducible benchmarks + legacy site builder
 scripts/ops/              community audit runner + local soak/scale wrappers
 integrations/vant/        Node/Vant connector and demos
@@ -1375,6 +1381,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1.551 -> 0.481 ms (3.22x), E8-IVF 1.531 -> 0.483 ms (3.17x), with identical
   top-10 order. Report: `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt:
   `labs/data/t194_ivf_range_scan.json`.
+- AC1-AC8: `mycelium/sql/adapters/` owns PostgreSQL, MySQL, and SQLite dialect
+  specs; SQLite affinity moved to `adapters/sqlite/affinity.py` with
+  `mycelium/sql/affinity.py` as a compatibility import.
+  `mycelium/sql/connectors/` owns principals, schema bindings, sessions, and
+  `pgwire`, `mysql_wire`, `http_api`, and `d1_http`; the D1 handlers moved out
+  of `http_api.py`. `mycelium/srv/` is a closed typed EFI registry, the Python
+  Vant sidecar serves `/call` and reports `srv_contract`, and `srv/julia/` is
+  an optional `l2_topk` spike. Matrix receipt:
+  `labs/data/connector_matrix.json`; tests: `tests/test_connectors.py`,
+  `tests/test_srv_efi.py`, `tests/test_connector_matrix.py`.
 - Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
   0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
   installed at `models/private/hypha`, and the boot stone is installed at

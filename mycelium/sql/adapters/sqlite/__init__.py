@@ -1,0 +1,42 @@
+"""SQLite/D1 adapter metadata and affinity rules."""
+
+from __future__ import annotations
+
+from ...dialect import SQLITE
+from ..base import Adapter
+from .affinity import (
+    BLOB,
+    INTEGER,
+    NUMERIC,
+    REAL,
+    TEXT,
+    affinity_for,
+    apply_sqlite_affinity,
+)
+
+ADAPTER = Adapter(
+    "sqlite",
+    1,
+    SQLITE,
+    {
+        "returning": True,
+        "transactions": False,
+        "savepoints": False,
+        "prepared_statements": True,
+        "catalog_views": True,
+        "binary_results": False,
+        "vector_order": True,
+        "type_affinity": True,
+    },
+)
+
+__all__ = [
+    "ADAPTER",
+    "BLOB",
+    "INTEGER",
+    "NUMERIC",
+    "REAL",
+    "TEXT",
+    "affinity_for",
+    "apply_sqlite_affinity",
+]

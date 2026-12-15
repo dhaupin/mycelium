@@ -22,8 +22,7 @@ from ..db import MyceliumDB
 from .catalog import Catalog
 from .dialect import DIALECTS
 from .executor import Engine
-from .mysql_wire import MySqlServer
-from .pgwire import PgServer
+from .connectors import get_connector
 
 
 def build_engine(
@@ -73,7 +72,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     dialect = args.dialect or args.wire
-    port = args.port or (3306 if args.wire == "mysql" else 5432)
+    connector = get_connector(args.wire)
+    port = args.port or connector.default_port
     budget = None
     if args.budget:
         try:
@@ -89,11 +89,7 @@ def main(argv=None) -> int:
         budget=budget,
         dialect=dialect,
     )
-    server = (
-        MySqlServer(engine, args.host, port)
-        if args.wire == "mysql"
-        else PgServer(engine, args.host, port)
-    )
+    server = connector.create_server(engine, args.host, port)
     print(
         f"mycelium sql: {args.wire} wire table {args.table} dialect {dialect} "
         f"on {args.host}:{port}"

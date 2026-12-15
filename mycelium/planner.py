@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from .sql.affinity import apply_sqlite_affinity
+from .sql.adapters.sqlite.affinity import apply_sqlite_affinity
 from .sql.parser import (
     Binary,
     ColumnRef,

@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Connectors, adapters, and `/srv` (AC1-AC8).** Engine-side
+  `mycelium/sql/adapters/` now owns PostgreSQL, MySQL, and SQLite dialect
+  specs; SQLite affinity moved under the SQLite adapter with a compatibility
+  import. `mycelium/sql/connectors/` owns principals, schema bindings,
+  sessions, and the `pgwire`, `mysql_wire`, `http_api`, and `d1_http` surfaces;
+  D1 handlers moved out of `http_api.py`. `mycelium/srv/` adds a closed typed
+  EFI registry, the Python sidecar serves `/call`, the Vant connector adds
+  `callAsync()`, and `srv/julia/` is an optional `l2_topk` spike. The matrix receipt is
+  `labs/data/connector_matrix.json`.
 - **SQL transactions and savepoints (T178).** pgwire connections now fork a
   connection-local engine, so `BEGIN`/`START TRANSACTION`, `COMMIT`,
   `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes

@@ -1,0 +1,43 @@
+# `/srv` contract
+
+`/srv` is the optional out-of-process sidecar layer from
+`labs/PRD_CONNECTORS.md`. It is a process boundary, not a second database.
+
+## Rules
+
+- Bind to loopback by default.
+- Require a token before reading a request body when a token is configured.
+- Cap request bodies and result sizes.
+- Expose a closed set of typed functions. Never evaluate source text.
+- Keep `/health` readable without a token when the implementation allows it.
+- Report `srv_contract` and the function manifest in `/health`.
+- Use stable error codes and JSON bodies.
+- A sidecar failure must not corrupt the store or the caller.
+
+## Routes
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/health` | GET | liveness, contract version, function manifest |
+| `/call` | POST | `{ "function": "name", "args": {...} }` |
+| `/stop` | POST | graceful shutdown; admin token |
+
+## Python
+
+The existing Vant sidecar in `integrations/vant/srv/mycelium-sidecar/` is the
+reference implementation. It now exposes `/call`, `srv_contract`, and the EFI
+manifest alongside its store routes. The Vant connector adds
+`callAsync(functionName, args)`.
+
+## Julia
+
+`srv/julia/` is the optional second runtime spike. It implements `/health`,
+`/call`, and `/stop` with the same `l2_topk` typed function and the same golden
+vector as Python. Julia is not a base dependency.
+
+## EFI
+
+EFI means typed external functions served by a sidecar. The registry is closed:
+a name is either registered or rejected. `eval`, `exec`, `system`, `run`,
+`include`, and `require` are reserved and never callable. See
+`srv/efi/README.md`.
