@@ -6,7 +6,7 @@ door, prepared statements, field-list/metadata surface, and the TLS proxy
 policy are shipped. Aggregates, `GROUP BY`, joins, subqueries, CTEs, the
 `pg_catalog` compatibility views, index/constraint catalog rows, `RETURNING`,
 both committed grammar corpora, and both MySQL wire receipts are done. The
-SQLite/D1 lane starts next at SQ0.
+SQLite/D1 lane has its SQ0 corpus; SQ1 is next.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -18,8 +18,9 @@ SQLite/D1 lane starts next at SQ0.
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
   grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
   `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
-- **Start here:** C7c, SQLite/D1 SQ0. Collect the corpus and unsupported list
-  before SQ1. The MySQL grammar corpus is `sql/corpus/mysql/corpus.json`; the
+- **Start here:** C7c, SQLite/D1 SQ1. SQ0 is done: 21 cases, 29 steps, 14
+  planned features, and 15 unsupported features. The MySQL grammar corpus is
+  `sql/corpus/mysql/corpus.json`; the
   text and prepared wire receipts are `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. MySQL covers handshake,
   `mysql_native_password`, `COM_QUERY`, text and binary results, prepared
@@ -34,8 +35,8 @@ SQLite/D1 lane starts next at SQ0.
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus and the
   PostgreSQL client lane still pass.
-- **Blocked by:** nothing for SQ0. SQLite/D1 SQ1 starts only after the SQ0
-  corpus exists, per the product sequence in `PRD_INDEX.md`.
+- **Blocked by:** nothing for SQ1. The SQ0 corpus exists; add the dialect
+  adapter next, per the product sequence in `PRD_INDEX.md`.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -149,8 +150,8 @@ Recommended order:
 Product sequence now: **MySQL first, then SQLite**. The MySQL grammar adapter is
 done (T184), the first wire slice is done (T186), and C7b hardening is done
 (T187): prepared statements, the TLS proxy policy, `COM_FIELD_LIST`, and a
-small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 lane now
-starts at SQ0. Redshift, Athena, and Spark stay behind both.
+small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 SQ0
+corpus is done; SQ1 is next. Redshift, Athena, and Spark stay behind both.
 
 Before we commit to AWS compatibility, decide:
 
@@ -407,7 +408,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 15-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | next; starts at SQ0 in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | SQ0 corpus done; SQ1 dialect adapter next in `PRD_SQLITE.md` |
 
 ## Open questions
 
@@ -454,5 +455,5 @@ python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 ```
 
-The next gate is SQLite/D1 SQ0. Do not advertise MySQL protocol support beyond
+The next gate is SQLite/D1 SQ1. Do not advertise MySQL protocol support beyond
 the receipts and the tests named in [../docs/SQL.md](../docs/SQL.md).
