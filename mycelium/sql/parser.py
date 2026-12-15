@@ -7,7 +7,7 @@ clear error instead of being silently rewritten.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 class SQLSyntaxError(ValueError):
@@ -70,6 +70,20 @@ KEYWORDS = {
     "VERBOSE",
     "FORMAT",
     "JSON",
+    "WITH",
+    "RECURSIVE",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "CROSS",
+    "OUTER",
+    "ON",
+    "USING",
+    "EXISTS",
+    "LATERAL",
+    "NATURAL",
 }
 
 CLAUSE_KEYWORDS = {
@@ -80,6 +94,15 @@ CLAUSE_KEYWORDS = {
     "ORDER",
     "LIMIT",
     "OFFSET",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "CROSS",
+    "OUTER",
+    "ON",
+    "USING",
 }
 
 
@@ -190,7 +213,7 @@ def tokenize(sql: str) -> list[Token]:
 
 @dataclass(frozen=True)
 class Star:
-    pass
+    qualifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -239,6 +262,44 @@ class TupleExpr:
 
 
 @dataclass(frozen=True)
+class SubqueryExpr:
+    select: object
+
+
+@dataclass(frozen=True)
+class Exists:
+    select: object
+
+
+@dataclass(frozen=True)
+class TableRef:
+    name: str
+    alias: str | None = None
+
+
+@dataclass(frozen=True)
+class SubqueryRef:
+    select: object
+    alias: str
+
+
+@dataclass(frozen=True)
+class Join:
+    left: object
+    right: object
+    kind: str
+    condition: object | None = None
+    using: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CTE:
+    name: str
+    columns: tuple[str, ...] | None
+    select: object
+
+
+@dataclass(frozen=True)
 class SelectItem:
     expression: object
     alias: str | None = None
@@ -261,6 +322,8 @@ class SelectStatement:
     offset: object | None = None
     group_by: tuple[object, ...] = ()
     having: object | None = None
+    from_item: object | None = None
+    ctes: tuple[CTE, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -363,6 +426,8 @@ class Parser:
 
     def _parse_statement(self):
         token = self.peek()
+        if token.kind == "KEYWORD" and token.value == "WITH":
+            return self.parse_with()
         if token.kind == "KEYWORD" and token.value == "SELECT":
             return self.parse_select()
         if token.kind == "KEYWORD" and token.value == "INSERT":
@@ -443,6 +508,41 @@ class Parser:
         statement = self._parse_statement()
         return ExplainStatement(statement, analyze, verbose, output_format)
 
+    def parse_with(self) -> SelectStatement:
+        self.expect_keyword("WITH")
+        if self.match_keyword("RECURSIVE"):
+            raise SQLSyntaxError("recursive CTEs are not supported")
+        ctes = []
+        names = set()
+        while True:
+            name = self.parse_identifier()
+            if name.lower() in names:
+                raise SQLSyntaxError(f"WITH query name {name!r} specified more than once")
+            names.add(name.lower())
+            columns = None
+            if self.match("PUNCT", "("):
+                names_list = []
+                if not self.match("PUNCT", ")"):
+                    while True:
+                        names_list.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                columns = tuple(names_list)
+            self.expect_keyword("AS")
+            self.expect("PUNCT", "(")
+            select = self._parse_statement()
+            self.expect("PUNCT", ")")
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("WITH is only supported for SELECT")
+            ctes.append(CTE(name, columns, select))
+            if not self.match("PUNCT", ","):
+                break
+        statement = self._parse_statement()
+        if not isinstance(statement, SelectStatement):
+            raise SQLSyntaxError("WITH is only supported for SELECT")
+        return replace(statement, ctes=tuple(ctes))
+
     def parse_insert(self) -> InsertStatement:
         self.expect_keyword("INSERT")
         self.expect_keyword("INTO")
@@ -514,12 +614,11 @@ class Parser:
             pass
         items = self.parse_select_items()
         table = None
+        from_item = None
         if self.match_keyword("FROM"):
-            table = self.parse_identifier()
-            if self.match_keyword("AS"):
-                self.parse_identifier()
-            elif self.peek().kind == "IDENT" and self.peek().value.upper() not in CLAUSE_KEYWORDS:
-                self.advance()
+            from_item = self.parse_from_item()
+            if isinstance(from_item, TableRef):
+                table = from_item.name
         where = None
         if self.match_keyword("WHERE"):
             where = self.parse_expression()
@@ -563,26 +662,106 @@ class Parser:
             offset,
             tuple(group_by),
             having,
+            from_item,
         )
 
+    def parse_from_item(self):
+        left = self.parse_relation_factor()
+        while True:
+            if self.match_keyword("CROSS"):
+                self.expect_keyword("JOIN")
+                kind = "cross"
+            elif self.match_keyword("INNER"):
+                self.expect_keyword("JOIN")
+                kind = "inner"
+            elif self.match_keyword("JOIN"):
+                kind = "inner"
+            elif self.match_keyword("LEFT"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "left"
+            elif self.match_keyword("RIGHT"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "right"
+            elif self.match_keyword("FULL"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "full"
+            else:
+                break
+            right = self.parse_relation_factor()
+            condition = None
+            using: tuple[str, ...] = ()
+            if kind != "cross":
+                if self.match_keyword("ON"):
+                    condition = self.parse_expression()
+                elif self.match_keyword("USING"):
+                    self.expect("PUNCT", "(")
+                    names = []
+                    while True:
+                        names.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                    using = tuple(names)
+                else:
+                    raise SQLSyntaxError("JOIN requires ON or USING")
+            left = Join(left, right, kind, condition, using)
+        return left
+
+    def parse_relation_factor(self):
+        if self.match("PUNCT", "("):
+            select = self._parse_statement()
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("subquery in FROM must be a SELECT")
+            self.expect("PUNCT", ")")
+            alias = self.parse_relation_alias(required=True)
+            return SubqueryRef(select, alias)
+        name = self.parse_identifier()
+        alias = self.parse_relation_alias()
+        return TableRef(name, alias or name.split(".")[-1])
+
+    def parse_relation_alias(self, required: bool = False) -> str | None:
+        if self.match_keyword("AS"):
+            return self.parse_identifier()
+        token = self.peek()
+        if token.kind == "IDENT" and token.value.upper() not in CLAUSE_KEYWORDS:
+            return self.parse_identifier()
+        if required:
+            raise SQLSyntaxError("subquery in FROM must have an alias")
+        return None
+
     def parse_select_items(self) -> list[SelectItem]:
-        if self.match("PUNCT", "*"):
-            items = [SelectItem(Star())]
-        else:
-            items = []
-            while True:
+        items = []
+        while True:
+            if self.match("PUNCT", "*"):
+                expression = Star()
+            elif self._qualified_star_ahead():
+                qualifier = self.advance().value.lower()
+                self.expect("PUNCT", ".")
+                self.expect("PUNCT", "*")
+                expression = Star(qualifier)
+            else:
                 expression = self.parse_expression()
-                alias = None
-                if self.match_keyword("AS"):
-                    alias = self.parse_identifier()
-                elif self.peek().kind == "IDENT" and self.peek().value.upper() not in CLAUSE_KEYWORDS:
-                    alias = self.parse_identifier()
-                items.append(SelectItem(expression, alias))
-                if not self.match("PUNCT", ","):
-                    break
-        if self.match("PUNCT", ","):
-            raise SQLSyntaxError("unexpected comma in select list")
+            alias = None
+            if self.match_keyword("AS"):
+                alias = self.parse_identifier()
+            elif self.peek().kind == "IDENT" and self.peek().value.upper() not in CLAUSE_KEYWORDS:
+                alias = self.parse_identifier()
+            items.append(SelectItem(expression, alias))
+            if not self.match("PUNCT", ","):
+                break
         return items
+
+    def _qualified_star_ahead(self) -> bool:
+        return (
+            self.peek().kind in ("IDENT", "KEYWORD")
+            and self.peek(1).kind == "PUNCT"
+            and self.peek(1).value == "."
+            and self.peek(2).kind == "PUNCT"
+            and self.peek(2).value == "*"
+        )
 
     def parse_identifier(self) -> str:
         token = self.peek()
@@ -635,6 +814,13 @@ class Parser:
             self.advance()
             if op == "IN":
                 self.expect("PUNCT", "(")
+                if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                    select = self._parse_statement()
+                    if not isinstance(select, SelectStatement):
+                        raise SQLSyntaxError("IN subquery must be a SELECT")
+                    self.expect("PUNCT", ")")
+                    left = Binary("IN", left, SubqueryExpr(select))
+                    continue
                 values = []
                 if not self.match("PUNCT", ")"):
                     while True:
@@ -659,6 +845,13 @@ class Parser:
         return left
 
     def parse_unary(self):
+        if self.match_keyword("EXISTS"):
+            self.expect("PUNCT", "(")
+            select = self._parse_statement()
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("EXISTS requires a SELECT")
+            self.expect("PUNCT", ")")
+            return Exists(select)
         if self.match("PUNCT", "-"):
             return Unary("-", self.parse_unary())
         if self.match("PUNCT", "+"):
@@ -698,6 +891,12 @@ class Parser:
                 return Function(name, tuple(args), distinct)
             return ColumnRef(name)
         if self.match("PUNCT", "("):
+            if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                select = self._parse_statement()
+                if not isinstance(select, SelectStatement):
+                    raise SQLSyntaxError("subquery must be a SELECT")
+                self.expect("PUNCT", ")")
+                return SubqueryExpr(select)
             expression = self.parse_expression()
             self.expect("PUNCT", ")")
             return expression

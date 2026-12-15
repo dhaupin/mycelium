@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 36,
-    "total": 36
+    "passed": 59,
+    "total": 59
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "b98c4466c3ea32d25c9f1da3475bc1af6d9a5b8ec4426f1e3b479ac679dbdb6d",
+  "corpus_sha256": "1d16349a22c1a3ad7d5ecb82faa97860b141afc0506d1f26dd496a2d8a237c17",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T01:22:34+00:00",
+  "generated_at": "2026-12-15T01:56:06+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -536,34 +536,6 @@
       ]
     },
     {
-      "id": "error-join-unsupported",
-      "ok": true,
-      "steps": [
-        {
-          "error": {
-            "code": null,
-            "kind": "SQLSyntaxError"
-          },
-          "ok": true,
-          "sql": "SELECT a.id FROM documents a JOIN documents b ON a.id = b.id"
-        }
-      ]
-    },
-    {
-      "id": "error-cte-unsupported",
-      "ok": true,
-      "steps": [
-        {
-          "error": {
-            "code": null,
-            "kind": "SQLSyntaxError"
-          },
-          "ok": true,
-          "sql": "WITH x AS (SELECT 1) SELECT * FROM x"
-        }
-      ]
-    },
-    {
       "id": "error-returning-unsupported",
       "ok": true,
       "steps": [
@@ -574,6 +546,320 @@
           },
           "ok": true,
           "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id"
+        }
+      ]
+    },
+    {
+      "id": "join-inner",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d JOIN tenants t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "join-left",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "WITH t AS (SELECT id, name FROM tenants WHERE id = 't1') SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d LEFT JOIN t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "join-right",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d RIGHT JOIN tenants t ON d.tenant = t.id ORDER BY t.id, d.id",
+          "tag": "SELECT 4"
+        }
+      ]
+    },
+    {
+      "id": "join-full",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "WITH t AS (SELECT id, name FROM tenants WHERE id IN ('t1', 't3')) SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d FULL JOIN t ON d.tenant = t.id ORDER BY d.id, t.name",
+          "tag": "SELECT 4"
+        }
+      ]
+    },
+    {
+      "id": "join-cross",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "join-using",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 5,
+          "sql": "SELECT a.id AS left_id, b.title AS right_title FROM documents a JOIN documents b USING (tenant) ORDER BY a.id, b.id",
+          "tag": "SELECT 5"
+        }
+      ]
+    },
+    {
+      "id": "join-self",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT a.id AS left_id, b.id AS right_id FROM documents a JOIN documents b ON a.tenant = b.tenant AND a.id < b.id ORDER BY a.id, b.id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "subquery-from",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT * FROM (SELECT id, price FROM documents WHERE price >= 20) x ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "subquery-scalar",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT (SELECT count(*) FROM documents) AS n",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "subquery-correlated",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT a.id, (SELECT count(*) FROM documents b WHERE b.tenant = a.tenant) AS n FROM documents a ORDER BY a.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "subquery-in",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tenant IN (SELECT tenant FROM documents WHERE price >= 30) ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "subquery-exists",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT a.id FROM documents a WHERE EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "subquery-not-exists",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT a.id FROM documents a WHERE NOT EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "cte-basic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT tenant, n FROM t ORDER BY tenant",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "cte-columns",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "WITH t(k, v) AS (SELECT id, price FROM documents) SELECT k, v FROM t ORDER BY k",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "cte-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT d.id, t.n FROM documents d JOIN t ON d.tenant = t.tenant ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "cte-multi",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "WITH t1 AS (SELECT id FROM documents WHERE price >= 20), t2 AS (SELECT id FROM t1 WHERE id <> 'c') SELECT id FROM t2 ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "explain-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN SELECT d.id, t.name FROM documents d JOIN tenants t ON d.tenant = t.id",
+          "tag": "EXPLAIN"
+        }
+      ]
+    },
+    {
+      "id": "error-ambiguous-column",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42702",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents a JOIN documents b ON a.id = b.id"
+        }
+      ]
+    },
+    {
+      "id": "error-recursive-cte",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": null,
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x"
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-join-table",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM documents d JOIN missing m ON d.id = m.id"
+        }
+      ]
+    },
+    {
+      "id": "error-cte-column-count",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42P10",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "WITH x(a, b) AS (SELECT 1) SELECT * FROM x"
+        }
+      ]
+    },
+    {
+      "id": "error-subquery-multiple-rows",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "21000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT (SELECT id FROM documents) AS n"
+        }
+      ]
+    },
+    {
+      "id": "error-join-missing-on",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": null,
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "SELECT * FROM documents a JOIN documents b"
+        }
+      ]
+    },
+    {
+      "id": "error-secondary-write",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "0A000",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "INSERT INTO tenants (id, embedding, name) VALUES ('t4', '[1,1]', 'Tenant Four')"
         }
       ]
     }

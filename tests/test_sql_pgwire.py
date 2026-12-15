@@ -202,6 +202,16 @@ async def scenario(tmp_path):
             if kind == b"Z":
                 break
         assert tags == [b"DELETE 1"]
+
+        join_rows, join_tags, join_errors, _ = await simple_query(
+            reader,
+            writer,
+            "SELECT a.id, b.id FROM documents a "
+            "JOIN documents b ON a.id = b.id ORDER BY a.id",
+        )
+        assert join_tags == [b"SELECT 3"]
+        assert join_errors == []
+        assert join_rows == [("a", "a"), ("b", "b"), ("c", "c")]
     finally:
         writer.close()
         await writer.wait_closed()

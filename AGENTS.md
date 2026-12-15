@@ -1204,6 +1204,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `Engine.execute` now marks a transaction failed on any statement error, so
   direct engine use and pgwire agree; `ROLLBACK TO SAVEPOINT` still recovers.
   Report: `labs/reports/T179_SQL_CORPUS.md`.
+- T180: SQL reads support inner/left/right/full/cross/self and `USING` joins,
+  derived tables, non-recursive `WITH` CTEs (including column aliases), and
+  scalar/correlated/`IN`/`EXISTS` subqueries. `alias.*`, qualified columns,
+  ambiguity errors (`42702`), and `EXPLAIN` nested-loop plans are covered. A
+  catalog table may carry a read-only `db` for cross-collection joins; SQL
+  writes stay on the primary collection. The corpus is now 59 cases with a
+  `tenants` table. Nested-loop joins are capped at 1,000,000 estimated pairs
+  (`54000`). Tests: `tests/test_sql_c4.py`; report:
+  `labs/reports/T180_SQL_JOINS.md`.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

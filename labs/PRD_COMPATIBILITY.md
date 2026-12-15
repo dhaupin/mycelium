@@ -1,10 +1,10 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C3, C5, and C6 are done for the single-table slice.
-Aggregates, `GROUP BY`, and the committed dialect corpus are done; joins,
-subqueries, CTEs, additional dialects, and the full catalog remain open.
-**Updated:** 2026-12-14
+**Status:** active; C0-C6 are done for the documented PostgreSQL slice.
+Aggregates, `GROUP BY`, joins, subqueries, CTEs, and the committed dialect
+corpus are done; additional dialects and the full catalog remain open.
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -14,16 +14,18 @@ subqueries, CTEs, additional dialects, and the full catalog remain open.
 
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
   Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** C4 joins/subqueries/CTEs, gated by the committed corpus in
-  `sql/corpus/postgres/corpus.json`. L0/L1, `pgwire`, aggregates,
+- **Start here:** C7 dialect adapters or the full catalog. C4 joins,
+  subqueries, and CTEs are live and gated by the committed corpus in
+  `sql/corpus/postgres/corpus.json`. L0/L2, `pgwire`, aggregates,
   transactions/savepoints, the planner, the corpus, and the stage-2 JSON HTTP
   surface are live.
 - **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
   implement SQLite here; add a dialect feature that the corpus cannot prove.
-- **Done when:** a Postgres client can connect, run the documented single-table
-  queries, and introspect the catalog, with results matching the native API.
-- **Blocked by:** nothing; the corpus and client lane are in place, and C4 is
-  the next feature slice.
+- **Done when:** a Postgres client can connect, run the documented queries,
+  including the measured join/subquery/CTE subset, and introspect the catalog,
+  with results matching the native API.
+- **Blocked by:** nothing; the corpus and client lane are in place. The next
+  feature slice is C7, not another C4 rewrite.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -58,7 +60,7 @@ SQL is the first door.
 | --- | --- | --- |
 | L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
-| L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
+| L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
 | L3 | transactions and savepoints within one shard | done for pgwire connections; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire later | after L1 |
 | L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
@@ -83,8 +85,9 @@ The sequence matters:
 2. Writes, filters, vector search, and `EXPLAIN`.
 3. `pgwire`, `pg_catalog`, and `information_schema`; this is the gate for
    claiming native RDS/Supabase-direct compatibility.
-4. Joins, subqueries, and transactions for the Postgres subset. Aggregates and
-   `GROUP BY`/`HAVING` are in the single-table slice.
+4. Joins, subqueries, and transactions for the Postgres subset. Aggregates,
+   `GROUP BY`/`HAVING`, joins, derived tables, non-recursive CTEs, and
+   scalar/`IN`/`EXISTS` subqueries are done; index-aware joins remain.
 5. Supabase-style HTTP stage 2, after the Postgres door is credible.
 6. Additional Postgres-family surfaces and dialects.
 
@@ -281,7 +284,7 @@ The planner must answer:
 | Time | timestamp type, timezone, formatting |
 | Vector | dimension, metric, normalization, NULL vectors |
 | Transactions | autocommit only, batch transactions, or savepoints |
-| Joins | nested loop first, hash join later, or no joins in v1 |
+| Joins | nested loop first, hash join later, or no joins in v1 | nested loop with a 1,000,000-pair guard; hash/index-aware joins later |
 | Aggregates | exact only, or approximate for large sets |
 | Errors | SQLSTATE-like codes or Mycelium errors |
 | Limits | max query size, max result size, max vector k |
@@ -360,7 +363,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice |
-| C4 | aggregates, group by, joins, subqueries, CTEs | aggregates and `GROUP BY` done; joins/subqueries/CTEs open |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 59-case corpus |
 | C5 | transactions/savepoints within one shard | done for pgwire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
 | C7 | additional Postgres-family surfaces and dialects | corpus shipped; additional dialect adapters later |
@@ -378,7 +381,9 @@ The compatibility claim is the test corpus, not the parser's grammar.
 5. Is the first interface HTTP SQL, an SDK, or a CLI?
 6. What type system do we expose: strict Postgres types or a smaller set?
 7. Which vector syntax is canonical?
-8. Are joins required for the first release?
+8. ~~Are joins required for the first release?~~ Resolved: the documented
+   nested-loop join, derived-table, CTE, and subquery subset is in the C4
+   corpus. Index-aware joins remain a later optimization.
 9. ~~Are transactions required, or is autocommit enough?~~ Resolved: pgwire
    sessions support transactions and savepoints; the HTTP query endpoint stays
    stateless and uses the transaction write endpoint instead.
@@ -386,12 +391,12 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 ## Success definition
 
-A user can write a familiar single-table SQL query with a vector `ORDER BY`,
-filter on payload fields, and get the same result as the native API. The query
-plan shows the Mycelium index and lane. Unsupported SQL fails clearly. A
-documented dialect corpus proves the compatibility claim:
+A user can write a familiar SQL query with a vector `ORDER BY`, payload
+filters, and the documented join/subquery/CTE subset, and get the same result
+as the native API. The query plan shows the Mycelium index and lane. Unsupported
+SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 36/36 passed, 0 failed
+# postgres corpus: 59/59 passed, 0 failed
 ```

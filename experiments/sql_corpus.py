@@ -5,7 +5,8 @@
 
 The corpus is data in ``sql/corpus/postgres/corpus.json``. Every case starts
 from the same deterministic fixture, so a DML case can assert its own read-back
-without leaking state into the next case.
+without leaking state into the next case. An optional ``extra_tables`` block
+adds read-only collections for cross-table joins.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import hashlib
 import json
 import math
 import tempfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,6 +73,50 @@ def load_corpus(path: Path = CORPUS_PATH) -> dict:
             raise ValueError(f"corpus row {key} must have {dim} dimensions")
         if not isinstance(payload, dict):
             raise ValueError(f"corpus row {key} payload must be an object")
+    extra_tables = corpus.get("extra_tables", [])
+    if not isinstance(extra_tables, list):
+        raise ValueError("SQL corpus extra_tables must be a list")
+    table_names = {corpus["table"].lower()}
+    for spec in extra_tables:
+        if not isinstance(spec, dict):
+            raise ValueError("SQL corpus extra_tables entries must be objects")
+        name = spec.get("table")
+        if not isinstance(name, str) or not name:
+            raise ValueError("SQL corpus extra table needs a name")
+        if name.lower() in table_names:
+            raise ValueError(f"duplicate SQL corpus table: {name}")
+        table_names.add(name.lower())
+        extra_dim = spec.get("dim")
+        if not isinstance(extra_dim, int) or extra_dim <= 0:
+            raise ValueError(f"SQL corpus table {name} dim must be positive")
+        key = spec.get("key")
+        vector = spec.get("vector")
+        if not isinstance(key, str) or not key:
+            raise ValueError(f"SQL corpus table {name} needs a key")
+        if not isinstance(vector, str) or not vector:
+            raise ValueError(f"SQL corpus table {name} needs a vector")
+        rows = spec.get("rows")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f"SQL corpus table {name} needs rows")
+        keys = set()
+        for row in rows:
+            row_key = row.get("key")
+            row_vector = row.get("vector")
+            payload = row.get("payload")
+            if not isinstance(row_key, str) or not row_key:
+                raise ValueError(f"SQL corpus table {name} row keys must be strings")
+            if row_key in keys:
+                raise ValueError(f"duplicate SQL corpus row key: {name}.{row_key}")
+            keys.add(row_key)
+            if not isinstance(row_vector, list) or len(row_vector) != extra_dim:
+                raise ValueError(
+                    f"SQL corpus row {name}.{row_key} must have {extra_dim} dimensions"
+                )
+            if not isinstance(payload, dict):
+                raise ValueError(
+                    f"SQL corpus row {name}.{row_key} payload must be an object"
+                )
+
     cases = corpus.get("cases")
     if not isinstance(cases, list) or not cases:
         raise ValueError("SQL corpus cases must be a non-empty list")
@@ -230,15 +276,33 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
         log=False,
         fsync=False,
     )
+    extra_dbs = []
     try:
         for row in corpus["rows"]:
             db.put(row["key"], row["vector"], row["payload"])
-        engine = Engine(
-            db,
-            Catalog.from_store(
-                db, table=corpus["table"], key=corpus["key"], vector=corpus["vector"]
-            ),
+        catalog = Catalog.from_store(
+            db, table=corpus["table"], key=corpus["key"], vector=corpus["vector"]
         )
+        for spec in corpus.get("extra_tables", []):
+            extra_db = MyceliumDB.open(
+                workdir / f"{case['id']}.{spec['table']}.npz",
+                dim=spec["dim"],
+                compact=False,
+                auto_flush=False,
+                log=False,
+                fsync=False,
+            )
+            extra_dbs.append(extra_db)
+            for row in spec["rows"]:
+                extra_db.put(row["key"], row["vector"], row["payload"])
+            extra_catalog = Catalog.from_store(
+                extra_db,
+                table=spec["table"],
+                key=spec["key"],
+                vector=spec["vector"],
+            )
+            catalog.add(replace(extra_catalog.table(spec["table"]), db=extra_db))
+        engine = Engine(db, catalog)
         try:
             steps = [_run_step(engine, case["id"], step) for step in case["steps"]]
         finally:
@@ -247,6 +311,8 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
     except Exception as error:
         return {"id": case["id"], "ok": False, "error": str(error)}
     finally:
+        for extra_db in extra_dbs:
+            extra_db.close()
         db.close()
 
 

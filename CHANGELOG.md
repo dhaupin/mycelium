@@ -22,6 +22,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and a
   real-driver test connects over pgwire. A direct-engine transaction now aborts
   on any statement error. Report: `labs/reports/T179_SQL_CORPUS.md`.
+- **SQL joins, subqueries, and CTEs (T180).** The SQL read slice now supports
+  inner/left/right/full/cross/self and `USING` joins, derived tables,
+  non-recursive `WITH` CTEs with column aliases, and scalar, correlated, `IN`,
+  and `EXISTS` subqueries. `alias.*`, qualified columns, ambiguity errors, and
+  `EXPLAIN` nested-loop plans are covered. Read-only catalog tables can join
+  across collections; writes stay on the primary collection. The committed
+  corpus grows to 59 cases with a `tenants` table. Nested-loop joins are capped
+  at 1,000,000 estimated pairs. Report: `labs/reports/T180_SQL_JOINS.md`.
 - **Service thread budget and index tuning (T166).** `serve-http` accepts
   `--native-threads`, `--nprobe`, and `--candidates`; `mycelium init` accepts
   `--nlist` and `--nprobe`. On 1M SIFT E8-IVF at concurrency 4, one native

@@ -1,11 +1,10 @@
 """SQL execution over a Mycelium collection.
 
-The read slice supports one table, SELECT with payload predicates, one vector
-ordering expression, LIMIT/OFFSET, aggregates, GROUP BY/HAVING, and a small
-catalog. The L1 write slice adds single-table INSERT, UPDATE, and DELETE with
-the same predicate evaluator. It still does not support joins, subqueries,
-SELECT DISTINCT, DDL, or multi-statement transactions; those fail with a clear
-error rather than being approximated.
+The read slice supports SELECT with payload predicates, vector ordering,
+LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs, and
+scalar/IN/EXISTS subqueries. The write slice is single-table INSERT, UPDATE, and
+DELETE. DDL, recursive CTEs, and LATERAL are still rejected with a clear error
+rather than being approximated.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -24,11 +23,14 @@ from ..search_budget import SearchBudget
 from .catalog import Catalog, Table
 from .parser import (
     Binary,
+    CTE,
     ColumnRef,
     DeleteStatement,
+    Exists,
     ExplainStatement,
     Function,
     InsertStatement,
+    Join,
     ListExpr,
     Literal,
     Param,
@@ -37,6 +39,9 @@ from .parser import (
     ShowStatement,
     SQLSyntaxError,
     Star,
+    SubqueryExpr,
+    SubqueryRef,
+    TableRef,
     TransactionStatement,
     TupleExpr,
     Unary,
@@ -81,6 +86,39 @@ class Result:
     columns: tuple[ResultColumn, ...]
     rows: tuple[tuple, ...]
     tag: str
+
+
+_QUALIFIED_PREFIX = "\x00q:"
+MAX_JOIN_ROWS = 1_000_000
+
+
+class _Ambiguous:
+    pass
+
+
+AMBIGUOUS = _Ambiguous()
+
+
+@dataclass(frozen=True)
+class SourceColumn:
+    alias: str
+    name: str
+    oid: int
+    visible: bool = True
+
+
+@dataclass(frozen=True)
+class Materialized:
+    columns: tuple[ResultColumn, ...]
+    rows: tuple[tuple, ...]
+
+
+def _qualify(alias: str, name: str) -> str:
+    return f"{_QUALIFIED_PREFIX}{alias.lower()}.{name.lower()}"
+
+
+def _bare_name(name: str) -> str:
+    return name.split(".")[-1].lower()
 
 
 def _oid_for_type(data_type: str) -> int:
@@ -175,7 +213,7 @@ def _columns_outside_aggregate(expression) -> list[str]:
             names.extend(_columns_outside_aggregate(argument))
         return names
     if isinstance(expression, ColumnRef):
-        return [expression.name.split(".")[-1]]
+        return [expression.name]
     if isinstance(expression, Binary):
         return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
             expression.right
@@ -311,6 +349,8 @@ class Engine:
         self._last_explain = None
         self._transaction = None
         self._transaction_failed = False
+        self._outer_rows: list[dict] = []
+        self._cte_scope: dict[str, Materialized] = {}
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
@@ -492,6 +532,14 @@ class Engine:
                 f"cannot execute {statement} in a read-only transaction", "25006"
             )
 
+    def _write_table(self, name: str) -> Table:
+        table = self._table(name)
+        if table.db is not None and table.db is not self.db:
+            raise SQLError(
+                "writes are limited to the primary collection", "0A000"
+            )
+        return table
+
     def _column(self, table: Table, name: str):
         try:
             return table.column(name)
@@ -500,7 +548,7 @@ class Engine:
 
     def _insert(self, statement: InsertStatement, params) -> Result:
         self._write_check("INSERT")
-        table = self._table(statement.table)
+        table = self._write_table(statement.table)
         columns = (
             [self._column(table, name) for name in statement.columns]
             if statement.columns is not None
@@ -543,7 +591,7 @@ class Engine:
 
     def _update(self, statement: UpdateStatement, params) -> Result:
         self._write_check("UPDATE")
-        table = self._table(statement.table)
+        table = self._write_table(statement.table)
         assignments = []
         for name, expression in statement.assignments:
             column = self._column(table, name)
@@ -579,7 +627,7 @@ class Engine:
 
     def _delete(self, statement: DeleteStatement, params) -> Result:
         self._write_check("DELETE")
-        table = self._table(statement.table)
+        table = self._write_table(statement.table)
         keys = []
         for row in self._collection_rows(table):
             if statement.where is not None and not self._truth(
@@ -603,29 +651,23 @@ class Engine:
             return columns, rows
         raise SQLError(f"relation does not exist: {name}", "42P01")
 
-    def _select_columns(self, statement: SelectStatement) -> tuple[ResultColumn, ...]:
-        names = []
-        column_types: dict[str, str] = {}
-        if statement.table:
-            if statement.table.lower().startswith("information_schema."):
-                names, _ = self._virtual(statement.table)
-                column_types = {
-                    "ordinal_position": "bigint",
-                }
-            else:
-                table = self._table(statement.table)
-                names = [column.name for column in table.columns]
-                column_types = {
-                    column.name.lower(): column.data_type for column in table.columns
-                }
+    def _select_columns(
+        self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
+    ) -> tuple[ResultColumn, ...]:
+        local = self._cte_columns(statement.ctes, ctes or {})
+        sources = (
+            self._source_columns(statement.from_item, local)
+            if statement.from_item is not None
+            else []
+        )
         columns = []
         for item in statement.items:
             if isinstance(item.expression, Star):
-                for name in names:
-                    oid = _oid_for_type(column_types.get(name.lower(), "text"))
-                    columns.append(ResultColumn(name, oid, TYPE_SIZES[oid]))
+                for source in self._star_sources(sources, item.expression):
+                    oid = source.oid
+                    columns.append(ResultColumn(source.name, oid, TYPE_SIZES[oid]))
             else:
-                oid = self._expression_oid(item.expression, column_types)
+                oid = self._expression_oid(item.expression, sources, local)
                 columns.append(
                     ResultColumn(
                         item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
@@ -633,12 +675,132 @@ class Engine:
                 )
         return tuple(columns)
 
-    def _expression_oid(self, expression, column_types: dict[str, str]) -> int:
+    def _cte_columns(
+        self, ctes: tuple[CTE, ...], base: dict[str, tuple[ResultColumn, ...]]
+    ) -> dict[str, tuple[ResultColumn, ...]]:
+        local = dict(base)
+        seen = set()
+        for cte in ctes:
+            key = cte.name.lower()
+            if key in seen:
+                raise SQLError(
+                    f"WITH query name {cte.name!r} specified more than once", "42712"
+                )
+            seen.add(key)
+            columns = self._select_columns(cte.select, local)
+            if cte.columns is not None:
+                if len(cte.columns) != len(columns):
+                    raise SQLError(
+                        f"WITH query {cte.name!r} has {len(columns)} columns available "
+                        f"but {len(cte.columns)} columns were specified",
+                        "42P10",
+                    )
+                columns = tuple(
+                    ResultColumn(name, column.oid, column.size)
+                    for name, column in zip(cte.columns, columns)
+                )
+            local[key] = columns
+        return local
+
+    def _source_columns(
+        self, item, ctes: dict[str, tuple[ResultColumn, ...]]
+    ) -> list[SourceColumn]:
+        if isinstance(item, TableRef):
+            alias = item.alias or _bare_name(item.name)
+            key = item.name.lower()
+            if key in ctes:
+                return [
+                    SourceColumn(alias, column.name, column.oid)
+                    for column in ctes[key]
+                ]
+            if key.startswith("information_schema.") or key in ("tables", "columns"):
+                names, _ = self._virtual(item.name)
+                return [
+                    SourceColumn(
+                        alias,
+                        name,
+                        OID_INT8 if name == "ordinal_position" else OID_TEXT,
+                    )
+                    for name in names
+                ]
+            table = self._table(item.name)
+            return [
+                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+                for column in table.columns
+            ]
+        if isinstance(item, SubqueryRef):
+            columns = self._select_columns(item.select, ctes)
+            return [
+                SourceColumn(item.alias, column.name, column.oid)
+                for column in columns
+            ]
+        if isinstance(item, Join):
+            left = self._source_columns(item.left, ctes)
+            right = self._source_columns(item.right, ctes)
+            if item.using:
+                names = {name.lower() for name in item.using}
+                for name in names:
+                    if not any(column.name.lower() == name for column in left):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                    if not any(column.name.lower() == name for column in right):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                right = [
+                    replace(column, visible=False)
+                    if column.name.lower() in names
+                    else column
+                    for column in right
+                ]
+            return left + right
+        raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    @staticmethod
+    def _star_sources(sources: list[SourceColumn], star: Star) -> list[SourceColumn]:
+        if star.qualifier:
+            selected = [
+                source
+                for source in sources
+                if source.alias.lower() == star.qualifier.lower()
+            ]
+            if not selected:
+                raise SQLError(
+                    f"missing FROM-clause entry for table {star.qualifier!r}", "42P01"
+                )
+            return selected
+        return [source for source in sources if source.visible]
+
+    @staticmethod
+    def _source_oid(expression: ColumnRef, sources: list[SourceColumn]) -> int:
+        name = expression.name.lower()
+        if "." in name:
+            alias, column = name.split(".", 1)
+            for source in sources:
+                if source.alias.lower() == alias and source.name.lower() == column:
+                    return source.oid
+            return OID_TEXT
+        matches = [source for source in sources if source.name.lower() == name]
+        if len(matches) == 1:
+            return matches[0].oid
+        return OID_TEXT
+
+    def _expression_oid(
+        self,
+        expression,
+        sources: list[SourceColumn],
+        ctes: dict[str, tuple[ResultColumn, ...]] | None = None,
+    ) -> int:
         if isinstance(expression, ColumnRef):
-            name = expression.name.split(".")[-1].lower()
-            return _oid_for_type(column_types.get(name, "text"))
+            return self._source_oid(expression, sources)
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
+        if isinstance(expression, Exists):
+            return OID_BOOL
+        if isinstance(expression, SubqueryExpr):
+            metadata = {
+                key: value.columns if isinstance(value, Materialized) else value
+                for key, value in (ctes or {}).items()
+            }
+            columns = self._select_columns(expression.select, metadata)
+            return columns[0].oid if len(columns) == 1 else OID_TEXT
         if isinstance(expression, Binary):
             if expression.op == "<->":
                 return OID_FLOAT8
@@ -677,72 +839,86 @@ class Engine:
             return OID_TEXT
         return OID_TEXT
 
-    def _select(self, statement: SelectStatement, params, max_rows: int | None) -> Result:
-        table = None
-        virtual = None
-        if statement.table:
-            if statement.table.lower().startswith("information_schema."):
-                virtual = self._virtual(statement.table)
-            else:
-                table = self._table(statement.table)
+    def _select(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized] | None = None,
+        outer_row: dict | None = None,
+    ) -> Result:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            return self._select_impl(statement, params, max_rows, ctes or {})
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
 
-        column_types: dict[str, str] = {}
+    def _select_impl(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized],
+    ) -> Result:
+        local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
+        self._cte_scope = local_ctes
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        self._last_plan = None
+        self._last_explain = None
         plan = None
-        rows = []
-        if table is not None:
-            offset = (
-                self._limit_value(statement.offset, params, "OFFSET")
-                if statement.offset is not None
-                else 0
-            )
-            limit = (
-                self._limit_value(statement.limit, params, "LIMIT")
-                if statement.limit is not None
-                else None
-            )
+        from_item = statement.from_item
+        sources: list[SourceColumn] = []
+        rows: list[dict] = []
+        if (
+            isinstance(from_item, TableRef)
+            and from_item.name.lower() not in local_ctes
+            and not self._is_virtual(from_item.name)
+        ):
+            table = self._table(from_item.name)
+            alias = from_item.alias or _bare_name(from_item.name)
+            sources = [
+                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+                for column in table.columns
+            ]
+            db = table.db or self.db
             plan = build_select_plan(
-                self.db, statement, params, table, limit, offset, self.budget
+                db, statement, params, table, limit, offset, self.budget
             )
             self._last_plan = plan.to_dict()
-            self._last_explain = None
             if plan.strategy == "vector_search":
                 vector = _as_vector(
                     self._eval(plan.vector_order.expression, {}, params), table.dim
                 )
-                result = self.db.search_with_budget(
+                result = db.search_with_budget(
                     vector,
                     k=plan.k,
                     where=plan.where,
                     budget=self.budget,
                 )
                 self._last_explain = result.explain.to_dict()
-                rows = [self._match_row(match, table) for match in result.matches]
+                rows = [
+                    self._match_row(match, table, alias, db)
+                    for match in result.matches
+                ]
             else:
-                rows = self._scan_rows(table, plan, bool(statement.order))
-            source_names = [column.name for column in table.columns]
-            column_types = {
-                column.name.lower(): column.data_type for column in table.columns
-            }
-        elif virtual is not None:
-            names, raw_rows = virtual
-            source_names = list(names)
-            rows = [dict(zip(names, row)) for row in raw_rows]
-            column_types = {"ordinal_position": "bigint"}
-            offset = (
-                self._limit_value(statement.offset, params, "OFFSET")
-                if statement.offset is not None
-                else 0
-            )
-            limit = (
-                self._limit_value(statement.limit, params, "LIMIT")
-                if statement.limit is not None
-                else None
-            )
+                rows = self._scan_rows(
+                    table, plan, bool(statement.order), alias, db
+                )
+        elif from_item is not None:
+            rows, sources = self._relation_rows(from_item, local_ctes, params)
         else:
-            source_names = []
             rows = [{}]
-            offset = 0
-            limit = None
 
         if statement.where is not None:
             rows = [
@@ -799,7 +975,7 @@ class Engine:
                 groups = groups[:limit]
             if max_rows is not None:
                 groups = groups[:max_rows]
-            columns = self._projection_columns(statement, source_names, column_types)
+            columns = self._projection_columns(statement, sources, local_ctes)
             projected = []
             for _, group in groups:
                 first = group[0] if group else {}
@@ -826,12 +1002,12 @@ class Engine:
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
                 rows = self._ordered(rows, statement.order, params, statement)
-        columns = self._projection_columns(statement, source_names, column_types)
+        columns = self._projection_columns(statement, sources, local_ctes)
         if statement.distinct:
             projected = []
             seen = set()
             for row in rows:
-                values = self._project_row(statement, row, source_names, params)
+                values = self._project_row(statement, row, sources, params)
                 key = tuple(_value_key(value) for value in values)
                 if key in seen:
                     continue
@@ -856,16 +1032,268 @@ class Engine:
             rows = rows[:max_rows]
 
         projected = [
-            self._project_row(statement, row, source_names, params) for row in rows
+            self._project_row(statement, row, sources, params) for row in rows
         ]
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
-    def _project_row(self, statement, row, source_names, params):
+    def _materialize_ctes(
+        self,
+        ctes: tuple[CTE, ...],
+        params,
+        base: dict[str, Materialized],
+    ) -> dict[str, Materialized]:
+        local = dict(base)
+        seen = set()
+        for cte in ctes:
+            key = cte.name.lower()
+            if key in seen:
+                raise SQLError(
+                    f"WITH query name {cte.name!r} specified more than once", "42712"
+                )
+            seen.add(key)
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(cte.select, params, None, local)
+            finally:
+                self._cte_scope = previous_scope
+            columns = result.columns
+            if cte.columns is not None:
+                if len(cte.columns) != len(columns):
+                    raise SQLError(
+                        f"WITH query {cte.name!r} has {len(columns)} columns available "
+                        f"but {len(cte.columns)} columns were specified",
+                        "42P10",
+                    )
+                columns = tuple(
+                    ResultColumn(name, column.oid, column.size)
+                    for name, column in zip(cte.columns, columns)
+                )
+            local[key] = Materialized(columns, result.rows)
+        return local
+
+    @staticmethod
+    def _is_virtual(name: str) -> bool:
+        key = name.lower()
+        return key.startswith("information_schema.") or key in ("tables", "columns")
+
+    def _relation_rows(
+        self,
+        item,
+        ctes: dict[str, Materialized],
+        params,
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if isinstance(item, TableRef):
+            alias = item.alias or _bare_name(item.name)
+            key = item.name.lower()
+            if key in ctes:
+                materialized = ctes[key]
+                rows = self._rows_from_result(
+                    Result(materialized.columns, materialized.rows, ""), alias
+                )[0]
+                return rows, [
+                    SourceColumn(alias, column.name, column.oid)
+                    for column in materialized.columns
+                ]
+            if self._is_virtual(item.name):
+                names, raw_rows = self._virtual(item.name)
+                rows = []
+                for raw in raw_rows:
+                    row = dict(zip(names, raw))
+                    rows.append(self._qualify_row(row, alias))
+                return rows, [
+                    SourceColumn(
+                        alias,
+                        name,
+                        OID_INT8 if name == "ordinal_position" else OID_TEXT,
+                    )
+                    for name in names
+                ]
+            table = self._table(item.name)
+            db = table.db or self.db
+            rows = [
+                self._qualify_row(row, alias)
+                for row in self._collection_rows(table, db)
+            ]
+            return rows, [
+                SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+                for column in table.columns
+            ]
+        if isinstance(item, SubqueryRef):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(item.select, params, None, ctes)
+            finally:
+                self._cte_scope = previous_scope
+            return self._rows_from_result(result, item.alias)
+        if isinstance(item, Join):
+            left_rows, left_columns = self._relation_rows(item.left, ctes, params)
+            right_rows, right_columns = self._relation_rows(
+                item.right, ctes, params
+            )
+            if item.using:
+                names = {name.lower() for name in item.using}
+                for name in names:
+                    if not any(column.name.lower() == name for column in left_columns):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                    if not any(column.name.lower() == name for column in right_columns):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                right_columns = [
+                    replace(column, visible=False)
+                    if column.name.lower() in names
+                    else column
+                    for column in right_columns
+                ]
+            rows = self._join_rows(
+                left_rows,
+                right_rows,
+                left_columns,
+                right_columns,
+                item,
+                params,
+            )
+            return rows, left_columns + right_columns
+        raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    def _rows_from_result(
+        self, result: Result, alias: str
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        rows = []
+        for values in result.rows:
+            row = {}
+            for column, value in zip(result.columns, values):
+                name = column.name
+                if name in row:
+                    row[name] = AMBIGUOUS
+                else:
+                    row[name] = value
+                row[_qualify(alias, name)] = value
+            rows.append(row)
+        return rows, [
+            SourceColumn(alias, column.name, column.oid)
+            for column in result.columns
+        ]
+
+    @staticmethod
+    def _qualify_row(row: dict, alias: str) -> dict:
+        qualified = dict(row)
+        for key, value in row.items():
+            if key.startswith(_QUALIFIED_PREFIX):
+                continue
+            qualified[_qualify(alias, key)] = value
+        return qualified
+
+    @staticmethod
+    def _null_row(columns: list[SourceColumn]) -> dict:
+        row = {}
+        for column in columns:
+            row[column.name] = None
+            row[_qualify(column.alias, column.name)] = None
+        return row
+
+    @staticmethod
+    def _merge_rows(left: dict, right: dict, using: tuple[str, ...]) -> dict:
+        merged = dict(left)
+        using_names = {name.lower() for name in using}
+        for key, value in right.items():
+            if key.startswith(_QUALIFIED_PREFIX):
+                merged[key] = value
+                continue
+            if key in merged:
+                if key.lower() in using_names:
+                    if merged[key] is None:
+                        merged[key] = value
+                else:
+                    merged[key] = AMBIGUOUS
+            else:
+                merged[key] = value
+        return merged
+
+    def _join_rows(
+        self,
+        left_rows: list[dict],
+        right_rows: list[dict],
+        left_columns: list[SourceColumn],
+        right_columns: list[SourceColumn],
+        join: Join,
+        params,
+    ) -> list[dict]:
+        estimated = max(
+            len(left_rows) * len(right_rows), len(left_rows) + len(right_rows)
+        )
+        if estimated > MAX_JOIN_ROWS:
+            raise SQLError(
+                "join result would exceed 1000000 rows; add a WHERE or use a smaller relation",
+                "54000",
+            )
+        rows = []
+        matched_right: set[int] = set()
+        for left in left_rows:
+            matched = False
+            for index, right in enumerate(right_rows):
+                if self._join_match(left, right, join, params):
+                    rows.append(self._merge_rows(left, right, join.using))
+                    matched = True
+                    matched_right.add(index)
+            if not matched and join.kind in ("left", "full"):
+                rows.append(
+                    self._merge_rows(left, self._null_row(right_columns), join.using)
+                )
+        if join.kind in ("right", "full"):
+            for index, right in enumerate(right_rows):
+                if index not in matched_right:
+                    rows.append(
+                        self._merge_rows(
+                            self._null_row(left_columns), right, join.using
+                        )
+                    )
+        return rows
+
+    def _join_match(
+        self, left: dict, right: dict, join: Join, params
+    ) -> bool:
+        if join.kind == "cross":
+            return True
+        if join.using:
+            for name in join.using:
+                left_value = self._side_value(left, name)
+                right_value = self._side_value(right, name)
+                if left_value is None or right_value is None:
+                    return False
+                left_value, right_value = _compare(left_value, right_value)
+                if left_value != right_value:
+                    return False
+            return True
+        if join.condition is not None:
+            merged = self._merge_rows(left, right, join.using)
+            return self._truth(self._eval(join.condition, merged, params))
+        return True
+
+    def _side_value(self, row: dict, name: str):
+        key = name.lower()
+        if key in row:
+            value = row[key]
+            if value is AMBIGUOUS:
+                raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+            return value
+        matches = [
+            candidate
+            for candidate in row
+            if candidate.startswith(_QUALIFIED_PREFIX)
+            and candidate.endswith("." + key)
+        ]
+        if len(matches) == 1:
+            return row[matches[0]]
+        if len(matches) > 1:
+            raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+        raise SQLError(f"column does not exist: {name}", "42703")
+
+    def _project_row(self, statement, row, sources, params):
         values = []
         for item in statement.items:
             if isinstance(item.expression, Star):
-                values.extend(row.get(name) for name in source_names)
+                for source in self._star_sources(sources, item.expression):
+                    values.append(row.get(_qualify(source.alias, source.name)))
             else:
                 values.append(self._eval(item.expression, row, params))
         return tuple(values)
@@ -886,20 +1314,30 @@ class Engine:
             _is_aggregate(item.expression) for item in statement.items
         ):
             return
-        grouped = {
-            expression.name.split(".")[-1].lower()
+        grouped_full = {
+            expression.name.lower()
             for expression in statement.group_by
             if isinstance(expression, ColumnRef)
+        }
+        grouped_bare = {_bare_name(name) for name in grouped_full}
+        grouped_unqualified = {
+            _bare_name(name) for name in grouped_full if "." not in name
         }
         for item in statement.items:
             if isinstance(item.expression, Star):
                 raise SQLError("* is not valid in an aggregate select list", "42601")
             for name in _columns_outside_aggregate(item.expression):
-                if name.lower() not in grouped:
-                    raise SQLError(
-                        f"column {name!r} must appear in GROUP BY or be used in an aggregate",
-                        "42803",
-                    )
+                lowered = name.lower()
+                if lowered in grouped_full:
+                    continue
+                if "." not in lowered and _bare_name(lowered) in grouped_bare:
+                    continue
+                if "." in lowered and _bare_name(lowered) in grouped_unqualified:
+                    continue
+                raise SQLError(
+                    f"column {name!r} must appear in GROUP BY or be used in an aggregate",
+                    "42803",
+                )
 
     def _groups(self, rows, expressions, params):
         if not expressions:
@@ -941,46 +1379,48 @@ class Engine:
             groups = sorted(groups, key=key, reverse=item.descending)
         return groups
 
-    def _scan_rows(self, table: Table, plan, scan_all: bool) -> list[dict]:
+    def _scan_rows(
+        self, table: Table, plan, scan_all: bool, alias: str, db
+    ) -> list[dict]:
         if scan_all or plan.where is None:
-            limit = max(1, len(self.db))
+            limit = max(1, len(db))
         elif plan.limit is not None:
             limit = max(1, plan.offset + plan.limit)
         else:
-            limit = max(1, len(self.db))
-        page = self.db.scan(where=plan.where, limit=limit, include_vectors=True)
+            limit = max(1, len(db))
+        page = db.scan(where=plan.where, limit=limit, include_vectors=True)
         rows = []
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
-            rows.append(
-                {
-                    **payload,
-                    table.key: item.key,
-                    table.vector: item.vector,
-                }
-            )
+            row = {
+                **payload,
+                table.key: item.key,
+                table.vector: item.vector,
+            }
+            rows.append(self._qualify_row(row, alias))
         return rows
 
-    def _match_row(self, match, table: Table) -> dict:
-        vector, payload = self.db.get(match.key)
+    def _match_row(self, match, table: Table, alias: str, db) -> dict:
+        vector, payload = db.get(match.key)
         payload = payload if isinstance(payload, dict) else {}
-        return {**payload, table.key: match.key, table.vector: vector}
+        row = {**payload, table.key: match.key, table.vector: vector}
+        return self._qualify_row(row, alias)
 
     def _explain(self, statement: ExplainStatement, params) -> Result:
         inner = statement.statement
         if not isinstance(inner, SelectStatement):
             raise SQLError("EXPLAIN supports SELECT statements only", "0A000")
-        table = None
-        if inner.table and not inner.table.lower().startswith("information_schema."):
+        cte_names = {cte.name.lower() for cte in inner.ctes}
+        simple = (
+            isinstance(inner.from_item, TableRef)
+            and inner.table is not None
+            and inner.table.lower() not in cte_names
+            and not self._is_virtual(inner.table)
+            and not inner.ctes
+        )
+        if simple:
             table = self._table(inner.table)
-        if table is None:
-            plan = {
-                "version": 1,
-                "strategy": "constant",
-                "table": inner.table,
-                "fallback": None,
-            }
-        else:
+            db = table.db or self.db
             offset = (
                 self._limit_value(inner.offset, params, "OFFSET")
                 if inner.offset is not None
@@ -992,8 +1432,28 @@ class Engine:
                 else None
             )
             plan = build_select_plan(
-                self.db, inner, params, table, limit, offset, self.budget
+                db, inner, params, table, limit, offset, self.budget
             ).to_dict()
+        elif inner.from_item is None:
+            plan = {
+                "version": 1,
+                "strategy": "constant",
+                "table": None,
+                "fallback": None,
+            }
+        else:
+            plan = {
+                "version": 1,
+                "strategy": (
+                    "nested_loop"
+                    if isinstance(inner.from_item, Join)
+                    else "scan"
+                ),
+                "table": inner.table,
+                "from": self._from_plan(inner.from_item),
+                "ctes": [cte.name for cte in inner.ctes],
+                "fallback": None,
+            }
         plan["execution"] = None
         if statement.analyze:
             started = time.perf_counter()
@@ -1013,8 +1473,25 @@ class Engine:
             "EXPLAIN",
         )
 
-    def _collection_rows(self, table: Table) -> list[dict]:
-        page = self.db.scan(limit=max(1, len(self.db)), include_vectors=True)
+    @staticmethod
+    def _from_plan(item):
+        if isinstance(item, TableRef):
+            return {"type": "table", "name": item.name, "alias": item.alias}
+        if isinstance(item, SubqueryRef):
+            return {"type": "subquery", "alias": item.alias}
+        if isinstance(item, Join):
+            return {
+                "type": "join",
+                "kind": item.kind,
+                "left": Engine._from_plan(item.left),
+                "right": Engine._from_plan(item.right),
+                "using": list(item.using),
+            }
+        return None
+
+    def _collection_rows(self, table: Table, db=None) -> list[dict]:
+        source = db or table.db or self.db
+        page = source.scan(limit=max(1, len(source)), include_vectors=True)
         rows = []
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
@@ -1025,18 +1502,17 @@ class Engine:
     def _projection_columns(
         self,
         statement: SelectStatement,
-        source_names: list[str],
-        column_types: dict[str, str] | None = None,
+        sources: list[SourceColumn],
+        ctes: dict[str, Materialized] | None = None,
     ) -> list[ResultColumn]:
-        column_types = column_types or {}
         columns = []
         for item in statement.items:
             if isinstance(item.expression, Star):
-                for name in source_names:
-                    oid = _oid_for_type(column_types.get(name.lower(), "text"))
-                    columns.append(ResultColumn(name, oid, TYPE_SIZES[oid]))
+                for source in self._star_sources(sources, item.expression):
+                    oid = source.oid
+                    columns.append(ResultColumn(source.name, oid, TYPE_SIZES[oid]))
             else:
-                oid = self._expression_oid(item.expression, column_types)
+                oid = self._expression_oid(item.expression, sources, ctes or {})
                 columns.append(
                     ResultColumn(
                         item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
@@ -1076,6 +1552,48 @@ class Engine:
     def _truth(self, value) -> bool:
         return bool(value) if value is not None else False
 
+    def _lookup_row(self, row: dict, name: str):
+        if "." in name:
+            key = _QUALIFIED_PREFIX + name
+            if key in row:
+                return True, row[key]
+            return False, None
+        if name in row:
+            value = row[name]
+            if value is AMBIGUOUS:
+                raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+            return True, value
+        matches = [
+            candidate
+            for candidate in row
+            if candidate.startswith(_QUALIFIED_PREFIX)
+            and candidate.endswith("." + name)
+        ]
+        if len(matches) == 1:
+            return True, row[matches[0]]
+        if len(matches) > 1:
+            raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+        return False, None
+
+    def _column_value(self, expression: ColumnRef, row: dict, aliases: dict):
+        if expression.name in aliases:
+            return aliases[expression.name]
+        name = expression.name.lower()
+        if name in aliases:
+            return aliases[name]
+        found, value = self._lookup_row(row, name)
+        if found:
+            return value
+        for outer in reversed(self._outer_rows):
+            found, value = self._lookup_row(outer, name)
+            if found:
+                return value
+        if name in ("current_user", "session_user"):
+            return "test"
+        if name == "current_database":
+            return "mycelium"
+        raise SQLError(f"column does not exist: {expression.name}", "42703")
+
     def _eval(
         self,
         expression,
@@ -1089,17 +1607,41 @@ class Engine:
             return expression.value
         if isinstance(expression, Param):
             return self._param(params, expression.name)
+        if isinstance(expression, SubqueryExpr):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(
+                    expression.select,
+                    params,
+                    None,
+                    self._cte_scope,
+                    outer_row=row,
+                )
+            finally:
+                self._cte_scope = previous_scope
+            if len(result.columns) != 1:
+                raise SQLError("subquery must return only one column", "42601")
+            if len(result.rows) > 1:
+                raise SQLError(
+                    "more than one row returned by a subquery used as an expression",
+                    "21000",
+                )
+            return result.rows[0][0] if result.rows else None
+        if isinstance(expression, Exists):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(
+                    expression.select,
+                    params,
+                    None,
+                    self._cte_scope,
+                    outer_row=row,
+                )
+            finally:
+                self._cte_scope = previous_scope
+            return bool(result.rows)
         if isinstance(expression, ColumnRef):
-            name = expression.name.split(".")[-1]
-            if name in aliases:
-                return aliases[name]
-            if name in row:
-                return row[name]
-            if name in ("current_user", "session_user"):
-                return "test"
-            if name == "current_database":
-                return "mycelium"
-            raise SQLError(f"column does not exist: {expression.name}", "42703")
+            return self._column_value(expression, row, aliases)
         if isinstance(expression, Star):
             raise SQLError("* is only valid in a select list", "42601")
         if isinstance(expression, Unary):
@@ -1114,6 +1656,26 @@ class Engine:
                 return value is not None
             raise SQLError(f"unsupported unary operator: {expression.op}", "42883")
         if isinstance(expression, Binary):
+            if expression.op == "IN" and isinstance(expression.right, SubqueryExpr):
+                left = self._eval(
+                    expression.left, row, params, aliases, group_rows
+                )
+                previous_scope = self._cte_scope
+                try:
+                    result = self._select(
+                        expression.right.select,
+                        params,
+                        None,
+                        self._cte_scope,
+                        outer_row=row,
+                    )
+                finally:
+                    self._cte_scope = previous_scope
+                if len(result.columns) != 1:
+                    raise SQLError(
+                        "subquery has too many columns for IN", "42601"
+                    )
+                return left in [values[0] for values in result.rows]
             if expression.op in ("AND", "OR"):
                 left = self._truth(
                     self._eval(expression.left, row, params, aliases, group_rows)

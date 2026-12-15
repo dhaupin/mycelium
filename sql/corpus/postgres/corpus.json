@@ -8,18 +8,48 @@
   "rows": [
     {
       "key": "a",
-      "vector": [1, 0, 0, 0],
-      "payload": {"tenant": "t1", "title": "alpha", "price": 10, "tag": null}
+      "vector": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "payload": {
+        "tenant": "t1",
+        "title": "alpha",
+        "price": 10,
+        "tag": null
+      }
     },
     {
       "key": "b",
-      "vector": [0, 1, 0, 0],
-      "payload": {"tenant": "t1", "title": "beta", "price": 20, "tag": "x"}
+      "vector": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "payload": {
+        "tenant": "t1",
+        "title": "beta",
+        "price": 20,
+        "tag": "x"
+      }
     },
     {
       "key": "c",
-      "vector": [0, 0, 1, 0],
-      "payload": {"tenant": "t2", "title": "gamma", "price": 30, "tag": "y"}
+      "vector": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "payload": {
+        "tenant": "t2",
+        "title": "gamma",
+        "price": 30,
+        "tag": "y"
+      }
     }
   ],
   "cases": [
@@ -30,8 +60,24 @@
           "sql": "SELECT id, title FROM documents ORDER BY id",
           "expect": {
             "tag": "SELECT 3",
-            "columns": ["id", "title"],
-            "rows": [["a", "alpha"], ["b", "beta"], ["c", "gamma"]]
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ],
+              [
+                "c",
+                "gamma"
+              ]
+            ]
           }
         }
       ]
@@ -43,8 +89,16 @@
           "sql": "SELECT 1 AS one, 'ok' AS status",
           "expect": {
             "tag": "SELECT 1",
-            "columns": ["one", "status"],
-            "rows": [[1, "ok"]]
+            "columns": [
+              "one",
+              "status"
+            ],
+            "rows": [
+              [
+                1,
+                "ok"
+              ]
+            ]
           }
         }
       ]
@@ -56,8 +110,14 @@
           "sql": "SHOW server_version",
           "expect": {
             "tag": "SHOW",
-            "columns": ["server_version"],
-            "rows": [["16.0"]]
+            "columns": [
+              "server_version"
+            ],
+            "rows": [
+              [
+                "16.0"
+              ]
+            ]
           }
         }
       ]
@@ -67,7 +127,17 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY id",
-          "expect": {"tag": "SELECT 2", "rows": [["a"], ["b"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -76,7 +146,17 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE id IN ('a', 'c') ORDER BY id",
-          "expect": {"tag": "SELECT 2", "rows": [["a"], ["c"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -85,7 +165,14 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
-          "expect": {"tag": "SELECT 1", "rows": [["b"]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -94,7 +181,14 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE price BETWEEN 15 AND 25 ORDER BY id",
-          "expect": {"tag": "SELECT 1", "rows": [["b"]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -103,7 +197,14 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
-          "expect": {"tag": "SELECT 1", "rows": [["a"]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -112,7 +213,17 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE tag IS NOT NULL ORDER BY id",
-          "expect": {"tag": "SELECT 2", "rows": [["b"], ["c"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -121,7 +232,17 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE tenant = 't1' AND (price >= 20 OR NOT title LIKE 'b%') ORDER BY id",
-          "expect": {"tag": "SELECT 2", "rows": [["a"], ["b"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -130,7 +251,14 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents ORDER BY price DESC LIMIT 1 OFFSET 1",
-          "expect": {"tag": "SELECT 1", "rows": [["b"]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -139,7 +267,17 @@
       "steps": [
         {
           "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
-          "expect": {"tag": "SELECT 2", "rows": [["t1"], ["t2"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "t1"
+              ],
+              [
+                "t2"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -148,7 +286,17 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents ORDER BY embedding <-> '[1,0,0,0]' LIMIT 2",
-          "expect": {"tag": "SELECT 2", "rows": [["a"], ["b"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -159,8 +307,20 @@
           "sql": "SELECT id, vector_distance(embedding, '[1,0,0,0]', 'cosine') AS distance FROM documents ORDER BY distance LIMIT 2",
           "expect": {
             "tag": "SELECT 2",
-            "columns": ["id", "distance"],
-            "rows": [["a", 0.0], ["b", 1.0]]
+            "columns": [
+              "id",
+              "distance"
+            ],
+            "rows": [
+              [
+                "a",
+                0.0
+              ],
+              [
+                "b",
+                1.0
+              ]
+            ]
           }
         }
       ]
@@ -170,7 +330,14 @@
       "steps": [
         {
           "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY embedding <-> '[0,1,0,0]' LIMIT 1",
-          "expect": {"tag": "SELECT 1", "rows": [["b"]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -179,7 +346,17 @@
       "steps": [
         {
           "sql": "SELECT count(*) AS n FROM documents",
-          "expect": {"tag": "SELECT 1", "columns": ["n"], "rows": [[3]]}
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                3
+              ]
+            ]
+          }
         }
       ]
     },
@@ -190,8 +367,22 @@
           "sql": "SELECT count(*) AS n, sum(price) AS total, avg(price) AS mean, min(price) AS low, max(price) AS high FROM documents",
           "expect": {
             "tag": "SELECT 1",
-            "columns": ["n", "total", "mean", "low", "high"],
-            "rows": [[3, 60, 20.0, 10, 30]]
+            "columns": [
+              "n",
+              "total",
+              "mean",
+              "low",
+              "high"
+            ],
+            "rows": [
+              [
+                3,
+                60,
+                20.0,
+                10,
+                30
+              ]
+            ]
           }
         }
       ]
@@ -203,8 +394,16 @@
           "sql": "SELECT tenant, count(*) AS n FROM documents GROUP BY tenant HAVING n > 1 ORDER BY tenant",
           "expect": {
             "tag": "SELECT 1",
-            "columns": ["tenant", "n"],
-            "rows": [["t1", 2]]
+            "columns": [
+              "tenant",
+              "n"
+            ],
+            "rows": [
+              [
+                "t1",
+                2
+              ]
+            ]
           }
         }
       ]
@@ -214,11 +413,29 @@
       "steps": [
         {
           "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
-          "expect": {"tag": "INSERT 0 1"}
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
         },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 4", "rows": [["a"], ["b"], ["c"], ["d"]]}
+          "expect": {
+            "tag": "SELECT 4",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -227,13 +444,31 @@
       "steps": [
         {
           "sql": "UPDATE documents SET price = 99, title = 'alpha2' WHERE id = 'a'",
-          "expect": {"tag": "UPDATE 1"}
+          "expect": {
+            "tag": "UPDATE 1"
+          }
         },
         {
           "sql": "SELECT id, price, title FROM documents ORDER BY id",
           "expect": {
             "tag": "SELECT 3",
-            "rows": [["a", 99, "alpha2"], ["b", 20, "beta"], ["c", 30, "gamma"]]
+            "rows": [
+              [
+                "a",
+                99,
+                "alpha2"
+              ],
+              [
+                "b",
+                20,
+                "beta"
+              ],
+              [
+                "c",
+                30,
+                "gamma"
+              ]
+            ]
           }
         }
       ]
@@ -243,84 +478,228 @@
       "steps": [
         {
           "sql": "DELETE FROM documents WHERE tenant = 't2'",
-          "expect": {"tag": "DELETE 1"}
+          "expect": {
+            "tag": "DELETE 1"
+          }
         },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 2", "rows": [["a"], ["b"]]}
+          "expect": {
+            "tag": "SELECT 2",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
         }
       ]
     },
     {
       "id": "transaction-rollback",
       "steps": [
-        {"sql": "BEGIN", "expect": {"tag": "BEGIN"}},
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
         {
           "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
-          "expect": {"tag": "INSERT 0 1"}
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
         },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 4", "rows": [["a"], ["b"], ["c"], ["d"]]}
+          "expect": {
+            "tag": "SELECT 4",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
         },
-        {"sql": "ROLLBACK", "expect": {"tag": "ROLLBACK"}},
+        {
+          "sql": "ROLLBACK",
+          "expect": {
+            "tag": "ROLLBACK"
+          }
+        },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 3", "rows": [["a"], ["b"], ["c"]]}
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
         }
       ]
     },
     {
       "id": "transaction-commit",
       "steps": [
-        {"sql": "START TRANSACTION", "expect": {"tag": "BEGIN"}},
+        {
+          "sql": "START TRANSACTION",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
         {
           "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
-          "expect": {"tag": "INSERT 0 1"}
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
         },
-        {"sql": "COMMIT", "expect": {"tag": "COMMIT"}},
+        {
+          "sql": "COMMIT",
+          "expect": {
+            "tag": "COMMIT"
+          }
+        },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 4", "rows": [["a"], ["b"], ["c"], ["d"]]}
+          "expect": {
+            "tag": "SELECT 4",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
         }
       ]
     },
     {
       "id": "savepoint-recover",
       "steps": [
-        {"sql": "BEGIN", "expect": {"tag": "BEGIN"}},
-        {"sql": "SAVEPOINT before_insert", "expect": {"tag": "SAVEPOINT"}},
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
+        {
+          "sql": "SAVEPOINT before_insert",
+          "expect": {
+            "tag": "SAVEPOINT"
+          }
+        },
         {
           "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
-          "expect": {"tag": "INSERT 0 1"}
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
         },
         {
           "sql": "ROLLBACK TO SAVEPOINT before_insert",
-          "expect": {"tag": "ROLLBACK"}
+          "expect": {
+            "tag": "ROLLBACK"
+          }
         },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 3", "rows": [["a"], ["b"], ["c"]]}
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
         },
-        {"sql": "COMMIT", "expect": {"tag": "COMMIT"}}
+        {
+          "sql": "COMMIT",
+          "expect": {
+            "tag": "COMMIT"
+          }
+        }
       ]
     },
     {
       "id": "transaction-abort",
       "steps": [
-        {"sql": "BEGIN", "expect": {"tag": "BEGIN"}},
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
         {
           "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')",
-          "error": {"kind": "SQLError", "code": "23505", "message": "duplicate key"}
+          "error": {
+            "kind": "SQLError",
+            "code": "23505",
+            "message": "duplicate key"
+          }
         },
         {
           "sql": "SELECT id FROM documents",
-          "error": {"kind": "SQLError", "code": "25P02", "message": "transaction is aborted"}
+          "error": {
+            "kind": "SQLError",
+            "code": "25P02",
+            "message": "transaction is aborted"
+          }
         },
-        {"sql": "ROLLBACK", "expect": {"tag": "ROLLBACK"}},
+        {
+          "sql": "ROLLBACK",
+          "expect": {
+            "tag": "ROLLBACK"
+          }
+        },
         {
           "sql": "SELECT id FROM documents ORDER BY id",
-          "expect": {"tag": "SELECT 3", "rows": [["a"], ["b"], ["c"]]}
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
         }
       ]
     },
@@ -331,7 +710,9 @@
           "sql": "EXPLAIN SELECT id FROM documents WHERE tenant = 't1' ORDER BY id",
           "expect": {
             "tag": "EXPLAIN",
-            "columns": ["QUERY PLAN"],
+            "columns": [
+              "QUERY PLAN"
+            ],
             "plan": {
               "strategy": "scan",
               "index": "flat",
@@ -356,7 +737,10 @@
               "k": 2,
               "limit": 2,
               "estimated_candidates": 3,
-              "vector_order": {"metric": "l2", "descending": false}
+              "vector_order": {
+                "metric": "l2",
+                "descending": false
+              }
             }
           }
         }
@@ -371,7 +755,10 @@
             "tag": "EXPLAIN",
             "plan": {
               "strategy": "scan",
-              "execution": {"rows": 2, "tag": "SELECT 2"}
+              "execution": {
+                "rows": 2,
+                "tag": "SELECT 2"
+              }
             }
           }
         }
@@ -382,7 +769,11 @@
       "steps": [
         {
           "sql": "SELECT id FROM missing",
-          "error": {"kind": "SQLError", "code": "42P01", "message": "relation does not exist"}
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
         }
       ]
     },
@@ -391,7 +782,11 @@
       "steps": [
         {
           "sql": "SELECT missing FROM documents",
-          "error": {"kind": "SQLError", "code": "42703", "message": "column does not exist"}
+          "error": {
+            "kind": "SQLError",
+            "code": "42703",
+            "message": "column does not exist"
+          }
         }
       ]
     },
@@ -400,7 +795,11 @@
       "steps": [
         {
           "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[1,2]')",
-          "error": {"kind": "SQLError", "code": "22000", "message": "4 dimensions"}
+          "error": {
+            "kind": "SQLError",
+            "code": "22000",
+            "message": "4 dimensions"
+          }
         }
       ]
     },
@@ -409,7 +808,11 @@
       "steps": [
         {
           "sql": "UPDATE documents SET id = 'z' WHERE id = 'a'",
-          "error": {"kind": "SQLError", "code": "0A000", "message": "primary key updates"}
+          "error": {
+            "kind": "SQLError",
+            "code": "0A000",
+            "message": "primary key updates"
+          }
         }
       ]
     },
@@ -418,25 +821,11 @@
       "steps": [
         {
           "sql": "SAVEPOINT outside",
-          "error": {"kind": "SQLError", "code": "25P01", "message": "transaction blocks"}
-        }
-      ]
-    },
-    {
-      "id": "error-join-unsupported",
-      "steps": [
-        {
-          "sql": "SELECT a.id FROM documents a JOIN documents b ON a.id = b.id",
-          "error": {"kind": "SQLSyntaxError", "message": "JOIN"}
-        }
-      ]
-    },
-    {
-      "id": "error-cte-unsupported",
-      "steps": [
-        {
-          "sql": "WITH x AS (SELECT 1) SELECT * FROM x",
-          "error": {"kind": "SQLSyntaxError", "message": "unsupported statement: WITH"}
+          "error": {
+            "kind": "SQLError",
+            "code": "25P01",
+            "message": "transaction blocks"
+          }
         }
       ]
     },
@@ -445,7 +834,599 @@
       "steps": [
         {
           "sql": "INSERT INTO documents (id, embedding) VALUES ('d', '[0,0,0,1]') RETURNING id",
-          "error": {"kind": "SQLSyntaxError", "message": "RETURNING is not supported"}
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "RETURNING is not supported"
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-inner",
+      "steps": [
+        {
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d JOIN tenants t ON d.tenant = t.id ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                "Tenant Two"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-left",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT id, name FROM tenants WHERE id = 't1') SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d LEFT JOIN t ON d.tenant = t.id ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-right",
+      "steps": [
+        {
+          "sql": "SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d RIGHT JOIN tenants t ON d.tenant = t.id ORDER BY t.id, d.id",
+          "expect": {
+            "tag": "SELECT 4",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                "Tenant Two"
+              ],
+              [
+                null,
+                "Tenant Three"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-full",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT id, name FROM tenants WHERE id IN ('t1', 't3')) SELECT d.id AS doc_id, t.name AS tenant_name FROM documents d FULL JOIN t ON d.tenant = t.id ORDER BY d.id, t.name",
+          "expect": {
+            "tag": "SELECT 4",
+            "columns": [
+              "doc_id",
+              "tenant_name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                null
+              ],
+              [
+                null,
+                "Tenant Three"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-cross",
+      "steps": [
+        {
+          "sql": "SELECT count(*) AS n FROM documents a CROSS JOIN tenants t",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                9
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-using",
+      "steps": [
+        {
+          "sql": "SELECT a.id AS left_id, b.title AS right_title FROM documents a JOIN documents b USING (tenant) ORDER BY a.id, b.id",
+          "expect": {
+            "tag": "SELECT 5",
+            "columns": [
+              "left_id",
+              "right_title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "a",
+                "beta"
+              ],
+              [
+                "b",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ],
+              [
+                "c",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-self",
+      "steps": [
+        {
+          "sql": "SELECT a.id AS left_id, b.id AS right_id FROM documents a JOIN documents b ON a.tenant = b.tenant AND a.id < b.id ORDER BY a.id, b.id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "left_id",
+              "right_id"
+            ],
+            "rows": [
+              [
+                "a",
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-from",
+      "steps": [
+        {
+          "sql": "SELECT * FROM (SELECT id, price FROM documents WHERE price >= 20) x ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "price"
+            ],
+            "rows": [
+              [
+                "b",
+                20
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-scalar",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT count(*) FROM documents) AS n",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-correlated",
+      "steps": [
+        {
+          "sql": "SELECT a.id, (SELECT count(*) FROM documents b WHERE b.tenant = a.tenant) AS n FROM documents a ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "n"
+            ],
+            "rows": [
+              [
+                "a",
+                2
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-in",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant IN (SELECT tenant FROM documents WHERE price >= 30) ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-exists",
+      "steps": [
+        {
+          "sql": "SELECT a.id FROM documents a WHERE EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "subquery-not-exists",
+      "steps": [
+        {
+          "sql": "SELECT a.id FROM documents a WHERE NOT EXISTS (SELECT 1 FROM documents b WHERE b.tenant = a.tenant AND b.id <> a.id) ORDER BY a.id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-basic",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT tenant, n FROM t ORDER BY tenant",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "n"
+            ],
+            "rows": [
+              [
+                "t1",
+                2
+              ],
+              [
+                "t2",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-columns",
+      "steps": [
+        {
+          "sql": "WITH t(k, v) AS (SELECT id, price FROM documents) SELECT k, v FROM t ORDER BY k",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "k",
+              "v"
+            ],
+            "rows": [
+              [
+                "a",
+                10
+              ],
+              [
+                "b",
+                20
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-join",
+      "steps": [
+        {
+          "sql": "WITH t AS (SELECT tenant, count(*) AS n FROM documents GROUP BY tenant) SELECT d.id, t.n FROM documents d JOIN t ON d.tenant = t.tenant ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "n"
+            ],
+            "rows": [
+              [
+                "a",
+                2
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cte-multi",
+      "steps": [
+        {
+          "sql": "WITH t1 AS (SELECT id FROM documents WHERE price >= 20), t2 AS (SELECT id FROM t1 WHERE id <> 'c') SELECT id FROM t2 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "explain-join",
+      "steps": [
+        {
+          "sql": "EXPLAIN SELECT d.id, t.name FROM documents d JOIN tenants t ON d.tenant = t.id",
+          "expect": {
+            "tag": "EXPLAIN",
+            "columns": [
+              "QUERY PLAN"
+            ],
+            "plan": {
+              "strategy": "nested_loop",
+              "from": {
+                "type": "join",
+                "kind": "inner"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-ambiguous-column",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents a JOIN documents b ON a.id = b.id",
+          "error": {
+            "kind": "SQLError",
+            "code": "42702",
+            "message": "ambiguous"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-recursive-cte",
+      "steps": [
+        {
+          "sql": "WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "recursive CTEs"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-join-table",
+      "steps": [
+        {
+          "sql": "SELECT * FROM documents d JOIN missing m ON d.id = m.id",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01",
+            "message": "relation does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-cte-column-count",
+      "steps": [
+        {
+          "sql": "WITH x(a, b) AS (SELECT 1) SELECT * FROM x",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P10",
+            "message": "columns were specified"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-subquery-multiple-rows",
+      "steps": [
+        {
+          "sql": "SELECT (SELECT id FROM documents) AS n",
+          "error": {
+            "kind": "SQLError",
+            "code": "21000",
+            "message": "more than one row"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-join-missing-on",
+      "steps": [
+        {
+          "sql": "SELECT * FROM documents a JOIN documents b",
+          "error": {
+            "kind": "SQLSyntaxError",
+            "message": "JOIN requires ON or USING"
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-secondary-write",
+      "steps": [
+        {
+          "sql": "INSERT INTO tenants (id, embedding, name) VALUES ('t4', '[1,1]', 'Tenant Four')",
+          "error": {
+            "kind": "SQLError",
+            "code": "0A000",
+            "message": "primary collection"
+          }
+        }
+      ]
+    }
+  ],
+  "extra_tables": [
+    {
+      "table": "tenants",
+      "dim": 2,
+      "key": "id",
+      "vector": "embedding",
+      "rows": [
+        {
+          "key": "t1",
+          "vector": [
+            1,
+            0
+          ],
+          "payload": {
+            "name": "Tenant One",
+            "region": "us"
+          }
+        },
+        {
+          "key": "t2",
+          "vector": [
+            0,
+            1
+          ],
+          "payload": {
+            "name": "Tenant Two",
+            "region": "eu"
+          }
+        },
+        {
+          "key": "t3",
+          "vector": [
+            0.5,
+            0.5
+          ],
+          "payload": {
+            "name": "Tenant Three",
+            "region": "apac"
+          }
         }
       ]
     }
