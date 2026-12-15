@@ -394,7 +394,7 @@ class D4IVFPQIndex:
             positions, distances = l2.nearest_subset_i8(q8, scale, ids, query, limit)
         else:
             positions, distances = l2.nearest_subset(matrix, ids, query, limit)
-        return [int(ids[position]) for position in positions], distances
+        return ids[np.asarray(positions, dtype=np.int64)], distances
 
     @staticmethod
     def _scan_chunks(chunks, ids, query, limit: int):
@@ -509,19 +509,19 @@ class D4IVFPQIndex:
             self._decoded_scale,
         )
         assert self._decoded_order is not None
-        candidate_ids = [int(self._decoded_order[position]) for position in positions]
+        candidate_ids = self._decoded_order[positions]
         scan_ms = (time.perf_counter() - scan_started) * 1000
         self.last_candidate_count = len(candidate_ids)
         rerank_started = time.perf_counter()
         vectors = self._gather(self._vector_chunks, candidate_ids)
-        positions, distances = l2.nearest(vectors, query_array, k)
+        found, distances = l2.nearest(vectors, query_array, k)
         rerank_ms = (time.perf_counter() - rerank_started) * 1000
         self.last_timing = {
             "scan_ms": round(scan_ms, 3),
             "rerank_ms": round(rerank_ms, 3),
             "total_ms": round((time.perf_counter() - started) * 1000, 3),
         }
-        return [int(candidate_ids[i]) for i in positions], distances
+        return [int(candidate_ids[int(i)]) for i in found], distances
 
     def search_batch(self, queries, k: int = 1, nprobe=None, candidates=None):
         """Search a batch while sharing one warmed index and centroid table."""
