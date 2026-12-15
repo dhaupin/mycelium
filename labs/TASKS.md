@@ -3360,4 +3360,5 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Not done: DDL (`CREATE TABLE`), `sqlite_master`, `rowid`,
   `last_insert_rowid()`, `changes()`, the small `PRAGMA` set, and D1 HTTP.
   Those remain SQ2/SQ3/SQ4.
+- PR #95 is open against `staging`; CI is 18 successful, 1 skipped.
 - Next: merge SQ1, then SQ2 (DDL and remaining writes).
