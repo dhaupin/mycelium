@@ -89,9 +89,14 @@ send the same JSON text through `$1`.
   `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a pgwire connection.
 - `information_schema.tables` and `information_schema.columns`.
 - Compatibility views `pg_catalog.pg_namespace`, `pg_catalog.pg_class`,
-  `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, and
-  `pg_catalog.pg_tables`. The public namespace OID is `2200`; table OIDs start
+  `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, `pg_catalog.pg_tables`,
+  `pg_catalog.pg_index`, `pg_catalog.pg_constraint`, and
+  `pg_catalog.pg_indexes`. The public namespace OID is `2200`; table OIDs start
   at `16384` in table-name order.
+- Every table has an implicit primary-key index named `<table>_pkey` on its key
+  column. Index OIDs start at `20000`, constraint OIDs start at `21000`, and
+  `pg_class` lists both the table (`relkind = 'r'`) and its index
+  (`relkind = 'i'`, btree access method `403`).
 - Catalog helpers `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
   `has_table_privilege`, and `current_schemas`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and

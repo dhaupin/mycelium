@@ -32,6 +32,10 @@ def test_corpus_is_valid_and_covers_the_gate():
         "catalog-pg-attribute",
         "catalog-join",
         "catalog-functions",
+        "catalog-pg-index",
+        "catalog-pg-constraint",
+        "catalog-pg-indexes",
+        "catalog-index-join",
         "error-ambiguous-column",
     } <= ids
 

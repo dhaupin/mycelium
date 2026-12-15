@@ -65,6 +65,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Root README links.** The top of `README.md` now links the live website,
+  the docs site, and Creadev.org next to the package badges.
 - **Coreforge 1.7.0 (T176).** The site rig moves from coreforge 1.5.1 to
   1.7.0, taking the 1.6.0 update lane with it. `check-lock` now keeps every
   exact pin and its lock together, and a moved pin refreshes its lock in the

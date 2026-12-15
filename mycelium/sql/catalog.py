@@ -22,7 +22,10 @@ from .types import (
 
 PUBLIC_NAMESPACE_OID = 2200
 TABLE_OID_BASE = 16384
+INDEX_OID_BASE = 20000
+CONSTRAINT_OID_BASE = 21000
 OWNER_OID = 10
+BTREE_AM_OID = 403
 
 
 @dataclass(frozen=True)
@@ -177,6 +180,22 @@ class Catalog:
             for index, table in enumerate(self._ordered_tables())
         }
 
+    def index_oids(self) -> dict[str, int]:
+        return {
+            table.name: INDEX_OID_BASE + index
+            for index, table in enumerate(self._ordered_tables())
+        }
+
+    def constraint_oids(self) -> dict[str, int]:
+        return {
+            table.name: CONSTRAINT_OID_BASE + index
+            for index, table in enumerate(self._ordered_tables())
+        }
+
+    @staticmethod
+    def _index_name(table: Table) -> str:
+        return f"{table.name}_pkey"
+
     def is_table_visible(self, oid) -> bool:
         return oid in self.table_oids().values()
 
@@ -191,6 +210,7 @@ class Catalog:
             "relnamespace",
             "relkind",
             "relowner",
+            "relam",
             "relnatts",
             "relhasindex",
             "relpersistence",
@@ -198,6 +218,7 @@ class Catalog:
         ]
         rows = []
         table_oids = self.table_oids()
+        index_oids = self.index_oids()
         for table in self._ordered_tables():
             rows.append(
                 (
@@ -206,7 +227,22 @@ class Catalog:
                     PUBLIC_NAMESPACE_OID,
                     "r",
                     OWNER_OID,
+                    0,
                     len(table.columns),
+                    True,
+                    "p",
+                    False,
+                )
+            )
+            rows.append(
+                (
+                    index_oids[table.name],
+                    self._index_name(table),
+                    PUBLIC_NAMESPACE_OID,
+                    "i",
+                    OWNER_OID,
+                    BTREE_AM_OID,
+                    1,
                     False,
                     "p",
                     False,
@@ -227,6 +263,7 @@ class Catalog:
         ]
         rows = []
         table_oids = self.table_oids()
+        index_oids = self.index_oids()
         for table in self._ordered_tables():
             for position, column in enumerate(table.columns, start=1):
                 oid = type_oid(column.data_type)
@@ -242,6 +279,20 @@ class Catalog:
                         -1,
                     )
                 )
+            key = table.column(table.key)
+            oid = type_oid(key.data_type)
+            rows.append(
+                (
+                    index_oids[table.name],
+                    key.name,
+                    oid,
+                    1,
+                    True,
+                    False,
+                    TYPE_SIZES.get(oid, -1),
+                    -1,
+                )
+            )
         return columns, rows
 
     def pg_type(self) -> tuple[list[str], list[tuple]]:
@@ -282,7 +333,141 @@ class Catalog:
             "rowsecurity",
         ]
         rows = [
-            ("public", table.name, "mycelium", None, False, False, False, False)
+            ("public", table.name, "mycelium", None, True, False, False, False)
+            for table in self._ordered_tables()
+        ]
+        return columns, rows
+
+    def pg_index(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "indexrelid",
+            "indrelid",
+            "indnatts",
+            "indnkeyatts",
+            "indisunique",
+            "indisprimary",
+            "indisclustered",
+            "indisvalid",
+            "indisready",
+            "indislive",
+            "indisreplident",
+            "indkey",
+            "indcollation",
+            "indclass",
+            "indoption",
+            "indexprs",
+            "indpred",
+        ]
+        rows = []
+        table_oids = self.table_oids()
+        index_oids = self.index_oids()
+        for table in self._ordered_tables():
+            rows.append(
+                (
+                    index_oids[table.name],
+                    table_oids[table.name],
+                    1,
+                    1,
+                    True,
+                    True,
+                    False,
+                    True,
+                    True,
+                    True,
+                    False,
+                    "1",
+                    "0",
+                    "0",
+                    "0",
+                    None,
+                    None,
+                )
+            )
+        return columns, rows
+
+    def pg_constraint(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "oid",
+            "conname",
+            "connamespace",
+            "contype",
+            "condeferrable",
+            "condeferred",
+            "convalidated",
+            "conrelid",
+            "contypid",
+            "conindid",
+            "conparentid",
+            "confrelid",
+            "confupdtype",
+            "confdeltype",
+            "confmatchtype",
+            "conislocal",
+            "coninhcount",
+            "connoinherit",
+            "conkey",
+            "confkey",
+            "conpfeqop",
+            "conppeqop",
+            "conffeqop",
+            "confdelsetcols",
+            "conexclop",
+            "conbin",
+        ]
+        rows = []
+        table_oids = self.table_oids()
+        index_oids = self.index_oids()
+        constraint_oids = self.constraint_oids()
+        for table in self._ordered_tables():
+            rows.append(
+                (
+                    constraint_oids[table.name],
+                    self._index_name(table),
+                    PUBLIC_NAMESPACE_OID,
+                    "p",
+                    False,
+                    False,
+                    True,
+                    table_oids[table.name],
+                    0,
+                    index_oids[table.name],
+                    0,
+                    0,
+                    "a",
+                    "a",
+                    "s",
+                    True,
+                    0,
+                    True,
+                    "1",
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            )
+        return columns, rows
+
+    def pg_indexes(self) -> tuple[list[str], list[tuple]]:
+        columns = [
+            "schemaname",
+            "tablename",
+            "indexname",
+            "tablespace",
+            "indexdef",
+        ]
+        rows = [
+            (
+                "public",
+                table.name,
+                self._index_name(table),
+                None,
+                f"CREATE UNIQUE INDEX {self._index_name(table)} "
+                f"ON public.{table.name} USING btree ({table.key})",
+            )
             for table in self._ordered_tables()
         ]
         return columns, rows

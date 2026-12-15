@@ -53,11 +53,16 @@ async def _scenario(tmp_path):
             assert [list(row) for row in cursor.fetchall()] == [["16.0"]]
 
             cursor.execute(
-                "SELECT relname FROM pg_catalog.pg_class ORDER BY relname"
+                "SELECT relname, relkind FROM pg_catalog.pg_class ORDER BY relname"
             )
-            assert [list(row) for row in cursor.fetchall()] == [["documents"]]
+            assert [list(row) for row in cursor.fetchall()] == [
+                ["documents", "r"],
+                ["documents_pkey", "i"],
+            ]
             cursor.execute("SELECT count(*) AS n FROM pg_catalog.pg_attribute")
-            assert [list(row) for row in cursor.fetchall()] == [[5]]
+            assert [list(row) for row in cursor.fetchall()] == [[6]]
+            cursor.execute("SELECT indexname FROM pg_catalog.pg_indexes")
+            assert [list(row) for row in cursor.fetchall()] == [["documents_pkey"]]
 
             connection.commit()
             connection.autocommit = True

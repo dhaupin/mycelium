@@ -28,21 +28,27 @@ def test_pg_namespace_and_pg_tables(engine):
         (2200, "public", 10, None),
     )
     assert engine.execute(
-        "SELECT schemaname, tablename, tableowner FROM pg_catalog.pg_tables"
-    ).rows == (("public", "documents", "mycelium"),)
+        "SELECT schemaname, tablename, tableowner, hasindexes "
+        "FROM pg_catalog.pg_tables"
+    ).rows == (("public", "documents", "mycelium", True),)
 
 
-def test_pg_class_reports_the_collection(engine):
+def test_pg_class_reports_the_collection_and_primary_index(engine):
     assert engine.execute(
-        "SELECT oid, relname, relnamespace, relkind, relowner, relnatts "
-        "FROM pg_catalog.pg_class ORDER BY relname"
-    ).rows == ((16384, "documents", 2200, "r", 10, 5),)
+        "SELECT oid, relname, relnamespace, relkind, relowner, relam, "
+        "relnatts, relhasindex FROM pg_catalog.pg_class ORDER BY relname"
+    ).rows == (
+        (16384, "documents", 2200, "r", 10, 0, 5, True),
+        (20000, "documents_pkey", 2200, "i", 10, 403, 1, False),
+    )
 
 
 def test_pg_attribute_reports_columns_and_types(engine):
     assert engine.execute(
         "SELECT attname, atttypid, attnum, attnotnull "
-        "FROM pg_catalog.pg_attribute ORDER BY attnum"
+        "FROM pg_catalog.pg_attribute "
+        "WHERE attrelid = (SELECT oid FROM pg_catalog.pg_class "
+        "WHERE relname = 'documents') ORDER BY attnum"
     ).rows == (
         ("id", 25, 1, True),
         ("embedding", 25, 2, True),
@@ -52,7 +58,12 @@ def test_pg_attribute_reports_columns_and_types(engine):
     )
     assert engine.execute(
         "SELECT count(*) AS n FROM pg_catalog.pg_attribute"
-    ).rows == ((5,),)
+    ).rows == ((6,),)
+    assert engine.execute(
+        "SELECT attrelid, attname, attnum FROM pg_catalog.pg_attribute "
+        "WHERE attrelid = (SELECT oid FROM pg_catalog.pg_class "
+        "WHERE relname = 'documents_pkey')"
+    ).rows == ((20000, "id", 1),)
 
 
 def test_pg_type_reports_the_supported_oids(engine):
@@ -68,11 +79,34 @@ def test_pg_type_reports_the_supported_oids(engine):
     )
 
 
+def test_pg_index_and_pg_constraint(engine):
+    assert engine.execute(
+        "SELECT indexrelid, indrelid, indnatts, indnkeyatts, indisunique, "
+        "indisprimary, indkey FROM pg_catalog.pg_index"
+    ).rows == ((20000, 16384, 1, 1, True, True, "1"),)
+    assert engine.execute(
+        "SELECT oid, conname, connamespace, contype, conrelid, conindid, "
+        "conkey FROM pg_catalog.pg_constraint"
+    ).rows == ((21000, "documents_pkey", 2200, "p", 16384, 20000, "1"),)
+    assert engine.execute(
+        "SELECT schemaname, tablename, indexname, indexdef "
+        "FROM pg_catalog.pg_indexes"
+    ).rows == (
+        (
+            "public",
+            "documents",
+            "documents_pkey",
+            "CREATE UNIQUE INDEX documents_pkey ON public.documents "
+            "USING btree (id)",
+        ),
+    )
+
+
 def test_pg_catalog_joins_and_functions(engine):
     assert engine.execute(
         "SELECT c.relname, a.attname FROM pg_catalog.pg_class c "
         "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
-        "ORDER BY a.attnum"
+        "WHERE c.relkind = 'r' ORDER BY a.attnum"
     ).rows == (
         ("documents", "id"),
         ("documents", "embedding"),
@@ -81,12 +115,18 @@ def test_pg_catalog_joins_and_functions(engine):
         ("documents", "price"),
     )
     assert engine.execute(
+        "SELECT c.relname, i.indexrelid, i.indisprimary "
+        "FROM pg_catalog.pg_class c "
+        "JOIN pg_catalog.pg_index i ON i.indrelid = c.oid "
+        "WHERE c.relkind = 'r'"
+    ).rows == (("documents", 20000, True),)
+    assert engine.execute(
         "SELECT pg_catalog.pg_table_is_visible(oid) AS visible "
-        "FROM pg_catalog.pg_class"
+        "FROM pg_catalog.pg_class WHERE relkind = 'r'"
     ).rows == ((True,),)
     assert engine.execute(
         "SELECT pg_catalog.pg_get_userbyid(relowner) AS owner "
-        "FROM pg_catalog.pg_class"
+        "FROM pg_catalog.pg_class WHERE relkind = 'r'"
     ).rows == (("mycelium",),)
     assert engine.execute(
         "SELECT format_type(atttypid, atttypmod) AS name "
@@ -95,7 +135,9 @@ def test_pg_catalog_joins_and_functions(engine):
 
 
 def test_unqualified_catalog_names_and_describe(engine):
-    assert engine.execute("SELECT count(*) FROM pg_class").rows == ((1,),)
+    assert engine.execute("SELECT count(*) FROM pg_class").rows == ((2,),)
+    assert engine.execute("SELECT count(*) FROM pg_index").rows == ((1,),)
+    assert engine.execute("SELECT count(*) FROM pg_constraint").rows == ((1,),)
     columns = engine.describe("SELECT * FROM pg_catalog.pg_class")
     assert [column.name for column in columns][:4] == [
         "oid",
@@ -114,4 +156,9 @@ def test_pg_catalog_is_read_only(engine):
     with pytest.raises(SQLError, match="relation does not exist"):
         engine.execute(
             "INSERT INTO pg_catalog.pg_class (oid, relname) VALUES (1, 'x')"
+        )
+    with pytest.raises(SQLError, match="relation does not exist"):
+        engine.execute(
+            "INSERT INTO pg_catalog.pg_index (indexrelid, indrelid) "
+            "VALUES (1, 2)"
         )
