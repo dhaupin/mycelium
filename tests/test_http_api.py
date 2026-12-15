@@ -11,6 +11,8 @@ import pytest
 
 from mycelium import HttpApiServer, MyceliumDB
 from mycelium.http_api import _jsonable
+from mycelium.sql.catalog import Catalog
+from mycelium.sql.executor import Engine
 
 
 def make_db(tmp_path, readonly=False):
@@ -473,6 +475,25 @@ def test_scoped_api_keys(tmp_path):
         assert body["tag"] == "UPDATE 1"
         assert [column["name"] for column in body["columns"]] == ["id", "title"]
         assert body["rows"] == [["a", "alpha2"]]
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_query_uses_configured_dialect(tmp_path):
+    db = make_db(tmp_path)
+    engine = Engine(db, Catalog.from_store(db), dialect="mysql")
+    api = HttpApiServer(db, engine=engine)
+    api.start()
+    try:
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {"sql": "SELECT `id` FROM `documents` ORDER BY `id` LIMIT 1, 1"},
+        )
+        assert status == 200
+        assert body["rows"] == [["b"]]
     finally:
         api.stop()
         db.close()

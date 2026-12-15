@@ -31,6 +31,7 @@ from .types import (
     TYPE_SIZES,
     type_oid,
 )
+from .dialect import get_dialect
 from .parser import (
     Binary,
     CTE,
@@ -388,10 +389,11 @@ def _compare(left, right):
 
 
 class Engine:
-    def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None):
+    def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None, dialect=None):
         self._base_db = db
         self.db = db
         self.catalog = catalog
+        self.dialect = get_dialect(dialect)
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
         self._last_plan = None
         self._last_explain = None
@@ -402,7 +404,7 @@ class Engine:
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
-        clone = Engine(self._base_db, self.catalog)
+        clone = Engine(self._base_db, self.catalog, dialect=self.dialect)
         clone.budget = self.budget
         return clone
 
@@ -498,7 +500,7 @@ class Engine:
     def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
         statement = None
         try:
-            statement = parse(sql)
+            statement = parse(sql, self.dialect)
             return self._run_statement(statement, params, max_rows)
         except Exception:
             nested_begin = (
@@ -546,7 +548,7 @@ class Engine:
         raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
 
     def describe(self, sql: str) -> tuple[ResultColumn, ...]:
-        statement = parse(sql)
+        statement = parse(sql, self.dialect)
         if isinstance(statement, SelectStatement):
             return self._select_columns(statement)
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
@@ -947,6 +949,8 @@ class Engine:
                 return OID_INT8
             if name in ("pg_is_in_recovery",):
                 return OID_BOOL
+            if name in ("coalesce", "ifnull", "nullif") and expression.args:
+                return self._expression_oid(expression.args[0], sources, ctes)
             return OID_TEXT
         return OID_TEXT
 
@@ -1987,10 +1991,28 @@ class Engine:
                 if value is not None:
                     return value
             return None
+        if name == "concat":
+            if any(value is None for value in args):
+                return None
+            return "".join(str(value) for value in args)
+        if name == "ifnull" and len(args) == 2 and self.dialect.name == "mysql":
+            return args[0] if args[0] is not None else args[1]
+        if name == "nullif" and len(args) == 2:
+            return None if args[0] == args[1] else args[0]
         raise SQLError(f"function does not exist: {expression.name}", "42883")
 
     def _show(self, statement: ShowStatement) -> Result:
         name = statement.name.lower()
+        if name == "tables" and self.dialect.show_tables:
+            rows = tuple(
+                (table.name,)
+                for table in sorted(
+                    self.catalog.tables.values(), key=lambda item: item.name
+                )
+            )
+            return Result(
+                (ResultColumn("Tables_in_mycelium", OID_TEXT, -1),), rows, "SHOW"
+            )
         values = {
             "server_version": "16.0",
             "server_version_num": "160000",

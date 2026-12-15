@@ -1,0 +1,221 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 15,
+    "total": 15
+  },
+  "corpus": "sql/corpus/mysql/corpus.json",
+  "corpus_sha256": "744f4a67231f47224cef7f1cdd0712535e60e331d9c2e84bf4d228d5468de04b",
+  "dialect": "mysql",
+  "failures": [],
+  "format": "mycelium-sql-corpus@1",
+  "generated_at": "2026-12-15T04:16:03+00:00",
+  "results": [
+    {
+      "id": "select-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT `id`, `title` FROM `documents` ORDER BY `id`",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-offset-comma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT ?, ?",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-hash-comment",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents # trailing comment\nORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "select-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-concat-ifnull",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT CONCAT(title, '-', id) AS label, IFNULL(tag, 'none') AS tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-backslash-string",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT 'it\\'s' AS label",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "show-tables",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SHOW TABLES",
+          "tag": "SHOW"
+        }
+      ]
+    },
+    {
+      "id": "insert-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO `documents` (`id`, `embedding`, `tenant`, `title`, `price`) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = ?",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES (?, ?, ?, ?, ?)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "update-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = ? WHERE id = ?",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price FROM documents WHERE id = ?",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "delete-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM `documents` WHERE `id` = 'c'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "join-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id, t.name FROM `documents` AS d JOIN `tenants` AS t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "group-by-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT `tenant`, COUNT(*) AS n, SUM(`price`) AS total FROM `documents` GROUP BY `tenant` ORDER BY `tenant`",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-column",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42703",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT missing FROM documents"
+        }
+      ]
+    }
+  ]
+}

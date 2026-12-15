@@ -1,9 +1,10 @@
-"""Run the committed PostgreSQL dialect corpus against the SQL engine.
+"""Run a committed SQL dialect corpus against the SQL engine.
 
     python -m experiments.sql_corpus
+    python -m experiments.sql_corpus --dialect mysql
     python -m experiments.sql_corpus --json
 
-The corpus is data in ``sql/corpus/postgres/corpus.json``. Every case starts
+The corpora are data in ``sql/corpus/<dialect>/corpus.json``. Every case starts
 from the same deterministic fixture, so a DML case can assert its own read-back
 without leaking state into the next case. An optional ``extra_tables`` block
 adds read-only collections for cross-table joins.
@@ -22,12 +23,21 @@ from pathlib import Path
 
 from mycelium import MyceliumDB
 from mycelium.sql.catalog import Catalog
+from mycelium.sql.dialect import DIALECTS
 from mycelium.sql.executor import Engine, SQLError
 from mycelium.sql.parser import SQLSyntaxError
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS_PATH = ROOT / "sql/corpus/postgres/corpus.json"
-RECEIPT_PATH = ROOT / "labs/data/sql_corpus_receipt.json"
+CORPUS_PATHS = {
+    "postgres": ROOT / "sql/corpus/postgres/corpus.json",
+    "mysql": ROOT / "sql/corpus/mysql/corpus.json",
+}
+RECEIPT_PATHS = {
+    "postgres": ROOT / "labs/data/sql_corpus_receipt.json",
+    "mysql": ROOT / "labs/data/sql_corpus_mysql_receipt.json",
+}
+CORPUS_PATH = CORPUS_PATHS["postgres"]
+RECEIPT_PATH = RECEIPT_PATHS["postgres"]
 FORMAT = "mycelium-sql-corpus@1"
 
 
@@ -46,13 +56,16 @@ def _finite(value) -> None:
             _finite(item)
 
 
-def load_corpus(path: Path = CORPUS_PATH) -> dict:
+def load_corpus(path: Path = CORPUS_PATH, dialect: str | None = None) -> dict:
     corpus = json.loads(path.read_text(encoding="utf-8"))
     _finite(corpus)
     if corpus.get("version") != 1:
         raise ValueError("unsupported SQL corpus version")
-    if corpus.get("dialect") != "postgres":
-        raise ValueError("SQL corpus dialect must be postgres")
+    name = corpus.get("dialect")
+    if name not in DIALECTS:
+        raise ValueError(f"SQL corpus dialect must be one of {sorted(DIALECTS)}")
+    if dialect is not None and name != dialect:
+        raise ValueError(f"SQL corpus dialect is {name!r}, not {dialect!r}")
     dim = corpus.get("dim")
     if not isinstance(dim, int) or dim <= 0:
         raise ValueError("SQL corpus dim must be a positive integer")
@@ -302,7 +315,7 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
                 vector=spec["vector"],
             )
             catalog.add(replace(extra_catalog.table(spec["table"]), db=extra_db))
-        engine = Engine(db, catalog)
+        engine = Engine(db, catalog, dialect=corpus["dialect"])
         try:
             steps = [_run_step(engine, case["id"], step) for step in case["steps"]]
         finally:
@@ -320,9 +333,12 @@ def run_corpus(
     corpus_path: Path = CORPUS_PATH,
     *,
     write: bool = False,
-    receipt_path: Path = RECEIPT_PATH,
+    receipt_path: Path | None = None,
+    dialect: str | None = None,
 ) -> dict:
-    corpus = load_corpus(corpus_path)
+    corpus = load_corpus(corpus_path, dialect)
+    if receipt_path is None:
+        receipt_path = RECEIPT_PATHS[corpus["dialect"]]
     results = []
     with tempfile.TemporaryDirectory(prefix="mycelium-sql-corpus-") as temp:
         workdir = Path(temp)
@@ -357,15 +373,23 @@ def run_corpus(
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--corpus", type=Path, default=CORPUS_PATH)
-    parser.add_argument("--out", type=Path, default=RECEIPT_PATH)
+    parser.add_argument(
+        "--dialect",
+        choices=sorted(CORPUS_PATHS),
+        help="committed corpus to run (default: postgres)",
+    )
+    parser.add_argument("--corpus", type=Path)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--no-write", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    dialect = args.dialect or ("postgres" if args.corpus is None else None)
+    corpus_path = args.corpus or CORPUS_PATHS[dialect]
     receipt = run_corpus(
-        args.corpus,
+        corpus_path,
         write=not args.no_write,
         receipt_path=args.out,
+        dialect=dialect,
     )
     if args.json:
         print(json.dumps(receipt, indent=2, sort_keys=True))

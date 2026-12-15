@@ -36,6 +36,8 @@ mycelium serve-http ./corpus.npz --read-only --workers 4 --warm-index --port 808
 ```
 
 `--read-only` opens the database read-only and rejects writes with `42501`.
+`--sql-dialect postgres|mysql` selects the `/v1/query` grammar; the default is
+`postgres`. See [SQL.md](/mycelium/sql).
 `--cors` sets `Access-Control-Allow-Origin`; the default is `*`. `--max-body`
 limits request bodies and defaults to 1 MiB. `--max-concurrent` caps in-flight
 request handling; excess requests get `503` with code `53300` and
@@ -89,6 +91,15 @@ curl -s http://127.0.0.1:8080/v1/query \
     "params": ["acme"],
     "max_rows": 100
   }'
+```
+
+With `--sql-dialect mysql`, the same endpoint accepts backticks, `?`
+parameters, and `LIMIT offset, count`:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/query \
+  -H 'Content-Type: application/json' \
+  -d '{"sql": "SELECT `id` FROM `documents` LIMIT 1, 2"}'
 ```
 
 Response:

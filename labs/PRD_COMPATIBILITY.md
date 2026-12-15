@@ -1,10 +1,11 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C6 are done for the documented PostgreSQL slice.
-Aggregates, `GROUP BY`, joins, subqueries, CTEs, the `pg_catalog` compatibility
-views, index/constraint catalog rows, and the committed dialect corpus are done;
-additional dialects and the remaining catalog surface remain open.
+**Status:** active; C0-C7 are done for the documented PostgreSQL slice and the
+MySQL grammar adapter. Aggregates, `GROUP BY`, joins, subqueries, CTEs, the
+`pg_catalog` compatibility views, index/constraint catalog rows, `RETURNING`,
+and both committed dialect corpora are done; the MySQL wire protocol and the
+remaining Postgres-family surfaces remain open.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -13,21 +14,24 @@ additional dialects and the remaining catalog surface remain open.
 
 ## Agent brief
 
-- **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
-  Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** C7 dialect adapters. C4 joins, subqueries, CTEs, and the
-  `pg_catalog` compatibility views, including `pg_index`, `pg_constraint`, and
-  the primary-key index rows in `pg_class`, are live and gated by the committed
-  corpus in `sql/corpus/postgres/corpus.json`. L0/L2, `pgwire`, aggregates,
-  transactions/savepoints, the planner, the corpus, and the stage-2 JSON HTTP
-  surface are live.
+- **Build:** stage 1 is PostgreSQL SQL plus `pgwire`, with grammar adapters
+  such as MySQL over the same engine. Stage 2 is a Supabase-style HTTP surface.
+  SQLite is a separate lane in `PRD_SQLITE.md`.
+- **Start here:** C7. The MySQL grammar adapter is live and gated by
+  `sql/corpus/mysql/corpus.json`; it covers identifiers, parameters, comments,
+  `LIMIT offset, count`, `SHOW TABLES`, and a small function set. The next C7
+  slice is either another Postgres-family grammar or the separate MySQL wire
+  door; pick one and add its corpus first. C4 joins, subqueries, CTEs, and the
+  `pg_catalog` compatibility views are live and gated by
+  `sql/corpus/postgres/corpus.json`.
 - **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
-  implement SQLite here; add a dialect feature that the corpus cannot prove.
+  claim MySQL protocol or SQLSTATE parity from the grammar adapter; implement
+  SQLite here; add a dialect feature that the corpus cannot prove.
 - **Done when:** a Postgres client can connect, run the documented queries,
   including the measured join/subquery/CTE subset, and introspect the catalog,
-  with results matching the native API.
-- **Blocked by:** nothing; the corpus and client lane are in place. The next
-  feature slice is C7, not another C4 rewrite.
+  with results matching the native API; the MySQL adapter passes its corpus.
+- **Blocked by:** nothing; both corpora and the client lane are in place. The
+  next slice is another C7 door, not another C4 rewrite.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Thesis
@@ -103,11 +107,24 @@ reading or writing the SQLite file format.
 | --- | --- | --- |
 | SQLite | embedded/local, Cloudflare D1, single-file mental model | separate lane: `PRD_SQLITE.md` |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
-| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | later |
+| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter live; MySQL wire later |
 | Redshift | AWS warehouse SQL | later |
 | Athena/Trino | AWS federated/read-only SQL over S3 | later |
 | Spark SQL | AWS Glue/EMR analytics | later |
 | PartiQL | DynamoDB item queries | separate door, not SQL |
+
+### Adapter contract
+
+`mycelium/sql/dialect.py` is the only dialect switch. A `Dialect` changes
+tokenizer and parser behavior, not storage: identifier quotes, parameter
+markers, comments, string escapes, `LIMIT` spelling, and a small function and
+statement allowlist. The `Engine`, catalog, planner, WAL, and snapshot stay
+shared.
+
+A dialect ships only with a committed corpus under `sql/corpus/<dialect>/` and
+a receipt under `labs/data/`. The corpus must cover reads, writes, parameters,
+and an expected failure. A grammar adapter does not imply wire-protocol or
+SQLSTATE parity; those are separate gates.
 
 ### AWS
 
@@ -335,7 +352,8 @@ corpus. Do not let stage 2 delay `pgwire`.
 - SQLite dialect or file-format work in this PRD; see `PRD_SQLITE.md`.
 - Full Supabase platform parity (Auth, RLS, Realtime, Storage) unless stage 2
   explicitly approves it.
-- MySQL, Redshift, Athena, or Spark in stage 1.
+- MySQL wire protocol, Redshift, Athena, or Spark in stage 1. The MySQL
+  grammar adapter is a SQL-text door over `pgwire`, not MySQL protocol support.
 - Stored procedures, triggers, foreign keys, and user-defined functions.
 - Multi-writer or cross-shard transactions.
 - A general-purpose relational optimizer.
@@ -346,7 +364,9 @@ corpus. Do not let stage 2 delay `pgwire`.
 
 - A golden query corpus per dialect. The PostgreSQL corpus is committed at
   `sql/corpus/postgres/corpus.json` and runs with
-  `python -m experiments.sql_corpus`.
+  `python -m experiments.sql_corpus`; the MySQL corpus is at
+  `sql/corpus/mysql/corpus.json` and runs with
+  `python -m experiments.sql_corpus --dialect mysql`.
 - `sqllogictest`-style cases where applicable.
 - Parser fuzz tests for malformed SQL.
 - Planner tests for filter pushdown and vector index choice.
@@ -368,7 +388,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 75-case corpus |
 | C5 | transactions/savepoints within one shard | done for pgwire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views, primary-key index/constraint rows, and `RETURNING` shipped; additional dialect adapters next |
+| C7 | additional Postgres-family surfaces and dialects | `pg_catalog` compatibility views, primary-key index/constraint rows, `RETURNING`, and the MySQL grammar adapter shipped; MySQL wire and additional Postgres-family surfaces next |
 
 ## Open questions
 
@@ -404,4 +424,6 @@ SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 ```bash
 python -m experiments.sql_corpus
 # postgres corpus: 75/75 passed, 0 failed
+python -m experiments.sql_corpus --dialect mysql
+# mysql corpus: 15/15 passed, 0 failed
 ```

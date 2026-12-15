@@ -37,6 +37,7 @@ from .replication import (
     replicate,
 )
 from .sql.catalog import Catalog
+from .sql.dialect import DIALECTS
 from .sql.executor import Engine
 from .store import native
 from .store.kv import MyceliumKV
@@ -1228,6 +1229,7 @@ def cmd_serve_http(args) -> dict:
             preload=args.preload,
             native_in_workers=args.native_in_workers,
             calibration=calibration,
+            dialect=args.sql_dialect,
         )
         try:
             cluster.start()
@@ -1263,6 +1265,7 @@ def cmd_serve_http(args) -> dict:
         Catalog.from_store(
             db, table=args.table, key=args.key, vector=args.vector
         ),
+        dialect=args.sql_dialect,
     )
     server = HttpApiServer(
         db,
@@ -2031,6 +2034,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--no-preload", dest="preload", action="store_false")
     serve_http.add_argument("--read-only", action="store_true")
+    serve_http.add_argument(
+        "--sql-dialect",
+        choices=sorted(DIALECTS),
+        default="postgres",
+        help="SQL grammar dialect for /v1/query",
+    )
     serve_http.set_defaults(handler=cmd_serve_http)
 
     serve_snapshots = _command(

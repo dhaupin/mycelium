@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "dialect": "mysql",
+  "table": "documents",
+  "dim": 4,
+  "key": "id",
+  "vector": "embedding",
+  "rows": [
+    {
+      "key": "a",
+      "vector": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "payload": {
+        "tenant": "t1",
+        "title": "alpha",
+        "price": 10,
+        "tag": null
+      }
+    },
+    {
+      "key": "b",
+      "vector": [
+        0,
+        1,
+        0,
+        0
+      ],
+      "payload": {
+        "tenant": "t1",
+        "title": "beta",
+        "price": 20,
+        "tag": "x"
+      }
+    },
+    {
+      "key": "c",
+      "vector": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "payload": {
+        "tenant": "t2",
+        "title": "gamma",
+        "price": 30,
+        "tag": "y"
+      }
+    }
+  ],
+  "extra_tables": [
+    {
+      "table": "tenants",
+      "dim": 2,
+      "key": "id",
+      "vector": "embedding",
+      "rows": [
+        {
+          "key": "t1",
+          "vector": [
+            1,
+            0
+          ],
+          "payload": {
+            "name": "Tenant One",
+            "region": "us"
+          }
+        },
+        {
+          "key": "t2",
+          "vector": [
+            0,
+            1
+          ],
+          "payload": {
+            "name": "Tenant Two",
+            "region": "eu"
+          }
+        },
+        {
+          "key": "t3",
+          "vector": [
+            0.5,
+            0.5
+          ],
+          "payload": {
+            "name": "Tenant Three",
+            "region": "apac"
+          }
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "select-backticks",
+      "steps": [
+        {
+          "sql": "SELECT `id`, `title` FROM `documents` ORDER BY `id`",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ],
+              [
+                "c",
+                "gamma"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-limit-offset-comma",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-limit-question-params",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT ?, ?",
+          "params": [
+            1,
+            2
+          ],
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-hash-comment",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents # trailing comment\nORDER BY id LIMIT 1",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-question-params",
+      "steps": [
+        {
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+          "params": [
+            "t1"
+          ],
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-concat-ifnull",
+      "steps": [
+        {
+          "sql": "SELECT CONCAT(title, '-', id) AS label, IFNULL(tag, 'none') AS tag FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "label",
+              "tag"
+            ],
+            "rows": [
+              [
+                "alpha-a",
+                "none"
+              ],
+              [
+                "beta-b",
+                "x"
+              ],
+              [
+                "gamma-c",
+                "y"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "select-backslash-string",
+      "steps": [
+        {
+          "sql": "SELECT 'it\\'s' AS label",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "label"
+            ],
+            "rows": [
+              [
+                "it's"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-tables",
+      "steps": [
+        {
+          "sql": "SHOW TABLES",
+          "expect": {
+            "tag": "SHOW",
+            "columns": [
+              "Tables_in_mycelium"
+            ],
+            "rows": [
+              [
+                "documents"
+              ],
+              [
+                "tenants"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "insert-backticks",
+      "steps": [
+        {
+          "sql": "INSERT INTO `documents` (`id`, `embedding`, `tenant`, `title`, `price`) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, title, price FROM documents WHERE id = ?",
+          "params": [
+            "d"
+          ],
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "title",
+              "price"
+            ],
+            "rows": [
+              [
+                "d",
+                "delta",
+                40
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "insert-question-params",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES (?, ?, ?, ?, ?)",
+          "params": [
+            "d",
+            "[0,0,0,1]",
+            "t2",
+            "delta",
+            40
+          ],
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                4
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-question-params",
+      "steps": [
+        {
+          "sql": "UPDATE documents SET price = ? WHERE id = ?",
+          "params": [
+            25,
+            "b"
+          ],
+          "expect": {
+            "tag": "UPDATE 1"
+          }
+        },
+        {
+          "sql": "SELECT id, price FROM documents WHERE id = ?",
+          "params": [
+            "b"
+          ],
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "price"
+            ],
+            "rows": [
+              [
+                "b",
+                25
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-backticks",
+      "steps": [
+        {
+          "sql": "DELETE FROM `documents` WHERE `id` = 'c'",
+          "expect": {
+            "tag": "DELETE 1"
+          }
+        },
+        {
+          "sql": "SELECT count(*) AS n FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                2
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-backticks",
+      "steps": [
+        {
+          "sql": "SELECT d.id, t.name FROM `documents` AS d JOIN `tenants` AS t ON d.tenant = t.id ORDER BY d.id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "name"
+            ],
+            "rows": [
+              [
+                "a",
+                "Tenant One"
+              ],
+              [
+                "b",
+                "Tenant One"
+              ],
+              [
+                "c",
+                "Tenant Two"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "group-by-backticks",
+      "steps": [
+        {
+          "sql": "SELECT `tenant`, COUNT(*) AS n, SUM(`price`) AS total FROM `documents` GROUP BY `tenant` ORDER BY `tenant`",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "n",
+              "total"
+            ],
+            "rows": [
+              [
+                "t1",
+                2,
+                30
+              ],
+              [
+                "t2",
+                1,
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-column",
+      "steps": [
+        {
+          "sql": "SELECT missing FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42703",
+            "message": "column does not exist"
+          }
+        }
+      ]
+    }
+  ]
+}

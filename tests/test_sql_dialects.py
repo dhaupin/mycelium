@@ -1,0 +1,126 @@
+import pytest
+
+from mycelium import MyceliumDB
+from mycelium.sql import Engine, SQLError, get_dialect
+from mycelium.sql.catalog import Catalog
+from mycelium.sql.parser import SQLSyntaxError, parse, split_statements
+
+
+@pytest.fixture()
+def engine(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "dialect.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"tenant": "t1", "title": "alpha", "tag": None})
+    db.put("b", [0, 1, 0, 0], {"tenant": "t1", "title": "beta", "tag": "x"})
+    db.put("c", [0, 0, 1, 0], {"tenant": "t2", "title": "gamma", "tag": "y"})
+    catalog = Catalog.from_store(db)
+    yield Engine(db, catalog, dialect="mysql")
+    db.close()
+
+
+def test_dialect_lookup():
+    assert get_dialect(None).name == "postgres"
+    assert get_dialect("postgresql").name == "postgres"
+    assert get_dialect("mariadb").name == "mysql"
+    with pytest.raises(ValueError, match="unknown SQL dialect"):
+        get_dialect("oracle")
+
+
+def test_mysql_backticks_and_limit_comma():
+    statement = parse(
+        "SELECT `id`, `title` FROM `documents` ORDER BY `id` LIMIT 1, 2",
+        "mysql",
+    )
+    assert statement.table == "documents"
+    assert [item.expression.name for item in statement.items] == ["id", "title"]
+    assert statement.limit.value == 2
+    assert statement.offset.value == 1
+
+
+def test_mysql_question_params_and_hash_comment():
+    statement = parse(
+        "SELECT id FROM documents # ignored\nWHERE tenant = ? AND title = ?",
+        "mysql",
+    )
+    assert statement.where.left.right.name == 1
+    assert statement.where.right.right.name == 2
+
+
+def test_mysql_backslash_strings():
+    statement = parse("SELECT 'it\\'s' AS label", "mysql")
+    assert statement.items[0].expression.value == "it's"
+
+
+def test_postgres_rejects_mysql_grammar():
+    with pytest.raises(SQLSyntaxError):
+        parse("SELECT `id` FROM documents", "postgres")
+    with pytest.raises(SQLSyntaxError):
+        parse("SELECT id FROM documents LIMIT 1, 2", "postgres")
+    statement = parse("SELECT 'a\\nb' AS label", "postgres")
+    assert statement.items[0].expression.value == "a\\nb"
+
+
+def test_split_statements_uses_dialect_quotes_and_comments():
+    pieces = split_statements(
+        "SELECT `a;b` FROM documents # comment; still comment\n; SELECT 2",
+        "mysql",
+    )
+    assert pieces == [
+        "SELECT `a;b` FROM documents # comment; still comment",
+        "SELECT 2",
+    ]
+
+
+def test_mysql_engine_queries(engine):
+    result = engine.execute(
+        "SELECT `id`, CONCAT(`title`, '-', `id`) AS label, "
+        "IFNULL(`tag`, 'none') AS tag FROM `documents` ORDER BY `id`"
+    )
+    assert [column.name for column in result.columns] == ["id", "label", "tag"]
+    assert result.rows == (
+        ("a", "alpha-a", "none"),
+        ("b", "beta-b", "x"),
+        ("c", "gamma-c", "y"),
+    )
+
+    result = engine.execute(
+        "SELECT id FROM documents ORDER BY id LIMIT ?, ?", [1, 2]
+    )
+    assert result.rows == (("b",), ("c",))
+
+    result = engine.execute("SHOW TABLES")
+    assert [column.name for column in result.columns] == ["Tables_in_mycelium"]
+    assert result.rows == (("documents",),)
+
+
+def test_postgres_rejects_mysql_ifnull(engine):
+    postgres = Engine(engine.db, engine.catalog)
+    with pytest.raises(SQLError, match="function does not exist"):
+        postgres.execute("SELECT IFNULL(tag, 'none') FROM documents")
+
+
+def test_mysql_engine_writes(engine):
+    engine.execute(
+        "INSERT INTO `documents` (`id`, `embedding`, `title`) "
+        "VALUES (?, ?, ?)",
+        ["d", "[0,0,0,1]", "delta"],
+    )
+    engine.execute("UPDATE documents SET title = ? WHERE id = ?", ["delta2", "d"])
+    result = engine.execute(
+        "SELECT id, title FROM documents WHERE id = ?", ["d"]
+    )
+    assert result.rows == (("d", "delta2"),)
+
+    engine.execute("DELETE FROM `documents` WHERE `id` = ?", ["d"])
+    assert engine.execute("SELECT count(*) AS n FROM documents").rows == ((3,),)
+
+
+def test_describe_uses_dialect(engine):
+    columns = engine.describe("SELECT `id`, `title` FROM `documents`")
+    assert [column.name for column in columns] == ["id", "title"]

@@ -5,6 +5,9 @@
 The server uses trust authentication. Writes are enabled by default; pass
 `--read-only` to serve a read-only database. Bind it to localhost or a trusted
 network only.
+
+`--dialect` selects the SQL grammar (`postgres` or `mysql`). The wire protocol
+stays PostgreSQL v3 either way; MySQL clients cannot connect.
 """
 
 from __future__ import annotations
@@ -15,18 +18,27 @@ import json
 
 from ..db import MyceliumDB
 from .catalog import Catalog
+from .dialect import DIALECTS
 from .executor import Engine
 from .pgwire import PgServer
 
 
 def build_engine(
-    path, table: str, key: str, vector: str, *, readonly: bool = False, budget=None
+    path,
+    table: str,
+    key: str,
+    vector: str,
+    *,
+    readonly: bool = False,
+    budget=None,
+    dialect: str = "postgres",
 ) -> Engine:
     db = MyceliumDB.open(path, readonly=readonly)
     return Engine(
         db,
         Catalog.from_store(db, table=table, key=key, vector=vector),
         budget=budget,
+        dialect=dialect,
     )
 
 
@@ -44,6 +56,12 @@ def main(argv=None) -> int:
         help="reject INSERT, UPDATE, and DELETE",
     )
     parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
+    parser.add_argument(
+        "--dialect",
+        choices=sorted(DIALECTS),
+        default="postgres",
+        help="SQL grammar dialect",
+    )
     args = parser.parse_args(argv)
 
     budget = None
@@ -59,9 +77,13 @@ def main(argv=None) -> int:
         args.vector,
         readonly=args.read_only,
         budget=budget,
+        dialect=args.dialect,
     )
     server = PgServer(engine, args.host, args.port)
-    print(f"mycelium sql: table {args.table} on {args.host}:{args.port}")
+    print(
+        f"mycelium sql: table {args.table} dialect {args.dialect} "
+        f"on {args.host}:{args.port}"
+    )
     try:
         asyncio.run(server.serve_forever())
     except KeyboardInterrupt:
