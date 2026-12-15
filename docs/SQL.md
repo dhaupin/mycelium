@@ -559,4 +559,6 @@ python -m experiments.connector_matrix --check
 Supported pairs are `sql.pgwire` x `sql.postgres`,
 `sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`, and `http.api` x
 all three adapters. `sqlite_file` / embedded remains out of scope. See
-`labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`.
+`labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`. The extension contracts are in
+[Extension contracts](/mycelium/extensions), [Adapters](/mycelium/adapters),
+[Connectors](/mycelium/connectors), and [`/srv` and EFI](/mycelium/srv).

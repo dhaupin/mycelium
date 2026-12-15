@@ -1,7 +1,7 @@
 # PRD - adapters, connectors, and process bridges
 
 **Version:** 0.3
-**Status:** implemented for AC1-AC11
+**Status:** implemented for AC1-AC12
 **Owner:** unassigned
 **Updated:** 2026-12-15
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md), [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_REPO.md](PRD_REPO.md), [docs/SQL.md](../docs/SQL.md), [docs/SUBAGENTS.md](../docs/SUBAGENTS.md), [DECISIONS.md](DECISIONS.md)
@@ -14,7 +14,9 @@
 - **Start here:** AC0 is this PRD and inventory. AC1-AC8 built the first SQL
   family. AC9 corrects the boundary: adapters and connectors move to the engine
   root and become family registries. AC11 retires the old `mycelium/sql/`
-  package and absorbs it into those families.
+  package and absorbs it into those families. AC12 adds the public spec,
+  JSON schemas, and guides that gate new adapter, connector, and `/srv`
+  families.
 - **Do not:** fork `parser.py`, `planner.py`, or `executor.py` per dialect; add
   Julia to the base install or required CI; claim SQLite file-format
   compatibility; implement auth/TLS in the first slice; add a second storage
@@ -22,8 +24,9 @@
 - **Done when:** SQL, SQLite, PostgreSQL, MySQL, and future surfaces are
   registered families under `mycelium/adapters/` and `mycelium/connectors/`;
   `mycelium/sql/` no longer exists; the connector-by-adapter matrix is
-  committed; the D1 handler and SQLite affinity have named homes; and a `/srv`
-  contract test exists without a required Julia dependency.
+  committed; the D1 handler and SQLite affinity have named homes; a `/srv`
+  contract test exists without a required Julia dependency; and adapter,
+  connector, and `/srv` manifests pass the committed schemas.
 - **Read next:** [docs/SQL.md](../docs/SQL.md) for the SQL family,
   [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for the SQL lane, and
   [PRD_SQLITE.md](PRD_SQLITE.md) for the SQLite/D1 boundary.
@@ -98,7 +101,7 @@ The current code still has honest mixed pieces:
 
 ### Implementation status (2026-12-15)
 
-AC1-AC11 are implemented:
+AC1-AC12 are implemented:
 
 - `mycelium/adapters/` owns the generic `Adapter` contract, the registry, and
   family registration. `adapters/sql/` contains PostgreSQL, MySQL, and SQLite
@@ -123,6 +126,10 @@ AC1-AC11 are implemented:
 - `srv/CONTRACT.md`, `srv/efi/`, `srv/python/`, and `srv/julia/` document and
   implement the process contract. The Julia sidecar is optional and mirrors
   `l2_topk`; it is not a base dependency or required CI path.
+- AC12 adds `schemas/adapter.schema.json`, `schemas/connector.schema.json`, and
+  `schemas/srv.schema.json`; runtime validation in the three base contracts;
+  `scripts/check_extensions.py`; and the guides `docs/EXTENSIONS.md`,
+  `docs/ADAPTERS.md`, `docs/CONNECTORS.md`, and `docs/SRV.md`.
 
 The parser and executor still branch on `dialect.name` in places. Moving those
 branches behind adapter methods is follow-on work, not a claim that the engine
@@ -352,6 +359,7 @@ needs a Julia toolchain in the base install or cannot match the Python result.
 | AC9 | Correct the ownership boundary: move adapters and connectors to the engine root, namespace ids, and make SQL a family | AC1-AC8 | `tests/test_connectors.py`; `tests/test_connector_matrix.py`; matrix receipt |
 | AC10 | Update `AGENTS.md`, `docs/SQL.md`, `TASKS.md`, and the PRD with the final boundaries | AC2-AC9 | docs check; task handoff |
 | AC11 | Retire `mycelium/sql/`: move grammar, planner, catalog, executor, types, and dialect into `adapters/sql/`; move wire servers and the runner into `connectors/sql/`; remove the old package | AC9-AC10 | `python -m pytest -q`; all SQL corpora and receipts; `python -m mycelium.connectors.sql --help`; no `mycelium/sql/` imports |
+| AC12 | Publish the adapter, connector, and `/srv` specs, JSON schemas, and guides; validate manifests at registration and in CI | AC9-AC11 | `python scripts/check_extensions.py`; `tests/test_extension_contracts.py`; docs check |
 
 ## Acceptance evidence
 
@@ -369,6 +377,7 @@ python -m experiments.mysql_wire_receipt
 python -m experiments.mysql_prepared_receipt
 python -m experiments.connector_matrix --check
 python -m mycelium.connectors.sql --help
+python scripts/check_extensions.py
 python scripts/check_docs.py
 python scripts/check_release.py
 git diff --check
@@ -385,6 +394,8 @@ And these remain true:
 - A non-SQL adapter and connector can be registered without editing SQL.
 - `mycelium/sql/` does not exist, and `python -m mycelium.connectors.sql` is the
   SQL runner.
+- Every built-in adapter, connector, and `/srv` manifest passes its committed
+  schema, and an invalid manifest fails at construction or registration.
 
 ## Risks
 
@@ -399,6 +410,7 @@ And these remain true:
 | EFI becomes arbitrary code execution | Typed function registry; no public eval; loopback + token + bounds |
 | Connector x adapter matrix explodes | Capability flags; fail closed; every pair needs a receipt |
 | Host-side Vant terms collide with engine terms | Keep engine packages under `mycelium/adapters` and `mycelium/connectors`; leave `integrations/vant` unchanged |
+| Schemas drift from the runtime manifests | Generate the manifests from the runtime objects and gate them in CI with `scripts/check_extensions.py` |
 
 ## Open questions
 
@@ -415,10 +427,12 @@ And these remain true:
 
 ## Handoff
 
-- What changed: AC1-AC11 are implemented. Adapters and connectors are engine
+- What changed: AC1-AC12 are implemented. Adapters and connectors are engine
   peers under `mycelium/adapters/` and `mycelium/connectors/`; SQL is a family.
   `mycelium/sql/` is retired; the SQL engine lives in `adapters/sql/` and the
-  wire servers and runner live in `connectors/sql/`.
+  wire servers and runner live in `connectors/sql/`. The three extension
+  surfaces now have specs, JSON schemas, runtime validation, guides, and a CI
+  gate.
 - Next unblocked task: extract the remaining parser/executor `dialect.name`
   branches behind `SqlAdapter` methods. The package move does not remove those
   branches.
@@ -437,4 +451,5 @@ And these remain true:
 - [x] Open questions are real decisions, not todos.
 - [x] Linked from `PRD_INDEX.md` and `labs/README.md`.
 - [x] AC11 records the retirement of `mycelium/sql/`.
+- [x] AC12 records the extension schemas, guides, and gate.
 - [x] Added to `TASKS.md` when work starts.

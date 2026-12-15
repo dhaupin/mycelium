@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .base import Adapter
+from .base import Adapter, validate_adapter
 from .sql import (
     MYSQL_ADAPTER,
     POSTGRES_ADAPTER,
@@ -20,6 +20,7 @@ _ALIASES = dict(SQL_ALIASES)
 def register_adapter(adapter: Adapter, *, replace: bool = False) -> Adapter:
     if not isinstance(adapter, Adapter):
         raise TypeError("adapter must be an Adapter")
+    validate_adapter(adapter)
     if adapter.id in ADAPTERS and not replace:
         raise ValueError(f"adapter already registered: {adapter.id!r}")
     ADAPTERS[adapter.id] = adapter
@@ -54,6 +55,10 @@ def adapter_families() -> list[str]:
     return sorted({adapter.family for adapter in ADAPTERS.values()})
 
 
+def adapter_manifest() -> list[dict]:
+    return [ADAPTERS[key].describe() for key in sorted(ADAPTERS)]
+
+
 __all__ = [
     "ADAPTERS",
     "Adapter",
@@ -64,7 +69,9 @@ __all__ = [
     "SqlAdapter",
     "adapter_families",
     "adapter_for",
+    "adapter_manifest",
     "get_adapter",
     "get_sql_adapter",
     "register_adapter",
+    "validate_adapter",
 ]

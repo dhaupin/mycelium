@@ -3,6 +3,10 @@
 `/srv` is the optional out-of-process sidecar layer from
 `labs/PRD_CONNECTORS.md`. It is a process boundary, not a second database.
 
+The extension guide is [docs/SRV.md](../docs/SRV.md). The function manifest is
+validated by [schemas/srv.schema.json](../schemas/srv.schema.json) and
+`python scripts/check_extensions.py`.
+
 ## Rules
 
 - Bind to loopback by default.
@@ -39,5 +43,6 @@ vector as Python. Julia is not a base dependency.
 
 EFI means typed external functions served by a sidecar. The registry is closed:
 a name is either registered or rejected. `eval`, `exec`, `system`, `run`,
-`include`, and `require` are reserved and never callable. See
-`srv/efi/README.md`.
+`include`, and `require` are reserved and never callable. `SrvRegistry.call()`
+validates arguments against `input_schema` before the handler and the result
+against `output_schema` after it. See `srv/efi/README.md`.

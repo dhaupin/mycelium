@@ -150,6 +150,20 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
 DB contract is in
 [docs/DB.md](docs/DB.md); the package bar is in [docs/PACKAGE.md](docs/PACKAGE.md).
 
+## Extend
+
+The runtime stays small because optional surfaces register through three
+folders: `mycelium/adapters/` for semantics and dialects,
+`mycelium/connectors/` for protocols and transports, and `mycelium/srv/` for
+typed sidecar functions. The contracts and JSON schemas are in
+[docs/EXTENSIONS.md](docs/EXTENSIONS.md); the gate is
+`python scripts/check_extensions.py`.
+
+- [Adapter contract](docs/ADAPTERS.md)
+- [Connector contract](docs/CONNECTORS.md)
+- [`/srv` and EFI](docs/SRV.md)
+- [Extension schemas](schemas/README.md)
+
 ## What is real
 
 **Shipping today**

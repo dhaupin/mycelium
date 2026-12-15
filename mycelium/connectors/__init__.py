@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from .base import Binding, Connector, ConnectorSpec, Principal, Session
+from .base import (
+    Binding,
+    Connector,
+    ConnectorSpec,
+    Principal,
+    Session,
+    validate_connector,
+    validate_connector_spec,
+)
 from .http_api import HttpApiConnector
 from .sql import (
     D1Connector,
@@ -23,6 +31,7 @@ _ALIASES.update({"http": "http.api", "http_api": "http.api"})
 def register_connector(connector: Connector, *, replace: bool = False) -> Connector:
     if not isinstance(connector, Connector):
         raise TypeError("connector must be a Connector")
+    validate_connector(connector)
     if connector.id in CONNECTORS and not replace:
         raise ValueError(f"connector already registered: {connector.id!r}")
     CONNECTORS[connector.id] = connector
@@ -41,6 +50,10 @@ def get_connector(value: str) -> Connector:
 
 def connector_families() -> list[str]:
     return sorted({connector.family for connector in CONNECTORS.values()})
+
+
+def connector_manifest() -> list[dict]:
+    return [CONNECTORS[key].describe() for key in sorted(CONNECTORS)]
 
 
 def connector_matrix() -> list[dict]:
@@ -81,7 +94,10 @@ __all__ = [
     "SchemaBinding",
     "Session",
     "connector_families",
+    "connector_manifest",
     "connector_matrix",
     "get_connector",
     "register_connector",
+    "validate_connector",
+    "validate_connector_spec",
 ]

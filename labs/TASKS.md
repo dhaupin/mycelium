@@ -1,11 +1,13 @@
 # TASKS
 
 Last updated: 2026-12-15
-Current focus: AC1-AC11 are implemented on `hypha/retire-sql-package`:
+Current focus: AC1-AC12 are implemented on `hypha/retire-sql-package`:
 `mycelium/sql/` is retired, SQL engine internals live under
 `mycelium/adapters/sql/`, and wire servers plus the runner live under
-`mycelium/connectors/sql/`. Next is extracting the remaining parser/executor
-`dialect.name` branches.
+`mycelium/connectors/sql/`. The adapter, connector, and `/srv` surfaces now have
+specs, JSON schemas, runtime validation, guides, and a CI gate. Next is
+extracting the remaining parser/executor `dialect.name` branches.
+
 T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
 affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
 (vectorized D4 batch build) is done.
@@ -395,6 +397,7 @@ future hypha work must not reuse the branch name.
 | AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py`; PR #103 |
 | AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
 | AC11 | Retire `mycelium/sql/` | done | SQL dialect, types, parser, planner, catalog, and executor moved to `mycelium/adapters/sql/`; pgwire/MySQL servers, D1, and the runner moved to `mycelium/connectors/sql/`; old package and shim removed; `python -m mycelium.connectors.sql`; guard test `tests/test_sql_layout.py`; all SQL corpora and receipts pass |
+| AC12 | Extension specs, schemas, and docs | done | `schemas/adapter.schema.json`, `connector.schema.json`, and `srv.schema.json`; runtime validation for ids, family prefixes, versions, JSON-safe manifests, ports, bindings, and typed srv args/results; `scripts/check_extensions.py` in CI; guides `docs/EXTENSIONS.md`, `ADAPTERS.md`, `CONNECTORS.md`, `SRV.md`; tests `tests/test_extension_contracts.py` |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -3603,3 +3606,28 @@ the registry publish itself is not exercised without the PyPI bootstrap.
 - Linked the PRD from `PRD_INDEX.md` and `labs/README.md`.
 - Not done: no code moved; no new dependency; no auth/TLS work.
 - Next: AC1 scaffold.
+
+
+## 2026-12-15 - AC12: extension specs, schemas, and docs
+
+- `mycelium/adapters/base.py`, `mycelium/connectors/base.py`, and
+  `mycelium/srv/contract.py` now validate at construction or registration:
+  namespaced ids, family prefixes, versions, JSON-safe manifests, capability
+  flags, ports, bindings, and typed srv args/results.
+- `mycelium/validation.py` is the shared finite JSON-tree check. The srv
+  registry validates `input_schema` before the handler and `output_schema`
+  after it; bad input is `EFI_BAD_ARGUMENT` (400) and bad output is
+  `EFI_BAD_OUTPUT` (500).
+- `schemas/adapter.schema.json`, `schemas/connector.schema.json`, and
+  `schemas/srv.schema.json` are the machine-readable manifests.
+  `scripts/check_extensions.py` validates the built-ins and runs in CI.
+- Guides: `docs/EXTENSIONS.md` routes the three surfaces;
+  `docs/ADAPTERS.md`, `docs/CONNECTORS.md`, and `docs/SRV.md` give the
+  contracts, examples, gates, and no-gos.
+- Evidence: `tests/test_extension_contracts.py` covers accepted and rejected
+  manifests plus the schema gate; `python scripts/check_extensions.py` reports
+  3 adapters, 4 connectors, and 1 srv manifest.
+- Not done: no external adapter/connector package, no signing/registry service,
+  and no auth/TLS claim.
+- Next: extract the remaining parser/executor `dialect.name` branches behind
+  `SqlAdapter` methods.

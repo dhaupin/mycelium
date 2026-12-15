@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.creadev.org/schemas/connector.schema.json",
+  "title": "Mycelium connector manifest",
+  "description": "The JSON-safe description returned by Connector.describe().",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "family",
+    "transport",
+    "default_port",
+    "default_adapter",
+    "description"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$",
+      "description": "Namespaced id: <family>.<name>."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "family": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "transport": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "default_port": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "default_adapter": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "sql.pgwire",
+      "version": 1,
+      "family": "sql",
+      "transport": "tcp",
+      "default_port": 5432,
+      "default_adapter": "sql.postgres",
+      "description": "PostgreSQL frontend/backend protocol"
+    }
+  ]
+}

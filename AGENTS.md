@@ -31,6 +31,7 @@ Read first:
 - [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
 - [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents
 - [docs/NATIVE.md](./docs/NATIVE.md) - optional PyO3 codec and `MYCELIUM_NATIVE` modes
+- [docs/EXTENSIONS.md](./docs/EXTENSIONS.md) - adapter, connector, and `/srv` contracts, schemas, and gates
 
 ## What this repo is
 
@@ -204,6 +205,7 @@ packs/public/            site-owned extension packs; packstruct lints, poststruc
 tests/                    Python tests
 labs/                     PRD, tasks, laws, decisions, reports, lane program
 docs/                     findings + lane documentation
+schemas/                  adapter, connector, and /srv JSON schemas
 web/dist/                 generated site output; ignored, never committed
 CHANGELOG.md              Keep a Changelog
 DEPLOY.md                 deploy/release runbook
@@ -215,6 +217,7 @@ DEPLOY.md                 deploy/release runbook
 python -m pytest -q
 python scripts/check_docs.py
 python scripts/check_release.py
+python scripts/check_extensions.py
 python scripts/check_published.py
 python3 integrations/vant/srv/mycelium-sidecar/test_mycelium_sidecar.py
 python -m examples.quickstart
@@ -894,6 +897,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- AC12: extension contracts are explicit. `mycelium/adapters/base.py`,
+  `mycelium/connectors/base.py`, and `mycelium/srv/contract.py` validate
+  namespaced ids, family prefixes, versions, JSON-safe manifests, ports,
+  bindings, and typed srv args/results. `schemas/adapter.schema.json`,
+  `schemas/connector.schema.json`, and `schemas/srv.schema.json` are the
+  machine-readable manifests; `scripts/check_extensions.py` gates the built-ins
+  in CI. Guides: `docs/EXTENSIONS.md`, `docs/ADAPTERS.md`,
+  `docs/CONNECTORS.md`, `docs/SRV.md`. Tests:
+  `tests/test_extension_contracts.py`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers

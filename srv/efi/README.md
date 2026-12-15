@@ -13,7 +13,11 @@ The Python implementation is `mycelium.srv.efi.builtin_registry()`:
 
 `mycelium.srv.contract.SrvRegistry` rejects duplicate names, invalid names, and
 the reserved names `eval`, `exec`, `system`, `run`, `include`, and `require`.
-The Julia sidecar mirrors `echo` and `l2_topk`.
+It validates `args` against `input_schema` and the handler result against
+`output_schema`. The Julia sidecar mirrors `echo` and `l2_topk`.
+
+The full contract is [docs/SRV.md](../../docs/SRV.md); the manifest schema is
+[schemas/srv.schema.json](../../schemas/srv.schema.json).
 
 ## Example
 

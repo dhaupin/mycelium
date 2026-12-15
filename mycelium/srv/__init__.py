@@ -7,6 +7,7 @@ from .contract import (
     SrvError,
     SrvFunction,
     SrvRegistry,
+    validate_srv_function,
 )
 from .efi import builtin_registry
 
@@ -18,4 +19,5 @@ __all__ = [
     "SrvFunction",
     "SrvRegistry",
     "builtin_registry",
+    "validate_srv_function",
 ]

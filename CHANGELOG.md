@@ -24,6 +24,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `mycelium/adapters/sql/`; the wire servers and runner move to
   `mycelium/connectors/sql/`. The matrix receipt is
   `labs/data/connector_matrix.json`.
+- **Extension specs, schemas, and gates (AC12).** Adapter, connector, and
+  `/srv` manifests now validate namespaced ids, family prefixes, versions,
+  JSON-safe metadata, capability flags, ports, bindings, and typed srv
+  arguments and results at construction or registration. Committed JSON
+  schemas live in `schemas/`; `scripts/check_extensions.py` gates every built-in
+  manifest in CI. Guides: `docs/EXTENSIONS.md`, `docs/ADAPTERS.md`,
+  `docs/CONNECTORS.md`, and `docs/SRV.md`. Tests:
+  `tests/test_extension_contracts.py`.
 - **SQL transactions and savepoints (T178).** pgwire connections now fork a
   connection-local engine, so `BEGIN`/`START TRANSACTION`, `COMMIT`,
   `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes
