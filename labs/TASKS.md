@@ -4141,6 +4141,11 @@ SQ12 setters.
   - Receipts: `publish declare` reproduces the lane byte for byte on a second
     run, `coreforge check` 28 gates / 12 skipped, `check_docs.py` 246 files
     clean, `generate_releases.py --check` matches, the release tests 28 pass.
+  - **`check` is not `sync --check`.** The first push of this branch red both
+    the `web` and `sync-check` jobs on one drifted file: a `site.config.js` edit
+    needs `coreforge sync` to regenerate `web/src/site.config.js`, and
+    `coreforge check` does not look at the derived surfaces. Run both after a
+    config edit.
   - **Watch:** the npm verify leg compares the served tarball to `npm pack` of
     the checkout, and that pack set is npm-version sensitive - npm 10 and 11
     include `integrations/vant/README.md`, npm 12 omits it. The lane pins
