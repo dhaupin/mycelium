@@ -30,7 +30,9 @@ database use and failure. The shared byte contract is in
   [LANES.md](/mycelium/lanes).
 - **Snapshot layout.** `persist_index=False` omits the saved index arrays and
   rebuilds them from the codes on open; `snapshot_compresslevel` accepts 0-9.
-  The default still persists the index at level 6.
+  The default still persists the index at level 6. On IVF lanes,
+  `persist_q8=False` omits the warmed int8 scan matrix and falls back to the
+  float32 decode on the next open; the default is `True`.
 - **Compact storage.** Vector rows keep their input `float32` or `float64`
   width; compact snapshots record `vector_dtype` and restore that width. E8 IVF
   codes use the smallest safe integer dtype (`int8`, `int16`, `int32`, or

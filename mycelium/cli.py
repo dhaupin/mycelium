@@ -47,7 +47,7 @@ EXIT_NOT_FOUND = 3
 EXIT_LOCKED = 4
 EXIT_INTEGRITY = 5
 
-INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
+INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf", "graph")
 # Static so importing mycelium.cli never loads mycelium_ext.
 SQL_DIALECT_CHOICES = ("postgres", "mysql", "sqlite")
 CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4", "scalar-int8")

@@ -924,7 +924,14 @@ class MyceliumDB:
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
             raise ValueError("k must be a positive integer")
-        return [self.search(vector, k=k, **kwargs) for vector in vectors]
+        where = kwargs.pop("where", None)
+        source = kwargs.pop("source", None)
+        if where is None and source is None:
+            return self.store.nearest_batch(vectors, k=k, **kwargs)
+        return [
+            self.search(vector, k=k, where=where, source=source, **kwargs)
+            for vector in vectors
+        ]
 
     def search_with_budget(
         self,

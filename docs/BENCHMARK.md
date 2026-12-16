@@ -53,7 +53,7 @@ Every result has `schema: "mycelium-scale-run@1"` and these top-level fields:
 | `code_version` | package version; scale receipts add a commit suffix |
 | `corpus` | name, dim, count, hash/seed |
 | `lane` | codec plus search profile |
-| `index` | resolved index: `flat`, `ivf`, `e8ivf`, `d4`, `d4pq`, `e8pq` |
+| `index` | resolved index: `flat`, `ivf`, `e8ivf`, `d4`, `d4pq`, `e8pq`; optional `graph` |
 | `hardware` | CPU, cores, RAM, disk |
 | `runtime` | Python, native on/off, Node version |
 | `metrics` | recall, QPS, percentiles, RSS, build, bytes |

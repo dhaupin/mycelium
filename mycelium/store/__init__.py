@@ -2,6 +2,7 @@
 
 from .d4_index import D4Index, D4PQIndex, D4ProductQuantizer
 from .e8_index import E8IVFPQIndex, E8PQIndex, E8ProductQuantizer, code_bits
+from .graph import GraphIndex
 from .ivf import D4IVFPQIndex, kmeans
 from .kv import FlatIndex, Match, MyceliumKV
 from .lane_scope import PRIVATE, PUBLIC
@@ -23,6 +24,7 @@ __all__ = [
     "E8IVFPQIndex",
     "E8PQIndex",
     "E8ProductQuantizer",
+    "GraphIndex",
     "FlatIndex",
     "LaneSpec",
     "SearchSpec",

@@ -212,6 +212,17 @@ def _shard_command(
         command.extend(["--nlist", str(args.nlist)])
     if getattr(args, "candidates", None) is not None:
         command.extend(["--candidates", str(args.candidates)])
+    if args.index == "graph":
+        command.extend(
+            [
+                "--graph-m",
+                str(getattr(args, "graph_m", 16)),
+                "--graph-ef-construction",
+                str(getattr(args, "graph_ef_construction", 200)),
+                "--graph-ef-search",
+                str(getattr(args, "graph_ef_search", 128)),
+            ]
+        )
     if args.compact:
         command.append("--compact")
     if getattr(args, "warm_index", False):
@@ -250,6 +261,10 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
         storage["nlist"] = args.nlist
     if getattr(args, "candidates", None) is not None:
         storage["candidates"] = args.candidates
+    if args.index == "graph":
+        storage["m"] = int(getattr(args, "graph_m", 16))
+        storage["ef_construction"] = int(getattr(args, "graph_ef_construction", 200))
+        storage["ef_search"] = int(getattr(args, "graph_ef_search", 128))
     entries = []
     first_meta = None
     if resume and meta_path.is_file():
@@ -490,16 +505,33 @@ def search_shards(args, entries, query, truth, k: int):
         search_kwargs = {}
         if args.nprobe is not None and store.index_name in ("ivf", "e8ivf"):
             search_kwargs["nprobe"] = int(args.nprobe)
+        if store.index_name == "graph":
+            search_kwargs["ef_search"] = int(
+                getattr(args, "graph_ef_search", 128)
+            )
         if (
             getattr(args, "candidates", None) is not None
             and store.index_name in ("ivf", "e8ivf")
         ):
             search_kwargs["candidates"] = int(args.candidates)
-        for position, vector in enumerate(query):
+        if getattr(args, "batch_queries", False):
             started = time.perf_counter()
-            for match in store.nearest(vector, k=k, **search_kwargs):
-                matches_by_query[position].append((match.distance, match.key, number))
-            latencies[position] += (time.perf_counter() - started) * 1000
+            results = store.nearest_batch(query, k=k, **search_kwargs)
+            per_query_ms = (time.perf_counter() - started) * 1000 / max(1, len(query))
+            for position, matches in enumerate(results):
+                for match in matches:
+                    matches_by_query[position].append(
+                        (match.distance, match.key, number)
+                    )
+                latencies[position] += per_query_ms
+        else:
+            for position, vector in enumerate(query):
+                started = time.perf_counter()
+                for match in store.nearest(vector, k=k, **search_kwargs):
+                    matches_by_query[position].append(
+                        (match.distance, match.key, number)
+                    )
+                latencies[position] += (time.perf_counter() - started) * 1000
         del store
         gc.collect()
         if max_rss and _rss_mb() > max_rss:
@@ -523,7 +555,11 @@ def search_shards(args, entries, query, truth, k: int):
         "p99_ms": round(float(np.percentile(ordered, 99)), 4) if len(ordered) else 0.0,
         "max_ms": round(float(ordered[-1]), 4) if len(ordered) else 0.0,
         "cold_start_ms": round(cold_start_ms, 4),
-        "latency_basis": "sum_shard_ms",
+        "latency_basis": (
+            "sum_shard_batch_ms"
+            if getattr(args, "batch_queries", False)
+            else "sum_shard_ms"
+        ),
     }
 
 
@@ -660,12 +696,19 @@ def run(args) -> dict:
             "isolate_shards": bool(getattr(args, "isolate_shards", False)),
             "workers": int(getattr(args, "workers", 1)),
             "warmup": bool(getattr(args, "warmup", False)),
+            "batch_queries": bool(getattr(args, "batch_queries", False)),
             "exact_chunk": args.exact_chunk,
         },
         "shards": entries,
         "truth_s": truth_s,
         "failures": failures,
     }
+    if args.index == "graph":
+        receipt["config"]["graph"] = {
+            "m": int(getattr(args, "graph_m", 16)),
+            "ef_construction": int(getattr(args, "graph_ef_construction", 200)),
+            "ef_search": int(getattr(args, "graph_ef_search", 128)),
+        }
     return receipt
 
 
@@ -683,7 +726,14 @@ def main(argv=None) -> int:
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--shards", type=int, default=4)
-    parser.add_argument("--index", default="e8ivf", choices=["auto", "flat", "ivf", "e8ivf"])
+    parser.add_argument(
+        "--index",
+        default="e8ivf",
+        choices=["auto", "flat", "ivf", "e8ivf", "graph"],
+    )
+    parser.add_argument("--graph-m", type=int, default=16)
+    parser.add_argument("--graph-ef-construction", type=int, default=200)
+    parser.add_argument("--graph-ef-search", type=int, default=128)
     parser.add_argument("--nprobe", type=int)
     parser.add_argument("--nlist", type=int)
     parser.add_argument("--candidates", type=int)
@@ -695,6 +745,11 @@ def main(argv=None) -> int:
         "--warmup",
         action="store_true",
         help="warm each shard before timing and record cold_start_ms",
+    )
+    parser.add_argument(
+        "--batch-queries",
+        action="store_true",
+        help="search all queries per shard in one batch call",
     )
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
     parser.add_argument("--resume", action="store_true")
