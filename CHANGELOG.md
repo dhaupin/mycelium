@@ -9,13 +9,23 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQLite composite primary and foreign keys (SQ20).** `CREATE TABLE` accepts
+  `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Rows
+  use a `\x1e`-prefixed typed JSON storage key rather than a concatenated text
+  key, and the primary-key columns stay in the payload. Schema version 3 adds
+  `key_columns`; v1 and v2 schemas load as single-key tables, so existing
+  storage keys do not move. Composite `ON DELETE`/`ON UPDATE` actions,
+  `SET NULL`/`SET DEFAULT`, deferred checks, `ON CONFLICT`, `rowid` display,
+  and `PRAGMA table_info`/`foreign_key_list` ordinals work. Tests:
+  `tests/test_sqlite_composite_keys.py`. Docs: `docs/SQL.md`, ADR-62.
 - **SQLite foreign-key and ATTACH semantics (SQ17-SQ19).** SQLite now applies
   `ON UPDATE` actions when a parent primary key changes, stores literal column
   defaults so `SET DEFAULT` assigns a real value, and honors `DEFERRABLE
   INITIALLY DEFERRED` at `COMMIT` with rollback on violation. `ATTACH DATABASE`
   now accepts DML and DDL through the schema prefix, persists attached schemas,
   and rejects attached writes inside a transaction; attached views and triggers
-  still fail closed. Composite foreign keys remain a documented gap. Tests:
+  still fail closed. At SQ19 composite foreign keys remained a documented gap;
+  SQ20 closes it. Tests:
   `tests/test_sqlite_foreign_keys.py`, `tests/test_sqlite_attach.py`. Docs:
   `labs/PRD_SQLITE_PRAGMAS.md`, `docs/SQL.md`, ADR-61.
 - **Vectorized packed-codec batch paths (T204).** `PackedD4Codec`,

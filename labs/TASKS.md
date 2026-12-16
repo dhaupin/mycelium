@@ -1,8 +1,8 @@
 # TASKS
 
-Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ19 are complete; no SQLite gate is active.
-Composite primary/foreign keys are the next semantic gap.
+Last updated: 2026-12-12
+Current focus: SQLite SQ0-SQ20 are complete; no SQLite gate is active.
+Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
 batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
@@ -12,15 +12,16 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
 PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
-plan carries 0 planned features, 16 implemented, and 5 non-goals. D1 batches
+plan carries 0 planned features, 17 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
 `PRAGMA` setters persist in `<database>.pragma.json`, and
 `journal_mode`/`synchronous`/`foreign_keys` now control real storage and
-enforcement behavior. Multi-table schema v2 supplies the storage for
-cross-table foreign keys. SQ17-SQ19 add `ON UPDATE` actions, literal defaults,
-deferred FK checks at `COMMIT`, and attached DML/DDL. Composite primary and
-foreign keys remain the next gap. The PostgreSQL/MySQL/SQLite corpora run
+enforcement behavior. Multi-table schema v3 supplies the storage for
+cross-table and composite foreign keys. SQ17-SQ19 add `ON UPDATE` actions, literal defaults,
+deferred FK checks at `COMMIT`, and attached DML/DDL. SQ20 adds composite
+primary/foreign keys with a typed structured storage key and schema v3
+`key_columns`; v1/v2 schemas still load. The next gap is the D1/HTTP FK test. The PostgreSQL/MySQL/SQLite corpora run
 together in the `sql-dialects` CI job. Durable contract:
 `labs/PRD_SQLITE_PRAGMAS.md`; evidence:
 `labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`.

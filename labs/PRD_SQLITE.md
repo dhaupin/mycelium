@@ -1,9 +1,9 @@
 # PRD - SQLite and D1 lane
 
-**Version:** 0.4
-**Status:** active; SQ0-SQ19 done; no active SQLite gate
+**Version:** 0.5
+**Status:** active; SQ0-SQ20 done; no active SQLite gate
 **Owner:** unassigned
-**Updated:** 2026-12-16
+**Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_INDEX.md](PRD_INDEX.md), [TASKS.md](TASKS.md),
@@ -14,12 +14,12 @@
 - **Build:** a first-class SQLite dialect adapter, an in-process
   `sql.embedded` connector, and a D1-style HTTP surface over the shared
   Mycelium SQL core, alongside PostgreSQL and MySQL.
-- **Start here:** SQ13-SQ19 are done. No SQLite gate is active; the remaining
+- **Start here:** SQ13-SQ20 are done. No SQLite gate is active; the remaining
   file-format and extension items are non-goals. Read
   [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) before changing PRAGMA or
   foreign-key behavior. Add a corpus case before extending the subset, and keep
-  the non-goal list honest. Composite primary/foreign keys are the next
-  semantic gap; a `.sqlite` file bridge is a separate connector decision.
+  the non-goal list honest. Composite primary/foreign keys now use a structured
+  storage key; a `.sqlite` file bridge is a separate connector decision.
 - **Do not:** implement the SQLite file format, a second storage engine,
   FTS/R-Tree, loadable extensions, or a virtual-table ABI. Do not claim full
   `PRAGMA` or file-format parity. Do not merge SQLite grammar into the MySQL or
@@ -157,18 +157,18 @@ D1 HTTP.
   whether `<database>.wal` is removed or left as a zero-byte marker.
 - Foreign-key DDL is parsed and persisted. `foreign_key_list` and
   `foreign_key_check` are implemented. `INSERT`, `UPDATE`, and `DELETE` enforce
-  single-column foreign keys with `NO ACTION`, `RESTRICT`, `CASCADE`,
-  `SET NULL`, and `SET DEFAULT`.
-- Schema version 2 stores multiple tables in one snapshot using per-table key
-  prefixes. Existing `documents` keys stay unprefixed; vectorless relational
-  tables are allowed.
+  single-column and composite foreign keys with `NO ACTION`, `RESTRICT`,
+  `CASCADE`, `SET NULL`, and `SET DEFAULT`.
+- Schema version 3 stores multiple tables in one snapshot using per-table key
+  prefixes and optional `key_columns`. Existing `documents` keys stay
+  unprefixed; vectorless relational tables are allowed; v1/v2 schemas load.
 
 ### Active build
 
-None. SQ0-SQ19 are complete; the remaining items are non-goals or explicit
-follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md). Composite keys
-are the next semantic slice. SQLite file-format and rollback-journal parity
-remain non-goals for this dialect lane.
+None. SQ0-SQ20 are complete; the remaining items are non-goals or explicit
+follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md). SQLite
+file-format and rollback-journal parity remain non-goals for this dialect
+lane.
 
 ### Never
 
@@ -205,7 +205,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ16 to 48 cases and 129 steps; plan now carries 0 planned features, 16 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ16 to 48 cases and 129 steps; plan now carries 0 planned features, 17 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
@@ -225,6 +225,7 @@ KV, filters, vector search, snapshot
 | SQ17 | `ON UPDATE` actions and literal column defaults | SQ16 | done: parent primary-key updates, `CASCADE`/`SET NULL`/`SET DEFAULT`, literal defaults, duplicate-key rejection; `tests/test_sqlite_foreign_keys.py` |
 | SQ18 | Deferred foreign-key constraints | SQ17 | done: `DEFERRABLE INITIALLY DEFERRED/IMMEDIATE`, commit-time validation, rollback on violation; `tests/test_sqlite_foreign_keys.py` |
 | SQ19 | Writable attached databases | SQ18 | done: attached DML and DDL, schema persistence, transaction rejection, fail-closed views/triggers; `tests/test_sqlite_attach.py` |
+| SQ20 | Composite primary and foreign keys | SQ19 | done: `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b)`, typed structured storage keys, schema v3 `key_columns` with v1/v2 read compatibility, composite `ON DELETE`/`ON UPDATE` actions, `foreign_key_list` sequence rows; `tests/test_sqlite_composite_keys.py` |
 
 ## Acceptance evidence
 
@@ -244,10 +245,13 @@ KV, filters, vector search, snapshot
 - `synchronous` changes `store.fsync`; `journal_mode` changes the WAL/snapshot
   policy and the on-disk WAL marker.
 - Foreign keys are enforced on `INSERT`, `UPDATE`, and `DELETE`; `ON UPDATE`
-  actions, deferred commit checks, and literal defaults pass, and
-  composite/non-primary-key targets fail closed.
-- Multiple tables share one snapshot with isolated key prefixes; a schema v1
-  file still loads as one unprefixed table.
+  actions, deferred commit checks, literal defaults, and composite
+  parent/child keys pass; non-primary-key targets fail closed.
+- Composite primary keys use a typed structured storage key, not concatenated
+  text; `PRIMARY KEY (a, b)` rows round-trip through insert, update, delete,
+  reopen, and cascade.
+- Multiple tables share one snapshot with isolated key prefixes; schema v1 and
+  v2 files still load, and a missing `key_columns` list means a single key.
 - PostgreSQL, MySQL, and SQLite corpora run together in CI.
 - No `.sqlite` file is read or written.
 
@@ -266,11 +270,14 @@ KV, filters, vector search, snapshot
 ## Open questions
 
 1. Is D1 compatibility required for the first SQLite release, or is local first?
-2. Do we support `rowid` only for single-column primary keys?
+2. ~~Do we support `rowid` only for single-column primary keys?~~ Resolved:
+   `rowid` displays the first primary-key component for a composite key. It is
+   a display alias, not a second hidden rowid.
 3. ~~Which `PRAGMA` statements are in the promised subset?~~ Resolved: the
    documented read set plus the five SQ12 setters; full parity is a non-goal.
    SQ13-SQ16 give `journal_mode`, `synchronous`, and `foreign_keys` real
-   behavior; deferred/composite foreign keys and `ON UPDATE` remain follow-ups.
+   behavior; SQ17-SQ20 add deferred and composite foreign keys plus
+   `ON UPDATE` actions.
 4. Do we expose a SQLite-like embedded API, or only SQL text?
 5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
    both are supported; `INSERT OR IGNORE` is also mapped.
@@ -282,13 +289,17 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- C7b (MySQL wire hardening) and SQ0-SQ16 are closed. No SQLite roadmap item is
+- C7b (MySQL wire hardening) and SQ0-SQ20 are closed. No SQLite roadmap item is
   active; the remaining file-format/extension items are non-goals.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
-  SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, and `DROP TABLE`
-  forms live behind the `sqlite` dialect.
+  SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, `PRIMARY KEY
+  (a, b)`, and composite `FOREIGN KEY (a, b)` forms live behind the `sqlite`
+  dialect.
+- Composite keys use `\x1e` plus a compact typed JSON array; do not replace it
+  with a delimiter-joined string. Existing single-key storage keys must stay
+  byte-identical.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records T203 (SQ12). Keep PostgreSQL, MySQL, and SQLite corpora
-  green together; SQLite is no longer a second-stage lane.
-  Do not add a SQLite feature without a corpus case and an unsupported-list
-  decision.
+- `TASKS.md` records T203 (SQ12) and the SQ17-SQ20 semantics pass. Keep
+  PostgreSQL, MySQL, and SQLite corpora green together; SQLite is no longer a
+  second-stage lane. Do not add a SQLite feature without a corpus case and an
+  unsupported-list decision.

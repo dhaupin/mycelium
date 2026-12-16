@@ -35,6 +35,7 @@ PRAGMA_DEFAULTS = {
     "user_version": 0,
 }
 PERSISTED_PRAGMAS = frozenset(("application_id", "journal_mode", "user_version"))
+SCHEMA_VERSION = 3
 JOURNAL_MODES = frozenset(("delete", "truncate", "persist", "memory", "wal", "off"))
 
 
@@ -135,6 +136,10 @@ class Table:
     without_rowid: bool = False
     autoincrement: bool = False
     prefix: str = ""
+    key_columns: tuple[str, ...] = ()
+
+    def primary_key(self) -> tuple[str, ...]:
+        return tuple(self.key_columns) if self.key_columns else (self.key,)
 
     def column(self, name: str) -> Column:
         lowered = name.lower()
@@ -445,7 +450,7 @@ class Catalog:
         if not tables:
             self._write_schema(
                 {
-                    "version": 2,
+                    "version": SCHEMA_VERSION,
                     "dropped": True,
                     "views": views,
                     "triggers": triggers,
@@ -454,7 +459,7 @@ class Catalog:
             return
         self._write_schema(
             {
-                "version": 2,
+                "version": SCHEMA_VERSION,
                 "tables": [
                     self._table_spec(table)
                     for table in sorted(tables, key=lambda item: item.name)
@@ -470,6 +475,7 @@ class Catalog:
             "name": table.name,
             "prefix": table.prefix,
             "key": table.key,
+            "key_columns": list(table.primary_key()),
             "vector": table.vector,
             "dim": table.dim,
             "columns": [
@@ -530,7 +536,7 @@ class Catalog:
                 f"cannot read SQL schema {self.schema_path}: {error}"
             ) from None
         version = data.get("version") if isinstance(data, dict) else None
-        if version not in (1, 2):
+        if version not in (1, 2, SCHEMA_VERSION):
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad version"
             )
@@ -591,6 +597,9 @@ class Catalog:
         name = spec.get("name", fallback_name)
         prefix = spec.get("prefix", "")
         key = spec.get("key")
+        key_columns = spec.get(
+            "key_columns", [key] if isinstance(key, str) else None
+        )
         vector = spec.get("vector")
         dim = spec.get("dim")
         if (
@@ -599,6 +608,13 @@ class Catalog:
             or not isinstance(prefix, str)
             or not isinstance(key, str)
             or not key
+            or not isinstance(key_columns, list)
+            or not key_columns
+            or not all(
+                isinstance(column_name, str) and column_name
+                for column_name in key_columns
+            )
+            or key_columns[0].lower() != key.lower()
             or (vector is not None and (not isinstance(vector, str) or not vector))
             or not isinstance(dim, int)
             or isinstance(dim, bool)
@@ -741,6 +757,19 @@ class Catalog:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad table flags"
             )
+        names = {column.name.lower(): column.name for column in columns}
+        try:
+            normalized_key_columns = tuple(
+                names[column_name.lower()] for column_name in key_columns
+            )
+        except KeyError:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: missing key column"
+            ) from None
+        if len(set(normalized_key_columns)) != len(normalized_key_columns):
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: duplicate key column"
+            )
         table = Table(
             name,
             key,
@@ -753,6 +782,7 @@ class Catalog:
             without_rowid=without_rowid,
             autoincrement=autoincrement,
             prefix=prefix,
+            key_columns=normalized_key_columns,
         )
         try:
             table.column(table.key)
@@ -1010,20 +1040,21 @@ class Catalog:
                         -1,
                     )
                 )
-            key = table.column(table.key)
-            oid = type_oid(key.data_type)
-            rows.append(
-                (
-                    index_oids[table.name],
-                    key.name,
-                    oid,
-                    1,
-                    True,
-                    False,
-                    TYPE_SIZES.get(oid, -1),
-                    -1,
+            for position, key_name in enumerate(table.primary_key(), start=1):
+                key = table.column(key_name)
+                oid = type_oid(key.data_type)
+                rows.append(
+                    (
+                        index_oids[table.name],
+                        key.name,
+                        oid,
+                        position,
+                        True,
+                        False,
+                        TYPE_SIZES.get(oid, -1),
+                        -1,
+                    )
                 )
-            )
             for position, index in enumerate(table.indexes, start=1):
                 index_oid = self._user_index_oid(table_position, position)
                 for attnum, column_name in enumerate(index.columns, start=1):
@@ -1242,7 +1273,8 @@ class Catalog:
                     self._index_name(table),
                     None,
                     f"CREATE UNIQUE INDEX {self._index_name(table)} "
-                    f"ON public.{table.name} USING btree ({table.key})",
+                    f"ON public.{table.name} USING btree "
+                    f"({', '.join(table.primary_key())})",
                 )
             )
             for index in table.indexes:

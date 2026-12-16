@@ -553,7 +553,7 @@ def test_match_clause_is_accepted_and_ignored(tmp_path):
         db.close()
 
 
-def test_composite_foreign_keys_fail_closed(tmp_path):
+def test_composite_foreign_key_must_match_parent_key(tmp_path):
     db, engine = open_engine(tmp_path / "composite.npz")
     try:
         engine.execute("CREATE TABLE parents (a TEXT PRIMARY KEY, b TEXT)")

@@ -881,7 +881,7 @@ class Parser:
         table = self.parse_identifier()
         self.expect("PUNCT", "(")
         columns = []
-        table_key = None
+        table_keys = None
         foreign_keys = []
         while True:
             constraint_name = None
@@ -902,13 +902,11 @@ class Parser:
                     if not self.match("PUNCT", ","):
                         break
                 self.expect("PUNCT", ")")
-                if len(names) != 1:
-                    raise SQLSyntaxError(
-                        "composite primary keys are not supported"
-                    )
-                if table_key is not None:
+                if table_keys is not None:
                     raise SQLSyntaxError("table has more than one primary key")
-                table_key = names[0]
+                if len(set(name.lower() for name in names)) != len(names):
+                    raise SQLSyntaxError("primary key has duplicate columns")
+                table_keys = names
             elif self.match_keyword("FOREIGN"):
                 self.expect_keyword("KEY")
                 self.expect("PUNCT", "(")
@@ -933,17 +931,22 @@ class Parser:
             break
         if not columns:
             raise SQLSyntaxError("CREATE TABLE needs at least one column")
-        if table_key is not None:
-            found = False
-            for index, column in enumerate(columns):
-                if column.name.lower() == table_key.lower():
-                    columns[index] = replace(column, primary_key=True)
-                    found = True
-                    break
-            if not found:
-                raise SQLSyntaxError(
-                    f"primary key column does not exist: {table_key}"
-                )
+        if table_keys is not None:
+            if any(column.primary_key for column in columns):
+                raise SQLSyntaxError("table has more than one primary key")
+            for table_key in table_keys:
+                found = False
+                for index, column in enumerate(columns):
+                    if column.name.lower() == table_key.lower():
+                        columns[index] = replace(column, primary_key=True)
+                        found = True
+                        break
+                if not found:
+                    raise SQLSyntaxError(
+                        f"primary key column does not exist: {table_key}"
+                    )
+        elif sum(column.primary_key for column in columns) > 1:
+            raise SQLSyntaxError("table has more than one primary key")
         for column in columns:
             if column.references is not None:
                 foreign_keys.append(column.references)

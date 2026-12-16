@@ -57,7 +57,7 @@
   "corpus_sha256": "86c3d9d400178a5fa8388993751a9749ea9ed8ce1b55fe7019374ac48c2d67fb",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T04:48:27+00:00",
+  "generated_at": "2026-12-16T06:47:24+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -147,20 +147,26 @@
       },
       {
         "id": "foreign-key-enforcement",
-        "reason": "Single-column REFERENCES and FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+        "reason": "Single-column and composite REFERENCES/FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
         "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)",
         "status": "done"
       },
       {
         "id": "multi-table-storage",
-        "reason": "Schema version 2 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes. The original documents table stays unprefixed, vectorless tables are allowed, and version 1 schemas still load.",
+        "reason": "Schema version 3 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes and optional key_columns. The original documents table stays unprefixed, vectorless tables are allowed, and version 1/2 schemas still load.",
         "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)",
+        "status": "done"
+      },
+      {
+        "id": "composite-keys",
+        "reason": "PRIMARY KEY (a, b) and FOREIGN KEY (a, b) REFERENCES parent(a, b) use a \\x1e-prefixed typed JSON storage key. Composite ON DELETE/ON UPDATE actions, deferred checks, ON CONFLICT, rowid display, and PRAGMA table_info/foreign_key_list ordinals are supported. Schema version 3 writes key_columns; v1/v2 schemas load as single-key tables.",
+        "sql": "CREATE TABLE parts (sku TEXT, region TEXT, PRIMARY KEY (sku, region))",
         "status": "done"
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "cd7f72cab64020dd2e7b27940870484390786506a9b1806d22707fb6910f7576",
-    "total": 16
+    "sha256": "b61e4df35bd7af85c5957b14ce3f6ce1f80bc89b28a68427b986f6d81157b3eb",
+    "total": 17
   },
   "next_gate": "done",
   "notes": {

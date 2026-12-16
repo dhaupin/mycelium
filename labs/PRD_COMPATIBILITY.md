@@ -38,7 +38,7 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
   PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; the SQLite plan now carries 0
-  planned features, 16 implemented features, and 5 non-goals.
+  planned features, 17 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
   DATABASE`), SQ12 (durable `PRAGMA` setters), and SQ13-SQ16 (functional
@@ -106,7 +106,7 @@ SQL is the first door.
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
 | L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire; SQLite D1 HTTP | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; SQLite D1 `/query`/`/execute` done with atomic batches; TLS at the proxy |
-| L5 | full SQL standard, stored procedures, foreign keys | not planned for PostgreSQL/MySQL; SQLite triggers are SQ9 and single-column foreign keys are SQ15 |
+| L5 | full SQL standard, stored procedures, foreign keys | not planned for PostgreSQL/MySQL; SQLite triggers are SQ9 and single-column/composite foreign keys are SQ15/SQ20 |
 
 Each level is a contract. Do not advertise L2 because the parser accepts a
 query; advertise only what the planner and executor can run correctly.
@@ -143,7 +143,7 @@ format.
 
 | Dialect | Why | First use |
 | --- | --- | --- |
-| SQLite | embedded/local, Cloudflare D1, single-file mental model | active lane: `PRD_SQLITE.md`; SQ0-SQ16 done |
+| SQLite | embedded/local, Cloudflare D1, single-file mental model | active lane: `PRD_SQLITE.md`; SQ0-SQ20 done |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
 | MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter and wire door live; prepared statements certified |
 | Redshift | AWS warehouse SQL | later |
@@ -445,7 +445,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 48/48 corpus, D1 HTTP 11/11, SQ0-SQ16 complete in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | done: 48/48 corpus, D1 HTTP 11/11, SQ0-SQ20 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
 
 ## Open questions
@@ -494,7 +494,7 @@ python -m experiments.mysql_prepared_receipt
 python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 48/48 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 48 cases, 129 steps, 0 planned, 16 implemented, 5 unsupported
+# sqlite SQ0: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 11/11 passed, 0 failed
 ```
