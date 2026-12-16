@@ -687,6 +687,10 @@ arbitrary code, and no writable edge. The first slice is local/embedded; server
 and site modes come later. If MyceliumDB cannot serve the slice, record the gap
 and fix the engine rather than adding a side store.
 
+Status: C1 shipped on 2026-12-12, so the pause is cleared. Roster collection is
+open at https://github.com/dhaupin/mycelium/issues/119; ballots stay closed
+until all four seats are filled and the roster is fixed.
+
 ## ADR-54 - Lane visibility is lane-level and release is per export
 
 Context: a lane is more than a codec. The search policy and the fitted codec

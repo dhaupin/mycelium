@@ -237,6 +237,8 @@ python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
 python -m experiments.sql_conformance
+python -m experiments.lane_vote_packet --validate
+python -m experiments.lane_vote_collect status
 python -m experiments.vector_stream_scale --corpus clustered --count 1000000 --dim 64 --queries 100 --shards 8 --index flat --nprobe 1 --root /tmp/vector-1m --portable /tmp/vector-1m-portable --out /tmp/vector-1m.json
 python -m experiments.search_gate --baseline labs/data/search_perf_baseline_20k.json --candidate /tmp/search-perf.json
 python scripts/ops/audit.py doctor
@@ -1713,3 +1715,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   delete, and `PRAGMA foreign_key_check`; `tests/test_sqlite_foreign_keys.py`
   pins fork inheritance. The D1 receipt is now 16/16. Report:
   `labs/reports/T210_D1_HTTP_FK.md`.
+- T224: T42/T52 roster collection is open at
+  https://github.com/dhaupin/mycelium/issues/119. The packet allows a partial
+  roster while `status=awaiting-votes`; ballots are refused until all four seats
+  are filled and `experiments.lane_vote_collect open` fixes the roster. The
+  collection tool writes only explicit roster entries and ballots, never
+  invented voters. `labs/data/lane_vote_packet.json` stays `binding=false` and
+  `default_changed=false`. Tests: `tests/test_lane_vote_collect.py` (7).
+- PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
+  `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
+  lane gate passes. The browser lab is in the main nav (`/lab`).

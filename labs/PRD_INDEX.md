@@ -48,11 +48,11 @@ confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
 multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
-The next product gate is the durable-host 24-hour soak. Then open T42/T52
-collection on the C1 store: roster, proposals, ballots, and receipts already
-run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
-or ballots exist and `binding` is false. The default lane remains
-packed-residual-e8 6+5.
+The next product gate is the durable-host 24-hour soak. T42/T52 roster
+collection is open at issue #119 on the C1 store: roster, proposals, ballots,
+and receipts already run on MyceliumDB and export a read-only `MYCS3` snapshot.
+No real roster or ballots exist yet, so `binding` is false. The default lane
+remains packed-residual-e8 6+5.
 
 SQL lane order: T220 schema-migration parity, T221 MySQL corpus expansion,
 T222 PostgREST-style stage-2 read slice, then T223 unsupported manifests and
@@ -121,7 +121,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist; 24 h soak and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
-| Community layer | C1 done; real roster and ballots open | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
+| Community layer | C1 done; roster collection open at #119, ballots closed | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
 ## Definition of ready

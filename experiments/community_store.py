@@ -1,9 +1,9 @@
 """C1: store the community objects in MyceliumDB and export one read-only snapshot.
 
 The community layer is deliberately small. The T52 vote packet is the source for
-the proposal, roles, ballot, quorum, sign-off, and evidence records. Real roster
-entries and ballots stay empty until the project opens collection. This module
-does not invent voters or votes.
+the proposal, roles, ballot, quorum, sign-off, and evidence records. Roster
+collection is open; ballots stay closed until four real seats are filled. This
+module does not invent voters or votes.
 
 Run:
     python -m experiments.community_store
@@ -128,6 +128,8 @@ def build_records(root: Path = ROOT) -> tuple[list[dict], dict]:
             "binding": bool(packet.get("binding")),
             "default_changed": bool(packet.get("default_changed")),
             "vote_count": int(packet.get("vote_count") or 0),
+            "collection": packet.get("collection") or {},
+            "roster_status": packet.get("eligibility", {}).get("roster_status"),
             "source": "labs/data/lane_vote_packet.json",
         },
     )
