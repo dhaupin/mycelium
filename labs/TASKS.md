@@ -1,7 +1,17 @@
 # TASKS
 
 Last updated: 2026-12-12
-Current focus: T230 closes the shared SQL dialect gaps: `INSERT ... SELECT`,
+Current focus: T231 tunes the shared SQL executor without changing the dialect
+surface. Key order is cached until the next write, scan rows are built from
+payloads, join sides skip vector copies, hash-bucket join counts replace
+per-pair counting, and count/group/join aggregates plus simple equality
+pushdown avoid generic row evaluation. Qualified columns resolve across joins,
+duplicate bare columns raise `42702`, and CTE joins share the same resolution.
+All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
+and 13/13 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
+SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
+aggregate is ~60 ms and ordered top-10 ~43 ms. T230 closes the shared SQL
+dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
 three dialects. SQLite SQ0-SQ22 are complete; T216 persists the IVF int8
 scan matrix, T217 extends verify-only to all registries, T218 adds the dry-run
