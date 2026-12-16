@@ -4148,6 +4148,12 @@ SQ12 setters.
   - Receipts: `publish declare` reproduces the lane byte for byte on a second
     run, `coreforge check` 28 gates / 12 skipped, `check_docs.py` 246 files
     clean, `generate_releases.py --check` matches, the release tests 28 pass.
+  - **The release attached a partial page.** `needs: publish` let it start when
+    the npm job finished, so the native wheels (four OSes, minutes later) reached
+    their registry and never the release. Re-rendered: `needs` now names all four
+    publishers, and the verify leg flattens the scope in the tarball name npm
+    actually packs (`@acme/widget` -> `acme-widget-1.2.3.tgz`) instead of asking
+    for a file that cannot exist.
   - **`check` is not `sync --check`.** The first push of this branch red both
     the `web` and `sync-check` jobs on one drifted file: a `site.config.js` edit
     needs `coreforge sync` to regenerate `web/src/site.config.js`, and
