@@ -1597,3 +1597,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ON CONFLICT`, and `PRAGMA table_info`/`foreign_key_list`. `rowid` displays
   the first key component. Tests: `tests/test_sqlite_composite_keys.py`; docs:
   `docs/SQL.md`, ADR-62.
+- T210: D1/HTTP multi-table foreign keys. `Engine.fork()` now copies the
+  connection-local `_synchronous` and `_foreign_keys` values; a D1 batch forks
+  the server engine, so before this fix `PRAGMA foreign_keys = ON` did not
+  reach the batch transaction. `tests/test_sqlite_http.py` covers multi-table
+  FK DDL, single-statement and batch rejection, atomic batch rollback, cascade
+  delete, and `PRAGMA foreign_key_check`; `tests/test_sqlite_foreign_keys.py`
+  pins fork inheritance. The D1 receipt is now 16/16. Report:
+  `labs/reports/T210_D1_HTTP_FK.md`.

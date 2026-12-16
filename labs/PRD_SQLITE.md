@@ -234,8 +234,11 @@ KV, filters, vector search, snapshot
 - `sqlite_master` returns the expected tables and indexes.
 - `rowid` behavior matches the documented subset.
 - D1-style HTTP works against a local snapshot.
-- The D1 receipt reports 11/11 endpoint checks, including atomic rollback and
-  batch DDL rejection.
+- The D1 receipt reports 16/16 endpoint checks, including atomic rollback,
+  batch DDL rejection, and multi-table foreign keys.
+- The D1-style HTTP surface enforces multi-table foreign keys in single
+  statements and atomic batches, rolls back a failed batch, cascades parent
+  deletes, and keeps `PRAGMA foreign_key_check` clean.
 - Embedded and server results match the native API.
 - `ATTACH DATABASE` reads and writes another Mycelium snapshot, rejects
   `.sqlite` paths and invalid snapshots, and refuses attached writes inside a
@@ -299,7 +302,7 @@ KV, filters, vector search, snapshot
   with a delimiter-joined string. Existing single-key storage keys must stay
   byte-identical.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records T203 (SQ12) and the SQ17-SQ20 semantics pass. Keep
-  PostgreSQL, MySQL, and SQLite corpora green together; SQLite is no longer a
-  second-stage lane. Do not add a SQLite feature without a corpus case and an
-  unsupported-list decision.
+- `TASKS.md` records T203 (SQ12), the SQ17-SQ20 semantics pass, and T210
+  (D1/HTTP multi-table foreign keys). Keep PostgreSQL, MySQL, and SQLite corpora
+  green together; SQLite is no longer a second-stage lane. Do not add a SQLite
+  feature without a corpus case and an unsupported-list decision.

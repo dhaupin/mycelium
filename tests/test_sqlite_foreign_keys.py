@@ -178,6 +178,30 @@ def test_set_null_on_not_null_child_fails(tmp_path):
         db.close()
 
 
+def test_fork_copies_connection_local_pragmas(tmp_path):
+    db, engine = open_engine(tmp_path / "fork.npz")
+    clone = None
+    try:
+        create_parent_child(engine)
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("PRAGMA synchronous = NORMAL")
+        clone = engine.fork()
+        assert clone.execute("PRAGMA foreign_keys").rows == ((1,),)
+        assert clone.execute("PRAGMA synchronous").rows == ((1,),)
+        clone.execute("INSERT INTO parents (id, name) VALUES ('p', 'P')")
+        with pytest.raises(SQLError) as error:
+            clone.execute(
+                "INSERT INTO children (id, parent, name) "
+                "VALUES ('c', 'missing', 'C')"
+            )
+        assert error.value.code == "23503"
+    finally:
+        if clone is not None:
+            clone.close_transaction()
+        engine.close_transaction()
+        db.close()
+
+
 def test_foreign_keys_are_connection_local_and_transaction_checked(tmp_path):
     db, first = open_engine(tmp_path / "local.npz")
     second = Engine(db, Catalog.from_store(db), dialect="sqlite")

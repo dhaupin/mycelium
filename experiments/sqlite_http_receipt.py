@@ -270,6 +270,132 @@ def run() -> dict:
                 and value["errors"][0]["code"] == "42P01",
                 "D1 error shape",
             )
+
+            for sql in (
+                "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)",
+                "CREATE TABLE children (id TEXT PRIMARY KEY, "
+                "parent TEXT REFERENCES parents(id) ON DELETE CASCADE, "
+                "name TEXT)",
+            ):
+                status, body = _call(api, "/execute", {"sql": sql})
+                assert status == 200 and body["success"] is True, body
+            status, body = _call(
+                api, "/execute", {"sql": "PRAGMA foreign_keys = ON"}
+            )
+            assert status == 200 and body["success"] is True, body
+            status, body = _call(
+                api, "/query", {"sql": "PRAGMA foreign_keys"}
+            )
+            assert body["result"][0]["results"] == [{"foreign_keys": 1}], body
+            status, body = _call(
+                api,
+                "/execute",
+                {"sql": "INSERT INTO parents (id, name) VALUES ('p', 'P')"},
+            )
+            assert status == 200 and body["success"] is True, body
+
+            status, body = _call(
+                api,
+                "/execute",
+                {
+                    "sql": "INSERT INTO children (id, parent, name) "
+                    "VALUES ('x', 'missing', 'X')"
+                },
+            )
+            _record(
+                checks,
+                "foreign-key-reject",
+                status,
+                body,
+                lambda http, value: http == 400
+                and value["success"] is False
+                and value["errors"][0]["code"] == "23503",
+                "D1 rejects an orphan child row",
+            )
+
+            status, body = _call(
+                api,
+                "/execute",
+                [
+                    {
+                        "sql": "INSERT INTO children (id, parent, name) "
+                        "VALUES ('c', 'p', 'C')"
+                    },
+                    {
+                        "sql": "INSERT INTO children (id, parent, name) "
+                        "VALUES ('y', 'missing', 'Y')"
+                    },
+                ],
+            )
+            _record(
+                checks,
+                "foreign-key-batch",
+                status,
+                body,
+                lambda http, value: http == 400
+                and value["success"] is False
+                and value["errors"][0]["code"] == "23503",
+                "D1 batch inherits connection-local FK enforcement",
+            )
+            status, body = _call(
+                api,
+                "/query",
+                {"sql": "SELECT id FROM children ORDER BY id"},
+            )
+            _record(
+                checks,
+                "foreign-key-rollback",
+                status,
+                body,
+                lambda http, value: http == 200
+                and value["result"][0]["results"] == [],
+                "rejected D1 FK batch leaves no partial child row",
+            )
+
+            status, body = _call(
+                api,
+                "/execute",
+                {
+                    "sql": "INSERT INTO children (id, parent, name) "
+                    "VALUES ('c', 'p', 'C')"
+                },
+            )
+            assert status == 200 and body["success"] is True, body
+            status, body = _call(
+                api,
+                "/execute",
+                {"sql": "DELETE FROM parents WHERE id = 'p'"},
+            )
+            assert status == 200 and body["success"] is True, body
+            assert body["result"][0]["meta"]["changes"] == 1, body
+            status, body = _call(
+                api,
+                "/query",
+                {"sql": "SELECT id FROM children ORDER BY id"},
+            )
+            _record(
+                checks,
+                "foreign-key-cascade",
+                status,
+                body,
+                lambda http, value: http == 200
+                and value["result"][0]["results"] == [],
+                "parent delete cascades through D1",
+            )
+            status, body = _call(
+                api,
+                "/query",
+                {"sql": "PRAGMA foreign_key_check"},
+            )
+            _record(
+                checks,
+                "foreign-key-check",
+                status,
+                body,
+                lambda http, value: http == 200
+                and value["result"][0]["results"] == [],
+                "PRAGMA foreign_key_check is clean after D1 cascade",
+            )
         finally:
             api.stop()
             db.close()

@@ -678,6 +678,8 @@ class Engine:
             allow_unsafe_fsync=self._allow_unsafe_fsync,
         )
         clone.budget = self.budget
+        clone._synchronous = self._synchronous
+        clone._foreign_keys = self._foreign_keys
         return clone
 
     @property
