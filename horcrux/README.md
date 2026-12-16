@@ -16,17 +16,18 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-16 at repo `staging` `eb88b6c`. The stone carries only the
+Refreshed 2026-12-16 at repo `staging` `05b602e`. The stone carries only the
 Hypha brain (`Brains: 1`) and describes the current release at `a92c88e`, the
-T204-T209 engine batch, the 10M synthetic native-wheel probe and its float32
+T204-T211 engine batch, the 10M synthetic native-wheel probe and its float32
 rerun, the 10M Gaussian e8ivf Pareto, the real 9.99M deep-image probe and flat
-control, and the merged staging/main tree. See
+control, the true SIFT 10M nprobe curve, the D1/HTTP foreign-key fix, and the
+merged staging/main tree. See
 [`/releases`](https://mycelium.creadev.org/releases) for the live version. The
-measured wall in this workspace is 1249 Python passed with 6 skipped, 249 Node
-passed, and 29 sidecar passed; the release recorded 16 Rust tests, and
+measured wall in this workspace is 1274 Python passed, 249 Node passed, and
+29 sidecar passed; the release recorded 16 Rust tests, and
 conformance is 123/123.
 
-SHA-256: `8d033c60f9df5a04b22abb615b91fc0f5e91bd4fe1de4d8c562cba44177893bd`
+SHA-256: `f50ea0a7e120e5203de885df986b32172e2942b33000e692d2c36948b5ab401f`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
