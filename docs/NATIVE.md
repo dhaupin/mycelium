@@ -98,6 +98,15 @@ buffers directly; earlier list conversion cost is gone. Shadow mode compares
 bytes; E8 parity repair uses a stable coordinate order so Python, native, and
 Node resolve clipped-coordinate ties the same way.
 
+T206 reran a 10M synthetic 64D compact build on a 4-core, 15.6 GB sandbox with
+the published native wheel. Eight key-hash shards built in 420.6 s, wrote
+960.5 MB (96.05 B/vector), and peaked at 2.3 GB search RSS. Recall@10 was
+0.9930 at p50 506.03 ms. This is a sandbox probe, not the SIFT 10M gate; the
+key-hash fanout still reads the full snapshot per query. Report:
+`../labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
+`../labs/data/stream_10m_sandbox.json` and
+`../labs/data/stream_10m_sandbox_resume.json`.
+
 ANN search, 1000 x 64 vectors, 50 queries, k=10:
 
 | Index | Python | Native | Speedup | Scanned |
