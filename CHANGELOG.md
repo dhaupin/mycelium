@@ -9,6 +9,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL scalar and MySQL collation parity (T232).** PostgreSQL, MySQL, and
+  SQLite now share the common scalar set (`abs`, `ceil`, `floor`, `round`,
+  `sqrt`, `power`, `mod`, `sign`, `substr`, `trim`, `replace`, `concat`,
+  `concat_ws`, `length`, `octet_length`, `lower`, `upper`, plus dialect
+  functions such as `strpos`/`instr`, `greatest`/`least`, and `if`). MySQL
+  string comparison, grouping, `DISTINCT`, set operations, joins, and ordering
+  use a case-insensitive collation; NULLs sort first ascending and last
+  descending; `NULLS FIRST`/`NULLS LAST` is rejected. MySQL `AVG` over exact
+  integer inputs rounds to four decimals like `DECIMAL`, while approximate
+  inputs stay float. MySQL text predicates fall back from the byte-ordered
+  payload index to an exact adapter evaluation. Shared cross-dialect cases grow to 15/15, including a scalar
+  expression case; corpora stay PostgreSQL 87/87, MySQL 85/85, SQLite 55/55.
+  Tests: `tests/test_sql_scalar_functions.py`,
+  `tests/test_sql_dialects.py`, `tests/test_sql_conformance.py`.
 - **SQL dialect completion (T230).** `INSERT ... SELECT` now accepts CTEs, set
   operations, conflict clauses, and `RETURNING` where the dialect supports it.
   `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` support a parenthesized right

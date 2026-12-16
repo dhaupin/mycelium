@@ -120,6 +120,69 @@ def test_mysql_rejects_returning(engine):
         )
 
 
+def test_mysql_nulls_sort_first_ascending_and_last_descending(engine):
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY tag"
+    ).rows == (("a",), ("b",), ("c",))
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY tag DESC"
+    ).rows == (("c",), ("b",), ("a",))
+    postgres = Engine(engine.db, engine.catalog)
+    assert postgres.execute(
+        "SELECT id FROM documents ORDER BY tag"
+    ).rows == (("b",), ("c",), ("a",))
+
+
+def test_mysql_rejects_nulls_first_and_last(engine):
+    with pytest.raises(SQLSyntaxError, match="NULLS FIRST/LAST"):
+        engine.execute("SELECT id FROM documents ORDER BY tag NULLS FIRST")
+
+
+def test_mysql_string_comparison_and_order_are_case_insensitive(engine):
+    engine.db.put("d", [0, 0, 0, 1], {"tenant": "t2", "title": "Delta", "tag": "z"})
+    assert engine.execute(
+        "SELECT id FROM documents WHERE title = 'DELTA'"
+    ).rows == (("d",),)
+    assert engine.execute(
+        "SELECT id FROM documents WHERE title >= 'DELTA' ORDER BY id"
+    ).rows == (("c",), ("d",))
+    assert engine.execute(
+        "SELECT id FROM documents WHERE title IN ('ALPHA')"
+    ).rows == (("a",),)
+    assert engine.execute(
+        "SELECT id FROM documents WHERE title BETWEEN 'ALPHA' AND 'BETA' ORDER BY id"
+    ).rows == (("a",), ("b",))
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY title"
+    ).rows == (("a",), ("b",), ("d",), ("c",))
+
+
+def test_mysql_avg_rounds_exact_integer_inputs(engine):
+    for key, vector, number in (
+        ("a", [1, 0, 0, 0], 1),
+        ("b", [0, 1, 0, 0], 2),
+        ("c", [0, 0, 1, 0], 2),
+    ):
+        engine.db.put(key, vector, {"tenant": "t1", "n": number})
+    assert engine.execute("SELECT avg(n) FROM documents").rows == ((1.6667,),)
+    assert engine.execute(
+        "SELECT avg(CAST(n AS DOUBLE)) FROM documents"
+    ).rows == ((1.6666666666666667,),)
+
+
+def test_mysql_group_and_distinct_are_case_insensitive(engine):
+    engine.db.put("d", [0, 0, 0, 1], {"tenant": "t2", "title": "ALPHA", "tag": "z"})
+    assert engine.execute(
+        "SELECT title, count(*) AS n FROM documents GROUP BY title ORDER BY title"
+    ).rows == (("alpha", 2), ("beta", 1), ("gamma", 1))
+    assert engine.execute(
+        "SELECT count(DISTINCT title) AS n FROM documents"
+    ).rows == ((3,),)
+    assert engine.execute(
+        "SELECT DISTINCT title FROM documents ORDER BY title"
+    ).rows == (("alpha",), ("beta",), ("gamma",))
+
+
 def test_mysql_error_codes_and_capabilities():
     assert get_dialect("mysql").returning is False
     assert get_dialect("mysql").supports_function("ifnull")

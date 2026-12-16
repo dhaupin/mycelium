@@ -33,6 +33,7 @@ def test_shared_cases_cover_the_common_surface():
         "window",
         "case",
         "count",
+        "scalar-functions",
     } <= ids
 
 
@@ -42,7 +43,13 @@ def test_explain_snapshots_agree():
         explain = receipt["dialects"][dialect]["explain"]
         assert explain["scan"]["strategy"] == "scan"
         assert explain["scan"]["table"] == "documents"
-        assert explain["scan"]["where_pushdown"] is True
+        if dialect == "mysql":
+            # MySQL text comparison uses a case-insensitive collation, so the
+            # byte-ordered payload index cannot honor the predicate.
+            assert explain["scan"]["where_pushdown"] is False
+            assert explain["scan"]["fallback"] == "where_not_pushable"
+        else:
+            assert explain["scan"]["where_pushdown"] is True
         assert explain["vector"]["strategy"] == "vector_search"
         assert explain["vector"]["k"] == 2
         assert explain["vector"]["vector_order"] == {

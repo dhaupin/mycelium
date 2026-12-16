@@ -2021,9 +2021,9 @@
             ],
             "plan": {
               "budget": null,
-              "estimated_candidates": 2,
+              "estimated_candidates": 3,
               "execution": null,
-              "fallback": null,
+              "fallback": "where_not_pushable",
               "index": "flat",
               "k": null,
               "limit": null,
@@ -2033,10 +2033,8 @@
               "table": "documents",
               "vector_order": null,
               "version": 1,
-              "where": {
-                "tenant": "t1"
-              },
-              "where_pushdown": true
+              "where": null,
+              "where_pushdown": false
             }
           }
         }

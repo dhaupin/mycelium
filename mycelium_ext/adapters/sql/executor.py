@@ -21,6 +21,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, fields, replace
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 import numpy as np
@@ -393,30 +394,6 @@ def _decode_composite_key(key: str):
     return tuple(_decode_key_component(item) for item in payload)
 
 
-def _unique_values(values):
-    seen = set()
-    unique = []
-    for value in values:
-        key = _value_key(value)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(value)
-    return unique
-
-
-def _unique_rows(rows):
-    seen = set()
-    unique = []
-    for row in rows:
-        key = tuple(_value_key(value) for value in row)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(row)
-    return unique
-
-
 def _columns_outside_aggregate(expression) -> list[str]:
     if isinstance(expression, Function):
         if expression.name.lower().split(".")[-1] in AGGREGATES:
@@ -720,6 +697,52 @@ def _coerce(
     return resolve_sql_adapter(dialect).coerce_value(
         value, data_type, declared_type
     )
+
+
+def _sql_round(value, digits: int = 0):
+    quantum = Decimal(1).scaleb(-digits)
+    return float(Decimal(str(value)).quantize(quantum, rounding=ROUND_HALF_UP))
+
+
+def _sql_substr(value, start: int, length=None, dialect: str = "postgres"):
+    text = str(value)
+    if length is not None and length < 0:
+        raise SQLError("negative substring length not allowed", "22011")
+    if dialect == "mysql" and start <= 0:
+        return ""
+    if dialect == "postgres" and start < 0:
+        return ""
+    if start == 0:
+        if length is None:
+            return text
+        return text[: max(length - 1, 0)]
+    if start < 0:
+        start = len(text) + start + 1
+        if start < 1:
+            return ""
+    begin = start - 1
+    if length is None:
+        return text[begin:]
+    return text[begin : begin + length]
+
+
+def _sql_concat(args, null_propagates: bool):
+    if null_propagates and any(value is None for value in args):
+        return None
+    return "".join(str(value) for value in args if value is not None)
+
+
+def _sql_concat_ws(separator, args):
+    if separator is None:
+        return None
+    return str(separator).join(str(value) for value in args if value is not None)
+
+
+def _sql_null_safe_equal(adapter, left_expr, right_expr, left, right):
+    if left is None or right is None:
+        return left is None and right is None
+    left, right = adapter.compare_values(left_expr, right_expr, left, right)
+    return left == right
 
 
 def _json_load(value):
@@ -3724,7 +3747,7 @@ class Engine:
                     )
                 projected.append(tuple(values))
             if statement.distinct:
-                projected = _unique_rows(projected)
+                projected = self._unique_rows(projected)
             self._apply_result_oids(columns, projected)
             return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
@@ -3741,7 +3764,7 @@ class Engine:
             seen = set()
             for row in rows:
                 values = self._project_row(statement, row, sources, params)
-                key = tuple(_value_key(value) for value in values)
+                key = tuple(self._value_key(value) for value in values)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -3825,10 +3848,9 @@ class Engine:
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
-    @staticmethod
-    def _combine_set_rows(left, right, operator: str):
-        left_keys = [tuple(_value_key(value) for value in row) for row in left]
-        right_keys = [tuple(_value_key(value) for value in row) for row in right]
+    def _combine_set_rows(self, left, right, operator: str):
+        left_keys = [tuple(self._value_key(value) for value in row) for row in left]
+        right_keys = [tuple(self._value_key(value) for value in row) for row in right]
         if operator == "union all":
             return list(left) + list(right)
         if operator == "union":
@@ -3920,7 +3942,7 @@ class Engine:
             deduped = []
             seen_base = set()
             for row in frontier:
-                row_key = tuple(_value_key(value) for value in row)
+                row_key = tuple(self._value_key(value) for value in row)
                 if row_key in seen_base:
                     continue
                 seen_base.add(row_key)
@@ -3930,7 +3952,7 @@ class Engine:
         if len(accumulated) > MAX_RECURSIVE_ROWS:
             raise SQLError("recursive query exceeds 100000 rows", "54000")
         seen = {
-            tuple(_value_key(value) for value in row) for row in accumulated
+            tuple(self._value_key(value) for value in row) for row in accumulated
         }
         for _ in range(MAX_RECURSIVE_ITERATIONS):
             scope = dict(local)
@@ -3946,7 +3968,7 @@ class Engine:
             else:
                 new_rows = []
                 for row in result.rows:
-                    row_key = tuple(_value_key(value) for value in row)
+                    row_key = tuple(self._value_key(value) for value in row)
                     if row_key in seen:
                         continue
                     seen.add(row_key)
@@ -4378,12 +4400,12 @@ class Engine:
             value = self._side_value(right, right_key)
             if value is None:
                 continue
-            buckets.setdefault(_value_key(value), []).append(index)
+            buckets.setdefault(self._value_key(value), []).append(index)
         rows = []
         matched_right: set[int] = set()
         for left in left_rows:
             value = self._side_value(left, left_key)
-            candidates = [] if value is None else buckets.get(_value_key(value), ())
+            candidates = [] if value is None else buckets.get(self._value_key(value), ())
             matched = False
             for index in candidates:
                 right = right_rows[index]
@@ -4572,12 +4594,50 @@ class Engine:
                     "42803",
                 )
 
+    def _value_key(self, value):
+        if self.dialect.name == "mysql" and isinstance(value, str):
+            return ("str", value.casefold())
+        return _value_key(value)
+
+    def _average_result(self, total, count, exact):
+        if not count:
+            return None
+        value = total / count
+        if self.dialect.name == "mysql" and exact:
+            return _sql_round(value, 4)
+        return value
+
+    def _unique_values(self, values):
+        seen = set()
+        unique = []
+        for value in values:
+            key = self._value_key(value)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(value)
+        return unique
+
+    def _unique_rows(self, rows):
+        seen = set()
+        unique = []
+        for row in rows:
+            key = tuple(self._value_key(value) for value in row)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
     def _groups(self, rows, expressions, params):
         if not expressions:
             return [((), list(rows))]
         groups: dict[tuple, list[dict]] = {}
         for row in rows:
-            key = tuple(self._eval(expression, row, params) for expression in expressions)
+            key = tuple(
+                self._value_key(self._eval(expression, row, params))
+                for expression in expressions
+            )
             groups.setdefault(key, []).append(row)
         return list(groups.items())
 
@@ -4622,8 +4682,7 @@ class Engine:
             else not self.dialect.nulls_first
         )
 
-    @staticmethod
-    def _sort_key(value, nulls_first: bool, descending: bool):
+    def _sort_key(self, value, nulls_first: bool, descending: bool):
         null_rank = 0 if nulls_first else 1
         if descending:
             null_rank = 1 - null_rank
@@ -4631,7 +4690,10 @@ class Engine:
             return (null_rank, 0, 0)
         if isinstance(value, (int, float, bool)):
             return (0, 1, value)
-        return (0, 2, str(value))
+        text = str(value)
+        if self.dialect.name == "mysql":
+            text = text.casefold()
+        return (0, 2, text)
 
     def _ordered_groups(self, groups, order, params, statement, sources=None) -> list:
         for item in reversed(order):
@@ -4729,13 +4791,13 @@ class Engine:
             value = self._side_value(right, keys[1])
             if value is None:
                 continue
-            buckets.setdefault(_value_key(value), []).append(right)
+            buckets.setdefault(self._value_key(value), []).append(right)
         count = 0
         for left in left_rows:
             value = self._side_value(left, keys[0])
             if value is None:
                 continue
-            count += len(buckets.get(_value_key(value), ()))
+            count += len(buckets.get(self._value_key(value), ()))
         columns = self._projection_columns(
             statement, left_columns + right_columns, ctes
         )
@@ -4766,6 +4828,23 @@ class Engine:
             expression.name.lower() for expression in group_expressions
         ]
         if len(set(group_names)) != len(group_names):
+            return None
+        if self.dialect.name == "mysql" and any(
+            table.column(name).data_type
+            not in {
+                "bigint",
+                "integer",
+                "smallint",
+                "float",
+                "double",
+                "real",
+                "numeric",
+                "decimal",
+                "boolean",
+                "bool",
+            }
+            for name in group_names
+        ):
             return None
         specs = []
         for item in statement.items:
@@ -4920,7 +4999,7 @@ class Engine:
                     elif value.name.lower() == "count":
                         accumulators.append(0)
                     elif value.name.lower() == "avg":
-                        accumulators.append([0.0, 0])
+                        accumulators.append([0.0, 0, True])
                     else:
                         accumulators.append(None)
                 groups[group_key] = accumulators
@@ -4945,6 +5024,8 @@ class Engine:
                     pair = accumulators[position]
                     pair[0] += float(self._aggregate_number(value))
                     pair[1] += 1
+                    if not isinstance(value, int) or isinstance(value, bool):
+                        pair[2] = False
                 elif name == "min":
                     current = accumulators[position]
                     accumulators[position] = (
@@ -4969,8 +5050,8 @@ class Engine:
                 if kind == "group":
                     values.append(group_key[expression])
                 elif expression.name.lower() == "avg":
-                    total, count = accumulators[position]
-                    values.append(total / count if count else None)
+                    total, count, exact = accumulators[position]
+                    values.append(self._average_result(total, count, exact))
                 else:
                     values.append(accumulators[position])
             output.append(tuple(values))
@@ -5529,7 +5610,7 @@ class Engine:
         unique = []
         for row in rows:
             key = tuple(
-                _value_key(self._eval(expression, row, params))
+                self._value_key(self._eval(expression, row, params))
                 for expression in expressions
             )
             if key in seen:
@@ -5557,7 +5638,7 @@ class Engine:
         partitions: dict[tuple, list[dict]] = {}
         for row in rows:
             key = tuple(
-                _value_key(self._eval(expression, row, params))
+                self._value_key(self._eval(expression, row, params))
                 for expression in spec.partition_by
             )
             partitions.setdefault(key, []).append(row)
@@ -5578,7 +5659,7 @@ class Engine:
                 )
             order_keys = [
                 tuple(
-                    _value_key(self._eval(item.expression, row, params))
+                    self._value_key(self._eval(item.expression, row, params))
                     for item in spec.order
                 )
                 for row in ordered
@@ -5665,7 +5746,7 @@ class Engine:
                         ]
                         present = [item for item in values if item is not None]
                         if function.distinct:
-                            present = _unique_values(present)
+                            present = self._unique_values(present)
                         if name == "count":
                             value = len(present)
                         elif not present:
@@ -5675,10 +5756,19 @@ class Engine:
                                 self._aggregate_number(item) for item in present
                             )
                         elif name == "avg":
-                            value = sum(
-                                float(self._aggregate_number(item))
+                            exact = all(
+                                isinstance(item, int)
+                                and not isinstance(item, bool)
                                 for item in present
-                            ) / len(present)
+                            )
+                            value = self._average_result(
+                                sum(
+                                    float(self._aggregate_number(item))
+                                    for item in present
+                                ),
+                                len(present),
+                                exact,
+                            )
                         elif name in ("min", "max"):
                             value = self._aggregate_extreme(present, name)
                 else:
@@ -6034,6 +6124,33 @@ class Engine:
                 if isinstance(right, (str, list, tuple, np.ndarray)):
                     right = _as_vector(right, len(left_array))
                 return _distance(left_array, right, "l2")
+            if expression.op == "<=>":
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                return _sql_null_safe_equal(
+                    self.adapter, expression.left, expression.right, left, right
+                )
+            if expression.op in ("IS DISTINCT FROM", "IS NOT DISTINCT FROM"):
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                equal = _sql_null_safe_equal(
+                    self.adapter, expression.left, expression.right, left, right
+                )
+                return not equal if expression.op == "IS DISTINCT FROM" else equal
+            if expression.op == "||":
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                if self.dialect.name == "mysql":
+                    return self._or3(left, right)
+                if left is None or right is None:
+                    return None
+                if self.dialect.name == "postgres" and not all(
+                    isinstance(value, (str, bytes)) for value in (left, right)
+                ):
+                    raise SQLError(
+                        "operator does not exist: non-text || non-text", "42883"
+                    )
+                return str(left) + str(right)
             left = self._eval(expression.left, row, params, aliases, group_rows)
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
@@ -6133,9 +6250,10 @@ class Engine:
                     return left / right
                 if self.adapter.integer_modulo():
                     return left - int(left / right) * right
+                result = math.fmod(left, right)
                 if isinstance(left, int) and isinstance(right, int):
-                    return left % right
-                return math.fmod(left, right)
+                    return int(result)
+                return result
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
         if isinstance(expression, ListExpr):
             return [
@@ -6210,7 +6328,7 @@ class Engine:
         ]
         present = [value for value in values if value is not None]
         if expression.distinct:
-            present = _unique_values(present)
+            present = self._unique_values(present)
         if name == "count":
             return len(present)
         if not present:
@@ -6218,9 +6336,15 @@ class Engine:
         if name == "sum":
             return sum(self._aggregate_number(value) for value in present)
         if name == "avg":
-            return sum(
-                float(self._aggregate_number(value)) for value in present
-            ) / len(present)
+            exact = all(
+                isinstance(value, int) and not isinstance(value, bool)
+                for value in present
+            )
+            return self._average_result(
+                sum(float(self._aggregate_number(value)) for value in present),
+                len(present),
+                exact,
+            )
         if name in ("min", "max"):
             return self._aggregate_extreme(present, name)
         raise SQLError(f"aggregate function does not exist: {name}", "42883")
@@ -6252,6 +6376,123 @@ class Engine:
             self._eval(value, row, params, aliases, group_rows)
             for value in expression.args
         ]
+        if name == "abs" and len(args) == 1:
+            return None if args[0] is None else abs(self.adapter.numeric_operand(args[0]))
+        if name in ("ceil", "ceiling") and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = math.ceil(self.adapter.numeric_operand(args[0]))
+            return value if self.dialect.name == "mysql" else float(value)
+        if name == "floor" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = math.floor(self.adapter.numeric_operand(args[0]))
+            return value if self.dialect.name == "mysql" else float(value)
+        if name == "round" and len(args) in (1, 2):
+            if args[0] is None:
+                return None
+            digits = int(args[1]) if len(args) == 2 and args[1] is not None else 0
+            return _sql_round(self.adapter.numeric_operand(args[0]), digits)
+        if name == "sqrt" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = self.adapter.numeric_operand(args[0])
+            if value < 0:
+                if self.dialect.name == "postgres":
+                    raise SQLError(
+                        "cannot take square root of a negative number", "2201F"
+                    )
+                return None
+            return math.sqrt(value)
+        if name in ("power", "pow") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            try:
+                return math.pow(
+                    self.adapter.numeric_operand(args[0]),
+                    self.adapter.numeric_operand(args[1]),
+                )
+            except ValueError:
+                raise SQLError("invalid argument for power", "2201F") from None
+        if name == "mod" and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            left = self.adapter.numeric_operand(args[0])
+            right = self.adapter.numeric_operand(args[1])
+            if right == 0:
+                if self.dialect.name == "postgres":
+                    raise SQLError("division by zero", "22012")
+                return None
+            value = math.fmod(left, right)
+            if isinstance(left, int) and isinstance(right, int):
+                return int(value)
+            return value
+        if name == "sign" and len(args) == 1:
+            if args[0] is None:
+                return None
+            value = self.adapter.numeric_operand(args[0])
+            result = (value > 0) - (value < 0)
+            return float(result) if self.dialect.name == "postgres" else result
+        if name in ("greatest", "least") and args:
+            if self.dialect.name == "mysql" and any(value is None for value in args):
+                return None
+            present = [value for value in args if value is not None]
+            if not present:
+                return None
+            try:
+                return max(present) if name == "greatest" else min(present)
+            except TypeError:
+                raise SQLError(f"cannot compare values for {name}", "42883") from None
+        if name in ("substr", "substring") and len(args) in (2, 3):
+            if args[0] is None or args[1] is None:
+                return None
+            start = int(self.adapter.numeric_operand(args[1]))
+            length = (
+                int(self.adapter.numeric_operand(args[2]))
+                if len(args) == 3 and args[2] is not None
+                else None
+            )
+            return _sql_substr(args[0], start, length, self.dialect.name)
+        if name in ("char_length", "character_length") and len(args) == 1:
+            return None if args[0] is None else len(str(args[0]))
+        if name == "octet_length" and len(args) == 1:
+            if args[0] is None:
+                return None
+            if isinstance(args[0], (bytes, bytearray, memoryview)):
+                return len(bytes(args[0]))
+            return len(str(args[0]).encode("utf-8"))
+        if name in ("trim", "btrim", "ltrim", "rtrim") and len(args) in (1, 2):
+            if args[0] is None:
+                return None
+            if len(args) == 2 and self.dialect.name == "mysql":
+                raise SQLError(f"{name} takes one argument", "1582")
+            chars = None if len(args) == 1 else args[1]
+            if chars is not None:
+                chars = str(chars)
+            text = str(args[0])
+            if name in ("trim", "btrim"):
+                return text.strip(chars)
+            if name == "ltrim":
+                return text.lstrip(chars)
+            return text.rstrip(chars)
+        if name == "replace" and len(args) == 3:
+            if any(value is None for value in args):
+                return None
+            needle = str(args[1])
+            if not needle:
+                return str(args[0])
+            return str(args[0]).replace(needle, str(args[2]))
+        if name in ("instr", "strpos") and len(args) == 2:
+            if args[0] is None or args[1] is None:
+                return None
+            position = str(args[0]).find(str(args[1]))
+            return position + 1 if position >= 0 else 0
+        if name == "concat_ws":
+            if not args:
+                raise SQLError("concat_ws takes at least one argument", "42883")
+            return _sql_concat_ws(args[0], args[1:])
+        if name == "if" and len(args) == 3:
+            return args[1] if self._truth(args[0]) else args[2]
         if name in ("version", "pg_version"):
             return self.adapter.version_string()
         if name == "sqlite_version":
@@ -6329,16 +6570,21 @@ class Engine:
         if name == "upper" and len(args) == 1:
             return None if args[0] is None else str(args[0]).upper()
         if name == "length" and len(args) == 1:
-            return None if args[0] is None else len(str(args[0]))
+            if args[0] is None:
+                return None
+            if isinstance(args[0], (bytes, bytearray, memoryview)):
+                return len(bytes(args[0]))
+            text = str(args[0])
+            if self.dialect.name == "mysql":
+                return len(text.encode("utf-8"))
+            return len(text)
         if name == "coalesce":
             for value in args:
                 if value is not None:
                     return value
             return None
         if name == "concat":
-            if any(value is None for value in args):
-                return None
-            return "".join(str(value) for value in args)
+            return _sql_concat(args, self.dialect.name == "mysql")
         if name == "ifnull" and len(args) == 2:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:
