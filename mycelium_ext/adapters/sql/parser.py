@@ -90,6 +90,7 @@ KEYWORDS = {
     "CONCURRENTLY",
     "ALTER",
     "ADD",
+    "RENAME",
     "COLUMN",
     "TRUNCATE",
     "DUPLICATE",
@@ -600,8 +601,11 @@ class CreateIndexStatement:
 @dataclass(frozen=True)
 class AlterTableStatement:
     table: str
-    column: ColumnDef
+    column: ColumnDef | None = None
     if_not_exists: bool = False
+    action: str = "add_column"
+    old_name: str | None = None
+    new_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1323,8 +1327,36 @@ class Parser:
                 f"ALTER TABLE is not supported by the {self.dialect.name} dialect"
             )
         table = self.parse_identifier()
+        if self.match_keyword("RENAME"):
+            if self.match_keyword("TO"):
+                new_name = self.parse_identifier()
+                if "." in new_name:
+                    raise SQLSyntaxError(
+                        "new table name cannot be schema-qualified"
+                    )
+                self.match("PUNCT", ";")
+                return AlterTableStatement(
+                    table,
+                    action="rename_table",
+                    new_name=new_name,
+                )
+            self.match_keyword("COLUMN")
+            old_name = self.parse_identifier()
+            self.expect_keyword("TO")
+            new_name = self.parse_identifier()
+            if "." in old_name or "." in new_name:
+                raise SQLSyntaxError("column names cannot be schema-qualified")
+            self.match("PUNCT", ";")
+            return AlterTableStatement(
+                table,
+                action="rename_column",
+                old_name=old_name,
+                new_name=new_name,
+            )
         if not self.match_keyword("ADD"):
-            raise SQLSyntaxError("only ALTER TABLE ... ADD COLUMN is supported")
+            raise SQLSyntaxError(
+                "only ALTER TABLE ... ADD COLUMN or RENAME is supported"
+            )
         self.match_keyword("COLUMN")
         if_not_exists = False
         if self.match_keyword("IF"):

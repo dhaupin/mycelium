@@ -939,7 +939,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
-  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 48/48; D1 11/11.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 50/50; D1 11/11.
 - T196: the adapter object must reach the parser, not only the executor.
   `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
   now pass `engine.adapter` to `parse`/`split_statements`. A custom
@@ -956,7 +956,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`,
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
-  PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; the SQLite plan now carries
+  PostgreSQL 83/83, MySQL 21/21, SQLite 50/50; the SQLite plan now carries
   0 planned features, 16 implemented features, and 5 non-goals. Tests:
   `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`,
   `tests/test_sqlite_foreign_keys.py`;
@@ -1398,14 +1398,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ21: the SQLite dialect is registered, the 48-case corpus passes 48/48,
+- SQ0-SQ22: the SQLite dialect is registered, the 50-case corpus passes 50/50,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
   without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
   persist in `<database>.pragma.json`, and SQ13-SQ16 make `journal_mode`,
   `synchronous`, and `foreign_keys` functional with multi-table storage. SQ20
-  adds composite keys; SQ21 runs REPLACE parent actions and accepts
-  `PRAGMA legacy_alter_table` as a documented no-op. `SQLITE` enables
+  adds composite keys; SQ21 runs REPLACE parent actions; SQ22 adds real
+  table/column rename and `PRAGMA recursive_triggers`. `SQLITE` enables
   `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
@@ -1415,7 +1415,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `changes()`, `PRAGMA table_info|table_xinfo|index_list|database_list`,
   `EXPLAIN QUERY PLAN`, SQLite type affinity, JSON1 operators/functions,
   `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints, and
-  `CREATE INDEX`/`ALTER TABLE ADD COLUMN`. A declared table needs one text or
+  `CREATE INDEX`/`ALTER TABLE ADD COLUMN`/`ALTER TABLE ... RENAME`. A declared table needs one text or
   integer primary key and one vector column; `NOT NULL` is enforced and
   the schema persists in `<database>.schema.json`, including the original
   declared type. `rowid` is the primary key and is not part of `SELECT *`.
@@ -1448,7 +1448,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. SQ12 adds durable
   documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ21
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ22
   are closed; no SQLite roadmap item is active.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
@@ -1615,12 +1615,22 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `write_batch`; child cascade triggers fire, while the replaced parent row
   does not fire a delete trigger, matching SQLite's default
   `recursive_triggers`. `PRAGMA legacy_alter_table` is a connection-local 0/1
-  setting that reads and writes but has no effect while `ALTER TABLE ... RENAME`
-  stays rejected with `0A000`. Tests: `tests/test_sqlite_foreign_keys.py` (32),
+  setting that now controls whether rename rewrites view and trigger body
+  references. Tests: `tests/test_sqlite_foreign_keys.py` (32),
   `tests/test_sqlite_pragmas.py` (12); report:
   `labs/reports/SQ21_REPLACE_FK.md`.
+- SQ22: `ALTER TABLE ... RENAME TO` moves a table's storage keys to the new
+  prefix and updates foreign-key parents, indexes, view SQL, and trigger
+  targets/bodies. `ALTER TABLE ... RENAME [COLUMN] old TO new` migrates
+  payload keys, key/vector roles, composite key columns, indexes,
+  foreign-key parent columns, and dependent SQL. `PRAGMA recursive_triggers`
+  is connection-local: 0 suppresses active-trigger re-entry and 1 allows it.
+  Tests: `tests/test_sqlite_rename.py` (9),
+  `tests/test_sqlite_recursive_triggers.py` (2); corpus 50/50, 143 steps;
+  report: `labs/reports/SQ22_RENAME.md`.
 - T210: D1/HTTP multi-table foreign keys. `Engine.fork()` now copies the
-  connection-local `_synchronous` and `_foreign_keys` values; a D1 batch forks
+  connection-local `_synchronous`, `_foreign_keys`, `_legacy_alter_table`, and
+  `_recursive_triggers` values; a D1 batch forks
   the server engine, so before this fix `PRAGMA foreign_keys = ON` did not
   reach the batch transaction. `tests/test_sqlite_http.py` covers multi-table
   FK DDL, single-statement and batch rejection, atomic batch rollback, cascade

@@ -47,17 +47,19 @@
     "completion-create-index",
     "completion-alter",
     "completion-truncate-rejected",
-    "attach-database"
+    "attach-database",
+    "alter-table-rename",
+    "pragma-recursive-triggers"
   ],
   "cases": {
-    "steps": 134,
-    "total": 48
+    "steps": 143,
+    "total": 50
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "70a157a4fbdbd592e19525716626f43b34d2f3d8d4556d21fdceb5115ab776cf",
+  "corpus_sha256": "058aa55a1965e839abe600cb95ec20986510d633bbad5bc0165d65a1f729ac7d",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T08:33:11+00:00",
+  "generated_at": "2026-12-16T08:51:13+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -171,14 +173,26 @@
       },
       {
         "id": "legacy-alter-table",
-        "reason": "PRAGMA legacy_alter_table is accepted as a connection-local 0/1 compatibility setting and reported by a read. It has no effect because ALTER TABLE RENAME is still rejected with 0A000; the setting is not silently ignored.",
+        "reason": "PRAGMA legacy_alter_table is a connection-local 0/1 setting. With it ON, ALTER TABLE RENAME TO updates the table, foreign-key parents, and trigger ON targets, but leaves view and trigger body references alone. With it OFF, view and trigger references are rewritten.",
         "sql": "PRAGMA legacy_alter_table = OFF",
+        "status": "done"
+      },
+      {
+        "id": "alter-table-rename",
+        "reason": "ALTER TABLE RENAME TO moves the table's storage keys to the new prefix, preserves rows and vectors, and updates view SQL, trigger targets and bodies, indexes, and foreign-key parents. ALTER TABLE RENAME COLUMN migrates payload keys, key columns, vector columns, indexes, trigger/view SQL, and foreign-key parent columns. Both forms persist across reopen and reject conflicts.",
+        "sql": "ALTER TABLE documents RENAME TO notes",
+        "status": "done"
+      },
+      {
+        "id": "recursive-triggers",
+        "reason": "PRAGMA recursive_triggers is a connection-local 0/1 setting. The default 0 suppresses re-entry into an active trigger, matching SQLite; 1 allows recursive and cross-trigger re-entry up to the engine depth limit.",
+        "sql": "PRAGMA recursive_triggers = ON",
         "status": "done"
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "720678919b9b6a716723db11c210b43eca8418a03cf1900aa458e1eaa286ed2f",
-    "total": 19
+    "sha256": "509b7a45f4352ee8c8655c9e90b30c4bea877a5192d9e4cadbdf42b466f252c4",
+    "total": 21
   },
   "next_gate": "done",
   "notes": {

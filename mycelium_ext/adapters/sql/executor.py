@@ -48,6 +48,7 @@ from .types import (
     type_oid,
 )
 from .parser import (
+    KEYWORDS,
     AlterTableStatement,
     AttachStatement,
     Binary,
@@ -497,6 +498,169 @@ def _sqlite_create_sql(table: Table) -> str:
     return sql
 
 
+@dataclass(frozen=True)
+class _SqlToken:
+    kind: str
+    start: int
+    end: int
+    value: str
+    quoted: bool = False
+    quote: str = ""
+
+
+def _scan_sql(sql: str, dialect) -> list[_SqlToken]:
+    tokens: list[_SqlToken] = []
+    index = 0
+    length = len(sql)
+    while index < length:
+        char = sql[index]
+        if char.isspace():
+            index += 1
+            continue
+        if sql.startswith("--", index) or (char == "#" and dialect.hash_comments):
+            newline = sql.find("\n", index)
+            index = length if newline < 0 else newline + 1
+            continue
+        if sql.startswith("/*", index):
+            close = sql.find("*/", index + 2)
+            index = length if close < 0 else close + 2
+            continue
+        if char == "'":
+            start = index
+            index += 1
+            while index < length:
+                if dialect.backslash_escapes and sql[index] == "\\":
+                    index += 2
+                    continue
+                if sql[index] == "'":
+                    if index + 1 < length and sql[index + 1] == "'":
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                index += 1
+            tokens.append(_SqlToken("string", start, index, sql[start:index]))
+            continue
+        if char in dialect.identifier_quotes or char == "[":
+            quote = char
+            close = "]" if quote == "[" else quote
+            start = index
+            index += 1
+            value = []
+            while index < length:
+                if sql[index] == close:
+                    if index + 1 < length and sql[index + 1] == close:
+                        value.append(close)
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                value.append(sql[index])
+                index += 1
+            tokens.append(
+                _SqlToken("ident", start, index, "".join(value), True, quote)
+            )
+            continue
+        if char.isalpha() or char == "_":
+            start = index
+            index += 1
+            while index < length and (
+                sql[index].isalnum() or sql[index] in "_$"
+            ):
+                index += 1
+            tokens.append(_SqlToken("ident", start, index, sql[start:index]))
+            continue
+        tokens.append(_SqlToken("punct", index, index + 1, char))
+        index += 1
+    return tokens
+
+
+_TABLE_CONTEXT = frozenset(
+    ("from", "join", "update", "into", "table", "references")
+)
+_OBJECT_CONTEXT = frozenset(("view", "trigger", "index", "table"))
+
+
+def _render_identifier(name: str, quote: str) -> str:
+    if quote:
+        close = "]" if quote == "[" else quote
+        return f"{quote}{name.replace(close, close + close)}{close}"
+    if re.match(r"^[A-Za-z_][A-Za-z0-9_$]*$", name) and name.upper() not in KEYWORDS:
+        return name
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _rewrite_sql_references(
+    sql: str,
+    old: str,
+    new: str,
+    dialect,
+    *,
+    table: bool,
+    trigger: bool = False,
+    on_only: bool = False,
+) -> str:
+    if not sql:
+        return sql
+    tokens = _scan_sql(sql, dialect)
+    replacements: dict[int, str] = {}
+    for index, token in enumerate(tokens):
+        if token.kind != "ident" or token.value.lower() != old.lower():
+            continue
+        if not token.quoted and token.value.upper() in KEYWORDS:
+            continue
+        previous = tokens[index - 1] if index else None
+        following = tokens[index + 1] if index + 1 < len(tokens) else None
+        previous_word = (
+            previous.value.lower()
+            if previous is not None and previous.kind == "ident"
+            else None
+        )
+        if table:
+            if trigger and previous_word == "on":
+                replacements[index] = _render_identifier(new, token.quote)
+                continue
+            if on_only:
+                continue
+            if previous_word in _TABLE_CONTEXT:
+                replacements[index] = _render_identifier(new, token.quote)
+                continue
+            if (
+                following is not None
+                and following.kind == "punct"
+                and following.value == "."
+                and previous_word != "."
+            ):
+                replacements[index] = _render_identifier(new, token.quote)
+            continue
+        if (
+            previous_word in _TABLE_CONTEXT
+            or previous_word in _OBJECT_CONTEXT
+            or previous_word == "on"
+        ):
+            continue
+        if (
+            following is not None
+            and following.kind == "punct"
+            and following.value == "."
+        ):
+            continue
+        replacements[index] = _render_identifier(new, token.quote)
+    if not replacements:
+        return sql
+    pieces = []
+    cursor = 0
+    for index, token in enumerate(tokens):
+        replacement = replacements.get(index)
+        if replacement is None:
+            continue
+        pieces.append(sql[cursor : token.start])
+        pieces.append(replacement)
+        cursor = token.end
+    pieces.append(sql[cursor:])
+    return "".join(pieces)
+
+
 def _coerce(
     value,
     data_type: str,
@@ -644,6 +808,7 @@ class Engine:
         self._synchronous = int(PRAGMA_DEFAULTS["synchronous"])
         self._foreign_keys = int(PRAGMA_DEFAULTS["foreign_keys"])
         self._legacy_alter_table = 0
+        self._recursive_triggers = 0
         self._journal_mode = str(
             catalog.pragma("journal_mode", PRAGMA_DEFAULTS["journal_mode"])
         )
@@ -682,6 +847,7 @@ class Engine:
         clone._synchronous = self._synchronous
         clone._foreign_keys = self._foreign_keys
         clone._legacy_alter_table = self._legacy_alter_table
+        clone._recursive_triggers = self._recursive_triggers
         clone._base_db.store.fsync = clone._fsync_for_synchronous(
             clone._synchronous
         )
@@ -1366,7 +1532,7 @@ class Engine:
         row = self._trigger_row(table, old, new)
         for trigger in triggers:
             key = trigger.name.lower()
-            if key in self._trigger_stack:
+            if key in self._trigger_stack and not self._recursive_triggers:
                 continue
             statement = self._trigger_statement(trigger)
             if statement.when is not None and not self._truth(
@@ -1428,9 +1594,15 @@ class Engine:
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        if statement.action == "rename_table":
+            return self._rename_table(statement)
+        if statement.action == "rename_column":
+            return self._rename_column(statement)
         table = self._write_table(statement.table)
         target_catalog = self._catalog_for_table(table)
         definition = statement.column
+        if definition is None:
+            raise SQLError("ALTER TABLE action is missing", "42601")
         if table.has_column(definition.name):
             if getattr(statement, "if_not_exists", False):
                 return Result((), (), "ALTER TABLE")
@@ -1482,6 +1654,295 @@ class Engine:
             target.delete_many(keys)
         self._last_changes = len(keys)
         return Result((), (), "TRUNCATE TABLE")
+
+    def _rename_fk_parent(
+        self,
+        parent: str,
+        old: str,
+        new: str,
+        schema: str,
+        catalog_schema: str,
+    ) -> str:
+        parts = parent.rsplit(".", 1)
+        if parts[-1].lower() != old.lower():
+            return parent
+        if len(parts) == 1:
+            return new if catalog_schema.lower() == schema.lower() else parent
+        prefix = parts[0].lower()
+        if prefix == schema.lower() or (
+            schema.lower() == "main" and prefix in ("main", "public")
+        ):
+            return f"{parts[0]}.{new}"
+        return parent
+
+    def _rename_table(self, statement: AlterTableStatement) -> Result:
+        table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
+        new_name = statement.new_name
+        if not new_name:
+            raise SQLError("ALTER TABLE RENAME needs a new name", "42601")
+        old_name = table.name
+        old_key = old_name.lower()
+        new_key = new_name.lower()
+        if new_key != old_key:
+            if new_key in target_catalog.tables:
+                raise SQLError(f"table {new_name} already exists", "42P07")
+            if target_catalog.has_view(new_name):
+                raise SQLError(f"relation {new_name} already exists", "42P07")
+        new_prefix = "" if new_key == "documents" else f"{new_key}{TABLE_SEPARATOR}"
+        if new_prefix != table.prefix and any(
+            other is not table and other.prefix == new_prefix
+            for other in target_catalog.tables.values()
+        ):
+            raise SQLError(f"table prefix for {new_name} is already in use", "42P07")
+
+        target = table.db or self._base_db
+        operations = []
+        page = target.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(target)),
+            include_vectors=True,
+        )
+        for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
+            suffix = item.key[len(table.prefix) :] if table.prefix else item.key
+            new_storage = f"{new_prefix}{suffix}"
+            if new_storage == item.key:
+                continue
+            operations.append(
+                {
+                    "op": "put",
+                    "key": new_storage,
+                    "vector": item.vector,
+                    "payload": item.payload,
+                }
+            )
+            operations.append({"op": "delete", "key": item.key})
+        if operations:
+            self._apply_operations(operations, target)
+
+        target_catalog.tables.pop(old_key, None)
+        table.name = new_name
+        table.prefix = new_prefix
+        target_catalog.add(table)
+
+        catalogs = [target_catalog]
+        if target_catalog is not self.catalog:
+            catalogs.append(self.catalog)
+        schema = (
+            "main"
+            if target_catalog is self.catalog
+            else next(
+                (
+                    attached.schema
+                    for attached in self.catalog.attached.values()
+                    if attached.catalog is target_catalog
+                ),
+                "main",
+            )
+        )
+        for catalog in catalogs:
+            catalog_schema = (
+                "main"
+                if catalog is self.catalog
+                else next(
+                    (
+                        attached.schema
+                        for attached in self.catalog.attached.values()
+                        if attached.catalog is catalog
+                    ),
+                    "main",
+                )
+            )
+            for candidate in catalog.tables.values():
+                candidate.foreign_keys = [
+                    replace(
+                        foreign_key,
+                        parent=self._rename_fk_parent(
+                            foreign_key.parent,
+                            old_name,
+                            new_name,
+                            schema,
+                            catalog_schema,
+                        ),
+                    )
+                    for foreign_key in candidate.foreign_keys
+                ]
+
+        for trigger in target_catalog.triggers.values():
+            if trigger.table.lower().split(".")[-1] == old_key:
+                trigger.table = new_name
+                trigger.sql = _rewrite_sql_references(
+                    trigger.sql,
+                    old_name,
+                    new_name,
+                    self.dialect,
+                    table=True,
+                    trigger=True,
+                    on_only=bool(self._legacy_alter_table),
+                )
+                trigger.statement = None
+            elif not self._legacy_alter_table:
+                trigger.sql = _rewrite_sql_references(
+                    trigger.sql,
+                    old_name,
+                    new_name,
+                    self.dialect,
+                    table=True,
+                )
+                trigger.statement = None
+        if not self._legacy_alter_table:
+            for view in target_catalog.views.values():
+                view.sql = _rewrite_sql_references(
+                    view.sql,
+                    old_name,
+                    new_name,
+                    self.dialect,
+                    table=True,
+                )
+                view.query = None
+
+        target_catalog.save_schema()
+        if target_catalog is not self.catalog:
+            self.catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "ALTER TABLE")
+
+    def _rename_column(self, statement: AlterTableStatement) -> Result:
+        table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
+        old_name = statement.old_name
+        new_name = statement.new_name
+        if not old_name or not new_name:
+            raise SQLError("ALTER TABLE RENAME COLUMN needs both names", "42601")
+        old_column = self._column(table, old_name)
+        old_name = old_column.name
+        if old_name == new_name:
+            return Result((), (), "ALTER TABLE")
+        if any(
+            column.name.lower() == new_name.lower() and column is not old_column
+            for column in table.columns
+        ):
+            raise SQLError(f"column {new_name} already exists", "42701")
+
+        primary_key = table.primary_key()
+        is_key = old_name.lower() in {name.lower() for name in primary_key}
+        is_vector = (
+            table.vector is not None
+            and old_name.lower() == table.vector.lower()
+        )
+        table.columns = [
+            replace(column, name=new_name) if column is old_column else column
+            for column in table.columns
+        ]
+        if table.key.lower() == old_name.lower():
+            table.key = new_name
+        if is_vector:
+            table.vector = new_name
+        table.key_columns = tuple(
+            new_name if name.lower() == old_name.lower() else name
+            for name in table.key_columns
+        )
+        table.indexes = [
+            replace(
+                index,
+                columns=tuple(
+                    new_name if name.lower() == old_name.lower() else name
+                    for name in index.columns
+                ),
+            )
+            for index in table.indexes
+        ]
+        table.foreign_keys = [
+            replace(
+                foreign_key,
+                columns=tuple(
+                    new_name if name.lower() == old_name.lower() else name
+                    for name in foreign_key.columns
+                ),
+                parent_columns=(
+                    tuple(
+                        new_name if name.lower() == old_name.lower() else name
+                        for name in foreign_key.parent_columns
+                    )
+                    if self._foreign_key_parent(table, foreign_key) is table
+                    else foreign_key.parent_columns
+                ),
+            )
+            for foreign_key in table.foreign_keys
+        ]
+
+        catalogs = [target_catalog]
+        if target_catalog is not self.catalog:
+            catalogs.append(self.catalog)
+        for catalog in catalogs:
+            for candidate in catalog.tables.values():
+                if candidate is table:
+                    continue
+                candidate.foreign_keys = [
+                    replace(
+                        foreign_key,
+                        parent_columns=tuple(
+                            new_name if name.lower() == old_name.lower() else name
+                            for name in foreign_key.parent_columns
+                        ),
+                    )
+                    if self._foreign_key_parent(candidate, foreign_key) is table
+                    else foreign_key
+                    for foreign_key in candidate.foreign_keys
+                ]
+
+        for trigger in target_catalog.triggers.values():
+            trigger.sql = _rewrite_sql_references(
+                trigger.sql,
+                old_name,
+                new_name,
+                self.dialect,
+                table=False,
+            )
+            trigger.statement = None
+        for view in target_catalog.views.values():
+            view.sql = _rewrite_sql_references(
+                view.sql,
+                old_name,
+                new_name,
+                self.dialect,
+                table=False,
+            )
+            view.query = None
+
+        if not is_key and not is_vector:
+            target = table.db or self._base_db
+            operations = []
+            page = target.scan(
+                prefix=table.prefix or None,
+                limit=max(1, len(target)),
+                include_vectors=True,
+            )
+            for item in page.items:
+                if not self._table_key_visible(table, item.key):
+                    continue
+                payload = dict(item.payload) if isinstance(item.payload, dict) else {}
+                if old_name not in payload:
+                    continue
+                payload[new_name] = payload.pop(old_name)
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": item.key,
+                        "vector": item.vector,
+                        "payload": payload,
+                    }
+                )
+            if operations:
+                self._apply_operations(operations, target)
+
+        target_catalog.save_schema()
+        if target_catalog is not self.catalog:
+            self.catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "ALTER TABLE")
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
         self._write_check("DROP TABLE")
@@ -4361,6 +4822,7 @@ class Engine:
             "journal_mode",
             "synchronous",
             "legacy_alter_table",
+            "recursive_triggers",
             "user_version",
             "schema_version",
             "application_id",
@@ -4556,6 +5018,28 @@ class Engine:
                 )
             self._legacy_alter_table = value
             return Result((), (), "PRAGMA")
+        if name == "recursive_triggers":
+            if isinstance(value, str):
+                modes = {
+                    "off": 0,
+                    "on": 1,
+                    "false": 0,
+                    "true": 1,
+                    "no": 0,
+                    "yes": 1,
+                }
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value not in (0, 1)
+            ):
+                raise SQLError(
+                    "PRAGMA recursive_triggers needs 0, 1, ON, or OFF",
+                    "22023",
+                )
+            self._recursive_triggers = value
+            return Result((), (), "PRAGMA")
         raise SQLError(f"PRAGMA {name} is read-only", "0A000")
 
     def _pragma(self, statement: PragmaStatement, params) -> Result:
@@ -4667,6 +5151,7 @@ class Engine:
             "journal_mode": self._journal_mode,
             "synchronous": self._synchronous,
             "legacy_alter_table": self._legacy_alter_table,
+            "recursive_triggers": self._recursive_triggers,
             "user_version": catalog.pragma(
                 "user_version", PRAGMA_DEFAULTS["user_version"]
             ),

@@ -1,9 +1,9 @@
 # TASKS
 
-Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ21 are complete; T210 closes the D1/HTTP FK gap,
-T211 records the true SIFT 10M probe, and SQ21 runs REPLACE parent actions and
-accepts `PRAGMA legacy_alter_table` as a documented no-op. PR #107 merged at
+Last updated: 2026-12-12
+Current focus: SQLite SQ0-SQ22 are complete; T210 closes the D1/HTTP FK gap,
+T211 records the true SIFT 10M probe, and SQ22 adds real table/column rename
+and `PRAGMA recursive_triggers`. PR #107 merged at
 `16cedd8` and PR #112 at `6e4e330`. The release lane now lives in
 `.github/workflows/publish.yml`; repoint all four Trusted Publishers from
 `release.yml` to `publish.yml` before the next tag.
@@ -16,8 +16,8 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
-plan carries 0 planned features, 19 implemented, and 5 non-goals. D1 batches
+PostgreSQL 83/83, MySQL 21/21, and SQLite 50/50 corpus cases pass; the SQLite
+plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
 `PRAGMA` setters persist in `<database>.pragma.json`, and
@@ -29,10 +29,13 @@ primary/foreign keys with a typed structured storage key and schema v3
 `key_columns`; v1/v2 schemas still load. T210 adds the D1/HTTP multi-table FK
 test and keeps connection-local PRAGMAs across `Engine.fork()`. SQ21 runs
 parent-side `ON DELETE` actions for `INSERT OR REPLACE`/`REPLACE INTO` and
-adds `PRAGMA legacy_alter_table` as a documented connection-local no-op. The PostgreSQL/MySQL/SQLite corpora run
+adds `PRAGMA legacy_alter_table` as a connection-local setting. SQ22 adds
+`ALTER TABLE ... RENAME TO` / `RENAME COLUMN` with storage-key and payload
+migration, dependent SQL rewrites, and `PRAGMA recursive_triggers`. The PostgreSQL/MySQL/SQLite corpora run
 together in the `sql-dialects` CI job. Durable contract:
 `labs/PRD_SQLITE_PRAGMAS.md`; evidence:
-`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`, `labs/reports/SQ21_REPLACE_FK.md`.
+`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`, `labs/reports/SQ21_REPLACE_FK.md`,
+`labs/reports/SQ22_RENAME.md`.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports
@@ -444,7 +447,8 @@ future hypha work must not reuse the branch name.
 | SQ14 | `journal_mode` storage policy | done | `wal` keeps the append/replay WAL and disables snapshot-on-write; `delete`/`memory`/`off` flush and remove the WAL; `truncate`/`persist` flush and leave a zero-byte marker; the mode persists in `<database>.pragma.json` and is reapplied on open; tests `tests/test_sqlite_pragmas.py` |
 | SQ15 | Foreign-key parsing and enforcement | done | `REFERENCES` and `FOREIGN KEY` parse into a persisted catalog, single-column targets must be the parent primary key, `INSERT`/`UPDATE`/`DELETE` enforce `NO ACTION`/`RESTRICT`/`CASCADE`/`SET NULL`/`SET DEFAULT`, and `PRAGMA foreign_key_list|foreign_key_check` work; composite/deferred/non-primary targets fail closed; tests `tests/test_sqlite_foreign_keys.py` |
 | SQ16 | Multi-table relational storage | done | schema v2 stores a `tables` list with per-table key prefixes (`documents` keeps `""`); vectorless tables are allowed for relational parents; `DROP TABLE` and `TRUNCATE` stay table-scoped; v1 schemas still load; `\x1f` is reserved; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_foreign_keys.py`; docs `labs/PRD_SQLITE_PRAGMAS.md` |
-| SQ21 | REPLACE parent actions and `legacy_alter_table` | done | `INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE` plan before reinserting: `CASCADE`/`SET NULL`/`SET DEFAULT` act, `RESTRICT` fails `23503`, and `NO ACTION` succeeds on the same reinserted key; child cascade triggers fire and the replaced parent row does not. `PRAGMA legacy_alter_table` reads/writes a connection-local 0/1 value and has no effect while `ALTER TABLE ... RENAME` stays rejected `0A000`. Tests `tests/test_sqlite_foreign_keys.py` (32), `tests/test_sqlite_pragmas.py` (12); corpus 48/48, 134 steps; report `labs/reports/SQ21_REPLACE_FK.md` |
+| SQ21 | REPLACE parent actions and `legacy_alter_table` | done | `INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE` plan before reinserting: `CASCADE`/`SET NULL`/`SET DEFAULT` act, `RESTRICT` fails `23503`, and `NO ACTION` succeeds on the same reinserted key; child cascade triggers fire and the replaced parent row does not. `PRAGMA legacy_alter_table` reads/writes a connection-local 0/1 value. Tests `tests/test_sqlite_foreign_keys.py` (32), `tests/test_sqlite_pragmas.py` (12); report `labs/reports/SQ21_REPLACE_FK.md` |
+| T212 | SQLite rename and recursive triggers (SQ22) | done | `ALTER TABLE ... RENAME TO` moves the table storage keys to the new prefix and updates foreign-key parents, indexes, view SQL, and trigger targets/bodies; `ALTER TABLE ... RENAME [COLUMN] old TO new` migrates payload keys, key/vector roles, composite key columns, indexes, foreign-key parent columns, and dependent SQL. `PRAGMA recursive_triggers` is a connection-local 0/1 setting: 0 suppresses active-trigger re-entry and 1 allows it. `legacy_alter_table` now controls whether view and trigger body references are rewritten. Tests `tests/test_sqlite_rename.py` (9), `tests/test_sqlite_recursive_triggers.py` (2), `tests/test_sqlite_pragmas.py` (12); corpus 50/50, 143 steps; report `labs/reports/SQ22_RENAME.md` |
 | T201 | In-process SQLite connector (SQ10) | done | `sql.embedded` opens a MyceliumDB, builds Catalog + Engine, and exposes execute/query, explicit transactions, context-managed close, read-only mode, and the one-writer lock with no HTTP or SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
 | T200 | SQLite triggers (SQ9) | done | single-statement `BEFORE`/`AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
 | T199 | SQLite views (SQ8) | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 view DDL is single-statement only; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |

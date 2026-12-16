@@ -146,12 +146,14 @@ send the same JSON text through `$1`.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
   `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
-  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares a
-  table schema and persists it in `<database>.schema.json`; DDL inside a
-  transaction fails with `0A000`. A table needs one or more text or integer
-  primary-key columns; composite primary keys are supported. A vector column
-  is optional. SQLite schema version 3 can hold multiple tables in one
-  snapshot, each with an isolated key prefix.
+  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). SQLite also
+  supports `ALTER TABLE ... RENAME TO new_table` and `ALTER TABLE ... RENAME
+  [COLUMN] old TO new`. DDL declares a table schema and persists it in
+  `<database>.schema.json`; DDL inside a transaction fails with `0A000`. A
+  table needs one or more text or integer primary-key columns; composite
+  primary keys are supported. A vector column is optional. SQLite schema
+  version 3 can hold multiple tables in one snapshot, each with an isolated
+  key prefix.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
   `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
   `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
@@ -477,10 +479,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 48 executable cases, 134 steps;
+- `sql/corpus/sqlite/corpus.json` - 50 executable cases, 143 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 48/48 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 50/50 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
@@ -635,10 +637,14 @@ inputs, return the new `journal_mode` as a row, and reject read-only stores
 The `synchronous` value is held per engine, but the underlying `store.fsync`
 switch is shared by the database, so two engines do not get independent fsync
 policies. `schema_version` and the other catalog PRAGMAs stay read-only.
-`PRAGMA legacy_alter_table` is also connection-local and accepts `0`/`1` or
-`ON`/`OFF`. It has no effect because `ALTER TABLE ... RENAME` is not supported;
-the setting is accepted for compatibility and reported by a read, not silently
-ignored.
+`PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are also
+connection-local and accept `0`/`1` or `ON`/`OFF`. With
+`legacy_alter_table=ON`, `ALTER TABLE ... RENAME TO` updates the table,
+foreign-key parents, and trigger `ON` targets, but leaves view and trigger
+body references unchanged. With it `OFF`, those references are rewritten.
+`recursive_triggers` defaults to `0`, which suppresses re-entry into an active
+trigger; `1` allows recursive and cross-trigger re-entry up to the engine
+depth limit.
 
 SQ13-SQ16 make the settings functional:
 
@@ -736,7 +742,8 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ12_PRAGMA_SETTERS.md`,
 `labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
 `labs/reports/SQ20_COMPOSITE_KEYS.md`,
-`labs/reports/SQ21_REPLACE_FK.md`, and
+`labs/reports/SQ21_REPLACE_FK.md`,
+`labs/reports/SQ22_RENAME.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
 

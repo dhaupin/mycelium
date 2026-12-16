@@ -2070,6 +2070,106 @@
           }
         }
       ]
+    },
+    {
+      "id": "alter-table-rename",
+      "steps": [
+        {
+          "sql": "CREATE TABLE rename_source (id TEXT PRIMARY KEY, name TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO rename_source VALUES ('a', 'alpha')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "ALTER TABLE rename_source RENAME TO rename_target",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, name FROM rename_target",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "name"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "ALTER TABLE rename_target RENAME COLUMN name TO title",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM rename_target",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pragma-recursive-triggers",
+      "steps": [
+        {
+          "sql": "PRAGMA recursive_triggers",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "recursive_triggers"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA recursive_triggers = ON",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA recursive_triggers",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "recursive_triggers"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

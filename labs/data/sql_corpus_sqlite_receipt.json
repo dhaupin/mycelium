@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 48,
-    "total": 48
+    "passed": 50,
+    "total": 50
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "70a157a4fbdbd592e19525716626f43b34d2f3d8d4556d21fdceb5115ab776cf",
+  "corpus_sha256": "058aa55a1965e839abe600cb95ec20986510d633bbad5bc0165d65a1f729ac7d",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T08:34:59+00:00",
+  "generated_at": "2026-12-16T08:59:13+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -1094,7 +1094,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-r9lzz10w/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-kctf_voh/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
@@ -1114,6 +1114,72 @@
           "rows": 0,
           "sql": "DETACH DATABASE tenants",
           "tag": "DETACH"
+        }
+      ]
+    },
+    {
+      "id": "alter-table-rename",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE rename_source (id TEXT PRIMARY KEY, name TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO rename_source VALUES ('a', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE rename_source RENAME TO rename_target",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, name FROM rename_target",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE rename_target RENAME COLUMN name TO title",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title FROM rename_target",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "pragma-recursive-triggers",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA recursive_triggers",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA recursive_triggers = ON",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA recursive_triggers",
+          "tag": "PRAGMA"
         }
       ]
     }

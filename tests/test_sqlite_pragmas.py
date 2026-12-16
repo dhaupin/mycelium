@@ -7,7 +7,6 @@ import pytest
 from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.errors import SQLError
-from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 from mycelium_ext.adapters.sql.executor import Engine
 
 
@@ -291,7 +290,9 @@ def test_journal_mode_switch_flushes_acknowledged_writes(tmp_path):
         db.close()
 
 
-def test_legacy_alter_table_is_connection_local_and_has_no_effect(tmp_path):
+def test_legacy_alter_table_is_connection_local_and_controls_view_rewrites(
+    tmp_path,
+):
     db = make_db(tmp_path / "legacy.npz")
     first = engine_for(db)
     second = engine_for(db)
@@ -310,9 +311,23 @@ def test_legacy_alter_table_is_connection_local_and_has_no_effect(tmp_path):
         with pytest.raises(SQLError) as error:
             first.execute("PRAGMA legacy_alter_table = maybe")
         assert error.value.code == "22023"
+
         first.execute("CREATE TABLE t (id TEXT PRIMARY KEY)")
-        with pytest.raises(SQLSyntaxError, match="only ALTER TABLE"):
-            first.execute("ALTER TABLE t RENAME TO t2")
+        first.execute("CREATE VIEW v AS SELECT id FROM t")
+        first.execute("PRAGMA legacy_alter_table = ON")
+        first.execute("ALTER TABLE t RENAME TO t2")
+        assert first.catalog.views["v"].sql == "CREATE VIEW v AS SELECT id FROM t"
+        with pytest.raises(SQLError) as missing:
+            first.execute("SELECT * FROM v")
+        assert missing.value.code == "42P01"
+
+        first.execute("PRAGMA legacy_alter_table = OFF")
+        first.execute("CREATE TABLE u (id TEXT PRIMARY KEY)")
+        first.execute("INSERT INTO u VALUES ('a')")
+        first.execute("CREATE VIEW w AS SELECT id FROM u")
+        first.execute("ALTER TABLE u RENAME TO u2")
+        assert first.catalog.views["w"].sql == "CREATE VIEW w AS SELECT id FROM u2"
+        assert first.execute("SELECT * FROM w").rows == (("a",),)
     finally:
         first.close_transaction()
         second.close_transaction()

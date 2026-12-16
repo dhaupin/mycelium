@@ -9,6 +9,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQLite table/column rename and recursive triggers (SQ22).**
+  `ALTER TABLE ... RENAME TO` moves a table's storage keys to the new prefix,
+  preserves rows and vectors, and updates foreign-key parents, indexes, view
+  SQL, and trigger targets and bodies. `ALTER TABLE ... RENAME [COLUMN] old TO
+  new` migrates payload keys, key and vector roles, composite key columns,
+  indexes, foreign-key parent columns, and dependent SQL. `PRAGMA
+  recursive_triggers` is a connection-local 0/1 setting: the default 0
+  suppresses re-entry into an active trigger, and 1 allows recursive and
+  cross-trigger re-entry. `PRAGMA legacy_alter_table` now controls whether
+  rename rewrites view and trigger body references. The SQLite corpus grows to
+  50 cases and 143 steps. Tests: `tests/test_sqlite_rename.py`,
+  `tests/test_sqlite_recursive_triggers.py`; report:
+  `labs/reports/SQ22_RENAME.md`.
 - **True SIFT 10M ANN probe (T211).** The streaming harness now carries a
   `sift10m` corpus: the first 10,000,000 BigANN SIFT vectors (128D), 100
   queries, and exact squared-L2 truth over the subset. Eight compact `e8ivf`
@@ -25,9 +38,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `NO ACTION` succeeds because the same parent key returns. Child cascade
   triggers fire; the replaced parent row does not fire a delete trigger,
   matching SQLite's default `recursive_triggers` behavior. `PRAGMA
-  legacy_alter_table` is accepted as a connection-local 0/1 setting and reads
-  back, but has no effect while `ALTER TABLE ... RENAME` remains unsupported.
-  Tests: `tests/test_sqlite_foreign_keys.py`,
+  legacy_alter_table` is accepted as a connection-local 0/1 setting; SQ22
+  adds real `ALTER TABLE ... RENAME` support and makes the setting control
+  view and trigger rewrites. Tests: `tests/test_sqlite_foreign_keys.py`,
   `tests/test_sqlite_pragmas.py`; report:
   `labs/reports/SQ21_REPLACE_FK.md`.
 - **SQLite composite primary and foreign keys (SQ20).** `CREATE TABLE` accepts

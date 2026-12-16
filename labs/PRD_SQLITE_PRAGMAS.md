@@ -153,10 +153,13 @@ Limitations:
   `NO ACTION` succeeds because the same parent key returns. Child cascade
   triggers fire; the replaced parent row does not fire a delete trigger,
   matching SQLite's default `recursive_triggers` behavior.
-- `PRAGMA legacy_alter_table` is accepted as a connection-local 0/1
-  compatibility setting and reported by a read. It has no effect because
-  `ALTER TABLE ... RENAME` is still rejected with `0A000`; it is documented,
-  not silently ignored.
+- `PRAGMA legacy_alter_table` and `PRAGMA recursive_triggers` are
+  connection-local 0/1 settings. With `legacy_alter_table=ON`, table rename
+  updates the table, foreign-key parents, and trigger `ON` targets but leaves
+  view and trigger body references unchanged; with it `OFF`, those references
+  are rewritten. `recursive_triggers` defaults to `0`, which suppresses
+  re-entry into an active trigger; `1` allows recursive and cross-trigger
+  re-entry up to the engine depth limit.
 - Foreign keys to a not-yet-created table are stored. They fail at the first
   write or check with `42P01` if the parent is still missing.
 
@@ -224,7 +227,11 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 ## Evidence
 
 - `tests/test_sqlite_pragmas.py`: 12 passed, including the
-  `legacy_alter_table` read/write/fork case.
+  `legacy_alter_table` read/write/fork and view-rewrite cases.
+- `tests/test_sqlite_rename.py`: 9 passed, including table and column rename,
+  composite keys, the primary `documents` table, persistence, and legacy mode.
+- `tests/test_sqlite_recursive_triggers.py`: 2 passed, covering default-off
+  suppression and the `recursive_triggers=ON` re-entry path.
 - `tests/test_sqlite_foreign_keys.py`: 32 passed, including REPLACE with
   `CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`, triggers, and
   multiple replaced parents.
@@ -232,12 +239,12 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 - `tests/test_sqlite_ddl.py`: 10 passed.
 - `tests/test_sqlite_http.py`: 13 passed, including multi-table FK enforcement.
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
-- Focused SQL suite: 86 passed (six SQLite/SQL test files).
+- Focused SQL suite: 97 passed (eight SQLite/SQL test files).
 - Full Python suite: 1281 passed.
-- SQLite corpus: 48/48 after changing the old "requires vector" case to
-  "requires primary key"; the `pragma-setters` case also covers
-  `legacy_alter_table`.
-- SQLite plan: 48 cases, 134 steps, 0 planned, 19 implemented, 5 unsupported.
+- SQLite corpus: 50/50; `pragma-setters` covers `legacy_alter_table`,
+  `pragma-recursive-triggers` covers the new setting, and
+  `alter-table-rename` covers table and column rename.
+- SQLite plan: 50 cases, 143 steps, 0 planned, 21 implemented, 5 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 
@@ -249,7 +256,8 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
   optional vector, schema v2 save/load, v1 compatibility.
 - `mycelium_ext/adapters/sql/executor.py`: prefix mapping, vectorless rows,
   PRAGMA policy, FK checks, delete plans, REPLACE parent actions,
-  `legacy_alter_table`, `foreign_key_list`, `foreign_key_check`.
+  table/column rename, `legacy_alter_table`, `recursive_triggers`,
+  `foreign_key_list`, `foreign_key_check`.
 - `mycelium_ext/adapters/sql/planner.py`: vectorless tables fall back to scan.
 - `sql/corpus/sqlite/corpus.json`: old vector-required case now checks the
   primary-key requirement.
@@ -270,7 +278,9 @@ The session tracker held eight items. Logical mapping:
 | Cross-table storage prerequisite | done (schema v2 prefixes) |
 | Composite primary/foreign keys | done (SQ20; schema v3 `key_columns`) |
 | `INSERT OR REPLACE` parent actions | done (SQ21) |
-| `PRAGMA legacy_alter_table` | done (SQ21; documented no-op) |
+| `PRAGMA legacy_alter_table` | done (SQ21/SQ22; controls rename rewrites) |
+| `PRAGMA recursive_triggers` | done (SQ22) |
+| `ALTER TABLE ... RENAME` | done (SQ22) |
 | Test lane per setting | done |
 | `/labs` documentation | this PRD plus the SQ13 report |
 | Pipeline check (PostgreSQL/MySQL/SQLite) | unchanged; all three corpora remain in CI |
@@ -289,9 +299,14 @@ The session tracker held eight items. Logical mapping:
    covers multi-table FK DDL, enforcement, atomic rollback, cascade delete, and
    `foreign_key_check`. Tests: `tests/test_sqlite_http.py`, receipt 16/16.
 4. ~~Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
-   accept it.~~ Done in SQ21: accepted as a documented connection-local no-op
-   because `ALTER TABLE ... RENAME` is still rejected. Tests:
-   `tests/test_sqlite_pragmas.py`, corpus `pragma-setters`.
-5. Keep SQLite file-format and rollback-journal work out of this dialect lane.
+   accept it.~~ Done in SQ21 and completed in SQ22: accepted as a
+   connection-local setting that controls whether rename rewrites view and
+   trigger references. Tests: `tests/test_sqlite_pragmas.py`,
+   `tests/test_sqlite_rename.py`, corpus `pragma-setters`.
+5. ~~Add table and column rename plus recursive trigger verification.~~ Done
+   in SQ22: storage keys and payloads migrate, dependents are rewritten, and
+   `PRAGMA recursive_triggers` defaults to SQLite behavior. Tests:
+   `tests/test_sqlite_rename.py`, `tests/test_sqlite_recursive_triggers.py`.
+6. Keep SQLite file-format and rollback-journal work out of this dialect lane.
    A real `.sqlite` file bridge is a separate connector decision, not a PRAGMA
    or FK feature.

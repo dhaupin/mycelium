@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.5
-**Status:** active; SQ0-SQ21 done; no active SQLite gate
+**Status:** active; SQ0-SQ22 done; no active SQLite gate
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -14,12 +14,13 @@
 - **Build:** a first-class SQLite dialect adapter, an in-process
   `sql.embedded` connector, and a D1-style HTTP surface over the shared
   Mycelium SQL core, alongside PostgreSQL and MySQL.
-- **Start here:** SQ13-SQ20 are done. No SQLite gate is active; the remaining
+- **Start here:** SQ13-SQ22 are done. No SQLite gate is active; the remaining
   file-format and extension items are non-goals. Read
   [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) before changing PRAGMA or
   foreign-key behavior. Add a corpus case before extending the subset, and keep
-  the non-goal list honest. Composite primary/foreign keys now use a structured
-  storage key; a `.sqlite` file bridge is a separate connector decision.
+  the non-goal list honest. Composite primary/foreign keys use a structured
+  storage key; table and column renames migrate storage keys and payloads; a
+  `.sqlite` file bridge is a separate connector decision.
 - **Do not:** implement the SQLite file format, a second storage engine,
   FTS/R-Tree, loadable extensions, or a virtual-table ABI. Do not claim full
   `PRAGMA` or file-format parity. Do not merge SQLite grammar into the MySQL or
@@ -165,7 +166,7 @@ D1 HTTP.
 
 ### Active build
 
-None. SQ0-SQ21 are complete; the remaining items are non-goals or explicit
+None. SQ0-SQ22 are complete; the remaining items are non-goals or explicit
 follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md). SQLite
 file-format and rollback-journal parity remain non-goals for this dialect
 lane.
@@ -205,7 +206,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ21 to 48 cases and 134 steps; plan now carries 0 planned features, 19 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ22 to 50 cases and 143 steps; plan now carries 0 planned features, 21 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
@@ -226,6 +227,8 @@ KV, filters, vector search, snapshot
 | SQ18 | Deferred foreign-key constraints | SQ17 | done: `DEFERRABLE INITIALLY DEFERRED/IMMEDIATE`, commit-time validation, rollback on violation; `tests/test_sqlite_foreign_keys.py` |
 | SQ19 | Writable attached databases | SQ18 | done: attached DML and DDL, schema persistence, transaction rejection, fail-closed views/triggers; `tests/test_sqlite_attach.py` |
 | SQ20 | Composite primary and foreign keys | SQ19 | done: `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b)`, typed structured storage keys, schema v3 `key_columns` with v1/v2 read compatibility, composite `ON DELETE`/`ON UPDATE` actions, `foreign_key_list` sequence rows; `tests/test_sqlite_composite_keys.py` |
+| SQ21 | REPLACE parent actions | SQ20 | done: `INSERT OR REPLACE` and `REPLACE INTO` run parent-side `ON DELETE` actions before reinserting; `legacy_alter_table` reads/writes as a connection-local setting; `tests/test_sqlite_foreign_keys.py`; report `labs/reports/SQ21_REPLACE_FK.md` |
+| SQ22 | Table and column rename, recursive triggers | SQ21 | done: `ALTER TABLE ... RENAME TO` and `RENAME COLUMN` migrate storage keys and payloads, rewrite view/trigger SQL, and update foreign-key parents; `PRAGMA recursive_triggers` defaults to 0 and toggles re-entry; `tests/test_sqlite_rename.py`, `tests/test_sqlite_recursive_triggers.py`; report `labs/reports/SQ22_RENAME.md` |
 
 ## Acceptance evidence
 
@@ -281,7 +284,8 @@ KV, filters, vector search, snapshot
    SQ13-SQ16 give `journal_mode`, `synchronous`, and `foreign_keys` real
    behavior; SQ17-SQ20 add deferred and composite foreign keys plus
    `ON UPDATE` actions; SQ21 adds REPLACE parent actions and
-   `legacy_alter_table`.
+   `legacy_alter_table`; SQ22 adds table/column rename and
+   `recursive_triggers`.
 4. Do we expose a SQLite-like embedded API, or only SQL text?
 5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
    both are supported; `INSERT OR IGNORE` is also mapped.
@@ -293,7 +297,7 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- C7b (MySQL wire hardening) and SQ0-SQ21 are closed. No SQLite roadmap item is
+- C7b (MySQL wire hardening) and SQ0-SQ22 are closed. No SQLite roadmap item is
   active; the remaining file-format/extension items are non-goals.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
   SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, `PRIMARY KEY
@@ -303,7 +307,7 @@ KV, filters, vector search, snapshot
   with a delimiter-joined string. Existing single-key storage keys must stay
   byte-identical.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records T203 (SQ12), the SQ17-SQ21 semantics pass, and T210
-  (D1/HTTP multi-table foreign keys). Keep PostgreSQL, MySQL, and SQLite corpora
+- `TASKS.md` records T203 (SQ12), the SQ17-SQ22 semantics pass, T210
+  (D1/HTTP multi-table foreign keys), and T212 (rename and recursive triggers). Keep PostgreSQL, MySQL, and SQLite corpora
   green together; SQLite is no longer a second-stage lane. Do not add a SQLite
   feature without a corpus case and an unsupported-list decision.

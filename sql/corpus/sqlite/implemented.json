@@ -113,8 +113,20 @@
     {
       "id": "legacy-alter-table",
       "status": "done",
-      "reason": "PRAGMA legacy_alter_table is accepted as a connection-local 0/1 compatibility setting and reported by a read. It has no effect because ALTER TABLE RENAME is still rejected with 0A000; the setting is not silently ignored.",
+      "reason": "PRAGMA legacy_alter_table is a connection-local 0/1 setting. With it ON, ALTER TABLE RENAME TO updates the table, foreign-key parents, and trigger ON targets, but leaves view and trigger body references alone. With it OFF, view and trigger references are rewritten.",
       "sql": "PRAGMA legacy_alter_table = OFF"
+    },
+    {
+      "id": "alter-table-rename",
+      "status": "done",
+      "reason": "ALTER TABLE RENAME TO moves the table's storage keys to the new prefix, preserves rows and vectors, and updates view SQL, trigger targets and bodies, indexes, and foreign-key parents. ALTER TABLE RENAME COLUMN migrates payload keys, key columns, vector columns, indexes, trigger/view SQL, and foreign-key parent columns. Both forms persist across reopen and reject conflicts.",
+      "sql": "ALTER TABLE documents RENAME TO notes"
+    },
+    {
+      "id": "recursive-triggers",
+      "status": "done",
+      "reason": "PRAGMA recursive_triggers is a connection-local 0/1 setting. The default 0 suppresses re-entry into an active trigger, matching SQLite; 1 allows recursive and cross-trigger re-entry up to the engine depth limit.",
+      "sql": "PRAGMA recursive_triggers = ON"
     }
   ]
 }
