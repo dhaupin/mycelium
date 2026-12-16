@@ -4232,3 +4232,12 @@ SQ12 setters.
   matches; `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean;
   focused tests 63 passed; `git diff --check` clean. Soak pid `3684` alive
   with 0 errors.
+
+### The fifth pass: the lane, re-rendered
+
+Re-rendered against coreforge `2d58aa6` (branch `lane/release-lane-knobs`). The diff is the two fixes that matter for this tree:
+
+- **The pypi probe reads the status code.** `curl -sf` failed identically on 404 (new version) and on 403/429/5xx (the index declining), so a refusal would have published over a served version. 200 skip, 404 publish, anything else stops the job.
+- **A re-run rewrites the notes.** `gh release edit` in the else branch, so a changelog fix can be landed without hand-editing the release.
+
+Receipts: `publish declare --check` PASS (the lane is exactly what the renderer produces), `coreforge check` 29 gates 0 fails with the new renderer, `RELEASE LANE` PASS (6 jobs), `sync --check` PASS, lane YAML parses.
