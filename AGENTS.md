@@ -1678,7 +1678,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   search-only; `get()` and `nearest(keys=...)` raise. Batch stays sequential at
   1M (1.24 ms / 809.66 QPS). Report:
   `labs/reports/T231_PARALLEL_FANOUT.md`.
-- T232: product shard fanout. `ShardedDB` and `VectorShardedDB` accept
+- T233: product shard fanout. `ShardedDB` and `VectorShardedDB` accept
   `search_workers`; routed shards search concurrently and the
   `(distance, key)` merge is unchanged. Read-only handles accept
   `load_vectors=False` for graph shards, so product search can use the

@@ -47,7 +47,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and fits all eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or
   1.69 ms and 593.03 QPS batch. `get()` and `nearest(keys=...)` are unavailable
   in that mode. Report: `labs/reports/T231_PARALLEL_FANOUT.md`.
-- **Product shard fanout (T232).** `ShardedDB` and `VectorShardedDB` accept
+- **Product shard fanout (T233).** `ShardedDB` and `VectorShardedDB` accept
   `search_workers`; routed shards are searched concurrently and results keep
   the `(distance, key)` merge order. Read-only handles accept
   `load_vectors=False` for graph shards, so the product path can use the
