@@ -86,6 +86,7 @@ def test_connector_registry_is_namespaced_and_aliasable():
     assert sorted(CONNECTORS) == [
         "http.api",
         "sql.d1_http",
+        "sql.embedded",
         "sql.mysql_wire",
         "sql.pgwire",
     ]
@@ -94,6 +95,9 @@ def test_connector_registry_is_namespaced_and_aliasable():
     assert get_connector("postgres").id == "sql.pgwire"
     assert get_connector("mysql").id == "sql.mysql_wire"
     assert get_connector("d1").id == "sql.d1_http"
+    assert get_connector("embedded").id == "sql.embedded"
+    assert get_connector("local").id == "sql.embedded"
+    assert get_connector("sqlite").id == "sql.embedded"
     assert get_connector("http").id == "http.api"
     assert get_connector("http_api").id == "http.api"
     assert connector_families() == ["http", "sql"]
@@ -172,6 +176,7 @@ def test_matrix_marks_only_declared_pairs_supported():
         ("sql.pgwire", "sql.postgres"),
         ("sql.mysql_wire", "sql.mysql"),
         ("sql.d1_http", "sql.sqlite"),
+        ("sql.embedded", "sql.sqlite"),
         ("http.api", "sql.postgres"),
         ("http.api", "sql.mysql"),
         ("http.api", "sql.sqlite"),

@@ -98,6 +98,15 @@
       "version": 1
     },
     {
+      "default_adapter": "sql.sqlite",
+      "default_port": null,
+      "description": "In-process SQLite-dialect SQL over a Mycelium database",
+      "family": "sql",
+      "id": "sql.embedded",
+      "transport": "in-process",
+      "version": 1
+    },
+    {
       "default_adapter": "sql.mysql",
       "default_port": 3306,
       "description": "MySQL client/server protocol",
@@ -118,9 +127,9 @@
   ],
   "counts": {
     "adapters": 3,
-    "connectors": 4,
-    "not_supported": 6,
-    "supported": 6
+    "connectors": 5,
+    "not_supported": 8,
+    "supported": 7
   },
   "pairs": [
     {
@@ -211,6 +220,35 @@
       "evidence": [
         "python -m pytest -q tests/test_sqlite_http.py",
         "python -m experiments.sqlite_http_receipt"
+      ],
+      "status": "supported"
+    },
+    {
+      "adapter": "sql.postgres",
+      "adapter_family": "sql",
+      "connector": "sql.embedded",
+      "connector_family": "sql",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "sql.mysql",
+      "adapter_family": "sql",
+      "connector": "sql.embedded",
+      "connector_family": "sql",
+      "default": false,
+      "evidence": [],
+      "status": "not-supported"
+    },
+    {
+      "adapter": "sql.sqlite",
+      "adapter_family": "sql",
+      "connector": "sql.embedded",
+      "connector_family": "sql",
+      "default": true,
+      "evidence": [
+        "python -m pytest -q tests/test_sql_embedded.py"
       ],
       "status": "supported"
     },

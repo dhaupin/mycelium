@@ -55,10 +55,16 @@
   "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T02:25:05+00:00",
+  "generated_at": "2026-12-16T03:32:45+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
+      {
+        "id": "embedded-connector",
+        "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",
+        "sql": "get_connector('embedded').connect('vectors.npz', dim=8)",
+        "status": "done"
+      },
       {
         "id": "triggers",
         "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",
@@ -115,10 +121,10 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "9e077f17931bd2a0cfd33e450b6fb69ca9ab17c1dbfe9a8efd0844670642c1a2",
-    "total": 9
+    "sha256": "e04fed2c69504fa4cd76e89b29ab81cf48532384e2a6ee1cbf71209db48c36d5",
+    "total": 10
   },
-  "next_gate": "SQ10",
+  "next_gate": "SQ11",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
@@ -130,19 +136,19 @@
   },
   "planned": {
     "by_gate": {
-      "SQ10": 1,
-      "SQ11": 1
+      "SQ11": 1,
+      "SQ12": 1
     },
     "features": [
       {
-        "gate": "SQ10",
+        "gate": "SQ11",
         "id": "attach-database",
         "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
         "sql": "ATTACH DATABASE 'other.npz' AS other",
         "status": "planned"
       },
       {
-        "gate": "SQ11",
+        "gate": "SQ12",
         "id": "pragma-setters",
         "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
         "sql": "PRAGMA user_version = 7",
@@ -150,7 +156,7 @@
       }
     ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "ae92058c4eb39edb3b4d10c5ff221952241369fbfa9b2cffcd7ff691b4352c84",
+    "sha256": "d1bb8f528d94ed880b8b91fe2da64878e475a78e5a5872ee9258233e9b76c698",
     "total": 2
   },
   "unsupported": {

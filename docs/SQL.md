@@ -9,9 +9,10 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
 grammar adapters, a hardened MySQL wire slice with prepared statements, and an
-active SQLite/D1 lane. The server speaks PostgreSQL protocol v3 and MySQL
-protocol 4.1 and executes a deliberately small SELECT subset with
-joins, derived tables, CTEs, and scalar/IN/EXISTS subqueries. Writes stay
+active SQLite/D1 lane with an in-process `sql.embedded` connector. The server
+speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
+deliberately small SELECT subset with joins, derived tables, CTEs, and
+scalar/IN/EXISTS subqueries. Writes stay
 single-table over one Mycelium collection. It is not a general PostgreSQL or
 MySQL server and does not claim compatibility beyond the messages, grammar, and
 queries listed here.
@@ -467,14 +468,15 @@ tokenizer and parser; they do not fork the engine.
 ## SQLite/D1 lane
 
 SQLite and Cloudflare D1 are an active lane alongside PostgreSQL and MySQL, not
-part of the MySQL adapter. The SQLite dialect is implemented for the committed
-corpus:
+part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
+`sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
+the committed corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 46 executable cases, 115 steps;
-- `sql/corpus/sqlite/planned.json` - 2 planned features: SQ10-SQ11;
+- `sql/corpus/sqlite/planned.json` - 2 planned features: SQ11-SQ12;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 46/46 corpus pass;
-- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ10`.
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ11`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
 dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
@@ -552,13 +554,34 @@ supports `NEW`/`OLD` row references. `DROP TRIGGER [IF EXISTS]` removes it. A
 trigger does not recursively invoke itself; a `CREATE TEMP TRIGGER` stays in
 memory. D1 accepts trigger DDL as a single statement and rejects it in a batch.
 
+SQ10 adds the in-process `sql.embedded` connector. It opens a `MyceliumDB`,
+builds the shared `Catalog` and `Engine`, and exposes `execute`, `query`,
+`begin`, `commit`, `rollback`, and `transaction()` without HTTP. It uses the
+same schema, views, triggers, transactions, and one-writer lock; it does not
+read or write a SQLite file. `sqlite` aliases `sql.embedded`; `d1` remains the
+HTTP surface.
+
+```python
+from mycelium_ext.connectors import get_connector
+
+with get_connector("embedded").connect("vectors.npz", dim=8) as sql:
+    sql.execute("CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)")
+    sql.execute(
+        "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0,0,0,0,0]')"
+    )
+    print(sql.query("SELECT id FROM documents").rows)
+```
+
+`connect()` requires `dim` only when it creates a new database. A read-only
+session uses `readonly=True` and still rejects writes through the engine.
+
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
 `labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
-`labs/reports/SQ9_SQLITE_TRIGGERS.md`, and
+`labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`.
 
 
@@ -576,14 +599,16 @@ imports `mycelium_ext`; SQL is optional at runtime.
   SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
 - `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
   `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
-  `sql.pgwire`, `sql.mysql_wire`, and `sql.d1_http`; the packet
-  implementations live in `pgwire_server.py` and `mysql_wire_server.py`, and
-  `__main__.py` is the SQL runner. `connectors/http_api.py` is the
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `sql.embedded`; the packet
+  implementations live in `pgwire_server.py` and `mysql_wire_server.py`,
+  `embedded.py` owns the in-process connector, and `__main__.py` is the SQL
+  runner. `connectors/http_api.py` is the
   adapter-agnostic `http.api` surface. The D1 `/query` and `/execute` handlers
   live in `connectors/sql/d1_http.py` and are mixed into the HTTP handler.
 - Canonical ids are namespaced: `sql.postgres`, `sql.mysql`, `sql.sqlite`,
-  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `http.api`. Short aliases
-  such as `postgres`, `pgwire`, `d1`, and `http` remain available.
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `sql.embedded`, and `http.api`.
+  Short aliases such as `postgres`, `pgwire`, `d1`, `embedded`, `local`, and
+  `http` remain available; `sqlite` now aliases `sql.embedded`.
 - `mycelium_ext/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
   function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
   store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
@@ -601,8 +626,10 @@ python -m experiments.connector_matrix --check
 ```
 
 Supported pairs are `sql.pgwire` x `sql.postgres`,
-`sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`, and `http.api` x
-all three adapters. `sqlite_file` / embedded remains out of scope. See
+`sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`,
+`sql.embedded` x `sql.sqlite`, and `http.api` x all three adapters. The
+`sqlite_file` file-format connector remains out of scope; `sql.embedded` is
+in-process SQLite dialect over Mycelium snapshots. See
 `labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`. The extension contracts are in
 [Extension contracts](/mycelium/extensions), [Adapters](/mycelium/adapters),
 [Connectors](/mycelium/connectors), and [`/srv` and EFI](/mycelium/srv).

@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.2
-**Status:** active; SQ0-SQ9 done; SQ10-SQ11 planned
+**Status:** active; SQ0-SQ10 done; SQ11-SQ12 planned
 **Owner:** unassigned
 **Updated:** 2026-12-16
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -11,9 +11,10 @@
 
 ## Agent brief
 
-- **Build:** a first-class SQLite dialect adapter and a D1-style HTTP surface
-  over the shared Mycelium SQL core, alongside PostgreSQL and MySQL.
-- **Start here:** SQ9 is done. SQ10-SQ11 cover `ATTACH DATABASE` over Mycelium
+- **Build:** a first-class SQLite dialect adapter, an in-process
+  `sql.embedded` connector, and a D1-style HTTP surface over the shared
+  Mycelium SQL core, alongside PostgreSQL and MySQL.
+- **Start here:** SQ10 is done. SQ11-SQ12 cover `ATTACH DATABASE` over Mycelium
   snapshots and the documented write-side `PRAGMA` set. Add a corpus case
   before extending the subset, and keep the non-goal list honest.
 - **Do not:** implement the SQLite file format, a second storage engine,
@@ -37,11 +38,14 @@ semantics: dynamic typing, `rowid`, `sqlite_master`, `PRAGMA`, `ON CONFLICT`,
 SQLite is now an active dialect lane in the same development and CI pipeline as
 PostgreSQL and MySQL. The shared engine and dialect adapters keep semantics
 separate, so all three corpora run together without forking the storage layer.
+SQ10 adds `sql.embedded` so local users get the SQLite dialect without running
+D1 HTTP.
 
 ## Goals
 
 - Accept a documented SQLite SQL subset.
 - Provide a D1-style HTTP query surface with atomic batches.
+- Provide an in-process `sql.embedded` connector for embedded/local SQL.
 - Work in embedded/local and serverless read modes.
 - Reuse the shared parser, planner, catalog, and executor.
 - Run the PostgreSQL, MySQL, and SQLite corpora in the same CI pipeline.
@@ -112,11 +116,20 @@ separate, so all three corpora run together without forking the storage layer.
 - `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, and
   self-recursion suppression.
 
+### Done in SQ10
+
+- `sql.embedded` is an in-process SQLite-dialect connector.
+- It opens a `MyceliumDB`, builds the shared `Catalog` and `Engine`, and exposes
+  `execute`, `query`, `begin`, `commit`, `rollback`, and `transaction()`.
+- It uses the same schema, views, triggers, transactions, and one-writer lock as
+  every other Mycelium path, with no HTTP server and no SQLite file format.
+- `sqlite` now aliases `sql.embedded`; `d1` remains the HTTP surface.
+
 ### Active build
 
-- **SQ10 - `ATTACH DATABASE`.** Attach another Mycelium snapshot for read-only
+- **SQ11 - `ATTACH DATABASE`.** Attach another Mycelium snapshot for read-only
   schema-qualified access. Never opens a `.sqlite` file.
-- **SQ11 - Documented `PRAGMA` setters.** `user_version`, `application_id`,
+- **SQ12 - Documented `PRAGMA` setters.** `user_version`, `application_id`,
   `journal_mode`, `synchronous`, and `foreign_keys` with durable metadata.
 
 ### Never
@@ -154,7 +167,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ6 to 46 cases and 115 steps; plan now carries 2 planned features, 9 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ6 to 46 cases and 115 steps; plan now carries 2 planned features, 10 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
@@ -164,8 +177,9 @@ KV, filters, vector search, snapshot
 | SQ7 | D1 batch transactions | SQ4, SQ6 | done: one transaction per batch, rollback on failure, read-your-writes, DDL rejected in batches; `tests/test_sqlite_http.py`; D1 receipt 11/11; report `labs/reports/SQ7_D1_TRANSACTIONS.md` |
 | SQ8 | Views | SQ7 | done: read-only `CREATE VIEW` / `DROP VIEW`, optional column aliases, nested views, `sqlite_master` rows, durable schema storage, circular-view guard; `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
 | SQ9 | Triggers | SQ8 | done: single-statement `BEFORE` / `AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable storage, self-recursion suppression; `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
-| SQ10 | `ATTACH DATABASE` | SQ9 | planned: read-only attached Mycelium snapshots, never `.sqlite` files |
-| SQ11 | Documented `PRAGMA` setters | SQ10 | planned: durable `user_version`, `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` |
+| SQ10 | In-process embedded connector | SQ9 | done: `sql.embedded` over `MyceliumDB` + `Catalog` + `Engine`; `execute`/`query`, explicit transactions, context-managed close, read-only mode, one-writer lock, no HTTP, no SQLite file format; `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
+| SQ11 | `ATTACH DATABASE` | SQ10 | planned: read-only attached Mycelium snapshots, never `.sqlite` files |
+| SQ12 | Documented `PRAGMA` setters | SQ11 | planned: durable `user_version`, `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` |
 
 ## Acceptance evidence
 
@@ -206,7 +220,7 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- C7b (MySQL wire hardening) and SQ0-SQ9 are closed. SQ10-SQ11 are the active
+- C7b (MySQL wire hardening) and SQ0-SQ10 are closed. SQ11-SQ12 are the active
   SQLite roadmap; the remaining file-format/extension items are non-goals.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
   SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, and `DROP TABLE`

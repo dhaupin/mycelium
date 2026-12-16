@@ -5,14 +5,14 @@
     {
       "id": "attach-database",
       "status": "planned",
-      "gate": "SQ10",
+      "gate": "SQ11",
       "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
       "sql": "ATTACH DATABASE 'other.npz' AS other"
     },
     {
       "id": "pragma-setters",
       "status": "planned",
-      "gate": "SQ11",
+      "gate": "SQ12",
       "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
       "sql": "PRAGMA user_version = 7"
     }

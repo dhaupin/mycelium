@@ -12,10 +12,10 @@ def test_matrix_receipt_is_current():
 def test_matrix_counts_and_evidence():
     payload = build()
     assert payload["counts"] == {
-        "connectors": 4,
+        "connectors": 5,
         "adapters": 3,
-        "supported": 6,
-        "not_supported": 6,
+        "supported": 7,
+        "not_supported": 8,
     }
     assert {pair["connector_family"] for pair in payload["pairs"]} == {
         "http",

@@ -15,6 +15,8 @@ from .http_api import HttpApiConnector, HttpApiServer
 from .sql import (
     D1Connector,
     D1Mixin,
+    EmbeddedSqlConnector,
+    EmbeddedSqlSession,
     MySqlWireConnector,
     PgWireConnector,
     SQL_ALIASES,
@@ -86,6 +88,8 @@ __all__ = [
     "ConnectorSpec",
     "D1Connector",
     "D1Mixin",
+    "EmbeddedSqlConnector",
+    "EmbeddedSqlSession",
     "HttpApiConnector",
     "HttpApiServer",
     "MySqlWireConnector",

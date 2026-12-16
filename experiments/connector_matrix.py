@@ -33,6 +33,9 @@ EVIDENCE = {
         "python -m pytest -q tests/test_sqlite_http.py",
         "python -m experiments.sqlite_http_receipt",
     ],
+    ("sql.embedded", "sql.sqlite"): [
+        "python -m pytest -q tests/test_sql_embedded.py",
+    ],
     ("http.api", "sql.postgres"): [
         "python -m pytest -q tests/test_http_api.py",
     ],

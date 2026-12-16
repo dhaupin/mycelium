@@ -3,6 +3,12 @@
   "dialect": "sqlite",
   "features": [
     {
+      "id": "embedded-connector",
+      "status": "done",
+      "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",
+      "sql": "get_connector('embedded').connect('vectors.npz', dim=8)"
+    },
+    {
       "id": "triggers",
       "status": "done",
       "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",

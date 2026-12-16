@@ -25,8 +25,8 @@
 - **Done when:** SQL, SQLite, PostgreSQL, MySQL, and future surfaces are
   registered families under `mycelium_ext/adapters/` and `mycelium_ext/connectors/`;
   `mycelium/sql/` no longer exists; the connector-by-adapter matrix is
-  committed; the D1 handler and SQLite affinity have named homes; a `/srv`
-  contract test exists without a required Julia dependency; adapter,
+  committed; the D1, embedded, and SQLite affinity surfaces have named homes;
+  a `/srv` contract test exists without a required Julia dependency; adapter,
   connector, and `/srv` manifests pass the committed schemas; and the core
   package has no import path to `mycelium_ext`.
 - **Read next:** [docs/SQL.md](../docs/SQL.md) for the SQL family,
@@ -76,7 +76,8 @@ The current code still has honest mixed pieces:
 1. Make `mycelium_ext/adapters/` a generic, extensible adapter registry. SQL is one
    family under `adapters/sql/`, not the owner of the package.
 2. Make `mycelium_ext/connectors/` a generic, extensible connector registry.
-   `pgwire`, MySQL, D1, and HTTP are registered surfaces; SQL is one family.
+   `pgwire`, MySQL, D1, embedded, and HTTP are registered surfaces; SQL is one
+   family.
 3. Keep `mycelium_ext/srv/` as the optional out-of-process runtime and typed EFI
    bridge.
 4. Make the **connector x adapter matrix** explicit, tested, and receipted with
@@ -89,7 +90,8 @@ The current code still has honest mixed pieces:
 
 - No second storage engine for SQL, SQLite, or a new connector.
 - No SQLite `.sqlite`/`.sqlite3` file-format compatibility in this lane.
-- No native `sqlite3` driver claim. The current SQLite surface is D1 HTTP.
+- No native `sqlite3` driver or file-format claim. `sql.embedded` is an
+  in-process connector over MyceliumDB; D1 HTTP remains the remote surface.
 - No authentication or TLS implementation in the first slice. Both wire doors
   stay trust-only and proxy-terminated until a separate auth lane.
 - No arbitrary `eval` or public plugin execution in `/srv` or the registries.
@@ -114,10 +116,10 @@ AC1-AC12 are implemented:
   lives at `adapters/sql/sqlite/affinity.py`.
 - `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
   `Session`, and `ConnectorSpec` contracts. `connectors/sql/` contains
-  `pgwire`, `mysql_wire`, `d1_http`, the protocol servers
-  `pgwire_server.py` and `mysql_wire_server.py`, and the SQL runner
-  `__main__.py`. `connectors/http_api.py` is the adapter-agnostic HTTP API
-  surface.
+  `pgwire`, `mysql_wire`, `d1_http`, `embedded`, the protocol servers
+  `pgwire_server.py` and `mysql_wire_server.py`, the in-process connector
+  `embedded.py`, and the SQL runner `__main__.py`. `connectors/http_api.py` is
+  the adapter-agnostic HTTP API surface.
 - `mycelium/sql/` is retired. Its engine internals moved to
   `mycelium_ext/adapters/sql/`; its wire implementations and CLI moved to
   `mycelium_ext/connectors/sql/`. The new command is
@@ -149,7 +151,7 @@ selects the supported subset.
 | `mycelium_ext/adapters/` | Generic adapter contract, registry, families, and semantics | Sockets, auth, sessions, process lifecycle |
 | `mycelium_ext/adapters/sql/` | SQL dialect table, parser, planner, catalog, executor, and SQL value types | Wire handshakes, principals, sessions |
 | `mycelium_ext/connectors/` | Generic connector contract, registry, protocols, principals, bindings, sessions | SQL grammar, value coercion, storage |
-| `mycelium_ext/connectors/sql/` | pgwire, MySQL wire, D1, protocol servers, and the SQL runner | SQL grammar or storage ownership |
+| `mycelium_ext/connectors/sql/` | pgwire, MySQL wire, D1, embedded, protocol servers, and the SQL runner | SQL grammar or storage ownership |
 | `mycelium_ext/srv/` | Typed sidecar functions and process bridge | SQL grammar, storage ownership, arbitrary code |
 | `mycelium/store/` | Storage, WAL, snapshots, indexes | Protocol or dialect semantics |
 
@@ -174,12 +176,13 @@ Every adapter and connector has a namespaced id:
 ```text
 adapter:   <family>.<name>      sql.postgres, sql.mysql, sql.sqlite
 connector: <family>.<name>      sql.pgwire, sql.mysql_wire, sql.d1_http,
-                                http.api
+                                sql.embedded, http.api
 ```
 
 Short aliases stay available for humans and existing commands:
 `postgres`, `postgresql`, `pg`, `mysql`, `mariadb`, `sqlite`, `sqlite3`,
-`pgwire`, `mysql_wire`, `d1`, `d1_http`, `http`, and `http_api`.
+`pgwire`, `mysql_wire`, `d1`, `d1_http`, `embedded`, `local`,
+`sqlite_embedded`, `http`, and `http_api`.
 
 The registry is open for in-process extension:
 
@@ -201,8 +204,9 @@ connector test and a corpus or real-client test.
 | `sql.pgwire` | `sql.postgres` | live | `pg8000`; 83/83 corpus |
 | `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 21/21 corpus; 9/9 + 6/6 wire receipts |
 | `sql.d1_http` | `sql.sqlite` | live | 46/46 corpus; 11/11 D1 receipt; atomic batches |
+| `sql.embedded` | `sql.sqlite` | live | in-process connector; `tests/test_sql_embedded.py`; no network |
 | `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
-| `sqlite_file` / embedded | `sql.sqlite` | not built | explicit no-go; SQLite support is dialect/API, not the file format |
+| `sqlite_file` | `sql.sqlite` | not built | explicit no-go; SQLite file format, not dialect/API |
 
 A connector may serve more than one adapter. An adapter may run over more than
 one connector. The registry must not encode a 1:1 assumption.

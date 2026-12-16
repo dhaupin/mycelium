@@ -881,7 +881,7 @@ and the documented write-side `PRAGMA` set.
 
 Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
 alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
-the same CI pipeline. SQ7, SQ8, and SQ9 shipped; SQ10-SQ11 are the active SQLite roadmap.
+the same CI pipeline. SQ7, SQ8, SQ9, and SQ10 shipped; SQ11-SQ12 are the active SQLite roadmap.
 ADR-59 still
 governs the boundary: SQLite is a dialect adapter over the shared engine, not a
 SQLite file-format implementation, second storage engine, or forked grammar.
