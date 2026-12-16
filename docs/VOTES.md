@@ -79,6 +79,44 @@ not a general popularity question.
 **observers** here: no seat, no ballot weight. Public comments are welcome and
 are not ballots.
 
+### How to build a real roster
+
+The packet cannot create voters. A real roster needs four distinct people who
+each agree to take one seat. The path is public and auditable:
+
+1. **Recruit in public.** Link [issue #119](https://github.com/dhaupin/mycelium/issues/119)
+   where the role's users actually are: local-first database users for
+   `hobbyist`, edge/serverless maintainers for `edge-maintainer`, release and
+   support maintainers for `release-maintainer`, and retrieval or benchmark
+   reviewers for `accuracy-reviewer`. A nomination is not a ballot.
+2. **Nominate.** Open a nomination with
+   `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`, or comment on #119, with
+   the public handle, one role, relevant experience, and any conflict of
+   interest. Do not nominate an alias, a shared account, or a second account
+   for the same person.
+3. **Confirm.** A maintainer checks that the handle is a real person, the role
+   is declared, the seat is free, and the nominee did not author the candidate
+   lane or the evidence being voted on.
+4. **Add the roster entry.** The nominee opens a pull request to `staging` that
+   adds `{voter_id, role, coi}` to `eligibility.roster`. The entry must land
+   **before** `status` becomes `open`.
+5. **Freeze the roster.** When four seats are filled, set `status: open` and
+   freeze the roster. Late additions do not count for this ballot.
+6. **Collect ballots.** Each voter opens a pull request that appends one ballot
+   object to `votes`. Use a fixed window (for example seven days) and record the
+   close time in the packet.
+7. **Tally and sign off.** Quorum is 75% of the fixed roster casting a
+   non-abstaining ballot, rounded up, with at least one non-abstaining ballot
+   per role. A simple majority decides; a tie keeps the status quo; a blocking
+   objection stops promotion until resolved.
+8. **Release only if the result changes the default.** A promote result needs
+   release-maintainer and maintainer sign-off, then a release that updates the
+   default artifacts.
+
+If fewer than four real people join, keep the current maintainer decision or
+leave the packet `awaiting-votes`. Do not lower quorum, reuse one person across
+seats, or generate voters to make the packet look complete.
+
 ### Roster and eligibility
 
 A future roster starts empty. Nominate at

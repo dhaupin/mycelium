@@ -69,6 +69,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 
 - [HTTP API](/mycelium/http-api) and [SQL](/mycelium/sql) for the service
   surfaces.
+- [Site and operations runtime](/mycelium/site) for host profiles, the local
+  service runbook, and the offline pilot checks.
 - [Replication](/mycelium/replication), [change feed](/mycelium/changefeed),
   and [backups](/mycelium/backups) for local operations.
 - [Publishing](/mycelium/publishing) for the release lane and registry flow.

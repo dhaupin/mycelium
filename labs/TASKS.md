@@ -10,7 +10,8 @@ cross-dialect conformance. T224 opened T42/T52 roster collection; T225 records a
 single-maintainer decision to keep 6+5 because no four distinct real people
 exist. T226 adds the optional graph lane, batch search, and larger IVF
 profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 is the
-real 24-hour gate run (`49800274737`). T215 lands coreforge 1.8.1, resolves the update
+real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
+(T211/T213/T216/T226); only a durable-host repeat is open. T215 lands coreforge 1.8.1, resolves the update
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
@@ -550,10 +551,11 @@ the engine gates; S1+ need the current release work to settle.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
-| S3 | 10M-vector and shard fanout | in_progress | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, and 10M synthetic native build done; SIFT1M 10M and durable-host run pending. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md` |
+| S3 | 10M-vector and shard fanout | done | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, 10M synthetic native build, and true SIFT 10M probe done; durable-host repeat open. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md`, `labs/reports/T211_SIFT_10M.md` |
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; 0.3.0 repeat: 0.994 recall, p99 1098.04 ms, 3.97 GB RSS, 845.7 s; `labs/reports/S3_10M_NATIVE.md`, `labs/reports/T165_STREAM_030.md` |
+| S3d | True SIFT 10M probe | done | First 10M BigANN SIFT, 100 queries, exact squared-L2 truth; e8ivf nlist 256 nprobe 40 0.990 @35.33 ms p50 / 85.82 ms p99 / 5,485 MB RSS; flat 0.992 @260.94 ms; T213 stability, T216 q8 p99 45.27 ms, T226 graph 0.998 @5.37 ms; 4-core/15.6 GB sandbox, not a durable-host SLO; `labs/reports/T211_SIFT_10M.md`, `labs/reports/T213_STABILITY.md`, `labs/reports/T216_Q8_CACHE.md`, `labs/reports/T226_GRAPH_BATCH.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
 | S4 | Query-service SLO and concurrency | done | Admission control, read-only concurrent searches, read-only replicas, request timeouts, and queue/connection metrics; T132 int8 scan + GIL release closes the local 1M p99 gate: c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393, zero errors; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/T132_QUERY_FAST_PATH.md` |
@@ -564,7 +566,8 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
-| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
+| S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
+| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
 
 ## T5 - Real embeddings benchmark
 

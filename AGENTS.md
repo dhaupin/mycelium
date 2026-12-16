@@ -1626,6 +1626,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   threshold; 16-24 GB is the 10M SIFT gate, not the soak. GitHub Actions
   expressions do not support arithmetic, so the previous artifact name is
   passed as an explicit `state_artifact` input.
+- S3 true SIFT 10M is measured, not open: T211 (first 10M BigANN, exact truth,
+  e8ivf nprobe 40 0.990 @35.33 ms p50, 5.5 GB RSS), T213 stability, T216 q8
+  cache, T226 graph. A durable-host repeat is open. Host budget and the
+  "not fetched" correction are in `docs/BENCHMARK.md`.
+- S7 site/operations runbook and pilot plan are in `docs/SITE.md`. The pilot
+  still needs a durable host; host profiles, offline/restart/replica/backup
+  checks, and the `mycelium-site-pilot@1` receipt shape are ready.
+- T42/T52 roster recruitment is in `docs/VOTES.md` and
+  `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`. Four distinct real people,
+  one seat each, roster PR before `open`, ballots by PR, 3/4 quorum. No voters
+  are generated.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

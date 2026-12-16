@@ -28,7 +28,7 @@ goes into `DECISIONS.md`.
 | 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
-| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
+| 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 51/51 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
@@ -48,7 +48,10 @@ confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
 multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
-The next product gate is the durable-host 24-hour soak. T42/T52 recorded a
+The next product gate is the durable-host 24-hour soak; run `49800274737` is in
+progress. S3's true SIFT 10M probe is measured (T211/T213/T216/T226); only a
+durable-host repeat is open. The S7 site runbook and pilot plan are in
+`docs/SITE.md`; the pilot still needs a durable host. T42/T52 recorded a
 single-maintainer decision on 2026-12-16: keep packed-residual-e8 6+5. There is
 no real roster and no community ballot; `binding` is true for that maintainer
 decision, not for a vote. The C1 store still runs roster, proposals, ballots,
@@ -104,10 +107,11 @@ workspace) remains open; R3 has its SQL corpus, while the `mycelium-sql` crate
 remains open.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
-first slices, including FAISS, pgvector, and Qdrant baselines and 1M/10M
-receipts. The 24-hour soak and S7 site/operations pilot still need a durable
-host and a real pilot. Do not turn a named-corpus receipt into a universal
-million-scale, competitor-parity, or safety-certification claim.
+first slices, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts,
+and a true SIFT 10M probe (T211/T213/T216/T226). The 24-hour soak is running
+(`49800274737`); S7 still needs a durable host and a real pilot. Do not turn a
+named-corpus receipt into a universal million-scale, competitor-parity, or
+safety-certification claim.
 
 B1 is shipped: `/bench` runs fixed local workloads and opt-in aggregate field
 reports, never an automatic upload or a substitute for S1/S2.
@@ -121,7 +125,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
-| Scale claim | 1M/10M receipts exist; 24 h soak and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
+| Scale claim | 1M/10M receipts exist, including true SIFT 10M; 24 h soak running and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
 | Community layer | C1 done; T42/T52 maintainer decision recorded, no community vote | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot; issue #119 is the future roster path | do not launch on a second database, ad hoc KV, aliases, or same-owner accounts |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
