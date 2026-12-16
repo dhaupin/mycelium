@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS_PATH = ROOT / "sql/corpus/sqlite/corpus.json"
 PLANNED_PATH = ROOT / "sql/corpus/sqlite/planned.json"
 UNSUPPORTED_PATH = ROOT / "sql/corpus/sqlite/unsupported.json"
+IMPLEMENTED_PATH = ROOT / "sql/corpus/sqlite/implemented.json"
 RECEIPT_PATH = ROOT / "labs/data/sqlite_corpus_plan.json"
 FORMAT = "mycelium-sqlite-corpus-plan@1"
 
@@ -74,6 +75,9 @@ def plan() -> dict:
     unsupported = _load_features(
         UNSUPPORTED_PATH, statuses={"later", "never"}
     )
+    implemented_features = _load_features(
+        IMPLEMENTED_PATH, statuses={"done"}
+    )
     steps = sum(len(case["steps"]) for case in corpus["cases"])
     gates = Counter(feature["gate"] for feature in planned)
     statuses = Counter(feature["status"] for feature in unsupported)
@@ -95,6 +99,12 @@ def plan() -> dict:
             "total": len(planned),
             "by_gate": dict(sorted(gates.items())),
             "features": planned,
+        },
+        "implemented_features": {
+            "path": str(IMPLEMENTED_PATH.relative_to(ROOT)),
+            "sha256": _sha256(IMPLEMENTED_PATH),
+            "total": len(implemented_features),
+            "features": implemented_features,
         },
         "unsupported": {
             "path": str(UNSUPPORTED_PATH.relative_to(ROOT)),
@@ -126,6 +136,7 @@ def main(argv=None) -> int:
             f"sqlite SQ0: {receipt['cases']['total']} cases, "
             f"{receipt['cases']['steps']} steps, "
             f"{receipt['planned']['total']} planned, "
+            f"{receipt['implemented_features']['total']} implemented, "
             f"{receipt['unsupported']['total']} unsupported"
         )
     return 0

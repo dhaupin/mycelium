@@ -1897,6 +1897,243 @@
           }
         }
       ]
+    },
+    {
+      "id": "completion-ilike",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE title ILIKE 'A%' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-distinct-on",
+      "steps": [
+        {
+          "sql": "SELECT DISTINCT ON (tenant) tenant, id FROM documents ORDER BY tenant, price DESC",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "tenant",
+              "id"
+            ],
+            "rows": [
+              [
+                "t1",
+                "b"
+              ],
+              [
+                "t2",
+                "c"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-filter",
+      "steps": [
+        {
+          "sql": "SELECT count(*) FILTER (WHERE price > 15) AS n FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                2
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "steps": [
+        {
+          "sql": "SELECT id, row_number() OVER (PARTITION BY tenant ORDER BY price) AS rn FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "rn"
+            ],
+            "rows": [
+              [
+                "a",
+                1
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id, sum(price) OVER (PARTITION BY tenant ORDER BY price) AS total FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "total"
+            ],
+            "rows": [
+              [
+                "a",
+                10
+              ],
+              [
+                "b",
+                30
+              ],
+              [
+                "c",
+                30
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-on-conflict",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 11) ON CONFLICT (id) DO UPDATE SET price = excluded.price",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "price"
+            ],
+            "rows": [
+              [
+                11
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-ddl-index-alter",
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding VECTOR(4), tenant TEXT, title TEXT, price INTEGER, doc JSONB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "CREATE INDEX documents_tenant ON documents USING mycelium (tenant)",
+          "expect": {
+            "tag": "CREATE INDEX"
+          }
+        },
+        {
+          "sql": "SELECT indexname FROM pg_indexes WHERE indexname = 'documents_tenant'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "indexname"
+            ],
+            "rows": [
+              [
+                "documents_tenant"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "note"
+            ],
+            "rows": [
+              [
+                "a",
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate",
+      "steps": [
+        {
+          "sql": "TRUNCATE TABLE documents",
+          "expect": {
+            "tag": "TRUNCATE TABLE"
+          }
+        },
+        {
+          "sql": "SELECT count(*) FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-drop",
+      "steps": [
+        {
+          "sql": "DROP TABLE documents",
+          "expect": {
+            "tag": "DROP TABLE"
+          }
+        },
+        {
+          "sql": "SELECT count(*) FROM documents",
+          "error": {
+            "kind": "SQLError",
+            "code": "42P01"
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

@@ -22,7 +22,7 @@ from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
-from .catalog import Catalog, Column, Table
+from .catalog import Catalog, Column, Index, Table
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
@@ -34,10 +34,12 @@ from .types import (
     type_oid,
 )
 from .parser import (
+    AlterTableStatement,
     Binary,
     CaseExpr,
     CTE,
     ColumnRef,
+    CreateIndexStatement,
     CreateTableStatement,
     DeleteStatement,
     DropTableStatement,
@@ -59,14 +61,18 @@ from .parser import (
     SubqueryRef,
     TableRef,
     TransactionStatement,
+    TruncateStatement,
     TupleExpr,
     Unary,
     UpdateStatement,
     VariableRef,
+    Window,
+    WindowSpec,
     parse,
 )
 
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
+_WINDOW_PREFIX = "\x00window:"
 
 
 @dataclass(frozen=True)
@@ -214,12 +220,16 @@ def _name_of(expression) -> str:
         return expression.name.split(".")[-1]
     if isinstance(expression, Function):
         return expression.name.split(".")[-1]
+    if isinstance(expression, Window):
+        return expression.function.name.split(".")[-1]
     if isinstance(expression, VariableRef):
         return expression.name
     return "?column?"
 
 
 def _is_aggregate(expression) -> bool:
+    if isinstance(expression, Window):
+        return False
     if isinstance(expression, Function):
         if expression.name.lower().split(".")[-1] in AGGREGATES:
             return True
@@ -236,6 +246,33 @@ def _is_aggregate(expression) -> bool:
             for when, then in expression.branches
         ) or (expression.otherwise is not None and _is_aggregate(expression.otherwise))
     return False
+
+
+def _iter_windows(expression):
+    if isinstance(expression, Window):
+        yield expression
+        return
+    if isinstance(expression, Function):
+        for argument in expression.args:
+            yield from _iter_windows(argument)
+        if expression.filter is not None:
+            yield from _iter_windows(expression.filter)
+    elif isinstance(expression, Binary):
+        yield from _iter_windows(expression.left)
+        yield from _iter_windows(expression.right)
+    elif isinstance(expression, Unary):
+        yield from _iter_windows(expression.operand)
+    elif isinstance(expression, (ListExpr, TupleExpr)):
+        for value in expression.values:
+            yield from _iter_windows(value)
+    elif isinstance(expression, CaseExpr):
+        if expression.operand is not None:
+            yield from _iter_windows(expression.operand)
+        for when, then in expression.branches:
+            yield from _iter_windows(when)
+            yield from _iter_windows(then)
+        if expression.otherwise is not None:
+            yield from _iter_windows(expression.otherwise)
 
 
 def _value_key(value):
@@ -325,28 +362,9 @@ def _as_vector(value, dim: int) -> np.ndarray:
     return vector
 
 
-def _sqlite_type(data_type: str) -> str:
-    name = data_type.lower().split("(", 1)[0].strip()
-    if name in {"text", "varchar", "char", "character", "clob", "string"}:
-        return "text"
-    if name in {"integer", "int", "bigint", "smallint", "tinyint"}:
-        return "bigint"
-    if name in {
-        "real",
-        "double",
-        "double precision",
-        "float",
-        "numeric",
-        "decimal",
-    }:
-        return "double precision"
-    if name in {"blob", "vector"}:
-        return "vector"
-    if name in {"boolean", "bool"}:
-        return "boolean"
-    if name == "json":
-        return "json"
-    raise SQLError(f"unsupported SQLite column type: {data_type}", "0A000")
+def _declared_dimension(declared_type: str) -> int | None:
+    match = re.match(r"\s*[A-Za-z_]+\s*\(\s*(\d+)\s*\)", declared_type)
+    return int(match.group(1)) if match else None
 
 
 def _sqlite_declared_type(column: Column) -> str:
@@ -367,7 +385,11 @@ def _sqlite_create_sql(table: Table) -> str:
     definitions = []
     for column in table.columns:
         if column.name == table.key:
-            declaration = "TEXT PRIMARY KEY"
+            declaration = (
+                "INTEGER PRIMARY KEY AUTOINCREMENT"
+                if table.autoincrement
+                else "TEXT PRIMARY KEY"
+            )
         elif column.name == table.vector:
             declaration = "BLOB"
         else:
@@ -375,7 +397,10 @@ def _sqlite_create_sql(table: Table) -> str:
             if not column.nullable:
                 declaration += " NOT NULL"
         definitions.append(f'"{column.name}" {declaration}')
-    return f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
+    sql = f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
+    if table.without_rowid:
+        sql += " WITHOUT ROWID"
+    return sql
 
 
 def _coerce(
@@ -387,6 +412,73 @@ def _coerce(
     return resolve_sql_adapter(dialect).coerce_value(
         value, data_type, declared_type
     )
+
+
+def _json_load(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return None
+    if isinstance(value, (dict, list)):
+        return value
+    return None
+
+
+def _json_extract(value, path):
+    if path is None:
+        return value
+    if not isinstance(path, str) or not path.startswith("$"):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    current = _json_load(value)
+    if current is None:
+        return None
+    index = 1
+    while index < len(path):
+        if path[index] == ".":
+            index += 1
+            start = index
+            while index < len(path) and path[index] not in ".[":
+                index += 1
+            key = path[start:index]
+            if not isinstance(current, dict) or key not in current:
+                return None
+            current = current[key]
+        elif path[index] == "[":
+            close = path.find("]", index + 1)
+            if close < 0:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            try:
+                position = int(path[index + 1 : close])
+            except ValueError:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023") from None
+            if not isinstance(current, list) or not -len(current) <= position < len(current):
+                return None
+            current = current[position]
+            index = close + 1
+        else:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    return current
+
+
+def _json_type(value) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "real"
+    if isinstance(value, (dict,)):
+        return "object"
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return "text"
+
+
+def _json_text(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def _distance(left, right, metric: str) -> float:
@@ -589,6 +681,12 @@ class Engine:
             return self._select(statement, params, max_rows)
         if isinstance(statement, CreateTableStatement):
             return self._create_table(statement)
+        if isinstance(statement, CreateIndexStatement):
+            return self._create_index(statement)
+        if isinstance(statement, AlterTableStatement):
+            return self._alter_table(statement)
+        if isinstance(statement, TruncateStatement):
+            return self._truncate(statement)
         if isinstance(statement, DropTableStatement):
             return self._drop_table(statement)
         if isinstance(statement, InsertStatement):
@@ -705,9 +803,7 @@ class Engine:
     def _create_table(self, statement: CreateTableStatement) -> Result:
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
-            raise SQLError(
-                "DDL is not supported inside a transaction", "0A000"
-            )
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
         name = statement.table.split(".")[-1]
         existing = self.catalog.tables.get(name.lower())
         primary = self._primary_table()
@@ -726,6 +822,7 @@ class Engine:
         columns = []
         key = None
         vector = None
+        autoincrement = False
         seen = set()
         for definition in statement.columns:
             if definition.name.lower() in seen:
@@ -733,21 +830,46 @@ class Engine:
                     f"duplicate column name: {definition.name}", "42701"
                 )
             seen.add(definition.name.lower())
-            data_type = _sqlite_type(definition.data_type)
+            data_type = self.adapter.column_type(definition.data_type)
             nullable = not definition.not_null
+            if definition.autoincrement:
+                if not definition.primary_key:
+                    raise SQLError(
+                        "AUTOINCREMENT requires a primary key", "42601"
+                    )
+                if data_type != "bigint":
+                    raise SQLError(
+                        "AUTOINCREMENT requires an INTEGER primary key", "0A000"
+                    )
+                autoincrement = True
             if definition.primary_key:
                 if key is not None:
                     raise SQLError("table has more than one primary key", "42601")
-                if data_type != "text":
+                if data_type not in ("text", "bigint"):
                     raise SQLError(
-                        "SQLite primary key must be TEXT", "0A000"
+                        "primary key must be TEXT or INTEGER", "0A000"
                     )
+                if data_type == "bigint" and not definition.autoincrement:
+                    declared = definition.data_type.lower().split("(", 1)[0].strip()
+                    if declared in ("serial", "bigserial") or self.dialect.name == "sqlite":
+                        autoincrement = True
+                    else:
+                        raise SQLError(
+                            "INTEGER primary keys require AUTOINCREMENT", "0A000"
+                        )
                 key = definition.name
                 nullable = False
             if data_type == "vector":
                 if vector is not None:
                     raise SQLError(
-                        "table has more than one BLOB vector column", "42601"
+                        "table has more than one vector column", "42601"
+                    )
+                dimension = _declared_dimension(definition.data_type)
+                if dimension is not None and dimension != self._base_db.dim:
+                    raise SQLError(
+                        f"vector column {definition.name} declares {dimension} "
+                        f"dimensions but the collection has {self._base_db.dim}",
+                        "22000",
                     )
                 vector = definition.name
                 nullable = False
@@ -755,10 +877,12 @@ class Engine:
                 Column(definition.name, data_type, nullable, definition.data_type)
             )
         if key is None:
-            raise SQLError("CREATE TABLE needs a TEXT PRIMARY KEY", "42601")
+            raise SQLError("CREATE TABLE needs a primary key", "42601")
         if vector is None:
+            raise SQLError("CREATE TABLE needs a BLOB vector column", "42601")
+        if statement.without_rowid and autoincrement:
             raise SQLError(
-                "CREATE TABLE needs a BLOB vector column", "42601"
+                "WITHOUT ROWID cannot be combined with AUTOINCREMENT", "0A000"
             )
         table = Table(
             statement.table.split(".")[-1],
@@ -767,11 +891,97 @@ class Engine:
             self._base_db.dim,
             columns,
             declared=True,
+            without_rowid=statement.without_rowid,
+            autoincrement=autoincrement,
         )
         self.catalog.add(table)
         self.catalog.save_schema()
         self._affinity_cache = None
         return Result((), (), "CREATE TABLE")
+
+    def _create_index(self, statement: CreateIndexStatement) -> Result:
+        self._write_check("CREATE INDEX")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        name = statement.index.split(".")[-1]
+        if name.lower() == f"{table.name}_pkey".lower():
+            raise SQLError(
+                f"index {name} conflicts with the primary-key index", "42P07"
+            )
+        for index in table.indexes:
+            if index.name.lower() == name.lower():
+                if statement.if_not_exists:
+                    return Result((), (), "CREATE INDEX")
+                raise SQLError(f"index {index.name} already exists", "42P07")
+        columns = []
+        for column_name in statement.columns:
+            column = self._column(table, column_name)
+            if column.name in columns:
+                raise SQLError(
+                    f"duplicate column in index: {column.name}", "42701"
+                )
+            columns.append(column.name)
+        if statement.unique and tuple(columns) != (table.key,):
+            raise SQLError(
+                "unique indexes are limited to the primary key", "0A000"
+            )
+        method = (statement.method or "btree").lower()
+        if method not in ("btree", "mycelium", "hash"):
+            raise SQLError(f"unsupported index method: {method}", "0A000")
+        table.indexes.append(
+            Index(name, tuple(columns), statement.unique, method)
+        )
+        self.catalog.save_schema()
+        return Result((), (), "CREATE INDEX")
+
+    def _alter_table(self, statement: AlterTableStatement) -> Result:
+        self._write_check("ALTER TABLE")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        definition = statement.column
+        if table.has_column(definition.name):
+            if getattr(statement, "if_not_exists", False):
+                return Result((), (), "ALTER TABLE")
+            raise SQLError(
+                f"column {definition.name} already exists", "42701"
+            )
+        data_type = self.adapter.column_type(definition.data_type)
+        if definition.primary_key:
+            raise SQLError("ALTER TABLE cannot add a primary key", "0A000")
+        if definition.autoincrement:
+            raise SQLError("ALTER TABLE cannot add AUTOINCREMENT", "0A000")
+        if definition.not_null:
+            raise SQLError(
+                "ALTER TABLE ADD COLUMN with NOT NULL needs a default", "0A000"
+            )
+        if data_type == "vector":
+            raise SQLError("ALTER TABLE cannot add a vector column", "0A000")
+        table.columns.append(
+            Column(
+                definition.name,
+                data_type,
+                True,
+                definition.data_type,
+            )
+        )
+        table.declared = True
+        self.catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "ALTER TABLE")
+
+    def _truncate(self, statement: TruncateStatement) -> Result:
+        self._write_check("TRUNCATE")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        page = self._base_db.scan(limit=max(1, len(self._base_db)))
+        keys = [item.key for item in page.items]
+        if keys:
+            self._base_db.delete_many(keys)
+        self._last_changes = len(keys)
+        return Result((), (), "TRUNCATE TABLE")
 
     def _drop_table(self, statement: DropTableStatement) -> Result:
         self._write_check("DROP TABLE")
@@ -808,7 +1018,40 @@ class Engine:
         except KeyError:
             return None
         payload = payload if isinstance(payload, dict) else {}
-        return {**payload, table.key: key, table.vector: vector}
+        row = {
+            **payload,
+            table.key: self._display_key(table, key),
+            table.vector: vector,
+        }
+        for column in table.columns:
+            row.setdefault(column.name, None)
+        return row
+
+    def _display_key(self, table: Table, key: str):
+        try:
+            if table.column(table.key).data_type == "bigint":
+                return int(key)
+        except (KeyError, TypeError, ValueError):
+            pass
+        return key
+
+    def _next_key(self, table: Table, pending: dict) -> str:
+        largest = 0
+        if hasattr(self.db, "keys"):
+            keys = self.db.keys()
+        else:
+            keys = [key for key, _, _ in self.db._records()]
+        for key in keys:
+            try:
+                largest = max(largest, int(key))
+            except (TypeError, ValueError):
+                continue
+        for key in pending:
+            try:
+                largest = max(largest, int(key))
+            except (TypeError, ValueError):
+                continue
+        return str(largest + 1)
 
     def _conflict_target(self, table: Table, columns) -> None:
         if columns is None:
@@ -868,6 +1111,11 @@ class Engine:
                         column.declared_type,
                     )
                 )
+            if table.key not in row or row[table.key] is None:
+                if table.autoincrement:
+                    row[table.key] = self._next_key(table, pending)
+                else:
+                    raise SQLError(f"INSERT needs a {table.key} value", "23502")
             if table.declared:
                 for column in table.columns:
                     if not column.nullable and row.get(column.name) is None:
@@ -875,8 +1123,6 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            if table.key not in row or row[table.key] is None:
-                raise SQLError(f"INSERT needs a {table.key} value", "23502")
             if table.vector not in row or row[table.vector] is None:
                 raise SQLError(f"INSERT needs an {table.vector} value", "23502")
             key = row[table.key]
@@ -933,7 +1179,11 @@ class Engine:
                     for name, value in row.items()
                     if name not in (table.key, table.vector)
                 }
-            result_row = {**payload, table.key: key, table.vector: vector}
+            result_row = {
+                **payload,
+                table.key: self._display_key(table, key),
+                table.vector: vector,
+            }
             prepared.append((key, vector, payload, result_row))
             pending[key] = result_row
         tag = f"INSERT 0 {len(prepared)}"
@@ -949,7 +1199,7 @@ class Engine:
         for key, vector, payload, _ in prepared:
             self.db.put(key, vector, payload)
         if prepared:
-            self._last_insert_rowid = prepared[-1][0]
+            self._last_insert_rowid = self._display_key(table, prepared[-1][0])
         self._last_changes = len(prepared)
         if result is not None:
             return result
@@ -1109,6 +1359,18 @@ class Engine:
                 )
             )
             rows.append(("index", f"{table.name}_pkey", table.name, 0, None))
+            for index in table.indexes:
+                rows.append(
+                    (
+                        "index",
+                        index.name,
+                        table.name,
+                        0,
+                        f"CREATE {'UNIQUE ' if index.unique else ''}INDEX "
+                        f"{index.name} ON {table.name} "
+                        f"({', '.join(index.columns)})",
+                    )
+                )
         return names, rows
 
     def _select_columns(
@@ -1396,6 +1658,32 @@ class Engine:
         ) or bool(statement.group_by)
         if statement.distinct and plan is not None and plan.strategy == "vector_search":
             raise SQLError("SELECT DISTINCT cannot use vector ordering", "0A000")
+        if statement.distinct_on and plan is not None and plan.strategy == "vector_search":
+            raise SQLError("DISTINCT ON cannot use vector ordering", "0A000")
+        if statement.distinct_on and aggregate:
+            raise SQLError("DISTINCT ON cannot be combined with aggregates", "0A000")
+        windows = []
+        seen_windows = set()
+        for item in statement.items:
+            for window in _iter_windows(item.expression):
+                if id(window) not in seen_windows:
+                    seen_windows.add(id(window))
+                    windows.append(window)
+        for item in statement.order:
+            for window in _iter_windows(item.expression):
+                if id(window) not in seen_windows:
+                    seen_windows.add(id(window))
+                    windows.append(window)
+        if windows:
+            if aggregate:
+                raise SQLError(
+                    "window functions cannot be combined with aggregates", "0A000"
+                )
+            if plan is not None and plan.strategy == "vector_search":
+                raise SQLError(
+                    "window functions cannot use vector ordering", "0A000"
+                )
+            self._apply_windows(windows, rows, params)
         if aggregate:
             if plan is not None and plan.strategy == "vector_search":
                 raise SQLError(
@@ -1465,6 +1753,8 @@ class Engine:
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
                 rows = self._ordered(rows, statement.order, params, statement)
+        if statement.distinct_on:
+            rows = self._distinct_on(rows, statement.distinct_on, params)
         columns = self._projection_columns(statement, sources, local_ctes)
         if statement.distinct:
             projected = []
@@ -1885,26 +2175,32 @@ class Engine:
         rows = []
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
+            display_key = self._display_key(table, item.key)
             row = {
                 **payload,
-                table.key: item.key,
+                table.key: display_key,
                 table.vector: item.vector,
             }
             if self.adapter.has_rowid():
-                row["rowid"] = item.key
+                row["rowid"] = display_key
+            for column in table.columns:
+                row.setdefault(column.name, None)
             rows.append(self._qualify_row(row, alias))
         return rows
 
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
         vector, payload = db.get(match.key)
         payload = payload if isinstance(payload, dict) else {}
+        display_key = self._display_key(table, match.key)
         row = {
             **payload,
-            table.key: match.key,
+            table.key: display_key,
             table.vector: vector,
         }
         if self.adapter.has_rowid():
-            row["rowid"] = match.key
+            row["rowid"] = display_key
+        for column in table.columns:
+            row.setdefault(column.name, None)
         return self._qualify_row(row, alias)
 
     def _explain(self, statement: ExplainStatement, params) -> Result:
@@ -2073,13 +2369,14 @@ class Engine:
         rows = []
         for item in page.items:
             payload = item.payload if isinstance(item.payload, dict) else {}
+            display_key = self._display_key(table, item.key)
             row = {
                 **payload,
-                table.key: item.key,
+                table.key: display_key,
                 table.vector: item.vector,
             }
             if self.adapter.has_rowid():
-                row["rowid"] = item.key
+                row["rowid"] = display_key
             rows.append(row)
         return rows
 
@@ -2103,6 +2400,164 @@ class Engine:
                     )
                 )
         return columns
+
+    def _distinct_on(self, rows, expressions, params) -> list[dict]:
+        seen = set()
+        unique = []
+        for row in rows:
+            key = tuple(
+                _value_key(self._eval(expression, row, params))
+                for expression in expressions
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
+    def _apply_windows(self, windows, rows, params) -> None:
+        for window in windows:
+            values = self._window_values(window, rows, params)
+            hidden = _WINDOW_PREFIX + str(id(window))
+            for row, value in zip(rows, values):
+                row[hidden] = value
+
+    def _window_sort_key(self, value):
+        if value is None:
+            return (0 if self.dialect.nulls_first else 1, 0, 0)
+        if isinstance(value, (int, float, bool)):
+            return (1 if self.dialect.nulls_first else 0, 1, value)
+        return (1 if self.dialect.nulls_first else 0, 2, str(value))
+
+    def _window_values(self, window: Window, rows, params) -> list:
+        function = window.function
+        name = function.name.lower().split(".")[-1]
+        spec = window.spec
+        partitions: dict[tuple, list[dict]] = {}
+        for row in rows:
+            key = tuple(
+                _value_key(self._eval(expression, row, params))
+                for expression in spec.partition_by
+            )
+            partitions.setdefault(key, []).append(row)
+        results: dict[int, object] = {}
+        for group in partitions.values():
+            ordered = list(group)
+            for item in reversed(spec.order):
+                ordered.sort(
+                    key=lambda row, item=item: self._window_sort_key(
+                        self._eval(item.expression, row, params)
+                    ),
+                    reverse=item.descending,
+                )
+            order_keys = [
+                tuple(
+                    _value_key(self._eval(item.expression, row, params))
+                    for item in spec.order
+                )
+                for row in ordered
+            ]
+            rank = 0
+            dense = 0
+            previous_key = None
+            for index, row in enumerate(ordered):
+                if spec.order and (index == 0 or order_keys[index] != previous_key):
+                    rank = index + 1
+                    dense += 1
+                    previous_key = order_keys[index]
+                if not spec.order:
+                    rank = 1
+                    dense = 1
+                if name == "row_number":
+                    value = index + 1
+                elif name == "rank":
+                    value = rank
+                elif name == "dense_rank":
+                    value = dense
+                elif name in ("first_value", "last_value", "nth_value"):
+                    if not function.args:
+                        raise SQLError(f"{name} needs an argument", "42883")
+                    if spec.order:
+                        frame = ordered[: index + 1]
+                    else:
+                        frame = ordered
+                    if name == "first_value":
+                        value = self._eval(function.args[0], frame[0], params)
+                    elif name == "last_value":
+                        value = self._eval(function.args[0], frame[-1], params)
+                    else:
+                        offset = self._eval(function.args[1], row, params)
+                        try:
+                            offset = int(offset)
+                        except (TypeError, ValueError):
+                            raise SQLError("nth_value offset must be an integer", "22023") from None
+                        value = (
+                            self._eval(function.args[0], frame[offset - 1], params)
+                            if 0 < offset <= len(frame)
+                            else None
+                        )
+                elif name in ("lag", "lead"):
+                    if not function.args:
+                        raise SQLError(f"{name} needs an argument", "42883")
+                    offset = 1
+                    if len(function.args) > 1:
+                        offset = int(self._eval(function.args[1], row, params))
+                    target = index - offset if name == "lag" else index + offset
+                    if 0 <= target < len(ordered):
+                        value = self._eval(function.args[0], ordered[target], params)
+                    elif len(function.args) > 2:
+                        value = self._eval(function.args[2], row, params)
+                    else:
+                        value = None
+                elif name in AGGREGATES:
+                    if spec.frame is not None and (
+                        "UNBOUNDED PRECEDING" not in spec.frame
+                        or "CURRENT ROW" not in spec.frame
+                    ):
+                        raise SQLError(
+                            f"unsupported window frame: {spec.frame}", "0A000"
+                        )
+                    frame = ordered[: index + 1] if spec.order else ordered
+                    if function.filter is not None:
+                        frame = [
+                            candidate
+                            for candidate in frame
+                            if self._truth(
+                                self._eval(function.filter, candidate, params)
+                            )
+                        ]
+                    if function.args and isinstance(function.args[0], Star):
+                        if name != "count":
+                            raise SQLError(f"{name}(*) is not valid", "42883")
+                        value = len(frame)
+                    else:
+                        if len(function.args) != 1:
+                            raise SQLError(f"{name} takes one argument", "42883")
+                        values = [
+                            self._eval(function.args[0], candidate, params)
+                            for candidate in frame
+                        ]
+                        present = [item for item in values if item is not None]
+                        if function.distinct:
+                            present = _unique_values(present)
+                        if name == "count":
+                            value = len(present)
+                        elif not present:
+                            value = None
+                        elif name == "sum":
+                            value = sum(present)
+                        elif name == "avg":
+                            value = sum(float(item) for item in present) / len(present)
+                        elif name == "min":
+                            value = min(present)
+                        else:
+                            value = max(present)
+                else:
+                    raise SQLError(
+                        f"window function does not exist: {function.name}", "42883"
+                    )
+                results[id(row)] = value
+        return [results[id(row)] for row in rows]
 
     def _ordered(self, rows, order, params, statement) -> list[dict]:
         for item in reversed(order):
@@ -2370,6 +2825,13 @@ class Engine:
                 return left >= right
             if expression.op == "LIKE":
                 return _like(left, right, self.dialect.like_case_insensitive)
+            if expression.op == "ILIKE":
+                return _like(left, right, True)
+            if expression.op in ("->", "->>"):
+                extracted = _json_extract(left, right)
+                if expression.op == "->" and isinstance(extracted, (dict, list)):
+                    return _json_text(extracted)
+                return extracted
             if expression.op == "IN":
                 candidates = [
                     self._eval(value, row, params, aliases, group_rows)
@@ -2417,6 +2879,13 @@ class Engine:
                 self._eval(value, row, params, aliases, group_rows)
                 for value in expression.values
             )
+        if isinstance(expression, Window):
+            hidden = _WINDOW_PREFIX + str(id(expression))
+            if hidden in row:
+                return row[hidden]
+            raise SQLError(
+                "window function is only valid in a SELECT list or ORDER BY", "42P20"
+            )
         if isinstance(expression, Function):
             return self._function(expression, row, params, aliases, group_rows)
         raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
@@ -2428,6 +2897,14 @@ class Engine:
             )
         if len(expression.args) != 1:
             raise SQLError(f"{name} takes exactly one argument", "42883")
+        if expression.filter is not None:
+            group_rows = [
+                row
+                for row in group_rows
+                if self._truth(
+                    self._eval(expression.filter, row, params, aliases)
+                )
+            ]
         argument = expression.args[0]
         if isinstance(argument, Star):
             if name != "count" or expression.distinct:
@@ -2458,11 +2935,24 @@ class Engine:
 
     def _function(self, expression: Function, row: dict, params, aliases, group_rows=None):
         name = expression.name.lower().split(".")[-1]
+        if name in ("values", "new") and len(expression.args) == 1:
+            argument = expression.args[0]
+            if isinstance(argument, ColumnRef):
+                key = f"excluded.{argument.name}"
+                if key in aliases:
+                    return aliases[key]
+                key = key.lower()
+                if key in aliases:
+                    return aliases[key]
         if name in AGGREGATES:
             return self._aggregate(expression, name, params, aliases, group_rows)
         if expression.distinct:
             raise SQLError(
                 f"DISTINCT is only valid in an aggregate function: {name}", "42601"
+            )
+        if expression.filter is not None:
+            raise SQLError(
+                f"FILTER is only valid in an aggregate function: {name}", "42601"
             )
         if not self.dialect.supports_function(name):
             raise SQLError(f"function does not exist: {expression.name}", "42883")
@@ -2561,6 +3051,54 @@ class Engine:
             return args[0] if args[0] is not None else args[1]
         if name == "nullif" and len(args) == 2:
             return None if args[0] == args[1] else args[0]
+        if name in ("json_extract", "json_extract_path", "json_extract_path_text"):
+            if len(args) < 2:
+                raise SQLError(f"{name} takes a value and a path", "42883")
+            value = args[0]
+            for path in args[1:]:
+                value = _json_extract(value, path)
+            return value
+        if name in ("json_type", "jsonb_typeof"):
+            if not args:
+                raise SQLError(f"{name} takes a value", "42883")
+            value = _json_extract(args[0], args[1] if len(args) > 1 else None)
+            return _json_type(value)
+        if name in ("json_valid", "jsonb_valid"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            if isinstance(args[0], (dict, list)):
+                return True
+            if not isinstance(args[0], str):
+                return False
+            try:
+                json.loads(args[0])
+            except json.JSONDecodeError:
+                return False
+            return True
+        if name in ("json_array_length", "json_length", "jsonb_array_length"):
+            if not args:
+                raise SQLError(f"{name} takes a value", "42883")
+            value = _json_extract(args[0], args[1] if len(args) > 1 else None)
+            return len(value) if isinstance(value, (list, dict)) else None
+        if name == "json_quote" and len(args) == 1:
+            return _json_text(args[0])
+        if name == "json_unquote" and len(args) == 1:
+            value = args[0]
+            if isinstance(value, str):
+                try:
+                    return json.loads(value)
+                except json.JSONDecodeError:
+                    return value
+            return value
+        if name == "json_object":
+            if len(args) % 2:
+                raise SQLError("json_object needs key/value pairs", "42883")
+            return {
+                str(args[index]): args[index + 1]
+                for index in range(0, len(args), 2)
+            }
+        if name == "json_array":
+            return list(args)
         raise SQLError(f"function does not exist: {expression.name}", "42883")
 
     @staticmethod
@@ -2589,6 +3127,33 @@ class Engine:
                 ResultColumn("name", OID_TEXT, -1),
                 ResultColumn("file", OID_TEXT, -1),
             )
+        if key == "table_xinfo":
+            return (
+                ResultColumn("cid", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("type", OID_TEXT, -1),
+                ResultColumn("notnull", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("dflt_value", OID_TEXT, -1),
+                ResultColumn("pk", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("hidden", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        scalar_pragmas = {
+            "foreign_keys",
+            "journal_mode",
+            "synchronous",
+            "user_version",
+            "schema_version",
+            "application_id",
+            "page_size",
+            "page_count",
+            "freelist_count",
+            "encoding",
+            "integrity_check",
+        }
+        if key in scalar_pragmas:
+            return (ResultColumn(key, OID_TEXT, -1),)
+        if key == "compile_options":
+            return (ResultColumn("compile_options", OID_TEXT, -1),)
         raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
 
     def _pragma_table(self, name: str | None) -> Table | None:
@@ -2622,17 +3187,52 @@ class Engine:
             table = self._pragma_table(statement.table)
             if table is None:
                 return Result(columns, (), "PRAGMA")
-            return Result(
-                columns,
-                ((0, f"{table.name}_pkey", 1, "pk", 0),),
-                "PRAGMA",
-            )
+            rows = [(0, f"{table.name}_pkey", 1, "pk", 0)]
+            for position, index in enumerate(table.indexes, start=1):
+                rows.append(
+                    (position, index.name, 1 if index.unique else 0, "c", 0)
+                )
+            return Result(columns, tuple(rows), "PRAGMA")
         if name == "database_list":
             return Result(
                 columns,
                 ((0, "main", str(self._base_db.path)),),
                 "PRAGMA",
             )
+        if name == "table_xinfo":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            rows = tuple(
+                (
+                    index,
+                    column.name,
+                    _sqlite_declared_type(column),
+                    0 if column.nullable else 1,
+                    None,
+                    1 if column.name == table.key else 0,
+                    0,
+                )
+                for index, column in enumerate(table.columns)
+            )
+            return Result(columns, rows, "PRAGMA")
+        scalar_values = {
+            "foreign_keys": 0,
+            "journal_mode": "memory",
+            "synchronous": 2,
+            "user_version": 0,
+            "schema_version": 1,
+            "application_id": 0,
+            "page_size": 4096,
+            "page_count": max(1, len(self._base_db)),
+            "freelist_count": 0,
+            "encoding": "UTF-8",
+            "integrity_check": "ok",
+        }
+        if name in scalar_values:
+            return Result(columns, ((scalar_values[name],),), "PRAGMA")
+        if name == "compile_options":
+            return Result(columns, (("ENABLE_JSON1",),), "PRAGMA")
         raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
 
     def _show_columns(self, statement: ShowStatement) -> tuple[ResultColumn, ...]:

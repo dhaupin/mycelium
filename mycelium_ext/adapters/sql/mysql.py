@@ -34,6 +34,21 @@ MYSQL_VARIABLES = {
 
 
 class MySQLAdapter(SqlAdapter):
+    def supports_replace_into(self) -> bool:
+        return True
+
+    def supports_insert_ignore(self) -> bool:
+        return True
+
+    def supports_on_duplicate_key_update(self) -> bool:
+        return True
+
+    def supports_aggregate_filter(self) -> bool:
+        return False
+
+    def supports_autoincrement(self) -> bool:
+        return True
+
     def supports_system_variables(self) -> bool:
         return True
 
@@ -72,6 +87,16 @@ ADAPTER = MySQLAdapter(
         "prepared_statements": True,
         "catalog_views": True,
         "binary_results": True,
+        "ddl": True,
+        "create_index": True,
+        "alter_table": True,
+        "truncate": True,
+        "on_duplicate_key_update": True,
+        "replace_into": True,
+        "insert_ignore": True,
+        "json_arrow": True,
+        "window_functions": True,
+        "autoincrement": True,
         "vector_order": True,
     },
     {},

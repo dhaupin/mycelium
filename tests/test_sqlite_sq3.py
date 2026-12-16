@@ -240,7 +240,7 @@ def test_pragma_is_sqlite_only_and_unknown_pragmas_fail(tmp_path):
                 engine.execute("PRAGMA database_list")
         engine = _engine(db)
         with pytest.raises(SQLError) as error:
-            engine.execute("PRAGMA journal_mode")
+            engine.execute("PRAGMA no_such_pragma")
         assert error.value.code == "0A000"
     finally:
         db.close()

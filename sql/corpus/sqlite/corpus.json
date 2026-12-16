@@ -18,7 +18,14 @@
         "tenant": "t1",
         "title": "alpha",
         "price": 10,
-        "tag": null
+        "tag": null,
+        "doc": {
+          "a": 1,
+          "b": [
+            2,
+            3
+          ]
+        }
       }
     },
     {
@@ -33,7 +40,13 @@
         "tenant": "t1",
         "title": "beta",
         "price": 20,
-        "tag": "x"
+        "tag": "x",
+        "doc": {
+          "a": 2,
+          "b": [
+            4
+          ]
+        }
       }
     },
     {
@@ -48,7 +61,10 @@
         "tenant": "t2",
         "title": "gamma",
         "price": 30,
-        "tag": "y"
+        "tag": "y",
+        "doc": {
+          "a": 3
+        }
       }
     }
   ],
@@ -1503,6 +1519,334 @@
                 "SCAN CONSTANT ROW"
               ]
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-json-arrow",
+      "steps": [
+        {
+          "sql": "SELECT id, doc -> '$.a' AS a, doc ->> '$.b[0]' AS b FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "a",
+              "b"
+            ],
+            "rows": [
+              [
+                "a",
+                1,
+                2
+              ],
+              [
+                "b",
+                2,
+                4
+              ],
+              [
+                "c",
+                3,
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-json-functions",
+      "steps": [
+        {
+          "sql": "SELECT json_extract(doc, '$.a') AS a, json_type(doc, '$.b') AS t, json_valid(doc) AS v FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "a",
+              "t",
+              "v"
+            ],
+            "rows": [
+              [
+                1,
+                "array",
+                true
+              ],
+              [
+                2,
+                "array",
+                true
+              ],
+              [
+                3,
+                "null",
+                true
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "steps": [
+        {
+          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "rn"
+            ],
+            "rows": [
+              [
+                "a",
+                1
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-without-rowid",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT) WITHOUT ROWID",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "SELECT sql FROM sqlite_master WHERE type = 'table'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "sql"
+            ],
+            "rows": [
+              [
+                "CREATE TABLE \"documents\" (\"id\" TEXT PRIMARY KEY, \"embedding\" BLOB, \"title\" TEXT) WITHOUT ROWID"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-autoincrement",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB, title TEXT)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                1,
+                "a"
+              ],
+              [
+                2,
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-savepoints",
+      "steps": [
+        {
+          "sql": "BEGIN",
+          "expect": {
+            "tag": "BEGIN"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SAVEPOINT s1",
+          "expect": {
+            "tag": "SAVEPOINT"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('e', '[0.5,0.5,0,0]', 'epsilon')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "ROLLBACK TO SAVEPOINT s1",
+          "expect": {
+            "tag": "ROLLBACK"
+          }
+        },
+        {
+          "sql": "COMMIT",
+          "expect": {
+            "tag": "COMMIT"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 4",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "d"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-pragma",
+      "steps": [
+        {
+          "sql": "PRAGMA foreign_keys",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "foreign_keys"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA journal_mode",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "journal_mode"
+            ],
+            "rows": [
+              [
+                "memory"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-create-index",
+      "steps": [
+        {
+          "sql": "CREATE INDEX idx_title ON documents (title)",
+          "expect": {
+            "tag": "CREATE INDEX"
+          }
+        },
+        {
+          "sql": "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "name"
+            ],
+            "rows": [
+              [
+                "documents_pkey"
+              ],
+              [
+                "idx_title"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-alter",
+      "steps": [
+        {
+          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "note"
+            ],
+            "rows": [
+              [
+                "a",
+                null
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate-rejected",
+      "steps": [
+        {
+          "sql": "TRUNCATE TABLE documents",
+          "error": {
+            "kind": "SQLSyntaxError"
           }
         }
       ]

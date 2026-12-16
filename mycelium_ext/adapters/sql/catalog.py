@@ -32,6 +32,7 @@ INDEX_OID_BASE = 20000
 CONSTRAINT_OID_BASE = 21000
 OWNER_OID = 10
 BTREE_AM_OID = 403
+HASH_AM_OID = 405
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,14 @@ class Column:
     data_type: str
     nullable: bool = True
     declared_type: str | None = None
+
+
+@dataclass(frozen=True)
+class Index:
+    name: str
+    columns: tuple[str, ...]
+    unique: bool = False
+    method: str = "btree"
 
 
 @dataclass
@@ -52,6 +61,9 @@ class Table:
     metric: str = "l2"
     db: object | None = field(default=None, repr=False, compare=False)
     declared: bool = False
+    indexes: list[Index] = field(default_factory=list)
+    without_rowid: bool = False
+    autoincrement: bool = False
 
     def column(self, name: str) -> Column:
         lowered = name.lower()
@@ -180,6 +192,17 @@ class Catalog:
                     }
                     for column in table.columns
                 ],
+                "indexes": [
+                    {
+                        "name": index.name,
+                        "columns": list(index.columns),
+                        "unique": index.unique,
+                        "method": index.method,
+                    }
+                    for index in table.indexes
+                ],
+                "without_rowid": table.without_rowid,
+                "autoincrement": table.autoincrement,
             }
         )
 
@@ -263,7 +286,46 @@ class Catalog:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: no columns"
             )
-        table = Table(data["table"], key, vector, dim, columns, declared=True)
+        indexes = []
+        for spec in data.get("indexes", []):
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad index"
+                )
+            index_name = spec.get("name")
+            index_columns = spec.get("columns")
+            unique = spec.get("unique", False)
+            method = spec.get("method", "btree")
+            if (
+                not isinstance(index_name, str)
+                or not index_name
+                or not isinstance(index_columns, list)
+                or not all(isinstance(name, str) and name for name in index_columns)
+                or not isinstance(unique, bool)
+                or not isinstance(method, str)
+                or not method
+            ):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad index"
+                )
+            indexes.append(Index(index_name, tuple(index_columns), unique, method))
+        without_rowid = data.get("without_rowid", False)
+        autoincrement = data.get("autoincrement", False)
+        if not isinstance(without_rowid, bool) or not isinstance(autoincrement, bool):
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad table flags"
+            )
+        table = Table(
+            data["table"],
+            key,
+            vector,
+            dim,
+            columns,
+            declared=True,
+            indexes=indexes,
+            without_rowid=without_rowid,
+            autoincrement=autoincrement,
+        )
         current = self.tables.get(table_name.lower())
         if current is not None and table.dim != current.dim:
             raise ValueError(
@@ -312,7 +374,7 @@ class Catalog:
             "is_nullable",
         ]
         rows = []
-        for table in self._ordered_tables():
+        for table_position, table in enumerate(self._ordered_tables()):
             for position, column in enumerate(table.columns, start=1):
                 rows.append(
                     (
@@ -351,6 +413,18 @@ class Catalog:
     def _index_name(table: Table) -> str:
         return f"{table.name}_pkey"
 
+    @staticmethod
+    def _user_index_oid(table_position: int, position: int) -> int:
+        return INDEX_OID_BASE + table_position * 1000 + 100 + position
+
+    @staticmethod
+    def _am_oid(method: str) -> int:
+        if method == "btree":
+            return BTREE_AM_OID
+        if method == "hash":
+            return HASH_AM_OID
+        return 0
+
     def is_table_visible(self, oid) -> bool:
         return oid in self.table_oids().values()
 
@@ -374,7 +448,7 @@ class Catalog:
         rows = []
         table_oids = self.table_oids()
         index_oids = self.index_oids()
-        for table in self._ordered_tables():
+        for table_position, table in enumerate(self._ordered_tables()):
             rows.append(
                 (
                     table_oids[table.name],
@@ -403,6 +477,21 @@ class Catalog:
                     False,
                 )
             )
+            for position, index in enumerate(table.indexes, start=1):
+                rows.append(
+                    (
+                        self._user_index_oid(table_position, position),
+                        index.name,
+                        PUBLIC_NAMESPACE_OID,
+                        "i",
+                        OWNER_OID,
+                        self._am_oid(index.method),
+                        len(index.columns),
+                        False,
+                        "p",
+                        False,
+                    )
+                )
         return columns, rows
 
     def pg_attribute(self) -> tuple[list[str], list[tuple]]:
@@ -419,7 +508,7 @@ class Catalog:
         rows = []
         table_oids = self.table_oids()
         index_oids = self.index_oids()
-        for table in self._ordered_tables():
+        for table_position, table in enumerate(self._ordered_tables()):
             for position, column in enumerate(table.columns, start=1):
                 oid = type_oid(column.data_type)
                 rows.append(
@@ -448,6 +537,23 @@ class Catalog:
                     -1,
                 )
             )
+            for position, index in enumerate(table.indexes, start=1):
+                index_oid = self._user_index_oid(table_position, position)
+                for attnum, column_name in enumerate(index.columns, start=1):
+                    column = table.column(column_name)
+                    column_oid = type_oid(column.data_type)
+                    rows.append(
+                        (
+                            index_oid,
+                            column.name,
+                            column_oid,
+                            attnum,
+                            False,
+                            False,
+                            TYPE_SIZES.get(column_oid, -1),
+                            -1,
+                        )
+                    )
         return columns, rows
 
     def pg_type(self) -> tuple[list[str], list[tuple]]:
@@ -516,7 +622,7 @@ class Catalog:
         rows = []
         table_oids = self.table_oids()
         index_oids = self.index_oids()
-        for table in self._ordered_tables():
+        for table_position, table in enumerate(self._ordered_tables()):
             rows.append(
                 (
                     index_oids[table.name],
@@ -538,6 +644,32 @@ class Catalog:
                     None,
                 )
             )
+            for position, index in enumerate(table.indexes, start=1):
+                attnums = [
+                    table.columns.index(table.column(column_name)) + 1
+                    for column_name in index.columns
+                ]
+                rows.append(
+                    (
+                        self._user_index_oid(table_position, position),
+                        table_oids[table.name],
+                        len(index.columns),
+                        len(index.columns),
+                        index.unique,
+                        False,
+                        False,
+                        True,
+                        True,
+                        True,
+                        False,
+                        ",".join(str(attnum) for attnum in attnums),
+                        "0",
+                        "0",
+                        "0",
+                        None,
+                        None,
+                    )
+                )
         return columns, rows
 
     def pg_constraint(self) -> tuple[list[str], list[tuple]]:
@@ -614,15 +746,28 @@ class Catalog:
             "tablespace",
             "indexdef",
         ]
-        rows = [
-            (
-                "public",
-                table.name,
-                self._index_name(table),
-                None,
-                f"CREATE UNIQUE INDEX {self._index_name(table)} "
-                f"ON public.{table.name} USING btree ({table.key})",
+        rows = []
+        for table in self._ordered_tables():
+            rows.append(
+                (
+                    "public",
+                    table.name,
+                    self._index_name(table),
+                    None,
+                    f"CREATE UNIQUE INDEX {self._index_name(table)} "
+                    f"ON public.{table.name} USING btree ({table.key})",
+                )
             )
-            for table in self._ordered_tables()
-        ]
+            for index in table.indexes:
+                rows.append(
+                    (
+                        "public",
+                        table.name,
+                        index.name,
+                        None,
+                        f"CREATE {'UNIQUE ' if index.unique else ''}INDEX "
+                        f"{index.name} ON public.{table.name} "
+                        f"USING {index.method} ({', '.join(index.columns)})",
+                    )
+                )
         return columns, rows

@@ -122,28 +122,42 @@ send the same JSON text through `$1`.
   at `16384` in table-name order.
 - Every table has an implicit primary-key index named `<table>_pkey` on its key
   column. Index OIDs start at `20000`, constraint OIDs start at `21000`, and
-  `pg_class` lists both the table (`relkind = 'r'`) and its index
-  (`relkind = 'i'`, btree access method `403`).
+  `pg_class` lists the table (`relkind = 'r'`) plus its primary-key index and
+  every `CREATE INDEX` index (`relkind = 'i'`; btree is `403`, hash is `405`,
+  and the Mycelium method is `0`). `pg_attribute` and `pg_index` describe those
+  index columns, and
+  `pg_indexes` carries their definitions.
 - Catalog helpers `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
   `has_table_privilege`, and `current_schemas`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
   the collection dimension.
-- SQLite `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
-  `ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...` with `excluded.*`.
-  `ON CONFLICT` targets must be the primary key. PostgreSQL and MySQL reject
-  these SQLite-only forms.
+- `INSERT ... ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...` with
+  `excluded.*` for PostgreSQL and SQLite; `ON CONFLICT` targets must be the
+  primary key. MySQL rejects it.
+- MySQL `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and
+  `INSERT IGNORE`; SQLite also accepts `INSERT OR REPLACE` and
+  `INSERT OR IGNORE`.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
-- SQLite `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one
-  `BLOB` vector column, and `DROP TABLE [IF EXISTS]`. DDL declares or replaces
-  the primary collection's schema and persists it in
-  `<database>.schema.json`; it is rejected by the PostgreSQL and MySQL
-  dialects and inside a transaction.
+- `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
+  `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
+  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares or
+  replaces the primary collection's schema and persists it in
+  `<database>.schema.json`; DDL inside a transaction fails with `0A000`.
+  A table needs one text or integer primary key and one vector column.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
-  `last_insert_rowid()`, `changes()`, and `PRAGMA table_info`, `index_list`,
-  and `database_list`.
+  `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
+  `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
+  `foreign_keys`, `journal_mode`, and the documented read-only scalar set.
+- SQLite JSON1 `->` and `->>` operators plus `json_extract`, `json_type`,
+  `json_valid`, `json_array_length`, `json_quote`, `json_object`, and
+  `json_array`.
+- Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
+  `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
+  aggregate `FILTER (WHERE ...)` for all three dialects.
+- PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
 - `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
   `table.*`, expressions, and aliases. The returned rows are the inserted,
   updated, or deleted rows; an empty match returns columns with no rows.
@@ -151,10 +165,9 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. DDL outside the SQLite
-dialect, MySQL `ON DUPLICATE KEY UPDATE`, recursive CTEs, `LATERAL`, `NATURAL`
-joins, `UNION`, and window functions are not supported. Writes autocommit
-outside a transaction block.
+Every other statement fails with a SQLSTATE error. Recursive CTEs, `LATERAL`,
+`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, triggers, views, and full-text
+search are not supported. Writes autocommit outside a transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -207,8 +220,8 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, and `NULLIF`. |
-| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; and `ON CONFLICT`. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. |
+| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
 python -m mycelium_ext.connectors.sql --db ./vectors.npz --dialect mysql
@@ -223,10 +236,10 @@ LIMIT 1, 2;
 ```
 
 The MySQL grammar adapter is SQL-text compatibility. It can run over either
-wire door, but only `--wire mysql` speaks the MySQL protocol. MySQL-only forms
-such as `ON DUPLICATE KEY UPDATE`, `REPLACE`, `INSERT ... SELECT`, and MySQL
-vector functions are not implemented. Use the native API or the PostgreSQL
-vector ordering for vector search.
+wire door, but only `--wire mysql` speaks the MySQL protocol. `ON DUPLICATE KEY
+UPDATE`, `REPLACE INTO`, and `INSERT IGNORE` are implemented. `INSERT ...
+SELECT`, recursive CTEs, and MySQL vector functions remain unsupported; use the
+native API or the PostgreSQL vector ordering for vector search.
 
 ## MySQL wire
 
@@ -312,18 +325,22 @@ inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
 correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 `pg_catalog` views and helpers, writes, transactions, savepoints, abort state,
 `EXPLAIN`,
-`EXPLAIN ANALYZE`, and expected SQLSTATE failures.
+`EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON CONFLICT`, DDL, index and
+column metadata, window functions, aggregate `FILTER`, and expected SQLSTATE
+failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 15 cases over the
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 21 cases over the
 same fixture: backtick identifiers, `LIMIT offset, count`, `?` parameters in
 reads and writes, `#` comments, backslash strings, `CONCAT`/`IFNULL`,
-`SHOW TABLES`, joins, grouping, and an expected failure.
+`SHOW TABLES`, joins, grouping, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+`INSERT IGNORE`, `AUTO_INCREMENT`, DDL, window functions, and expected
+failures.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 75/75 passed, 0 failed
+# postgres corpus: 83/83 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 15/15 passed, 0 failed
+# mysql corpus: 21/21 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` and
@@ -370,10 +387,9 @@ is validated and fails closed when it is malformed or names a different table.
 
 ## Safety
 
-- `INSERT`, `UPDATE`, and `DELETE` are available by default; `--read-only`
-  rejects them with SQLSTATE `25006`. DDL outside the SQLite dialect is rejected
-  by the parser. SQLite DDL takes the same write guard and is rejected inside a
-  transaction.
+- `INSERT`, `UPDATE`, `DELETE`, and DDL are available by default; `--read-only`
+  rejects them with SQLSTATE `25006`. DDL takes the same write guard and is
+  rejected inside a transaction with SQLSTATE `0A000`.
 - Writes autocommit and take the normal Mycelium single-writer lock. There is no
   rollback after a multi-row statement has started writing. `SET autocommit` is
   accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
@@ -449,10 +465,10 @@ tokenizer and parser; they do not fork the engine.
 SQLite and Cloudflare D1 are a separate lane, not part of the MySQL adapter.
 The SQLite dialect is implemented for the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 36 executable cases, 92 steps;
+- `sql/corpus/sqlite/corpus.json` - 46 executable cases, 115 steps;
 - `sql/corpus/sqlite/planned.json` - no remaining features;
 - `sql/corpus/sqlite/unsupported.json` - 14 features marked `later` or `never`;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 36/36 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 46/46 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `implemented: true`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
@@ -463,17 +479,16 @@ case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
 with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
 first in ascending order, matching SQLite.
 
-SQ2 adds `CREATE TABLE [IF NOT EXISTS]` and `DROP TABLE [IF EXISTS]` for the
-primary collection. A table needs one `TEXT PRIMARY KEY` and one `BLOB` vector
-column; `NOT NULL` is enforced for declared columns. The declared schema is
-stored in `<database>.schema.json`, so an empty table survives a reopen. The
-sidecar is not inside the snapshot; copy it with the database when moving or
-backing up a SQLite-schema database. `CREATE TABLE` adopts an inferred schema
-on an existing collection, and a later duplicate fails with SQLSTATE `42P07`.
-`DROP TABLE` deletes the rows and writes a tombstone to the schema sidecar, so
-the table stays gone after a reopen. DDL is SQLite-only and rejected inside a
-transaction. The lane still writes one collection per database; a second
-`CREATE TABLE` name is rejected.
+DDL is shared across the three dialects. A table needs one text or integer
+primary key and one vector column; `NOT NULL` is enforced for declared columns.
+The declared schema is stored in `<database>.schema.json`, so an empty table
+survives a reopen. The sidecar is not inside the snapshot; copy it with the
+database when moving or backing up a SQLite-schema database. `CREATE TABLE`
+adopts an inferred schema on an existing collection, and a later duplicate
+fails with SQLSTATE `42P07`. `DROP TABLE` deletes the rows and writes a
+tombstone to the schema sidecar, so the table stays gone after a reopen. DDL
+inside a transaction fails with SQLSTATE `0A000`. The lane still writes one
+collection per database; a second `CREATE TABLE` name is rejected.
 
 SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
 `sqlite_schema` expose the primary collection's table and implicit
@@ -483,7 +498,10 @@ SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
 connection, and `changes()` returns the affected-row count of the last
 `INSERT`, `UPDATE`, or `DELETE`. `PRAGMA table_info`, `index_list`, and
 `database_list` are read-only; `table_info` and `index_list` return no rows for
-a missing table, and other `PRAGMA` names fail closed with SQLSTATE `0A000`.
+a missing table. `table_xinfo`, `foreign_keys`, `journal_mode`, `synchronous`,
+`user_version`, `schema_version`, `application_id`, `page_size`, `page_count`,
+`freelist_count`, `encoding`, `integrity_check`, and `compile_options` are also
+available. Other `PRAGMA` names fail closed with SQLSTATE `0A000`.
 
 SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
 `POST /query` and `POST /execute` always use the SQLite grammar, accept
@@ -515,8 +533,8 @@ PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
-`labs/reports/SQ4_SQLITE_HTTP.md`, and
-`labs/reports/SQ5_SQLITE_AFFINITY.md`.
+`labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
+and `labs/reports/C8_SQL_COMPLETION.md`.
 
 
 ## Connectors, adapters, and `/srv`

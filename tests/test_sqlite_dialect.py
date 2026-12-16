@@ -212,7 +212,7 @@ def test_sqlite_upsert_syntax_is_not_accepted_by_other_dialects(engine):
             "VALUES ('b', '[0,1,0,0]', 'beta2')"
         )
     mysql = Engine(engine.db, engine.catalog, dialect="mysql")
-    with pytest.raises(SQLSyntaxError, match="only supported by the sqlite dialect"):
+    with pytest.raises(SQLSyntaxError, match="ON CONFLICT"):
         mysql.execute(
             "INSERT INTO documents (id, embedding, title) "
             "VALUES ('b', '[0,1,0,0]', 'beta2') ON CONFLICT(id) DO NOTHING"

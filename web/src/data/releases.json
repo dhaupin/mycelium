@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-15T12:32:01Z",
+  "generated_at": "2026-12-16T01:16:47Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-15T12:32:01Z",
+  "registry_checked_at": "2026-12-16T01:16:47Z",
   "registries": [
     {
       "id": "npm",
@@ -334,6 +334,7 @@
       {
         "name": "Added",
         "notes": [
+          "SQL dialect completion (C8). PostgreSQL adds INSERT ... ON CONFLICT, ILIKE, SELECT DISTINCT ON, JSON1 operators, window functions, aggregate FILTER, CREATE TABLE, DROP TABLE, CREATE INDEX ... USING mycelium, ALTER TABLE ADD COLUMN, and TRUNCATE. MySQL adds ON DUPLICATE KEY UPDATE, REPLACE INTO, INSERT IGNORE, AUTO_INCREMENT, DDL, JSON1 operators, and window functions. SQLite adds JSON1 ->/->>, WITHOUT ROWID, AUTOINCREMENT, window functions, savepoints, CREATE INDEX, ALTER TABLE ADD COLUMN, and the documented read-only PRAGMA set. DDL is shared, schema-persisted, and rejected inside a transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and SQLite 46/46; the SQLite plan reports 0 planned, 6 implemented, and 8 never-supported features. Tests: tests/test_sql_completion.py. Docs: docs/SQL.md, labs/PRD_COMPATIBILITY.md, labs/PRD_SQLITE.md.",
           "Engine adapters, connectors, and /srv (AC1-AC11). Adapters and connectors are engine-level peers of /srv, not SQL submodules. mycelium_ext/adapters/ owns the generic Adapter registry and the SQL family under adapters/sql/ (PostgreSQL, MySQL, SQLite, with SQLite affinity). mycelium_ext/connectors/ owns Connector, Principal, Binding, Session, and ConnectorSpec; connectors/sql/ owns pgwire, mysql_wire, and D1, while connectors/http_api.py is adapter-agnostic. Canonical ids are namespaced (sql.postgres, sql.pgwire, http.api) with short aliases. D1 handlers moved out of http_api.py. mycelium_ext/srv/ adds a closed typed EFI registry, the Python sidecar serves /call, the Vant connector adds callAsync(), and srv/julia/ is an optional l2_topk spike. AC11 retires mycelium/sql/: the SQL grammar, planner, catalog, executor, types, and dialect table move to mycelium_ext/adapters/sql/; the wire servers and runner move to mycelium_ext/connectors/sql/. The matrix receipt is labs/data/connector_matrix.json.",
           "Extension specs, schemas, and gates (AC12). Adapter, connector, and /srv manifests now validate namespaced ids, family prefixes, versions, JSON-safe metadata, capability flags, ports, bindings, and typed srv arguments and results at construction or registration. Committed JSON schemas live in schemas/; scripts/check_extensions.py gates every built-in manifest in CI. Guides: docs/EXTENSIONS.md, docs/ADAPTERS.md, docs/CONNECTORS.md, and docs/SRV.md. Tests: tests/test_extension_contracts.py.",
           "SQL transactions and savepoints (T178). pgwire connections now fork a connection-local engine, so BEGIN/START TRANSACTION, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, and ROLLBACK TO SAVEPOINT stage writes and commit one WAL frame. Errors abort the block, ROLLBACK TO SAVEPOINT recovers, and the HTTP query endpoint rejects transaction statements because it is stateless. Report: labs/reports/T178_SQL_TRANSACTIONS.md.",

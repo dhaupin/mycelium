@@ -925,7 +925,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
-  Tests: `tests/test_sql_dialects.py`. SQL corpora: 75/75, 15/15, 36/36; D1 8/8.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 46/46; D1 8/8.
 - T196: the adapter object must reach the parser, not only the executor.
   `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
   now pass `engine.adapter` to `parse`/`split_statements`. A custom
@@ -933,6 +933,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `dialect=` keyword and resolve a name, `Dialect`, or adapter. Tests:
   `test_engine_uses_adapter_grammar_hooks`,
   `test_planner_keeps_the_dialect_keyword`.
+- T197: C8 closes the SQL dialect completion pass. PostgreSQL adds
+  `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions,
+  aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`,
+  `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`.
+  MySQL adds `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`,
+  `AUTO_INCREMENT`, DDL, JSON1, and windows. SQLite adds JSON1 `->`/`->>`,
+  `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`,
+  `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
+  write-gated; integer primary keys auto-generate when declared. Corpora pass
+  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan is 0 planned /
+  6 implemented / 8 never-supported. Tests: `tests/test_sql_completion.py`;
+  docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
@@ -1247,7 +1259,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`,
   `tests/test_transactions.py`, `tests/test_http_api.py`; report:
   `labs/reports/T178_SQL_TRANSACTIONS.md`.
-- T179: the PostgreSQL corpus is `sql/corpus/postgres/corpus.json` (36 cases).
+- T179: the PostgreSQL corpus is `sql/corpus/postgres/corpus.json` (36 cases at T179; now 83).
   Run `python -m experiments.sql_corpus`; it writes
   `labs/data/sql_corpus_receipt.json`. The dev extra includes `pg8000`, and
   `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire.
@@ -1322,16 +1334,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ5: the SQLite dialect is registered and the 36-case corpus
-  passes 36/36. `SQLITE` enables `?`/`?NNN` and named parameters, block
+- SQ0-SQ6: the SQLite dialect is registered and the 46-case corpus
+  passes 46/46. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
   `excluded.*`, `CREATE TABLE [IF NOT EXISTS]` / `DROP TABLE [IF EXISTS]`,
   `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`,
-  `changes()`, `PRAGMA table_info|index_list|database_list`,
-  `EXPLAIN QUERY PLAN`, and SQLite type affinity. A declared table needs one
-  `TEXT PRIMARY KEY` and one `BLOB` vector column; `NOT NULL` is enforced and
+  `changes()`, `PRAGMA table_info|table_xinfo|index_list|database_list`,
+  `EXPLAIN QUERY PLAN`, SQLite type affinity, JSON1 operators/functions,
+  `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints, and
+  `CREATE INDEX`/`ALTER TABLE ADD COLUMN`. A declared table needs one text or
+  integer primary key and one vector column; `NOT NULL` is enforced and
   the schema persists in `<database>.schema.json`, including the original
   declared type. `rowid` is the primary key and is not part of `SELECT *`.
   The SQLite-only forms are rejected by PostgreSQL and MySQL. Receipts:
@@ -1339,7 +1353,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/data/sqlite_corpus_plan.json`, `labs/data/sqlite_http_receipt.json`;
   tests: `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`,
   `tests/test_sqlite_ddl.py`, `tests/test_sqlite_sq3.py`,
-  `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`; reports:
+  `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`,
+  `tests/test_sql_completion.py`; reports:
   `labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
   `labs/reports/SQ3_SQLITE_CATALOG.md`, `labs/reports/SQ4_SQLITE_HTTP.md`,
   `labs/reports/SQ5_SQLITE_AFFINITY.md`.
@@ -1358,10 +1373,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. The SQLite planned list is
-  empty; 14 features remain explicitly unsupported. SQ5 merged at `eec0610`
-  (#100).
-- Sequence: MySQL first, SQLite second. C7b and SQ0-SQ5 are closed. The next
-  SQLite work is maintenance or a new corpus-backed subset decision.
+  empty; SQ6 implements 6 previously-later features and 8 remain explicitly
+  never-supported. SQ5 merged at `eec0610` (#100).
+- Sequence: MySQL first, SQLite second. C7b, C8, and SQ0-SQ6 are closed. The
+  next SQLite work is maintenance or a new corpus-backed subset decision.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

@@ -41,36 +41,6 @@
       "id": "virtual-tables",
       "status": "never",
       "reason": "No virtual table modules in v1."
-    },
-    {
-      "id": "json1-path-operators",
-      "status": "later",
-      "reason": "JSON1 functions and ->/->> operators are later; payload JSON text remains readable."
-    },
-    {
-      "id": "auto-increment",
-      "status": "later",
-      "reason": "The key is caller-supplied; AUTOINCREMENT is not part of the first slice."
-    },
-    {
-      "id": "without-rowid",
-      "status": "later",
-      "reason": "No hidden rowid, so WITHOUT ROWID is not meaningful in v1."
-    },
-    {
-      "id": "window-functions",
-      "status": "later",
-      "reason": "Not in the shared SQL executor."
-    },
-    {
-      "id": "savepoints",
-      "status": "later",
-      "reason": "Shared transactions exist; SQLite savepoint parity is not promised yet."
-    },
-    {
-      "id": "pragma-full-parity",
-      "status": "later",
-      "reason": "Only table_info, index_list, and database_list are planned."
     }
   ]
 }

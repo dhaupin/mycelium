@@ -35,18 +35,71 @@
     "pragma-database-list",
     "affinity-dynamic-types",
     "returning",
-    "explain-query-plan"
+    "explain-query-plan",
+    "completion-json-arrow",
+    "completion-json-functions",
+    "completion-window",
+    "completion-without-rowid",
+    "completion-autoincrement",
+    "completion-savepoints",
+    "completion-pragma",
+    "completion-create-index",
+    "completion-alter",
+    "completion-truncate-rejected"
   ],
   "cases": {
-    "steps": 92,
-    "total": 36
+    "steps": 115,
+    "total": 46
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "7e672c70aa6f06946d4c7572726520e16aea025b38999de2c7e45edd6e869de2",
+  "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-15T08:48:19+00:00",
+  "generated_at": "2026-12-16T01:21:48+00:00",
   "implemented": true,
+  "implemented_features": {
+    "features": [
+      {
+        "id": "json1-path-operators",
+        "reason": "JSON1 -> and ->> operators plus json_extract/json_type/json_valid/json_array_length/json_quote/json_object/json_array are implemented.",
+        "sql": "SELECT doc ->> '$.a' FROM documents",
+        "status": "done"
+      },
+      {
+        "id": "auto-increment",
+        "reason": "INTEGER PRIMARY KEY AUTOINCREMENT and MySQL AUTO_INCREMENT generate caller-visible integer keys.",
+        "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB)",
+        "status": "done"
+      },
+      {
+        "id": "without-rowid",
+        "reason": "WITHOUT ROWID is accepted and recorded; Mycelium has no hidden rowid.",
+        "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB) WITHOUT ROWID",
+        "status": "done"
+      },
+      {
+        "id": "window-functions",
+        "reason": "row_number, rank, dense_rank, first_value, last_value, nth_value, lag, lead, and aggregate windows are implemented.",
+        "sql": "SELECT row_number() OVER (ORDER BY price) FROM documents",
+        "status": "done"
+      },
+      {
+        "id": "savepoints",
+        "reason": "SQLite savepoints use the shared transaction savepoint path.",
+        "sql": "BEGIN; SAVEPOINT s1; ROLLBACK TO SAVEPOINT s1; COMMIT",
+        "status": "done"
+      },
+      {
+        "id": "pragma-documented-set",
+        "reason": "The documented read-only set is supported: table_info, table_xinfo, index_list, database_list, foreign_keys, journal_mode, synchronous, user_version, schema_version, application_id, page_size, page_count, freelist_count, encoding, integrity_check, and compile_options. Full PRAGMA parity is not claimed.",
+        "sql": "PRAGMA foreign_keys",
+        "status": "done"
+      }
+    ],
+    "path": "sql/corpus/sqlite/implemented.json",
+    "sha256": "988921ec7731a8d67eac02c45af82ee544ba5d9f48e21d563b68b5e581dc1a24",
+    "total": 6
+  },
   "next_gate": "done",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
@@ -66,7 +119,6 @@
   },
   "unsupported": {
     "by_status": {
-      "later": 6,
       "never": 8
     },
     "features": [
@@ -109,40 +161,10 @@
         "id": "virtual-tables",
         "reason": "No virtual table modules in v1.",
         "status": "never"
-      },
-      {
-        "id": "json1-path-operators",
-        "reason": "JSON1 functions and ->/->> operators are later; payload JSON text remains readable.",
-        "status": "later"
-      },
-      {
-        "id": "auto-increment",
-        "reason": "The key is caller-supplied; AUTOINCREMENT is not part of the first slice.",
-        "status": "later"
-      },
-      {
-        "id": "without-rowid",
-        "reason": "No hidden rowid, so WITHOUT ROWID is not meaningful in v1.",
-        "status": "later"
-      },
-      {
-        "id": "window-functions",
-        "reason": "Not in the shared SQL executor.",
-        "status": "later"
-      },
-      {
-        "id": "savepoints",
-        "reason": "Shared transactions exist; SQLite savepoint parity is not promised yet.",
-        "status": "later"
-      },
-      {
-        "id": "pragma-full-parity",
-        "reason": "Only table_info, index_list, and database_list are planned.",
-        "status": "later"
       }
     ],
     "path": "sql/corpus/sqlite/unsupported.json",
-    "sha256": "b3d8e6b947b8d3859e5547aa6a1fe2f7c266347246de2ef0bf4b99c2d6ed160a",
-    "total": 14
+    "sha256": "1ec87879264a179f6a3896796b5b57fb67f3188cbfe5f75f08912a08341d4b99",
+    "total": 8
   }
 }

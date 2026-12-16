@@ -43,6 +43,7 @@ KEYWORDS = {
     "NULL",
     "IN",
     "LIKE",
+    "ILIKE",
     "BETWEEN",
     "ASC",
     "DESC",
@@ -72,6 +73,29 @@ KEYWORDS = {
     "CREATE",
     "DROP",
     "TABLE",
+    "INDEX",
+    "UNIQUE",
+    "USING",
+    "CONCURRENTLY",
+    "ALTER",
+    "ADD",
+    "COLUMN",
+    "TRUNCATE",
+    "DUPLICATE",
+    "OVER",
+    "PARTITION",
+    "ROWS",
+    "RANGE",
+    "PRECEDING",
+    "FOLLOWING",
+    "CURRENT",
+    "ROW",
+    "UNBOUNDED",
+    "FILTER",
+    "AUTOINCREMENT",
+    "AUTO_INCREMENT",
+    "WITHOUT",
+    "ROWID",
     "IF",
     "PRIMARY",
     "KEY",
@@ -343,6 +367,20 @@ class Function:
     name: str
     args: tuple
     distinct: bool = False
+    filter: object | None = None
+
+
+@dataclass(frozen=True)
+class WindowSpec:
+    partition_by: tuple = ()
+    order: tuple[OrderItem, ...] = ()
+    frame: str | None = None
+
+
+@dataclass(frozen=True)
+class Window:
+    function: Function
+    spec: WindowSpec
 
 
 @dataclass(frozen=True)
@@ -425,6 +463,7 @@ class SelectStatement:
     having: object | None = None
     from_item: object | None = None
     ctes: tuple[CTE, ...] = ()
+    distinct_on: tuple[object, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -460,6 +499,7 @@ class ColumnDef:
     data_type: str
     primary_key: bool = False
     not_null: bool = False
+    autoincrement: bool = False
 
 
 @dataclass(frozen=True)
@@ -467,6 +507,29 @@ class CreateTableStatement:
     table: str
     columns: tuple[ColumnDef, ...]
     if_not_exists: bool = False
+    without_rowid: bool = False
+
+
+@dataclass(frozen=True)
+class CreateIndexStatement:
+    index: str
+    table: str
+    columns: tuple[str, ...]
+    unique: bool = False
+    if_not_exists: bool = False
+    method: str | None = None
+
+
+@dataclass(frozen=True)
+class AlterTableStatement:
+    table: str
+    column: ColumnDef
+    if_not_exists: bool = False
+
+
+@dataclass(frozen=True)
+class TruncateStatement:
+    table: str
 
 
 @dataclass(frozen=True)
@@ -538,6 +601,9 @@ class Parser:
         self.index += 1
         return token
 
+    def previous(self) -> Token:
+        return self.tokens[max(0, self.index - 1)]
+
     def match(self, kind: str, value: str | None = None) -> Token | None:
         token = self.peek()
         if token.kind == kind and (value is None or token.value.upper() == value.upper()):
@@ -574,8 +640,12 @@ class Parser:
             return self.parse_with()
         if token.kind == "KEYWORD" and token.value == "SELECT":
             return self.parse_select()
-        if token.kind == "KEYWORD" and token.value == "INSERT":
+        if token.kind == "KEYWORD" and token.value in ("INSERT", "REPLACE"):
             return self.parse_insert()
+        if token.kind == "KEYWORD" and token.value == "ALTER":
+            return self.parse_alter()
+        if token.kind == "KEYWORD" and token.value == "TRUNCATE":
+            return self.parse_truncate()
         if token.kind == "KEYWORD" and token.value == "UPDATE":
             return self.parse_update()
         if token.kind == "KEYWORD" and token.value == "DELETE":
@@ -680,13 +750,18 @@ class Parser:
             return self.parse_pragma()
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
 
-    def parse_create(self) -> CreateTableStatement:
+    def parse_create(self):
         self.expect_keyword("CREATE")
+        unique = self.match_keyword("UNIQUE")
+        if self.match_keyword("INDEX"):
+            return self.parse_create_index(unique)
+        if unique:
+            raise SQLSyntaxError("UNIQUE requires INDEX")
         if not self.match_keyword("TABLE"):
-            raise SQLSyntaxError("only CREATE TABLE is supported")
+            raise SQLSyntaxError("only CREATE TABLE and CREATE INDEX are supported")
         if not self.adapter.supports_create_table():
             raise SQLSyntaxError(
-                "CREATE TABLE is only supported by the sqlite dialect"
+                f"CREATE TABLE is not supported by the {self.dialect.name} dialect"
             )
         if_not_exists = False
         if self.match_keyword("IF"):
@@ -721,27 +796,7 @@ class Parser:
                     raise SQLSyntaxError("table has more than one primary key")
                 table_key = names[0]
             else:
-                name = self.parse_identifier()
-                data_type = self.parse_type_name()
-                primary_key = False
-                not_null = False
-                while not (
-                    self.peek().kind == "PUNCT"
-                    and self.peek().value in (",", ")")
-                ):
-                    if self.match_keyword("PRIMARY"):
-                        self.expect_keyword("KEY")
-                        primary_key = True
-                    elif self.match_keyword("NOT"):
-                        self.expect_keyword("NULL")
-                        not_null = True
-                    else:
-                        token = self.peek()
-                        raise SQLSyntaxError(
-                            f"unsupported column constraint: "
-                            f"{token.value or token.kind}"
-                        )
-                columns.append(ColumnDef(name, data_type, primary_key, not_null))
+                columns.append(self.parse_column_definition())
             if self.match("PUNCT", ","):
                 continue
             self.expect("PUNCT", ")")
@@ -759,7 +814,151 @@ class Parser:
                 raise SQLSyntaxError(
                     f"primary key column does not exist: {table_key}"
                 )
-        return CreateTableStatement(table, tuple(columns), if_not_exists)
+        without_rowid = False
+        if self.match_keyword("WITHOUT"):
+            self.expect_keyword("ROWID")
+            if not self.adapter.supports_without_rowid():
+                raise SQLSyntaxError(
+                    f"WITHOUT ROWID is not supported by the {self.dialect.name} dialect"
+                )
+            without_rowid = True
+        if self.dialect.name == "mysql":
+            self.parse_mysql_table_options()
+        self.match("PUNCT", ";")
+        return CreateTableStatement(
+            table, tuple(columns), if_not_exists, without_rowid
+        )
+
+    def parse_create_index(self, unique: bool) -> CreateIndexStatement:
+        if not self.adapter.supports_create_index():
+            raise SQLSyntaxError(
+                f"CREATE INDEX is not supported by the {self.dialect.name} dialect"
+            )
+        if self.match_keyword("CONCURRENTLY"):
+            pass
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        index = self.parse_identifier()
+        self.expect_keyword("ON")
+        table = self.parse_identifier()
+        method = None
+        if self.match_keyword("USING"):
+            method = self.parse_identifier()
+        self.expect("PUNCT", "(")
+        columns = []
+        while True:
+            columns.append(self.parse_identifier())
+            if not self.match("PUNCT", ","):
+                break
+        self.expect("PUNCT", ")")
+        if self.match_keyword("USING"):
+            method = self.parse_identifier()
+        self.match("PUNCT", ";")
+        return CreateIndexStatement(
+            index, table, tuple(columns), unique, if_not_exists, method
+        )
+
+    def parse_column_definition(self) -> ColumnDef:
+        name = self.parse_identifier()
+        data_type = self.parse_type_name()
+        primary_key = False
+        not_null = False
+        autoincrement = False
+        while not (
+            self.peek().kind == "EOF"
+            or (
+                self.peek().kind == "PUNCT"
+                and self.peek().value in (",", ")", ";")
+            )
+        ):
+            if self.match_keyword("PRIMARY"):
+                self.expect_keyword("KEY")
+                primary_key = True
+            elif self.match_keyword("NOT"):
+                self.expect_keyword("NULL")
+                not_null = True
+            elif self.match_keyword("AUTOINCREMENT") or self.match_keyword(
+                "AUTO_INCREMENT"
+            ):
+                if not self.adapter.supports_autoincrement():
+                    raise SQLSyntaxError(
+                        f"AUTOINCREMENT is not supported by the {self.dialect.name} dialect"
+                    )
+                autoincrement = True
+            else:
+                token = self.peek()
+                raise SQLSyntaxError(
+                    f"unsupported column constraint: {token.value or token.kind}"
+                )
+        return ColumnDef(name, data_type, primary_key, not_null, autoincrement)
+
+    def parse_mysql_table_options(self) -> None:
+        known = {
+            "ENGINE",
+            "CHARSET",
+            "COLLATE",
+            "AUTO_INCREMENT",
+            "COMMENT",
+            "ROW_FORMAT",
+        }
+        while self.peek().kind != "EOF" and not (
+            self.peek().kind == "PUNCT" and self.peek().value == ";"
+        ):
+            token = self.peek()
+            if token.kind not in ("KEYWORD", "IDENT"):
+                raise SQLSyntaxError(
+                    f"unsupported table option: {token.value or token.kind}"
+                )
+            self.advance()
+            key = token.value.upper()
+            if key == "DEFAULT":
+                continue
+            if key == "CHARACTER":
+                self.match_keyword("SET")
+                key = "CHARSET"
+            if key not in known:
+                raise SQLSyntaxError(f"unsupported table option: {token.value}")
+            self.match("PUNCT", "=")
+            if self.peek().kind in ("IDENT", "KEYWORD", "NUMBER", "STRING"):
+                self.advance()
+            else:
+                raise SQLSyntaxError(
+                    f"table option {token.value} needs a value"
+                )
+
+    def parse_alter(self) -> AlterTableStatement:
+        self.expect_keyword("ALTER")
+        self.expect_keyword("TABLE")
+        if not self.adapter.supports_alter_table():
+            raise SQLSyntaxError(
+                f"ALTER TABLE is not supported by the {self.dialect.name} dialect"
+            )
+        table = self.parse_identifier()
+        if not self.match_keyword("ADD"):
+            raise SQLSyntaxError("only ALTER TABLE ... ADD COLUMN is supported")
+        self.match_keyword("COLUMN")
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        column = self.parse_column_definition()
+        self.match("PUNCT", ";")
+        return AlterTableStatement(table, column, if_not_exists)
+
+    def parse_truncate(self) -> TruncateStatement:
+        self.expect_keyword("TRUNCATE")
+        if not self.adapter.supports_truncate():
+            raise SQLSyntaxError(
+                f"TRUNCATE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("TABLE")
+        table = self.parse_identifier()
+        self.match("PUNCT", ";")
+        return TruncateStatement(table)
 
     def parse_pragma(self) -> PragmaStatement:
         self.expect_keyword("PRAGMA")
@@ -898,19 +1097,35 @@ class Parser:
         return replace(statement, ctes=tuple(ctes))
 
     def parse_insert(self) -> InsertStatement:
-        self.expect_keyword("INSERT")
         replace_existing = False
         on_conflict = None
-        if self.match_keyword("OR"):
-            if not self.adapter.supports_insert_or():
-                raise SQLSyntaxError("INSERT OR is only supported by the sqlite dialect")
-            if self.match_keyword("REPLACE"):
-                replace_existing = True
-            elif self.match_keyword("IGNORE"):
+        if self.match_keyword("REPLACE"):
+            if not self.adapter.supports_replace_into():
+                raise SQLSyntaxError(
+                    f"REPLACE INTO is not supported by the {self.dialect.name} dialect"
+                )
+            replace_existing = True
+            self.match_keyword("INTO")
+        else:
+            self.expect_keyword("INSERT")
+            if self.match_keyword("IGNORE"):
+                if not self.adapter.supports_insert_ignore():
+                    raise SQLSyntaxError(
+                        f"INSERT IGNORE is not supported by the {self.dialect.name} dialect"
+                    )
                 on_conflict = "nothing"
-            else:
-                raise SQLSyntaxError("INSERT OR requires REPLACE or IGNORE")
-        self.expect_keyword("INTO")
+            elif self.match_keyword("OR"):
+                if not self.adapter.supports_insert_or():
+                    raise SQLSyntaxError(
+                        "INSERT OR is only supported by the sqlite dialect"
+                    )
+                if self.match_keyword("REPLACE"):
+                    replace_existing = True
+                elif self.match_keyword("IGNORE"):
+                    on_conflict = "nothing"
+                else:
+                    raise SQLSyntaxError("INSERT OR requires REPLACE or IGNORE")
+            self.expect_keyword("INTO")
         table = self.parse_identifier()
         columns = None
         if self.match("PUNCT", "("):
@@ -939,24 +1154,44 @@ class Parser:
         conflict_columns = None
         conflict_assignments = ()
         if self.match_keyword("ON"):
-            if not self.adapter.supports_on_conflict():
-                raise SQLSyntaxError(
-                    "ON CONFLICT is only supported by the sqlite dialect"
-                )
-            self.expect_keyword("CONFLICT")
-            if self.match("PUNCT", "("):
-                names = []
-                while True:
-                    names.append(self.parse_identifier())
-                    if not self.match("PUNCT", ","):
-                        break
-                self.expect("PUNCT", ")")
-                conflict_columns = tuple(names)
-            self.expect_keyword("DO")
-            if self.match_keyword("NOTHING"):
-                on_conflict = "nothing"
-            elif self.match_keyword("UPDATE"):
-                self.expect_keyword("SET")
+            if self.match_keyword("CONFLICT"):
+                if not self.adapter.supports_on_conflict():
+                    raise SQLSyntaxError(
+                        f"ON CONFLICT is not supported by the {self.dialect.name} dialect"
+                    )
+                if self.match("PUNCT", "("):
+                    names = []
+                    while True:
+                        names.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                    conflict_columns = tuple(names)
+                self.expect_keyword("DO")
+                if self.match_keyword("NOTHING"):
+                    on_conflict = "nothing"
+                elif self.match_keyword("UPDATE"):
+                    self.expect_keyword("SET")
+                    assignments = []
+                    while True:
+                        name = self.parse_identifier()
+                        self.expect("PUNCT", "=")
+                        assignments.append((name, self.parse_expression()))
+                        if not self.match("PUNCT", ","):
+                            break
+                    conflict_assignments = tuple(assignments)
+                    on_conflict = "update"
+                else:
+                    raise SQLSyntaxError(
+                        "ON CONFLICT requires DO NOTHING or DO UPDATE"
+                    )
+            elif self.match_keyword("DUPLICATE"):
+                if not self.adapter.supports_on_duplicate_key_update():
+                    raise SQLSyntaxError(
+                        f"ON DUPLICATE KEY UPDATE is not supported by the {self.dialect.name} dialect"
+                    )
+                self.expect_keyword("KEY")
+                self.expect_keyword("UPDATE")
                 assignments = []
                 while True:
                     name = self.parse_identifier()
@@ -967,7 +1202,7 @@ class Parser:
                 conflict_assignments = tuple(assignments)
                 on_conflict = "update"
             else:
-                raise SQLSyntaxError("ON CONFLICT requires DO NOTHING or DO UPDATE")
+                raise SQLSyntaxError("ON must be followed by CONFLICT or DUPLICATE KEY")
         returning = self.parse_returning()
         self.match("PUNCT", ";")
         return InsertStatement(
@@ -1041,6 +1276,21 @@ class Parser:
     def parse_select(self) -> SelectStatement:
         self.expect_keyword("SELECT")
         distinct = self.match_keyword("DISTINCT")
+        distinct_on: tuple[object, ...] = ()
+        if distinct and self.match_keyword("ON"):
+            if not self.adapter.supports_distinct_on():
+                raise SQLSyntaxError(
+                    f"DISTINCT ON is not supported by the {self.dialect.name} dialect"
+                )
+            self.expect("PUNCT", "(")
+            values = []
+            while True:
+                values.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            distinct_on = tuple(values)
+            distinct = False
         if self.match_keyword("ALL"):
             pass
         items = self.parse_select_items()
@@ -1063,19 +1313,7 @@ class Parser:
         having = None
         if self.match_keyword("HAVING"):
             having = self.parse_expression()
-        order: list[OrderItem] = []
-        if self.match_keyword("ORDER"):
-            self.expect_keyword("BY")
-            while True:
-                expression = self.parse_expression()
-                descending = False
-                if self.match_keyword("DESC"):
-                    descending = True
-                else:
-                    self.match_keyword("ASC")
-                order.append(OrderItem(expression, descending))
-                if not self.match("PUNCT", ","):
-                    break
+        order = self.parse_order_items()
         limit = None
         offset = None
         if self.match_keyword("LIMIT"):
@@ -1099,7 +1337,26 @@ class Parser:
             tuple(group_by),
             having,
             from_item,
+            (),
+            distinct_on,
         )
+
+    def parse_order_items(self) -> tuple[OrderItem, ...]:
+        if not self.match_keyword("ORDER"):
+            return ()
+        self.expect_keyword("BY")
+        order = []
+        while True:
+            expression = self.parse_expression()
+            descending = False
+            if self.match_keyword("DESC"):
+                descending = True
+            else:
+                self.match_keyword("ASC")
+            order.append(OrderItem(expression, descending))
+            if not self.match("PUNCT", ","):
+                break
+        return tuple(order)
 
     def parse_from_item(self):
         left = self.parse_relation_factor()
@@ -1206,7 +1463,12 @@ class Parser:
         self.advance()
         value = token.value if token.quoted else token.value.lower()
         while self.match("PUNCT", "."):
-            nxt = self.expect("IDENT")
+            nxt = self.peek()
+            if nxt.kind not in ("IDENT", "KEYWORD"):
+                raise SQLSyntaxError(
+                    f"expected an identifier, found {nxt.value or nxt.kind}"
+                )
+            self.advance()
             value += "." + (nxt.value if nxt.quoted else nxt.value.lower())
         return value
 
@@ -1226,9 +1488,12 @@ class Parser:
             ">": 3,
             ">=": 3,
             "LIKE": 3,
+            "ILIKE": 3,
             "IN": 3,
             "BETWEEN": 3,
             "<->": 3,
+            "->": 6,
+            "->>": 6,
             "+": 4,
             "-": 4,
             "*": 5,
@@ -1247,6 +1512,14 @@ class Parser:
             level = precedence[op]
             if level < min_precedence:
                 break
+            if op == "ILIKE" and not self.adapter.supports_ilike():
+                raise SQLSyntaxError(
+                    f"ILIKE is not supported by the {self.dialect.name} dialect"
+                )
+            if op in ("->", "->>") and not self.adapter.supports_json_arrow():
+                raise SQLSyntaxError(
+                    f"JSON operators are not supported by the {self.dialect.name} dialect"
+                )
             self.advance()
             if op == "IN":
                 self.expect("PUNCT", "(")
@@ -1293,6 +1566,35 @@ class Parser:
         if self.match("PUNCT", "+"):
             return self.parse_unary()
         return self.parse_primary()
+
+    def parse_window_spec(self) -> WindowSpec:
+        self.expect("PUNCT", "(")
+        partition_by = []
+        if self.match_keyword("PARTITION"):
+            self.expect_keyword("BY")
+            while True:
+                partition_by.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+        order = self.parse_order_items()
+        frame = None
+        if self.match_keyword("ROWS") or self.match_keyword("RANGE"):
+            words = [self.previous().value.upper()]
+            depth = 0
+            while True:
+                token = self.peek()
+                if token.kind == "PUNCT" and token.value == ")" and depth == 0:
+                    break
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("unterminated window frame")
+                if token.kind == "PUNCT" and token.value == "(":
+                    depth += 1
+                elif token.kind == "PUNCT" and token.value == ")":
+                    depth -= 1
+                words.append(self.advance().value.upper())
+            frame = " ".join(words)
+        self.expect("PUNCT", ")")
+        return WindowSpec(tuple(partition_by), order, frame)
 
     def parse_case(self) -> CaseExpr:
         self.expect_keyword("CASE")
@@ -1349,7 +1651,24 @@ class Parser:
                         if not self.match("PUNCT", ","):
                             break
                     self.expect("PUNCT", ")")
-                return Function(name, tuple(args), distinct)
+                filter_expression = None
+                if self.match_keyword("FILTER"):
+                    if not self.adapter.supports_aggregate_filter():
+                        raise SQLSyntaxError(
+                            f"FILTER is not supported by the {self.dialect.name} dialect"
+                        )
+                    self.expect("PUNCT", "(")
+                    self.expect_keyword("WHERE")
+                    filter_expression = self.parse_expression()
+                    self.expect("PUNCT", ")")
+                function = Function(name, tuple(args), distinct, filter_expression)
+                if self.match_keyword("OVER"):
+                    if not self.adapter.supports_window():
+                        raise SQLSyntaxError(
+                            f"window functions are not supported by the {self.dialect.name} dialect"
+                        )
+                    return Window(function, self.parse_window_spec())
+                return function
             return ColumnRef(name)
         if self.match("PUNCT", "("):
             if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):

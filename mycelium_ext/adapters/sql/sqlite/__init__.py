@@ -18,6 +18,18 @@ from .affinity import (
 
 
 class SQLiteAdapter(SqlAdapter):
+    def supports_replace_into(self) -> bool:
+        return True
+
+    def supports_truncate(self) -> bool:
+        return False
+
+    def supports_without_rowid(self) -> bool:
+        return True
+
+    def supports_autoincrement(self) -> bool:
+        return True
+
     def named_parameter_prefixes(self) -> frozenset[str]:
         return frozenset({":", "$", "@"})
 
@@ -129,13 +141,21 @@ ADAPTER = SQLiteAdapter(
     "sql",
     {
         "returning": True,
-        "transactions": False,
-        "savepoints": False,
+        "transactions": True,
+        "savepoints": True,
         "prepared_statements": True,
         "catalog_views": True,
         "binary_results": False,
         "vector_order": True,
         "type_affinity": True,
+        "ddl": True,
+        "create_index": True,
+        "alter_table": True,
+        "json_arrow": True,
+        "window_functions": True,
+        "without_rowid": True,
+        "autoincrement": True,
+        "pragma_extended": True,
     },
     {},
     SQLITE,

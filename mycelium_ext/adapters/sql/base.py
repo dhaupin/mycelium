@@ -31,10 +31,65 @@ class SqlAdapter(Adapter):
         return prefix in self.named_parameter_prefixes()
 
     def supports_create_table(self) -> bool:
-        return False
+        return True
 
     def supports_drop_table(self) -> bool:
+        return True
+
+    def supports_create_index(self) -> bool:
+        return True
+
+    def supports_alter_table(self) -> bool:
+        return True
+
+    def supports_truncate(self) -> bool:
+        return True
+
+    def supports_replace_into(self) -> bool:
         return False
+
+    def supports_insert_ignore(self) -> bool:
+        return False
+
+    def supports_on_duplicate_key_update(self) -> bool:
+        return False
+
+    def supports_ilike(self) -> bool:
+        return False
+
+    def supports_distinct_on(self) -> bool:
+        return False
+
+    def supports_json_arrow(self) -> bool:
+        return True
+
+    def supports_window(self) -> bool:
+        return True
+
+    def supports_aggregate_filter(self) -> bool:
+        return True
+
+    def supports_without_rowid(self) -> bool:
+        return False
+
+    def supports_autoincrement(self) -> bool:
+        return False
+
+    def column_type(self, declared_type: str) -> str:
+        name = declared_type.lower().split("(", 1)[0].strip()
+        if name in {"text", "varchar", "char", "character", "character varying", "clob", "string", "uuid", "date", "time", "timestamp", "timestamptz", "datetime"}:
+            return "text"
+        if name in {"integer", "int", "bigint", "smallint", "tinyint", "serial", "bigserial"}:
+            return "bigint"
+        if name in {"real", "double", "double precision", "float", "numeric", "decimal"}:
+            return "double precision"
+        if name in {"blob", "bytea", "vector"}:
+            return "vector"
+        if name in {"boolean", "bool"}:
+            return "boolean"
+        if name in {"json", "jsonb"}:
+            return "json"
+        raise SQLError(f"unsupported column type: {declared_type}", "0A000")
 
     def supports_pragma(self) -> bool:
         return False

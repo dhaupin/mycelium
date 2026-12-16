@@ -34,6 +34,11 @@ POSTGRES_FUNCTIONS = frozenset(
         "coalesce",
         "concat",
         "nullif",
+        "json_extract_path",
+        "json_extract_path_text",
+        "jsonb_typeof",
+        "jsonb_array_length",
+        "jsonb_valid",
     }
 )
 
@@ -53,6 +58,14 @@ MYSQL_FUNCTIONS = frozenset(
         "concat",
         "ifnull",
         "nullif",
+        "json_extract",
+        "json_unquote",
+        "json_type",
+        "json_valid",
+        "json_array_length",
+        "json_length",
+        "json_object",
+        "json_array",
     }
 )
 
@@ -69,6 +82,13 @@ SQLITE_FUNCTIONS = frozenset(
         "coalesce",
         "ifnull",
         "nullif",
+        "json_extract",
+        "json_type",
+        "json_valid",
+        "json_array_length",
+        "json_quote",
+        "json_object",
+        "json_array",
     }
 )
 

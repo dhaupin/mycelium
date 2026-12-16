@@ -9,6 +9,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL dialect completion (C8).** PostgreSQL adds `INSERT ... ON CONFLICT`,
+  `ILIKE`, `SELECT DISTINCT ON`, JSON1 operators, window functions, aggregate
+  `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`,
+  `ALTER TABLE ADD COLUMN`, and `TRUNCATE`. MySQL adds
+  `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
+  DDL, JSON1 operators, and window functions. SQLite adds JSON1 `->`/`->>`,
+  `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints,
+  `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented read-only
+  `PRAGMA` set. DDL is shared, schema-persisted, and rejected inside a
+  transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and
+  SQLite 46/46; the SQLite plan reports 0 planned, 6 implemented, and 8
+  never-supported features. Tests: `tests/test_sql_completion.py`. Docs:
+  `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL

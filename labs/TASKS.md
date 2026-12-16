@@ -1,7 +1,9 @@
 # TASKS
 
-Last updated: 2026-12-15
-Current focus: AC1-AC13 and the SQL adapter behavior extraction are implemented.
+Last updated: 2026-12-12
+Current focus: C8 dialect completion is implemented: PostgreSQL 83/83, MySQL
+21/21, and SQLite 46/46 corpus cases pass, including shared DDL, upserts,
+JSON1, window functions, aggregate FILTER, and the documented PRAGMA set.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports
@@ -111,7 +113,7 @@ expressions, aliases, and empty results with columns. Returning validation and
 duplicate-key checks run before writes. The committed corpus is 75 cases. T184
 adds the MySQL grammar adapter: backtick/ANSI identifiers, `?` parameters, `#`
 comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`,
-`CONCAT`/`IFNULL`/`NULLIF`, and a 15-case corpus at
+`CONCAT`/`IFNULL`/`NULLIF`, and a 21-case corpus at
 `sql/corpus/mysql/corpus.json`; the wire stays PostgreSQL. The next SQL task is
 the next C7 door, either another Postgres-family grammar or the separate MySQL
 wire protocol; the next product gate remains the durable-host 24-hour soak.
@@ -389,6 +391,7 @@ future hypha work must not reuse the branch name.
 | T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
 | T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
 | T196 | SQL adapter review follow-up | done | `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors now pass the engine's `SqlAdapter` object to `parse`/`split_statements` instead of only its `Dialect`, so a custom adapter's grammar hooks are honored end to end; planner helpers keep the `dialect=` keyword while accepting an adapter; regression tests `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`, `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword`; full Python 1166, Node 249, sidecar 29, docs/release/extensions checks pass |
+| T197 | SQL dialect completion (C8) | done | shared parser/executor now covers PostgreSQL `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`; MySQL `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, DDL, JSON1, and windows; SQLite JSON1 `->`/`->>`, `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set; `sql/corpus/{postgres,mysql,sqlite}` pass 83/83, 21/21, 46/46; SQLite plan 0 planned / 6 implemented / 8 unsupported; tests `tests/test_sql_completion.py`; docs `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md` |
 | T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |

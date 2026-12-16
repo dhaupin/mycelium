@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 75,
-    "total": 75
+    "passed": 83,
+    "total": 83
   },
   "corpus": "sql/corpus/postgres/corpus.json",
-  "corpus_sha256": "d9f930bc5212b09330f797d33006cbc9abd7cc95d8ddd89ede3aa47b821f9ce6",
+  "corpus_sha256": "44b4b7ce1ed4078d66e0c2e069f97f02e39aba03fd60e9e315cb0bf482d4c8d4",
   "dialect": "postgres",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T06:49:26+00:00",
+  "generated_at": "2026-12-16T01:20:32+00:00",
   "results": [
     {
       "id": "select-projection",
@@ -1054,6 +1054,152 @@
           "rows": 0,
           "sql": "UPDATE documents SET price = 0 WHERE id = 'missing' RETURNING id, price",
           "tag": "UPDATE 0"
+        }
+      ]
+    },
+    {
+      "id": "completion-ilike",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE title ILIKE 'A%' ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-distinct-on",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT DISTINCT ON (tenant) tenant, id FROM documents ORDER BY tenant, price DESC",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-filter",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) FILTER (WHERE price > 15) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER (PARTITION BY tenant ORDER BY price) AS rn FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, sum(price) OVER (PARTITION BY tenant ORDER BY price) AS total FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-on-conflict",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 11) ON CONFLICT (id) DO UPDATE SET price = excluded.price",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-ddl-index-alter",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding VECTOR(4), tenant TEXT, title TEXT, price INTEGER, doc JSONB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE INDEX documents_tenant ON documents USING mycelium (tenant)",
+          "tag": "CREATE INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT indexname FROM pg_indexes WHERE indexname = 'documents_tenant'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "TRUNCATE TABLE documents",
+          "tag": "TRUNCATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-drop",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT count(*) FROM documents"
         }
       ]
     }

@@ -482,6 +482,179 @@
           }
         }
       ]
+    },
+    {
+      "id": "completion-on-duplicate",
+      "steps": [
+        {
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 11) ON DUPLICATE KEY UPDATE price = VALUES(price)",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "price"
+            ],
+            "rows": [
+              [
+                11
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-replace",
+      "steps": [
+        {
+          "sql": "REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta', 22)",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT price FROM documents WHERE id = 'b'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "price"
+            ],
+            "rows": [
+              [
+                22
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-insert-ignore",
+      "steps": [
+        {
+          "sql": "INSERT IGNORE INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 99)",
+          "expect": {
+            "tag": "INSERT 0 0"
+          }
+        },
+        {
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "price"
+            ],
+            "rows": [
+              [
+                10
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-ddl-auto-increment",
+      "empty": true,
+      "steps": [
+        {
+          "sql": "CREATE TABLE documents (id INT AUTO_INCREMENT PRIMARY KEY, embedding VECTOR(4), title VARCHAR(64)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                1,
+                "a"
+              ],
+              [
+                2,
+                "b"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "steps": [
+        {
+          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id",
+              "rn"
+            ],
+            "rows": [
+              [
+                "a",
+                1
+              ],
+              [
+                "b",
+                2
+              ],
+              [
+                "c",
+                3
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate",
+      "steps": [
+        {
+          "sql": "TRUNCATE TABLE documents",
+          "expect": {
+            "tag": "TRUNCATE TABLE"
+          }
+        },
+        {
+          "sql": "SELECT count(*) FROM documents",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }

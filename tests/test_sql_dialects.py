@@ -203,7 +203,8 @@ def test_sql_adapters_expose_dialect_behavior_hooks():
 
     assert postgres.named_parameter_prefixes() == frozenset({":"})
     assert sqlite.named_parameter_prefixes() == frozenset({":", "$", "@"})
-    assert not postgres.supports_create_table()
+    assert postgres.supports_create_table()
+    assert mysql.supports_create_table()
     assert sqlite.supports_create_table()
     assert sqlite.supports_drop_table()
     assert sqlite.supports_pragma()

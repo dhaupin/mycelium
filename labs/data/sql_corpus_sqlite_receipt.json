@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 36,
-    "total": 36
+    "passed": 46,
+    "total": 46
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "7e672c70aa6f06946d4c7572726520e16aea025b38999de2c7e45edd6e869de2",
+  "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-15T08:48:20+00:00",
+  "generated_at": "2026-12-16T01:20:33+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -788,6 +788,206 @@
           "rows": 1,
           "sql": "EXPLAIN QUERY PLAN SELECT 1",
           "tag": "EXPLAIN"
+        }
+      ]
+    },
+    {
+      "id": "completion-json-arrow",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, doc -> '$.a' AS a, doc ->> '$.b[0]' AS b FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-json-functions",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT json_extract(doc, '$.a') AS a, json_type(doc, '$.b') AS t, json_valid(doc) AS v FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-without-rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT) WITHOUT ROWID",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT sql FROM sqlite_master WHERE type = 'table'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-autoincrement",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-savepoints",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "BEGIN",
+          "tag": "BEGIN"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SAVEPOINT s1",
+          "tag": "SAVEPOINT"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('e', '[0.5,0.5,0,0]', 'epsilon')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ROLLBACK TO SAVEPOINT s1",
+          "tag": "ROLLBACK"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "COMMIT",
+          "tag": "COMMIT"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "tag": "SELECT 4"
+        }
+      ]
+    },
+    {
+      "id": "completion-pragma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA foreign_keys",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "completion-create-index",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE INDEX idx_title ON documents (title)",
+          "tag": "CREATE INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-alter",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate-rejected",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": null,
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "TRUNCATE TABLE documents"
         }
       ]
     }

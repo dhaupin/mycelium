@@ -9,7 +9,6 @@ import pytest
 from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.executor import Engine, SQLError
-from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 
 def _open(path, **options):
@@ -108,7 +107,7 @@ def test_create_table_requires_text_key_and_blob_vector(tmp_path):
         engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
         with pytest.raises(SQLError) as error:
             engine.execute(
-                "CREATE TABLE documents (id INTEGER PRIMARY KEY, embedding BLOB)"
+                "CREATE TABLE documents (id REAL PRIMARY KEY, embedding BLOB)"
             )
         assert error.value.code == "0A000"
         with pytest.raises(SQLError) as error:
@@ -211,17 +210,15 @@ def test_drop_table_clears_rows_and_schema(tmp_path):
         reopened.close()
 
 
-def test_ddl_is_sqlite_only(tmp_path):
-    db = _open(tmp_path / "sql.npz")
-    try:
-        for dialect in ("postgres", "mysql"):
+def test_ddl_is_shared_across_dialects(tmp_path):
+    for dialect in ("postgres", "mysql"):
+        db = _open(tmp_path / f"{dialect}.npz")
+        try:
             engine = Engine(db, Catalog.from_store(db), dialect=dialect)
-            with pytest.raises(SQLSyntaxError):
-                engine.execute(_create_sql())
-            with pytest.raises(SQLSyntaxError):
-                engine.execute("DROP TABLE documents")
-    finally:
-        db.close()
+            assert engine.execute(_create_sql()).tag == "CREATE TABLE"
+            assert engine.execute("DROP TABLE documents").tag == "DROP TABLE"
+        finally:
+            db.close()
 
 
 def test_ddl_rejects_read_only_and_transactions(tmp_path):

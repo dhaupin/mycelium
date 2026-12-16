@@ -1,14 +1,11 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C7b are done. The MySQL grammar adapter, MySQL wire
-door, prepared statements, field-list/metadata surface, and the TLS proxy
-policy are shipped. Aggregates, `GROUP BY`, joins, subqueries, CTEs, the
-`pg_catalog` compatibility views, index/constraint catalog rows, `RETURNING`,
-both committed grammar corpora, and both MySQL wire receipts are done. The
-SQLite/D1 lane has its SQ0 corpus, SQ1 dialect, SQ2 DDL, SQ3 catalog, SQ4 D1
-HTTP surface, and SQ5 dynamic affinity; the corpus passes 36/36 and the D1
-receipt passes 8/8.
+**Status:** active; C0-C7c and the C8 completion pass are done for the
+documented subset. PostgreSQL `pgwire`, the MySQL grammar adapter and wire
+door, prepared statements, the field-list/metadata surface, the SQLite/D1
+lane, and the remaining grammar/DDL gaps are shipped. Stage 2
+(Supabase/PostgREST HTTP) is explicitly not started.
 **Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -20,28 +17,56 @@ receipt passes 8/8.
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
   grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
   `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
-- **Start here:** C7c is closed. SQ0-SQ5 are done: 36 cases, 92 steps, 36/36
-  passing, no remaining planned features, 14 unsupported features, and a live
-  D1 `/query`/`/execute` surface with sequential batch support. The MySQL
-  grammar corpus is `sql/corpus/mysql/corpus.json`; the
-  text and prepared wire receipts are `labs/data/mysql_wire_receipt.json` and
-  `labs/data/mysql_prepared_receipt.json`. MySQL covers handshake,
-  `mysql_native_password`, `COM_QUERY`, text and binary results, prepared
-  statements, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`, and
-  SQLSTATE-to-MySQL error mapping. TLS terminates at a proxy. C4 joins,
-  subqueries, CTEs, and the `pg_catalog` compatibility views are gated by
-  `sql/corpus/postgres/corpus.json`.
+- **Start here:** C8 is closed. It adds PostgreSQL `ON CONFLICT`, DDL,
+  `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `TRUNCATE`, `ILIKE`, `DISTINCT ON`,
+  JSON1 operators, window functions, and aggregate `FILTER`; MySQL
+  `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, DDL, and
+  `AUTO_INCREMENT`; and SQLite JSON1 operators, `WITHOUT ROWID`,
+  `AUTOINCREMENT`, window functions, savepoints, and the documented extra
+  `PRAGMA` set. The committed corpora are `sql/corpus/postgres/corpus.json`
+  (83 cases), `sql/corpus/mysql/corpus.json` (21 cases), and
+  `sql/corpus/sqlite/corpus.json` (46 cases); the MySQL wire receipts are
+  `labs/data/mysql_wire_receipt.json` and
+  `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
+  `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
 - **Do not:** claim full MySQL protocol parity; claim native Supabase/RDS
-  beyond the tested single-table slice; implement SQLite here; add a dialect
-  feature that the corpus cannot prove; terminate TLS in the MySQL door.
+  beyond the tested single-table slice; start the Supabase/PostgREST stage 2;
+  add a dialect feature that the corpus cannot prove; terminate TLS in the
+  MySQL door.
 - **Done when:** a real MySQL client can connect, run the documented reads and
   writes, use prepared statements and metadata probes, receive MySQL error
-  numbers, and pass both wire receipts; the MySQL grammar corpus and the
-  PostgreSQL client lane still pass.
+  numbers, and pass both wire receipts; the MySQL grammar corpus, the
+  PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
+  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46, SQLite plan 0 planned / 6
+  implemented / 8 never-supported.
 - **Blocked by:** nothing. The SQLite lane's documented subset is complete;
   the remaining items are explicitly unsupported. Keep PostgreSQL, MySQL, and
   SQLite corpora green together.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
+
+## Completion scope
+
+This pass closed the remaining in-scope grammar and DDL gaps for the three
+committed dialects. It does not start Stage 2.
+
+- **PostgreSQL:** `INSERT ... ON CONFLICT` for the primary key, `CREATE TABLE`,
+  `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`,
+  `TRUNCATE`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, and
+  aggregate `FILTER`. The existing `pgwire`, `pg_catalog`, `information_schema`,
+  joins, subqueries, CTEs, transactions, and `RETURNING` behavior stays green.
+- **MySQL:** `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+  `INSERT IGNORE`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX`,
+  `ALTER TABLE ADD COLUMN`, `TRUNCATE`, `AUTO_INCREMENT`, JSON1 operators,
+  and window functions. The existing grammar corpus and both wire receipts stay
+  green.
+- **SQLite/D1:** JSON1 `->` and `->>` operators plus the documented JSON
+  functions, `WITHOUT ROWID`, `AUTOINCREMENT` for an integer primary key,
+  window functions, SQLite savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`,
+  and the documented read-only `PRAGMA` additions. No SQLite file format is
+  read or written.
+- **Explicitly out of scope:** Supabase/PostgREST HTTP, Auth/RLS/Realtime/
+  Storage, Redshift/Athena/Spark, full MySQL protocol parity, and a second
+  storage engine.
 
 ## Thesis
 
@@ -73,10 +98,10 @@ SQL is the first door.
 
 | Level | Surface | Status |
 | --- | --- | --- |
-| L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
+| L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | done |
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
-| L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections; HTTP stays stateless |
+| L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; TLS at the proxy |
 | L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
 
@@ -155,7 +180,7 @@ Product sequence now: **MySQL first, then SQLite**. The MySQL grammar adapter is
 done (T184), the first wire slice is done (T186), and C7b hardening is done
 (T187): prepared statements, the TLS proxy policy, `COM_FIELD_LIST`, and a
 small `information_schema` / `SHOW VARIABLES` surface. The SQLite/D1 lane
-passes its 36-case corpus and the 8-check D1 receipt; SQ5 is done. Redshift,
+passes its 46-case corpus and the 8-check D1 receipt; SQ6 is done. Redshift,
 Athena, and Spark stay behind both.
 
 Before we commit to AWS compatibility, decide:
@@ -408,12 +433,13 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 75-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
-| C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 15-case corpus |
+| C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 36/36 corpus, D1 HTTP 8/8, SQ0-SQ5 complete in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | done: 46/46 corpus, D1 HTTP 8/8, SQ0-SQ6 complete in `PRD_SQLITE.md` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py` |
 
 ## Open questions
 
@@ -451,18 +477,22 @@ SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 75/75 passed, 0 failed
+# postgres corpus: 83/83 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 15/15 passed, 0 failed
+# mysql corpus: 21/21 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
 # mysql prepared: 6/6 passed, 0 failed
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 36/36 passed, 0 failed
+# sqlite corpus: 46/46 passed, 0 failed
+python -m experiments.sqlite_corpus
+# sqlite SQ0: 46 cases, 115 steps, 0 planned, 6 implemented, 8 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 8/8 passed, 0 failed
 ```
 
-C7c is closed. Do not advertise MySQL protocol support beyond the receipts and
-the tests named in [../docs/SQL.md](../docs/SQL.md).
+C7c and C8 are closed. Do not advertise MySQL protocol support beyond the
+receipts and the tests named in [../docs/SQL.md](../docs/SQL.md). Do not claim
+`UNION`, recursive CTEs, `LATERAL`, `NATURAL` joins, triggers, views, or
+full-text search; they remain out of scope.

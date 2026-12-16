@@ -198,9 +198,9 @@ connector test and a corpus or real-client test.
 
 | Connector | Adapter | Current status | Evidence |
 | --- | --- | --- | --- |
-| `sql.pgwire` | `sql.postgres` | live | `pg8000`; 75/75 corpus |
-| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 15/15 corpus; 9/9 + 6/6 wire receipts |
-| `sql.d1_http` | `sql.sqlite` | live | 36/36 corpus; 8/8 D1 receipt |
+| `sql.pgwire` | `sql.postgres` | live | `pg8000`; 83/83 corpus |
+| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 21/21 corpus; 9/9 + 6/6 wire receipts |
+| `sql.d1_http` | `sql.sqlite` | live | 46/46 corpus; 8/8 D1 receipt |
 | `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
 | `sqlite_file` / embedded | `sql.sqlite` | not built | explicit no-go until a separate PRD |
 
@@ -355,7 +355,7 @@ needs a Julia toolchain in the base install or cannot match the Python result.
 | AC0 | Write this PRD, inventory the current files, and link it from the index | - | this file; `PRD_INDEX.md`; `labs/README.md` |
 | AC1 | Add the first adapter and connector packages with no behavior change | AC0 | existing tests pass; import graph check |
 | AC2 | Extract the D1 `/query` and `/execute` handler from `http_api.py` | AC1 | `python -m experiments.sqlite_http_receipt` 8/8 |
-| AC3 | Move SQLite affinity under the SQL adapter | AC1 | `tests/test_sqlite_affinity.py`; 36/36 SQLite corpus |
+| AC3 | Move SQLite affinity under the SQL adapter | AC1 | `tests/test_sqlite_affinity.py`; 46/46 SQLite corpus |
 | AC4 | Wrap `pgwire.py` and `mysql_wire.py` as connectors without rewriting packet code | AC1 | `pg8000`; PyMySQL; Connector/Python; 9/9 + 6/6 receipts |
 | AC5 | Add `experiments/connector_matrix.py` and a committed receipt | AC2-AC4 | matrix receipt; CI check |
 | AC6 | Write `srv/CONTRACT.md` and make the Python sidecar conform | AC1 | sidecar contract test |
@@ -391,7 +391,7 @@ git diff --check
 
 And these remain true:
 
-- PostgreSQL 75/75, MySQL 15/15, SQLite 36/36.
+- PostgreSQL 83/83, MySQL 21/21, SQLite 46/46.
 - D1 receipt 8/8; MySQL wire 9/9; prepared 6/6.
 - `import mycelium` pulls no new optional runtime and does not import
   `mycelium_ext`.

@@ -2,13 +2,23 @@
   "adapters": [
     {
       "capabilities": {
+        "alter_table": true,
+        "autoincrement": true,
         "binary_results": true,
         "catalog_views": true,
+        "create_index": true,
+        "ddl": true,
+        "insert_ignore": true,
+        "json_arrow": true,
+        "on_duplicate_key_update": true,
         "prepared_statements": true,
+        "replace_into": true,
         "returning": false,
         "savepoints": true,
         "transactions": true,
-        "vector_order": true
+        "truncate": true,
+        "vector_order": true,
+        "window_functions": true
       },
       "dialect": "mysql",
       "family": "sql",
@@ -18,13 +28,23 @@
     },
     {
       "capabilities": {
+        "aggregate_filter": true,
+        "alter_table": true,
         "binary_results": false,
         "catalog_views": true,
+        "create_index": true,
+        "ddl": true,
+        "distinct_on": true,
+        "ilike": true,
+        "json_arrow": true,
+        "on_conflict": true,
         "prepared_statements": true,
         "returning": true,
         "savepoints": true,
         "transactions": true,
-        "vector_order": true
+        "truncate": true,
+        "vector_order": true,
+        "window_functions": true
       },
       "dialect": "postgres",
       "family": "sql",
@@ -34,14 +54,22 @@
     },
     {
       "capabilities": {
+        "alter_table": true,
+        "autoincrement": true,
         "binary_results": false,
         "catalog_views": true,
+        "create_index": true,
+        "ddl": true,
+        "json_arrow": true,
+        "pragma_extended": true,
         "prepared_statements": true,
         "returning": true,
-        "savepoints": false,
-        "transactions": false,
+        "savepoints": true,
+        "transactions": true,
         "type_affinity": true,
-        "vector_order": true
+        "vector_order": true,
+        "window_functions": true,
+        "without_rowid": true
       },
       "dialect": "sqlite",
       "family": "sql",
