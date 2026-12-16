@@ -155,8 +155,8 @@ report reconstruction error and recall rather than claiming byte equality.
 
 A succession change is not a default change. `SuccessionPolicy` filters by
 changed fields, reconstruction loss, and recall; a human still chooses and signs
-off. Automatic promotion remains out of scope until real votes and a migration
-drill exist.
+off. Automatic promotion remains out of scope until a community vote or an
+explicit maintainer decision and a migration drill exist.
 
 ## Requirements
 
@@ -278,8 +278,9 @@ store.
 C1 shipped as a local vertical slice: MyceliumDB holds the community objects, a
 generator exports a read-only `MYCS3` snapshot for the static site, and the edge
 remains validation only. GitHub pull requests can stay the review/write path for
-the first slice. T42/T52 roster collection is open at issue #119; ballots wait
-for four real seats. See ADR-53 in [DECISIONS.md](DECISIONS.md).
+the first slice. T42/T52 is decided by a single-maintainer decision: keep 6+5,
+no community ballot, and no fake roster. Issue #119 stays open for a future
+four-seat vote. See ADR-53 and ADR-63 in [DECISIONS.md](DECISIONS.md).
 
 ## Non-goals (for now)
 
@@ -316,7 +317,7 @@ for four real seats. See ADR-53 in [DECISIONS.md](DECISIONS.md).
   slice.
 - M5 (open): geometry validation and duoprism sweeps; not on the critical path.
 - M6 (done): T33 lane harness and T34 leaderboard/promotion.
-- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates open; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done. T42/T52 roster collection is open at issue #119; ballots wait for four real seats.
+- M7 (in progress): T35 worker done; T36 production Pages deploy and KV binding done (staging preview degraded, optional); T37 local shard contract done; T38 portable export done; T39/T40 real holdout done; T41 promotion dry run done; T42 binding gates resolved by a maintainer decision; T43 local browser lab done; T44a-h done including production receipt smoke and kill-switch drill; T45 package vertical slice done; T46 DB contract done. T42/T52 recorded a maintainer decision to keep 6+5; no community ballot, roster, or fake voters exist.
 - M8 (design): runtime family extended to site/operations; scale, benchmark,
   reliability, and query-service contracts drafted in
   [PRD_SCALE.md](PRD_SCALE.md) and [PRD_RUNTIMES.md](PRD_RUNTIMES.md). No build

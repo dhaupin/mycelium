@@ -1,9 +1,9 @@
 """C1: store the community objects in MyceliumDB and export one read-only snapshot.
 
-The community layer is deliberately small. The T52 vote packet is the source for
-the proposal, roles, ballot, quorum, sign-off, and evidence records. Roster
-collection is open; ballots stay closed until four real seats are filled. This
-module does not invent voters or votes.
+The community layer is deliberately small. The T52 decision packet is the source
+for the proposal, roles, ballot, decision, quorum, sign-off, and evidence
+records. The packet records a maintainer decision; no roster or ballots exist.
+This module does not invent voters or votes.
 
 Run:
     python -m experiments.community_store
@@ -130,6 +130,7 @@ def build_records(root: Path = ROOT) -> tuple[list[dict], dict]:
             "vote_count": int(packet.get("vote_count") or 0),
             "collection": packet.get("collection") or {},
             "roster_status": packet.get("eligibility", {}).get("roster_status"),
+            "decision": packet.get("decision") or {},
             "source": "labs/data/lane_vote_packet.json",
         },
     )
@@ -158,6 +159,16 @@ def build_records(root: Path = ROOT) -> tuple[list[dict], dict]:
         value = packet.get(name)
         if isinstance(value, dict):
             add(name, "current", "recorded", "labs/data/lane_vote_packet.json", value)
+
+    decision = packet.get("decision")
+    if isinstance(decision, dict):
+        add(
+            "decision",
+            "lane-default",
+            str(decision.get("result") or "recorded"),
+            "labs/data/lane_vote_packet.json",
+            decision,
+        )
 
     for entry in packet.get("eligibility", {}).get("roster", []):
         if not isinstance(entry, dict) or not entry.get("voter_id"):

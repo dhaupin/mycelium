@@ -58,11 +58,11 @@ export default function Community() {
           <h1>The store is the source of truth.</h1>
           <p className="lede">
             This page reads a read-only MYCS3 snapshot generated from a local MyceliumDB store.
-            Roster collection is open; ballots stay closed until four real seats are filled.
+            The maintainer recorded a decision to keep 6+5; no community ballot was opened.
             No voters, aliases, or votes are invented here.
           </p>
           <div className="chips">
-            <span className="chip"><a href={`${site.repo}/issues/119`}>nominate a seat</a></span>
+            <span className="chip"><a href={`${site.repo}/issues/119`}>future seat nominations</a></span>
             <span className="chip"><a href={POINTER}>community.mycs pointer</a></span>
             <span className="chip"><a href="/data/community/community_receipt.json">receipt</a></span>
           </div>
@@ -94,8 +94,14 @@ export default function Community() {
                 <article className="card"><h3>{state.store.data.roster_status || 'unknown'}</h3><p>roster</p></article>
                 <article className="card"><h3>{state.store.data.collection?.ballots_open ? 'open' : 'closed'}</h3><p>ballots</p></article>
                 <article className="card"><h3>{state.store.data.binding ? 'true' : 'false'}</h3><p>binding</p></article>
+                <article className="card"><h3>{state.store.data.decision?.authority || 'none'}</h3><p>authority</p></article>
+                <article className="card"><h3>{state.store.data.decision?.result || 'none'}</h3><p>decision</p></article>
                 <article className="card"><h3>{state.bytes}</h3><p>snapshot bytes</p></article>
               </div>
+              <p className="sub">
+                Binding is true for the maintainer decision. The community vote is false,
+                the roster is empty, and no ballots exist.
+              </p>
             </>
           )}
         </div>

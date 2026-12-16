@@ -1,10 +1,15 @@
 # T224 - T42/T52 roster collection opened
 
-C1 shipped, so ADR-53 no longer blocks community collection. Roster collection
-is open at https://github.com/dhaupin/mycelium/issues/119; ballots stay closed
-until four real seats are filled.
+> Superseded by T225. The project does not have four distinct real voters, so
+> the packet now records a single-maintainer decision to keep 6+5. Issue #119
+> remains the future recruitment path. See
+> [T225_MAINTAINER_DECISION.md](./T225_MAINTAINER_DECISION.md).
 
-## State
+C1 shipped, so ADR-53 no longer blocks community collection. Roster collection
+opened at https://github.com/dhaupin/mycelium/issues/119; ballots stayed closed
+because four real seats were never filled.
+
+## State at T224 (historical)
 
 | item | value |
 | --- | --- |

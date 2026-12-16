@@ -98,16 +98,39 @@ export default function Lanes() {
           <div className="grid">
             <article className="card">
               <h3>Why the default stays</h3>
-              <p>Holdout is 300 queries from one text corpus; add a second real corpus before binding. The challenger adds 8 B/code (+8.6%) and changes the new-collection default.</p>
+              <p>The maintainer decision keeps 6+5; no community roster exists. The challenger adds 8 B/code (+8.6%) and would change the new-collection default.</p>
             </article>
             <article className="card">
               <h3>What is missing</h3>
-              <p>Node 7+5 conformance is recorded at 101 B/code. This ballot is synthetic; real maintainer, release, and community sign-off are missing.</p>
+              <p>The community roster and ballots are missing. The maintainer decision is recorded; a future community vote needs four distinct real people.</p>
             </article>
           </div>
           <p className="sub">
             Raw vote: <a href="/data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
             Mechanism: <a href={`${site.repo}/blob/main/docs/PROMOTION.md`}>docs/PROMOTION.md</a>.
+          </p>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="wrap">
+          <h2 className="section-title">Default decision</h2>
+          <p className="sub">
+            The maintainer recorded a single-authority decision on 2026-12-16 to keep
+            packed-residual-e8 6+5. This is not a community vote: no real roster or ballot
+            exists, and no aliases or same-owner accounts were used.
+          </p>
+          <div className="chips">
+            <span className="chip">authority maintainer</span>
+            <span className="chip">result keep-e8.v1.d64.b8.q6.r5</span>
+            <span className="chip">community vote false</span>
+            <span className="chip">quorum false</span>
+            <span className="chip">binding true for the decision</span>
+            <span className="chip">default unchanged</span>
+          </div>
+          <p className="sub">
+            Decision packet: <a href={`${site.repo}/blob/main/labs/data/lane_vote_packet.json`}><code>lane_vote_packet.json</code></a>.
+            Rules: <a href={`${site.repo}/blob/main/docs/VOTES.md`}>docs/VOTES.md</a>.
           </p>
         </div>
       </section>

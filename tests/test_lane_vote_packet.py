@@ -1,4 +1,4 @@
-"""T52: the lane vote packet is a real-vote scaffold, not a ballot."""
+"""T52: the lane decision packet validates votes and maintainer decisions."""
 
 from pathlib import Path
 
@@ -6,6 +6,8 @@ from experiments.lane_promotion_gate import evaluate
 from experiments.lane_vote_packet import (
     ROLE_IDS,
     load,
+    maintainer_decision_ready,
+    maintainer_signoff_ready,
     quorum_met,
     real_votes_ready,
     signoff_ready,
@@ -22,17 +24,22 @@ def test_packet_structure_is_valid():
     assert vote_errors(packet) == []
 
 
-def test_packet_is_awaiting_real_votes():
+def test_packet_records_a_maintainer_decision_without_fake_voters():
     packet = load()
-    assert packet["status"] == "awaiting-votes"
+    assert packet["status"] == "decided"
     assert packet["votes"] == []
     assert packet["vote_count"] == 0
     assert packet["eligibility"]["roster"] == []
     assert packet["eligibility"]["synthetic_voters"] is False
-    assert packet["binding"] is False
+    assert packet["binding"] is True
     assert packet["default_changed"] is False
+    assert packet["decision"]["authority"] == "maintainer"
+    assert packet["decision"]["community_vote"] is False
+    assert packet["decision"]["result"] == "keep-e8.v1.d64.b8.q6.r5"
     assert quorum_met(packet) is False
     assert real_votes_ready(packet) is False
+    assert maintainer_decision_ready(packet) is True
+    assert maintainer_signoff_ready(packet) is True
     assert signoff_ready(packet) is False
 
 
@@ -69,8 +76,8 @@ def test_closed_packet_without_votes_is_not_ready():
     assert real_votes_ready(packet) is False
 
 
-def test_binding_cannot_be_claimed_without_votes():
-    packet = {**load(), "binding": True}
+def test_binding_cannot_be_claimed_without_a_decision():
+    packet = {**load(), "decision": None, "binding": True}
     assert any("binding=true" in error for error in structure_errors(packet))
 
 
@@ -78,9 +85,10 @@ def test_gate_reads_the_packet_not_the_simulation():
     report = evaluate()
     assert report["evidence"]["votes"] == "labs/data/lane_vote_packet.json"
     assert report["gates"]["real_votes"] is False
-    assert report["gates"]["maintainer_signoff"] is False
-    assert report["ready_for_binding"] is False
-    assert report["binding"] is False
+    assert report["gates"]["maintainer_decision"] is True
+    assert report["gates"]["maintainer_signoff"] is True
+    assert report["ready_for_binding"] is True
+    assert report["binding"] is True
     assert report["default_changed"] is False
 
 

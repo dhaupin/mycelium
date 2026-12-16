@@ -6,9 +6,10 @@ scan matrix, T217 extends verify-only to all registries, T218 adds the dry-run
 lane, T219 cleans the release workflow and guards manual publish, T220 adds
 shared SQL schema migration, T221 expands the MySQL corpus, T222 starts the
 PostgREST-style stage-2 read slice, and T223 adds SQL unsupported manifests and
-cross-dialect conformance. T224 opens T42/T52 roster collection at issue #119;
-ballots remain closed until four real seats are filled. T225 adds the optional
-graph lane, batch search, and larger IVF profile. T215 lands coreforge 1.8.1, resolves the update
+cross-dialect conformance. T224 opened T42/T52 roster collection; T225 records a
+single-maintainer decision to keep 6+5 because no four distinct real people
+exist. T226 adds the optional graph lane, batch search, and larger IVF
+profile. T215 lands coreforge 1.8.1, resolves the update
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
@@ -207,8 +208,8 @@ and fully
 published. T156 is the generated release ledger: `scripts/generate_releases.py`
 reads CHANGELOG.md and the four public registries into
 `web/src/data/releases.json`; `npm run releases:sync` refreshes it and
-`releases:check` gates staleness. T224 opens T42/T52 roster collection at
-issue #119; ballots remain closed until the roster is fixed. T150 is done: the
+`releases:check` gates staleness. T225 records a single-maintainer decision to
+keep 6+5; no community roster or ballot exists. T150 is done: the
 coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
 docs. The codec registry has
@@ -322,9 +323,9 @@ future hypha work must not reuse the branch name.
 | T39 | Real-corpus lane sweep | done | 56/56, 22 Pareto; 2000 train / 300 holdout |
 | T40 | Real-corpus leaderboard | done | lanes.html holdout table + report links |
 | T41 | Promotion dry run | done | simulated 13 keep / 11 promote; advisory, not binding |
-| T42 | Binding promotion gates | blocked | Node + second-corpus gates cleared; C1 store shipped; roster collection open at #119; ballots closed until four seats fill; real votes/sign-off still missing; migration draft ready |
+| T42 | Binding promotion gates | done | Node + second-corpus gates cleared; C1 store shipped; maintainer decision keeps 6+5; no community roster or ballot; migration draft remains not authorized |
 | T42b | Second corpus / larger holdout | done | digits 1197/600, seeds 7/11/23; 168/168 pass; 24 Pareto |
-| T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; real votes/signoff missing |
+| T42c | Promotion evidence evaluator | done | lane_gate.json: evidence ready; maintainer decision and sign-off recorded |
 | T43 | Local browser lab | done | 1-1000 runs; 5-run job 1.85 s, 29 frontier appearances |
 | T44a | Browser receipt contract | done | versioned receipt, legacy export accepted, structure only |
 | T44b | Trusted browser receipt recompute | done | 56 lanes rerun; bytes exact; MSE/recall bounded; tamper rejected |
@@ -341,9 +342,10 @@ future hypha work must not reuse the branch name.
 | T49 | Torn WAL tail probe | done | torn frame after a snapshot corrupted replay + lost later acked writes; tail now repaired on replay; 2 tests |
 | T50 | Read-only shared readers | done | shared readers coexist; writer excludes; mutation rejected; sidecar read-only fix; cross-process probe |
 | T51 | Vant shard lane guard | done | mixed-lane shard rejected; manifest + cross-shard checks; 22/22 parity |
-| T52 | Real-vote packet | done | 4 roles, COI, ballot, quorum, authority; C1 store shipped; roster collection open at #119; real roster/votes still not collected; binding false |
-| T224 | T42/T52 roster collection opened | done | issue #119; packet allows a partial roster while status=awaiting-votes; `experiments.lane_vote_collect` adds roster entries and ballots, refuses ballots before open, and publishes a tally; tests `tests/test_lane_vote_collect.py` (7); report `labs/reports/T224_ROSTER_COLLECTION.md`; ballots closed until four seats fill |
-| C1 | Community vertical slice on MyceliumDB | done | 25 records, public `MYCS3` + pointer + receipt, `/community` reader; roster/votes empty |
+| T52 | Decision packet | done | 4 roles, COI, ballot, quorum, authority; community vote path kept for a future packet; maintainer decision path recorded; binding true for the decision, community_vote false |
+| T224 | T42/T52 roster collection opened | done | issue #119; packet allows a partial roster while status=awaiting-votes; `experiments.lane_vote_collect` adds roster entries and ballots, refuses ballots before open, and publishes a tally; report `labs/reports/T224_ROSTER_COLLECTION.md`; superseded by T225 |
+| T225 | Maintainer decision for the 6+5 default | done | no four distinct real people; packet is status=decided, binding=true for decision.authority=maintainer, community_vote=false, quorum_met=false, default_changed=false; `record_maintainer_decision()` and `maintainer-decide` refuse to override ballots; tests `tests/test_lane_vote_collect.py` (9), `tests/test_lane_vote_packet.py`, `tests/test_lane_promotion_gate.py`; report `labs/reports/T225_MAINTAINER_DECISION.md` |
+| C1 | Community vertical slice on MyceliumDB | done | 26 records, public `MYCS3` + pointer + receipt, `/community` reader; roster/votes empty; decision record included |
 | B1 | Browser benchmark arena | done | six fixed workloads, 1k-1M tiers, 512 MiB typed gate, `/bench`, committed field example |
 | T53 | Canonical host and origin fallback | done | creadev canonical; direct pages.dev; no host redirect; data CORS/CSP; host-policy.json |
 | T55 | Full DB vertical slice | done | Python CLI, lifecycle API, Node read-only CLI; 289 Python + 69 Node tests; end-to-end receipt |
@@ -470,7 +472,7 @@ future hypha work must not reuse the branch name.
 | T212 | Parallel isolated shard builds | done | `--isolate-shards --workers 2` divides the 6 GB guard into 3 GB per child and builds two SIFT 10M e8ivf shards at once. Build+warm wall 533.1 s vs ~1,223.6 s serial (2.30x); query recall 0.990, p50 35.62 ms, p99 89.76 ms; peak 5.48 GB. Report `labs/reports/T212_PARALLEL_BUILD.md`; PR #114, merged at `c37dd47` |
 | T213 | SIFT 10M stability rounds | done | Three independent query passes each at nprobe 40/48 on the T212 SIFT 10M index. nprobe 40 p50 35.69-36.09 ms, p99 84.07-86.88 ms; nprobe 48 p50 41.69-41.87 ms, p99 90.85-91.57 ms; recall 0.990/0.992 and RSS 5.48 GB every run; cold max 3.83-3.95 s. Report `labs/reports/T213_STABILITY.md`; PR #115, merged at `9e04e75` |
 | T216 | Persist the IVF int8 scan matrix | done | `state_dict()` persists `q8`/`q8_scale`; `load_state()` restores them and skips the float32 decode. True SIFT 10M nprobe 40: p50 35.35 ms (same), p99 45.27 ms (was 89.76), max 46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48), index 2.838 GB (+25.8%). Three passes; recall 0.990. Report `labs/reports/T216_Q8_CACHE.md`; PR #118, merged at `818d45b` |
-| T225 | Graph lane, batch search, and larger IVF lists | in_progress | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T225_GRAPH_BATCH.md`; PR #120 |
+| T226 | Graph lane, batch search, and larger IVF lists | in_progress | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T226_GRAPH_BATCH.md`; PR #120 |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
 | T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md`; merged at `6e4e330` (#112) |
@@ -1505,8 +1507,8 @@ names, no aliases, no generated voters.
 
 ## C1 - Community vertical slice on MyceliumDB
 
-C1 shipped; T224 opens T42/T52 roster collection on this slice. Ballots stay
-closed until four real seats are filled.
+C1 shipped; T225 records a maintainer decision on this slice. The default stays
+6+5; no community roster or ballot exists.
 
 Store the community objects in MyceliumDB:
 
@@ -1528,13 +1530,14 @@ Acceptance:
 - a reproduce command and receipt are committed;
 - T42/T52 can then use the same store without a second source of truth.
 
-**Shipped 2026-12-12.** `experiments/community_store.py` writes 25 records to
-MyceliumDB and exports `labs/data/community/community.mycs` with a pointer and
-receipt. `experiments/build_web.py` copies them to `web/dist/data/community/`
-and generates `/community`; `web/dist/js/community-reader.mjs` verifies the
-pointer, checksum, public lane, and record envelopes. Receipt:
-`labs/reports/C1_COMMUNITY_STORE.md`. The roster and vote records are empty; C1
-does not open collection.
+**Shipped 2026-12-12; regenerated 2026-12-16.** `experiments/community_store.py`
+writes 26 records to MyceliumDB and exports
+`labs/data/community/community.mycs` with a pointer and receipt.
+`experiments/build_web.py` copies them to `web/dist/data/community/` and
+generates `/community`; `web/dist/js/community-reader.mjs` verifies the pointer,
+checksum, public lane, and record envelopes. Receipt:
+`labs/reports/C1_COMMUNITY_STORE.md`. The roster and vote records are empty; the
+`decision` record carries the T225 maintainer decision.
 
 ## B1 - Browser benchmark arena
 
@@ -1766,14 +1769,13 @@ Evidence: `docs/SUCCESSION.md`, `labs/data/succession_report.json`.
 
 ## Next action
 
-T42b and T52 are done, and T224 opens roster collection at issue #119. 7+5
-cleared Node conformance, sharded portable parity, and the
-second-corpus/larger-holdout gate on digits (1,197 fit / 600 queries, seeds
-7/11/23; 168/168 pass; 24 Pareto). The default remains 6+5. Next T42 gates:
-four real roster entries with COI declarations, ballots, maintainer/release
-sign-off, and review of `docs/MIGRATION.md`. T44's production receipt store is
-live; the remaining item is a real production kill-switch drill. T36 production deploy is
-live; staging preview is degraded and optional. Coreforge follow-ups: #146,
+T42b and T52 are done. T225 records a single-maintainer decision to keep 6+5;
+no community roster or ballot exists. 7+5 cleared Node conformance, sharded
+portable parity, and the second-corpus/larger-holdout gate on digits (1,197 fit
+/ 600 queries, seeds 7/11/23; 168/168 pass; 24 Pareto). A future packet can
+reopen the four-seat vote if four distinct real people join. T44's production
+receipt store is live; the remaining item is a real production kill-switch
+drill. T36 production deploy is live; staging preview is degraded and optional. Coreforge follow-ups: #146,
 #147, #148.
 
 ## Session log
@@ -4040,3 +4042,20 @@ SQ12 setters.
   `tests/test_lane_vote_collect.py` (7).
 - Community snapshot regenerated with `roster_status=collecting` and
   `ballots_open=false`; no roster entries or votes were invented.
+
+## 2026-12-16 - T225: maintainer decision for the 6+5 default
+
+- The project does not have four distinct real voters. Aliases and same-owner
+  accounts were not used; the four-seat community vote is not claimed.
+- `labs/data/lane_vote_packet.json` is `status=decided`, `binding=true` for
+  `decision.authority=maintainer`, `community_vote=false`,
+  `quorum_met=false`, and `default_changed=false`. The result is
+  `keep-e8.v1.d64.b8.q6.r5`.
+- `record_maintainer_decision()` and `lane_vote_collect maintainer-decide`
+  record the decision, require maintainer sign-off, and refuse to override
+  recorded ballots. Tests: `tests/test_lane_vote_collect.py` (9).
+- `lane_promotion_gate` now reports `maintainer_decision=true`,
+  `maintainer_signoff=true`, `ready_for_binding=true`, and
+  `default_changed=false`.
+- Community snapshot regenerated with a `decision` record (26 records).
+- A future packet can reopen issue #119 if four real people join.

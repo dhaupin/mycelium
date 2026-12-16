@@ -1,4 +1,4 @@
-# T225 - graph lane, batch search, and larger IVF lists
+# T226 - graph lane, batch search, and larger IVF lists
 
 Status: results complete; PR #120.
 

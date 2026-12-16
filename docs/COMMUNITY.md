@@ -37,7 +37,7 @@ Every record uses the envelope `mycelium-community-record@1`:
 | Field | Meaning |
 | --- | --- |
 | `schema` | `mycelium-community-record@1` |
-| `type` | `store`, `role`, `observer`, `proposal`, `ballot`, `roster`, `vote`, `signoff`, `tally`, `quorum`, `authority`, `evidence`, `submission`, or `receipt` |
+| `type` | `store`, `role`, `observer`, `proposal`, `ballot`, `roster`, `vote`, `decision`, `signoff`, `tally`, `quorum`, `authority`, `evidence`, `submission`, or `receipt` |
 | `id` | stable id within the type |
 | `status` | current state |
 | `source` | repository path the record came from |
@@ -49,10 +49,11 @@ The MyceliumDB key is `<type>/<id>`. The store is 8-dimensional and compact; the
 records are payload-first and use zero vectors so the slice stays small while
 still exercising the codec, snapshot, WAL, and portable reader.
 
-The first snapshot contains 25 records from the T52 vote packet, the lane worker
-submission, and the evidence gate. The roster and vote records are empty on
-purpose. No names, aliases, or generated voters are added. The T41 panel is
-stored as synthetic evidence with no authority.
+The first snapshot contains 26 records from the T52 decision packet, the lane
+worker submission, and the evidence gate. The roster and vote records are empty
+on purpose. No names, aliases, or generated voters are added. The T41 panel is
+stored as synthetic evidence with no authority. The `decision` record carries
+the maintainer decision and its basis.
 
 ## Fail-closed path
 
@@ -72,7 +73,9 @@ flip and a stale-pointer check and writes both results into the receipt.
 ## T42 and T52
 
 C1 removes the storage objection to opening real community collection. T42/T52
-roster collection is open at issue #119; ballots stay closed until four real
-seats are filled. The roster is still empty and no ballots exist. Collection
-must keep the conflict-of-interest, quorum, tally, and sign-off rules in
+is now `decided` by a single-maintainer decision: the default stays 6+5, the
+roster is empty, and ballots were never opened. `binding` is true for that
+maintainer decision, not for a community vote. Issue #119 remains the future
+recruitment path if four distinct real people join. A future vote must keep the
+conflict-of-interest, quorum, tally, and sign-off rules in
 `labs/data/lane_vote_packet.json`.

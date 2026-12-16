@@ -9,14 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Optional graph lane and batch search (T225).** `index="graph"` wraps a
+- **Optional graph lane and batch search (T226).** `index="graph"` wraps a
   faiss HNSW graph behind the optional `mycelium-db[graph]` extra; the base
   install never imports faiss. True SIFT 10M M16 efC200 efS256: recall 0.998,
   p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall
   2,446 s. `--batch-queries` reaches p50 2.01 ms and QPS 498.52. `e8ivf`
   `nlist=1024, nprobe=80` keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14.
   `persist_q8=False` opts out of the int8 scan cache. Report:
-  `labs/reports/T225_GRAPH_BATCH.md`.
+  `labs/reports/T226_GRAPH_BATCH.md`.
 - **Persisted int8 scan matrix (T216).** A warmed `e8ivf`/`ivf` index now
   writes `q8` and `q8_scale` with its compact snapshot. `load_state()` restores
   them and skips the float32 decode; legacy snapshots still decode. True SIFT
