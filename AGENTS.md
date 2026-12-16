@@ -1800,4 +1800,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `881c20d7` with all 19 checks green. Two things stay open on purpose: the
   lane's own dry-run dispatch (it must publish nothing, fetch no credential, and
   reach no proof) and the first real cut - both need `coreforge#240` merged, and
-  neither can be proved by a render.
+  neither can be proved by a render. The `native-wheel-matrix (macos-latest)`
+  job is runner-capacity flaky: on the close-out commit two attempts were
+  cancelled after ~15 minutes with `runner_name: ""` and zero steps, and a third
+  rerun passed. A cancelled macOS job with no runner is capacity, not the tree.
