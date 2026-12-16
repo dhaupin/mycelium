@@ -465,7 +465,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   unrelated 2019 crate.
 - Next product work: the durable-host 24-hour soak. The release is tagged and
   live; the bootstrap upload stays untagged and its registry READMEs are frozen
-  snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
+  snapshots. The `mode: dry-run` lane is green (run `49776685188`). Non-tag
+  `mode: publish` is accepted only for a version already live on all four
+  registries; a branch dispatch for an unreleased version is refused. C1 now
   writes roster, proposals, ballots, receipts, and the lane decision to
   MyceliumDB and exports a read-only `MYCS3` snapshot for `/community` (26
   records). T42/T52 is `decided` by a single-maintainer decision to keep 6+5;
@@ -1285,7 +1287,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup
   and fail closed; `/health` reports `calibration: {index, dim, lane, rows}`.
   Without a recall target, `search_with_budget(calibration=...)` selects the
-  fastest measured fixed plan under the p99/byte limits. Report:
+  lowest-latency measured fixed plan under the p99/byte limits. Report:
   `labs/reports/T172_CALIBRATION_SURFACE.md`; tests:
   `tests/test_search_calibration.py`, `tests/test_http_api.py`,
   `tests/test_cli.py`, `tests/test_http_replicas.py`.

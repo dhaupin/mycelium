@@ -237,15 +237,17 @@ The tag lane's `release` job creates or updates the GitHub Release from the
 dated `CHANGELOG.md` section and attaches every artifact uploaded by the
 publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
 the crate. It promotes an orphaned draft release and refuses to leave an
-unpublished draft. The `verify` job re-reads npm and the GitHub Release, then
-downloads the release-attached Python dist, native wheels, and crate and
-compares them with PyPI, native PyPI, and crates.io metadata. It checks the npm
-asset integrity and target commit, and retries for up to five minutes before
-failing. `publish-pypi` and `publish-crates` prove the served bytes are the
-bytes they built at publish time; `publish-pypi-native` proves the version is
-served on all four platforms. A missing platform wheel, a stale version, or a
-changed artifact fails the run. `release.yml` is a manual artifact-build lane;
-it no longer triggers on version tags.
+unpublished draft. The `verify` job downloads the release-attached Python
+dist, native wheels, npm tarball, and crate, then runs
+`scripts/verify_release.py` against PyPI, native PyPI, npm, and crates.io. It
+checks the npm asset integrity and target commit, and retries for up to five
+minutes before failing. The npm and GitHub Release trust ladders run as
+separate steps, so a failure in one does not hide the other.
+`publish-pypi` and `publish-crates` prove the served bytes are the bytes they
+built at publish time; `publish-pypi-native` proves the version is served on
+all four platforms. A missing platform wheel, a stale version, or a changed
+artifact fails the run. `release.yml` is a manual artifact-build lane; it no
+longer triggers on version tags.
 
 The same checks can be run locally after downloading the four artifact sets:
 
@@ -307,8 +309,9 @@ python -m venv /tmp/native-clean
 - Trusted Publishers are configured for npm, both PyPI projects, and crates.io.
 - The GitHub environments `npm`, `pypi`, and `crates-io` exist.
 - The current release is tagged and verified; the next product gate is the
-  durable-host 24-hour soak. Do not tag the next version until
-  `python scripts/check_published.py` is green.
+  durable-host 24-hour soak. Run `python scripts/check_published.py` before
+  bumping the next version: it compares the live version with the checkout.
+  After a bump it reports the new version as not yet published by design.
 - A `mode: dry-run` dispatch builds and checks all four lanes without
   publishing: npm package gate and pack, PyPI build and `twine check`, four-OS
   native wheel build and install smoke, and `cargo package`. Workflow

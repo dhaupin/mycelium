@@ -429,7 +429,7 @@ future hypha work must not reuse the branch name.
 | T167 | 0.3.0 root docs refresh | done | README, HUMANS, DEPLOY, LEGAL, AGENTS, docs/index, docs/PUBLISHING, docs/NATIVE, docs/BENCHMARK, docs/SOAK, labs/PRD, labs/PRD_INDEX, labs/README, and horcrux/README now agree on 0.3.0, four native wheels, 975 Python / 247 Node, T163 release evidence, and the durable-host 24-hour next gate. Historical 0.2.0 notes stay; PR #80 |
 | T168 | Remove version drift from static docs | done | Root docs, `docs/`, current-status `labs/` docs, legacy marketing copy, and site source no longer restate a product version; `/releases` remains the generated ledger. `scripts/generate_releases.py` and `check_published.py` read `pyproject.toml`; `check_release.py` checks `package-lock.json`, `Cargo.lock`, and rejects a version in `web/package.json`; `check_docs.py` rejects release-version literals outside CHANGELOG/TASKS/DECISIONS/reports; browser bench and lab receipts take the current version instead of hardcoded 0.1.0. 976 Python, 247 Node, 27 sidecar, docs/release/ledger/site checks green; PR #81 |
 | T171 | Search plan calibration | done | `experiments/search_perf.py` sweeps 71 fixed/adaptive E8-IVF plans with exact truth and writes `mycelium-search-perf@1`; `SearchCalibration`/`SearchPlan` select the lowest-p99 measured fixed row for a recall/p99 request, and `search_with_budget(calibration=...)` reports the measured recall instead of `None`; synthetic 100k x 64, 1M x 64, digits, nlist, cell-scale, and training-sample receipts committed; T166 SIFT1M auto profile is the default; report `labs/reports/T171_SEARCH_PERF.md` |
-| T172 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the fastest measured fixed plan; 62 targeted tests; report `labs/reports/T172_CALIBRATION_SURFACE.md` |
+| T172 | Calibration-backed CLI and HTTP search | done | `mycelium search --calibration` and `serve-http --calibration` load `mycelium-search-perf@1` receipts; `HttpApiServer`/`HttpReplicaCluster` validate index and dimension at startup, `/health` reports the receipt identity, and an unbudgeted calibration selects the lowest-latency measured fixed plan; 62 targeted tests; report `labs/reports/T172_CALIBRATION_SURFACE.md` |
 | T173 | Pure-Python top-k fallback | done | `mycelium/store/l2.py` uses `argpartition` plus distance/index `lexsort` when `k < rows`, stable argsort when `k` covers the set; native tie order preserved; 100k x 64 top-10 fallback 5.30-5.80 ms -> 1.32-1.77 ms; 2 tests; report `labs/reports/T173_TOPK_FALLBACK.md` |
 | T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T175 | Coreforge 1.5.1 site and docs update | done | `coreforge` moves from 1.5.0 to 1.5.1; the adopter parity gate now reads `web/src/themes/active.css`, so `coreforge doctor` passes; `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1; shell `docs/cli.md` and `docs/theme.md` stay omitted; web build passes, docs Jekyll build is CI-only here; report `labs/reports/T175_COREFORGE_151.md` |
@@ -4062,3 +4062,21 @@ SQ12 setters.
   `default_changed=false`.
 - Community snapshot regenerated with a `decision` record (26 records).
 - A future packet can reopen issue #119 if four real people join.
+
+## 2026-12-16 - Docs, fiction, and accuracy pass
+
+- Fixed the fiction-signature gate hits by replacing unsupported "fastest"
+  wording with "lowest-latency measured" in `AGENTS.md`, `CHANGELOG.md`,
+  `docs/BUDGET.md`, `labs/PRD_FEATURES.md`, `labs/reports/T172_CALIBRATION_SURFACE.md`,
+  and the T172 row in `labs/TASKS.md`. Regenerated `web/src/data/releases.json`
+  offline for the CHANGELOG change.
+- Corrected stale release-lane claims. `AGENTS.md` now says the dry-run run
+  `49776685188` is green and non-tag `mode: publish` is accepted only for a
+  version already live on all four registries; it no longer says the non-tag
+  publish lane is green. `docs/PUBLISHING.md` now describes the T216/T218
+  verify flow and explains that `check_published.py` runs before the version
+  bump. `scripts/check_published.py` docstring matches.
+- Checks: direct fiction-signature gate PASS (427 files scanned, 4 signatures);
+  `check_docs.py` 232 files 0 missing/0 drift; `check_release.py` 0.3.0;
+  `generate_releases.py --check` matches; release-lane gate PASS;
+  `git diff --check` clean. Soak pid `3684` alive.

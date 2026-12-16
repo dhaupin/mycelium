@@ -215,7 +215,7 @@ and choose a lane by a declared objective:
 
 - smallest bytes within a recall target;
 - lowest MSE within a byte budget;
-- fastest search within a recall target.
+- lowest-latency search within a recall target.
 
 Store the choice and the evidence in the manifest. Re-evaluate on compact when
 the distribution changes enough.

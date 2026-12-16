@@ -355,7 +355,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and `mycelium serve-http --calibration` loads one receipt for budgeted HTTP
   searches. The server validates the receipt against the open index and
   dimension at startup, `/health` reports its identity, and an unbudgeted
-  calibration selects the fastest measured fixed plan. Report:
+  calibration selects the lowest-latency measured fixed plan. Report:
   `labs/reports/T172_CALIBRATION_SURFACE.md`.
 - **Pure-Python top-k fast path (T173).** The no-native `l2.nearest()` fallback
   uses `argpartition` plus distance/index ordering when `k` is smaller than the
