@@ -4162,6 +4162,17 @@ SQ12 setters.
     publishers, and the verify leg flattens the scope in the tarball name npm
     actually packs (`@acme/widget` -> `acme-widget-1.2.3.tgz`) instead of asking
     for a file that cannot exist.
+  - **crates.io refuses the tool's reads.** `verify-release --crates` sent
+    node's default User-Agent, crates.io answered 403, and the ladder polled
+    for six minutes and then called a served version missing; the crates job's
+    probe read curl's 403 as "not served" and would have republished over it.
+    Both fixed in coreforge and re-rendered here. Our own `scripts/*.py` always
+    sent a UA - the tree knew the policy, the shared tool did not.
+  - **The census read two of our five version surfaces.** `package.json`, a
+    root `pyproject.toml` and a root `Cargo.toml` only: the workspace root's
+    `[workspace.package]`, the dotted `version.workspace = true` member, and
+    `crates/mycelium-core/pyproject.toml` (a separate PyPI project) were never
+    compared. Fixed in coreforge; this tree now reports all five at 0.3.0.
   - **`check` is not `sync --check`.** The first push of this branch red both
     the `web` and `sync-check` jobs on one drifted file: a `site.config.js` edit
     needs `coreforge sync` to regenerate `web/src/site.config.js`, and
