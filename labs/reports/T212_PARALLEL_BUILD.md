@@ -18,6 +18,9 @@ does it save?
 - The parent divides the guard across workers: each child gets
   `--max-rss-mb 3000`. Two workers are started at a time; the parent waits for
   the pair, checks both exit codes, then starts the next pair.
+- Each worker writes `build_meta.<shard>.tmp` and atomically replaces
+  `build_meta.json`; the first parallel CI run exposed a shared-temp race that
+  made one child fail. The unique temp name fixes it.
 - Fresh root, so this is a full build, not a resumed query-only run.
 
 ## Results

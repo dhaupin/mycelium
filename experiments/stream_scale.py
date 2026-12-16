@@ -346,7 +346,7 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
                         "residual_bits": store.residual_bits,
                     }
                 )
-            temporary_meta = root / "build_meta.tmp"
+            temporary_meta = root / f"build_meta.{number}.tmp"
             temporary_meta.write_text(
                 json.dumps(first_meta, indent=2) + "\n", encoding="utf-8"
             )
