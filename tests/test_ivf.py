@@ -168,6 +168,27 @@ def test_ivf_warm_builds_q8_and_is_idempotent():
 @pytest.mark.skipif(
     not native.supports_i8_subset(), reason="native int8 subset scan not built"
 )
+def test_ivf_state_round_trips_persisted_q8_scan():
+    rng = np.random.default_rng(24)
+    data = rng.normal(size=(4200, 8))
+    index = D4IVFPQIndex(8, nlist=4, nprobe=4, candidates=200, affine=True)
+    index.fit(data).add(data)
+    index.warm()
+    expected, _ = index.search(data[7], k=10)
+    state = index.state_dict()
+    assert state["q8"].dtype == np.int8
+    assert state["q8_scale"].shape == (8,)
+    reloaded = D4IVFPQIndex(8, nlist=4, nprobe=4, candidates=200, affine=True)
+    reloaded.load_state(state, state, data, [None] * len(data))
+    assert reloaded._decoded_q8 is not None
+    assert reloaded._decoded_chunks == []
+    found, _ = reloaded.search(data[7], k=10)
+    assert found == expected
+
+
+@pytest.mark.skipif(
+    not native.supports_i8_subset(), reason="native int8 subset scan not built"
+)
 def test_ivf_q8_release_rebuilds_before_add():
     rng = np.random.default_rng(23)
     data = rng.normal(size=(4200, 8))
