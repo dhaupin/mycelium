@@ -217,7 +217,7 @@ def test_grouping_does_not_mix_join_aliases(engine):
 
 
 def test_secondary_collection_is_read_only(engine):
-    with pytest.raises(SQLError, match="primary database"):
+    with pytest.raises(SQLError, match="read-only in this catalog"):
         engine.execute(
             "INSERT INTO tenants (id, embedding, name) "
             "VALUES ('t4', '[1,1]', 'Tenant Four')"

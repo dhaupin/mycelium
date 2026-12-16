@@ -804,14 +804,29 @@
       ]
     },
     {
-      "id": "error-primary-key-update",
+      "id": "update-primary-key",
       "steps": [
         {
           "sql": "UPDATE documents SET id = 'z' WHERE id = 'a'",
-          "error": {
-            "kind": "SQLError",
-            "code": "0A000",
-            "message": "primary key updates"
+          "expect": {
+            "tag": "UPDATE 1"
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ],
+              [
+                "z"
+              ]
+            ]
           }
         }
       ]
@@ -1383,7 +1398,7 @@
           "error": {
             "kind": "SQLError",
             "code": "0A000",
-            "message": "primary database"
+            "message": "read-only in this catalog"
           }
         }
       ]

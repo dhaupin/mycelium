@@ -1,7 +1,8 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ16 are complete; no SQLite gate is active.
+Current focus: SQLite SQ0-SQ19 are complete; no SQLite gate is active.
+Composite primary/foreign keys are the next semantic gap.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
 batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
@@ -13,13 +14,16 @@ to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
 plan carries 0 planned features, 16 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
-connector, `ATTACH DATABASE` reads another snapshot read-only, durable
+connector, `ATTACH DATABASE` reads and writes another snapshot, durable
 `PRAGMA` setters persist in `<database>.pragma.json`, and
 `journal_mode`/`synchronous`/`foreign_keys` now control real storage and
 enforcement behavior. Multi-table schema v2 supplies the storage for
-cross-table foreign keys. The PostgreSQL/MySQL/SQLite corpora run together in
-the `sql-dialects` CI job. Durable contract:
-`labs/PRD_SQLITE_PRAGMAS.md`; evidence: `labs/reports/SQ13_PRAGMA_SEMANTICS.md`.
+cross-table foreign keys. SQ17-SQ19 add `ON UPDATE` actions, literal defaults,
+deferred FK checks at `COMMIT`, and attached DML/DDL. Composite primary and
+foreign keys remain the next gap. The PostgreSQL/MySQL/SQLite corpora run
+together in the `sql-dialects` CI job. Durable contract:
+`labs/PRD_SQLITE_PRAGMAS.md`; evidence:
+`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports

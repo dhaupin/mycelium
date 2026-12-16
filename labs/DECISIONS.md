@@ -916,13 +916,19 @@ Decision:
    a zero-byte marker.
 3. Parse and persist single-column `REFERENCES` and `FOREIGN KEY` constraints.
    Enforce them on `INSERT`, `UPDATE`, and `DELETE` with `NO ACTION`,
-   `RESTRICT`, `CASCADE`, `SET NULL`, and `SET DEFAULT` (`NULL` for now).
-   Composite, deferred, non-primary-key targets, and `ON UPDATE` fail closed.
+   `RESTRICT`, `CASCADE`, `SET NULL`, and `SET DEFAULT`. Literal column
+   defaults are stored so `SET DEFAULT` can assign a real value. `ON UPDATE`
+   actions run when a parent primary key changes. `DEFERRABLE INITIALLY
+   DEFERRED` constraints are checked at `COMMIT`; immediate and
+   `NOT DEFERRABLE` constraints are checked at statement end. Composite and
+   non-primary-key targets fail closed.
 4. Store multiple SQLite tables in schema version 2. The original `documents`
    table keeps prefix `""`; new tables use `<name>\x1f`. A vector column is
    optional. Version 1 schemas still load.
-5. Keep attached databases read-only. Foreign keys may target an attached
-   parent, but only primary-database parents can run delete actions.
+5. Open attached databases read-write and route DML and DDL through the schema
+   prefix. Attached writes are rejected inside a transaction and do not share
+   an atomic commit with the primary database. Attached views and triggers fail
+   closed.
 
 Why: a compatibility setting that does nothing is worse than a missing
 setting. The mapping uses the storage primitives Mycelium already has, so it
@@ -932,6 +938,8 @@ without rewriting existing snapshots.
 
 Consequences: `journal_mode` is a policy switch, not a byte-level rollback
 journal. `memory` means "no WAL file", not "no snapshot". Foreign-key support
-is intentionally narrow; deferred and composite constraints remain follow-ups.
-The reserved `\x1f` separator is rejected in the unprefixed table so a user key
-cannot collide with a prefixed table key.
+is intentionally narrow; composite constraints remain a follow-up. Attached
+writes are single-database and non-transactional with the primary snapshot, so
+they are not SQLite's multi-database atomic commit. The reserved `\x1f`
+separator is rejected in the unprefixed table so a user key cannot collide with
+a prefixed table key.

@@ -666,11 +666,18 @@ PRAGMA foreign_key_check;
 ```
 
 Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
-`SET DEFAULT`; `SET DEFAULT` currently assigns `NULL`. Composite foreign keys,
-deferred constraints, `ON UPDATE` actions, and `MATCH` semantics are not
-implemented. A foreign key must target the parent primary key, and a missing
-parent table fails closed. Writable foreign keys are limited to the primary
-database; attached databases stay read-only.
+`SET DEFAULT`; `SET DEFAULT` uses the declared column default, or `NULL` when
+none exists. `ON UPDATE` actions run when a parent primary key changes.
+`DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
+`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end.
+Composite foreign keys and `MATCH` semantics are not implemented. A foreign key
+must target the parent primary key, and a missing parent table fails closed.
+Self-referential `ON UPDATE` actions fail closed.
+
+`ATTACH DATABASE` opens another Mycelium snapshot read-write. DML and DDL work
+through the schema prefix, but attached writes are rejected inside a
+transaction and do not share an atomic commit with the primary database.
+Attached views and triggers fail closed.
 
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.

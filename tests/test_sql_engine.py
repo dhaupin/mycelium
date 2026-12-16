@@ -333,8 +333,14 @@ def test_write_validation_and_read_only(tmp_path):
                 "INSERT INTO documents (id, embedding, title) VALUES ('a', $1, 'again')",
                 [[0, 1]],
             )
-        with pytest.raises(SQLError, match="primary key"):
-            engine.execute("UPDATE documents SET id = 'b'")
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('b', $1)", [[0, 1]]
+        )
+        with pytest.raises(SQLError, match="duplicate key"):
+            engine.execute("UPDATE documents SET id = 'b' WHERE id = 'a'")
+        assert engine.execute("UPDATE documents SET id = 'z' WHERE id = 'a'").tag == (
+            "UPDATE 1"
+        )
     finally:
         db.close()
 

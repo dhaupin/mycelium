@@ -528,6 +528,8 @@ class ForeignKeyDef:
     on_delete: str = "NO ACTION"
     on_update: str = "NO ACTION"
     name: str | None = None
+    deferrable: bool = False
+    initially: str = "IMMEDIATE"
 
 
 @dataclass(frozen=True)
@@ -538,6 +540,8 @@ class ColumnDef:
     not_null: bool = False
     autoincrement: bool = False
     references: ForeignKeyDef | None = None
+    default: object = None
+    has_default: bool = False
 
 
 @dataclass(frozen=True)
@@ -997,18 +1001,25 @@ class Parser:
                 on_update = action
         if self.match_keyword("MATCH"):
             self.parse_identifier()
-        if self.match_keyword("DEFERRABLE") or (
-            self.peek().kind == "KEYWORD"
-            and self.peek().value == "NOT"
-            and self.peek(1).kind == "KEYWORD"
-            and self.peek(1).value == "DEFERRABLE"
-        ):
-            if self.peek().value == "NOT":
-                self.advance()
-                self.advance()
-            raise SQLSyntaxError("deferred foreign keys are not supported")
+        deferrable = False
+        initially = "IMMEDIATE"
+        if self.match_keyword("NOT"):
+            self.expect_keyword("DEFERRABLE")
+        elif self.match_keyword("DEFERRABLE"):
+            deferrable = True
         if self.match_keyword("INITIALLY"):
-            raise SQLSyntaxError("deferred foreign keys are not supported")
+            if self.match_keyword("DEFERRED"):
+                initially = "DEFERRED"
+            elif self.match_keyword("IMMEDIATE"):
+                initially = "IMMEDIATE"
+            else:
+                token = self.peek()
+                raise SQLSyntaxError(
+                    "INITIALLY needs DEFERRED or IMMEDIATE, "
+                    f"found {token.value or token.kind}"
+                )
+            if not deferrable:
+                raise SQLSyntaxError("INITIALLY requires DEFERRABLE")
         return ForeignKeyDef(
             columns,
             parent,
@@ -1016,6 +1027,8 @@ class Parser:
             on_delete,
             on_update,
             constraint_name,
+            deferrable,
+            initially,
         )
 
     def parse_foreign_key_action(self) -> str:
@@ -1181,6 +1194,31 @@ class Parser:
             index, table, tuple(columns), unique, if_not_exists, method
         )
 
+    def parse_default_value(self):
+        if self.match("PUNCT", "("):
+            expression = self.parse_expression()
+            self.expect("PUNCT", ")")
+        else:
+            expression = self.parse_unary()
+        return self._literal_default(expression)
+
+    @staticmethod
+    def _literal_default(expression):
+        if isinstance(expression, Literal):
+            return expression.value
+        if (
+            isinstance(expression, Unary)
+            and expression.op in ("+", "-")
+            and isinstance(expression.operand, Literal)
+            and isinstance(expression.operand.value, (int, float))
+        ):
+            return (
+                expression.operand.value
+                if expression.op == "+"
+                else -expression.operand.value
+            )
+        raise SQLSyntaxError("only literal DEFAULT values are supported")
+
     def parse_column_definition(self) -> ColumnDef:
         name = self.parse_identifier()
         data_type = self.parse_type_name()
@@ -1189,6 +1227,8 @@ class Parser:
         autoincrement = False
         references = None
         constraint_name = None
+        default = None
+        has_default = False
         while not (
             self.peek().kind == "EOF"
             or (
@@ -1212,6 +1252,11 @@ class Parser:
                         f"AUTOINCREMENT is not supported by the {self.dialect.name} dialect"
                     )
                 autoincrement = True
+            elif self.match_keyword("DEFAULT"):
+                if has_default:
+                    raise SQLSyntaxError("column has more than one DEFAULT")
+                default = self.parse_default_value()
+                has_default = True
             elif self.peek().kind == "KEYWORD" and self.peek().value == "REFERENCES":
                 references = self.parse_references(
                     (name,), constraint_name
@@ -1229,6 +1274,8 @@ class Parser:
             not_null,
             autoincrement,
             references,
+            default,
+            has_default,
         )
 
     def parse_mysql_table_options(self) -> None:
