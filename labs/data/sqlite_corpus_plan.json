@@ -43,23 +43,30 @@
     "completion-autoincrement",
     "completion-savepoints",
     "completion-pragma",
+    "pragma-setters",
     "completion-create-index",
     "completion-alter",
     "completion-truncate-rejected",
     "attach-database"
   ],
   "cases": {
-    "steps": 119,
-    "total": 47
+    "steps": 129,
+    "total": 48
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "2b7f9ca11a0bcb7a8dd3742ec442345a2ac5679c4efaaadb1a88d4ee5ba3f6f7",
+  "corpus_sha256": "86c4964c5fc0eb861685adfa0311a3a6756bdde7b074ecfd6c901c44fe900ba4",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T03:50:58+00:00",
+  "generated_at": "2026-12-16T04:07:21+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
+      {
+        "id": "pragma-setters",
+        "reason": "The documented write-side PRAGMA set is durable: user_version, application_id, journal_mode, synchronous, and foreign_keys persist in <database>.pragma.json. Values are validated; setters are rejected on read-only stores, in transactions, and on attached schemas. Full PRAGMA parity is still not claimed.",
+        "sql": "PRAGMA user_version = 7",
+        "status": "done"
+      },
       {
         "id": "attach-database",
         "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
@@ -128,10 +135,10 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "f583d058c3e59ecbaed838c1460b9a22cbafc5be8dcefca75e979460ce94827f",
-    "total": 11
+    "sha256": "f35914b953bd197108ca783e8160277ebafce78aafb6503790153aab7f80af36",
+    "total": 12
   },
-  "next_gate": "SQ12",
+  "next_gate": "done",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file.",
@@ -143,21 +150,11 @@
     "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it."
   },
   "planned": {
-    "by_gate": {
-      "SQ12": 1
-    },
-    "features": [
-      {
-        "gate": "SQ12",
-        "id": "pragma-setters",
-        "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
-        "sql": "PRAGMA user_version = 7",
-        "status": "planned"
-      }
-    ],
+    "by_gate": {},
+    "features": [],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "a942fd3d9cdfbc646bc00749ec94c8467e7a1d2efec5e4c0c2bf0f9aa2f43c69",
-    "total": 1
+    "sha256": "92662b5b25897c06a5411a3461e8a3f5d82115f86275bafdf4a134f01ac39607",
+    "total": 0
   },
   "unsupported": {
     "by_status": {

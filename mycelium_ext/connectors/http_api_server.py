@@ -36,6 +36,7 @@ from ..adapters.sql.parser import (
     DetachStatement,
     DeleteStatement,
     InsertStatement,
+    PragmaStatement,
     SavepointStatement,
     TransactionStatement,
     UpdateStatement,
@@ -476,9 +477,17 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             raise ValueError(
                 "ATTACH is not supported on the HTTP query endpoint"
             )
-        if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
+        writes = isinstance(
+            statement, (InsertStatement, UpdateStatement, DeleteStatement)
+        ) or (isinstance(statement, PragmaStatement) and statement.setter)
+        if writes:
             self._writable()
-        with self.server.api.read_lock():
+        lock = (
+            self.server.api.write_lock()
+            if writes
+            else self.server.api.read_lock()
+        )
+        with lock:
             result = self.server.api.engine.execute(sql, params, max_rows)
         self._send(
             200,

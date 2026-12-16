@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 47,
-    "total": 47
+    "passed": 48,
+    "total": 48
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "2b7f9ca11a0bcb7a8dd3742ec442345a2ac5679c4efaaadb1a88d4ee5ba3f6f7",
+  "corpus_sha256": "86c4964c5fc0eb861685adfa0311a3a6756bdde7b074ecfd6c901c44fe900ba4",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T03:50:58+00:00",
+  "generated_at": "2026-12-16T04:13:04+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -942,6 +942,72 @@
       ]
     },
     {
+      "id": "pragma-setters",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA user_version = 7",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA user_version",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA application_id = 12345",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA application_id",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode = WAL",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA synchronous = NORMAL",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA synchronous",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA foreign_keys = ON",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA foreign_keys",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
       "id": "completion-create-index",
       "ok": true,
       "steps": [
@@ -998,7 +1064,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-sxym25f8/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-rwljnv7e/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {

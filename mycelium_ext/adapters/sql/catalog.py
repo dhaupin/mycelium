@@ -26,6 +26,40 @@ from .types import (
     type_oid,
 )
 
+PRAGMA_DEFAULTS = {
+    "application_id": 0,
+    "foreign_keys": 0,
+    "journal_mode": "memory",
+    "synchronous": 2,
+    "user_version": 0,
+}
+JOURNAL_MODES = frozenset(("delete", "truncate", "persist", "memory", "wal", "off"))
+
+
+def valid_pragma_value(name: str, value: object) -> bool:
+    if name in ("user_version", "application_id"):
+        return (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and -(2**31) <= value < 2**31
+        )
+    if name == "journal_mode":
+        return isinstance(value, str) and value in JOURNAL_MODES
+    if name == "synchronous":
+        return (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and 0 <= value <= 3
+        )
+    if name == "foreign_keys":
+        return (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and value in (0, 1)
+        )
+    return False
+
+
 PUBLIC_NAMESPACE_OID = 2200
 TABLE_OID_BASE = 16384
 INDEX_OID_BASE = 20000
@@ -161,6 +195,10 @@ class Catalog:
     views: dict[str, View] = field(default_factory=dict)
     triggers: dict[str, Trigger] = field(default_factory=dict)
     schema_path: Path | None = None
+    pragma_path: Path | None = None
+    pragmas: dict[str, object] = field(
+        default_factory=lambda: dict(PRAGMA_DEFAULTS)
+    )
     attached: dict[str, AttachedDatabase] = field(default_factory=dict)
 
     @classmethod
@@ -184,10 +222,14 @@ class Catalog:
         path = Path(schema_path) if schema_path is not None else Path(
             f"{db.path}.schema.json"
         )
-        catalog = cls(schema_path=path)
+        catalog = cls(
+            schema_path=path,
+            pragma_path=Path(f"{db.path}.pragma.json"),
+        )
         catalog.add(Table(table, key, vector, db.dim, columns))
         if path.is_file():
             catalog._load_schema(table)
+        catalog._load_pragmas()
         return catalog
 
     def add(self, table: Table) -> None:
@@ -296,6 +338,49 @@ class Catalog:
         self.tables.pop(name.lower().split(".")[-1], None)
         self.save_schema()
 
+    def pragma(self, name: str, default=None):
+        return self.pragmas.get(name, default)
+
+    def set_pragma(self, name: str, value: object) -> None:
+        self.pragmas[name] = value
+        self.save_pragmas()
+
+    def save_pragmas(self) -> None:
+        if self.pragma_path is None:
+            return
+        self._write_json(
+            self.pragma_path,
+            {
+                "version": 1,
+                "pragmas": dict(sorted(self.pragmas.items())),
+            },
+        )
+
+    def _load_pragmas(self) -> None:
+        if self.pragma_path is None or not self.pragma_path.is_file():
+            return
+        try:
+            data = json.loads(self.pragma_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(
+                f"cannot read SQL pragmas {self.pragma_path}: {error}"
+            ) from None
+        if not isinstance(data, dict) or data.get("version") != 1:
+            raise ValueError(
+                f"cannot read SQL pragmas {self.pragma_path}: bad version"
+            )
+        stored = data.get("pragmas")
+        if not isinstance(stored, dict):
+            raise ValueError(
+                f"cannot read SQL pragmas {self.pragma_path}: bad pragmas"
+            )
+        for name, value in stored.items():
+            if name not in PRAGMA_DEFAULTS or not valid_pragma_value(name, value):
+                raise ValueError(
+                    f"cannot read SQL pragmas {self.pragma_path}: bad {name}"
+                )
+        self.pragmas.update(stored)
+
     def save_schema(self) -> None:
         if self.schema_path is None:
             return
@@ -363,15 +448,17 @@ class Catalog:
         )
 
     def _write_schema(self, payload: dict) -> None:
-        self.schema_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.schema_path.with_name(
-            f".{self.schema_path.name}.tmp-{os.getpid()}"
-        )
+        self._write_json(self.schema_path, payload)
+
+    @staticmethod
+    def _write_json(path: Path, payload: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.tmp-{os.getpid()}")
         temporary.write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        os.replace(temporary, self.schema_path)
+        os.replace(temporary, path)
 
     def _load_schema(self, table_name: str) -> None:
         try:

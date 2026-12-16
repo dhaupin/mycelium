@@ -590,6 +590,8 @@ class DropTableStatement:
 class PragmaStatement:
     name: str
     table: str | None = None
+    value: object | None = None
+    setter: bool = False
 
 
 @dataclass(frozen=True)
@@ -639,6 +641,11 @@ class AttachStatement:
 @dataclass(frozen=True)
 class DetachStatement:
     schema: str
+
+
+PRAGMA_TARGETS = frozenset(
+    ("foreign_key_list", "index_info", "index_list", "table_info", "table_xinfo")
+)
 
 
 class Parser:
@@ -1171,12 +1178,17 @@ class Parser:
                 "PRAGMA is only supported by the sqlite dialect"
             )
         name = self.parse_identifier()
+        if self.match("PUNCT", "="):
+            if name.lower().split(".")[-1] in PRAGMA_TARGETS:
+                return PragmaStatement(name, self.parse_pragma_target())
+            value = self.parse_expression()
+            if isinstance(value, ColumnRef):
+                value = Literal(value.name)
+            return PragmaStatement(name, value=value, setter=True)
         table = None
         if self.match("PUNCT", "("):
             table = self.parse_pragma_target()
             self.expect("PUNCT", ")")
-        elif self.match("PUNCT", "="):
-            table = self.parse_pragma_target()
         return PragmaStatement(name, table)
 
     def parse_pragma_target(self) -> str:

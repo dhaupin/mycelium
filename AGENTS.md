@@ -926,7 +926,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
-  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 47/47; D1 11/11.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 48/48; D1 11/11.
 - T196: the adapter object must reach the parser, not only the executor.
   `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
   now pass `engine.adapter` to `parse`/`split_statements`. A custom
@@ -943,9 +943,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`,
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
-  PostgreSQL 83/83, MySQL 21/21, SQLite 47/47; the SQLite plan now carries
-  1 planned feature, 11 implemented features, and 5 non-goals. Tests:
-  `tests/test_sql_completion.py`;
+  PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; the SQLite plan now carries
+  0 planned features, 12 implemented features, and 5 non-goals. Tests:
+  `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`;
   docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - T199: SQ8 adds read-only SQLite views. `CREATE VIEW [IF NOT EXISTS] name
   [(column, ...)] AS SELECT ...` and `DROP VIEW [IF EXISTS]` are SQLite-only,
@@ -983,6 +983,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `extra_tables` path. Tests: `tests/test_sqlite_attach.py`,
   `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report:
   `labs/reports/SQ11_ATTACH_DATABASE.md`.
+- T203: SQ12 adds durable documented `PRAGMA` setters. `PRAGMA user_version`,
+  `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept
+  assignments, validate their values, and persist in `<database>.pragma.json`
+  across a reopen. `journal_mode` returns the new mode as a row; the other
+  setters return no rows. Read-only stores (`25006`), transactions (`0A000`),
+  attached schemas (`0A000`), and unknown or catalog-only PRAGMAs (`0A000`)
+  fail closed. D1 and the HTTP query endpoint treat a setter as a write.
+  `journal_mode`, `synchronous`, and `foreign_keys` are compatibility metadata;
+  Mycelium storage remains its own WAL/snapshot path and foreign keys are not
+  enforced. Tests: `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`,
+  `tests/test_http_api.py`, `tests/test_sql_embedded.py`; report:
+  `labs/reports/SQ12_PRAGMA_SETTERS.md`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
@@ -1372,10 +1384,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ11: the SQLite dialect is registered, the 47-case corpus passes 47/47,
+- SQ0-SQ12: the SQLite dialect is registered, the 48-case corpus passes 48/48,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
-  without HTTP, and `ATTACH DATABASE` reads another snapshot read-only. `SQLITE` enables `?`/`?NNN` and named parameters, block
+  without HTTP, `ATTACH DATABASE` reads another snapshot read-only, and durable
+  `PRAGMA` setters persist in `<database>.pragma.json`. `SQLITE` enables
+  `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
@@ -1398,7 +1412,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
   `labs/reports/SQ3_SQLITE_CATALOG.md`, `labs/reports/SQ4_SQLITE_HTTP.md`,
   `labs/reports/SQ5_SQLITE_AFFINITY.md`,
-  `labs/reports/SQ11_ATTACH_DATABASE.md`.
+  `labs/reports/SQ11_ATTACH_DATABASE.md`,
+  `labs/reports/SQ12_PRAGMA_SETTERS.md`.
 - SQ4: `mycelium_ext/connectors/http_api_server.py` adds D1-style `POST /query` and `POST /execute`
   (plus `/d1/...` and `/v1/d1/...` aliases). They always use the SQLite
   grammar, return the D1 envelope `{success, errors, messages, result}` with
@@ -1414,10 +1429,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Ordered range predicates fall back to an exact scan instead of a numeric
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
-  DELETE. PostgreSQL and MySQL keep strict coercion. The active SQLite gate is
-  SQ12 for documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ11
-  are closed; SQ12 is next.
+  DELETE. PostgreSQL and MySQL keep strict coercion. SQ12 adds durable
+  documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ12
+  are closed; no SQLite roadmap item is active.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

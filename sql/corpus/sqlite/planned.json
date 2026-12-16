@@ -1,13 +1,5 @@
 {
   "version": 1,
   "dialect": "sqlite",
-  "features": [
-    {
-      "id": "pragma-setters",
-      "status": "planned",
-      "gate": "SQ12",
-      "reason": "Add the documented write-side PRAGMAs (user_version, application_id, journal_mode, synchronous, foreign_keys) with durable metadata. Full PRAGMA parity is still not claimed.",
-      "sql": "PRAGMA user_version = 7"
-    }
-  ]
+  "features": []
 }

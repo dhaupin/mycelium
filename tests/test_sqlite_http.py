@@ -454,3 +454,33 @@ def test_d1_rejects_attach_database(server):
     assert status == 400
     assert body["success"] is False
     assert "not supported" in body["errors"][0]["message"]
+
+
+def test_d1_pragma_setter_is_a_write(server):
+    api, _ = server
+    status, body = call(
+        api, "POST", "/execute", {"sql": "PRAGMA user_version = 7"}
+    )
+    assert status == 200
+    page = body["result"][0]
+    assert page["results"] == []
+    assert page["meta"]["changed_db"] is True
+
+    status, body = call(
+        api, "POST", "/query", {"sql": "PRAGMA user_version"}
+    )
+    assert status == 200
+    assert body["result"][0]["results"] == [{"user_version": 7}]
+
+    status, body = call(
+        api,
+        "POST",
+        "/execute",
+        [{"sql": "PRAGMA user_version = 8"}],
+    )
+    assert status == 400
+    assert body["errors"][0]["code"] == "0A000"
+    status, body = call(
+        api, "POST", "/query", {"sql": "PRAGMA user_version"}
+    )
+    assert body["result"][0]["results"] == [{"user_version": 7}]

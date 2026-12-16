@@ -3,6 +3,12 @@
   "dialect": "sqlite",
   "features": [
     {
+      "id": "pragma-setters",
+      "status": "done",
+      "reason": "The documented write-side PRAGMA set is durable: user_version, application_id, journal_mode, synchronous, and foreign_keys persist in <database>.pragma.json. Values are validated; setters are rejected on read-only stores, in transactions, and on attached schemas. Full PRAGMA parity is still not claimed.",
+      "sql": "PRAGMA user_version = 7"
+    },
+    {
       "id": "attach-database",
       "status": "done",
       "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",

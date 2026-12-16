@@ -851,3 +851,25 @@ def test_http_query_rejects_attach_database(server):
     )
     assert status == 400
     assert "not supported" in body["error"]["message"]
+
+
+def test_http_query_pragma_setter_is_a_write(tmp_path):
+    db = make_db(tmp_path)
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    api = HttpApiServer(db, engine=engine)
+    api.start()
+    try:
+        status, body = call(
+            api, "POST", "/v1/query", {"sql": "PRAGMA user_version = 7"}
+        )
+        assert status == 200
+        assert body["rows"] == []
+
+        status, body = call(
+            api, "POST", "/v1/query", {"sql": "PRAGMA user_version"}
+        )
+        assert status == 200
+        assert body["rows"] == [[7]]
+    finally:
+        api.stop()
+        db.close()

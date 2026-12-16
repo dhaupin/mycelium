@@ -50,6 +50,14 @@ D1_WRITE_STATEMENTS = (InsertStatement, UpdateStatement, DeleteStatement) + (
     D1_DDL_STATEMENTS
 )
 D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
+
+
+def _d1_is_write(statement) -> bool:
+    return isinstance(statement, D1_WRITE_STATEMENTS) or (
+        isinstance(statement, PragmaStatement) and statement.setter
+    )
+
+
 D1_UNSUPPORTED_STATEMENTS = (
     AttachStatement,
     DetachStatement,
@@ -79,7 +87,7 @@ class D1Mixin:
             return self._d1_batch(body)
         prepared = self._d1_prepare(body)
         api = self.server.api
-        writes = isinstance(prepared[0], D1_WRITE_STATEMENTS)
+        writes = _d1_is_write(prepared[0])
         if writes:
             self._writable()
         lock = api.write_lock() if writes else api.read_lock()
@@ -108,9 +116,7 @@ class D1Mixin:
         ):
             raise ValueError("DDL is not supported in a D1 batch")
         api = self.server.api
-        writes = any(
-            isinstance(item[0], D1_WRITE_STATEMENTS) for item in prepared
-        )
+        writes = any(_d1_is_write(item[0]) for item in prepared)
         if writes:
             self._writable()
         engine = api.d1_engine.fork()
@@ -175,14 +181,15 @@ class D1Mixin:
     def _d1_execute(self, engine, prepared) -> dict:
         api = self.server.api
         statement, params, max_rows, sql = prepared
-        writes = isinstance(statement, D1_WRITE_STATEMENTS)
+        writes = _d1_is_write(statement)
+        pragma_write = isinstance(statement, PragmaStatement) and statement.setter
         started = time.perf_counter()
         result = engine.execute(sql, params, max_rows)
         last_insert = engine.last_insert_rowid if writes else 0
         changes = engine.changes if writes else 0
         elapsed = time.perf_counter() - started
         ddl = isinstance(statement, D1_DDL_STATEMENTS)
-        changed_db = writes and (changes > 0 or ddl)
+        changed_db = writes and (changes > 0 or ddl or pragma_write)
         last_row_id = (
             last_insert
             if isinstance(statement, InsertStatement) and changes > 0

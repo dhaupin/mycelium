@@ -193,3 +193,21 @@ def test_embedded_attach_closes_with_session(tmp_path):
         )
     finally:
         reopened.close()
+
+
+def test_embedded_pragma_setters_persist(tmp_path):
+    path = tmp_path / "pragma.npz"
+    with connect(path) as session:
+        schema(session)
+        insert(session, "a", "alpha")
+        session.execute("PRAGMA user_version = 7")
+        session.execute("PRAGMA journal_mode = WAL")
+        assert session.query("PRAGMA user_version").rows == ((7,),)
+        assert session.query("PRAGMA journal_mode").rows == (("wal",),)
+
+    reopened = connect(path, readonly=True)
+    try:
+        assert reopened.query("PRAGMA user_version").rows == ((7,),)
+        assert reopened.query("PRAGMA journal_mode").rows == (("wal",),)
+    finally:
+        reopened.close()

@@ -877,12 +877,12 @@ Context: ADR-49 kept SQLite/D1 separate so the first PostgreSQL release would
 not stall on SQLite semantics. SQ0-SQ6 have since shipped, the SQLite corpus
 passes, and D1 `/query`/`/execute` are live. The remaining gaps were bounded:
 atomic D1 batches, views, triggers, `ATTACH DATABASE` over Mycelium snapshots,
-and the documented write-side `PRAGMA` set. SQ7-SQ11 closed all but the PRAGMA
-setters.
+and the documented write-side `PRAGMA` set. SQ7-SQ12 closed all of them.
 
 Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
 alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
-the same CI pipeline. SQ7, SQ8, SQ9, SQ10, and SQ11 shipped; SQ12 is the active SQLite roadmap.
+the same CI pipeline. SQ7, SQ8, SQ9, SQ10, SQ11, and SQ12 shipped; no SQLite
+roadmap item is active.
 ADR-59 still
 governs the boundary: SQLite is a dialect adapter over the shared engine, not a
 SQLite file-format implementation, second storage engine, or forked grammar.

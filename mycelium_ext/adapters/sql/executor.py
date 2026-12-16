@@ -23,7 +23,16 @@ from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
-from .catalog import Catalog, Column, Index, Table, Trigger, View
+from .catalog import (
+    Catalog,
+    Column,
+    Index,
+    JOURNAL_MODES,
+    PRAGMA_DEFAULTS,
+    Table,
+    Trigger,
+    View,
+)
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
@@ -720,7 +729,7 @@ class Engine:
         if isinstance(statement, ShowStatement):
             return self._show(statement)
         if isinstance(statement, PragmaStatement):
-            return self._pragma(statement)
+            return self._pragma(statement, params)
         if isinstance(statement, AttachStatement):
             return self._attach(statement, params)
         if isinstance(statement, DetachStatement):
@@ -3494,8 +3503,92 @@ class Engine:
         except KeyError:
             return None
 
-    def _pragma(self, statement: PragmaStatement) -> Result:
-        name = statement.name.lower().split(".")[-1]
+    def _pragma_catalog(self, name: str) -> Catalog:
+        if "." not in name:
+            return self.catalog
+        schema = name.rsplit(".", 1)[0].lower()
+        if schema in ("main", "public"):
+            return self.catalog
+        attached = self.catalog.attached.get(schema)
+        if attached is None:
+            raise SQLError(f"unknown database: {schema}", "1")
+        return attached.catalog
+
+    def _pragma_set(
+        self,
+        name: str,
+        value_expression,
+        params,
+        catalog: Catalog,
+    ) -> Result:
+        if "." in name:
+            schema = name.rsplit(".", 1)[0].lower()
+            if schema not in ("main", "public"):
+                raise SQLError(
+                    "PRAGMA setters are limited to the primary collection", "0A000"
+                )
+        name = name.rsplit(".", 1)[-1]
+        if self._transaction is not None:
+            raise SQLError("PRAGMA setters are not supported in a transaction", "0A000")
+        self._write_check("PRAGMA")
+        value = self._eval(value_expression, {}, params)
+        if name in ("user_version", "application_id"):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise SQLError(f"PRAGMA {name} needs an integer", "22023")
+            if not -(2**31) <= value < 2**31:
+                raise SQLError(f"PRAGMA {name} is out of range", "22003")
+        elif name == "journal_mode":
+            if not isinstance(value, str):
+                raise SQLError("PRAGMA journal_mode needs a string", "22023")
+            value = value.lower()
+            if value not in JOURNAL_MODES:
+                raise SQLError(
+                    f"unsupported journal_mode: {value}", "22023"
+                )
+        elif name == "synchronous":
+            if isinstance(value, str):
+                modes = {"off": 0, "normal": 1, "full": 2, "extra": 3}
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or not 0 <= value <= 3
+            ):
+                raise SQLError(
+                    "PRAGMA synchronous needs 0, 1, 2, 3, or a mode name", "22023"
+                )
+        elif name == "foreign_keys":
+            if isinstance(value, str):
+                modes = {
+                    "off": 0,
+                    "on": 1,
+                    "false": 0,
+                    "true": 1,
+                    "no": 0,
+                    "yes": 1,
+                }
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value not in (0, 1)
+            ):
+                raise SQLError(
+                    "PRAGMA foreign_keys needs 0, 1, ON, or OFF", "22023"
+                )
+        else:
+            raise SQLError(f"PRAGMA {name} is read-only", "0A000")
+        catalog.set_pragma(name, value)
+        if name == "journal_mode":
+            return Result(self._pragma_columns(name), ((value,),), "PRAGMA")
+        return Result((), (), "PRAGMA")
+
+    def _pragma(self, statement: PragmaStatement, params) -> Result:
+        full_name = statement.name.lower()
+        name = full_name.split(".")[-1]
+        catalog = self._pragma_catalog(full_name)
+        if statement.setter:
+            return self._pragma_set(full_name, statement.value, params, catalog)
         columns = self._pragma_columns(name)
         if name == "table_info":
             table = self._pragma_table(statement.table)
@@ -3546,12 +3639,22 @@ class Engine:
             )
             return Result(columns, rows, "PRAGMA")
         scalar_values = {
-            "foreign_keys": 0,
-            "journal_mode": "memory",
-            "synchronous": 2,
-            "user_version": 0,
+            "foreign_keys": catalog.pragma(
+                "foreign_keys", PRAGMA_DEFAULTS["foreign_keys"]
+            ),
+            "journal_mode": catalog.pragma(
+                "journal_mode", PRAGMA_DEFAULTS["journal_mode"]
+            ),
+            "synchronous": catalog.pragma(
+                "synchronous", PRAGMA_DEFAULTS["synchronous"]
+            ),
+            "user_version": catalog.pragma(
+                "user_version", PRAGMA_DEFAULTS["user_version"]
+            ),
             "schema_version": 1,
-            "application_id": 0,
+            "application_id": catalog.pragma(
+                "application_id", PRAGMA_DEFAULTS["application_id"]
+            ),
             "page_size": 4096,
             "page_count": max(1, len(self._base_db)),
             "freelist_count": 0,

@@ -473,11 +473,11 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 47 executable cases, 119 steps;
-- `sql/corpus/sqlite/planned.json` - 1 planned feature: SQ12;
+- `sql/corpus/sqlite/corpus.json` - 48 executable cases, 129 steps;
+- `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 47/47 corpus pass;
-- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ12`.
+- `labs/data/sql_corpus_sqlite_receipt.json` - 48/48 corpus pass;
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
 use `{extra:<name>}` to refer to the temporary file for an `extra_tables`
@@ -511,7 +511,9 @@ connection, and `changes()` returns the affected-row count of the last
 a missing table. `table_xinfo`, `foreign_keys`, `journal_mode`, `synchronous`,
 `user_version`, `schema_version`, `application_id`, `page_size`, `page_count`,
 `freelist_count`, `encoding`, `integrity_check`, and `compile_options` are also
-available. Other `PRAGMA` names fail closed with SQLSTATE `0A000`.
+available. SQ12 adds write-side setters for `user_version`, `application_id`,
+`journal_mode`, `synchronous`, and `foreign_keys`. Other `PRAGMA` names fail
+closed with SQLSTATE `0A000`.
 
 SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
 `POST /query` and `POST /execute` always use the SQLite grammar, accept
@@ -601,6 +603,24 @@ connector for it. Attached views are rejected with `0A000` rather than resolved
 against the wrong catalog. The attached handles close on `DETACH` and on session
 close.
 
+SQ12 adds durable documented `PRAGMA` setters:
+
+```sql
+PRAGMA user_version = 7;
+PRAGMA application_id = 12345;
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA foreign_keys = ON;
+```
+
+Values persist in `<database>.pragma.json` and survive a reopen. The setters
+validate their inputs, return the new `journal_mode` as a row, and reject
+read-only stores (`25006`), transactions (`0A000`), and attached schemas
+(`0A000`). `foreign_keys`, `journal_mode`, and `synchronous` are recorded
+compatibility metadata; Mycelium always uses its own WAL and snapshot path, and
+foreign-key constraints are not parsed or enforced. `schema_version` and the
+other catalog PRAGMAs stay read-only.
+
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
@@ -608,7 +628,8 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
 `labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
 `labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
-`labs/reports/SQ11_ATTACH_DATABASE.md`, and
+`labs/reports/SQ11_ATTACH_DATABASE.md`,
+`labs/reports/SQ12_PRAGMA_SETTERS.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`.
 
 

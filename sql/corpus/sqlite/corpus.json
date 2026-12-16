@@ -1786,6 +1786,119 @@
       ]
     },
     {
+      "id": "pragma-setters",
+      "steps": [
+        {
+          "sql": "PRAGMA user_version = 7",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA user_version",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "user_version"
+            ],
+            "rows": [
+              [
+                7
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA application_id = 12345",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA application_id",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "application_id"
+            ],
+            "rows": [
+              [
+                12345
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA journal_mode = WAL",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "journal_mode"
+            ],
+            "rows": [
+              [
+                "wal"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA journal_mode",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "journal_mode"
+            ],
+            "rows": [
+              [
+                "wal"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA synchronous = NORMAL",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA synchronous",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "synchronous"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA foreign_keys = ON",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA foreign_keys",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "foreign_keys"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "completion-create-index",
       "steps": [
         {

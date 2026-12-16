@@ -16,19 +16,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`,
   DDL, JSON1 operators, and window functions. SQLite adds JSON1 `->`/`->>`,
   `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints,
-  `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented read-only
-  `PRAGMA` set. DDL is shared, schema-persisted, and rejected inside a
-  transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and
-  SQLite 47/47; the SQLite plan reports 1 planned, 11 implemented, and 5
-  non-goal features. Tests: `tests/test_sql_completion.py`. Docs:
+  `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA`
+  surface. DDL is shared, schema-persisted, and rejected inside a transaction.
+  The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48;
+  the SQLite plan reports 0 planned, 12 implemented, and 5 non-goal features.
+  Tests: `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`. Docs:
   `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - **SQLite joins the active dialect pipeline (SQ7).** PostgreSQL, MySQL, and
   SQLite now run as one compatibility pipeline in CI. D1 batches execute in one
   transaction and roll back every statement on failure; DDL remains
-  single-statement. The SQLite roadmap adds SQ8 views, SQ9 triggers, SQ10
-  `sql.embedded`, SQ11 `ATTACH DATABASE` over Mycelium snapshots, and SQ12
-  documented `PRAGMA` setters. The D1 receipt is 11/11. ADR-60 records the plan
-  change.
+  single-statement. SQ8-SQ12 followed: views, triggers, `sql.embedded`,
+  `ATTACH DATABASE` over Mycelium snapshots, and durable documented `PRAGMA`
+  setters. The D1 receipt is 11/11. ADR-60 records the plan change.
 - **SQLite views (SQ8).** `CREATE VIEW [IF NOT EXISTS]` and `DROP VIEW [IF
   EXISTS]` are read-only SQLite DDL. Views support optional column aliases,
   nested views, `sqlite_master` rows, durable storage in the schema sidecar,
@@ -58,6 +57,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   cases and 119 steps. Tests: `tests/test_sqlite_attach.py`,
   `tests/test_sqlite_http.py`, `tests/test_http_api.py`. Report:
   `labs/reports/SQ11_ATTACH_DATABASE.md`.
+- **SQLite `PRAGMA` setters (SQ12).** `PRAGMA user_version`,
+  `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept
+  write-side assignments and persist in `<database>.pragma.json` across a
+  reopen. Values are validated; setters return the new `journal_mode` row and
+  reject read-only stores, transactions, and attached schemas. `journal_mode`,
+  `synchronous`, and `foreign_keys` are recorded compatibility metadata, not a
+  change to Mycelium's WAL/snapshot path or a foreign-key enforcement claim.
+  The SQLite corpus grows to 48 cases and 129 steps. Tests:
+  `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`,
+  `tests/test_http_api.py`, `tests/test_sql_embedded.py`. Report:
+  `labs/reports/SQ12_PRAGMA_SETTERS.md`.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL
