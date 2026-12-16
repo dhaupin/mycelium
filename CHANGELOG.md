@@ -18,6 +18,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   0.100 s, and E8-PQ index build from 1.408 s to 0.112 s. Receipt:
   `labs/data/t204_codec_batch.json`; report:
   `labs/reports/T204_CODEC_BATCH.md`.
+- **Batched WAL frame encoding (T205).** `put_many` and `put_many_code` frames
+  now build into one `bytearray`; `None` payloads use a shared prefix, and the
+  internal record carries NumPy vectors and raw code bytes instead of Python
+  float lists and base64 strings. The WAL format and bytes are unchanged.
+  Encoding 5,000 x 64D `put_many` falls from 30.05 ms to 18.64 ms (1.61x),
+  `put_many_code` from 15.00 ms to 3.47 ms (4.32x), and a plain `put_many`
+  write from 92.0 ms to 40.8 ms (2.25x). Receipt:
+  `labs/data/t205_wal_batch.json`; report:
+  `labs/reports/T205_WAL_BATCH.md`.
 - **SQL dialect completion (C8).** PostgreSQL adds `INSERT ... ON CONFLICT`,
   `ILIKE`, `SELECT DISTINCT ON`, JSON1 operators, window functions, aggregate
   `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`,
