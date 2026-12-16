@@ -37,12 +37,12 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan now carries 3
-  planned features, 8 implemented features, and 5 non-goals.
-- **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches) and
-  SQ8 (views) are done, and SQ9-SQ11 cover triggers, `ATTACH DATABASE`, and the
-  documented write-side `PRAGMA` set. Keep PostgreSQL, MySQL, and SQLite
-  corpora green together in CI.
+  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan now carries 2
+  planned features, 9 implemented features, and 5 non-goals.
+- **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
+  SQ8 (views), and SQ9 (triggers) are done, and SQ10-SQ11 cover `ATTACH
+  DATABASE` and the documented write-side `PRAGMA` set. Keep PostgreSQL,
+  MySQL, and SQLite corpora green together in CI.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
 
 ## Completion scope
@@ -104,7 +104,7 @@ SQL is the first door.
 | L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
 | L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
 | L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire; SQLite D1 HTTP | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; SQLite D1 `/query`/`/execute` done with atomic batches; TLS at the proxy |
-| L5 | full SQL standard, stored procedures, foreign keys | not planned; SQLite triggers are tracked as SQ9 |
+| L5 | full SQL standard, stored procedures, foreign keys | not planned; SQLite triggers are implemented as SQ9 |
 
 Each level is a contract. Do not advertise L2 because the parser accepts a
 query; advertise only what the planner and executor can run correctly.
@@ -141,7 +141,7 @@ format.
 
 | Dialect | Why | First use |
 | --- | --- | --- |
-| SQLite | embedded/local, Cloudflare D1, single-file mental model | active lane: `PRD_SQLITE.md`; SQ9 next |
+| SQLite | embedded/local, Cloudflare D1, single-file mental model | active lane: `PRD_SQLITE.md`; SQ10 next |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
 | MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter and wire door live; prepared statements certified |
 | Redshift | AWS warehouse SQL | later |
@@ -183,8 +183,8 @@ MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
 C7b hardening is done (T187): prepared statements, the TLS proxy policy,
 `COM_FIELD_LIST`, and a small `information_schema` / `SHOW VARIABLES` surface.
 The SQLite/D1 lane passes its 46-case corpus and the 11-check D1 receipt; SQ7
-atomic batches and SQ8 views are done, and SQ9-SQ11 are planned. Redshift,
-Athena, and Spark stay behind the three active dialects.
+atomic batches, SQ8 views, and SQ9 triggers are done; SQ10-SQ11 are planned.
+Redshift, Athena, and Spark stay behind the three active dialects.
 
 Before we commit to AWS compatibility, decide:
 
@@ -441,7 +441,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 46/46 corpus, D1 HTTP 11/11, SQ0-SQ8 complete in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | done: 46/46 corpus, D1 HTTP 11/11, SQ0-SQ9 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py` |
 
 ## Open questions
@@ -490,7 +490,7 @@ python -m experiments.mysql_prepared_receipt
 python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 46/46 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 46 cases, 115 steps, 3 planned, 8 implemented, 5 unsupported
+# sqlite SQ0: 46 cases, 115 steps, 2 planned, 9 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 11/11 passed, 0 failed
 ```

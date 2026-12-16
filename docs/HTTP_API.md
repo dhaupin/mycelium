@@ -173,9 +173,9 @@ contains one page per entry. SQ7 executes the whole batch in one transaction:
 every statement commits together or rolls back on the first failure, and later
 statements see earlier writes. DDL is accepted only as a single statement; a
 batch containing DDL fails with `0A000`. `CREATE VIEW` and `DROP VIEW` are DDL:
-they work as a single statement and are rejected in a batch. A transaction
-statement (`BEGIN`, `COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or
-`EXPLAIN` is rejected with
+they work as a single statement and are rejected in a batch. `CREATE TRIGGER`
+and `DROP TRIGGER` follow the same rule. A transaction statement (`BEGIN`,
+`COMMIT`, `SAVEPOINT`), `SHOW`, `SET`, `DISCARD`, or `EXPLAIN` is rejected with
 the D1 error shape. Writes need `write` or `admin` scope and a writable
 database; a read-only server answers `403` with `success: false`.
 

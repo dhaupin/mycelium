@@ -3,13 +3,6 @@
   "dialect": "sqlite",
   "features": [
     {
-      "id": "triggers",
-      "status": "planned",
-      "gate": "SQ9",
-      "reason": "Add single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with DROP TRIGGER. Recursive trigger execution and arbitrary trigger bodies are not planned.",
-      "sql": "CREATE TRIGGER documents_touch AFTER UPDATE ON documents BEGIN SELECT 1; END"
-    },
-    {
       "id": "attach-database",
       "status": "planned",
       "gate": "SQ10",

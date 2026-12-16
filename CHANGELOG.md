@@ -19,7 +19,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented read-only
   `PRAGMA` set. DDL is shared, schema-persisted, and rejected inside a
   transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and
-  SQLite 46/46; the SQLite plan reports 3 planned, 8 implemented, and 5
+  SQLite 46/46; the SQLite plan reports 2 planned, 9 implemented, and 5
   non-goal features. Tests: `tests/test_sql_completion.py`. Docs:
   `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - **SQLite joins the active dialect pipeline (SQ7).** PostgreSQL, MySQL, and
@@ -33,6 +33,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   nested views, `sqlite_master` rows, durable storage in the schema sidecar,
   and fail closed on cycles. D1 accepts view DDL as a single statement and
   rejects it in a batch. Tests: `tests/test_sqlite_views.py`.
+- **SQLite triggers (SQ9).** `CREATE TRIGGER [IF NOT EXISTS]` and `DROP
+  TRIGGER [IF EXISTS]` add single-statement `BEFORE`/`AFTER` triggers for
+  `INSERT`, `UPDATE`, and `DELETE`. Triggers support `WHEN`, `NEW`/`OLD` row
+  references, `sqlite_master` rows, durable schema storage, and self-recursion
+  suppression. D1 accepts trigger DDL as a single statement and rejects it in a
+  batch. Tests: `tests/test_sqlite_triggers.py`.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL

@@ -167,9 +167,11 @@ send the same JSON text through `$1`.
   latency, tag, and search-explain fields.
 
 Every other statement fails with a SQLSTATE error. Recursive CTEs, `LATERAL`,
-`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, triggers, and full-text search
-are not supported. The SQLite lane adds read-only views; PostgreSQL and MySQL
-reject `CREATE VIEW`. Writes autocommit outside a transaction block.
+`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, multi-statement triggers,
+`INSTEAD OF` triggers, `UPDATE OF` triggers, and full-text search are not
+supported. The SQLite lane adds read-only views and single-statement triggers;
+PostgreSQL and MySQL reject both DDL forms. Writes autocommit outside a
+transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -469,10 +471,10 @@ part of the MySQL adapter. The SQLite dialect is implemented for the committed
 corpus:
 
 - `sql/corpus/sqlite/corpus.json` - 46 executable cases, 115 steps;
-- `sql/corpus/sqlite/planned.json` - 3 planned features: SQ9-SQ11;
+- `sql/corpus/sqlite/planned.json` - 2 planned features: SQ10-SQ11;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 46/46 corpus pass;
-- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ9`.
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ10`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
 dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
@@ -542,12 +544,21 @@ row from `sqlite_master`/`sqlite_schema`, and supports nested views. `DROP VIEW
 cannot be a write target, and `CREATE TEMP VIEW` stays in memory. D1 accepts
 view DDL as a single statement and rejects it in a batch.
 
+SQ9 adds single-statement triggers. `CREATE TRIGGER [IF NOT EXISTS] name
+[BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW] [WHEN ...] BEGIN
+<one INSERT, UPDATE, DELETE, or SELECT>; END` stores the definition in the
+schema sidecar, returns a `type = 'trigger'` row from `sqlite_master`, and
+supports `NEW`/`OLD` row references. `DROP TRIGGER [IF EXISTS]` removes it. A
+trigger does not recursively invoke itself; a `CREATE TEMP TRIGGER` stays in
+memory. D1 accepts trigger DDL as a single statement and rejects it in a batch.
+
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
-`labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`, and
+`labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
+`labs/reports/SQ9_SQLITE_TRIGGERS.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`.
 
 

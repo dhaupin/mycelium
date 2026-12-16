@@ -45,7 +45,7 @@ jobs:
       - run: python -m experiments.sql_corpus --dialect sqlite
       - run: python -m experiments.sqlite_corpus
       - run: python -m experiments.sqlite_http_receipt
-      - run: python -m pytest -q tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sqlite_corpus.py tests/test_sqlite_http.py tests/test_sqlite_views.py
+      - run: python -m pytest -q tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sqlite_corpus.py tests/test_sqlite_http.py tests/test_sqlite_views.py tests/test_sqlite_triggers.py
 
   windows:
     # The pure-Python install is the Windows path. Run the full contract suite

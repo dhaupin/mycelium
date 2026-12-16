@@ -55,10 +55,16 @@
   "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T01:40:35+00:00",
+  "generated_at": "2026-12-16T02:25:05+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
+      {
+        "id": "triggers",
+        "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",
+        "sql": "CREATE TRIGGER audit_title AFTER UPDATE ON documents WHEN OLD.title != NEW.title BEGIN UPDATE documents SET audit = NEW.title WHERE id = NEW.id; END",
+        "status": "done"
+      },
       {
         "id": "views",
         "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",
@@ -109,10 +115,10 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "a72c49f0bb0de59f7804685cc256849a18e7bbde56e8ce88ec88c38239489134",
-    "total": 8
+    "sha256": "9e077f17931bd2a0cfd33e450b6fb69ca9ab17c1dbfe9a8efd0844670642c1a2",
+    "total": 9
   },
-  "next_gate": "SQ9",
+  "next_gate": "SQ10",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
@@ -125,17 +131,9 @@
   "planned": {
     "by_gate": {
       "SQ10": 1,
-      "SQ11": 1,
-      "SQ9": 1
+      "SQ11": 1
     },
     "features": [
-      {
-        "gate": "SQ9",
-        "id": "triggers",
-        "reason": "Add single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with DROP TRIGGER. Recursive trigger execution and arbitrary trigger bodies are not planned.",
-        "sql": "CREATE TRIGGER documents_touch AFTER UPDATE ON documents BEGIN SELECT 1; END",
-        "status": "planned"
-      },
       {
         "gate": "SQ10",
         "id": "attach-database",
@@ -152,8 +150,8 @@
       }
     ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "be6536d412a222540fe795584f15ea6fb2b384ceb36c103c968110baddbe82d5",
-    "total": 3
+    "sha256": "ae92058c4eb39edb3b4d10c5ff221952241369fbfa9b2cffcd7ff691b4352c84",
+    "total": 2
   },
   "unsupported": {
     "by_status": {

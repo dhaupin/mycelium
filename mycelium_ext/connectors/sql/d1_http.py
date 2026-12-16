@@ -9,10 +9,12 @@ from ...adapters.sql.parser import (
     AlterTableStatement,
     CreateIndexStatement,
     CreateTableStatement,
+    CreateTriggerStatement,
     CreateViewStatement,
     DeleteStatement,
     DiscardStatement,
     DropTableStatement,
+    DropTriggerStatement,
     DropViewStatement,
     ExplainStatement,
     InsertStatement,
@@ -38,6 +40,8 @@ D1_DDL_STATEMENTS = (
     AlterTableStatement,
     CreateViewStatement,
     DropViewStatement,
+    CreateTriggerStatement,
+    DropTriggerStatement,
     TruncateStatement,
 )
 D1_WRITE_STATEMENTS = (InsertStatement, UpdateStatement, DeleteStatement) + (

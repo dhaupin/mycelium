@@ -22,7 +22,7 @@ from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
 from .sqlite.affinity import affinity_for
-from .catalog import Catalog, Column, Index, Table, View
+from .catalog import Catalog, Column, Index, Table, Trigger, View
 from .types import (
     OID_BOOL,
     OID_FLOAT8,
@@ -41,9 +41,11 @@ from .parser import (
     ColumnRef,
     CreateIndexStatement,
     CreateTableStatement,
+    CreateTriggerStatement,
     CreateViewStatement,
     DeleteStatement,
     DropTableStatement,
+    DropTriggerStatement,
     DropViewStatement,
     Exists,
     ExplainStatement,
@@ -553,6 +555,9 @@ class Engine:
         self._cte_scope: dict[str, Materialized] = {}
         self._affinity_cache: dict[str, str] | None = None
         self._view_stack: set[str] = set()
+        self._trigger_rows: list[dict] = []
+        self._trigger_stack: list[str] = []
+        self._trigger_depth = 0
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
@@ -689,6 +694,10 @@ class Engine:
             return self._create_view(statement)
         if isinstance(statement, DropViewStatement):
             return self._drop_view(statement)
+        if isinstance(statement, CreateTriggerStatement):
+            return self._create_trigger(statement)
+        if isinstance(statement, DropTriggerStatement):
+            return self._drop_trigger(statement)
         if isinstance(statement, CreateIndexStatement):
             return self._create_index(statement)
         if isinstance(statement, AlterTableStatement):
@@ -956,6 +965,101 @@ class Engine:
         self.catalog.remove_view(name)
         return Result((), (), "DROP VIEW")
 
+    def _trigger_statement(self, trigger: Trigger) -> CreateTriggerStatement:
+        if trigger.statement is None:
+            parsed = parse(trigger.sql, self.adapter)
+            if not isinstance(parsed, CreateTriggerStatement):
+                raise SQLError(
+                    f"trigger definition is not a CREATE TRIGGER: {trigger.name}",
+                    "42P01",
+                )
+            trigger.statement = parsed
+        return trigger.statement
+
+    def _create_trigger(self, statement: CreateTriggerStatement) -> Result:
+        self._write_check("CREATE TRIGGER")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self.catalog.tables.get(statement.table.lower().split(".")[-1])
+        if table is None:
+            if self.catalog.has_view(statement.table):
+                raise SQLError("triggers on views are not supported", "0A000")
+            raise SQLError(
+                f"relation does not exist: {statement.table}", "42P01"
+            )
+        if self.catalog.has_trigger(statement.name):
+            if statement.if_not_exists:
+                return Result((), (), "CREATE TRIGGER")
+            raise SQLError(
+                f"trigger {statement.name} already exists", "42P07"
+            )
+        trigger = Trigger(
+            statement.name,
+            table.name,
+            statement.timing,
+            statement.event,
+            statement.sql,
+            statement=statement,
+            temporary=statement.temporary,
+        )
+        self.catalog.add_trigger(trigger)
+        self.catalog.save_schema()
+        return Result((), (), "CREATE TRIGGER")
+
+    def _drop_trigger(self, statement: DropTriggerStatement) -> Result:
+        self._write_check("DROP TRIGGER")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        if not self.catalog.has_trigger(statement.name):
+            if statement.if_exists:
+                return Result((), (), "DROP TRIGGER")
+            raise SQLError(
+                f"trigger does not exist: {statement.name}", "42P01"
+            )
+        self.catalog.remove_trigger(statement.name)
+        return Result((), (), "DROP TRIGGER")
+
+    def _trigger_row(self, table: Table, old, new) -> dict:
+        row = {}
+        for alias, values in (("old", old), ("new", new)):
+            for column in table.columns:
+                row[_qualify(alias, column.name)] = (
+                    None if values is None else values.get(column.name)
+                )
+        return row
+
+    def _fire_triggers(self, table, timing, event, old, new, params) -> None:
+        triggers = [
+            trigger
+            for trigger in self.catalog.triggers_for(table.name)
+            if trigger.timing == timing and trigger.event == event
+        ]
+        if not triggers:
+            return
+        row = self._trigger_row(table, old, new)
+        for trigger in triggers:
+            key = trigger.name.lower()
+            if key in self._trigger_stack:
+                continue
+            statement = self._trigger_statement(trigger)
+            if statement.when is not None and not self._truth(
+                self._eval(statement.when, row, params)
+            ):
+                continue
+            if self._trigger_depth >= 32:
+                raise SQLError(
+                    "trigger recursion limit exceeded", "54001"
+                )
+            self._trigger_depth += 1
+            self._trigger_stack.append(key)
+            self._trigger_rows.append(row)
+            try:
+                self._run_statement(statement.body, params)
+            finally:
+                self._trigger_rows.pop()
+                self._trigger_stack.pop()
+                self._trigger_depth -= 1
+
     def _create_index(self, statement: CreateIndexStatement) -> Result:
         self._write_check("CREATE INDEX")
         if self._transaction is not None:
@@ -1060,6 +1164,7 @@ class Engine:
         keys = [item.key for item in page.items]
         if keys:
             self._base_db.delete_many(keys)
+        self.catalog.remove_triggers_for(table.name)
         self.catalog.remove(table.name)
         return Result((), (), "DROP TABLE")
 
@@ -1253,8 +1358,14 @@ class Engine:
                 params,
                 tag,
             )
-        for key, vector, payload, _ in prepared:
+        for key, vector, payload, result_row in prepared:
+            self._fire_triggers(
+                table, "before", "insert", None, result_row, params
+            )
             self.db.put(key, vector, payload)
+            self._fire_triggers(
+                table, "after", "insert", None, result_row, params
+            )
         if prepared:
             self._last_insert_rowid = self._display_key(table, prepared[-1][0])
         self._last_changes = len(prepared)
@@ -1314,19 +1425,31 @@ class Engine:
                             "23502",
                         )
             prepared.append(
-                (key, vector, payload, {**payload, table.key: key, table.vector: vector})
+                (
+                    key,
+                    vector,
+                    payload,
+                    row,
+                    {**payload, table.key: key, table.vector: vector},
+                )
             )
         result = None
         if statement.returning is not None:
             result = self._returning_result(
                 table,
                 statement.returning,
-                [row for _, _, _, row in prepared],
+                [item[4] for item in prepared],
                 params,
                 f"UPDATE {len(prepared)}",
             )
-        for key, vector, payload, _ in prepared:
+        for key, vector, payload, old_row, new_row in prepared:
+            self._fire_triggers(
+                table, "before", "update", old_row, new_row, params
+            )
             self.db.put(key, vector, payload)
+            self._fire_triggers(
+                table, "after", "update", old_row, new_row, params
+            )
         self._last_changes = len(prepared)
         if result is not None:
             return result
@@ -1349,10 +1472,18 @@ class Engine:
             result = self._returning_result(
                 table, statement.returning, rows, params, f"DELETE {len(keys)}"
             )
+        for row in rows:
+            self._fire_triggers(
+                table, "before", "delete", row, None, params
+            )
         delete_many = getattr(self.db, "delete_many_count", None)
         deleted = (
             delete_many(keys) if delete_many is not None else self.db.delete_many(keys)
         )
+        for row in rows:
+            self._fire_triggers(
+                table, "after", "delete", row, None, params
+            )
         self._last_changes = deleted
         if result is not None:
             return replace(result, tag=f"DELETE {deleted}")
@@ -1436,6 +1567,18 @@ class Engine:
                     view.name,
                     0,
                     view.sql or f"CREATE VIEW {view.name} AS ...",
+                )
+            )
+        for trigger in sorted(
+            self.catalog.triggers.values(), key=lambda item: item.name
+        ):
+            rows.append(
+                (
+                    "trigger",
+                    trigger.name,
+                    trigger.table,
+                    0,
+                    trigger.sql or f"CREATE TRIGGER {trigger.name} ...",
                 )
             )
         return names, rows
@@ -2736,6 +2879,10 @@ class Engine:
         found, value = self._lookup_row(row, name)
         if found:
             return value
+        for trigger_row in reversed(self._trigger_rows):
+            found, value = self._lookup_row(trigger_row, name)
+            if found:
+                return value
         for outer in reversed(self._outer_rows):
             found, value = self._lookup_row(outer, name)
             if found:

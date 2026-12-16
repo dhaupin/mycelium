@@ -72,6 +72,14 @@ KEYWORDS = {
     "RETURNING",
     "CREATE",
     "VIEW",
+    "TRIGGER",
+    "BEFORE",
+    "AFTER",
+    "INSTEAD",
+    "FOR",
+    "EACH",
+    "OF",
+    "STATEMENT",
     "TEMP",
     "TEMPORARY",
     "DROP",
@@ -529,6 +537,25 @@ class DropViewStatement:
 
 
 @dataclass(frozen=True)
+class CreateTriggerStatement:
+    name: str
+    table: str
+    timing: str
+    event: str
+    when: object | None
+    body: object
+    if_not_exists: bool = False
+    temporary: bool = False
+    sql: str = ""
+
+
+@dataclass(frozen=True)
+class DropTriggerStatement:
+    name: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
 class CreateIndexStatement:
     index: str
     table: str
@@ -780,8 +807,10 @@ class Parser:
         temporary = self.match_keyword("TEMP") or self.match_keyword("TEMPORARY")
         if self.match_keyword("VIEW"):
             return self.parse_create_view(temporary)
+        if self.match_keyword("TRIGGER"):
+            return self.parse_create_trigger(temporary)
         if temporary:
-            raise SQLSyntaxError("CREATE TEMPORARY requires VIEW")
+            raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
         if not self.match_keyword("TABLE"):
             raise SQLSyntaxError(
                 "only CREATE TABLE, CREATE INDEX, and CREATE VIEW are supported"
@@ -898,6 +927,68 @@ class Parser:
         return CreateViewStatement(
             name,
             query,
+            if_not_exists,
+            temporary,
+            self.source or "",
+        )
+
+    def parse_create_trigger(self, temporary: bool) -> CreateTriggerStatement:
+        if not self.adapter.supports_create_trigger():
+            raise SQLSyntaxError(
+                f"CREATE TRIGGER is not supported by the {self.dialect.name} dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        name = self.parse_identifier()
+        timing = "before"
+        if self.match_keyword("BEFORE"):
+            timing = "before"
+        elif self.match_keyword("AFTER"):
+            timing = "after"
+        elif self.match_keyword("INSTEAD"):
+            self.expect_keyword("OF")
+            raise SQLSyntaxError("INSTEAD OF triggers are not supported")
+        if self.match_keyword("INSERT"):
+            event = "insert"
+        elif self.match_keyword("UPDATE"):
+            if self.match_keyword("OF"):
+                raise SQLSyntaxError("UPDATE OF triggers are not supported")
+            event = "update"
+        elif self.match_keyword("DELETE"):
+            event = "delete"
+        else:
+            raise SQLSyntaxError(
+                "CREATE TRIGGER needs INSERT, UPDATE, or DELETE"
+            )
+        self.expect_keyword("ON")
+        table = self.parse_identifier()
+        if self.match_keyword("FOR"):
+            self.expect_keyword("EACH")
+            if not self.match_keyword("ROW"):
+                raise SQLSyntaxError("FOR EACH STATEMENT is not supported")
+        when = None
+        if self.match_keyword("WHEN"):
+            when = self.parse_expression()
+        self.expect_keyword("BEGIN")
+        body = self._parse_statement()
+        if not isinstance(
+            body, (InsertStatement, UpdateStatement, DeleteStatement, SelectStatement)
+        ):
+            raise SQLSyntaxError(
+                "trigger bodies support one INSERT, UPDATE, DELETE, or SELECT"
+            )
+        self.expect_keyword("END")
+        self.match("PUNCT", ";")
+        return CreateTriggerStatement(
+            name,
+            table,
+            timing,
+            event,
+            when,
+            body,
             if_not_exists,
             temporary,
             self.source or "",
@@ -1058,6 +1149,16 @@ class Parser:
 
     def parse_drop(self):
         self.expect_keyword("DROP")
+        if self.match_keyword("TRIGGER"):
+            if not self.adapter.supports_create_trigger():
+                raise SQLSyntaxError(
+                    f"DROP TRIGGER is not supported by the {self.dialect.name} dialect"
+                )
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            return DropTriggerStatement(self.parse_identifier(), if_exists)
         if self.match_keyword("VIEW"):
             if not self.adapter.supports_create_view():
                 raise SQLSyntaxError(

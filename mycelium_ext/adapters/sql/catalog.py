@@ -60,6 +60,17 @@ class View:
 
 
 @dataclass
+class Trigger:
+    name: str
+    table: str
+    timing: str
+    event: str
+    sql: str
+    statement: object | None = field(default=None, repr=False, compare=False)
+    temporary: bool = False
+
+
+@dataclass
 class Table:
     name: str
     key: str
@@ -137,6 +148,7 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
 class Catalog:
     tables: dict[str, Table] = field(default_factory=dict)
     views: dict[str, View] = field(default_factory=dict)
+    triggers: dict[str, Trigger] = field(default_factory=dict)
     schema_path: Path | None = None
 
     @classmethod
@@ -185,6 +197,36 @@ class Catalog:
         self.views.pop(name.lower().split(".")[-1], None)
         self.save_schema()
 
+    def add_trigger(self, trigger: Trigger) -> None:
+        self.triggers[trigger.name.lower()] = trigger
+
+    def trigger(self, name: str) -> Trigger:
+        key = name.lower().split(".")[-1]
+        if key not in self.triggers:
+            raise KeyError(name)
+        return self.triggers[key]
+
+    def has_trigger(self, name: str) -> bool:
+        return name.lower().split(".")[-1] in self.triggers
+
+    def remove_trigger(self, name: str) -> None:
+        self.triggers.pop(name.lower().split(".")[-1], None)
+        self.save_schema()
+
+    def triggers_for(self, table: str) -> list[Trigger]:
+        key = table.lower().split(".")[-1]
+        return [
+            trigger
+            for trigger in self.triggers.values()
+            if trigger.table.lower().split(".")[-1] == key
+        ]
+
+    def remove_triggers_for(self, table: str) -> None:
+        key = table.lower().split(".")[-1]
+        for name, trigger in list(self.triggers.items()):
+            if trigger.table.lower().split(".")[-1] == key:
+                del self.triggers[name]
+
     def remove(self, name: str) -> None:
         self.tables.pop(name.lower().split(".")[-1], None)
         self.save_schema()
@@ -197,10 +239,27 @@ class Catalog:
             for view in sorted(self.views.values(), key=lambda item: item.name)
             if not view.temporary
         ]
+        triggers = [
+            {
+                "name": trigger.name,
+                "table": trigger.table,
+                "timing": trigger.timing,
+                "event": trigger.event,
+                "sql": trigger.sql,
+            }
+            for trigger in sorted(self.triggers.values(), key=lambda item: item.name)
+            if not trigger.temporary
+        ]
         primary = [table for table in self.tables.values() if table.db is None]
         if not primary:
             self._write_schema(
-                {"version": 1, "table": None, "dropped": True, "views": views}
+                {
+                    "version": 1,
+                    "table": None,
+                    "dropped": True,
+                    "views": views,
+                    "triggers": triggers,
+                }
             )
             return
         if len(primary) != 1:
@@ -234,6 +293,7 @@ class Catalog:
                 "without_rowid": table.without_rowid,
                 "autoincrement": table.autoincrement,
                 "views": views,
+                "triggers": triggers,
             }
         )
 
@@ -260,6 +320,7 @@ class Catalog:
                 f"cannot read SQL schema {self.schema_path}: bad version"
             )
         self._load_views(data)
+        self._load_triggers(data)
         if data.get("dropped") is True:
             self.tables.pop(table_name.lower(), None)
             return
@@ -371,6 +432,41 @@ class Catalog:
                 f"cannot read SQL schema {self.schema_path}: missing key or vector"
             ) from None
         self.add(table)
+
+    def _load_triggers(self, data: dict) -> None:
+        specs = data.get("triggers", [])
+        if not isinstance(specs, list):
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad triggers"
+            )
+        for spec in specs:
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad trigger"
+                )
+            name = spec.get("name")
+            table = spec.get("table")
+            timing = spec.get("timing")
+            event = spec.get("event")
+            sql = spec.get("sql")
+            if (
+                not isinstance(name, str)
+                or not name
+                or not isinstance(table, str)
+                or not table
+                or timing not in ("before", "after")
+                or event not in ("insert", "update", "delete")
+                or not isinstance(sql, str)
+                or not sql.strip()
+            ):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad trigger"
+                )
+            if table.lower().split(".")[-1] not in self.tables:
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: trigger table missing"
+                )
+            self.add_trigger(Trigger(name, table, timing, event, sql))
 
     def _load_views(self, data: dict) -> None:
         specs = data.get("views", [])

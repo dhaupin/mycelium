@@ -3,6 +3,12 @@
   "dialect": "sqlite",
   "features": [
     {
+      "id": "triggers",
+      "status": "done",
+      "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",
+      "sql": "CREATE TRIGGER audit_title AFTER UPDATE ON documents WHEN OLD.title != NEW.title BEGIN UPDATE documents SET audit = NEW.title WHERE id = NEW.id; END"
+    },
+    {
       "id": "views",
       "status": "done",
       "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",

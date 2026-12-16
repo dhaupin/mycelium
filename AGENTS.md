@@ -944,7 +944,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
   PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan now carries
-  3 planned features, 8 implemented features, and 5 non-goals. Tests:
+  2 planned features, 9 implemented features, and 5 non-goals. Tests:
   `tests/test_sql_completion.py`;
   docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - T199: SQ8 adds read-only SQLite views. `CREATE VIEW [IF NOT EXISTS] name
@@ -953,6 +953,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   view`, support nested views and column aliases, and fail closed on cycles.
   D1 accepts view DDL as a single statement and rejects it in a batch. Tests:
   `tests/test_sqlite_views.py`; report: `labs/reports/SQ8_SQLITE_VIEWS.md`.
+- T200: SQ9 adds single-statement SQLite triggers. `CREATE TRIGGER [IF NOT
+  EXISTS] name [BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW]
+  [WHEN ...] BEGIN <one DML or SELECT>; END` supports `NEW`/`OLD`, persists in
+  `<database>.schema.json`, appears in `sqlite_master` as `type = trigger`, and
+  does not recursively invoke itself. `DROP TRIGGER [IF EXISTS]` removes it.
+  D1 accepts trigger DDL as a single statement and rejects it in a batch.
+  Tests: `tests/test_sqlite_triggers.py`; report:
+  `labs/reports/SQ9_SQLITE_TRIGGERS.md`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
@@ -1342,8 +1350,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ8: the SQLite dialect is registered, the 46-case corpus passes 46/46,
-  D1 batches are atomic, and read-only views are supported. `SQLITE` enables `?`/`?NNN` and named parameters, block
+- SQ0-SQ9: the SQLite dialect is registered, the 46-case corpus passes 46/46,
+  D1 batches are atomic, read-only views are supported, and single-statement
+  triggers fire with `WHEN` and `NEW`/`OLD`. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
@@ -1382,10 +1391,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. SQ7 is the active SQLite
-  gate: SQ9-SQ11 for triggers, `ATTACH DATABASE`, and documented `PRAGMA`
-  setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ8
-  are closed; SQ9-SQ11 are next.
+  gate: SQ10-SQ11 for `ATTACH DATABASE` and documented `PRAGMA` setters. SQ5
+  merged at `eec0610` (#100).
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ9
+  are closed; SQ10-SQ11 are next.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and
