@@ -88,7 +88,9 @@ For search-only fanout, `--graph-index-only` uses
 keys, and payloads and skips the decoded vector list. All eight 10M shards then
 fit in 8.76 GB and give 2.48 ms p50 and 388.43 QPS; batch gives 1.69 ms and
 593.03 QPS. `get()` and `nearest(keys=...)` raise in this mode, and a non-empty
-WAL is refused.
+WAL is refused. The product shard handles expose the same load:
+`ShardedDB(..., readonly=True, load_vectors=False, search_workers=8)` and
+`VectorShardedDB.open(..., load_vectors=False)`.
 
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
 Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
