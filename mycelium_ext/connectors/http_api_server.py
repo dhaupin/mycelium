@@ -372,6 +372,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             self._error(408, "request timeout", "57014")
         except (ValueError, TypeError, KeyError) as error:
             self._error(400, str(error), "22023")
+        except RecursionError:
+            self._error(400, "request nesting is too deep", "54001")
         except Exception as error:
             self._error(500, f"{type(error).__name__}: {error}", "XX000")
 
@@ -937,6 +939,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             data = json.loads(raw, parse_constant=_reject_constant)
         except json.JSONDecodeError as error:
             raise ValueError(f"invalid JSON: {error.msg}") from error
+        except RecursionError as error:
+            raise ValueError("JSON nesting is too deep") from error
         if not isinstance(data, dict) and not (
             allow_list and isinstance(data, list)
         ):

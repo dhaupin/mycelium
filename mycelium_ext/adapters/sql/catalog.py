@@ -187,17 +187,20 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
         for name, value in row.items():
             if name.lower() in reserved:
                 continue
-            if name not in types:
+            if name not in nullable:
                 order.append(name)
-                types[name] = _sql_type(value)
                 nullable[name] = value is None
-            else:
-                types[name] = _merge_type(types[name], _sql_type(value))
+                if value is not None:
+                    types[name] = _sql_type(value)
+            elif value is not None:
+                types[name] = _merge_type(
+                    types.get(name, _sql_type(value)), _sql_type(value)
+                )
             if value is None:
                 nullable[name] = True
     columns = [Column(key, "text", False), Column(vector, "vector", False)]
     for name in order:
-        columns.append(Column(name, types[name], nullable.get(name, True)))
+        columns.append(Column(name, types.get(name, "text"), nullable.get(name, True)))
     return columns
 
 

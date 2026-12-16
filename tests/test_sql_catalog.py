@@ -162,3 +162,29 @@ def test_pg_catalog_is_read_only(engine):
             "INSERT INTO pg_catalog.pg_index (indexrelid, indrelid) "
             "VALUES (1, 2)"
         )
+
+
+def test_null_payload_values_do_not_change_inferred_numeric_type(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "nulls.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0], {"price": 10, "empty": None})
+    db.put("b", [0, 1], {"price": None, "empty": None})
+    db.put("c", [0, 0], {"price": 30, "empty": None})
+    try:
+        catalog = Catalog.from_store(db)
+        columns = {column.name: column for column in catalog.table("documents").columns}
+        assert columns["price"].data_type == "bigint"
+        assert columns["empty"].data_type == "text"
+        for dialect in ("postgres", "sqlite"):
+            result = Engine(db, catalog, dialect=dialect).execute(
+                "SELECT id FROM documents WHERE price >= 20 ORDER BY id"
+            )
+            assert result.rows == (("c",),)
+    finally:
+        db.close()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..dialect import SQLITE
-from ..base import SqlAdapter
+from ..base import SqlAdapter, numeric_value
 from ..errors import SQLError
 from .affinity import (
     BLOB,
@@ -13,6 +13,7 @@ from .affinity import (
     TEXT,
     affinity_for,
     apply_sqlite_affinity,
+    sqlite_cast,
     sqlite_compare,
 )
 
@@ -72,12 +73,27 @@ class SQLiteAdapter(SqlAdapter):
     def supports_payload_range_pushdown(self) -> bool:
         return False
 
+    def truth(self, value):
+        if value is None:
+            return None
+        return bool(numeric_value(value))
+
+    def numeric_operand(self, value):
+        return numeric_value(value)
+
     def coerce_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
         if data_type.lower() == "vector":
             raise SQLError("vector values are handled separately", "22000")
         return apply_sqlite_affinity(value, declared_type or data_type)
+
+    def cast_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        if data_type.lower() == "vector":
+            raise SQLError("vector values are handled separately", "22000")
+        return sqlite_cast(value, declared_type or data_type)
 
     def compare_values(
         self,

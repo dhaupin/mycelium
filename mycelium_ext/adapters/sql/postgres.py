@@ -2,10 +2,36 @@
 
 from __future__ import annotations
 
+import math
+
 from .dialect import POSTGRES
 from .base import SqlAdapter
+from .errors import SQLError
+
 
 class PostgresAdapter(SqlAdapter):
+    def integer_modulo(self) -> bool:
+        return False
+
+    def cast_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        if data_type.lower() in ("bigint", "integer", "smallint"):
+            number = self.numeric_operand(value)
+            if isinstance(number, float):
+                if not math.isfinite(number):
+                    raise SQLError("integer out of range", "22003")
+                number = (
+                    math.floor(number + 0.5)
+                    if number >= 0
+                    else math.ceil(number - 0.5)
+                )
+            number = int(number)
+            if not -(2**63) <= number <= 2**63 - 1:
+                raise SQLError("integer out of range", "22003")
+            return number
+        return super().cast_value(value, data_type, declared_type)
+
     def supports_on_conflict(self) -> bool:
         return True
 

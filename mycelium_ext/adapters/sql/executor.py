@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import numbers
 import os
 import re
@@ -21,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from mycelium.db import MyceliumDB
-from .base import resolve_sql_adapter
+from .base import numeric_value, resolve_sql_adapter
 from .errors import SQLError
 from .planner import build_select_plan
 from mycelium.search_budget import SearchBudget
@@ -53,6 +54,7 @@ from .parser import (
     AttachStatement,
     Binary,
     CaseExpr,
+    Cast,
     CTE,
     ColumnRef,
     CreateIndexStatement,
@@ -259,6 +261,8 @@ def _is_aggregate(expression) -> bool:
         if expression.name.lower().split(".")[-1] in AGGREGATES:
             return True
         return any(_is_aggregate(argument) for argument in expression.args)
+    if isinstance(expression, Cast):
+        return _is_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _is_aggregate(expression.left) or _is_aggregate(expression.right)
     if isinstance(expression, Unary):
@@ -287,6 +291,8 @@ def _iter_windows(expression):
         yield from _iter_windows(expression.right)
     elif isinstance(expression, Unary):
         yield from _iter_windows(expression.operand)
+    elif isinstance(expression, Cast):
+        yield from _iter_windows(expression.expression)
     elif isinstance(expression, (ListExpr, TupleExpr)):
         for value in expression.values:
             yield from _iter_windows(value)
@@ -305,6 +311,8 @@ def _value_key(value):
         return ("ndarray", value.dtype.str, value.shape, value.tobytes())
     if isinstance(value, (dict, list)):
         return json.dumps(value, sort_keys=True)
+    if isinstance(value, (int, float)):
+        return ("number", value)
     try:
         hash(value)
     except TypeError:
@@ -412,6 +420,8 @@ def _columns_outside_aggregate(expression) -> list[str]:
         return names
     if isinstance(expression, ColumnRef):
         return [expression.name]
+    if isinstance(expression, Cast):
+        return _columns_outside_aggregate(expression.expression)
     if isinstance(expression, Binary):
         return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
             expression.right
@@ -790,37 +800,87 @@ _ASCII_LOWER = str.maketrans(
 )
 
 
-def _like(value, pattern, case_insensitive: bool = False) -> bool:
+def _like(value, pattern, case_insensitive: bool = False, escape=None) -> bool:
     if value is None or pattern is None:
         return False
     value = str(value)
     pattern = str(pattern)
+    if escape is not None:
+        escape = str(escape)
+        if len(escape) != 1:
+            raise SQLError("ESCAPE must be a single character", "22025")
     if case_insensitive:
         value = value.translate(_ASCII_LOWER)
         pattern = pattern.translate(_ASCII_LOWER)
-    value_index = pattern_index = 0
+        if escape is not None:
+            escape = escape.translate(_ASCII_LOWER)
+    if escape is None:
+        value_index = pattern_index = 0
+        wildcard = -1
+        resume = 0
+        while value_index < len(value):
+            if pattern_index < len(pattern) and pattern[pattern_index] == "%":
+                wildcard = pattern_index
+                resume = value_index
+                pattern_index += 1
+            elif pattern_index < len(pattern) and (
+                pattern[pattern_index] == "_"
+                or pattern[pattern_index] == value[value_index]
+            ):
+                value_index += 1
+                pattern_index += 1
+            elif wildcard >= 0:
+                pattern_index = wildcard + 1
+                resume += 1
+                value_index = resume
+            else:
+                return False
+        while pattern_index < len(pattern) and pattern[pattern_index] == "%":
+            pattern_index += 1
+        return pattern_index == len(pattern)
+    tokens = []
+    index = 0
+    while index < len(pattern):
+        char = pattern[index]
+        if char == escape:
+            index += 1
+            if index >= len(pattern):
+                return False
+            tokens.append(("literal", pattern[index]))
+            index += 1
+        elif char == "%":
+            tokens.append(("any",))
+            index += 1
+        elif char == "_":
+            tokens.append(("one",))
+            index += 1
+        else:
+            tokens.append(("literal", char))
+            index += 1
+    value_index = token_index = 0
     wildcard = -1
     resume = 0
     while value_index < len(value):
-        if pattern_index < len(pattern) and pattern[pattern_index] == "%":
-            wildcard = pattern_index
-            resume = value_index
-            pattern_index += 1
-        elif pattern_index < len(pattern) and (
-            pattern[pattern_index] == "_"
-            or pattern[pattern_index] == value[value_index]
-        ):
-            value_index += 1
-            pattern_index += 1
-        elif wildcard >= 0:
-            pattern_index = wildcard + 1
+        if token_index < len(tokens):
+            token = tokens[token_index]
+            if token[0] == "any":
+                wildcard = token_index
+                resume = value_index
+                token_index += 1
+                continue
+            if token[0] == "one" or token[1] == value[value_index]:
+                value_index += 1
+                token_index += 1
+                continue
+        if wildcard >= 0:
+            token_index = wildcard + 1
             resume += 1
             value_index = resume
         else:
             return False
-    while pattern_index < len(pattern) and pattern[pattern_index] == "%":
-        pattern_index += 1
-    return pattern_index == len(pattern)
+    while token_index < len(tokens) and tokens[token_index][0] == "any":
+        token_index += 1
+    return token_index == len(tokens)
 
 
 class Engine:
@@ -3288,6 +3348,10 @@ class Engine:
     ) -> int:
         if isinstance(expression, ColumnRef):
             return self._source_oid(expression, sources)
+        if isinstance(expression, Cast):
+            return _oid_for_type(
+                self.adapter.column_type(expression.data_type)
+            )
         if isinstance(expression, Literal):
             return _oid_for_value(expression.value)
         if isinstance(expression, VariableRef):
@@ -3473,8 +3537,9 @@ class Engine:
                 raise SQLError(
                     "aggregate queries cannot use vector ordering", "0A000"
                 )
-            self._validate_grouping(statement)
-            groups = self._groups(rows, statement.group_by, params)
+            self._validate_grouping(statement, sources)
+            group_by = self._resolved_group_expressions(statement, sources)
+            groups = self._groups(rows, group_by, params)
             if statement.having is not None:
                 filtered = []
                 for key, group in groups:
@@ -3502,7 +3567,7 @@ class Engine:
                 groups = filtered
             if statement.order:
                 groups = self._ordered_groups(
-                    groups, statement.order, params, statement
+                    groups, statement.order, params, statement, sources
                 )
             if offset:
                 groups = groups[offset:]
@@ -3536,7 +3601,9 @@ class Engine:
 
         if plan is None or plan.strategy != "vector_search":
             if statement.order:
-                rows = self._ordered(rows, statement.order, params, statement)
+                rows = self._ordered(
+                    rows, statement.order, params, statement, sources
+                )
         if statement.distinct_on:
             rows = self._distinct_on(rows, statement.distinct_on, params)
         columns = self._projection_columns(statement, sources, local_ctes)
@@ -3902,14 +3969,35 @@ class Engine:
                     columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
                     break
 
-    def _validate_grouping(self, statement: SelectStatement) -> None:
+    def _resolved_group_expressions(self, statement, sources=None):
+        aliases = (
+            {
+                item.alias.lower(): item.expression
+                for item in statement.items
+                if item.alias is not None
+            }
+            if self.dialect.name in ("sqlite", "mysql")
+            else {}
+        )
+        resolved = []
+        for expression in statement.group_by:
+            expression = self._positional_expression(
+                expression, statement, sources, "GROUP BY"
+            )
+            if isinstance(expression, ColumnRef) and "." not in expression.name:
+                expression = aliases.get(expression.name.lower(), expression)
+            resolved.append(expression)
+        return tuple(resolved)
+
+    def _validate_grouping(self, statement: SelectStatement, sources=None) -> None:
         if not statement.group_by and not any(
             _is_aggregate(item.expression) for item in statement.items
         ):
             return
+        group_expressions = self._resolved_group_expressions(statement, sources)
         grouped_full = {
             expression.name.lower()
-            for expression in statement.group_by
+            for expression in group_expressions
             if isinstance(expression, ColumnRef)
         }
         grouped_bare = {_bare_name(name) for name in grouped_full}
@@ -3919,6 +4007,8 @@ class Engine:
         for item in statement.items:
             if isinstance(item.expression, Star):
                 raise SQLError("* is not valid in an aggregate select list", "42601")
+            if any(item.expression == expression for expression in group_expressions):
+                continue
             for name in _columns_outside_aggregate(item.expression):
                 lowered = name.lower()
                 if lowered in grouped_full:
@@ -3941,8 +4031,64 @@ class Engine:
             groups.setdefault(key, []).append(row)
         return list(groups.items())
 
-    def _ordered_groups(self, groups, order, params, statement) -> list:
+    @staticmethod
+    def _output_expressions(statement, sources=None) -> list:
+        outputs = []
+        for item in statement.items:
+            if isinstance(item.expression, Star) and sources:
+                outputs.extend(
+                    ColumnRef(f"{source.alias}.{source.name}")
+                    for source in sources
+                    if source.visible
+                )
+            else:
+                outputs.append(item.expression)
+        return outputs
+
+    @classmethod
+    def _positional_expression(
+        cls, expression, statement, sources=None, clause="ORDER BY"
+    ):
+        if (
+            isinstance(expression, Literal)
+            and isinstance(expression.value, int)
+            and not isinstance(expression.value, bool)
+        ):
+            outputs = cls._output_expressions(statement, sources)
+            if 1 <= expression.value <= len(outputs):
+                return outputs[expression.value - 1]
+            raise SQLError(
+                f"{clause} position {expression.value} is not in select list",
+                "42P10",
+            )
+        return expression
+
+    def _order_nulls_first(self, item) -> bool:
+        if item.nulls is not None:
+            return item.nulls == "first"
+        return (
+            self.dialect.nulls_first
+            if not item.descending
+            else not self.dialect.nulls_first
+        )
+
+    @staticmethod
+    def _sort_key(value, nulls_first: bool, descending: bool):
+        null_rank = 0 if nulls_first else 1
+        if descending:
+            null_rank = 1 - null_rank
+        if value is None:
+            return (null_rank, 0, 0)
+        if isinstance(value, (int, float, bool)):
+            return (0, 1, value)
+        return (0, 2, str(value))
+
+    def _ordered_groups(self, groups, order, params, statement, sources=None) -> list:
         for item in reversed(order):
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            nulls_first = self._order_nulls_first(item)
             def key(group):
                 _, group_rows = group
                 first = group_rows[0] if group_rows else {}
@@ -3957,17 +4103,13 @@ class Engine:
                     if select_item.alias is not None
                 }
                 value = self._eval(
-                    item.expression,
+                    target,
                     first,
                     params,
                     aliases,
                     group_rows=group_rows,
                 )
-                if value is None:
-                    return (0 if self.dialect.nulls_first else 1, 0, 0)
-                if isinstance(value, (int, float, bool)):
-                    return (1 if self.dialect.nulls_first else 0, 1, value)
-                return (1 if self.dialect.nulls_first else 0, 2, str(value))
+                return self._sort_key(value, nulls_first, item.descending)
 
             groups = sorted(groups, key=key, reverse=item.descending)
         return groups
@@ -4245,12 +4387,10 @@ class Engine:
             for row, value in zip(rows, values):
                 row[hidden] = value
 
-    def _window_sort_key(self, value):
-        if value is None:
-            return (0 if self.dialect.nulls_first else 1, 0, 0)
-        if isinstance(value, (int, float, bool)):
-            return (1 if self.dialect.nulls_first else 0, 1, value)
-        return (1 if self.dialect.nulls_first else 0, 2, str(value))
+    def _window_sort_key(self, value, nulls_first=None, descending=False):
+        if nulls_first is None:
+            nulls_first = self.dialect.nulls_first
+        return self._sort_key(value, nulls_first, descending)
 
     def _window_values(self, window: Window, rows, params) -> list:
         function = window.function
@@ -4267,9 +4407,14 @@ class Engine:
         for group in partitions.values():
             ordered = list(group)
             for item in reversed(spec.order):
+                nulls_first = self._order_nulls_first(item)
                 ordered.sort(
-                    key=lambda row, item=item: self._window_sort_key(
-                        self._eval(item.expression, row, params)
+                    key=lambda row, item=item, nulls_first=nulls_first: (
+                        self._window_sort_key(
+                            self._eval(item.expression, row, params),
+                            nulls_first,
+                            item.descending,
+                        )
                     ),
                     reverse=item.descending,
                 )
@@ -4368,13 +4513,16 @@ class Engine:
                         elif not present:
                             value = None
                         elif name == "sum":
-                            value = sum(present)
+                            value = sum(
+                                self._aggregate_number(item) for item in present
+                            )
                         elif name == "avg":
-                            value = sum(float(item) for item in present) / len(present)
-                        elif name == "min":
-                            value = min(present)
-                        else:
-                            value = max(present)
+                            value = sum(
+                                float(self._aggregate_number(item))
+                                for item in present
+                            ) / len(present)
+                        elif name in ("min", "max"):
+                            value = self._aggregate_extreme(present, name)
                 else:
                     raise SQLError(
                         f"window function does not exist: {function.name}", "42883"
@@ -4382,20 +4530,20 @@ class Engine:
                 results[id(row)] = value
         return [results[id(row)] for row in rows]
 
-    def _ordered(self, rows, order, params, statement) -> list[dict]:
+    def _ordered(self, rows, order, params, statement, sources=None) -> list[dict]:
         for item in reversed(order):
+            target = self._positional_expression(
+                item.expression, statement, sources, "ORDER BY"
+            )
+            nulls_first = self._order_nulls_first(item)
             def key(row):
                 aliases = {
                     item.alias: self._eval(item.expression, row, params)
                     for item in statement.items
                     if item.alias is not None
                 }
-                value = self._eval(item.expression, row, params, aliases)
-                if value is None:
-                    return (0 if self.dialect.nulls_first else 1, 0, 0)
-                if isinstance(value, (int, float, bool)):
-                    return (1 if self.dialect.nulls_first else 0, 1, value)
-                return (1 if self.dialect.nulls_first else 0, 2, str(value))
+                value = self._eval(target, row, params, aliases)
+                return self._sort_key(value, nulls_first, item.descending)
             rows = sorted(rows, key=key, reverse=item.descending)
         return rows
 
@@ -4414,7 +4562,87 @@ class Engine:
         return number
 
     def _truth(self, value) -> bool:
-        return bool(value) if value is not None else False
+        return self.adapter.truth(value) is True
+
+    def _bool3(self, value):
+        return self.adapter.truth(value)
+
+    def _not3(self, value):
+        truth = self._bool3(value)
+        return None if truth is None else not truth
+
+    def _and3(self, left, right):
+        left = self._bool3(left)
+        if left is False:
+            return False
+        right = self._bool3(right)
+        if right is False:
+            return False
+        if left is None or right is None:
+            return None
+        return True
+
+    def _or3(self, left, right):
+        left = self._bool3(left)
+        if left is True:
+            return True
+        right = self._bool3(right)
+        if right is True:
+            return True
+        if left is None or right is None:
+            return None
+        return False
+
+    def _compare3(self, op, left_expr, right_expr, left, right):
+        if left is None or right is None:
+            return None
+        left, right = self.adapter.compare_values(
+            left_expr,
+            right_expr,
+            left,
+            right,
+            self._expression_affinity,
+        )
+        if op == "=":
+            return left == right
+        if op in ("!=", "<>"):
+            return left != right
+        if op == "<":
+            return left < right
+        if op == "<=":
+            return left <= right
+        if op == ">":
+            return left > right
+        return left >= right
+
+    def _in3(self, left_expr, candidate_exprs, left, candidates):
+        if not candidates:
+            return False
+        if left is None:
+            return None
+        present_exprs = [
+            expr
+            for expr, value in zip(candidate_exprs, candidates)
+            if value is not None
+        ]
+        present = [value for value in candidates if value is not None]
+        if self.adapter.contains(
+            left_expr,
+            present_exprs,
+            left,
+            present,
+            self._expression_affinity,
+        ):
+            return True
+        if len(present) != len(candidates):
+            return None
+        return False
+
+    def _between3(self, left_expr, low_expr, high_expr, left, low, high):
+        return self._and3(
+            self._compare3(">=", left_expr, low_expr, left, low),
+            self._compare3("<=", left_expr, high_expr, left, high),
+        )
 
     def _column_affinity(self, name: str) -> str | None:
         if self._affinity_cache is None:
@@ -4501,6 +4729,16 @@ class Engine:
         aliases = aliases or {}
         if isinstance(expression, Literal):
             return expression.value
+        if isinstance(expression, Cast):
+            value = self._eval(
+                expression.expression, row, params, aliases, group_rows
+            )
+            if value is None:
+                return None
+            data_type = self.adapter.column_type(expression.data_type)
+            return self.adapter.cast_value(
+                value, data_type, expression.data_type
+            )
         if isinstance(expression, Param):
             return self._param(params, expression.name)
         if isinstance(expression, VariableRef):
@@ -4580,9 +4818,9 @@ class Engine:
         if isinstance(expression, Unary):
             value = self._eval(expression.operand, row, params, aliases, group_rows)
             if expression.op == "NOT":
-                return not self._truth(value)
+                return self._not3(value)
             if expression.op == "-":
-                return -value
+                return None if value is None else -value
             if expression.op == "IS NULL":
                 return value is None
             if expression.op == "IS NOT NULL":
@@ -4608,17 +4846,28 @@ class Engine:
                     raise SQLError(
                         "subquery has too many columns for IN", "42601"
                     )
-                return left in [values[0] for values in result.rows]
-            if expression.op in ("AND", "OR"):
-                left = self._truth(
-                    self._eval(expression.left, row, params, aliases, group_rows)
+                candidates = [values[0] for values in result.rows]
+                return self._in3(
+                    expression.left,
+                    [None] * len(candidates),
+                    left,
+                    candidates,
                 )
-                if expression.op == "AND" and not left:
+            if expression.op in ("AND", "OR"):
+                left = self._eval(
+                    expression.left, row, params, aliases, group_rows
+                )
+                if expression.op == "AND" and self._bool3(left) is False:
                     return False
-                if expression.op == "OR" and left:
+                if expression.op == "OR" and self._bool3(left) is True:
                     return True
-                return self._truth(
-                    self._eval(expression.right, row, params, aliases, group_rows)
+                right = self._eval(
+                    expression.right, row, params, aliases, group_rows
+                )
+                return (
+                    self._and3(left, right)
+                    if expression.op == "AND"
+                    else self._or3(left, right)
                 )
             if expression.op == "<->":
                 left = self._eval(expression.left, row, params, aliases, group_rows)
@@ -4630,30 +4879,33 @@ class Engine:
             left = self._eval(expression.left, row, params, aliases, group_rows)
             right = self._eval(expression.right, row, params, aliases, group_rows)
             if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
-                if left is None or right is None:
-                    return False
-                left, right = self.adapter.compare_values(
+                return self._compare3(
+                    expression.op,
                     expression.left,
                     expression.right,
                     left,
                     right,
-                    self._expression_affinity,
                 )
-                if expression.op == "=":
-                    return left == right
-                if expression.op in ("!=", "<>"):
-                    return left != right
-                if expression.op == "<":
-                    return left < right
-                if expression.op == "<=":
-                    return left <= right
-                if expression.op == ">":
-                    return left > right
-                return left >= right
             if expression.op == "LIKE":
-                return _like(left, right, self.dialect.like_case_insensitive)
+                if left is None or right is None:
+                    return None
+                escape = (
+                    self._eval(expression.escape, row, params, aliases, group_rows)
+                    if expression.escape is not None
+                    else self.dialect.like_default_escape
+                )
+                return _like(
+                    left, right, self.dialect.like_case_insensitive, escape
+                )
             if expression.op == "ILIKE":
-                return _like(left, right, True)
+                if left is None or right is None:
+                    return None
+                escape = (
+                    self._eval(expression.escape, row, params, aliases, group_rows)
+                    if expression.escape is not None
+                    else self.dialect.like_default_escape
+                )
+                return _like(left, right, True, escape)
             if expression.op in ("->", "->>"):
                 extracted = _json_extract(left, right)
                 if expression.op == "->" and isinstance(extracted, (dict, list)):
@@ -4664,12 +4916,11 @@ class Engine:
                     self._eval(value, row, params, aliases, group_rows)
                     for value in expression.right.values
                 ]
-                return self.adapter.contains(
+                return self._in3(
                     expression.left,
                     expression.right.values,
                     left,
                     candidates,
-                    self._expression_affinity,
                 )
             if expression.op == "BETWEEN":
                 low = self._eval(
@@ -4678,23 +4929,45 @@ class Engine:
                 high = self._eval(
                     expression.right.values[1], row, params, aliases, group_rows
                 )
-                return self.adapter.between(
+                return self._between3(
                     expression.left,
                     expression.right.values[0],
                     expression.right.values[1],
                     left,
                     low,
                     high,
-                    self._expression_affinity,
                 )
-            if expression.op == "+":
-                return left + right
-            if expression.op == "-":
-                return left - right
-            if expression.op == "*":
-                return left * right
-            if expression.op == "/":
-                return left / right
+            if expression.op in ("+", "-", "*", "/", "%"):
+                if left is None or right is None:
+                    return None
+                left = self.adapter.numeric_operand(left)
+                right = self.adapter.numeric_operand(right)
+                if expression.op == "%" and self.adapter.integer_modulo():
+                    left = int(left)
+                    right = int(right)
+                if expression.op in ("/", "%") and right == 0:
+                    if self.dialect.name in ("sqlite", "mysql"):
+                        return None
+                    raise SQLError("division by zero", "22012")
+                if expression.op == "+":
+                    return left + right
+                if expression.op == "-":
+                    return left - right
+                if expression.op == "*":
+                    return left * right
+                if expression.op == "/":
+                    if (
+                        self.adapter.integer_division()
+                        and isinstance(left, int)
+                        and isinstance(right, int)
+                    ):
+                        return int(left / right)
+                    return left / right
+                if self.adapter.integer_modulo():
+                    return left - int(left / right) * right
+                if isinstance(left, int) and isinstance(right, int):
+                    return left % right
+                return math.fmod(left, right)
             raise SQLError(f"unsupported operator: {expression.op}", "42883")
         if isinstance(expression, ListExpr):
             return [
@@ -4716,6 +4989,30 @@ class Engine:
         if isinstance(expression, Function):
             return self._function(expression, row, params, aliases, group_rows)
         raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
+
+    def _aggregate_number(self, value):
+        if self.dialect.name in ("sqlite", "mysql"):
+            if isinstance(value, (int, float)):
+                return value
+            if isinstance(value, str):
+                return numeric_value(value)
+            return 0
+        return value
+
+    def _aggregate_extreme(self, present, name):
+        if self.dialect.name in ("sqlite", "mysql"):
+            return (
+                min(present, key=lambda value: self._sort_key(value, False, False))
+                if name == "min"
+                else max(
+                    present,
+                    key=lambda value: self._sort_key(value, False, False),
+                )
+            )
+        try:
+            return min(present) if name == "min" else max(present)
+        except TypeError:
+            raise SQLError(f"cannot compare values for {name}", "42883") from None
 
     def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
         if group_rows is None:
@@ -4751,13 +5048,13 @@ class Engine:
         if not present:
             return None
         if name == "sum":
-            return sum(present)
+            return sum(self._aggregate_number(value) for value in present)
         if name == "avg":
-            return sum(float(value) for value in present) / len(present)
-        if name == "min":
-            return min(present)
-        if name == "max":
-            return max(present)
+            return sum(
+                float(self._aggregate_number(value)) for value in present
+            ) / len(present)
+        if name in ("min", "max"):
+            return self._aggregate_extreme(present, name)
         raise SQLError(f"aggregate function does not exist: {name}", "42883")
 
     def _function(self, expression: Function, row: dict, params, aliases, group_rows=None):
@@ -4860,11 +5157,11 @@ class Engine:
             right = _as_vector(args[1], len(left)) if isinstance(args[1], str) else args[1]
             return _distance(left, right, metric)
         if name == "lower" and len(args) == 1:
-            return str(args[0]).lower()
+            return None if args[0] is None else str(args[0]).lower()
         if name == "upper" and len(args) == 1:
-            return str(args[0]).upper()
+            return None if args[0] is None else str(args[0]).upper()
         if name == "length" and len(args) == 1:
-            return len(str(args[0]))
+            return None if args[0] is None else len(str(args[0]))
         if name == "coalesce":
             for value in args:
                 if value is not None:

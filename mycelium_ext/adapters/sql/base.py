@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -145,6 +146,42 @@ class SqlAdapter(Adapter):
     def version_string(self) -> str:
         return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
 
+    def truth(self, value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return value != 0
+        raise SQLError(
+            "argument of a boolean expression must be type boolean", "42804"
+        )
+
+    def numeric_operand(self, value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return int(value)
+        if isinstance(value, (int, float)):
+            return value
+        if isinstance(value, str):
+            try:
+                return int(value)
+            except ValueError:
+                try:
+                    return float(value)
+                except ValueError:
+                    raise SQLError(
+                        f"invalid input syntax for numeric: {value!r}", "22P02"
+                    ) from None
+        raise SQLError(f"invalid input syntax for numeric: {value!r}", "22P02")
+
+    def integer_division(self) -> bool:
+        return True
+
+    def integer_modulo(self) -> bool:
+        return True
+
     def coerce_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None
@@ -195,6 +232,9 @@ class SqlAdapter(Adapter):
             return value
         return value if isinstance(value, str) else str(value)
 
+    def cast_value(self, value, data_type: str, declared_type: str | None = None):
+        return self.coerce_value(value, data_type, declared_type)
+
     def compare_values(
         self,
         left_expr: Any,
@@ -213,7 +253,17 @@ class SqlAdapter(Adapter):
         candidates: list[Any],
         expression_affinity: Callable[[Any], str | None] | None = None,
     ) -> bool:
-        return left in candidates
+        for candidate, candidate_expr in zip(candidates, candidate_exprs):
+            pair = self.compare_values(
+                left_expr,
+                candidate_expr,
+                left,
+                candidate,
+                expression_affinity,
+            )
+            if pair[0] == pair[1]:
+                return True
+        return False
 
     def between(
         self,
@@ -225,7 +275,43 @@ class SqlAdapter(Adapter):
         high: Any,
         expression_affinity: Callable[[Any], str | None] | None = None,
     ) -> bool:
-        return low <= left <= high
+        low_pair = self.compare_values(
+            left_expr, low_expr, left, low, expression_affinity
+        )
+        high_pair = self.compare_values(
+            left_expr, high_expr, left, high, expression_affinity
+        )
+        return low_pair[1] <= low_pair[0] and high_pair[0] <= high_pair[1]
+
+
+_NUMERIC_PREFIX = re.compile(
+    r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?"
+)
+
+
+def numeric_value(value):
+    """SQLite/MySQL-style numeric coercion: non-numeric text becomes zero."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        match = _NUMERIC_PREFIX.match(value.strip())
+        if match is None:
+            return 0
+        text = match.group(0)
+        if any(marker in text.lower() for marker in (".", "e")):
+            try:
+                return float(text)
+            except ValueError:
+                return 0
+        try:
+            return int(text)
+        except ValueError:
+            return 0
+    return value
 
 
 def _compare(left, right):
@@ -252,4 +338,4 @@ def resolve_sql_adapter(value=None) -> SqlAdapter:
     return adapter
 
 
-__all__ = ["SqlAdapter", "resolve_sql_adapter"]
+__all__ = ["SqlAdapter", "numeric_value", "resolve_sql_adapter"]
