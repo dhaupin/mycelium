@@ -63,6 +63,9 @@ python -m mycelium put /srv/mycelium/site.db \
   --payload '{"line":"A","status":"ready"}'
 ```
 
+`--vector` needs a complete JSON array that matches the database dimension; the
+ellipsis above is a placeholder.
+
 Start the read-only replica service over the flushed snapshot. `--workers`
 requires `--read-only`; run writes in one writer process while the replica
 service is stopped, or use one writable server without `--workers`. Bind to
@@ -88,8 +91,10 @@ curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
   http://127.0.0.1:8787/v1/collections/documents/search
 ```
 
-The exact collection name and route shape are in
-[HTTP_API.md](/mycelium/http-api). Use `/v1/metrics` for Prometheus gauges.
+`serve-http` defaults the collection name to `documents`, so this search route is
+`POST /v1/collections/documents/search` with a `vector` array. The full route
+shape is in [HTTP_API.md](/mycelium/http-api). Use `/v1/metrics` for Prometheus
+gauges.
 
 ## Pilot checks
 

@@ -168,7 +168,7 @@ export default function D4Store() {
           </p>
           <h3>Synthetic 64D</h3>
           <DataTable table={tables[11]} />
-          <h3>Real LSA 64D (11,114 vectors)</h3>
+          <h3>Real LSA 64D (11,114 vectors after 200 query rows)</h3>
           <DataTable table={tables[12]} />
           <p className="sub">
             At 6 bits E8 lowers MSE 30% on synthetic data and 21% on real LSA for one extra byte;
@@ -268,7 +268,7 @@ store.save("data/mycelium.npz")`}</pre>
             <article className="card"><h3>Lane frontier</h3><p>56/56 candidates passed conformance; 15 are Pareto non-dominated. Frontier runs 16 B to 133 B per code. Real holdout: 22 lanes on 300 held-out queries from 20newsgroups-lsa.</p></article>
             <article className="card"><h3>Delta journal</h3><p>100 appends in 30.3 ms to a 0.16 MB journal; reload applies them to 1018 vectors with 100/100 self-hits. Full save compacts in 40.1 ms to 0.802 MB. MYCD3 CRC32: corrupt True, truncated True.</p></article>
             <article className="card"><h3>Tombstones and replay</h3><p>20 tombstones in 5.3 ms; reload 938 vectors, deleted absent True, survivor self-hits 20. 200 records (100 tombstones): batch 26.3 ms vs 145.6 ms sequential, 5.5x, same keys True.</p></article>
-            <article className="card"><h3>Python / Node parity</h3><p>938 keys match Node 938; 60 records, 20 tombstones; load 409.9 ms, full save 133.5 ms. 20 puts + 20 tombstones = 40 records / 0.033 MB; Node count 918, keys match True.</p></article>
+            <article className="card"><h3>Python / Node parity</h3><p>Python and Node match on 938 keys from a 60-record delta with 40 puts and 20 tombstones; Python load 409.9 ms, full save 133.5 ms. For Python-written deltas, 20 puts plus 20 tombstones make 40 records (0.033 MB), and Node reports 918 matching keys.</p></article>
           </div>
         </div>
       </section>

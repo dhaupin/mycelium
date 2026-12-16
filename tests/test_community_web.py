@@ -13,7 +13,8 @@ def test_community_page_is_generated_and_reads_mycs3():
     assert "community-reader.mjs" in source
     assert "/data/community/community.manifest.json" in source
     assert "No voters, aliases," in source
-    assert "edge remains validation only" in source
+    assert "bounded validation surface" in source
+    assert "database runtime." in source
     assert "fetch(" not in source
 
 

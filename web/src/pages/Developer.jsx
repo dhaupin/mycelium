@@ -49,11 +49,13 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
     hits = db.search(query, k=10, where={"bucket": 2})
     db.export_portable("demo.mycs")`}</pre>
           <p className="sub">
-            <code>MyceliumKV</code> is the lower-level store; <code>MyceliumDB</code> adds the
-            one-writer lifecycle, WAL replay, and portable export. A <code>LaneSpec</code> names
-            the codec, transform, search policy, and public/private scope. Changing search policy
-            or visibility does not rewrite stored codes. The search half is lane metadata today;
-            <code>MYCS3</code> carries the codec half.
+            <code>MyceliumKV</code> is the lower-level store with its own WAL and snapshots.
+            <code>MyceliumDB</code> wraps it with the one-writer lock and context-managed
+            lifecycle, and adds portable export. A <code>LaneSpec</code> names the codec, bits,
+            transform, search policy, and public/private scope. Changing search policy or
+            visibility does not rewrite stored vectors. The search half is lane identity and
+            validation metadata today, not a runtime query plan; <code>MYCS3</code> carries the
+            codec half.
           </p>
         </div>
       </section>
@@ -66,7 +68,7 @@ const snap = await MyceliumSnapshot.load("demo.mycs");
 const hits = snap.search(query, 5);
 console.log(hits[0].id, hits[0].distance);`}</pre>
           <p className="sub">
-            The Node CLI exposes the same operations with stable JSON:
+            The Node CLI exposes snapshot operations with stable JSON:
           </p>
           <pre className="code">{`mycelium-db inspect demo.mycs --json
 mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json`}</pre>
@@ -104,7 +106,7 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
           <p className="sub">
             Each lane is a data-only spec: codec, bits, transform, search policy, and visibility.
             A private lane stays local until <code>mycelium export ... --release-lane</code>{' '}
-            publishes the codec recipe for one portable file. Private visibility is publication
+            writes the codec recipe into one portable file. Private visibility is publication
             control, not encryption. The output is bytes per code, MSE, recall, and latency.
           </p>
           <a className="btn btn-ghost" href={`${site.docs.url}/audit`}>Run a community audit</a>
@@ -115,8 +117,8 @@ python scripts/ops/audit.py solve --jobs 20`}</pre>
         <div className="wrap">
           <h2 className="section-title">What can change without rewriting bytes</h2>
           <div className="grid">
-            <article className="card"><h3>Search policy</h3><p>Flat, ADC, IVF, graph, or exact, with an optional reranked candidate budget. The search half is lane metadata today; <code>MYCS3</code> stores the codec half.</p></article>
-            <article className="card"><h3>Filters and ranges</h3><p>Payload predicates and key ranges, evaluated before or after ranking.</p></article>
+            <article className="card"><h3>Search policy</h3><p>Flat, adc, ivf, graph, or exact, with an optional reranked candidate budget. The search half is lane metadata today, not a runtime query plan; <code>MYCS3</code> stores the codec half.</p></article>
+            <article className="card"><h3>Filters and ranges</h3><p>Payload predicates and key ranges, with a payload index or scan plan that <code>--explain</code> shows.</p></article>
             <article className="card"><h3>Shard fanout</h3><p>As long as the per-shard snapshots and manifest stay valid.</p></article>
             <article className="card"><h3>Runtime</h3><p>Python and Node read the same portable file.</p></article>
           </div>

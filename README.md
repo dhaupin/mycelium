@@ -236,10 +236,11 @@ viewers are still public.
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).
 - **Tests:** CI runs the Python suite with and without the native wheel, the
-  Node tests, the native-wheel builds, and clean installs of the packed npm
-  tarball and built Python wheel. Push runs are grouped by commit so a
-  `staging`/`main` promotion does not queue duplicate builds; PR runs cancel
-  superseded commits on the same branch.
+  SQL dialect corpora, the Node tests, the Rust workspace tests, the
+  native-wheel builds, the site build and contract checks, and clean installs
+  of the packed npm tarball and built Python wheel. Push runs are grouped by
+  commit so a `staging`/`main` promotion does not queue duplicate builds; PR
+  runs cancel superseded commits on the same branch.
 - **Release:** the current release is live on npm, PyPI, and crates.io;
   `mycelium-db-native` carries Linux x86_64, Linux aarch64, macOS arm64, and
   Windows x86_64 wheels. npm and both PyPI projects carry provenance
@@ -261,6 +262,7 @@ viewers are still public.
 | Publishing packages | [docs/PUBLISHING.md](docs/PUBLISHING.md) — npm phone lane, PyPI, crates, OIDC, tag flow |
 | Choosing a host or fallback | [docs/HOSTS.md](docs/HOSTS.md) — canonical, direct Pages origin, shard CORS |
 | Looking for product intent | [labs/PRD.md](labs/PRD.md) |
+| Understanding the audience lanes | [labs/USER_FLOWS.md](labs/USER_FLOWS.md) — hobbyist, developer, and agent vocabulary and shared marketing starter |
 | Looking for runtime modes | [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) — local, server, serverless, browser, site/operations |
 | Looking for scale and benchmarks | [docs/BENCHMARK.md](docs/BENCHMARK.md) — corpus, schema, exact ground truth; [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — tiers, p99/QPS, reliability; [S2 baselines](labs/reports/S2_BASELINES.md) — SIFT1M FAISS table and negative results |
 | Looking for a community audit | [docs/AUDIT.md](docs/AUDIT.md) — run a 60 s smoke, 24 h soak, or SIFT 100k/1M profile on your own hardware |

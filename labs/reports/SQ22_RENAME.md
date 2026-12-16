@@ -1,5 +1,9 @@
 # SQ22 - Table and column rename, recursive triggers
 
+> **Update 2026-12-16:** T230 later adds shared SQL features. Current SQLite
+> corpus: 55/55 (161 steps), 0 planned, 21 implemented, 5 unsupported. The 50/50
+> count below is the SQ22 snapshot.
+
 Status: done. Tests: `tests/test_sqlite_rename.py` (9 cases),
 `tests/test_sqlite_recursive_triggers.py` (2 cases),
 `tests/test_sqlite_pragmas.py` (12 cases). Full Python suite: 1292 passed.

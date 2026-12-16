@@ -4,6 +4,11 @@ Date: 2026-12-10
 Scope: the codec crate (now `mycelium-db`), packed formats, CRC, `MYCS3`
 envelope, `MYCD3` frames, PyO3 binding, WASM binding, and benchmark harness.
 
+> **Status update (2026-12-16):** follow-ups 1 and 4 landed. Phase 3 uses the
+> PyO3 bridge, the native wheel ships on Linux x86_64, Linux aarch64, macOS
+> arm64, and Windows x86_64, and `cargo test --workspace` runs in CI. The
+> browser stays on the JavaScript codec; the WASM no-go stands.
+
 ## Verdict
 
 **Go for the native Rust core and PyO3 path.** The crate reproduces every golden

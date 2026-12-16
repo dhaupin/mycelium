@@ -17,7 +17,7 @@ third-party code, no arbitrary submissions.
 - One worker by default; visible progress and a Stop button.
 - The tab pauses when hidden and terminates the worker when closed.
 - No service worker, iframe, or auto-start.
-- No network call in T43: no fetch, form, or submission endpoint.
+- The T43 sweep makes no network call: no fetch, form, or submission endpoint.
 - The fixed corpus is public and synthetic; user vectors never leave the tab.
 - Browser compute is **not** promotion authority. One device, one task; no votes.
 

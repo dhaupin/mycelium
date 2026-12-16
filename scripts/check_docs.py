@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Check local Markdown links, release-version drift, and external URLs."""
+"""Check local Markdown links and release-version drift.
+
+Pass --external to also check every external URL. Git-tracked Markdown is
+checked by default, so generated or ignored files stay out of the sweep.
+"""
 
 from __future__ import annotations
 

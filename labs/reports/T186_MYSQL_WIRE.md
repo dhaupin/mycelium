@@ -1,5 +1,10 @@
 # T186 - MySQL wire first slice
 
+> **Update 2026-12-16:** AC13 moved the wire modules to
+> `mycelium_ext/connectors/sql/`; the `mycelium/sql/...` paths below are
+> historical. T187 later hardens the wire, and SQ0-SQ22/T230 complete the
+> SQLite/D1 and shared SQL lanes.
+
 **Status:** done
 **Date:** 2026-12-12
 **Branch:** `hypha/mysql-wire`

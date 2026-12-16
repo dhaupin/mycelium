@@ -1,6 +1,6 @@
 """Minimal MySQL wire protocol for the shared SQL engine.
 
-This is the protocol door, not a second SQL engine. It accepts the MySQL
+This is a wire protocol adapter, not a second SQL engine. It accepts the MySQL
 handshake, authenticates with trust-only ``mysql_native_password``, and maps
 ``COM_QUERY`` onto :class:`mycelium_ext.adapters.sql.executor.Engine` using the ``mysql``
 grammar dialect.

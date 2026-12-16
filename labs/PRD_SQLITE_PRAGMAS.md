@@ -254,7 +254,7 @@ Counts below are from the SQ22 pass.
 ## Files
 
 - `mycelium_ext/adapters/sql/parser.py`: `ForeignKeyDef`, `ColumnDef.references`,
-  table/column `REFERENCES` parsing, actions, deferred rejection.
+  table/column `REFERENCES` parsing, actions, and deferred-constraint flags.
 - `mycelium_ext/adapters/sql/catalog.py`: `ForeignKey`, `Table.prefix`,
   optional vector, schema v2/v3 save/load, v1 compatibility.
 - `mycelium_ext/adapters/sql/executor.py`: prefix mapping, vectorless rows,

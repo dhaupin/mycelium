@@ -45,12 +45,12 @@ export default function Home() {
             <span className="chip">93 B per 64D E8 code</span>
             <span className="chip">10k x 64D: 0.953 MB compact</span>
             <span className="chip">10k x 64D: 99.0% recall@10</span>
-            <span className="chip">918-chunk Vant slice: 21.5 ms load</span>
+            <span className="chip">Historical MYCS2 918-chunk Vant slice: 21.5 ms load</span>
           </div>
           <p className="sub">
             These are historical receipts from the named test runs, not a claim about your corpus.
-            The compact figures are the 10k x 64D receipt; the Node load is the 918-chunk Vant
-            slice. Timings are one local core; results vary by host.
+            The compact figures are the 10k x 64D receipt; the Node load is the historical
+            918-chunk Vant MYCS2 slice. Timings are one local core; results vary by host.
           </p>
         </div>
       </section>
@@ -115,9 +115,9 @@ export default function Home() {
         <div className="wrap">
           <h2 className="section-title">Run it on your hardware</h2>
           <p className="sub">
-            A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile uses one command and a
-            durable receipt. Opt in to data-only lane solves while you test if you want to
-            contribute to the frontier.
+            A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile each uses one command
+            and writes a durable receipt. Opt in to data-only lane solves while you test if you
+            want to contribute to the frontier.
           </p>
           <div className="cta-row">
             <a className="btn btn-primary" href={`${site.docs.url}/audit`}>Open the community audit ladder</a>
@@ -131,11 +131,11 @@ export default function Home() {
           <div className="grid">
             <article className="card">
               <h3>Shipping today</h3>
-              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. SQL, HTTP, replication, branches, and transactions are local surfaces. Registry installs at {releases.local_version}.</p>
+              <p>Python and Node read and write MYCS3 snapshots. MYCD3 deltas replay puts and tombstones with CRC32. One-writer local DB with WAL and checksums. SQL, HTTP, replication, branches, and transactions run locally with no hosted service. Registry installs at {releases.local_version}.</p>
             </article>
             <article className="card">
               <h3>Not yet</h3>
-              <p>Multi-writer consensus, cross-shard transactions, online shard rebalancing, and universal ranking claims. The frontier is corpus-specific.</p>
+              <p>Multi-writer consensus, cross-shard transactions, and online shard rebalancing. The frontier is corpus-specific, so the project claims no universal ranking.</p>
             </article>
           </div>
         </div>

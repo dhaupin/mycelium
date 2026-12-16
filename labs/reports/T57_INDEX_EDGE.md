@@ -1,5 +1,10 @@
 # T57 payload-index edge report
 
+> **Update 2026-12-16:** T59 later adds ordered and negative index
+> candidates, and T127-T130 persist, incrementally maintain, and port the
+> payload index to Node. The limits below are the T57 snapshot; see
+> `docs/FILTERS.md` and those reports.
+
 Date: 2026-12-10
 
 Scope: the Python in-memory payload index and its interaction with

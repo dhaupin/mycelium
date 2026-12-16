@@ -1,9 +1,9 @@
 """SQL catalog over a Mycelium collection.
 
-The catalog is intentionally small: each table maps to a key namespace inside
-one collection, the key column maps to the Mycelium key, the vector column maps
-to the stored vector, and every other column is a payload field. A table may
-carry a separate database handle, which lets a join read another collection.
+Each table maps to a key namespace inside one collection: the key column maps
+to the Mycelium key, the vector column maps to the stored vector, and every
+other column is a payload field. A table may carry a separate database handle,
+which lets a join read another collection.
 
 When no declared schema exists, the catalog infers it from a sample of rows.
 SQL `CREATE TABLE` records the declared schema in ``<database>.schema.json`` so

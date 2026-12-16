@@ -458,7 +458,8 @@ commands below are the bootstrap path for a new registry project.
 
 - `pyproject.toml`
 - `mycelium/__init__.py` (`__version__`)
-- `Cargo.toml`
+- `Cargo.toml` (`[workspace.package]`)
+- `crates/mycelium-core/Cargo.toml` (inherits `version.workspace = true`)
 - `crates/mycelium-core/pyproject.toml`
 - `package.json`
 - `package-lock.json`
@@ -468,7 +469,10 @@ commands below are the bootstrap path for a new registry project.
 
 `python scripts/check_release.py` is the gate. It checks every version surface
 above and, on a tag run, the tag name. It also rejects a product version in
-`web/package.json` or `web/package-lock.json`.
+`web/package.json` or `web/package-lock.json`. The rendered release lane's own
+five-surface census checks `pyproject.toml`, `package.json`, workspace
+`Cargo.toml`, the inheriting `crates/mycelium-core/Cargo.toml`, and
+`crates/mycelium-core/pyproject.toml`.
 
 ### First-publish status
 
@@ -529,6 +533,10 @@ skips the publish jobs and judges what is already served.
 | `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
 | `release` | runs on a tag push or a non-dry-run dispatch after all four publisher jobs finish; creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate); its `gh release create --verify-tag` needs the tag | GitHub token, `contents: write` |
 | `verify` | runs the `coreforge verify-release` trust ladder for npm and the GitHub Release; also runs alone in `verify-only` mode | none |
+
+`publish-crates` queries the crates.io index with an accepted User-Agent:
+HTTP 200 skips the upload as already served, HTTP 404 publishes, and any other
+status fails the job instead of treating a refusal as a missing version.
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap
@@ -614,11 +622,11 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
 
    The `release` job waits for all four publisher jobs, then creates or updates
    the GitHub Release and attaches every published artifact: the npm tarball,
-   the Python dist, the native wheels, and the crate. The `verify` job re-reads npm and the GitHub Release; the
-   PyPI, native PyPI, and crates jobs prove their own served bytes at publish
-   time. `scripts/verify_release.py` remains available as a manual
-   cross-registry check. `check_published.py` remains the fast version-only
-   check.
+   the Python dist, the native wheels, and the crate. The `verify` job re-reads
+   npm and the GitHub Release; the PyPI, native PyPI, and crates jobs prove
+   their own served bytes at publish time. `scripts/verify_release.py` remains
+   available as a manual cross-registry check. `check_published.py` remains the
+   fast version-only check.
 
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with
 `mode: verify-only` skips every publish job and runs the verify leg for the

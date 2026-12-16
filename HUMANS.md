@@ -61,7 +61,7 @@ primitive? It is a research preview, not a drop-in vector database.
 - **DB contract:** one local writer per path, context-managed close, iteration,
   closed-state errors, WAL replay, checksummed export.
 
-Not real yet: network shards, multi-writer replication, consensus, cross-shard
+Not yet: network shards, multi-writer replication, consensus, cross-shard
 transactions, and online rebalancing. Local one-way replication and an HTTP
 target exist; they are not a distributed cluster.
 
@@ -235,9 +235,10 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 ## Current status
 
 The current release is tagged and live; release run `49229716769` is fully
-green, and all four registries publish it. The tag lane created the GitHub
-Release and verified the served npm, PyPI, native PyPI, and crates.io artifacts
-by hash. T164 and T165 close the direct 1M p99 and streaming confirmations.
+green, and all four registries publish it. That run created the GitHub Release
+and verified the served npm, PyPI, native PyPI, and crates.io artifacts by
+hash. The current rendered lane's `verify` job checks npm and the GitHub
+Release; each publisher job proves its own registry. T164 and T165 close the direct 1M p99 and streaming confirmations.
 T166 measured one native Rayon worker per request plus `nprobe` and `candidates`
 overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
 4. T220-T223 add shared SQL schema migration, the expanded MySQL corpus, the

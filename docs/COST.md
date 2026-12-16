@@ -11,8 +11,8 @@ description: "experiments/cost_model.py normalizes a mycelium-scale-run@1 receip
 million vectors or queries. `experiments/scale_gate.py` compares a candidate
 receipt with a baseline and fails on a measured regression.
 
-The model is compute-only unless the storage row is read. It is not a cloud
-quote: rates are inputs, not vendor prices.
+By default the model is compute-only; the storage row is optional. It is not a
+cloud quote: rates are inputs, not vendor prices.
 
 ## Normalized metrics
 
@@ -129,7 +129,8 @@ after the flat scale gate. Report: `labs/reports/T192_SEARCH_GATE.md`.
 - The 20k CI baseline is a structural regression check, not a 1M or 10M claim.
 - S4 concurrency and p99-under-load are measured in `labs/reports/S4_QUERY_SLO.md`
   and `labs/reports/S4_SERVICE_SLO.md`; this cost model does not include them.
-- S2 external baselines use a different schema and are not in this table yet.
+- S2 external baselines use a different schema and are not normalized by this
+  model.
 
 The measured table and CI gate record are in
 [S6_COST_MODEL.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S6_COST_MODEL.md).

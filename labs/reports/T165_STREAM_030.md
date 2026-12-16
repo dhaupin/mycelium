@@ -89,4 +89,4 @@ python experiments/scale_contract.py validate labs/data/stream_10m_030.json
   time. It is not a concurrent fanout number.
 - Later true SIFT 10M runs are in `T211_SIFT_10M.md`, `T213_STABILITY.md`,
   `T216_Q8_CACHE.md`, `T226_GRAPH_BATCH.md`, and `T229_GRAPH_PROFILES.md`.
-- A durable-host repeat and the T228 24-hour soak remain open.
+- A durable-host repeat remains open; the T228 24-hour soak is in progress.

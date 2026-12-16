@@ -512,8 +512,9 @@ maintainer/release sign-off, and a migration note are binding gates.
 Why: the 24-voter synthetic panel split 13 keep / 11 promote; storage and
 release roles blocked the 8 B change, accuracy and agent roles supported it.
 That is a useful tradeoff map, not authority.
-Consequences: `web/lanes.html` labels the vote `binding: false`; the default
-remains 6+5. T42 must clear the gates before any release change.
+Consequences: the `/lanes` page labels the vote `binding: false`; the default
+remains 6+5. T42a and T42b later cleared Node conformance and the second-corpus
+gate; T225 recorded a maintainer decision to keep 6+5.
 
 ## ADR-44 - Ship a local browser lab before any grid
 
@@ -609,7 +610,9 @@ Consequences: do not implement SQLite syntax in the Postgres adapter. Do not
 claim Supabase platform compatibility from `pgwire` alone. Do not claim SQLite
 file-format compatibility. Each lane has its own acceptance corpus.
 
-Status: superseded by ADR-60 (SQLite is an active dialect lane).
+Status: superseded by ADR-60 (SQLite is an active dialect lane). Stage 2's
+PostgREST-style read slice is now shipped; Supabase platform parity remains
+deferred (see PRD_COMPATIBILITY.md).
 
 ## ADR-50 - OSS release baseline: MIT, `mycelium-db`, OIDC after first publish
 
@@ -819,6 +822,9 @@ Consequences: do not start SQ1 before C7b is reviewed. Do not add SQLite grammar
 to the MySQL adapter. The MySQL wire receipt and the named client tests are the
 evidence for C7b; a passing grammar corpus is not enough. Redshift, Athena, and
 Spark stay behind both doors.
+
+Status update (2026-12-16): C7b and SQ0-SQ22 are done; the ordering above is
+historical.
 
 ## ADR-58 - MySQL wire hardening: prepared statements in, TLS at the proxy
 

@@ -122,8 +122,10 @@ are recorded in `labs/data/lane_vote_packet.json` under the rules in
 
 ### 4. Quorum and decision
 
-- Community quorum: 75% of non-abstaining eligible votes.
-- Community result: simple majority of cast votes.
+- Community quorum: 75% of the fixed roster casts a non-abstaining ballot,
+  rounded up, with at least one non-abstaining ballot per voting role.
+- Community result: simple majority of non-abstaining ballots; a tie keeps the
+  status quo.
 - Binding community result: quorum + maintainer and release sign-off + every
   evidence gate.
 - Binding maintainer result: `decision.authority: maintainer` + maintainer
@@ -144,9 +146,9 @@ A binding promotion updates the release notes, changelog, `LANE_DEFAULT.md`,
 `labs/data/lane_default.json`, and the default codec constant. It never rewrites
 an existing collection.
 
-## First-init extraction
+## What the dry run shows
 
-The first run gives us more than a tally:
+The dry run gives us more than a tally:
 
 1. **A tested objection list.** The byte and migration roles are the swing
    votes, not the accuracy roles.

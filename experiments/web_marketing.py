@@ -274,7 +274,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
         print(hit.key, hit.distance, hit.payload)
     db.export_portable("notes.mycs")</code></pre>
 <p class="small">The default lane is <code>packed-residual-e8</code> 6+5:
-93 bytes per 64D vector, with a decoded vector for exact reranking.</p>
+93 bytes per 64D vector, with decoded reranking over the stored code.</p>
 
 <h2>3. Read it anywhere</h2>
 <pre><code>mycelium-db search notes.mycs --vector "[0.1, 0.2, ...]" --k 5 --json</code></pre>

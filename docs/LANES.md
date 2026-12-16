@@ -18,7 +18,7 @@ embedding, index, codec, and snapshot layers.
 | embedding model | any model producing a fixed-dimension vector | outside the DB; caller supplies vectors |
 | vector index | `auto`, `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf`; optional `graph` (faiss HNSW) | resolved `index` and `index_mode` in the `.npz` manifest |
 | compact codec | `packed-residual-e8` (`base_bits`, `residual_bits`), base `packed-e8`, and `packed-d4`; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
-| snapshot container | `MYCS3` (SHA-256), `MYCS2`, `MYCS1` | magic + manifest |
+| snapshot container | `MYCS3` (SHA-256, default), `MYCS4` (opt-in section directory), `MYCS2`, `MYCS1` | magic + manifest |
 
 `MyceliumKV` chooses the index and codec at creation time. `MyceliumDB` passes
 those options through, so two databases can use different lanes today. The
@@ -50,8 +50,9 @@ they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
 bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
 
-The Node reader implements `packed-residual-e8`, `packed-e8`, and `packed-d4`.
-It writes only the E8 codecs; D4 is read-only there. A new lane can either be
+The Node reader implements all four registered codecs: `packed-residual-e8`,
+`packed-e8`, `packed-d4`, and the `scalar-int8` pilot. It writes only the E8
+codecs; D4 and `scalar-int8` are read-only there. A new lane can either be
 ported to Node or read through the Python sidecar. That is a deployment choice,
 not a format lock-in.
 
@@ -265,18 +266,19 @@ E8 is the densest 8D lattice, the parity bit fits the D8-plus-parity form, and
 the packed E8 residual gave lower error than D4 at a similar byte count
 (`labs/LAWS.md`, T8/T12). It is a good default, not a requirement.
 
-## Current state (T95)
+## Current state
 
 The codec registry is live. `packed-residual-e8` remains the default for
 dimensions that are a multiple of 8; `packed-d4` is the second lane and the
 default for other dimensions that are a multiple of 4. `MYCS3` carries `codec`
 plus parameters, `lane_visibility`, and the optional lane receipt (`lane`,
 `space`, `fit_generation`, `fit_sha256`, `fit_basis`, `saturation`,
-`reconstruction`). A portable shard manifest carries the same `lane` and
-`space`, and Python and Node reject a shard whose lane hash or space disagrees
-with the top manifest or its neighbours. Node dispatches `packed-residual-e8`,
-`packed-e8`, and `packed-d4`, and unknown codecs fail closed. Node writes both
-E8 codecs; D4 is read-only there.
+`reconstruction`). `MYCS4` is the opt-in section-directory container for ranged
+reads; see [FORMAT.md](/mycelium/format). A portable shard manifest carries the
+same `lane` and `space`, and Python and Node reject a shard whose lane hash or
+space disagrees with the top manifest or its neighbours. Node dispatches all
+four registered codecs and fails closed on an unknown id. Node writes both E8
+codecs; D4 and `scalar-int8` are read-only there.
 Python writes `MYCD3` puts/tombstones; Node reads and compacts them. `LaneSpec`
 identity now includes `SearchSpec` and visibility; the store still selects its
 index separately, so `SearchSpec` is not a runtime query plan yet.

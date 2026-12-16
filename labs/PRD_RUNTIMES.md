@@ -123,14 +123,14 @@ format change needs a reader compatibility plan and succession evidence.
 
 ## Runtime shapes
 
-| Shape | Storage | Writes | Reads | First target |
+| Shape | Storage | Writes | Reads | Status |
 | --- | --- | --- | --- | --- |
-| Embedded | local filesystem | one writer | same process, snapshots | now |
-| Server | filesystem or object store | one writer service | HTTP clients, replicas | shipping |
-| Serverless read | object store | none | range reads + cache | shipping |
-| Browser | memory / IndexedDB later | none initially | shared JS codec | lab |
-| Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | design next |
-| Edge Functions | KV | bounded receipts | validation | current, separate |
+| Embedded | local filesystem | one writer | same process, snapshots | shipped |
+| Server | filesystem or object store | one writer service | HTTP clients, replicas | shipped (`serve-http`, `serve-snapshots`) |
+| Serverless read | object store | none | range reads + cache | shipped (`HttpRangeSource`, `RemoteSnapshot`) |
+| Browser | memory / IndexedDB later | none initially | shared JS codec | lab; product mode open |
+| Site / operations | local disk + optional object store | one writer per site/shard | local HTTP/Unix socket; store-and-forward | runbook ready; pilot open |
+| Edge Functions | KV | bounded receipts | validation | shipped, separate |
 
 ### Lane mapping
 

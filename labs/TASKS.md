@@ -24,7 +24,7 @@ the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
 at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, PR #117 at `542830e`,
 PR #118 at `818d45b`, PR #120 at `f0099a0`, PR #121 at `6d86106`, PR #122 at
 `0a350b2`, PR #123 at `a0ae3bf`, PR #124 at `ca35b80`, PR #125 at `5ef9397`,
-and PR #127 at `969b8b6`. The post-merge SQL
+PR #126 at `da340d9`, and PR #127 at `969b8b6`. The post-merge SQL
 audit closes SQLite bare columns in aggregate selects, PostgreSQL
 trailing-`LIKE`-escape SQLSTATE `22025`, and `CAST(... AS BLOB|BYTEA)`. The
 release lane lives in `.github/workflows/publish.yml`; confirm all four Trusted
@@ -350,7 +350,7 @@ future hypha work must not reuse the branch name.
 | T44f | Task manifest + kill switch | done | content-addressed `web/task-manifest.json`; local `--disabled`; edge `LANE_GRID_ENABLED`; tests |
 | T44g | Production receipt smoke | done | live readiness/write/idempotency/readback/404; `npm run smoke:edge:prod`; report `T44G_PRODUCTION_RECEIPT_SMOKE.md` |
 | T44h | Production kill-switch drill | done | disabled: readiness `disabled`, POST 503, reads 200; restored: readiness `ready`, writes 200 |
-| T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
+| T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path; receipt `labs/data/package_vslice_report.json` |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
@@ -1667,13 +1667,13 @@ The installed package is now the first-class surface:
 
 | metric | value |
 | --- | ---: |
-| import in a fresh process | 145.7 ms |
+| import in a fresh process | 121.2 ms |
 | optional/research modules loaded | false |
-| open | 0.1 ms |
-| batch put 512 x 64D | 11.8 ms |
-| search avg | 0.086 ms |
-| first compact flush | 261.5 ms |
-| export after flush | 40.1 ms |
+| open | 0.35 ms |
+| batch put 512 x 64D | 12.0 ms |
+| search avg | 0.092 ms |
+| first compact flush | 265.9 ms |
+| export after flush | 37.3 ms |
 | portable | 0.051 MB |
 | top-3 self-hit | true |
 
@@ -4279,3 +4279,38 @@ SQ12 setters.
   PASS; `coreforge check --all` 39 ran, 1 skipped; `npm run build` 27/27 pages,
   SEO audit 0 failures, poststruct clean; focused pytest and Node reader tests
   pass; SQL corpora 87/87, 85/85, 55/55; `git diff --check` clean.
+
+## 2026-12-16 - Fifth parallel docs, voice, and labs refresh
+
+- Merged staging `da340d9` (PR #126 crates User-Agent and version census) in
+  `442c361` and ran 12 parallel subagents across root docs, both halves of
+  `docs/`, React pages and site metadata, static web assets and legacy builder,
+  labs PRDs and reports, core/ext docstrings, tooling docs, and a read-only
+  cross-voice audit. The pass updated about 129 files to align the hobbyist,
+  developer, and agent lanes with `labs/USER_FLOWS.md`, `labs/PRD.md`, the page
+  claim pack, and shipped prose rules.
+- Fixed historical proof-point labels (`MYCS2` Vant slice and compact E8-PQ
+  98.0%), lane-role promotion summaries, T220/T221 corpus context, `ATTACH`
+  read/write status, T45 receipt values, and plain-language hobbyist copy.
+  Added `labs/PRD_INDEX.md` pointers to the cross-cutting voice guidance in
+  `labs/USER_FLOWS.md` and the content/prose packs; there is no
+  `PRD_MARKETING.md` in the repo.
+- Refreshed generated `web/src/site.config.js` and
+  `web/src/data/releases.json`; updated source-wired Research and Community copy
+  assertions to match the new wording.
+- Closed the npm package gate gap by adding
+  `integrations/vant/lib/payload-filter.js`,
+  `integrations/vant/lib/sharded-snapshot.js`, and
+  `integrations/vant/lib/mycelium-range.js` to `scripts/check-npm-package.cjs`
+  and the pack test, and updated the PostgreSQL and MySQL wire-test docstrings
+  to name the current wire servers, not a slice.
+- Checks: `scripts/check_docs.py` 246 files 0 missing/0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3 adapters,
+  5 connectors, 1 srv manifest; `scripts/generate_releases.py --check` matches;
+  `coreforge sync --check` PASS; `coreforge check --all` 39 gates ran, 1 skipped,
+  `FICTION SIGNATURES: PASS (436 files scanned, 4 signatures)`;
+  `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean; focused
+  pytest 122 passed, 1 deselected (`test_mysql_wire_receipt` requires the dev
+  dependency `pymysql`, not installed here); Node community reader 5 passed;
+  `node scripts/check-npm-package.cjs` ok; Node package/bootstrap/reader tests
+  16 passed; SQL wire tests 4 passed, 1 deselected; `git diff --check` clean.

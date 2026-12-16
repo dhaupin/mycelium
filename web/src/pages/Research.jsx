@@ -54,7 +54,7 @@ export default function Research() {
             <li>Python and Node round-trip the same <code>MYCS3</code> snapshots and <code>MYCD3</code> deltas.</li>
             <li>The lane frontier and real-corpus holdout are reproducible from committed reports.</li>
           </ul>
-          <h2 className="section-title">What is still a first pass</h2>
+          <h2 className="section-title">What is still open</h2>
           <ul className="sub">
             <li>The 3D/4D cut-and-project code runs, but has not been validated against known icosahedral diffraction data.</li>
             <li>Generic duoprism intersections are not duoprisms; the 120-vertex case is not the 600-cell.</li>

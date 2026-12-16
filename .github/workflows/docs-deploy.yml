@@ -30,7 +30,7 @@ on:
     # there is a real docs change: list the identity file (and the sync
     # entrypoint, where it is a repo file) or the filter misses a
     # name/description/url change unless the regenerated files rode the same
-    # commit (issue #49).
+    # commit.
     paths: ['docs/**', 'site.config.js', '.github/workflows/docs-deploy.yml']
   pull_request:
     # Build-only on pull requests: the lane's deploy job is gated to main, so a

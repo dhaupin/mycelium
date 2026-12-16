@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * T18: load the exported Mycelium snapshot in Node, with no sidecar/Python
- * process. The Python exporter runs once to turn the compact .npz into MYCS1;
- * search is then entirely local to Node through Vant's VectorStorage.
+ * process. The Python exporter runs once to write a MYCS3 snapshot (legacy
+ * MYCS1/MYCS2 files also load); search is then entirely local to Node through
+ * Vant's VectorStorage.
  *
  *   node integrations/vant/demo/search-snapshot.js
  */

@@ -559,9 +559,11 @@ The role split was the useful output: storage and release roles kept 6+5;
 accuracy and agent roles promoted 7+5. The vote is explicitly `binding: false`
 and the default did not change.
 
-The first-init value is the objection set: one 300-query text corpus, missing
-Node conformance for 7+5, synthetic voters, and no migration note. Those become
-T42 gates. A tally without those boundaries would be theater.
+The T41 objection set was one 300-query text corpus, unrecorded Node
+conformance for 7+5, synthetic voters, and no migration note. Those became the
+T42 gates; T42a cleared Node conformance, T42b added a second real corpus, and
+T225 later recorded the maintainer decision to keep 6+5. A tally without those
+boundaries would be theater.
 
 ## L43 - Browser compute is useful only when it is visible, local, and bounded
 

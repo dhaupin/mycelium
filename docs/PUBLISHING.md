@@ -39,14 +39,14 @@ Checked against the public registries during this pass:
 | crates.io | `mycelium-db` | published; the bootstrap was manual |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
-The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
+The PyPI `mycelium-core` name is not ours. The native wheel uses
 **`mycelium-db-native`**, which is published on PyPI and matches the product
 name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
-The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
-crates.io packages. It is live on crates.io at the current release, so the name
-stays consistent across all three registries.
+The Cargo package is **`mycelium-db`**, matching the npm and PyPI product names.
+It is live on crates.io at the current release, so the name stays consistent
+across all three registries.
 
 ## npm: checkout bootstrap
 
@@ -228,8 +228,11 @@ The tag lane is idempotent for an already-uploaded version: PyPI uses
 crates.io API before publishing. A tag for the bootstrap version would
 therefore be only a lane check: it cannot add provenance to the already-published
 npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
-because those jobs stop at their version checks. The first tagged release was
-the first full OIDC and provenance-bearing release; the current release is live.
+because those jobs stop at their version checks. Before skipping a crate, the
+crates job reads the crates.io index with a named User-Agent and treats any
+answer other than HTTP 200 or 404 as a failure, so a refused probe cannot look
+like a missing version. The first tagged release was the first full OIDC and
+provenance-bearing release; the current release is live.
 
 ## The lane is generated
 

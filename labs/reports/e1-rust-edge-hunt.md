@@ -47,7 +47,8 @@ and compared accept/reject plus exact bytes:
   zero payload, put without vector).
 
 The probe and its Rust example were scratch files under `/tmp` and were removed
-before the commit. The retained reproduction is `tests/edge_contract.rs`.
+before the commit. The retained reproduction is
+`crates/mycelium-core/tests/edge_contract.rs`.
 
 Result: 35 divergences, of which 31 are Rust rejecting input that Python
 tolerates (expected and documented below), 2 are finding 1, 1 is finding 2, and

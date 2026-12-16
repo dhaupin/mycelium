@@ -49,6 +49,10 @@ settings because they fork from the default server engine.
 # sqlite corpus: 48/48 passed, 0 failed
 ```
 
+> **Update 2026-12-16:** T221 and T230 later grow the corpora to PostgreSQL
+> 87/87, MySQL 85/85, and SQLite 55/55. The commands and counts above are the
+> T210 evidence snapshot.
+
 ## Files
 
 - `mycelium_ext/adapters/sql/executor.py`: `Engine.fork()` copies

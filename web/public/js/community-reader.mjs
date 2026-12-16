@@ -3,9 +3,8 @@
  * The page fetches the pointer first, then the snapshot. A stale pointer (wrong
  * hash, byte size, or record count), a tampered byte, an unknown schema, or a
  * missing or invalid lane_visibility fails closed. The generator rejects a
- * non-public snapshot before publishing;
- * the published community snapshot is public. This module never writes and
- * never uploads.
+ * non-public snapshot before publishing; the published community snapshot is
+ * public. This module never writes and never uploads.
  */
 
 const MAGIC = new Uint8Array([77, 89, 67, 83, 51, 10]); // "MYCS3\n"

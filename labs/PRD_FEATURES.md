@@ -431,8 +431,9 @@ MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
 portable snapshot underneath. It is not a second storage engine.
 
 **Status.** PostgreSQL `pgwire`, MySQL wire, SQLite/D1, and the PostgREST-style
-read slice are shipped for documented subsets. Supabase platform parity and AWS
-warehouse dialects remain open.
+read slice are shipped for documented subsets. T230 adds `INSERT ... SELECT`,
+set operations, recursive CTEs, and read-only views across all three dialects.
+Supabase platform parity and AWS warehouse dialects remain open.
 
 See [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) for levels, dialects, vector
 syntax, semantics decisions, and testing.
@@ -572,7 +573,10 @@ when:
    section table?~~ Resolved: `MYCS4` v1 is the range-readable format; `MYCS3`
    stays frozen (ADR-55).
 2. Do we compress sections independently, or only the code section?
-3. Is the budget API a hard cap or a target with a fallback?
+3. ~~Is the budget API a hard cap or a target with a fallback?~~ Resolved: it
+   is a target with explicit fallback records (`latency_budget_exceeded`,
+   `bytes_budget_exceeded`, `candidates_not_supported`) and `budget_met`, not a
+   hard cap.
 4. How much recall drift is acceptable for vector-aware sharding?
 5. ~~Do branches need merge, or only independent histories?~~ Resolved: local
    diff, three-way merge, and checkout ship; delta-backed branches remain open.

@@ -4,7 +4,8 @@
 > complete the SQLite/D1 lane and shared SQL features; source paths moved to
 > `mycelium_ext/connectors/http_api_server.py`,
 > `mycelium_ext/adapters/sql/executor.py`, and `mycelium_ext/connectors/sql/`
-> (AC13). The next gate below is historical; see `docs/SQL.md` and
+> (AC13). Current corpora pass PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55
+> (161 steps). The next gate below is historical; see `docs/SQL.md` and
 > `labs/TASKS.md`.
 
 ## Verdict

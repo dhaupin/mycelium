@@ -176,8 +176,10 @@ and license in `experiments/corpora.json` when the corpus is fetched.
 `--resume` skips completed shards after a restart. `--max-rss-mb` writes a
 failure receipt instead of letting the OOM killer end the run. The 10M synthetic
 result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
-832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
-is in `labs/reports/S3_STREAM.md`.
+832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). T165 later
+repeated the build on the current release: recall 0.9940, p50 1005.65 ms, p99
+1098.04 ms, 3.97 GB peak RSS, and 845.7 s (`labs/reports/T165_STREAM_030.md`).
+The 20k SIFT smoke is in `labs/reports/S3_STREAM.md`.
 
 The true SIFT 10M probe is measured (T211/T213/T216/T226), not open. T211
 streamed the first 10M BigANN vectors, built eight `e8ivf` shards, and measured

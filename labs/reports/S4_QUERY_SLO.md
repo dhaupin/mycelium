@@ -94,7 +94,7 @@ The baseline failed only the p99 budget. The single-query p99 was 21.15 ms.
   remains nprobe 8 unless a caller opts in.
 - At this slice, the 10M and 24-hour gates still needed a durable host.
   T211/T226/T229 later measured true SIFT 10M on a 4-core sandbox; a
-  durable-host repeat and the T228 24-hour run remain open.
+  durable-host repeat remains open, and the T228 24-hour run is in progress.
 
 A 100k exact slice with `max_concurrent` admission control is recorded in
 `labs/reports/S4_SERVICE_SLO.md`. It shows the same queueing shape and the

@@ -1,10 +1,9 @@
-"""Minimal PostgreSQL wire protocol (v3) for the SQL slice.
+"""Minimal PostgreSQL wire protocol (v3) for the shared SQL engine.
 
 This is not a full PostgreSQL server. It implements the startup handshake,
 simple queries, and the common extended-query messages so a client can connect,
 run supported SQL statements, and read the catalog. Authentication is
-trust-only and must stay on a local or trusted network until a real auth story
-exists.
+trust-only; bind it to localhost or a trusted network.
 """
 
 from __future__ import annotations

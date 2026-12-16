@@ -1,5 +1,11 @@
 # SQ17-SQ19 - SQLite foreign-key and ATTACH semantics
 
+> **Update 2026-12-16:** SQ20-SQ22 and T230 later add composite keys, REPLACE
+> actions, rename, recursive triggers, and shared SQL features. Current corpora
+> pass PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 (161 steps). The counts
+> and limits below are the SQ17-SQ19 snapshot; see `docs/SQL.md` and
+> `labs/TASKS.md`.
+
 Date: 2026-12-16
 Status: done
 Scope: `mycelium_ext/adapters/sql`, tests only. No core package change.

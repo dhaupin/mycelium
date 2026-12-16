@@ -9,9 +9,10 @@ nav_order: 2
 # The coreforge CLI
 
 coreforge is a service, not a package you import into a build. It ships one
-command, `coreforge`, with six site verbs and three release verbs. The site
-verbs stamp a shell into your repo and keep its derived surfaces honest; the
-release verbs are the ladder your `publish.yml` calls on a tag.
+command, `coreforge`, with six site verbs, three release verbs, and a `publish`
+group. The site verbs stamp a shell into your repo and keep its derived
+surfaces honest; the release verbs support the stamped `publish.yml` on a tag,
+and `publish declare` renders that lane from `site.config.js`.
 
 The identity lives once, in `site.config.js`. Every other surface derives from
 it: the JS surfaces import the file, and the non-JS surfaces (`docs/_config.yml`,
@@ -32,13 +33,17 @@ refuses an identity literal that lives anywhere but the one file.
 
 Every site verb takes `--root <dir>` to act on another tree, which is what the fleet tools use when they walk the family from one checkout; the positional `[dir]` does the same thing. The release verbs run in the current checkout; `lint-packs` accepts an optional pack directory positional.
 
-The release verbs (called by the stamped `publish.yml`):
+The release verbs:
 
 | verb | what it does |
 | ---- | ------------ |
 | `coreforge verify-release` | the post-publish trust ladder (`--npm`, or `--gh --tag vX.Y.Z --asset <name>`). |
 | `coreforge release-notes <version>` | extract the CHANGELOG section for a version; empty output and exit 1 refuse a release with no notes. |
 | `coreforge lint-packs [dir]` | run packstruct over the tree's own install. |
+
+The `publish` group has one verb, `coreforge publish declare`, which re-renders
+`.github/workflows/publish.yml` from the `release` block in `site.config.js`.
+See [PUBLISHING.md](/mycelium/publishing) for the pinned-version warning.
 
 ## Born: `create`
 

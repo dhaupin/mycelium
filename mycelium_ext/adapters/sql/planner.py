@@ -1,6 +1,6 @@
-"""Small, deterministic planner for the SQL slice.
+"""Deterministic query planner for the shared SQL engine.
 
-The planner has two strategies. A vector `ORDER BY ... <-> ...` with a `LIMIT`
+The planner uses one of two strategies. A vector `ORDER BY ... <-> ...` with a `LIMIT`
 uses the index through ``MyceliumDB.search_with_budget``. Everything else scans
 the collection, pushing a supported SQL predicate into the payload index when
 possible. Unsupported predicates and non-L2 vector metrics fall back to an

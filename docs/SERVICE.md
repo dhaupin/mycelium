@@ -2,14 +2,14 @@
 permalink: service
 layout: default
 title: "Query-service SLO and admission control"
-description: "The S4 first slice for the JSON HTTP API: admission control, concurrency limits, and the service SLO gates."
+description: "S4 service SLOs and admission control for the JSON HTTP API: request caps, read replicas, metrics, and local 100k/1M gates."
 ---
 
 # Query-service SLO and admission control
 
-This is the S4 first slice for the JSON HTTP API. It adds a bounded in-flight
-request cap and a concurrent service harness. It is a local service measurement,
-not a 1M or 10M production SLO claim.
+This is the S4 service evidence for the JSON HTTP API: a bounded in-flight
+request cap, a concurrent service harness, and local 100k and 1M receipts. It is
+a local service measurement, not a 10M production SLO claim.
 
 ## Admission control
 
@@ -47,8 +47,8 @@ snapshot (and warms the index when `--warm-index` is set) before forking, so
 workers share the read-only arrays copy-on-write. `--no-preload` opens a
 separate database in each worker instead.
 Each worker has a `worker_id`, its own connection/request metrics, and no write
-path. Replicas require a POSIX host with `SO_REUSEPORT` and a snapshot with an
-empty `DB.wal`; the parent stops all workers on shutdown. On a local 100k
+path. Replicas require a POSIX host with `SO_REUSEPORT` and a flushed snapshot with
+an empty WAL file (`<snapshot>.wal`); the parent stops all workers on shutdown. On a local 100k
 synthetic slice, four workers reach 402 QPS at concurrency 8 versus 102 QPS for
 one read-only server, with zero errors; see
 [S4_REPLICAS.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_REPLICAS.md).

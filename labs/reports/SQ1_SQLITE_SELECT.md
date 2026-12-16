@@ -107,6 +107,9 @@ and the small `PRAGMA` set are implemented. See
 
 ## Later updates
 
-SQ4-SQ22 and T230 later complete the SQLite/D1 lane and shared SQL features.
-The `Next gate` and "not implemented" list above are the SQ1 snapshot; current
-state is in `docs/SQL.md` and `labs/TASKS.md`.
+SQ4-SQ22 and T230 later complete the SQLite/D1 lane and shared SQL features;
+source paths moved to `mycelium_ext/adapters/sql/` (AC13). Current corpora pass
+PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 (161 steps), with 0 planned,
+21 implemented, and 5 unsupported SQLite features. The `Next gate` and "not
+implemented" list above are the SQ1 snapshot; current state is in `docs/SQL.md`
+and `labs/TASKS.md`.

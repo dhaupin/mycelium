@@ -5,7 +5,7 @@ Format:
     b"MYCS3\\n"
     <uint32 compressed manifest length><zlib manifest JSON>
     <uint32 codes length><concatenated codes>
-    <32-byte SHA-256 of manifest bytes + codes>
+    <32-byte SHA-256 of everything after the magic>
 
 ``MYCS2`` was the compressed variant without a checksum; ``MYCS1`` was the
 uncompressed variant. Both remain readable. The codes stay raw so a reader can

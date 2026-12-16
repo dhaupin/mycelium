@@ -954,8 +954,8 @@ class MyceliumDB:
         When the budget asks for recall and does not pin ``nprobe`` or
         ``max_candidates``, the planner selects the lowest-p99 measured fixed
         plan that meets the request. Without a recall target it selects the
-        fastest measured fixed plan under the p99 and byte limits. The reported
-        recall is measured evidence, not a guarantee.
+        lowest-latency measured fixed plan under the p99 and byte limits. The
+        reported recall is measured evidence, not a guarantee.
         """
         self._check_open()
         if isinstance(k, bool) or not isinstance(k, int) or k <= 0:

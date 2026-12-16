@@ -1,5 +1,10 @@
 # T184 - MySQL grammar adapter
 
+> **Update 2026-12-16:** AC13 moved the SQL modules to
+> `mycelium_ext/adapters/sql/`; the `mycelium/sql/...` paths and the
+> `python -m mycelium.sql` example below are historical. Current dialect
+> commands are documented in `docs/SQL.md`.
+
 Status: done.
 Branch: `hypha/sql-dialect-adapters`.
 Base: `staging` after `ceaf907` (T183 `RETURNING`).

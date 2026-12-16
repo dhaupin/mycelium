@@ -4,6 +4,12 @@ Date: 2026-12-16
 Branch: `freebuff/coreforge-181-publish-lane`
 Upstream: coreforge `v1.8.1`
 
+> **Update 2026-12-16:** the lane changed again after this report. PR #124 makes
+> `release` wait for all four publisher jobs and flattens the npm tarball name
+> in `verify`; PR #126 reads the crates.io index with a User-Agent and makes the
+> version census compare all five version surfaces. The details below describe
+> the T215 revision; see `docs/PUBLISHING.md`.
+
 ## Why
 
 Coreforge 1.8.1 fixes the first real release cut: release assets are found
@@ -47,7 +53,8 @@ without installing Coreforge; and the native wheel job uploaded no artifact.
     and a newly created release must report `isDraft=false`.
   - the attach step uses `find` over `$RUNNER_TEMP/ship` and attaches every
     published artifact instead of one hard-coded `*.tgz`.
-  - `release` waits for all four publisher jobs.
+  - `release` waits for the npm publisher at this revision; PR #124 later makes
+    it wait for all four publisher jobs.
   - `publish-pypi-native` now needs `publish` and uploads each built wheel as an
     artifact.
 - `publish-pypi` and `publish-crates` set up Node 22 and run

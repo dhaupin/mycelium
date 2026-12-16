@@ -26,7 +26,7 @@ function project(v, c1, s1, c2, s2, width, height, yaw, pitch, zoom) {
 }
 
 export default function Geometry4D({ name, title, eyebrow, lede, description, note }) {
-  usePageMeta({ siteUrl: site.url, path: `/${name}`, title: `${title} | mycelium`, description })
+  usePageMeta({ siteUrl: site.url, path: `/${name}`, title: `${title} | ${site.name}`, description })
   const canvasRef = useRef(null)
   const s1Ref = useRef(null)
   const s2Ref = useRef(null)

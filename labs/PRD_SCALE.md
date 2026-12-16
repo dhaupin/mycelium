@@ -1,9 +1,9 @@
 # PRD - scale, benchmarking, and reliability
 
 **Version:** 0.1 draft
-**Status:** active; S0-S6 are measured, S4 is complete, and the true SIFT 10M
-probe has graph profiles (T229). The 24-hour soak is running and the S7
-site/operations pilot remains open.
+**Status:** active; S0-S6 first slices are measured, S4 is complete, and the
+true SIFT 10M probe has graph profiles (T229). The 24-hour soak is running and
+the S7 site/operations pilot remains open.
 **Owner:** unassigned
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
@@ -494,7 +494,9 @@ benchmark.
 
 ## Open questions
 
-1. Is SIFT1M the first external corpus, or a real text-embedding corpus?
+1. ~~Is SIFT1M the first external corpus, or a real text-embedding corpus?~~
+   Resolved: SIFT1M is the first external corpus; real LSA and digits remain
+   secondary corpora.
 2. What hardware budget defines the reference runner?
 3. Which baseline set is mandatory for the first public table?
 4. Is the first SLO 1M/day or 1M/hour?
@@ -508,9 +510,9 @@ benchmark.
 
 ## Handoff
 
-- S0-S6 are measured, with S4 complete; the open work is the 24-hour soak
-  receipt (T228) and the S7 site/operations pilot. Do not add a new index or runtime
-  without a measured gap.
+- S0-S6 first slices are measured, with S4 complete; the open work is the
+  24-hour soak receipt (T228) and the S7 site/operations pilot. Do not add a new
+  index or runtime without a measured gap.
 - Keep `PRD_RUNTIMES.md` for runtime shapes and `PRD_SCALE.md` for the
   performance and reliability contract.
 - Publish failed runs and negative results. They are evidence.

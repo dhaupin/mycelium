@@ -271,8 +271,8 @@ export default function Penrose() {
           <h1>Penrose tiling (pentagrid)</h1>
           <p className="lede">
             A 2D aperiodic tiling with five-fold symmetry. The pentagrid construction places five
-            families of parallel lines; their intersections become the rhombi, and the thick/thin
-            rhombus count ratio converges to the golden ratio.
+            families of parallel lines; the dual of that grid is the rhombus tiling, and the
+            thick/thin rhombus count ratio converges to the golden ratio.
           </p>
         </div>
       </section>

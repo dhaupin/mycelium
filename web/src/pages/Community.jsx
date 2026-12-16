@@ -162,7 +162,8 @@ npm run build
 python -m pytest -q tests/test_community_store.py tests/test_community_web.py`}</pre>
           <p className="sub">
             The snapshot is built from the lane vote packet, the lane submission, and the evidence
-            gate. It is public and read-only. The edge remains validation only.
+            gate. It is public and read-only. The edge stays a bounded validation surface, not a
+            database runtime.
           </p>
         </div>
       </section>

@@ -99,7 +99,8 @@ the exact vectors dominate the snapshot. It gives up 0.020 recall.
 
 The balanced profile gives up only 0.002 recall for **1.18x lower p50**,
 **1.24x lower p99**, **1.19x higher QPS**, and a **1.24x faster build**. Its
-index is 3.8% smaller. It is the best default when the recall floor is 0.995.
+index is 3.8% smaller. It is the best measured tradeoff when the recall floor is
+0.995; it does not change the package default.
 
 Raising `efSearch` on the M=8 graph recovers recall but loses the latency
 advantage: efSearch 384 is 0.984 at 5.15 ms, efSearch 512 is 0.990 at 6.54 ms.

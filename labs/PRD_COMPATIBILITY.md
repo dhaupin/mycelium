@@ -1,10 +1,11 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C9 are done for the documented subset. PostgreSQL `pgwire`, the MySQL grammar adapter and wire
-door, prepared statements, the field-list/metadata surface, the SQLite/D1
-lane, and the remaining grammar/DDL gaps are shipped. The PostgREST-style HTTP
-read slice is shipped as stage 2; Supabase platform parity remains deferred.
+**Status:** active; C0-C9 are done for the documented subset. PostgreSQL
+`pgwire`, the MySQL grammar adapter and wire door, prepared statements, the
+field-list/metadata surface, the SQLite/D1 lane, and the T230 shared grammar/DDL
+surface are shipped. The PostgREST-style HTTP read slice is shipped as stage 2;
+Supabase platform parity remains deferred.
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -141,7 +142,8 @@ The sequence matters:
    `GROUP BY`/`HAVING`, joins, derived tables, recursive CTEs, set operations,
    `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries are done;
    index-aware joins remain.
-5. Supabase-style HTTP stage 2, after the Postgres door is credible.
+5. Supabase-style HTTP stage 2, after the Postgres door is credible (the
+   PostgREST-style read slice shipped; platform parity is deferred).
 6. Additional Postgres-family surfaces and dialects.
 
 SQLite is not a side project. It has its own PRD, corpus, and release gate, and
@@ -296,7 +298,7 @@ index, not decode every vector.
 SQL text
    |
    v
-dialect parser (sqlparser-rs or equivalent)
+shared SQL parser (`mycelium_ext/adapters/sql/parser.py`)
    |
    v
 logical plan: scan, filter, vector_search, project, aggregate, join
@@ -408,7 +410,7 @@ Recommended stage 2 scope: PostgREST-style HTTP plus the query operators needed
 by Supabase clients. Auth/RLS/Realtime/Storage are separate doors and are not
 implied by "Supabase-style."
 
-Stage 1 now connects a Postgres client and passes the L0 corpus. The
+Stage 1 connects a PostgreSQL client and passes the committed corpus. The
 PostgREST-style read slice shipped as stage 2; write verbs, schema cache/
 OpenAPI, and Supabase client compatibility remain separate follow-up decisions.
 
@@ -475,12 +477,12 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 ## Stage 2 decision
 
-Stage 2 starts with a **PostgREST-style HTTP surface**, not full Supabase
-platform parity. The first slice is shipped: read-only `GET /rest/v1/{table}`
-over the existing `Engine` and `Catalog`, with `select`, comparison and
-`IN`/`IS`/`LIKE` filters, `not.`, `order`, `limit`, and `offset`. It reuses the
-SQL parser and result types, so the wire and HTTP surfaces cannot diverge.
-Write verbs and Supabase client compatibility are separate follow-up decisions.
+Stage 2 is a **PostgREST-style HTTP surface**, not full Supabase platform
+parity. The first slice is shipped: read-only `GET /rest/v1/{table}` over the
+existing `Engine` and `Catalog`, with `select`, comparison and `IN`/`IS`/`LIKE`
+filters, `not.`, `order`, `limit`, and `offset`. It reuses the SQL parser and
+result types, so the wire and HTTP surfaces cannot diverge. Write verbs and
+Supabase client compatibility remain separate follow-up decisions.
 The contract is [POSTGREST.md](../docs/POSTGREST.md); evidence is
 `tests/test_postgrest.py`.
 
@@ -501,9 +503,13 @@ storage path for HTTP.
 4. ~~Which Postgres client is the first certification target: `psql`, a Python
    driver, a Node driver, or an ORM?~~ Resolved: `pg8000` is the first Python
    driver in the dev test lane; `psql` and ORM certification remain open.
-5. Is the first interface HTTP SQL, an SDK, or a CLI?
+5. ~~Is the first interface HTTP SQL, an SDK, or a CLI?~~ Resolved: the
+   shipped surfaces are the JSON HTTP API, `pgwire`, the MySQL wire door, and
+   the in-process `sql.embedded` connector.
 6. What type system do we expose: strict Postgres types or a smaller set?
-7. Which vector syntax is canonical?
+7. ~~Which vector syntax is canonical?~~ Resolved: `<->` with the
+   `vector_distance` function; do not add more spellings without a compatibility
+   reason.
 8. ~~Are joins required for the first release?~~ Resolved: the documented
    nested-loop join, derived-table, CTE, and subquery subset is in the C4
    corpus. Index-aware joins remain a later optimization.

@@ -37,7 +37,7 @@ export default function Lanes() {
             requires review, a holdout check, and a release.
           </p>
           <p className="sub">
-            For the 1M-vector SIFT1M result and the fair-tuned FAISS baselines, see{' '}
+            For the 1M-vector SIFT1M result and the fair-tuned FAISS, pgvector, and Qdrant baselines, see{' '}
             <Link to="/scale">scale &amp; baselines</Link>.
           </p>
         </div>
@@ -91,8 +91,8 @@ export default function Lanes() {
             <span className="chip">binding false</span>
           </div>
           <p className="sub">
-            The split is the useful part: storage/migration roles kept 6+5; accuracy and agent
-            roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
+            The split is the useful part: hobbyist, edge, and release roles kept 6+5; accuracy
+            and agent roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
             gain is +0.6 recall points for +8 B/code; the second holdout gain is
             preprocessing-sensitive. The default remains packed-residual-e8 6+5.
           </p>

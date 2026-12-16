@@ -1,7 +1,13 @@
 # E1 Phase 3 - Python native bridge
 
 **Date:** 2026-12-11
-**Status:** bridge and wheel build landed; index publishing remains.
+**Status:** bridge and wheel build landed; the native wheel now ships on Linux
+x86_64, Linux aarch64, macOS arm64, and Windows x86_64; index publishing
+remains disabled.
+
+> **Update 2026-12-16:** the `mycelium-db-native` wheel now publishes on all four
+> platforms in the current release. The measurements below are the 2026-12-11
+> snapshot.
 
 ## What landed
 
@@ -103,7 +109,7 @@ MYCELIUM_NATIVE=on python -m pytest -q tests/test_native_bridge.py
 
 ## Remaining
 
-- Publish the `mycelium-db-native` wheel for supported platforms. The build and
-  install path is now covered in CI; index publishing is not enabled.
+- The four `mycelium-db-native` wheels now publish in the current release; index
+  publishing is still disabled.
 - Run shadow mode over real receipts before changing the default.
-- Decide whether `auto` or `off` is the package default once wheels exist.
+- The `MYCELIUM_NATIVE` mode selection is documented in `docs/NATIVE.md`.

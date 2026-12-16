@@ -1,16 +1,16 @@
-"""Minimal JSON HTTP API over the SQL engine and one Mycelium collection.
+"""JSON HTTP API over the SQL engine and one Mycelium collection.
 
-This is the stage-2 HTTP surface described in the SQL decision record. It
-reuses ``Engine``, ``Catalog``, ``SearchBudget``, and the same result objects as
-the PostgreSQL wire server, so the two surfaces cannot drift into separate
-query implementations. The D1-style ``/query`` and ``/execute`` endpoints use
-the same engine with the SQLite dialect and return the D1 JSON envelope, and
-the read-only ``/rest/v1/{table}`` slice uses PostgREST-style query parameters.
+This is the stage-2 HTTP surface from the SQL decision record. It reuses
+``Engine``, ``Catalog``, ``SearchBudget``, and the same result objects as the
+PostgreSQL wire server, so the surfaces share one query implementation. The
+D1-style ``/query`` and ``/execute`` endpoints use the same engine with the
+SQLite dialect and return the D1 JSON envelope, and the read-only
+``/rest/v1/{table}`` endpoint uses PostgREST-style query parameters.
 
-The server is intentionally small: standard-library HTTP, one collection, JSON
-only, optional bearer token or scoped API keys (read, write, admin), and no
-authentication beyond those tokens. Put it behind a trusted proxy or bind it to
-localhost.
+The server uses standard-library HTTP, serves one collection, accepts JSON,
+and supports an optional bearer token or scoped API keys (read, write, admin).
+There is no other authentication layer. Put it behind a trusted proxy or bind
+it to localhost.
 """
 
 from __future__ import annotations

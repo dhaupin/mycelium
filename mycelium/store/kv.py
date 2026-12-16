@@ -1,8 +1,9 @@
 """A small persistent key-value store with nearest-neighbor lookup.
 
 Keys are strings. Each entry holds a vector and an optional JSON-serializable
-payload. The store keeps exact vectors for reranking and builds an ANN index on
-demand. Deletes and updates mark the index stale; the next search rebuilds it.
+payload. The store keeps exact vectors for reranking and builds the configured
+search index on demand. Deletes and updates mark the index stale; the next
+search rebuilds it.
 
 Snapshots are a single compressed ``.npz`` file containing a JSON manifest
 (keys, payloads, index configuration) plus either exact vectors or packed

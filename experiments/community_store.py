@@ -8,7 +8,7 @@ This module does not invent voters or votes.
 Run:
     python -m experiments.community_store
 
-Outputs:
+Outputs (default run also copies the three files to web/public/data/community):
     labs/data/community/community.mycs
     labs/data/community/community.manifest.json
     labs/data/community/community_receipt.json

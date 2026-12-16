@@ -1,5 +1,10 @@
 # SQ9 - SQLite triggers
 
+> **Update 2026-12-16:** SQ22 later adds `PRAGMA recursive_triggers`, and T230
+> adds shared SQL features; source paths moved to `mycelium_ext/adapters/sql/`.
+> Current SQLite corpus: 55/55 (161 steps), 0 planned, 21 implemented, 5
+> unsupported. The self-recursion limit below is the SQ9 snapshot.
+
 Status: done.
 
 ## What changed

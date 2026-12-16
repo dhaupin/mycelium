@@ -1,5 +1,11 @@
 # SQ3 - SQLite catalog and connection state
 
+> **Update 2026-12-16:** SQ4-SQ22 and T230 later complete the SQLite/D1 lane and
+> shared SQL features; source paths moved to `mycelium_ext/adapters/sql/`. Current
+> corpora pass PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 (161 steps); the
+> SQLite plan has 0 planned, 21 implemented, and 5 unsupported. The 33/33 counts
+> below are the SQ3 snapshot. See `docs/SQL.md` and `labs/TASKS.md`.
+
 > Superseded by SQ13-SQ16: SQLite schema v2 stores multiple tables and
 > `journal_mode`/`synchronous`/`foreign_keys` are functional. See
 > [PRD_SQLITE_PRAGMAS.md](../PRD_SQLITE_PRAGMAS.md).

@@ -106,6 +106,10 @@ then `web/functions` is correct and the static output must be a child such as
 └── CHANGELOG.md
 ```
 
+Of the target additions, only `crates/mycelium-core` exists today; `js/` and the
+extra crates (`mycelium-py`, `mycelium-wasm`, `mycelium-node`, `mycelium-sql`,
+`mycelium-pgwire`) are deferred to R2/R3.
+
 ### Dialect layout
 
 ```text
@@ -257,9 +261,11 @@ PyPI extension is `mycelium-db-native`.
   Later releases use the version-gated OIDC Trusted Publishing workflow in
   `.github/workflows/publish.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
   signed tags and a changelog.
-- Security: fuzz snapshot parsing, SQL parser, and delta replay; run
-  `cargo audit`, `npm audit`, and `pip-audit` on a schedule.
-- Path filters: docs-only changes should not run the full matrix.
+- Security: fuzz snapshot parsing, SQL parser, and delta replay in CI. Scheduled
+  `cargo audit`, `npm audit`, and `pip-audit` runs are a checklist item, not
+  wired in this tree yet.
+- Path filters: docs-only changes currently run the full test matrix; adding
+  path filters is a future CI optimization.
 
 ### Governance
 
@@ -370,7 +376,8 @@ The target tree is a map, not a checklist for one commit.
 2. Does the site generator move to `web/build.py`, or stay in `experiments/`?
 3. ~~Extract Node packages now, or at engine Phase 4?~~ Deferred: R2 waits for a second JS package or browser/WASM lane.
 4. Does `sql/` hold corpora only, or also dialect docs?
-5. npm workspaces or a single root package for now?
+5. ~~npm workspaces or a single root package for now?~~ Resolved: keep the single
+   root `mycelium-db` package until R2 starts.
 6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
    Resolved: `docs/` Markdown deploys to `https://docs.creadev.org/mycelium`.
 7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,

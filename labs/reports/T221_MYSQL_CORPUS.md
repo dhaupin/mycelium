@@ -46,6 +46,7 @@ python -m experiments.sql_corpus --dialect sqlite
 - `RETURNING`, `ILIKE`, and `ON CONFLICT` are intentionally rejected by the
   MySQL adapter; the corpus pins those errors.
 
-> **Update 2026-12-16:** T230 later grows the MySQL corpus to 85 cases and adds
-> `INSERT ... SELECT`, views, set operations, recursive CTEs, and related
-> grammar. See `labs/TASKS.md` and `docs/SQL.md`.
+> **Update 2026-12-16:** T230 later grows the corpora to PostgreSQL 87/87,
+> MySQL 85/85, and SQLite 55/55 and adds `INSERT ... SELECT`, views, set
+> operations, recursive CTEs, and related grammar. See `labs/TASKS.md` and
+> `docs/SQL.md`.

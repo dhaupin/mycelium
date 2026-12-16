@@ -99,7 +99,10 @@ Focused tests:
 - The SQLite planner still uses the shared payload and vector indexes; it does
   not model SQLite B-tree indexes.
 
-> **Update 2026-12-16:** SQ7 later makes D1 batches atomic, and T197 adds JSON1
-> operators, `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints,
-> DDL, and the 21-feature SQLite plan. FTS, R-Tree, extensions, and the SQLite
-> file format remain non-goals. See `docs/SQL.md` and `labs/TASKS.md`.
+> **Update 2026-12-16:** SQ7 later makes D1 batches atomic, SQ8-SQ22 and T230
+> complete the SQLite/D1 and shared SQL lanes, and T197 adds JSON1 operators,
+> `WITHOUT ROWID`, `AUTOINCREMENT`, window functions, savepoints, DDL, and the
+> 21-feature SQLite plan; source paths moved to `mycelium_ext/adapters/sql/`.
+> Current corpora pass PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 (161
+> steps). FTS, R-Tree, extensions, and the SQLite file format remain non-goals.
+> See `docs/SQL.md` and `labs/TASKS.md`.

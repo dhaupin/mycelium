@@ -254,7 +254,7 @@ DESCRIPTIONS = {
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
-    "releases": "mycelium-db release history: the first tagged release carried provenance on npm and both PyPI projects; registry links and verification steps are on the page.",
+    "releases": "mycelium-db release ledger and registry links for npm, PyPI, native PyPI, and crates.io, with verification steps and provenance notes.",
     "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
@@ -1458,10 +1458,11 @@ and cannot change the default.</p>
 &middot; <span class="k">abstain</span> {counts['abstain']}
 &middot; <span class="k">recommendation</span> <code>{html.escape(vote['recommendation'])}</code>
 &middot; <span class="k">binding</span> {vote['binding']}</p>
-<p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
-agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
-+8 B/code. The default remains <code>packed-residual-e8</code> 6+5 by a
-single-maintainer decision; no community roster or ballot exists.</p>
+<p>The split is the useful part: the hobbyist, edge, and release roles kept
+6+5; the accuracy and agent roles promoted 7+5; community reviewers split 3
+promote / 1 keep. The real holdout gain is +0.6 recall points for +8 B/code.
+The default remains <code>packed-residual-e8</code> 6+5 by a single-maintainer
+decision; no community roster or ballot exists.</p>
 <ul>{objections}</ul>
 <p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
@@ -1835,8 +1836,9 @@ the 6+5 default. No voters, aliases, or votes are invented here.</p>
     <div class="community-card"><b>—</b><span>snapshot bytes</span></div>
   </div>
   <p class="muted" id="community-note">The pointer is checked before the
-  snapshot: a stale pointer, tampered byte, unknown schema, or missing or
-  invalid lane visibility fails closed and the page shows no records.</p>
+  snapshot: a stale pointer (hash, byte size, or record count), tampered byte,
+  unknown schema, or missing or invalid lane visibility fails closed and the
+  page shows no records.</p>
 </div>
 
 <h2>Proposal</h2>

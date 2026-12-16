@@ -1,4 +1,4 @@
-"""A deliberately small multi-dialect SQL parser.
+"""A bounded multi-dialect SQL parser.
 
 The parser accepts SELECT (joins, derived tables, CTEs including bounded
 WITH RECURSIVE, set operations, aggregates, window functions, DISTINCT ON, and

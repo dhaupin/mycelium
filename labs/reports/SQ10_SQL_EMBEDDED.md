@@ -1,5 +1,10 @@
 # SQ10 - in-process SQLite connector
 
+> **Update 2026-12-16:** SQ17-SQ19 later make attached schemas writable, and
+> T230 adds shared SQL features. Current SQLite corpus: 55/55 (161 steps), 0
+> planned, 21 implemented, 5 unsupported. The 46-case snapshot below is
+> historical.
+
 Status: done.
 
 ## What changed

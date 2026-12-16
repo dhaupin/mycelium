@@ -1,5 +1,10 @@
 # SQ21 - REPLACE parent actions and `legacy_alter_table`
 
+> **Update 2026-12-16:** SQ22 and T230 later add rename, recursive triggers,
+> and shared SQL features. Current SQLite corpus: 55/55 (161 steps), 0 planned,
+> 21 implemented, 5 unsupported. The 48/48 and 86-test counts below are the
+> SQ21 snapshot; see `docs/SQL.md`.
+
 Status: done. Tests: `tests/test_sqlite_foreign_keys.py` (32 cases),
 `tests/test_sqlite_pragmas.py` (12 cases). Full Python suite: 1281 passed.
 Docs: `docs/SQL.md`, `labs/PRD_SQLITE_PRAGMAS.md`, `labs/TASKS.md`.

@@ -1,5 +1,10 @@
 # T181 - PostgreSQL `pg_catalog` compatibility views
 
+> **Update 2026-12-16:** AC13 moved the SQL modules to
+> `mycelium_ext/adapters/sql/`; the paths below are historical. T230 later
+> closes the shared SQL grammar gaps, and the corpora now pass PostgreSQL
+> 87/87, MySQL 85/85, and SQLite 55/55.
+
 Status: done
 Date: 2026-12-12
 Branch: `hypha/sql-catalog`
