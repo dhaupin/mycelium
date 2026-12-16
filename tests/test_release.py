@@ -221,6 +221,9 @@ def test_manual_release_workflow_has_no_tag_only_verify_job():
     )
     assert "  verify:\n" not in workflow
     assert "startsWith(github.ref, 'refs/tags/v')" not in workflow
+    assert "dry_run" not in workflow
+    assert "outputs:" not in workflow
+    assert "steps.version" not in workflow
 
 
 def test_phone_publish_script_is_repo_specific():
