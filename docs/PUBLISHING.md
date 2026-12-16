@@ -233,13 +233,16 @@ the first full OIDC and provenance-bearing release; the current release is live.
 ## Verification after each upload
 
 The tag lane's `release` job creates or updates the GitHub Release from the
-dated `CHANGELOG.md` section and attaches the npm tarball packed by the
-`publish` job. The `verify` job re-reads npm and the GitHub Release, checks the
-asset integrity and target commit, and retries for up to five minutes before
-failing. `publish-pypi` and `publish-crates` prove the served bytes are the
-bytes they built; `publish-pypi-native` proves the version is served on all four
-platforms. A missing platform wheel, a stale version, or a changed artifact
-fails the run.
+dated `CHANGELOG.md` section and attaches every artifact uploaded by the
+publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
+the crate. It promotes an orphaned draft release and refuses to leave an
+unpublished draft. The `verify` job re-reads npm and the GitHub Release, checks
+the asset integrity and target commit, and retries for up to five minutes
+before failing. `publish-pypi` and `publish-crates` prove the served bytes are
+the bytes they built; `publish-pypi-native` proves the version is served on all
+four platforms. A missing platform wheel, a stale version, or a changed
+artifact fails the run. `release.yml` is a manual build and
+artifact-verification lane; it no longer triggers on version tags.
 
 The same checks can be run locally after downloading the four artifact sets:
 

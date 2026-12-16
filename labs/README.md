@@ -105,7 +105,7 @@ Start here:
   native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of
   both jobs. Next is the durable-host 24-hour soak.
-- Site/docs: coreforge 1.7.0 builds 27 routes from `site.config.js` +
+- Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.
 - DB contract: one writer lock, context close, iteration, closed errors.
