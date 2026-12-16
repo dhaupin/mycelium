@@ -115,6 +115,7 @@ class Dialect:
     hash_comments: bool = False
     like_case_insensitive: bool = False
     like_default_escape: str | None = None
+    like_trailing_escape_error: bool = False
     nulls_first: bool = False
     question_params: bool = False
     limit_offset_comma: bool = False
@@ -135,7 +136,9 @@ class Dialect:
         return default
 
 
-POSTGRES = Dialect("postgres", like_default_escape="\\")
+POSTGRES = Dialect(
+    "postgres", like_default_escape="\\", like_trailing_escape_error=True
+)
 MYSQL = Dialect(
     "mysql",
     identifier_quotes=("`", '"'),

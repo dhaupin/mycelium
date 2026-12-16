@@ -202,9 +202,11 @@ HAVING n > 1
 ORDER BY n DESC;
 ```
 
-A grouped select must put every non-aggregate column in `GROUP BY`; otherwise
-the query fails with SQLSTATE `42803`. An empty aggregate input returns
-`count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
+PostgreSQL and MySQL grouped selects must put every non-aggregate column in
+`GROUP BY`; otherwise the query fails with SQLSTATE `42803`. SQLite follows its
+own rule: a bare column is allowed and is read from an arbitrary row in the
+group. An empty aggregate input returns `count = 0` and `NULL` for `sum`,
+`avg`, `min`, and `max`.
 
 Join and CTE example:
 
@@ -426,7 +428,12 @@ is validated and fails closed when it is malformed or names a different table.
   accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
   transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
-  `_` are the only wildcards; there is no escape character.
+  `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
+  default to backslash. A PostgreSQL pattern that ends with the escape
+  character raises SQLSTATE `22025`; SQLite and MySQL return false for the same
+  pattern.
+- `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes. Text is encoded as
+  UTF-8 and other values use their text representation.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
   not expose this port to the public internet.
 - The server does not implement TLS. Put it behind a local proxy if transport

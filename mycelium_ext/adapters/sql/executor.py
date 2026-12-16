@@ -800,7 +800,13 @@ _ASCII_LOWER = str.maketrans(
 )
 
 
-def _like(value, pattern, case_insensitive: bool = False, escape=None) -> bool:
+def _like(
+    value,
+    pattern,
+    case_insensitive: bool = False,
+    escape=None,
+    trailing_escape_error: bool = False,
+) -> bool:
     if value is None or pattern is None:
         return False
     value = str(value)
@@ -845,6 +851,11 @@ def _like(value, pattern, case_insensitive: bool = False, escape=None) -> bool:
         if char == escape:
             index += 1
             if index >= len(pattern):
+                if trailing_escape_error:
+                    raise SQLError(
+                        "LIKE pattern must not end with escape character",
+                        "22025",
+                    )
                 return False
             tokens.append(("literal", pattern[index]))
             index += 1
@@ -4007,6 +4018,10 @@ class Engine:
         for item in statement.items:
             if isinstance(item.expression, Star):
                 raise SQLError("* is not valid in an aggregate select list", "42601")
+            if self.dialect.name == "sqlite":
+                # SQLite allows a bare column in an aggregate select list and
+                # evaluates it from an arbitrary row in the group.
+                continue
             if any(item.expression == expression for expression in group_expressions):
                 continue
             for name in _columns_outside_aggregate(item.expression):
@@ -4895,7 +4910,11 @@ class Engine:
                     else self.dialect.like_default_escape
                 )
                 return _like(
-                    left, right, self.dialect.like_case_insensitive, escape
+                    left,
+                    right,
+                    self.dialect.like_case_insensitive,
+                    escape,
+                    self.dialect.like_trailing_escape_error,
                 )
             if expression.op == "ILIKE":
                 if left is None or right is None:
@@ -4905,7 +4924,13 @@ class Engine:
                     if expression.escape is not None
                     else self.dialect.like_default_escape
                 )
-                return _like(left, right, True, escape)
+                return _like(
+                    left,
+                    right,
+                    True,
+                    escape,
+                    self.dialect.like_trailing_escape_error,
+                )
             if expression.op in ("->", "->>"):
                 extracted = _json_extract(left, right)
                 if expression.op == "->" and isinstance(extracted, (dict, list)):

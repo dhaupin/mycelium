@@ -479,6 +479,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **SQL dialect edge cases close.** SQLite grouped selects now allow bare
+  columns and read them from an arbitrary row in the group, matching SQLite
+  instead of raising `42803`. PostgreSQL rejects a `LIKE` pattern that ends
+  with the escape character with SQLSTATE `22025`; MySQL and SQLite still
+  return false. `CAST(... AS BLOB|BYTEA)` returns bytes instead of routing
+  through the vector type and raising. The MySQL Connector/Python and PyMySQL
+  certification tests run against the wire server.
 - **The lane is rendered again, end to end.** `publish.yml` had been hand-edited
   for properties the renderer could not express, so any `coreforge publish
   declare` would have deleted them. Two of them are now declared instead:

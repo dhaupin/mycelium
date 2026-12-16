@@ -18,8 +18,10 @@ conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
 at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, PR #117 at `542830e`,
-PR #118 at `818d45b`, and PR #120 at `f0099a0`. PR #121 is the open draft
-docs/fiction/accuracy pass. The release lane lives in
+PR #118 at `818d45b`, PR #120 at `f0099a0`, PR #121 at `6d86106`, and PR #122
+at `0a350b2`. The post-merge SQL audit closes SQLite bare columns in aggregate
+selects, PostgreSQL trailing-`LIKE`-escape SQLSTATE `22025`, and `CAST(... AS
+BLOB|BYTEA)`. The release lane lives in
 `.github/workflows/publish.yml`; confirm
 all four Trusted Publishers point at `publish.yml` and run
 `mode: verify-only` before the next tag.

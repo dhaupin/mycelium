@@ -233,6 +233,11 @@ class SqlAdapter(Adapter):
         return value if isinstance(value, str) else str(value)
 
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        declared = (declared_type or "").lower().split("(", 1)[0].strip()
+        if declared in {"blob", "bytea", "binary", "varbinary"}:
+            return blob_value(value)
         return self.coerce_value(value, data_type, declared_type)
 
     def compare_values(
@@ -287,6 +292,17 @@ class SqlAdapter(Adapter):
 _NUMERIC_PREFIX = re.compile(
     r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?"
 )
+
+
+def blob_value(value):
+    """Return the bytes a BLOB/bytea cast produces."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value)
+    if isinstance(value, bool):
+        return b"1" if value else b"0"
+    if isinstance(value, str):
+        return value.encode("utf-8")
+    return str(value).encode("utf-8")
 
 
 def numeric_value(value):

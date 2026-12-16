@@ -599,6 +599,39 @@ def test_cast_matches_sqlite(engine):
     ).rows == (("3",),)
 
 
+def test_cast_blob_returns_bytes(engine):
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute("SELECT CAST('abc' AS BLOB)").rows == ((b"abc",),)
+    assert sqlite.execute("SELECT CAST(12 AS BLOB)").rows == ((b"12",),)
+    postgres = Engine(engine.db, engine.catalog, dialect="postgres")
+    assert postgres.execute("SELECT CAST('abc' AS BYTEA)").rows == ((b"abc",),)
+    mysql = Engine(engine.db, engine.catalog, dialect="mysql")
+    assert mysql.execute("SELECT CAST('abc' AS BLOB)").rows == ((b"abc",),)
+
+
+def test_sqlite_allows_bare_columns_in_aggregate_select(engine):
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute(
+        "SELECT tenant, title, count(*) FROM documents "
+        "GROUP BY tenant ORDER BY tenant"
+    ).rows == (("t1", "alpha", 2), ("t2", "gamma", 1))
+    assert sqlite.execute(
+        "SELECT tenant, count(*) FROM documents"
+    ).rows == (("t1", 3),)
+    postgres = Engine(engine.db, engine.catalog, dialect="postgres")
+    with pytest.raises(SQLError, match="GROUP BY"):
+        postgres.execute("SELECT tenant, count(*) FROM documents")
+
+
+def test_postgres_rejects_trailing_like_escape(engine):
+    postgres = Engine(engine.db, engine.catalog, dialect="postgres")
+    with pytest.raises(SQLError) as excinfo:
+        postgres.execute("SELECT 'abc' LIKE $1", ["abc\\"])
+    assert excinfo.value.code == "22025"
+    mysql = Engine(engine.db, engine.catalog, dialect="mysql")
+    assert mysql.execute("SELECT 'abc' LIKE $1", ["abc\\"]).rows == ((False,),)
+
+
 def test_aggregate_min_max_mixed_types_match_sqlite(engine):
     engine.db.put("d", [0, 0, 0, 1], {"tag": 5})
     sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
