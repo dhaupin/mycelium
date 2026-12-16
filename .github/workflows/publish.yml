@@ -313,12 +313,19 @@ jobs:
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if curl -sf "https://crates.io/api/v1/crates/$NAME/$VERSION" > /dev/null; then
-            echo "crates: $NAME $VERSION is already served -- skipping publish"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          # crates.io refuses a request whose User-Agent it will not accept
+          # (curl's own is refused), so the code is read rather than the exit
+          # status: a 403 is a refusal to answer, not a version that is missing,
+          # and reading it as "not served" would publish over a served version.
+          UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://crates.io/api/v1/crates/$NAME/$VERSION")
+          case "$CODE" in
+            200) echo "crates: $NAME $VERSION is already served -- skipping publish"
+                 echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "crates: the index answered HTTP $CODE for $NAME $VERSION - a refusal is not a missing version"
+               exit 1 ;;
+          esac
 
       - if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'
         name: package the crate this build produced
