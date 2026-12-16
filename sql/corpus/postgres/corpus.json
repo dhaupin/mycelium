@@ -2149,6 +2149,69 @@
           }
         }
       ]
+    },
+    {
+      "id": "completion-schema-migration",
+      "steps": [
+        {
+          "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
+          "expect": {
+            "tag": "INSERT 0 1"
+          }
+        },
+        {
+          "sql": "CREATE INDEX migration_note ON migration (note)",
+          "expect": {
+            "tag": "CREATE INDEX"
+          }
+        },
+        {
+          "sql": "DROP INDEX migration_note",
+          "expect": {
+            "tag": "DROP INDEX"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration DROP COLUMN note",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "ALTER TABLE migration RENAME TO migrated",
+          "expect": {
+            "tag": "ALTER TABLE"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM migrated ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "extra_tables": [

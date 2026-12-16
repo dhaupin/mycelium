@@ -145,15 +145,18 @@ send the same JSON text through `$1`.
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
-  `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
-  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). SQLite also
-  supports `ALTER TABLE ... RENAME TO new_table` and `ALTER TABLE ... RENAME
-  [COLUMN] old TO new`. DDL declares a table schema and persists it in
+  `CREATE INDEX [IF NOT EXISTS]`, `DROP INDEX [IF EXISTS] [ON table]`,
+  `ALTER TABLE ... ADD COLUMN`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`,
+  `ALTER TABLE ... RENAME TO new_table`, and `ALTER TABLE ... RENAME [COLUMN]
+  old TO new`; `TRUNCATE` is PostgreSQL and MySQL only (SQLite has no native
+  `TRUNCATE`). DDL declares a table schema and persists it in
   `<database>.schema.json`; DDL inside a transaction fails with `0A000`. A
   table needs one or more text or integer primary-key columns; composite
   primary keys are supported. A vector column is optional. SQLite schema
   version 3 can hold multiple tables in one snapshot, each with an isolated
-  key prefix.
+  key prefix. `DROP COLUMN` migrates payload rows and refuses the primary key,
+  vector column, indexed columns, foreign-key columns, and columns referenced
+  by a view or trigger. `DROP INDEX` refuses the implicit `<table>_pkey` index.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
   `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
   `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
@@ -350,9 +353,9 @@ failures.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 83/83 passed, 0 failed
+# postgres corpus: 84/84 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 21/21 passed, 0 failed
+# mysql corpus: 22/22 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` and
@@ -453,7 +456,7 @@ calibrated recall, and index-aware `ORDER BY` combined with joins.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_migration.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
 ```
 
 The wire tests drive startup, SSL refusal, simple reads and writes, an extended
@@ -465,10 +468,13 @@ test lane.
 
 ## Stage 2
 
-The Supabase-compatible HTTP surface is not implemented. The generic JSON API
-in [HTTP_API.md](/mycelium/http-api) exists, but it is not the Supabase contract. A
-Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
-wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
+Stage 2 is a **PostgREST-style HTTP surface** first. The first slice is a
+read-only `GET /rest/v1/{table}` over the same `Engine`, `Catalog`, and result
+types as the SQL lane, with `select`, equality and comparison filters, `order`,
+`limit`, and `offset`. Full Supabase Auth, RLS, Realtime, Storage, and client
+library parity are deferred until that slice is measured. The generic JSON API
+in [HTTP_API.md](/mycelium/http-api) is a separate surface and is not the
+PostgREST contract. Do not add a second SQL parser or storage path for HTTP.
 Dialect adapters live in `mycelium_ext/adapters/sql/dialect.py` and configure the shared
 tokenizer and parser; they do not fork the engine.
 
@@ -479,10 +485,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 50 executable cases, 143 steps;
+- `sql/corpus/sqlite/corpus.json` - 51 executable cases, 151 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 50/50 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 51/51 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may

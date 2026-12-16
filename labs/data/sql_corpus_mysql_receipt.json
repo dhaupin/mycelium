@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 21,
-    "total": 21
+    "passed": 22,
+    "total": 22
   },
   "corpus": "sql/corpus/mysql/corpus.json",
-  "corpus_sha256": "123ff940eeb91229922d37efb22415285e830c467c6133822df01e5ebb216c65",
+  "corpus_sha256": "f96b2be81fdeea47169dcf4d4e57649e97128ff49cab051c45ac8e0e668fac0e",
   "dialect": "mysql",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T03:35:10+00:00",
+  "generated_at": "2026-12-16T09:42:11+00:00",
   "results": [
     {
       "id": "select-backticks",
@@ -327,6 +327,60 @@
           "ok": true,
           "rows": 1,
           "sql": "SELECT count(*) FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-schema-migration",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE migration (id TEXT PRIMARY KEY, name TEXT, note TEXT, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO migration (id, name, note, embedding) VALUES ('a', 'alpha', 'first', '[1, 0, 0, 0]')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE INDEX migration_note ON migration (note)",
+          "tag": "CREATE INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP INDEX migration_note",
+          "tag": "DROP INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration DROP COLUMN note",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration RENAME COLUMN name TO title",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE migration RENAME TO migrated",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title FROM migrated ORDER BY id",
           "tag": "SELECT 1"
         }
       ]

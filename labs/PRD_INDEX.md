@@ -31,7 +31,7 @@ goes into `DECISIONS.md`.
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 50/50 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 51/51 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
 ## Current next action
 
@@ -71,8 +71,8 @@ Connector/Python connect in the dev test lane;
 `python -m experiments.mysql_wire_receipt` passes 9/9 and
 `python -m experiments.mysql_prepared_receipt` passes 6/6. TLS terminates at a
 trusted proxy. SQLite/D1 SQ0-SQ22 are done:
-`sql/corpus/sqlite/corpus.json` has 50 cases and 143 steps, and
-`python -m experiments.sql_corpus --dialect sqlite` passes 50/50. The dialect
+`sql/corpus/sqlite/corpus.json` has 51 cases and 151 steps, and
+`python -m experiments.sql_corpus --dialect sqlite` passes 51/51. The dialect
 supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
 `INSERT OR REPLACE`, `ON CONFLICT`, `CREATE TABLE [IF NOT EXISTS]`,
 `DROP TABLE [IF EXISTS]`, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `ALTER TABLE ... RENAME`,
@@ -146,7 +146,7 @@ A PRD slice is done when:
   grammar and wire, then Supabase-style HTTP stage 2.
 - **SQLite:** `PRD_SQLITE.md`. Active pipeline lane alongside PostgreSQL and
   MySQL. SQ0-SQ22 are done, including functional `PRAGMA` semantics and
-  foreign-key enforcement. The corpus passes 50/50, `ATTACH DATABASE` reads
+  foreign-key enforcement. The corpus passes 51/51, `ATTACH DATABASE` reads
   another snapshot read-only, and D1 `/query`/`/execute` are live. The durable
   PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
 - **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and

@@ -1318,6 +1318,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
   PyPI/crates proof steps install coreforge before calling it. No tag or
   publish. Report: `labs/reports/T215_COREFORGE_181.md`.
+- T216: schema migration is shared by PostgreSQL, MySQL, and SQLite. `DROP
+  INDEX [IF EXISTS] [ON table]` removes a declared index and refuses
+  `<table>_pkey`; `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]` migrates payload
+  rows and refuses the primary key, vector column, indexed columns,
+  foreign-key columns, and columns referenced by a view or trigger. Rename
+  table/column now has corpus coverage in all three dialects. Corpora:
+  PostgreSQL 84/84, MySQL 22/22, SQLite 51/51 (151 steps). Tests:
+  `tests/test_sql_migration.py`; report: `labs/reports/T216_SCHEMA_MIGRATION.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

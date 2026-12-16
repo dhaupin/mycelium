@@ -61,6 +61,7 @@ from .parser import (
     CreateViewStatement,
     DeleteStatement,
     DetachStatement,
+    DropIndexStatement,
     DropTableStatement,
     DropTriggerStatement,
     DropViewStatement,
@@ -661,6 +662,38 @@ def _rewrite_sql_references(
     return "".join(pieces)
 
 
+def _sql_mentions_reference(sql: str, name: str, dialect) -> bool:
+    if not sql:
+        return False
+    tokens = _scan_sql(sql, dialect)
+    for index, token in enumerate(tokens):
+        if token.kind != "ident" or token.value.lower() != name.lower():
+            continue
+        if not token.quoted and token.value.upper() in KEYWORDS:
+            continue
+        previous = tokens[index - 1] if index else None
+        following = tokens[index + 1] if index + 1 < len(tokens) else None
+        previous_word = (
+            previous.value.lower()
+            if previous is not None and previous.kind == "ident"
+            else None
+        )
+        if (
+            previous_word in _TABLE_CONTEXT
+            or previous_word in _OBJECT_CONTEXT
+            or previous_word == "on"
+        ):
+            continue
+        if (
+            following is not None
+            and following.kind == "punct"
+            and following.value == "."
+        ):
+            continue
+        return True
+    return False
+
+
 def _coerce(
     value,
     data_type: str,
@@ -989,6 +1022,8 @@ class Engine:
             return self._drop_trigger(statement)
         if isinstance(statement, CreateIndexStatement):
             return self._create_index(statement)
+        if isinstance(statement, DropIndexStatement):
+            return self._drop_index(statement)
         if isinstance(statement, AlterTableStatement):
             return self._alter_table(statement)
         if isinstance(statement, TruncateStatement):
@@ -1590,6 +1625,47 @@ class Engine:
         target_catalog.save_schema()
         return Result((), (), "CREATE INDEX")
 
+    def _drop_index(self, statement: DropIndexStatement) -> Result:
+        self._write_check("DROP INDEX")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        name = statement.index.split(".")[-1].lower()
+        catalogs = [self.catalog]
+        if statement.table:
+            catalogs = [self._write_catalog(statement.table)]
+        else:
+            catalogs.extend(
+                attached.catalog for attached in self.catalog.attached.values()
+            )
+        matches = []
+        for catalog in catalogs:
+            for table in catalog.tables.values():
+                if (
+                    statement.table
+                    and table.name.lower() != statement.table.split(".")[-1].lower()
+                ):
+                    continue
+                if name == f"{table.name}_pkey".lower():
+                    raise SQLError(
+                        f"cannot drop primary-key index {statement.index}", "2BP01"
+                    )
+                for index in table.indexes:
+                    if index.name.lower() == name:
+                        matches.append((catalog, table, index))
+        if not matches:
+            if statement.if_exists:
+                return Result((), (), "DROP INDEX")
+            raise SQLError(f"index does not exist: {statement.index}", "42704")
+        if len(matches) > 1:
+            raise SQLError(f"index name is ambiguous: {statement.index}", "42702")
+        catalog, table, index = matches[0]
+        table.indexes = [item for item in table.indexes if item is not index]
+        catalog.save_schema()
+        if catalog is not self.catalog:
+            self.catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "DROP INDEX")
+
     def _alter_table(self, statement: AlterTableStatement) -> Result:
         self._write_check("ALTER TABLE")
         if self._transaction is not None:
@@ -1598,6 +1674,8 @@ class Engine:
             return self._rename_table(statement)
         if statement.action == "rename_column":
             return self._rename_column(statement)
+        if statement.action == "drop_column":
+            return self._drop_column(statement)
         table = self._write_table(statement.table)
         target_catalog = self._catalog_for_table(table)
         definition = statement.column
@@ -1938,6 +2016,93 @@ class Engine:
             if operations:
                 self._apply_operations(operations, target)
 
+        target_catalog.save_schema()
+        if target_catalog is not self.catalog:
+            self.catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "ALTER TABLE")
+
+    def _drop_column(self, statement: AlterTableStatement) -> Result:
+        table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
+        try:
+            column = table.column(statement.old_name or "")
+        except KeyError:
+            if statement.if_exists:
+                return Result((), (), "ALTER TABLE")
+            raise SQLError(
+                f"column does not exist: {statement.old_name}", "42703"
+            ) from None
+        name = column.name
+        if name.lower() in {item.lower() for item in table.primary_key()}:
+            raise SQLError(f"cannot drop primary-key column {name}", "2BP01")
+        if table.vector is not None and name.lower() == table.vector.lower():
+            raise SQLError(f"cannot drop vector column {name}", "2BP01")
+        for index in table.indexes:
+            if name.lower() in {item.lower() for item in index.columns}:
+                raise SQLError(
+                    f"cannot drop column {name}: index {index.name} depends on it",
+                    "2BP01",
+                )
+        for foreign_key in table.foreign_keys:
+            if name.lower() in {item.lower() for item in foreign_key.columns}:
+                raise SQLError(
+                    f"cannot drop column {name}: a foreign key depends on it",
+                    "2BP01",
+                )
+        for candidate in target_catalog.tables.values():
+            if candidate is table:
+                continue
+            for foreign_key in candidate.foreign_keys:
+                if (
+                    self._foreign_key_parent(candidate, foreign_key) is table
+                    and name.lower()
+                    in {item.lower() for item in foreign_key.parent_columns}
+                ):
+                    raise SQLError(
+                        f"cannot drop column {name}: a foreign key depends on it",
+                        "2BP01",
+                    )
+        for view in target_catalog.views.values():
+            if _sql_mentions_reference(view.sql, name, self.dialect):
+                raise SQLError(
+                    f"cannot drop column {name}: view {view.name} depends on it",
+                    "2BP01",
+                )
+        for trigger in target_catalog.triggers.values():
+            if _sql_mentions_reference(trigger.sql, name, self.dialect):
+                raise SQLError(
+                    f"cannot drop column {name}: trigger {trigger.name} depends on it",
+                    "2BP01",
+                )
+
+        table.columns = [
+            item for item in table.columns if item.name.lower() != name.lower()
+        ]
+        target = table.db or self._base_db
+        operations = []
+        page = target.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(target)),
+            include_vectors=True,
+        )
+        for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
+            payload = dict(item.payload) if isinstance(item.payload, dict) else {}
+            if name not in payload:
+                continue
+            payload.pop(name)
+            operations.append(
+                {
+                    "op": "put",
+                    "key": item.key,
+                    "vector": item.vector,
+                    "payload": payload,
+                }
+            )
+        if operations:
+            self._apply_operations(operations, target)
         target_catalog.save_schema()
         if target_catalog is not self.catalog:
             self.catalog.save_schema()
