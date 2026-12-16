@@ -52,6 +52,8 @@ name: publish
 # shell does not ship one: a stamped site has no environment configured, and
 # the default should stay light. Add it in your own tree if you want the gate.
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       mode:
@@ -68,6 +70,9 @@ jobs:
   publish:
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
     runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/mycelium-db
     permissions:
       contents: read
       id-token: write
@@ -141,6 +146,9 @@ jobs:
     needs: publish
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
     runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/mycelium-db/
     permissions:
       contents: read
       id-token: write
@@ -198,7 +206,11 @@ jobs:
           VERIFY_RELEASE_DELAY_MS: '15000'
         run: npx --no-install coreforge verify-release --pypi dist --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   publish-pypi-native:
+      if: github.event_name == 'push' || inputs.mode != 'verify-only'
       runs-on: ${{ matrix.os }}
+      environment:
+        name: pypi
+        url: https://pypi.org/project/mycelium-db-native/
       permissions:
         contents: read
         id-token: write
@@ -236,6 +248,9 @@ jobs:
     needs: publish
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
     runs-on: ubuntu-latest
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/mycelium-db
     permissions:
       contents: read
       id-token: write

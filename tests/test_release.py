@@ -67,11 +67,13 @@ def test_publish_workflow_publishes_python_and_npm():
         encoding="utf-8"
     )
     assert "publish:" in workflow
+    assert "tags: ['v*']" in workflow
     assert "npm publish --provenance" in workflow
     assert "id-token: write" in workflow
     assert "NPM_TOKEN" not in workflow
     assert "NODE_AUTH_TOKEN" not in workflow
     assert "pypa/gh-action-pypi-publish" in workflow
+    assert "name: npm" in workflow
 
 
 def test_publish_workflow_publishes_the_crate_with_oidc():
@@ -83,6 +85,7 @@ def test_publish_workflow_publishes_the_crate_with_oidc():
     assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
     assert "https://crates.io/api/v1/crates/$NAME/$VERSION" in workflow
     assert "cargo publish -p mycelium-db" in workflow
+    assert "name: crates-io" in workflow
 
 
 def test_published_version_parsers():
@@ -125,6 +128,7 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "publish-pypi-native:" in publish_workflow
     assert "--manifest-path crates/mycelium-core/Cargo.toml" in publish_workflow
     assert "https://pypi.org/pypi/mycelium-db-native/$V/json" in publish_workflow
+    assert "name: pypi" in publish_workflow
 
     test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
         encoding="utf-8"

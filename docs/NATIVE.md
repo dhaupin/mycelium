@@ -135,7 +135,7 @@ toolchain. The `native-python` matrix builds and tests the Linux x86_64 and
 Linux aarch64 wheels; the `windows` job runs the full pure-Python suite and
 quickstart on Windows x86_64; the `native-wheel-matrix` job builds Linux x86_64,
 Linux aarch64, macOS arm64, and Windows x86_64 before running the native bridge
-tests. `.github/workflows/release.yml` builds the same matrix for PyPI OIDC
+tests. `.github/workflows/publish.yml` builds the same matrix for PyPI OIDC
 publishing. The bootstrap native wheel was uploaded manually; Trusted
 Publishing is configured for later versions.
 
