@@ -64,26 +64,29 @@ The streaming harness exposes the same path:
 python -m experiments.stream_scale ... --batch-queries
 ```
 
-## Parallel shard fanout
+## Bounded parallel shard fanout
 
-A single query still walks every shard. `--search-workers N` opens all shards,
-warms their indexes, and searches them concurrently:
+A single query still walks every shard. `--search-workers N` loads a group of
+`N` shards, warms their indexes, searches them concurrently, releases the group,
+then loads the next group:
 
 ```bash
 python -m experiments.stream_scale ... --search-workers 4
 ```
 
 On true SIFT 1M, 8 compact graph shards, `M=12`, 100 queries, four workers cut
-p50 from 3.67 ms to 1.69 ms and raised QPS from 280.73 to 482.34. Eight workers
-oversubscribed four cores (1.92 ms). The parallel path keeps every shard index
-resident, so RSS rises from 467 MB to 1.82 GB at 1M.
+p50 from 3.67 ms to 1.80 ms, p99 from 4.55 ms to 2.43 ms, and raised QPS from
+280.73 to 557.57. RSS is 1.03 GB instead of the earlier all-resident 1.82 GB.
+
+On true SIFT 10M, the same four workers give 0.996 recall, 2.86 ms p50, 4.98 ms
+p99, and 345.1 QPS at 9.66 GB RSS. Two workers give 3.14 ms p50 and 319.9 QPS
+at 5.75 GB, which is the safer choice on a 16 GB host. Sequential is 4.56 ms
+p50 and 220.2 QPS at 3.79 GB.
 
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
 Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
-workers measured 1.52 ms and 658.03 QPS. True SIFT 10M was built with the same
-M12 layout and searched sequentially at 0.996 recall, 4.56 ms p50, and 220.2
-QPS with 3.79 GB RSS. The 10M four-worker fanout was rejected: all eight graph
-shards resident exceed a 16 GB host. See `labs/reports/T231_PARALLEL_FANOUT.md`.
+workers measured 1.52 ms and 658.03 QPS. See
+`labs/reports/T231_PARALLEL_FANOUT.md`.
 
 ## Measured 10M lane
 

@@ -541,75 +541,98 @@ def _search_kwargs_for(args, store):
 
 
 def _parallel_search_shards(args, entries, query, truth, k: int):
+    """Search shards in bounded-residency groups.
+
+    ``search_workers`` is both the group size and the thread count. Only one
+    group is resident, so a 10M graph build can fan out without loading every
+    shard at once. GC is paused during timed search to avoid multi-shard
+    collection pauses.
+    """
     root = Path(args.root)
-    stores = []
-    cold_start_ms = 0.0
     max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+    workers = max(1, int(getattr(args, "search_workers", 1)))
     matches_by_query = [[] for _ in query]
     latencies = [0.0] * len(query)
-    workers = max(1, int(getattr(args, "search_workers", 1)))
-    try:
-        for entry in entries:
-            store = MyceliumKV.load(root / entry["file"])
-            store.auto_flush = False
-            if getattr(args, "warmup", False):
-                started = time.perf_counter()
-                store.warm_search()
-                cold_start_ms += (time.perf_counter() - started) * 1000
-            stores.append(store)
-            if max_rss and _rss_mb() > max_rss:
-                raise MemoryBudgetError(
-                    f"memory budget exceeded while loading shards: {_rss_mb():.0f} MB "
-                    f"> {max_rss:.0f} MB"
-                )
-        with ThreadPoolExecutor(max_workers=min(workers, len(stores))) as pool:
-            if getattr(args, "batch_queries", False):
-                started = time.perf_counter()
-                futures = [
-                    pool.submit(
-                        store.nearest_batch,
-                        query,
-                        k=k,
-                        **_search_kwargs_for(args, store),
+    cold_start_ms = 0.0
+    for group_start in range(0, len(entries), workers):
+        group = entries[group_start : group_start + workers]
+        stores = []
+        store = None
+        gc_was_enabled = gc.isenabled()
+        try:
+            for offset, entry in enumerate(group):
+                store = MyceliumKV.load(root / entry["file"])
+                store.auto_flush = False
+                if getattr(args, "warmup", False):
+                    started = time.perf_counter()
+                    store.warm_search()
+                    cold_start_ms += (time.perf_counter() - started) * 1000
+                stores.append(store)
+                if max_rss and _rss_mb() > max_rss:
+                    raise MemoryBudgetError(
+                        "memory budget exceeded while loading shards: "
+                        f"{_rss_mb():.0f} MB > {max_rss:.0f} MB"
                     )
-                    for store in stores
-                ]
-                for number, future in enumerate(futures):
-                    for position, matches in enumerate(future.result()):
-                        for match in matches:
-                            matches_by_query[position].append(
-                                (match.distance, match.key, number)
-                            )
-                per_query_ms = (
-                    (time.perf_counter() - started) * 1000 / max(1, len(query))
-                )
-                latencies = [per_query_ms] * len(query)
-            else:
-                for position, vector in enumerate(query):
+            if getattr(args, "warmup", False) and len(query):
+                started = time.perf_counter()
+                for store in stores:
+                    store.nearest(query[0], k=k, **_search_kwargs_for(args, store))
+                cold_start_ms += (time.perf_counter() - started) * 1000
+            gc.disable()
+            with ThreadPoolExecutor(max_workers=min(workers, len(stores))) as pool:
+                if getattr(args, "batch_queries", False):
                     started = time.perf_counter()
                     futures = [
                         pool.submit(
-                            store.nearest,
-                            vector,
+                            store.nearest_batch,
+                            query,
                             k=k,
                             **_search_kwargs_for(args, store),
                         )
                         for store in stores
                     ]
-                    for number, future in enumerate(futures):
-                        for match in future.result():
-                            matches_by_query[position].append(
-                                (match.distance, match.key, number)
+                    for offset, future in enumerate(futures):
+                        number = group_start + offset
+                        for position, matches in enumerate(future.result()):
+                            for match in matches:
+                                matches_by_query[position].append(
+                                    (match.distance, match.key, number)
+                                )
+                    per_query_ms = (
+                        (time.perf_counter() - started) * 1000 / max(1, len(query))
+                    )
+                    for position in range(len(query)):
+                        latencies[position] += per_query_ms
+                else:
+                    for position, vector in enumerate(query):
+                        started = time.perf_counter()
+                        futures = [
+                            pool.submit(
+                                store.nearest,
+                                vector,
+                                k=k,
+                                **_search_kwargs_for(args, store),
                             )
-                    latencies[position] = (time.perf_counter() - started) * 1000
-                    if max_rss and _rss_mb() > max_rss:
-                        raise MemoryBudgetError(
-                            f"memory budget exceeded during search: {_rss_mb():.0f} MB "
-                            f"> {max_rss:.0f} MB"
-                        )
-    finally:
-        del stores
-        gc.collect()
+                            for store in stores
+                        ]
+                        for offset, future in enumerate(futures):
+                            number = group_start + offset
+                            for match in future.result():
+                                matches_by_query[position].append(
+                                    (match.distance, match.key, number)
+                                )
+                        latencies[position] += (time.perf_counter() - started) * 1000
+                        if max_rss and _rss_mb() > max_rss:
+                            raise MemoryBudgetError(
+                                "memory budget exceeded during search: "
+                                f"{_rss_mb():.0f} MB > {max_rss:.0f} MB"
+                            )
+        finally:
+            if gc_was_enabled:
+                gc.enable()
+            del store
+            del stores
+            gc.collect()
     return _search_summary(args, matches_by_query, latencies, truth, k, cold_start_ms)
 
 
@@ -870,7 +893,7 @@ def main(argv=None) -> int:
         "--search-workers",
         type=int,
         default=1,
-        help="parallel shard fanout workers during query search",
+        help="parallel fanout workers; also the resident shard group size",
     )
     parser.add_argument("--shard-worker", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--root", default="labs/data/stream-shards")

@@ -174,13 +174,14 @@ and license in `experiments/corpora.json` when the corpus is fetched.
 `--isolate-shards` builds one shard per subprocess so RSS does not accumulate;
 `--resume` skips completed shards after a restart. `--max-rss-mb` writes a
 failure receipt instead of letting the OOM killer end the run.
-`--search-workers N` searches shards in a thread pool; it keeps every shard
-index resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
-1.69 ms and raised QPS from 280.73 to 482.34. Keep `--batch-queries`
-sequential; FAISS already parallelizes a query matrix. True SIFT 10M M12
-sequential is 0.996 recall at 4.56 ms p50 and 220.2 QPS with 3.79 GB RSS. The
-10M four-worker fanout is rejected because eight resident graph shards exceed a
-16 GB host. See `labs/reports/T231_PARALLEL_FANOUT.md`.
+`--search-workers N` searches one group of N shards at a time; only that group
+is resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
+1.80 ms and raised QPS from 280.73 to 557.57 at 1.03 GB RSS. On true SIFT 10M
+M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
+9.66 GB RSS; two workers give 3.14 ms p50 and 319.9 QPS at 5.75 GB. Sequential
+10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. Keep `--batch-queries` sequential;
+FAISS already parallelizes a query matrix. See
+`labs/reports/T231_PARALLEL_FANOUT.md`.
 
 The 10M synthetic result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,
 1.85 GB snapshot, and 832.7 s of shard build time

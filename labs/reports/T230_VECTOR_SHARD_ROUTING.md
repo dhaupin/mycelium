@@ -64,7 +64,7 @@ candidate lists in every routed shard:
 | 8 | 32 | 0.988 | 17.92 ms | 28.21 ms | 53.94 |
 | 16 | 32 | 0.994 | 34.51 ms | 45.33 ms | 28.97 |
 
-The 1M graph control is 1.000 recall at 3.67 ms sequentially and 1.69 ms with
+The 1M graph control is 1.000 recall at 3.67 ms sequentially and 1.80 ms with
 four parallel shard workers (T231). At 0.99 recall the 32-shard vector layout
 is about 6-12x slower on the same 1M rows.
 
