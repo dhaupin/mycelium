@@ -1,6 +1,6 @@
 # T217 - graph lane, batch search, and larger IVF lists
 
-Status: results complete; branch `perf/graph-batch`.
+Status: results complete; PR #120.
 
 ## Question
 
