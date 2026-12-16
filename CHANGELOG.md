@@ -17,6 +17,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `nlist=1024, nprobe=80` keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14.
   `persist_q8=False` opts out of the int8 scan cache. Report:
   `labs/reports/T226_GRAPH_BATCH.md`.
+- **Graph efficiency profiles (T229).** True SIFT 10M, 8 compact shards,
+  100 queries. `M=8, efConstruction=128, efSearch=256` gives recall 0.978,
+  p50 3.63 ms, p99 5.01 ms, 276 QPS, batch p50 1.25 ms / 803 QPS, 3.69 GB RSS,
+  3.76 GB index, and a 1,534 s build. `M=12, efConstruction=160, efSearch=256`
+  gives recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch p50 1.77 ms /
+  564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
+  profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
+  `labs/reports/T229_GRAPH_PROFILES.md`.
 - **Persisted int8 scan matrix (T216).** A warmed `e8ivf`/`ivf` index now
   writes `q8` and `q8_scale` with its compact snapshot. `load_state()` restores
   them and skips the float32 decode; legacy snapshots still decode. True SIFT

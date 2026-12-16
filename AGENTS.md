@@ -1643,6 +1643,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `mycelium-sql` crate would be a second Rust parser/planner, not a wrapper.
   Both are deferred until a second JS or SQL host exists. PRD_RUNTIMES R2/R3
   (read-only server and serverless range reads) are different and shipped.
+- T229: graph profiles on true SIFT 10M. M8 efC128 efS256: recall 0.978,
+  p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, 3.69 GB RSS,
+  3.76 GB index, 1,534 s build. M12 efC160 efS256: recall 0.996, p50 4.53 ms,
+  p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, 3.89 GB RSS, 3.95 GB index,
+  1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
+  M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
+  1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

@@ -81,6 +81,28 @@ True SIFT 10M, 8 compact shards, 100 queries, `M=16`, `efConstruction=200`,
 With `--batch-queries` the graph lane measures 2.01 ms per query and 498.52
 QPS on the same shards. Batch percentiles are amortized over the query batch.
 
+### Graph profiles
+
+The graph lane has three measured profiles on true SIFT 10M, 8 compact shards,
+100 queries, `efSearch=256`:
+
+| profile | M | efConstruction | recall@10 | p50 | p99 | QPS | batch p50 | batch QPS | RSS | index bytes | build wall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| throughput | 8 | 128 | 0.978 | 3.63 ms | 5.01 ms | 276.35 | 1.25 ms | 803.00 | 3.69 GB | 3.76 GB | 1,534 s |
+| balanced | 12 | 160 | 0.996 | 4.53 ms | 6.24 ms | 223.21 | 1.77 ms | 564.36 | 3.89 GB | 3.95 GB | 1,969 s |
+| quality | 16 | 200 | 0.998 | 5.37 ms | 7.74 ms | 187.17 | 2.01 ms | 498.52 | 4.01 GB | 4.11 GB | 2,446 s |
+
+The throughput profile is **1.48x faster at p50**, **1.48x higher QPS**, and
+**1.59x faster to build** than quality. Its index is only 8.7% smaller because
+the exact vectors dominate the snapshot. It gives up 0.020 recall.
+
+The balanced profile gives up only 0.002 recall for **1.18x lower p50**,
+**1.24x lower p99**, **1.19x higher QPS**, and a **1.24x faster build**. Its
+index is 3.8% smaller. It is the best default when the recall floor is 0.995.
+
+Raising `efSearch` on the M=8 graph recovers recall but loses the latency
+advantage: efSearch 384 is 0.984 at 5.15 ms, efSearch 512 is 0.990 at 6.54 ms.
+
 A larger IVF profile is the cheaper alternative: `nlist=1024, nprobe=80`
 keeps 0.990 recall at 24.62 ms p50, 34.52 ms p99, and 39.14 QPS with 2.90 GB
 of index bytes and a 626 s build wall.
