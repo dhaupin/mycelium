@@ -179,8 +179,11 @@ is resident. On true SIFT 1M graph M12, four workers cut p50 from 3.67 ms to
 1.80 ms and raised QPS from 280.73 to 557.57 at 1.03 GB RSS. On true SIFT 10M
 M12, four workers give 0.996 recall, 2.86 ms p50, 4.98 ms p99, and 345.1 QPS at
 9.66 GB RSS; two workers give 3.14 ms p50 and 319.9 QPS at 5.75 GB. Sequential
-10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. Keep `--batch-queries` sequential;
-FAISS already parallelizes a query matrix. See
+10M is 4.56 ms p50 and 220.2 QPS at 3.79 GB. For search-only fanout,
+`--graph-index-only` skips decoded vectors and fits all eight 10M shards in
+8.76 GB: 2.48 ms p50 and 388.43 QPS, or 1.69 ms and 593.03 QPS for batch.
+`get()` and `nearest(keys=...)` are unavailable in that mode. Keep
+`--batch-queries` sequential; FAISS already parallelizes a query matrix. See
 `labs/reports/T231_PARALLEL_FANOUT.md`.
 
 The 10M synthetic result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS,

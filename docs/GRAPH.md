@@ -83,6 +83,13 @@ p99, and 345.1 QPS at 9.66 GB RSS. Two workers give 3.14 ms p50 and 319.9 QPS
 at 5.75 GB, which is the safer choice on a 16 GB host. Sequential is 4.56 ms
 p50 and 220.2 QPS at 3.79 GB.
 
+For search-only fanout, `--graph-index-only` uses
+`MyceliumKV.load(path, load_vectors=False)`. It keeps the persisted graph blob,
+keys, and payloads and skips the decoded vector list. All eight 10M shards then
+fit in 8.76 GB and give 2.48 ms p50 and 388.43 QPS; batch gives 1.69 ms and
+593.03 QPS. `get()` and `nearest(keys=...)` raise in this mode, and a non-empty
+WAL is refused.
+
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
 Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
 workers measured 1.52 ms and 658.03 QPS. See

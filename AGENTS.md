@@ -1672,7 +1672,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1.03 GB RSS. True SIFT 10M: sequential 0.996 / 4.56 ms / 220.2 QPS / 3.79 GB;
   2 workers 3.14 ms / 319.9 QPS / 5.75 GB; 4 workers 2.86 ms / 345.1 QPS /
   9.66 GB. GC is paused during timed search; the loader raises `memory_budget`
-  after each shard load. Batch stays sequential (1.24 ms / 809.66 QPS). Report:
+  after each shard load. `--graph-index-only` calls
+  `MyceliumKV.load(..., load_vectors=False)` and fits all eight 10M shards in
+  8.76 GB: 2.48 ms / 388.43 QPS, or 1.69 ms / 593.03 QPS batch. It is
+  search-only; `get()` and `nearest(keys=...)` raise. Batch stays sequential at
+  1M (1.24 ms / 809.66 QPS). Report:
   `labs/reports/T231_PARALLEL_FANOUT.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /

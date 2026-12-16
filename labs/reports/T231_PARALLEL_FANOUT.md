@@ -1,7 +1,8 @@
 # T231: bounded parallel shard fanout for graph search
 
-Status: measured on true SIFT 1M and 10M. The 10M four-worker path succeeds with
-bounded residency; the earlier all-resident path failed on a 16 GB host.
+Status: measured on true SIFT 1M and 10M. Bounded residency makes the 10M
+four-worker path succeed; an index-only graph load makes all eight 10M shards
+fit and improves both latency and RSS.
 
 ## Question
 
@@ -74,6 +75,29 @@ was killed while loading all eight graph shards. The bounded path succeeds at
 - Eight resident shards remain out of reach on this host; the group size is the
   memory knob.
 
+## Graph-index-only load
+
+The full 10M graph snapshot spends most of its RSS on the decoded vector list,
+not the graph. `MyceliumKV.load(path, load_vectors=False)` keeps the persisted
+graph blob, keys, and payloads, and skips decoding vectors. The harness exposes
+this as `--graph-index-only`.
+
+This is a search-only load: `get()` and `nearest(keys=...)` raise, and a
+non-empty WAL is refused rather than replayed without vectors.
+
+With all eight 10M shards resident:
+
+| mode | recall@10 | p50 | p95 | p99 | QPS | RSS | cold start |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 workers, single query | 0.996 | **2.48 ms** | 3.54 ms | 4.67 ms | **388.43** | 8.76 GB | 17.09 s |
+| 8 workers, batch 100 | 0.996 | **1.69 ms** | 1.69 ms | 1.69 ms | **593.03** | 8.76 GB | 13.92 s |
+| 1 worker, batch 100 | 0.996 | 1.77 ms | 1.77 ms | 1.77 ms | 564.36 | 3.87 GB | 0.29 s |
+
+The index-only path beats the four-worker full-load path on both speed and
+memory: 2.48 ms versus 2.86 ms p50 and 8.76 GB versus 9.66 GB. Batch fanout is
+only a 1.05x QPS gain over sequential batch, because FAISS already parallelizes
+the query matrix; the single-query path is the larger win.
+
 ## Batch results
 
 | search workers | batch p50 | batch QPS | latency basis |
@@ -81,17 +105,20 @@ was killed while loading all eight graph shards. The bounded path succeeds at
 | 1 | **1.24 ms** | **809.66** | `sum_shard_batch_ms` |
 | 8 | 1.52 ms | 658.03 | `parallel_sum_shard_batch_ms` |
 
-Sequential batch search wins. FAISS already uses its own threads for a query
-matrix; adding one Python task per shard adds contention. Use
-`--batch-queries --search-workers 1` for throughput, and
-`--search-workers 2|4` for single-query latency.
+The 1M batch result still favors sequential batch search. FAISS already uses
+its own threads for a query matrix; adding one Python task per shard adds
+contention. The 10M index-only batch result is 593.03 QPS versus 564.36
+sequential, a small gain that does not justify the extra resident memory.
+Use `--batch-queries --search-workers 1` for the simple path, and
+`--graph-index-only --search-workers 8` for single-query latency at 10M.
 
 ## Caveat
 
-The 10M four-worker result is measured, not projected. It is still a harness
-result: a product default needs a lane-level decision and a real deployment
-memory budget. On a 16 GB host, use 2 workers; use 4 only when the extra 3.9 GB
-is acceptable.
+The 10M result is measured, not projected. It is still a harness result: a
+product default needs a lane-level decision and a real deployment memory budget.
+On a 16 GB host, use 2 full-load workers for the safest path, 4 full-load
+workers for more speed, or 8 index-only workers when search-only semantics are
+acceptable. Index-only load is not a drop-in for reads that need vectors.
 
 ## Tests
 
@@ -111,3 +138,5 @@ is acceptable.
 - `labs/data/stream_sift10m_graph_m12_search1.json`
 - `labs/data/stream_sift10m_graph_m12_search2.json`
 - `labs/data/stream_sift10m_graph_m12_search4.json`
+- `labs/data/stream_sift10m_graph_m12_indexonly_search8.json`
+- `labs/data/stream_sift10m_graph_m12_indexonly_batch8.json`

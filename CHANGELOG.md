@@ -42,8 +42,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   2.86 ms p50, 4.98 ms p99, and 345.1 QPS at 9.66 GB RSS; two workers give
   3.14 ms and 319.9 QPS at 5.75 GB. GC is paused during timed search, and the
   loader fails with `memory_budget` after each shard load. Batch search stays
-  sequential because FAISS already parallelizes a query matrix. Report:
-  `labs/reports/T231_PARALLEL_FANOUT.md`.
+  sequential because FAISS already parallelizes a query matrix. For search-only
+  fanout, `--graph-index-only` uses `MyceliumKV.load(..., load_vectors=False)`
+  and fits all eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or
+  1.69 ms and 593.03 QPS batch. `get()` and `nearest(keys=...)` are unavailable
+  in that mode. Report: `labs/reports/T231_PARALLEL_FANOUT.md`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

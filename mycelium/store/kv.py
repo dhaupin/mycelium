@@ -262,6 +262,7 @@ class MyceliumKV:
         self.index_mode = index
         self.index_name = index
         self.vector_dtype: np.dtype | None = None
+        self.vectors_loaded = True
         self.metric = metric
         self.compact = compact
         self.compact_codec = compact_codec or "packed-residual-e8"
@@ -1023,6 +1024,10 @@ class MyceliumKV:
             index = self._key_to_id[key]
         except KeyError:
             raise KeyError(key) from None
+        if not self._vectors:
+            raise ValueError(
+                "vectors are not loaded; reopen with load_vectors=True"
+            )
         return self._vectors[index].copy(), self._payloads[index]
 
     def delete(self, key: str) -> "MyceliumKV":
@@ -1089,6 +1094,11 @@ class MyceliumKV:
             return []
         query = self._vector(vector)
         if keys is not None:
+            if not self._vectors:
+                raise ValueError(
+                    "nearest(keys=...) requires loaded vectors; "
+                    "reopen with load_vectors=True"
+                )
             ids = sorted(
                 {self._key_to_id[key] for key in keys if key in self._key_to_id}
             )
@@ -1297,7 +1307,13 @@ class MyceliumKV:
         return load_portable(path).to_store(**overrides)
 
     @classmethod
-    def load(cls, path, repair_wal: bool = True, **overrides) -> "MyceliumKV":
+    def load(
+        cls,
+        path,
+        repair_wal: bool = True,
+        load_vectors: bool = True,
+        **overrides,
+    ) -> "MyceliumKV":
         source = Path(path)
         with _open_snapshot(source) as data:
             meta = json.loads(str(data["meta"]))
@@ -1353,44 +1369,6 @@ class MyceliumKV:
             compact_name = compact_meta.get("codec", "packed-residual-e8")
             if compact_name == "e8_residual":
                 compact_name = "packed-residual-e8"
-            compact_codes = None
-            compact_codec = None
-            if "codes" in data.files:
-                codes = np.asarray(data["codes"], dtype=np.uint8)
-                if len(codes):
-                    codec = make_codec(
-                        compact_name,
-                        dim_meta,
-                        compact_meta.get("base_bits", 6),
-                        compact_meta.get("residual_bits", 5),
-                    )
-                    center = np.asarray(data["compact_center"], dtype=float)
-                    scale = np.asarray(data["compact_scale"], dtype=float)
-                    codec.load_fit({"center": center, "scale": scale})
-                    declared = compact_meta.get("nbytes")
-                    if declared is not None and int(declared) != codec.nbytes:
-                        raise ValueError(
-                            "snapshot compact nbytes does not match the codec width"
-                        )
-                    if codes.ndim != 2 or codes.shape[1] != codec.nbytes:
-                        raise ValueError(
-                            "snapshot codes width does not match the codec width"
-                        )
-                    compact_codes = [bytes(row) for row in codes]
-                    compact_codec = codec
-                    vectors = codec.decode_batch(compact_codes)
-                else:
-                    compact_codes = []
-                    vectors = np.empty((0, dim_meta), dtype=float)
-            else:
-                vectors = np.asarray(data["vectors"])
-                if vectors.dtype.kind != "f":
-                    vectors = vectors.astype(np.float64)
-                elif vectors.dtype not in (np.float32, np.float64):
-                    vectors = vectors.astype(np.float32)
-            declared_dtype = meta.get("vector_dtype")
-            if declared_dtype in ("float32", "float64"):
-                vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
             index_meta = (
                 json.loads(str(data["index_meta"]), parse_constant=_reject_constant)
                 if "index_meta" in data.files
@@ -1403,19 +1381,76 @@ class MyceliumKV:
                 for key in data.files
                 if key.startswith("idx_")
             }
+            compact_codes = None
+            compact_codec = None
+            if not load_vectors:
+                if (
+                    index_meta.get("type") != "graph"
+                    or "index_blob" not in index_arrays
+                ):
+                    raise ValueError(
+                        "load_vectors=False requires a graph snapshot with a "
+                        "persisted index blob"
+                    )
+                wal_path = source.parent / (source.name + ".wal")
+                if wal_path.exists() and wal_path.stat().st_size:
+                    raise ValueError(
+                        "load_vectors=False cannot replay a non-empty WAL"
+                    )
+                vectors = None
+            else:
+                if "codes" in data.files:
+                    codes = np.asarray(data["codes"], dtype=np.uint8)
+                    if len(codes):
+                        codec = make_codec(
+                            compact_name,
+                            dim_meta,
+                            compact_meta.get("base_bits", 6),
+                            compact_meta.get("residual_bits", 5),
+                        )
+                        center = np.asarray(data["compact_center"], dtype=float)
+                        scale = np.asarray(data["compact_scale"], dtype=float)
+                        codec.load_fit({"center": center, "scale": scale})
+                        declared = compact_meta.get("nbytes")
+                        if declared is not None and int(declared) != codec.nbytes:
+                            raise ValueError(
+                                "snapshot compact nbytes does not match the codec width"
+                            )
+                        if codes.ndim != 2 or codes.shape[1] != codec.nbytes:
+                            raise ValueError(
+                                "snapshot codes width does not match the codec width"
+                            )
+                        compact_codes = [bytes(row) for row in codes]
+                        compact_codec = codec
+                        vectors = codec.decode_batch(compact_codes)
+                    else:
+                        compact_codes = []
+                        vectors = np.empty((0, dim_meta), dtype=float)
+                else:
+                    vectors = np.asarray(data["vectors"])
+                    if vectors.dtype.kind != "f":
+                        vectors = vectors.astype(np.float64)
+                    elif vectors.dtype not in (np.float32, np.float64):
+                        vectors = vectors.astype(np.float32)
+                declared_dtype = meta.get("vector_dtype")
+                if declared_dtype in ("float32", "float64"):
+                    vectors = vectors.astype(np.dtype(declared_dtype), copy=False)
             payload_index_raw = (
                 data["payload_index"].copy()
-                if "payload_index" in data.files
+                if load_vectors and "payload_index" in data.files
                 else None
             )
         if meta.get("version") != SNAPSHOT_VERSION:
             raise ValueError("unsupported snapshot version")
-        if vectors.ndim != 2 or vectors.shape[1] != dim_meta:
-            raise ValueError("snapshot vectors do not match dim")
-        if len(vectors) != count_meta or len(keys_meta) != len(vectors):
+        if len(keys_meta) != count_meta:
             raise ValueError("snapshot count mismatch")
-        if not np.all(np.isfinite(vectors)):
-            raise ValueError("snapshot vectors contain non-finite values")
+        if vectors is not None:
+            if vectors.ndim != 2 or vectors.shape[1] != dim_meta:
+                raise ValueError("snapshot vectors do not match dim")
+            if len(vectors) != count_meta:
+                raise ValueError("snapshot count mismatch")
+            if not np.all(np.isfinite(vectors)):
+                raise ValueError("snapshot vectors contain non-finite values")
         stored_visibility = normalize_visibility(meta.get("lane_visibility", "public"))
         requested_visibility = overrides.pop("lane_visibility", None)
         if requested_visibility is not None:
@@ -1447,8 +1482,15 @@ class MyceliumKV:
         store = cls(**options)
         store._keys = list(keys_meta)
         store._key_to_id = {key: index for index, key in enumerate(store._keys)}
-        store.vector_dtype = vectors.dtype
-        store._vectors = [vectors[index] for index in range(len(vectors))]
+        store.vectors_loaded = load_vectors
+        store.vector_dtype = (
+            vectors.dtype if vectors is not None else np.dtype("float32")
+        )
+        store._vectors = (
+            [vectors[index] for index in range(len(vectors))]
+            if vectors is not None
+            else []
+        )
         store.index_name = meta.get("index_resolved") or store._resolved_index_name()
         if (
             store.index_mode == "auto"
@@ -1486,7 +1528,7 @@ class MyceliumKV:
         store._codec = compact_codec
         store._vector_basis = (
             ["decoded"] * len(store._vectors)
-            if compact_meta
+            if compact_meta and load_vectors
             else ["original"] * len(store._vectors)
         )
         store.fit_generation = int(compact_meta.get("fit_generation") or 0)
@@ -1501,7 +1543,7 @@ class MyceliumKV:
                 store.fit_sha256 = fit_digest(store._codec)
             except RuntimeError:
                 store.fit_sha256 = None
-        if store.compact:
+        if store.compact and load_vectors:
             store._codes = (
                 compact_codes
                 if compact_codes is not None

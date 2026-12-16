@@ -540,6 +540,12 @@ def _search_kwargs_for(args, store):
     return kwargs
 
 
+def _load_store(args, path):
+    if getattr(args, "graph_index_only", False):
+        return MyceliumKV.load(path, load_vectors=False)
+    return MyceliumKV.load(path)
+
+
 def _parallel_search_shards(args, entries, query, truth, k: int):
     """Search shards in bounded-residency groups.
 
@@ -561,7 +567,7 @@ def _parallel_search_shards(args, entries, query, truth, k: int):
         gc_was_enabled = gc.isenabled()
         try:
             for offset, entry in enumerate(group):
-                store = MyceliumKV.load(root / entry["file"])
+                store = _load_store(args, root / entry["file"])
                 store.auto_flush = False
                 if getattr(args, "warmup", False):
                     started = time.perf_counter()
@@ -645,7 +651,7 @@ def search_shards(args, entries, query, truth, k: int):
     cold_start_ms = 0.0
     max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
     for number, entry in enumerate(entries):
-        store = MyceliumKV.load(root / entry["file"])
+        store = _load_store(args, root / entry["file"])
         store.auto_flush = False
         if getattr(args, "warmup", False):
             warm_started = time.perf_counter()
@@ -826,6 +832,7 @@ def run(args) -> dict:
             "search_workers": int(getattr(args, "search_workers", 1)),
             "warmup": bool(getattr(args, "warmup", False)),
             "batch_queries": bool(getattr(args, "batch_queries", False)),
+            "graph_index_only": bool(getattr(args, "graph_index_only", False)),
             "exact_chunk": args.exact_chunk,
         },
         "shards": entries,
@@ -880,6 +887,11 @@ def main(argv=None) -> int:
         action="store_true",
         help="search all queries per shard in one batch call",
     )
+    parser.add_argument(
+        "--graph-index-only",
+        action="store_true",
+        help="load graph index blobs without materializing vectors; search only",
+    )
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--isolate-shards", action="store_true")
@@ -901,6 +913,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.search_workers < 1:
         parser.error("--search-workers must be at least 1")
+    if args.graph_index_only and args.index != "graph":
+        parser.error("--graph-index-only requires --index graph")
     if args.shard_worker is not None:
         return run_shard_worker(args)
     receipt = run(args)

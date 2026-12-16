@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
+from mycelium.store import MyceliumKV
 
 pytest.importorskip("faiss")
 
@@ -38,6 +39,23 @@ def test_graph_search_batch_and_persistence(tmp_path):
         assert hits[0].key == "0"
     finally:
         reopened.close()
+
+
+def test_graph_load_without_vectors(tmp_path):
+    path = tmp_path / "graph-index-only.myc"
+    db, vectors = _fill(path)
+    db.warm_index()
+    db.close()
+
+    store = MyceliumKV.load(path, load_vectors=False)
+    assert store.vectors_loaded is False
+    assert store._vectors == []
+    hits = store.nearest(vectors[0], k=5)
+    assert hits[0].key == "0"
+    with pytest.raises(ValueError):
+        store.get("0")
+    with pytest.raises(ValueError):
+        store.nearest(vectors[0], keys=["0"])
 
 
 def test_graph_efficiency_profile_persists(tmp_path):
