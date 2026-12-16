@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T14:45:19Z",
+  "generated_at": "2026-12-16T14:45:25Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-16T14:45:19Z",
+  "registry_checked_at": "2026-12-16T14:45:25Z",
   "registries": [
     {
       "id": "npm",
@@ -395,6 +395,7 @@
       {
         "name": "Fixed",
         "notes": [
+          "The lane is rendered again, end to end. publish.yml had been hand-edited for properties the renderer could not express, so any coreforge publish declare would have deleted them. Two of them are now declared instead: release.tagTrigger (the lane fires on v* and serializes cuts per ref) and release.environments (every publisher job is bound to an environment named for its registry, with the dry-run leg on the unprotected dry-run environment). coreforge publish declare reproduces the lane byte for byte; the native job is the tree's own fragment. Dropped with the hand edit, on purpose: the npm manual-publish gate (a dispatch from a non-tag ref no longer has to find the version live on all four registries), the check:package step, and the scripts/verify_release.py recheck in verify - every publisher job already proves its own registry with coreforge verify-release, so the recheck judged the same bytes twice. The environment.url links go too: the knob emits the name, and a url is a tree edit that a render would overwrite.",
           "The native lane's fragment is the job again. pypi.native.adopter.yml had drifted from the publish-pypi-native job it renders: the job carried needs: publish, the verify-only gate, a dry-run environment, a smoke install, and mode guards on its publish and proof steps, and the fragment carried none of them - so any coreforge publish declare would have thrown the job away and produced a lane that published a wheel ahead of the npm job's tag==version gate and proved a registry nothing had reached. The fragment now reproduces the job key for key, and its proof step is declared x-proof: true so the renderer composes the dry-run guard instead of the file carrying it by hand. Verified by rendering the lane to a scratch file and diffing the job: identical except that if: sorts before name: in the lane's own text.",
           "Streaming scale honors probe settings (T208). search_shards() in experiments/stream_scale.py ignored --nprobe and --candidates and used the index defaults, so a resumed probe could report the wrong plan. It now forwards both values for ivf/e8ivf stores, and a wiring test covers it. The fixed harness measured 10M synthetic 64D Gaussian e8ivf at nprobe 8/64/128/256: recall 0.353/0.880/0.975/0.993 and p50 11.77/66.21/123.33/ 185.17 ms. The nprobe 8 row is not a competitive result; Gaussian data has no IVF cluster structure. Report: labs/reports/T208_10M_E8IVF_GAUSSIAN.md.",
           "WAL damage visibility and append rollback (T174). A read-only open now reports a damaged WAL tail with deferred: true and leaves the file untouched, so verify() fails closed instead of accepting the clean prefix. A failed write or fsync rolls the WAL back to its previous length before the error returns, so an unacknowledged frame cannot replay later. Report: labs/reports/T174_WAL_INTEGRITY.md."
