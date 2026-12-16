@@ -56,8 +56,9 @@ register_adapter(demo)
 ```
 
 `register_adapter()` validates the manifest and rejects a duplicate id unless
-`replace=True`. `get_adapter("demo.json")` and `adapter_for("demo")` resolve it.
-`adapter_manifest()` returns the sorted, JSON-safe list used by the schema gate.
+`replace=True`. `get_adapter("demo.json")` resolves it; `adapter_for()` is an
+alias for `get_adapter()`. `adapter_manifest()` returns the sorted, JSON-safe
+list used by the schema gate.
 
 An adapter family may add a runtime subclass. SQL does this:
 

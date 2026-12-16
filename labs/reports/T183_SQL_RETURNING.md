@@ -69,7 +69,6 @@ Coverage:
 
 Still open:
 
-- `ON CONFLICT` and `INSERT ... SELECT`
 - `RETURNING` on DDL, which the engine does not support
 - `OLD`/`NEW` row references and transition tables
 - `RETURNING` inside recursive CTEs or writable CTE bodies
@@ -77,5 +76,6 @@ Still open:
   write; returning validation and duplicate checks happen before writes, but
   the WAL append itself is not wrapped in a statement transaction
 
-The next SQL slice is the remaining C7 dialect adapters. The durable-host
-24-hour soak remains the next product gate.
+> **Update 2026-12-16:** T197 and T230 later add `ON CONFLICT`/upserts and
+> `INSERT ... SELECT` across the three dialects. C7 dialect adapters landed in
+> T184/T186/T187; the 24-hour soak gate is T228 (in progress).

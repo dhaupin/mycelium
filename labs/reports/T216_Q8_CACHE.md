@@ -1,6 +1,6 @@
 # T216 - persist the int8 scan matrix
 
-Status: results complete; PR pending.
+Status: done; PR #118, merged at `818d45b`.
 
 ## Question
 
@@ -61,8 +61,9 @@ less memory?
 - Search RSS falls by 38% because the float32 decoded matrix is never rebuilt
   on load. The persisted int8 matrix compresses to about 73 MB per shard.
 - The tradeoff is 26% more snapshot bytes and 7% more build+warm wall time.
-  For a query-serving snapshot that is a good exchange; a future opt-out flag
-  can keep q8 out when bytes matter more than restart latency.
+  For a query-serving snapshot that is a good exchange; T226 later adds
+  `persist_q8=False` to keep q8 out when bytes matter more than restart
+  latency.
 
 ## Limits
 

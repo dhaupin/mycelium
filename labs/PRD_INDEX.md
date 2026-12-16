@@ -25,20 +25,30 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done; R2/R3 are structural and deferred, not feature gaps | - | no active R2/R3 feature gap; revisit when a second JS or SQL host exists |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
-| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
-| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 and T230 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
+| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | no active connector gate; keep schemas and the matrix receipt green |
+| 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | R6 writable serverless research or R7 site/operations pilot |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M | S0-S6 | 24 h soak on a durable host; S7 pilot |
-| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
+| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; lane visibility, MYCS4 range reads, query budgets, branches, community dogfood, and browser arena shipped; remaining candidates open | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 55/55 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
+Voice and audience guidance is cross-cutting: [USER_FLOWS.md](USER_FLOWS.md)
+defines the hobbyist, developer, and agent lanes, the shared marketing starter,
+and the language ladder. Page claim and stale-copy rules live in
+`packs/public/mycelium-content/index.mjs`; prose rules come from the shipped
+prose pack.
+
 ## Current next action
 
-T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane.
+T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane,
+and T230 completes the shared dialect surface (`INSERT ... SELECT`,
+`UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in
+PostgreSQL, MySQL, and SQLite).
 T224 opened T42/T52 roster collection at issue #119, and T225 recorded a
 single-maintainer decision to keep 6+5. T226 adds the optional graph lane,
-batch search, and larger IVF lists. T227 adds the chained GitHub-hosted 24-hour
+batch search, and larger IVF lists. T229 measures graph efficiency profiles on
+true SIFT 10M (M8, M12, and M16). T227 adds the chained GitHub-hosted 24-hour
 soak workflow, and T228 is the in-progress 24-hour soak gate run (`49800274737`).
 No SQL compatibility gate is open; the next product gate is the completed
 24-hour soak receipt and the S7 site/operations pilot.
@@ -51,18 +61,21 @@ multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
 The next product gate is the durable-host 24-hour soak; run `49800274737` is in
-progress. S3's true SIFT 10M probe is measured (T211/T213/T216/T226); only a
+progress. S3's true SIFT 10M probe is measured (T211/T213/T216/T226/T229); only a
 durable-host repeat is open. The S7 site runbook and pilot plan are in
 `docs/SITE.md`; the pilot still needs a durable host. T42/T52 recorded a
 single-maintainer decision on 2026-12-16: keep packed-residual-e8 6+5. There is
 no real roster and no community ballot; `binding` is true for that maintainer
-decision, not for a vote. The C1 store still runs roster, proposals, ballots,
-and receipts on MyceliumDB and exports a read-only `MYCS3` snapshot. Issue #119
-stays open for a future four-seat vote.
+decision, not for a vote. The C1 store runs the C1 record set on MyceliumDB
+(roster and ballots are empty) and exports a read-only `MYCS3` snapshot; no
+community ballot has been opened. Issue #119 stays open for a future four-seat
+vote.
 
 T220-T223 are done: shared schema migration, MySQL corpus expansion, the
 PostgREST-style read slice, and unsupported manifests with cross-dialect
-conformance. C6 is decided; Supabase platform parity is deferred.
+conformance. T230 is done: `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
+`WITH RECURSIVE`, and read-only views work across PostgreSQL, MySQL, and
+SQLite. C6 is decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector
@@ -112,15 +125,16 @@ corpora, pgwire, MySQL wire, and SQLite/D1 lanes are shipped. Revisit R2 when a
 second JS package starts and R3 when a second SQL host needs the shared parser
 and planner.
 
-The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
-first slices, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts,
-and a true SIFT 10M probe (T211/T213/T216/T226). The 24-hour soak is running
+The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 are measured, with S4
+complete, including FAISS, pgvector, and Qdrant baselines, 1M/10M receipts, and
+a true SIFT 10M probe (T211/T213/T216/T226/T229). The 24-hour soak is running
 (`49800274737`); S7 still needs a durable host and a real pilot. Do not turn a
 named-corpus receipt into a universal million-scale, competitor-parity, or
 safety-certification claim.
 
-B1 is shipped: `/bench` runs fixed local workloads and opt-in aggregate field
-reports, never an automatic upload or a substitute for S1/S2.
+B1 is shipped: `/bench` runs fixed local workloads and offers an explicit
+opt-in aggregate report that opens a GitHub issue form, never an automatic
+upload or a substitute for S1/S2.
 
 ## Gates
 
@@ -132,7 +146,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist, including true SIFT 10M; 24 h soak running and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
-| Community layer | C1 done; T42/T52 maintainer decision recorded, no community vote | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot; issue #119 is the future roster path | do not launch on a second database, ad hoc KV, aliases, or same-owner accounts |
+| Community layer | C1 done; T42/T52 maintainer decision recorded, no community vote | C1 stores the record set in MyceliumDB (roster and ballots are empty) and exports a read-only snapshot; issue #119 is the future roster path | do not launch on a second database, ad hoc KV, aliases, or same-owner accounts |
 | Browser field reports | B1 shipped | B1 is opt-in, aggregate-only, labeled `field`, and has no raw vectors, keys, IDs, IPs, or full UA | do not auto-upload or use field data as a scale claim |
 
 ## Definition of ready
@@ -160,12 +174,13 @@ A PRD slice is done when:
 - **Repo:** `PRD_REPO.md`. Monorepo layout, `web/` root, OSS files.
 - **Engine:** `PRD_ENGINE.md`. Shared bytes, bindings, conformance.
 - **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL `pgwire`, then MySQL
-  grammar and wire, then Supabase-style HTTP stage 2.
+  grammar and wire; the read-only PostgREST-style HTTP stage 2 slice is shipped
+  and Supabase platform parity is deferred.
 - **SQLite:** `PRD_SQLITE.md`. Active pipeline lane alongside PostgreSQL and
   MySQL. SQ0-SQ22 are done, including functional `PRAGMA` semantics and
   foreign-key enforcement. The corpus passes 55/55, `ATTACH DATABASE` reads
-  another snapshot read-only, and D1 `/query`/`/execute` are live. The durable
-  PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
+  and writes another Mycelium snapshot, and D1 `/query`/`/execute` are live.
+  The durable PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
 - **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and
   connector registries, with SQL as one family, the connector x adapter matrix,
   and optional `/srv` sidecar/EFI bridges. AC1-AC13 are implemented; the matrix

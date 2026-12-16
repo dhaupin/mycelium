@@ -1,6 +1,6 @@
 # T226 - graph lane, batch search, and larger IVF lists
 
-Status: results complete; PR #120.
+Status: results complete; PR #120, merged at `f0099a0`.
 
 ## Question
 

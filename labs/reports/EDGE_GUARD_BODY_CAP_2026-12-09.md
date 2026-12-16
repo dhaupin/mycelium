@@ -5,7 +5,7 @@ Base: `staging` @ `1140562`
 Branch: `hunter/edge-guard-20261209`
 Environment: Linux 6.8.0-1055-gke (x86_64), Node v24.22.3 (undici `Request`)
 Scope: one bounded adversarial run on one surface, the Pages Function edge
-validator `functions/api/lanes/validate.js`. Local Node only; no network, no
+validator `web/functions/api/lanes/validate.js`. Local Node only; no network, no
 deployment, no `web/` edits.
 
 ## Hypothesis (written before running)
@@ -64,7 +64,7 @@ path: the cap that the receipt advertises is not the cap that is enforced.
 
 ## Fix
 
-`functions/api/lanes/validate.js` now reads `request.body` through a
+`web/functions/api/lanes/validate.js` now reads `request.body` through a
 `readBoundedBody` helper that counts `byteLength` per chunk, cancels the stream
 as soon as the total crosses `MAX_BODY_BYTES`, and decodes with
 `TextDecoder("utf-8", { fatal: true })` so invalid UTF-8 is a `400` rather than

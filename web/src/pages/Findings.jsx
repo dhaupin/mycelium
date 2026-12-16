@@ -60,14 +60,14 @@ export default function Findings() {
           <h2 className="section-title">2. Penrose tilings</h2>
           <p className="sub">
             The Penrose rhombus tiling is generated exactly from de Bruijn's pentagrid: five
-            families of equally spaced lines. Every edge has length 1, every rhombus is 72° (thick)
-            or 36° (thin), and the thick/thin ratio converges to φ = 1.618.
+            families of equally spaced lines. Every edge has length 1, every rhombus has a 72°
+            (thick) or 36° (thin) acute angle, and the thick/thin ratio converges to φ = 1.618.
           </p>
           <p className="sub">
             The tiling is the dual of the grid: each pentagonal cell becomes a vertex at{' '}
             <code>P(k) = sum k_j xi_j</code>. This is the everything-fits property: the golden
             ratio is irrational, so the pattern never repeats, yet the matching rules force a
-            perfect tiling with no gaps.
+            gap-free tiling.
           </p>
         </div>
       </section>
@@ -115,8 +115,8 @@ export default function Findings() {
         <div className="wrap">
           <h2 className="section-title">5. Negative results</h2>
           <div className="grid">
-            <article className="card"><h3>Not the 600-cell</h3><p>The 120-vertex duoprism intersection is not the 600-cell: quaternion multiplication is not closed on it (14,400/14,400 products leave the set), and its minimum angular separation is 22.7° versus 36°.</p></article>
-            <article className="card"><h3>Not a duoprism</h3><p>Generic duoprism intersections are not duoprisms. The 120-count is a coincidence of 2pq, not an exceptional-group identity.</p></article>
+            <article className="card"><h3>Not the 600-cell</h3><p>The 120-vertex duoprism intersection is not the 600-cell: quaternion multiplication is not closed on it (all 14,400 tested products over every real axis, up to sign, fall outside the set), its minimum angular separation is 22.7° versus 36°, and the 120-vertex count is a coincidence of 2pq, not an exceptional-group identity.</p></article>
+            <article className="card"><h3>Not a duoprism</h3><p>Generic duoprism intersections are not duoprisms: their vertices are not on a common 3-sphere, and their coordinates do not factor into two polygons.</p></article>
           </div>
         </div>
       </section>
@@ -139,6 +139,7 @@ export default function Findings() {
 python -m experiments.duoprism_family_scan
 python -m experiments.penrose_tiling
 python -m experiments.regular_polytopes
+python -m experiments.d4_quantization
 python -m experiments.build_web   # refresh web/public/data (legacy copier)
 npm run build
 python -m pytest -q`}</pre>

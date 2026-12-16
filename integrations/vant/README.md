@@ -17,7 +17,10 @@ integrations/vant/
     connectors/mycelium.js           Vant connector (async VectorStorage surface)
     connectors/mycelium-snapshot.js  local snapshot connector (writes opt-in)
     adapters/mycelium.js             brain/docs chunker + adapter
-    mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 base/residual write
+    mycelium-snapshot.js             Node MYCS1/2/3/4 read, E8/D4 decode, MYCS3 write, MYCD3 deltas
+    mycelium-range.js                bounded-range MYCS4 reader for Node and browsers
+    payload-filter.js                shared payload predicates
+    payload-index.js                 in-memory payload index
     sharded-snapshot.js              read-only portable shard fanout
   bin/
     mycelium-db.js                   inspect/search/scan/write/verify/doctor CLI
@@ -31,6 +34,10 @@ integrations/vant/
     delete-snapshot.js               Node-only snapshot delete/reload check
     durable-save.js                  Node-only fsync/checksum demo
     batch-delete.js                  Node-only 100-ID batch delete
+    delta-*.js                       MYCD3 delta write/delete/integrity/replay demos
+    parity-75.js                    7+5 E8 cross-language parity probe
+    sharded-portable.js              portable shard fanout demo
+    sharded-parity-75.js             7+5 E8 shard parity probe
 ```
 
 ## Install from npm
@@ -48,7 +55,8 @@ required file is missing.
 
 ## Wire contract
 
-Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
+Loopback-only. Token checks apply when a single token (`MYCELIUM_SIDECAR_TOKEN`)
+or role tokens (`MYCELIUM_SIDECAR_TOKENS`) are configured.
 
 | Endpoint | Body | Response |
 | --- | --- | --- |
@@ -71,14 +79,14 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then exits |
 
-Read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
+`POST` read routes `/get`, `/get-many`, `/scan`, and `/count` mirror the Python
 `get`, `get_many`, `scan`, and `count` shapes, so the connector can hydrate a
 hit or enumerate keys without a vector search.
 
-Every POST accepts `collection` (default `"default"`); each collection has its
-own width, codec, and file, and search never crosses collections. The connector
-sets it globally with `new MyceliumConnector({ collection })` or
-`MYCELIUM_COLLECTION`.
+Every store request accepts `collection` (default `"default"`); each collection
+has its own width, codec, and file, and search never crosses collections. `/call`
+and `/stop` do not use a collection. The connector sets it globally with
+`new MyceliumConnector({ collection })` or `MYCELIUM_COLLECTION`.
 
 The token rides `X-Mycelium-Token` or `Authorization: Bearer <token>`. A wrong
 or missing token is HTTP 401 with `WWW-Authenticate: Bearer`; the credential is
@@ -98,19 +106,26 @@ must be >= 1, values above 1000 clamp, and the response echoes the effective
 
 ## Run
 
-```bash
-# terminal 1
-python3 integrations/vant/srv/mycelium-sidecar/main.py \
-  --path integrations/vant/srv/mycelium-sidecar/data/index.npz \
-  --dim 384
+The end-to-end demo starts and stops its own sidecar on port 8765:
 
-# terminal 2: real Vant docs -> Mycelium -> search
+```bash
 node integrations/vant/demo/index-vant.js
 ```
 
-The demo starts its own sidecar, indexes `vant/docs` through Vant's
-`VectorStorage`, runs five searches, verifies an exact-chunk self-hit, and
-writes `labs/data/vant_sidecar_report.json`.
+It indexes `vant/docs` through Vant's `VectorStorage`, runs five searches,
+verifies an exact-chunk self-hit, and writes `labs/data/vant_sidecar_report.json`.
+It needs a Vant checkout at `../vant` beside this repository, or
+`VANT_ROOT=/path/to/vant`.
+
+To run the sidecar for your own client instead (pick another port if it could
+collide with the demo):
+
+```bash
+python3 integrations/vant/srv/mycelium-sidecar/main.py \
+  --path integrations/vant/srv/mycelium-sidecar/data/index.npz \
+  --dim 384 \
+  --port 8766
+```
 
 To exercise Vant's per-document `VectorStorage.addBulk` path instead of the
 connector's single-request batch path:
@@ -132,9 +147,10 @@ Vant corpus: 120 Markdown files, 918 chunks, 384D hash embeddings.
 | average search | 26.6 ms |
 | first / warm search | 43 ms / 3 ms |
 
-The compact snapshot stores the code plus the chunk text and metadata. The
-sidecar uses `MyceliumKV(..., compact=True)` when `dim % 8 == 0`; otherwise it
-falls back to exact vectors.
+The compact snapshot stores the code plus the chunk text and metadata. With
+compact mode enabled (the default), the sidecar uses `MyceliumKV(...,
+compact=True)` when `dim % 8 == 0`; otherwise, or with `--no-compact`, it keeps
+exact vectors.
 
 ## Portable snapshot (T18-T20)
 
@@ -320,7 +336,9 @@ keys; deleted IDs are absent. Python load 409.9 ms, full save 133.5 ms, reload
 334.5 ms.
 
 ### Python writer (T32)
+
 Python writes `MYCD3` puts/tombstones; Node reads and compacts.
+
 ```bash
 python -m experiments.python_delta_write
 ```
@@ -350,7 +368,7 @@ Report: `labs/reports/vant_shard_75_parity.md`; regression:
 
 `integrations/vant/bin/mycelium-db.js` inspects, searches, scans, writes, and verifies a
 portable snapshot or a portable shard set without Python, a sidecar, or a
-network call.
+network call. The `doctor` command checks a live sidecar's `/health` instead.
 
 ```bash
 node integrations/vant/bin/mycelium-db.js init demo.mycs --dim 64 --json
@@ -397,13 +415,14 @@ removing any delta sidecar. `init` creates a new packed-residual-e8 snapshot. `-
 multiple of 8, and an existing path is refused. With `--file BATCH`, the seed
 records fit the base codec; without it, the empty snapshot uses unit base scale
 until the first records are written. `inspect` reports count, dim, codec,
-checksum, and bytes. `search` reports the
-ranked key, distance, and payload. `search FILE|DIR --where JSON` applies the
+`code_nbytes`, lane visibility, checksum, and file bytes (plus delta counts when
+present). `search` reports the ranked key, distance, and payload. `search FILE|DIR --where JSON` applies the
 same payload predicate as Python before the global top-k; sharded search scans
 each shard's full candidate set, so a matching low-ranked record is not lost.
 `scan` reports key-ordered pages with `--prefix`, `--where`, `--limit`,
-`--after`, `--before`, `--reverse`, and `--vectors`; sharded scans merge the union in
-global key order. `put`, `put-many`, `delete`, `delete-many`,
+`--start`, `--end`, `--after`, `--before`, `--reverse`, and `--vectors`;
+`count` accepts the same filters without a limit; sharded scans merge the union
+in global key order. `put`, `put-many`, `delete`, `delete-many`,
 `update`, `update-where`, `update-range`, `batch`, `delete-where`, `delete-range`,
 `delete-prefix`, `clear`,
 `compare-and-set`, and `delete-if` write a single `MYCS3` snapshot with a full
@@ -415,21 +434,29 @@ process.
 the `mycelium-shard-portable@1` manifest
 and every per-shard checksum before reporting. Every command accepts `--json`.
 
-Exit codes: `0` ok, `2` usage or validation, `3` missing file or shard, `5`
-integrity failure. `--where` accepts the predicate documented in
+Exit codes: `0` ok, `2` usage or validation, `3` missing file, shard, or key,
+`5` integrity failure. `--where` accepts the predicate documented in
 `docs/FILTERS.md`; invalid JSON or an invalid operator exits `2`. The CLI uses only Node built-ins and the local snapshot readers, and is
 covered by `node --test tests/db_cli_node.test.mjs`.
 
 ## Install into Vant
 
-If you cannot use the npm package, copy the JS files into Vant:
+If you cannot use the npm package, copy the files you need into Vant:
 
 ```text
 lib/connectors/mycelium.js
 lib/connectors/mycelium-snapshot.js
 lib/adapters/mycelium.js
 lib/mycelium-snapshot.js
+lib/payload-filter.js
+lib/payload-index.js
+lib/mycelium-range.js
+lib/sharded-snapshot.js
 ```
+
+`lib/mycelium-snapshot.js` requires `../../../shared/codec-core.js`, so a
+manual copy into a different layout must also provide or adjust that import.
+The npm package ships `shared/codec-core.js` at the matching path.
 
 Then use either the connector directly:
 
@@ -487,5 +514,5 @@ to the local map or returning an empty result.
   vector index. They compose: geometry gives stable addresses, Mycelium gives
   approximate nearest-neighbor lookup over the addressed content.
 - This is a prototype, not a Vant release. No Vant files were modified in this
-  repo; use the npm package, or copy the connector/adapter into Vant for a
-  local install.
+  repo; use the npm package, or copy the connector and adapter into Vant. The
+  snapshot readers also need the shared codec core import path above.

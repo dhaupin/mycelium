@@ -42,6 +42,8 @@
     url: /filters
   - title: Query budgets and explain
     url: /budget
+  - title: Optional graph lane
+    url: /graph
   - title: Geometry lanes and model changes
     url: /lanes
   - title: Codec contract and registry
@@ -66,10 +68,14 @@
     url: /remote
   - title: JSON HTTP API (stage 2)
     url: /http-api
-  - title: SQL surface (PostgreSQL wire, stage 1)
+  - title: PostgREST-style HTTP read slice
+    url: /postgrest
+  - title: SQL surface (PostgreSQL, MySQL, and SQLite)
     url: /sql
   - title: Query-service SLO and admission control
     url: /service
+  - title: Site and operations runtime
+    url: /site
   - title: Community audit ladder
     url: /audit
   - title: Long soak runbook

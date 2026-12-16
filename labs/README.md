@@ -44,8 +44,9 @@ Start here:
 ## Current state (2026-12-16)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
-- D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
-  faster than brute force; 96.4% at 21.5% on real PCA-4 embeddings.
+- D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, about 3.5x
+  faster on the 20k run and 2.9-3.8x across the scaling series; 96.4% at 21.5%
+  on real PCA-4 embeddings.
 - D4-PQ: 13.5x variable-length compression, 96.0% recall@10 on synthetic 64D;
   15.6x and 97.1% on real 64D LSA embeddings with affine normalization.
 - Packed 6-bit codes: 48 bytes/vector (5.3x), MSE 0.0025, 96.9% recall@10.
@@ -98,7 +99,12 @@ Start here:
   receipt, `/community`; roster and votes empty; decision record included.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
-- Main-thread tasks through T228 are recorded; T228 is the in-progress
+- Graph profiles: true SIFT 10M M8 0.978 recall at 3.63 ms p50 / 276 QPS;
+  M12 0.996 at 4.53 ms / 223 QPS; M16 remains 0.998 at 5.37 ms / 187 QPS (T229).
+- SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
+  `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;
+  the corpora pass 87/87, 85/85, and 55/55.
+- Main-thread tasks through T230 are recorded; T228 is the in-progress
   24-hour soak gate run. T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119
@@ -106,8 +112,11 @@ Start here:
 - Release lane: the current release is tagged and live on npm, PyPI, PyPI
   native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of
-  both jobs. The 24-hour soak gate run is in progress (T228); the S7
-  site/operations pilot remains open.
+  both jobs. The rendered lane now makes `release` wait for all four publishers
+  and `verify` check npm and the GitHub Release through `coreforge
+  verify-release`; `scripts/verify_release.py` remains a manual check. The
+  24-hour soak gate run is in progress (T228); the S7 site/operations pilot
+  remains open.
 - Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.

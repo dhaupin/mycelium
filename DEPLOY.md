@@ -11,10 +11,10 @@ conventions), [labs/PRD.md](./labs/PRD.md) (intent), and
 
 ## Vant runtime decision
 
-A Vant install that needs writes, WAL replay, locking, payload filters, or an
-ANN index uses the Python sidecar. Node alone is not a full engine: the Node
-snapshot reader/writer is for offline inspection, portable exports, and
-read-only shards.
+A Vant install that needs WAL replay, process locking, payload filters, or a
+live ANN index uses the Python sidecar. Node alone is not a full engine: it can
+read and write single-file `MYCS3` snapshots and append `MYCD3` deltas, but it
+has no WAL, process lock, or live ANN index, and portable shards stay read-only.
 
 Requirements: Python 3.11+, `numpy`, the `mycelium` package, and a writable
 path for the snapshot, `.wal`, and `.lock`.
@@ -458,7 +458,8 @@ commands below are the bootstrap path for a new registry project.
 
 - `pyproject.toml`
 - `mycelium/__init__.py` (`__version__`)
-- `Cargo.toml`
+- `Cargo.toml` (`[workspace.package]`)
+- `crates/mycelium-core/Cargo.toml` (inherits `version.workspace = true`)
 - `crates/mycelium-core/pyproject.toml`
 - `package.json`
 - `package-lock.json`
@@ -468,7 +469,10 @@ commands below are the bootstrap path for a new registry project.
 
 `python scripts/check_release.py` is the gate. It checks every version surface
 above and, on a tag run, the tag name. It also rejects a product version in
-`web/package.json` or `web/package-lock.json`.
+`web/package.json` or `web/package-lock.json`. The rendered release lane's own
+five-surface census checks `pyproject.toml`, `package.json`, workspace
+`Cargo.toml`, the inheriting `crates/mycelium-core/Cargo.toml`, and
+`crates/mycelium-core/pyproject.toml`.
 
 ### First-publish status
 
@@ -527,8 +531,12 @@ skips the publish jobs and judges what is already served.
 | `publish-pypi` | builds and publishes the `mycelium-db` sdist/wheel to PyPI with `skip-existing`, then proves the served bytes | PyPI OIDC, environment `pypi` |
 | `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, proves the version is served, and uploads the wheels for the Release | PyPI OIDC, environment `pypi` |
 | `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
-| `release` | runs only on a tag ref; creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate) | GitHub token, `contents: write` |
-| `verify` | re-reads npm, PyPI, native PyPI, crates.io, and the GitHub Release; also runs alone in `verify-only` mode | none |
+| `release` | runs on a tag push or a non-dry-run dispatch after all four publisher jobs finish; creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate); its `gh release create --verify-tag` needs the tag | GitHub token, `contents: write` |
+| `verify` | runs the `coreforge verify-release` trust ladder for npm and the GitHub Release; also runs alone in `verify-only` mode | none |
+
+`publish-crates` queries the crates.io index with an accepted User-Agent:
+HTTP 200 skips the upload as already served, HTTP 404 publishes, and any other
+status fails the job instead of treating a refusal as a missing version.
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap
@@ -542,17 +550,20 @@ pack, the PyPI build and `twine check`, the four-OS native wheel build and
 install smoke, and `cargo package`. It uploads workflow artifacts only. Registry
 uploads, OIDC exchanges, the GitHub Release, and live verification are skipped.
 
-A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
-version is already live on npm, PyPI, native PyPI, and crates.io. The native
-PyPI job runs the OIDC publish action with `skip-existing`, so it exercises
-the PyPI OIDC exchange; the pure PyPI, npm, and crates.io jobs stop at their
-version checks. It skips the release and verify jobs. A
-`mode: verify-only` dispatch runs no publish job and re-checks the version in
-`package.json` on the dispatched ref in every registry and the GitHub Release.
-That version must be the current latest npm version and have a matching GitHub
-Release, so verify-only cannot check an older version or an unreleased branch
-version. If PyPI attestation fails
-with a transient `sigstore ... RekorClientError: 500`, rerun the failed jobs;
+A non-tag `workflow_dispatch` in `mode: publish` is a re-run path, not a cut:
+it reaches the publishers for the version in `package.json` and each registry
+skips a version it already serves. The native PyPI job uses `skip-existing`, so
+it exercises the PyPI OIDC exchange; the release job still needs the tag
+(`gh release create --verify-tag`), so a dispatch for an untagged version
+publishes and then fails at the release. Tag first, or push the tag instead.
+A `mode: verify-only` dispatch runs no publish job and runs the verify leg for
+the version in `package.json` on the dispatched ref: the npm tarball and the
+GitHub Release. That version must be the current latest npm version and have a
+matching GitHub Release, so verify-only cannot check an older version or an
+unreleased branch version. The PyPI, native PyPI, and crates proofs belong to
+their publisher jobs, so verify-only does not re-check them. If PyPI
+attestation fails with a transient `sigstore ... RekorClientError: 500`, rerun
+the failed jobs;
 that is an upstream transparency-log error, not a publisher configuration error.
 
 Confirm these Trusted Publishers point at `publish.yml`:
@@ -609,21 +620,21 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    python scripts/check_published.py
    ```
 
-   The `release` job creates or updates the GitHub Release and attaches every
-   published artifact: the npm tarball, the Python dist, the native wheels,
-   and the crate. The `verify` job re-reads npm, PyPI, native PyPI, crates.io,
-   and the GitHub Release; the PyPI and crates jobs also prove their own served
-   bytes at publish time. `check_published.py` remains the fast version-only
-   check.
+   The `release` job waits for all four publisher jobs, then creates or updates
+   the GitHub Release and attaches every published artifact: the npm tarball,
+   the Python dist, the native wheels, and the crate. The `verify` job re-reads
+   npm and the GitHub Release; the PyPI, native PyPI, and crates jobs prove
+   their own served bytes at publish time. `scripts/verify_release.py` remains
+   available as a manual cross-registry check. `check_published.py` remains the
+   fast version-only check.
 
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with
-`mode: verify-only` skips every publish job and judges what is already served.
-The `release` job runs only on a tag ref (`github.ref_type == 'tag'`); a
-`mode: verify-only` dispatch skips it and runs `verify` alone. A branch
-`mode: publish` dispatch is refused unless the version is already live on all
-four registries, and it skips `release` and `verify`. The `verify` job
-downloads the artifacts already attached to the Release and compares them with
-all four registries, so no verify-only run can create a Release.
+`mode: verify-only` skips every publish job and runs the verify leg for the
+version in `package.json` against npm and the GitHub Release. The `release`
+job requires the tag; a non-dry-run `mode: publish` dispatch runs it, so a
+dispatch for an untagged version publishes and then fails at the release.
+PyPI, native PyPI, and crates are proved in their own publisher jobs, not by
+verify-only. No verify-only run can create a Release.
 
 ## 6. Deploy checklist
 

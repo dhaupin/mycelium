@@ -42,8 +42,10 @@ keep the default and show that the recall gain is preprocessing-sensitive.
 - Second real corpus / larger holdout: **cleared** (digits, 1,197 / 600)
 - Protocol sensitivity: documented; raw-pixel recall delta is only +0.02 pt
 - Node 7+5 conformance: cleared by T42a
-- Real role votes with COI: **open**
-- Migration note: **open** until `docs/MIGRATION.md` is reviewed
+- Real role votes with COI: **not collected**; T225 later records a
+  single-maintainer decision to keep 6+5 (no community roster or ballot)
+- Migration note: draft exists at `docs/MIGRATION.md`; promotion is not
+  authorized
 - Binding promotion: **not authorized**
 
 ## Artifacts

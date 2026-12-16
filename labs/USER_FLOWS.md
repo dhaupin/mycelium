@@ -5,13 +5,13 @@ vocabulary, and defaults do.
 
 ## Flow 1: Hobbyist
 
-**Goal:** "I have notes or images; I want search that works in ten minutes."
+**Goal:** "I have notes or images; I want search that works without setup."
 
 What they see:
 
 - one install command
 - one default lane (E8 residual, batched, portable)
-- a five-line quick start
+- a short quick start
 - a visual result, not a metrics table
 - plain labels: *compact*, *exact enough*, *portable*, *fast*
 - a safe path: no codec tuning, no benchmark setup, no distributed anything
@@ -61,7 +61,7 @@ What they see:
 - deterministic commands with `--json`
 - stable IDs and spec hashes
 - explicit schemas and exit codes
-- dry-run / plan / apply separation
+- explicit writes; dry-run on copy and audit commands
 - machine-readable errors with remediation
 - no hidden downloads, no interactive prompts
 - reports that can be diffed across runs
@@ -92,7 +92,7 @@ human prose.
 **Proof points:**
 
 - 93 bytes/code E8 residual vs 48 bytes/code D4 at 64D.
-- 918-document Vant slice: 0.747 MB portable snapshot, 21.5 ms Node load.
+- Historical MYCS2 918-chunk Vant slice: 0.747 MB portable snapshot, 21.5 ms Node load.
 - Delta journal: 100 appends in 30.3 ms / 0.160 MB.
 - Python and Node round-trip deltas with matching keys.
 - Batched replay: 5.5x faster than per-record replay.

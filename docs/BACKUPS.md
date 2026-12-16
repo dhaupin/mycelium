@@ -57,8 +57,9 @@ mycelium backup-delete ./notes.npz before-upgrade
 mycelium backup-prune ./notes.npz --keep 5
 ```
 
-`--root DIR` stores the backup directory somewhere else. `backup-restore`
-refuses an existing target unless `--overwrite` is set. It removes the target's
+`--root DIR` replaces the default `<db>.backups` root; entries still live under
+`DIR/backups/<name>/`. `backup-restore` refuses an existing target unless
+`--overwrite` is set. It removes the target's
 old WAL so stale writes cannot replay over the restored snapshot.
 
 ## Integrity

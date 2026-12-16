@@ -63,13 +63,19 @@ python -m mycelium put /srv/mycelium/site.db \
   --payload '{"line":"A","status":"ready"}'
 ```
 
-Start one writer with read-only replicas. Bind to localhost behind a trusted
-proxy; the built-in token is not a full auth system:
+`--vector` needs a complete JSON array that matches the database dimension; the
+ellipsis above is a placeholder.
+
+Start the read-only replica service over the flushed snapshot. `--workers`
+requires `--read-only`; run writes in one writer process while the replica
+service is stopped, or use one writable server without `--workers`. Bind to
+localhost behind a trusted proxy; the built-in token is not a full auth
+system:
 
 ```bash
 export MYCELIUM_SITE_TOKEN="$(openssl rand -hex 32)"
 python -m mycelium serve-http /srv/mycelium/site.db \
-  --host 127.0.0.1 --port 8787 --workers 4 --warm-index \
+  --host 127.0.0.1 --port 8787 --read-only --workers 4 --warm-index \
   --token "$MYCELIUM_SITE_TOKEN" \
   --max-concurrent 16 --request-timeout 5
 ```
@@ -85,8 +91,10 @@ curl -fsS -H "Authorization: Bearer $MYCELIUM_SITE_TOKEN" \
   http://127.0.0.1:8787/v1/collections/documents/search
 ```
 
-The exact collection name and route shape are in
-[HTTP_API.md](/mycelium/http-api). Use `/v1/metrics` for Prometheus gauges.
+`serve-http` defaults the collection name to `documents`, so this search route is
+`POST /v1/collections/documents/search` with a `vector` array. The full route
+shape is in [HTTP_API.md](/mycelium/http-api). Use `/v1/metrics` for Prometheus
+gauges.
 
 ## Pilot checks
 

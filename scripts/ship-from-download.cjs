@@ -36,7 +36,8 @@
  *      as the target, or non-empty (prints the exact `rm -rf` line; the
  *      script never deletes on its own)
  *   3. cp -r target -> root (mkdir -p the parent first)
- *   4. npm ci when package-lock.json exists in the tree, else npm install
+ *   4. npm ci --omit=dev when package-lock.json exists in the tree, else
+ *      npm install --omit=dev (both with --no-audit --no-fund)
  *   5. stage a ONE-LINE .npmrc whose token comes from the ENV at publish
  *      time (`${NPM_TOKEN}` expansion) - the raw token never lands in a
  *      file, never in argv (ps-safe), never in the log, and the staged

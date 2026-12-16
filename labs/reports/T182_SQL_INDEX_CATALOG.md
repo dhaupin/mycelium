@@ -74,7 +74,7 @@ New coverage:
 
 ## Limits
 
-Still open:
+Still open at T182:
 
 - secondary indexes, unique constraints beyond the key, foreign keys, checks,
   and exclusion constraints
@@ -85,5 +85,7 @@ Still open:
 - non-btree access methods and index storage metadata
 - `conbin`, `conpfeqop`, `conppeqop`, and `conffeqop` are null
 
-The next SQL slice is C7 dialect adapters. The durable-host 24-hour soak remains
-the next product gate.
+> **Update 2026-12-16:** T197 later adds `CREATE INDEX` and declared-index
+> metadata in `pg_class`, and C7 dialect adapters landed in T184/T186/T187.
+> T230 closes the shared SQL grammar gaps; the 24-hour soak gate is T228 (in
+> progress). See `docs/SQL.md` for the current catalog surface.

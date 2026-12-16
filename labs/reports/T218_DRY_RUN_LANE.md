@@ -1,7 +1,13 @@
 # T218 - dry-run mode for all four publish lanes
 
 Date: 2026-12-16
-Branch: `freebuff/verify-only-all-registries` (draft PR #117)
+Branch: `freebuff/verify-only-all-registries` (PR #117, merged at `542830e`)
+
+> **Update 2026-12-16:** the rendered `verify` leg now checks npm and the GitHub
+> Release; each publisher job proves its own registry. PR #124 later makes
+> `release` wait for all four publisher jobs and flattens the npm tarball
+> basename in the verify leg. The branch and run details below are the T218
+> snapshot; see `docs/PUBLISHING.md`.
 
 ## Why
 

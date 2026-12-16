@@ -1,8 +1,10 @@
 # T180 - SQL joins, subqueries, and CTEs
 
-> Superseded by SQ13-SQ16: SQLite schema v2 stores multiple tables and
-> `journal_mode`/`synchronous`/`foreign_keys` are functional. See
-> [PRD_SQLITE_PRAGMAS.md](../PRD_SQLITE_PRAGMAS.md).
+> **Update 2026-12-16:** T230 later adds `WITH RECURSIVE`,
+> `UNION`/`INTERSECT`/`EXCEPT`, `INSERT ... SELECT`, and read-only views in all
+> three dialects; T197 adds window functions, DDL, and `RETURNING`. Source
+> paths moved to `mycelium_ext/adapters/sql/`. The limits below are the T180
+> snapshot; see `docs/SQL.md`.
 
 
 Status: done.
@@ -63,8 +65,10 @@ missing `ON`/`USING`, and secondary-collection writes.
 
 - Joins are nested loops and materialize in memory. There is no hash join and
   no index-aware join planning yet.
-- `LATERAL`, `NATURAL`, `UNION`, recursive CTEs, window functions, DDL, and
-  `RETURNING` remain unsupported.
+- At T180, `LATERAL`, `NATURAL`, `UNION`, recursive CTEs, window functions,
+  DDL, and `RETURNING` were unsupported; T197 adds DDL, window functions,
+  JSON1, and `RETURNING`, and T230 adds set operations and recursive CTEs.
+  `LATERAL` and `NATURAL` joins remain out of scope.
 - `IN`/`NOT IN` use the existing simple predicate rules rather than full SQL
   three-valued logic for `NULL`.
 - Only the primary collection is writable. Secondary catalog tables are

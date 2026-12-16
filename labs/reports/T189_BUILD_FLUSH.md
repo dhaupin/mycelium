@@ -53,6 +53,8 @@ path searches identically after `set_vector_rows`.
 
 ## Open follow-up
 
-SIFT1M is 128D and still needs a durable host for the full build/reopen
-comparison. The 105 s historical reopen was a 1M SIFT number; this slice does
-not claim that target.
+SIFT1M is 128D and needed a durable host for the full build/reopen comparison
+at this slice. T164 later measured the 0.3.0 1M SIFT1M query path on a 4-core
+sandbox (`T164_1M_P99.md`); a durable-host build/reopen repeat remains open.
+The 105 s historical reopen was a 1M SIFT number; this slice does not claim
+that target.

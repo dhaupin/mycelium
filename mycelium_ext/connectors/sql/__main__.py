@@ -1,4 +1,4 @@
-"""Run the SQL wire slice.
+"""Run the PostgreSQL or MySQL wire server.
 
     python -m mycelium_ext.connectors.sql --db ./vectors.npz --table documents --port 5432
     python -m mycelium_ext.connectors.sql --db ./vectors.npz --wire mysql --port 3306
@@ -7,7 +7,7 @@ The server uses trust authentication. Writes are enabled by default; pass
 `--read-only` to serve a read-only database. Bind it to localhost or a trusted
 network only.
 
-`--wire` selects the protocol door. `--dialect` selects the SQL grammar and
+`--wire` selects the wire protocol. `--dialect` selects the SQL grammar and
 defaults to the wire dialect. PostgreSQL, MySQL, and SQLite grammar share one
 engine.
 """
@@ -55,13 +55,13 @@ def main(argv=None) -> int:
         "--wire",
         choices=("postgres", "mysql"),
         default="postgres",
-        help="protocol door (default: postgres)",
+        help="wire protocol (default: postgres)",
     )
     parser.add_argument("--port", type=int, help="port; defaults to 5432 or 3306")
     parser.add_argument(
         "--read-only",
         action="store_true",
-        help="reject INSERT, UPDATE, and DELETE",
+        help="reject writes and DDL",
     )
     parser.add_argument("--budget", help="SearchBudget JSON for vector queries")
     parser.add_argument(

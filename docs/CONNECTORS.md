@@ -11,10 +11,10 @@ A connector owns the door. It handles transport, handshake, authentication,
 principal binding, session state, and protocol errors. It calls an adapter for
 semantics and the store for data. It does not own SQL grammar or value coercion.
 
-The base contract is `mycelium_ext.connectors.base.Connector`. The pgwire, MySQL
-wire, D1, embedded SQL, and HTTP surfaces are the built-in examples. Connectors
-live in the optional `mycelium_ext` package; the core `mycelium` package never
-imports them.
+The base contract is `mycelium_ext.connectors.base.Connector`. The built-in
+connectors are `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `sql.embedded`,
+and `http.api`. Connectors live in the optional `mycelium_ext` package; the
+core `mycelium` package never imports them.
 
 ## Manifest
 
@@ -94,10 +94,12 @@ assert session.describe()["in_transaction"] is False
 
 ## Server and session hooks
 
-`Connector.create_server(engine, host, port, **options)` is the optional server
-factory. A connector that is only a route mixin, such as D1, may leave the base
-implementation in place. `Connector.session(...)` is the default session
-factory and can be overridden when a protocol needs more state.
+`Connector.create_server(engine, host, port, **options)` is the server factory.
+The base class provides a stub that raises `NotImplementedError`; a real
+connector overrides it. Route mixins such as `D1Mixin` add routes to
+`HttpApiServer`, and the `sql.d1_http` connector registers that server.
+`Connector.session(...)` is the default session factory and can be overridden
+when a protocol needs more state.
 
 ## The matrix
 

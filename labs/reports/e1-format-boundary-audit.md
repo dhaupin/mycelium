@@ -3,6 +3,16 @@
 **Task:** shared engine Phase 0, format and conformance audit.
 **Branch:** `hunter/e1-format-boundary` (rebased onto current `staging`).
 **Date:** 2026-12-10.
+
+> **Status update (2026-12-16):** this is a dated audit, not a current open-issue
+> list. Later changes close or narrow several items: T96 implements the `MYCS4`
+> section-directory container and range readers (closing F8 and gap 10); T118
+> adds negative-corpus fuzzing and harder manifest/length checks; the shared JS
+> codec now rejects a manifest `code_nbytes` or `n_blocks` mismatch (part of
+> F7). F3, torn `MYCD3` tail repair, is still absent in
+> `mycelium/store/delta.py`. Check current `docs/FORMAT.md` and tests before
+> treating an item as open.
+
 **Normative spec:** [`docs/FORMAT.md`](../../docs/FORMAT.md). That document is
 the contract; this report records what the current readers and writers actually
 do, which mutations are caught, and where the code and the spec still disagree.
@@ -14,7 +24,7 @@ Where the two differ, the code is the defect, not the spec.
 `mycelium/store/packed.py`, `mycelium/store/delta.py`,
 `mycelium/store/codecs.py`, `mycelium/store/lane_spec.py`,
 `integrations/vant/lib/mycelium-snapshot.js`,
-`integrations/vant/lib/sharded-snapshot.js`, `web/js/lane-codec.mjs`.
+`integrations/vant/lib/sharded-snapshot.js`, `web/public/js/lane-codec.mjs`.
 
 **Environment.** Linux 6.8 x86_64, Python 3.13.15, numpy 2.5.5, Node v24.22.3.
 Probe corpus: 16 vectors x 64D, compact `packed-residual-e8` 6+5, exported to
@@ -112,7 +122,7 @@ e8.v1.d<dim>.b8.q<base_bits>.r<residual_bits>
 
 `spec` is 1; `dim` is a positive multiple of the block; `base_bits` and
 `residual_bits` are 2..8. All 56 dim-64 lanes produce identical strings from
-`LaneSpec.lane_id()` and `laneId()` (`web/js/lane-codec.mjs`).
+`LaneSpec.lane_id()` and `laneId()` (`web/public/js/lane-codec.mjs`).
 
 ### 1.7 Canonical JSON
 
@@ -236,7 +246,7 @@ they carry byte-level evidence and adds the last row.
 | `labs/data/succession_node/fixture.json` + `single.mycs` + `shards/` | `file_sha256`, `codes_sha256`, `decoded_sha256`, keys/payloads hashes, Python top-k, shard `sha256`, `spec_hash`, lane fields. |
 | `tests/succession_portable.test.mjs` | Node re-reads that set and compares hashes and top-k; truncation, checksum, and tampered-shard rejection. |
 | `labs/data/lane_node_conformance.json`, `tests/test_lane_node_conformance.py` | 7+5 lane, 101-byte code, Node read parity. |
-| `labs/data/vant_75_parity.json`, `labs/data/vant_shard_75_parity.json`, `labs/reports/vant_75_parity*.json` | Python/Node parity receipts for the 7+5 lane. |
+| `labs/reports/vant_75_parity.json`, `labs/reports/vant_shard_75_parity.json` | Python/Node parity receipts for the 7+5 lane. |
 | `labs/data/python_delta_fixture.json`, `tests/test_portable_delta.py` | `MYCD3` round-trip, CRC rejection, truncation rejection. |
 | `labs/data/browser_receipt_example.json`, `browser_receipt_verification.json`, `browser_receipt_legacy_example.json` | Canonical receipt id `d2ddc4cc0677e55895b74ff4797e3dbb` (JS only), verifier accept/reject. |
 | `labs/data/shard_portable_report.json`, `labs/data/shard_report.json` | Shard manifest, lane agreement, per-shard checksums. |
@@ -350,7 +360,7 @@ Python raises, but incidentally, with a raw `IndexError`.
 raise a named `SnapshotFormatError`. This is cheap, does not change bytes, and
 closes a spec-vs-code gap that is not in `docs/FORMAT.md` section 11.
 
-### F8 - `tracked` (low) - no section directory (`MYCS4`)
+### F8 - `tracked` (low) - no section directory (`MYCS4`) at audit time
 
 `docs/FORMAT.md` sections 11.1-11.3 and `docs/FORMAT_PLAN.md` already cover this:
 one monolithic compressed manifest, one contiguous code section, one whole-file
@@ -396,7 +406,9 @@ bytes.
 8. **Lane-id canonicality.** No test compares the Python and JS parsers (F5).
 9. **Mixed-version matrix.** `MYCS3` magic with a `MYCS1` body, `MYCD3` magic
    with a `MYCD2` body, and similar combinations are untested.
-10. **Section directory.** No `MYCS4` layout or range-read test exists (F8).
+10. **Section directory.** No `MYCS4` layout or range-read test existed at
+    audit time (F8). T96 later adds `mycelium/portable4.py`,
+    `tests/test_portable4.py`, and `tests/portable4_node.test.mjs`.
 11. **Endianness.** No test forces `"<f4"` or runs on a big-endian host (F10).
 
 ---

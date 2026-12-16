@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compare the live registry versions with the local release version.
 
-Run before bumping a release version. A registry that is missing the local
-version, or is ahead of it, exits non-zero. Network failures are reported as
-errors too, so a green run means every public project was actually read.
+Run before bumping a release version. A registry that does not serve the local
+version exits non-zero. Network failures are reported as errors too, so a green
+run means every public project was actually read.
 """
 
 from __future__ import annotations

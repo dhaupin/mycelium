@@ -37,7 +37,7 @@ export default function Lanes() {
             requires review, a holdout check, and a release.
           </p>
           <p className="sub">
-            For the 1M-vector SIFT1M result and the fair-tuned FAISS baselines, see{' '}
+            For the 1M-vector SIFT1M result and the fair-tuned FAISS, pgvector, and Qdrant baselines, see{' '}
             <Link to="/scale">scale &amp; baselines</Link>.
           </p>
         </div>
@@ -48,7 +48,7 @@ export default function Lanes() {
           <h2 className="section-title">Synthetic fixed corpus (T33)</h2>
           <p className="sub">
             corpus e2c290bab8c926e6 · dim 64 · samples 128 · recorded with an earlier code build
-            (historical receipt) · passed 56/56
+            (historical receipt) · passed 56/56 · pareto 15/56
           </p>
           <LaneTable table={laneTables.synthetic} highlight="e8.v1.d64.b8.q6.r5" />
         </div>
@@ -91,8 +91,8 @@ export default function Lanes() {
             <span className="chip">binding false</span>
           </div>
           <p className="sub">
-            The split is the useful part: storage/migration roles kept 6+5; accuracy and agent
-            roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
+            The split is the useful part: hobbyist, edge, and release roles kept 6+5; accuracy
+            and agent roles promoted 7+5; community reviewers split 3 promote / 1 keep. The first holdout
             gain is +0.6 recall points for +8 B/code; the second holdout gain is
             preprocessing-sensitive. The default remains packed-residual-e8 6+5.
           </p>

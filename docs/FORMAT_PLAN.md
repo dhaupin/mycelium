@@ -123,9 +123,15 @@ The `manifest` section is canonical JSON:
     "id": "packed-residual-e8",
     "params": {
       "base_bits": 6,
+      "base_mask": 63,
+      "base_nbytes": 49,
+      "base_offset": 32,
       "code_nbytes": 93,
       "dim": 64,
-      "residual_bits": 5
+      "residual_bits": 5,
+      "residual_mask": 31,
+      "residual_nbytes": 40,
+      "residual_offset": 16
     },
     "version": 1
   },

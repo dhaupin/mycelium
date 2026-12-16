@@ -4,10 +4,11 @@ Date: 2026-12-16
 
 ## Result
 
-Each implemented SQL dialect now has an explicit `unsupported.json` manifest:
+Each implemented SQL dialect has an explicit `unsupported.json` manifest.
+Update 2026-12-16: after T230 the manifests are:
 
-- `sql/corpus/postgres/unsupported.json`: 16 features, 10 never and 6 later.
-- `sql/corpus/mysql/unsupported.json`: 16 features, 14 never and 2 later.
+- `sql/corpus/postgres/unsupported.json`: 15 features, 10 never and 5 later.
+- `sql/corpus/mysql/unsupported.json`: 15 features, 14 never and 1 later.
 - `sql/corpus/sqlite/unsupported.json`: 5 features, all never.
 
 `experiments/sql_conformance.py` validates those manifests and runs 14 shared

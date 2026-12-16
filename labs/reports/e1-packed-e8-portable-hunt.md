@@ -38,6 +38,15 @@ Node v24.22.3. Probe corpus: 8 vectors x 64D, compact `packed-e8` at 6 bits,
 exported to `MYCS3`. A clean file is 1384 bytes; the tampered file below is
 999 bytes. All work used `/tmp/e8hunt/`; no repository data was modified.
 
+> **Status update (2026-12-16):** several follow-ups from this hunt are now
+> closed. The shared JS codec (`shared/codec-core.js`, and therefore the
+> generated browser copy) rejects a manifest `code_nbytes` or `n_blocks`
+> mismatch (`tests/codec_shared.test.mjs`, `tests/packed_e8_write.test.mjs`), so
+> the Node/browser part of gap 1 and gap 2 are fixed. Gap 3 is now defined
+> behavior: replay is last-write-wins, a repeated key replaces the row, and the
+> duplicate counts are reported (`tests/test_portable_delta.py`). The attack
+> matrix and measurements below remain the 2026-12-11 record.
+
 ---
 
 ## 1. Attack matrix

@@ -2,6 +2,10 @@
 
 Status: done.
 
+> **Update 2026-12-16:** T230 later adds read-only views to PostgreSQL and
+> MySQL; the SQLite-only scope and counts below are the SQ8 snapshot. See
+> `docs/SQL.md` and `labs/TASKS.md`.
+
 ## What changed
 
 - `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS SELECT ...` and

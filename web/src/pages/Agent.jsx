@@ -6,7 +6,7 @@ const exitCodes = [
   ['0', 'success'],
   ['2', 'usage or validation error'],
   ['3', 'missing path or key'],
-  ['4', 'path is locked by another writer'],
+  ['4', 'path is locked or a conflict occurred'],
   ['5', 'integrity or verification failure'],
 ]
 
@@ -20,8 +20,8 @@ export default function Agent() {
           <p className="eyebrow">Agent lane</p>
           <h1>Machine-readable by default.</h1>
           <p className="lede">
-            Every local operation has a stable JSON form and an explicit exit code. No prompts, no
-            scraping, and no hidden network calls.
+            Every local CLI command has a stable JSON form and an explicit exit code. No prompts,
+            no scraping, and no hidden network calls.
           </p>
           <div className="cta-row">
             <Link className="btn btn-primary" to="/install">Install</Link>
@@ -41,12 +41,12 @@ export default function Agent() {
 mycelium put-many demo.npz --file batch.jsonl --json
 mycelium search demo.npz --vector "$QUERY" -k 5 --where '{"bucket": 2}' --json
 mycelium verify demo.npz --json
-mycelium export demo.npz demo.mycs
+mycelium export demo.npz demo.mycs --json
 mycelium-db inspect demo.mycs --json
 python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
           <p className="sub">
-            Writes are explicit. Reads are deterministic. A verification step exists before a
-            result is reported.
+            Write commands are explicit, reads do not mutate state, and <code>verify</code> checks
+            integrity before you trust a file.
           </p>
         </div>
       </section>
@@ -65,9 +65,9 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
             </table>
           </div>
           <p className="sub">
-            Errors are machine-readable and include a remediation hint where the command can offer
-            one. A missing key is not a crash. The Python CLI uses these codes; the Node CLI uses
-            0, 2, 3, and 5.
+            Errors are structured JSON with a code and a message; some messages include a
+            remediation hint. A missing key returns an error, not a traceback. The Python CLI
+            uses these codes; the Node CLI uses 0, 2, 3, and 5.
           </p>
         </div>
       </section>
@@ -99,10 +99,10 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
             the local path, and a receipt for every run.{' '}
             <a href={`${site.docs.url}/audit`}>Run a community audit</a>.
           </p>
-          <pre className="code">{`mycelium --json stats demo.npz
-mycelium --json search demo.npz --vector "[0.1, 0.2, ...]" -k 5
-mycelium-db --json inspect demo.mycs
-mycelium-db --json scan demo.mycs --prefix note- --limit 20`}</pre>
+          <pre className="code">{`mycelium stats demo.npz --json
+mycelium search demo.npz --vector "[0.1, 0.2, ...]" -k 5 --json
+mycelium-db inspect demo.mycs --json
+mycelium-db scan demo.mycs --prefix note- --limit 20 --json`}</pre>
         </div>
       </section>
     </>

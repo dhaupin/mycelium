@@ -20,7 +20,7 @@ The flat float32 rerun from T207 measured 0.9930 recall at p50 192.77 ms, p99
 
 ## Reading
 
-- **Do not quote the nprobe 8 row as a competitive result.** 11.60 ms is fast,
+- **Do not quote the nprobe 8 row as a competitive result.** 11.77 ms is fast,
   but recall 0.353 is not a vector index. The synthetic Gaussian corpus has no
   cluster structure for IVF to exploit.
 - **Full probe is the honest high-recall point here.** At nprobe 256 the index
@@ -30,9 +30,10 @@ The flat float32 rerun from T207 measured 0.9930 recall at p50 192.77 ms, p99
 - **The middle is a real tradeoff.** nprobe 128 reaches 0.975 at 123.33 ms;
   nprobe 64 reaches 0.880 at 66.21 ms. Neither is a 10M competitive claim on
   this corpus.
-- **A clustered or SIFT 10M corpus is still required.** T164 measured SIFT1M
-  at nprobe 8 with 0.998995 recall and p50 5.60 ms. The Gaussian result does
-  not contradict that; it shows the corpus assumption.
+- **A clustered or SIFT 10M corpus is needed for the real gate.** T211/T226/
+  T229 later ran true SIFT 10M. T164 measured SIFT1M at nprobe 8 with 0.998995
+  recall and p50 5.60 ms. The Gaussian result does not contradict that; it
+  shows the corpus assumption.
 
 ## Harness fix
 

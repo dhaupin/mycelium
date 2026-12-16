@@ -101,8 +101,9 @@ MB to 3971.9 MB, and build time is 845.7 s. Receipt:
 `../labs/data/stream_10m_030.json`; combined note: `T165_STREAM_030.md`.
 
 The pure-Python build is still the reason the native wheel matters: a matched
-20k run is 22.7 s pure versus 1.4 s native. The SIFT1M 10M corpus and the
-24-hour soak remain open; the synthetic result does not prove either.
+20k run is 22.7 s pure versus 1.4 s native. True SIFT 10M was later measured on
+a 4-core sandbox (T211/T226/T229); a durable-host repeat remains open, the T228
+24-hour soak is in progress, and the synthetic result does not prove either.
 
 Node now has the matching reader: `VectorShardedRemote` in
 `integrations/vant/lib/mycelium-range.js` validates the portable manifest,

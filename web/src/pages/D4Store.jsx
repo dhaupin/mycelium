@@ -94,7 +94,7 @@ export default function D4Store() {
           <DataTable table={tables[3]} />
           <p className="sub">
             At nprobe=8 the index keeps 99.9% recall@10 while scanning 5.9% of the data, about
-            4.3x faster than brute force. This is the sublinear step flat ADC was missing.
+            4.6x faster than brute force. This is the sublinear step flat ADC was missing.
           </p>
           <h3>IVF scaling</h3>
           <DataTable table={tables[4]} />
@@ -168,7 +168,7 @@ export default function D4Store() {
           </p>
           <h3>Synthetic 64D</h3>
           <DataTable table={tables[11]} />
-          <h3>Real LSA 64D (11,114 vectors)</h3>
+          <h3>Real LSA 64D (11,114 vectors after 200 query rows)</h3>
           <DataTable table={tables[12]} />
           <p className="sub">
             At 6 bits E8 lowers MSE 30% on synthetic data and 21% on real LSA for one extra byte;
@@ -193,8 +193,8 @@ hits = store.nearest(query, k=10)
 store.save("data/mycelium.npz")`}</pre>
           <DataTable table={tables[13]} />
           <p className="sub">
-            IVF is the latency choice: 0.27 ms per query at 99.7% recall. E8-PQ is the accuracy
-            choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots carry the index state:
+            IVF and E8-IVF are the latency choice: 0.27-0.28 ms per query at 99.7% recall. E8-PQ is
+            the accuracy choice on a flat index: 99.1% versus 96.8% for D4-PQ. Snapshots carry the index state:
             the first query after load is 4-6 ms instead of 1.3-1.8 s, for a 10-20% size increase.
             A snapshot saved before the index is built still rebuilds lazily. Set compact=True for
             a code-only snapshot.
@@ -245,10 +245,10 @@ store.save("data/mycelium.npz")`}</pre>
           <DataTable table={tables[15]} />
           <p className="sub">
             The connector is async; Vant's sync surfaces refuse it instead of silently reading
-            local memory. The hash embedder is lexical, so relevance is modest. The same index
-            exports to a 0.747 MB MYCS2 file; Node loads it in 21.5 ms and searches in 0.8 ms
-            without the sidecar. Exact-chunk self-hit: True. The export is one Python step; reads
-            are Python-free.
+            local memory. The hash embedder is lexical, so relevance is modest. In that historical
+            run the index exported to a 0.747 MB MYCS2 file; Node loaded it in 21.5 ms and
+            searched in 0.8 ms without the sidecar. Exact-chunk self-hit: True. The export is one
+            Python step; reads are Python-free. The current exporter writes checksummed MYCS3.
           </p>
           <div className="grid">
             <article className="card"><h3>Writable snapshot</h3><p>Node encoded the E8 base/residual and rewrote the snapshot itself: 918 to 919 vectors, 58 ms add including embedding, 30.5 ms save. Reload took 14 ms; live and reloaded self-hits are True.</p></article>
@@ -268,7 +268,7 @@ store.save("data/mycelium.npz")`}</pre>
             <article className="card"><h3>Lane frontier</h3><p>56/56 candidates passed conformance; 15 are Pareto non-dominated. Frontier runs 16 B to 133 B per code. Real holdout: 22 lanes on 300 held-out queries from 20newsgroups-lsa.</p></article>
             <article className="card"><h3>Delta journal</h3><p>100 appends in 30.3 ms to a 0.16 MB journal; reload applies them to 1018 vectors with 100/100 self-hits. Full save compacts in 40.1 ms to 0.802 MB. MYCD3 CRC32: corrupt True, truncated True.</p></article>
             <article className="card"><h3>Tombstones and replay</h3><p>20 tombstones in 5.3 ms; reload 938 vectors, deleted absent True, survivor self-hits 20. 200 records (100 tombstones): batch 26.3 ms vs 145.6 ms sequential, 5.5x, same keys True.</p></article>
-            <article className="card"><h3>Python / Node parity</h3><p>938 keys match Node 938; 60 records, 20 tombstones; load 409.9 ms, full save 133.5 ms. 20 puts + 20 tombstones = 40 records / 0.033 MB; Node count 918, keys match True.</p></article>
+            <article className="card"><h3>Python / Node parity</h3><p>Python and Node match on 938 keys from a 60-record delta with 40 puts and 20 tombstones; Python load 409.9 ms, full save 133.5 ms. For Python-written deltas, 20 puts plus 20 tombstones make 40 records (0.033 MB), and Node reports 918 matching keys.</p></article>
           </div>
         </div>
       </section>

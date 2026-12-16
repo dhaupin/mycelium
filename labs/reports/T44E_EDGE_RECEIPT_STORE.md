@@ -3,9 +3,15 @@
 Date: 2026-12-09
 Base: `staging` @ `8f628c8`
 Branch: `vant/edge-receipt-store-20261209`
-Scope: one Pages Function, `functions/api/lanes/receipts.js`, plus a shared
-bounded body reader. No `web/` edits, no deployment, no Cloudflare account or
-secret.
+Scope: one Pages Function, `web/functions/api/lanes/receipts.js`, plus a shared
+bounded body reader. No `web/src` or `web/public` edits, no deployment, no
+Cloudflare account or secret.
+
+> **Update 2026-12-16:** the route is live in production (T36/T44g), and the
+> task manifest and kill switch are done (T44f). The production receipt smoke
+> (T44g) and the disabled/enabled kill-switch drill (T44h) pass; see
+> `T44G_PRODUCTION_RECEIPT_SMOKE.md` and `labs/TASKS.md`. The findings below
+> are the T44e snapshot.
 
 ## Hypothesis
 
@@ -100,10 +106,11 @@ produces the same id, so the canonical form is stable across Python and Node.
 
 ## Open findings (not fixed here)
 
-1. **Receipt writes are rate-limited per hashed client (60 seconds)**. TTL still
-   bounds retention, and the dashboard rule remains the outer guard. The validator's `EdgeLimiter` is not reused here, so a client can
-   fill KV with 256 KiB values for 30 days. The route is data-only and still
-   undeployed.
+1. **Receipt writes have only a 60-second per-client cooldown.** TTL still
+   bounds retention, and the dashboard rule remains the outer guard. The
+   validator's `EdgeLimiter` is not reused here, so a client can fill KV with
+   256 KiB values for 30 days. The route is data-only; the production
+   deployment is tracked in T36/T44g.
 2. **No verification link** (gap, low). `GET` returns the claim, not a verdict.
    A stored receipt is not evidence; `experiments/browser_verify.mjs` must still
    recompute it.
@@ -112,8 +119,9 @@ produces the same id, so the canonical form is stable across Python and Node.
 4. **Duplicate race** (gap, low). Two concurrent first posts both write the same
    key and canonical value, so the result is still one value; `duplicate` may be
    `false` for both. Harmless, but not a compare-and-set.
-5. **Task manifest / kill switch** remains open T44 work. This function stores
-   receipts; it does not decide whether the grid is enabled.
+5. **Task manifest / kill switch** was open at T44e and is done in T44f.
+   This function stores receipts; it does not decide whether the grid is
+   enabled.
 
 ## Commands
 
@@ -126,5 +134,6 @@ node --test tests/lane_receipts.test.mjs
 python -m pytest -q
 ```
 
-NEXT: gate the route on the signed task manifest / kill switch, or add a stricter quota
-kill switch) before production deploy.
+NEXT (at T44e): gate the route on the signed task manifest / kill switch, or
+add a stricter quota before production deploy. Both manifest/kill-switch work
+and production deploy are now done; see the update note.

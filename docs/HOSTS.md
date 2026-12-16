@@ -9,8 +9,8 @@ description: "Mycelium has one canonical name and one direct Cloudflare Pages or
 
 Mycelium has one canonical name and one direct Cloudflare Pages origin. Both
 serve the same built `web/dist/` bytes. The canonical name is for stable links and
-crawlers; the direct origin is a fallback and a deliberate option for
-security-centric users who prefer not to put a custom domain in the request path.
+crawlers; the direct origin is a fallback and a deliberate option for users who
+want a path that does not depend on the custom domain.
 
 | Role | URL |
 | --- | --- |
@@ -37,6 +37,7 @@ The machine-readable policy is `/host-policy.json`:
   ],
   "host_redirect": false,
   "canonical_metadata_only": true,
+  "note": "The canonical URL is for crawlers and stable links. The direct Pages origin serves the same bytes with no host redirect, so it remains a fallback. Shard manifests use relative filenames; do not rewrite them to an absolute canonical host.",
   "data_cors": { "path": "/data/*", "allow_origin": "*" },
   "shards": {
     "url_style": "relative",

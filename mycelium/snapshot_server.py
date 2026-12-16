@@ -7,9 +7,10 @@ exposes named ``MYCS4`` files with ``HEAD``, ``Range``, and ``ETag``/
 ``If-Match`` semantics, and gates every read behind a bearer token whose scope
 is ``read``, ``write``, or ``admin``.
 
-Tokens are optional. Without a token or key the server is open and acts as
-``admin``, matching the JSON API. A ``snapshot_acl`` restricts non-admin tokens
-to a named subset of snapshots; a token that is not listed is refused.
+Tokens are optional. When no bearer token or API keys are configured, the
+server is open and acts as ``admin``, matching the JSON API. A
+``snapshot_acl`` restricts non-admin tokens to a named subset of snapshots; a
+token that is not listed is refused.
 """
 
 from __future__ import annotations

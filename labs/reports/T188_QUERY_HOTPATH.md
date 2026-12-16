@@ -33,8 +33,9 @@ A 1M x 64 synthetic quick sweep with the vectorized path chose adaptive
 p99 3.380 ms, 462.5 QPS. Receipt: `/workspace/project/search_perf_1m_after.json`
 (local run; not committed).
 
-The SIFT1M receipt still needs a host with the SIFT HDF5 file; this slice does
-not claim the 1M SIFT p50 target.
+The SIFT1M receipt still needed a host with the SIFT HDF5 file at this slice.
+T164 later measured 0.3.0 on 1M SIFT1M at p50 5.60 ms and p99 6.65 ms
+(`T164_1M_P99.md`); this slice did not claim that target.
 
 ## Evidence
 

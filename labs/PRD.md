@@ -65,13 +65,14 @@ A benchmark winner that degrades the installed path does not become the default.
   regular polytopes, projections.
 - D4 and E8 quantizers; packed E8 residual and packed D4 codecs.
 - `MyceliumKV`: persistent put/get/delete/nearest with WAL, compact snapshots,
-  flat and PQ/IVF indexes.
+  flat and PQ/IVF indexes, and an optional graph (HNSW) lane.
 - `MyceliumDB`: open, put, get, delete, search, batch writes, filtered counts,
   deletion, payload updates, key ranges, bounded and sharded counts, flush,
   portable export.
 - SQL: PostgreSQL `pgwire`, MySQL wire, SQLite/D1 HTTP, an embedded SQLite
-  connector, a shared planner, `EXPLAIN`, a PostgREST-style read slice, and a
-  JSON HTTP API with scoped bearer keys.
+  connector, a shared planner, `EXPLAIN`, `INSERT ... SELECT`, set operations,
+  bounded recursive CTEs, read-only views across all three dialects, a
+  PostgREST-style read slice, and a JSON HTTP API with scoped bearer keys.
 - `MYCS3` and `MYCS4`: checksummed portable snapshots; `MYCS4` adds a section
   directory, per-section CRC-32, range reads, and an optional codec descriptor.
 - Branches, managed backups, explicit transactions, local and HTTP
@@ -97,7 +98,7 @@ deployment profile, not a second database.
 | Server | shipping | one writer service, HTTP clients, read replicas |
 | Serverless read | shipping | immutable object-store snapshots, range reads |
 | Browser | lab | shared JS codec, local memory, no query upload |
-| Site / operations | design only | on-prem or factory site, offline writes, store-and-forward |
+| Site / operations | design; runbook ready | on-prem or factory site, offline writes, store-and-forward |
 
 Edge Functions stay a bounded validation surface, not a database runtime.
 Site/operations is the enterprise/industrial shape for business backends,
@@ -225,9 +226,9 @@ as reviewed code PRs with conformance tests. See `labs/CODEC_SEARCH.md`.
 
 Visibility is a property of the whole lane, not just its codec:
 
-- **public** — the codec and search recipe may travel in a portable manifest.
+- **public**: the codec and search recipe may travel in a portable manifest.
   Built-in lanes are public.
-- **private** — the owner has not released the lane. It works locally, but a
+- **private**: the owner has not released the lane. It works locally, but a
   portable export fails closed until the owner explicitly releases it.
 
 `LaneSpec` carries the search half (`SearchSpec`: policy, candidate budget,

@@ -14,10 +14,13 @@ not a secret against repository readers.
 vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-2026
 ```
 
-## Current state
+## Committed stone
 
-Refreshed 2026-12-16 at repo `staging` `05b602e`. The stone carries only the
-Hypha brain (`Brains: 1`) and describes the current release at `a92c88e`, the
+The committed stone is a point-in-time capture: it was refreshed for T216 at
+`staging` `05b602e`. The repository has moved on since then (for example T226,
+T229, and T230), so see `labs/TASKS.md` for current work; refresh the stone to
+carry newer brain changes. The stone carries only the Hypha brain
+(`Brains: 1`) and describes the current release at `a92c88e`, the
 T204-T211 engine batch, the 10M synthetic native-wheel probe and its float32
 rerun, the 10M Gaussian e8ivf Pareto, the real 9.99M deep-image probe and flat
 control, the true SIFT 10M nprobe curve, the D1/HTTP foreign-key fix, and the

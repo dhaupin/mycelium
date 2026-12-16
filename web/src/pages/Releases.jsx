@@ -110,7 +110,9 @@ python scripts/check_published.py`}</pre>
           <p className="sub">
             The check compares all four public projects with the local version. The tag lane
             is <code>.github/workflows/publish.yml</code>; every publish job uses OIDC or trusted
-            publishing, with no long-lived registry token.
+            publishing, with no long-lived registry token. The release job waits for all four
+            publisher jobs, then attaches the npm tarball, Python distributions, native wheels,
+            and crate to the GitHub Release.
           </p>
           <p className="sub">
             To update the release notes on this page, edit <code>CHANGELOG.md</code> and run

@@ -14,7 +14,8 @@ The server is part of the optional `mycelium_ext` package; the core `mycelium`
 package never imports it.
 
 The server is one collection, standard-library HTTP, JSON only, and optional
-bearer-token auth. Bind it to localhost or put it behind a trusted proxy.
+bearer-token auth with read, write, and admin scopes. Bind it to localhost or
+put it behind a trusted proxy.
 
 ## Run it
 
@@ -72,7 +73,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
+| `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, the caller `scope`, `d1` health, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
 | `GET` | `/v1/metrics` | Per-process Prometheus counters and gauges for connections, requests, admission, errors, durations, and response statuses. |
 | `GET` | `/v1/tables` | Collection and column metadata; SQLite declared columns include `declared_type`. |
 | `GET` | `/rest/v1/{table}` | Read-only PostgREST-style table slice: `select`, filters, `order`, `limit`, and `offset`. See [POSTGREST.md](/mycelium/postgrest). |
@@ -81,6 +82,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
 | `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
+| `GET` | `/v1/collections/{name}/stats` | Database stats for the collection (`db.stats()`). |
 | `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
 | `GET` | `/v1/collections/{name}/records/{key}` | One record. |
 | `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |
@@ -242,12 +244,14 @@ it is not a snapshot transaction across writes.
 
 ## Errors
 
-Errors use one envelope:
+Most endpoints use one envelope:
 
 ```json
 {"error": {"message": "collection not found: nope", "code": "42P01"}}
 ```
 
+`/rest/v1/{table}` uses the PostgREST-style shape
+`{"code": ..., "details": ..., "hint": ..., "message": ...}` instead.
 `SQLError` keeps its SQLSTATE code. Input errors use `22023`; auth uses `401`;
 read-only writes use `42501`; missing records use `02000`; a timed-out request
 body uses `408`/`57014`; unexpected errors use `XX000` and never include a

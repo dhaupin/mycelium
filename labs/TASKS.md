@@ -1,6 +1,6 @@
 # TASKS
 
-Last updated: 2026-12-12
+Last updated: 2026-12-16
 Current focus: T231 tunes the shared SQL executor without changing the dialect
 surface. Key order is cached until the next write, scan rows are built from
 payloads, join sides skip vector copies, hash-bucket join counts replace
@@ -14,8 +14,10 @@ aggregate is ~60 ms and ordered top-10 ~43 ms. T230 closes the shared SQL
 dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
 three dialects. SQLite SQ0-SQ22 are complete; T216 persists the IVF int8
-scan matrix, T217 extends verify-only to all registries, T218 adds the dry-run
-lane, T219 cleans the release workflow and guards manual publish, T220 adds
+scan matrix, T217 adds a verify-only dispatch whose rendered verify leg checks
+npm and the GitHub Release (PyPI, native PyPI, and crates prove themselves in
+their publisher jobs), T218 adds the dry-run lane, T219 cleans the release
+workflow and guards manual publish, T220 adds
 shared SQL schema migration, T221 expands the MySQL corpus, T222 starts the
 PostgREST-style stage-2 read slice, and T223 adds SQL unsupported manifests and
 cross-dialect conformance. T224 opened T42/T52 roster collection; T225 records a
@@ -30,13 +32,14 @@ conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
 at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, PR #117 at `542830e`,
-PR #118 at `818d45b`, PR #120 at `f0099a0`, PR #121 at `6d86106`, and PR #122
-at `0a350b2`. The post-merge SQL audit closes SQLite bare columns in aggregate
-selects, PostgreSQL trailing-`LIKE`-escape SQLSTATE `22025`, and `CAST(... AS
-BLOB|BYTEA)`. The release lane lives in
-`.github/workflows/publish.yml`; confirm
-all four Trusted Publishers point at `publish.yml` and run
-`mode: verify-only` before the next tag.
+PR #118 at `818d45b`, PR #120 at `f0099a0`, PR #121 at `6d86106`, PR #122 at
+`0a350b2`, PR #123 at `a0ae3bf`, PR #124 at `ca35b80`, PR #125 at `5ef9397`,
+PR #126 at `da340d9`, and PR #127 at `969b8b6`. The post-merge SQL
+audit closes SQLite bare columns in aggregate selects, PostgreSQL
+trailing-`LIKE`-escape SQLSTATE `22025`, and `CAST(... AS BLOB|BYTEA)`. The
+release lane lives in `.github/workflows/publish.yml`; confirm all four Trusted
+Publishers point at `publish.yml` and run `mode: verify-only` before the next
+tag (it checks npm and the GitHub Release only).
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
@@ -357,7 +360,7 @@ future hypha work must not reuse the branch name.
 | T44f | Task manifest + kill switch | done | content-addressed `web/task-manifest.json`; local `--disabled`; edge `LANE_GRID_ENABLED`; tests |
 | T44g | Production receipt smoke | done | live readiness/write/idempotency/readback/404; `npm run smoke:edge:prod`; report `T44G_PRODUCTION_RECEIPT_SMOKE.md` |
 | T44h | Production kill-switch drill | done | disabled: readiness `disabled`, POST 503, reads 200; restored: readiness `ready`, writes 200 |
-| T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path |
+| T45 | Package vertical slice | done | public API, no optional imports; 512x64D quick path; receipt `labs/data/package_vslice_report.json` |
 | T46 | DB contract | done | writer lock, context close, iteration, closed errors |
 | T47 | Parallel subagent program | done | lane scout, break hunter, Vant bridge; own branch + staging PR |
 | T48 | Agentic flow docs | done | AGENTS + HUMANS document Cloud Canvas and subagent launch/review |
@@ -496,7 +499,7 @@ future hypha work must not reuse the branch name.
 | T216 | Persist the IVF int8 scan matrix | done | `state_dict()` persists `q8`/`q8_scale`; `load_state()` restores them and skips the float32 decode. True SIFT 10M nprobe 40: p50 35.35 ms (same), p99 45.27 ms (was 89.76), max 46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48), index 2.838 GB (+25.8%). Three passes; recall 0.990. Report `labs/reports/T216_Q8_CACHE.md`; PR #118, merged at `818d45b` |
 | T226 | Graph lane, batch search, and larger IVF lists | done | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T226_GRAPH_BATCH.md`; PR #120, merged at `f0099a0` |
 | T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
-| T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
+| T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB; the workflow default is now 512 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
 | T230 | SQL dialect completion | done | `INSERT ... SELECT` (including CTE, set-op, conflict, and `RETURNING` paths), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with final ordering, `WITH RECURSIVE` with a 1,000-iteration/100,000-row guard, and read-only views shared by PostgreSQL, MySQL, and SQLite. `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL 87/87 (128 steps), MySQL 85/85 (134), SQLite 55/55 (161). Tests `tests/test_sql_insert_select.py` (20 passed, 1 skipped), `tests/test_sql_set_ops.py` (25), `tests/test_sql_recursive_cte.py` (21) |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
@@ -504,7 +507,7 @@ future hypha work must not reuse the branch name.
 | T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md`; merged at `6e4e330` (#112) |
 | T214 | Release-lane docs and site truth pass | done | `web/src/pages/Releases.jsx`, `experiments/web_marketing.py`, `DEPLOY.md`, `docs/PUBLISHING.md`, `README.md`, `labs/PRD_INDEX.md`, and `labs/PRD_REPO.md` now point at `.github/workflows/publish.yml`, describe the rendered `publish`/`publish-pypi`/`publish-pypi-native`/`publish-crates`/`release`/`verify` jobs and `mode: publish|verify-only` dispatch, and carry coreforge 1.8.0; release docs no longer claim `release.yml` publishes or attaches all four artifact sets |
 | T215 | Coreforge 1.8.1 and publish-lane readiness | done | `coreforge` moves to exact 1.8.1 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; update conflicts resolved while keeping site docs shape and omitting colliding shell docs; `.github/workflows/release.yml` loses its `v*` tag trigger; `publish.yml` ports the 1.8.1 release-job fixes (find all artifacts, promote/assert a published release, wait for all publishers, upload native wheels); `publish-pypi`/`publish-crates` install Node + coreforge before the served-bytes proof; no tag or publish; report `labs/reports/T215_COREFORGE_181.md` |
-| T217 | Verify-only rechecks all registries | done | `.github/workflows/publish.yml` `verify` downloads the GitHub Release artifacts and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI, native PyPI, crates.io, npm, and the GitHub Release; `.github/workflows/release.yml` drops the dead tag-only `verify` job; workflow tests added; no tag or publish; report `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md` |
+| T217 | Verify-only rechecks all registries | done | `.github/workflows/publish.yml` `verify` originally downloaded the GitHub Release artifacts and ran `scripts/verify_release.py`, so `mode: verify-only` rechecked PyPI, native PyPI, crates.io, npm, and the GitHub Release; the rendered lane later dropped that script from `verify` (each publisher proves its own registry, `verify` checks npm and the GitHub Release, and `scripts/verify_release.py` is manual); `.github/workflows/release.yml` drops the dead tag-only `verify` job; workflow tests added; no tag or publish; report `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md` |
 | T218 | Dry-run mode for all publish lanes | done | `.github/workflows/publish.yml` adds `mode: dry-run`: npm package gate and pack, PyPI build and `twine check`, four-OS native build and install smoke, and `cargo package` run and upload workflow artifacts; registry uploads, OIDC, `release`, and `verify` are skipped; branch dispatch run `49769830693` passed with 7 artifacts; coreforge issue #234 tracks upstream support; report `labs/reports/T218_DRY_RUN_LANE.md` |
 | T219 | Release workflow cleanup and verify-only dispatch | done | `.github/workflows/release.yml` drops the stale `dry_run` workflow input, unused `validate` version output, and the unused version read step; test pins the cleanup; Node CLI adds `--version`; `publish.yml` verifies the four registry artifacts before the coreforge ladders, splits the npm and GitHub Release ladders, requires release success in verify, requires a tag ref for release, guards manual `mode: publish` against untagged new versions, uses an unprotected `dry-run` environment, and names native artifacts `native-wheels-*`; verify-only run `49772520809` passed all four registry checks; run `49776496110` ran separate npm (fails on served 0.3.0 bin) and GitHub Release (PASS) steps; dry-run run `49776685188` passed all four build lanes with 7 artifacts; docs and AGENTS updated |
 | T220 | Schema-migration parity | done | `DROP INDEX [IF EXISTS] [ON table]`, `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]`, and rename table/column are shared by PostgreSQL, MySQL, and SQLite. `DROP COLUMN` migrates payload rows and refuses the primary key, vector column, indexed columns, foreign-key columns, and columns referenced by a view or trigger; `DROP INDEX` refuses `<table>_pkey`. Tests `tests/test_sql_migration.py` (13); corpora 84/84, 81/81, 51/51 (151 steps); report `labs/reports/T220_SCHEMA_MIGRATION.md` |
@@ -1674,13 +1677,13 @@ The installed package is now the first-class surface:
 
 | metric | value |
 | --- | ---: |
-| import in a fresh process | 145.7 ms |
+| import in a fresh process | 121.2 ms |
 | optional/research modules loaded | false |
-| open | 0.1 ms |
-| batch put 512 x 64D | 11.8 ms |
-| search avg | 0.086 ms |
-| first compact flush | 261.5 ms |
-| export after flush | 40.1 ms |
+| open | 0.35 ms |
+| batch put 512 x 64D | 12.0 ms |
+| search avg | 0.092 ms |
+| first compact flush | 265.9 ms |
+| export after flush | 37.3 ms |
 | portable | 0.051 MB |
 | top-3 self-hit | true |
 
@@ -1803,8 +1806,9 @@ call S5 done until the final `soak-24h-receipt` artifact lands with
 remain on the T225 maintainer decision to keep 6+5; no community roster or
 ballot exists, and issue #119 remains the future four-seat path. T44's
 production receipt store, smoke, and kill-switch drill (T44g/T44h) are done.
-T36 production deploy is live; staging preview is degraded and optional. The
-current docs/accuracy work is PR #121.
+T36 production deploy is live; staging preview is degraded and optional. PR #121
+merged at `6d86106`; the follow-up docs, web, and labs refresh is on
+`freebuff/docs-refresh-pass3`.
 
 ## Session log
 
@@ -4116,7 +4120,7 @@ SQ12 setters.
   fetch guarded; release and verify skip at job level). Dropped: the manual
   publish gate, the `check:package` step, the `scripts/verify_release.py`
   recheck (each job proves its own registry), and the environment urls.
-- T226 closes (2026-12-16): PR #122 is CLEAN on `881c20d7`, all 19 checks green
+- PR #122 closes (2026-12-16): PR #122 is CLEAN on `881c20d7`, all 19 checks green
   (python 3.11/3.12, npm-pack, native-wheel-matrix on 4 os, native-python on 3
   arch, rust, node, web, windows, sql-dialects, python-wheel, docs build,
   scale-gate, sync-check). `tests/test_release.py` follows the rendered lane -
@@ -4243,6 +4247,85 @@ SQ12 setters.
   focused tests 63 passed; `git diff --check` clean. Soak pid `3684` alive
   with 0 errors.
 
+## 2026-12-16 - Third docs, web, and labs refresh
+
+- Re-read and fixed root docs, both halves of `docs/` plus the docs shell,
+  React site content and metadata, static web assets and edge docs, the legacy
+  web builder, labs PRDs and contracts, labs reports, core/ext source
+  docstrings and help text, and tooling/connector/workflow docs across 102
+  files. Aligned release-lane claims with PR #124 (the release job waits for
+  all four publishers; verify checks npm and the GitHub Release only), fixed
+  SQL/HTTP/CLI/connector docs, stale S3/S4/T217/T226 status, docs nav entries,
+  the community reader copy, and the legacy IVF speedup number. Left the
+  browser reader's missing `snapshot_bytes` check and the stale lane-promotion
+  objection text as documented follow-ups.
+- Checks: `scripts/check_docs.py` 246 files 0 missing/0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3 adapters,
+  5 connectors, 1 srv manifest; `scripts/generate_releases.py --check` matches;
+  `coreforge sync --check` PASS; `coreforge check --all` 36 gates ran, 4
+  skipped, `FICTION SIGNATURES: PASS (392 files scanned, 4 signatures)`;
+  `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean; focused
+  pytest 75 passed, Node community reader 3 passed; `git diff --check` clean.
+  Local soak pid `23896` alive with 0 errors at last check.
+
+## 2026-12-16 - Staging merge, code fixes, and fourth refresh
+
+- Merged latest `staging` (`969b8b6`, PR #125 T230 SQL dialect completion and
+  PR #127 CI push-run concurrency) into the branch and resolved the `labs/TASKS.md`
+  and `labs/reports/C8_SQL_COMPLETION.md` conflicts.
+- `web/public/js/community-reader.mjs` now verifies the pointer's
+  `snapshot_bytes` and rejects a missing or invalid size; tests cover a stale
+  byte size and a missing pointer size. `experiments/lane_promotion.py` no
+  longer emits the stale 7+5 Node conformance objection or next gate;
+  `labs/data/lane_promotion_vote.json` and its `web/public/data/` copy were
+  regenerated.
+- Fourth parallel pass across SQL docs/PRDs, root and release docs, older labs
+  reports, React/web content, core SQL docstrings, and the general docs tree
+  updated 36 older labs reports and fixed T230 SQL claims, corpus counts
+  (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55), the badge/IVF copy, and the
+  reader documentation. Checks: `scripts/check_docs.py` 246 files 0 missing/0
+  drift; `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3/5/1;
+  `scripts/generate_releases.py --check` matches; `coreforge sync --check`
+  PASS; `coreforge check --all` 39 ran, 1 skipped; `npm run build` 27/27 pages,
+  SEO audit 0 failures, poststruct clean; focused pytest and Node reader tests
+  pass; SQL corpora 87/87, 85/85, 55/55; `git diff --check` clean.
+
+## 2026-12-16 - Fifth parallel docs, voice, and labs refresh
+
+- Merged staging `da340d9` (PR #126 crates User-Agent and version census) in
+  `442c361` and ran 12 parallel subagents across root docs, both halves of
+  `docs/`, React pages and site metadata, static web assets and legacy builder,
+  labs PRDs and reports, core/ext docstrings, tooling docs, and a read-only
+  cross-voice audit. The pass updated about 129 files to align the hobbyist,
+  developer, and agent lanes with `labs/USER_FLOWS.md`, `labs/PRD.md`, the page
+  claim pack, and shipped prose rules.
+- Fixed historical proof-point labels (`MYCS2` Vant slice and compact E8-PQ
+  98.0%), lane-role promotion summaries, T220/T221 corpus context, `ATTACH`
+  read/write status, T45 receipt values, and plain-language hobbyist copy.
+  Added `labs/PRD_INDEX.md` pointers to the cross-cutting voice guidance in
+  `labs/USER_FLOWS.md` and the content/prose packs; there is no
+  `PRD_MARKETING.md` in the repo.
+- Refreshed generated `web/src/site.config.js` and
+  `web/src/data/releases.json`; updated source-wired Research and Community copy
+  assertions to match the new wording. Refreshed the 10 Home, Install, and
+  Lanes visual baselines from the CI eyes capture and recorded ledger wave
+  `row-0004`; `npm run eyes:gate` passes with 24 artifacts explained by 4 rows.
+- Closed the npm package gate gap by adding
+  `integrations/vant/lib/payload-filter.js`,
+  `integrations/vant/lib/sharded-snapshot.js`, and
+  `integrations/vant/lib/mycelium-range.js` to `scripts/check-npm-package.cjs`
+  and the pack test, and updated the PostgreSQL and MySQL wire-test docstrings
+  to name the current wire servers, not a slice.
+- Checks: `scripts/check_docs.py` 246 files 0 missing/0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3 adapters,
+  5 connectors, 1 srv manifest; `scripts/generate_releases.py --check` matches;
+  `coreforge sync --check` PASS; `coreforge check --all` 39 gates ran, 1 skipped,
+  `FICTION SIGNATURES: PASS (436 files scanned, 4 signatures)`;
+  `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean; focused
+  pytest 122 passed, 1 deselected (`test_mysql_wire_receipt` requires the dev
+  dependency `pymysql`, not installed here); Node community reader 5 passed;
+  `node scripts/check-npm-package.cjs` ok; Node package/bootstrap/reader tests
+  16 passed; SQL wire tests 4 passed, 1 deselected; `git diff --check` clean.
 ### The fifth pass: the lane, re-rendered
 
 Re-rendered against coreforge `2d58aa6` (branch `lane/release-lane-knobs`). The diff is the two fixes that matter for this tree:

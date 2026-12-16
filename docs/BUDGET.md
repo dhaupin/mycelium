@@ -47,7 +47,8 @@ The budget fields are all optional:
 ## What the planner can and cannot do
 
 - A flat exact scan reports `estimated_recall=1.0` and `bytes_read` as
-  `candidates * dim * 8`. It cannot honor `max_candidates`; the result keeps the
+  `candidates * dim * 8` for `source="vectors"` or `candidates * code_nbytes`
+  for `source="codes"`. It cannot honor `max_candidates`; the result keeps the
   full scan, sets `fallback="candidates_not_supported"`, and reports
   `budget_met=false`.
 - An approximate index reports `estimated_recall=None` unless a calibration
@@ -60,7 +61,9 @@ The budget fields are all optional:
 - A filter that can use the payload index reduces `candidates` to the indexed
   candidate set. A filter that cannot use the index still scans everything.
 - `latency_budget_ms` is checked after the call. If it is exceeded, the result
-  says so; the planner does not silently claim success.
+  reports `fallback="latency_budget_exceeded"` and `budget_met=false`; the
+  planner does not silently claim success. A bytes overrun reports
+  `fallback="bytes_budget_exceeded"`.
 - `shards` is `1` for a single database. Sharded fanout will report the actual
   shard count when the sharded search surface adopts the same record.
 

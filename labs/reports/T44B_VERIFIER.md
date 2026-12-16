@@ -51,5 +51,6 @@ Timing on this machine: 5 runs / 56 lanes about **1.7 s**; one run about
 ## Scope
 
 This is trusted recomputation, not the grid. The edge receipt store, task
-manifest, kill switch, and Cloudflare binding remain T44/T36 work. A partial
-receipt is reported with its coverage; it is not treated as a full sweep.
+manifest, kill switch, and Cloudflare binding were later delivered in T44e,
+T44f, and the T44g/T44h production drills; see those reports. A partial receipt
+is reported with its coverage; it is not treated as a full sweep.

@@ -1,6 +1,6 @@
 # S6: cost model and CI regression gate
 
-Date: 2026-12-12. Status: first slice implemented. No 10M or 24-hour run.
+Date: 2026-12-12. Status: first slice implemented; this slice has no 10M or 24-hour run.
 
 ## What was built
 
@@ -71,8 +71,10 @@ stricter defaults from `docs/COST.md` on a dedicated host.
 
 - Compute cost only; storage is separate and network, replicas, backups, egress,
   and payloads are not modeled.
-- S4 concurrency and p99-under-load are still open; S6 does not claim a
-  production SLO.
+- S4 later closed its local service SLO slices (`S4_QUERY_SLO.md`,
+  `S4_SERVICE_SLO.md`, `S4_REPLICAS.md`, `T166_SERVICE_THREADS.md`); S6 still
+  does not claim a production SLO.
 - S2 external baselines use a different schema and are not in the cost table yet.
-- The real SIFT10M and 24-hour runs still need a durable host. The S3F preflight
-  now prevents a 10M file from being labeled `sift1m`.
+- T211/T226/T229 later measured true SIFT 10M on a 4-core sandbox; a
+  durable-host repeat and the in-progress T228 24-hour run remain open. The S3F
+  preflight now prevents a 10M file from being labeled `sift1m`.

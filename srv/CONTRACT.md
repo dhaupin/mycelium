@@ -13,7 +13,8 @@ validated by [schemas/srv.schema.json](../schemas/srv.schema.json) and
 - Require a token before reading a request body when a token is configured.
 - Cap request bodies and result sizes.
 - Expose a closed set of typed functions. Never evaluate source text.
-- Keep `/health` readable without a token when the implementation allows it.
+- Keep `/health` readable without a token unless the implementation requires
+  one; when a token is configured, the Julia spike requires it on every route.
 - Report `srv_contract` and the function manifest in `/health`.
 - Use stable error codes and JSON bodies.
 - A sidecar failure must not corrupt the store or the caller.

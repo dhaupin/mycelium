@@ -33,7 +33,7 @@ from the request and does not open a second storage path.
 Supported operators:
 
 - `eq`, `neq`, `gt`, `gte`, `lt`, `lte`
-- `like`, `ilike` (the MySQL adapter rejects `ilike`)
+- `like`, `ilike` (the MySQL and SQLite adapters reject `ilike`)
 - `in.(a,b,c)`
 - `is.null`, `is.true`, `is.false`
 - a `not.` prefix, for example `tenant=not.eq.t1` or `id=not.in.(a,b)`

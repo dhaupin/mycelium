@@ -56,7 +56,7 @@ and the SQL runner live in `mycelium_ext/connectors/sql/`. The old
 `python -m mycelium.sql` command is now
 `python -m mycelium_ext.connectors.sql`.
 
-The current code still has honest mixed pieces:
+Current boundary notes:
 
 - `mycelium_ext/adapters/sql/dialect.py` is a capability table, not a full adapter contract.
 - `mycelium_ext/adapters/sql/parser.py`, `planner.py`, and `executor.py` call
@@ -458,8 +458,9 @@ And these remain true:
   runtime validation, guides, and a CI gate.
 - Next unblocked task: none in this PRD. The compatibility lane has no active
   gate; keep the extension boundary, schemas, and matrix receipt green.
-- Do not touch: `parser.py`/`executor.py` internals beyond adapter extraction,
-  host-side Vant adapters and connectors, or the SQLite file-format no-go.
+- Do not touch: `parser.py`/`executor.py` internals beyond the dialect adapter
+  hooks, host-side Vant adapters and connectors, or the SQLite file-format
+  no-go.
 - Before stopping: update `TASKS.md`, `PRD_INDEX.md`, and `labs/README.md` if
   the boundary or order changes.
 

@@ -1,11 +1,11 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C7c and the C8 completion pass are done for the
-documented subset. PostgreSQL `pgwire`, the MySQL grammar adapter and wire
-door, prepared statements, the field-list/metadata surface, the SQLite/D1
-lane, and the remaining grammar/DDL gaps are shipped. The PostgREST-style HTTP
-read slice is shipped as stage 2; Supabase platform parity remains deferred.
+**Status:** active; C0-C9 are done for the documented subset. PostgreSQL
+`pgwire`, the MySQL grammar adapter and wire door, prepared statements, the
+field-list/metadata surface, the SQLite/D1 lane, and the T230 shared grammar/DDL
+surface are shipped. The PostgREST-style HTTP read slice is shipped as stage 2;
+Supabase platform parity remains deferred.
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
@@ -24,7 +24,9 @@ read slice is shipped as stage 2; Supabase platform parity remains deferred.
   `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, DDL, and
   `AUTO_INCREMENT`; and SQLite JSON1 operators, `WITHOUT ROWID`,
   `AUTOINCREMENT`, window functions, savepoints, and the documented extra
-  `PRAGMA` set. The committed corpora are `sql/corpus/postgres/corpus.json`
+  `PRAGMA` set. T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
+  `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite.
+  The committed corpora are `sql/corpus/postgres/corpus.json`
   (87 cases), `sql/corpus/mysql/corpus.json` (85 cases), and
   `sql/corpus/sqlite/corpus.json` (55 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
@@ -140,7 +142,8 @@ The sequence matters:
    `GROUP BY`/`HAVING`, joins, derived tables, recursive CTEs, set operations,
    `INSERT ... SELECT`, and scalar/`IN`/`EXISTS` subqueries are done;
    index-aware joins remain.
-5. Supabase-style HTTP stage 2, after the Postgres door is credible.
+5. Supabase-style HTTP stage 2, after the Postgres door is credible (the
+   PostgREST-style read slice shipped; platform parity is deferred).
 6. Additional Postgres-family surfaces and dialects.
 
 SQLite is not a side project. It has its own PRD, corpus, and release gate, and
@@ -162,11 +165,11 @@ format.
 
 ### Adapter contract
 
-`mycelium_ext/adapters/sql/dialect.py` is the only dialect switch. A `Dialect` changes
-tokenizer and parser behavior, not storage: identifier quotes, parameter
-markers, comments, string escapes, `LIMIT` spelling, and a small function and
-statement allowlist. The `Engine`, catalog, planner, WAL, and snapshot stay
-shared.
+`mycelium_ext/adapters/sql/base.py` defines `SqlAdapter`; parser, planner, and
+executor call its behavior hooks. `mycelium_ext/adapters/sql/dialect.py` holds
+the `Dialect` capability table for identifier quotes, parameter markers,
+comments, string escapes, `LIMIT` spelling, and a small function and statement
+allowlist. The `Engine`, catalog, planner, WAL, and snapshot stay shared.
 
 A dialect ships only with a committed corpus under `sql/corpus/<dialect>/` and
 a receipt under `labs/data/`. The corpus must cover reads, writes, parameters,
@@ -274,8 +277,8 @@ ORDER BY distance
 LIMIT 10;
 ```
 
-The first target should use one canonical operator and one function form. Do not
-support five spellings before the planner is stable.
+The planner supports the `<->` operator and the `vector_distance` function. Do
+not add more spellings without a compatibility reason.
 
 ### Aggregates and filters
 
@@ -295,7 +298,7 @@ index, not decode every vector.
 SQL text
    |
    v
-dialect parser (sqlparser-rs or equivalent)
+shared SQL parser (`mycelium_ext/adapters/sql/parser.py`)
    |
    v
 logical plan: scan, filter, vector_search, project, aggregate, join
@@ -309,25 +312,29 @@ core execution: exact KV, filters, vector search, rerank
 
 ### Parser
 
-- Prefer a Rust parser shared by Python and Node.
-- `sqlparser-rs` is a candidate; evaluate dialect coverage and AST stability.
+- The shared parser is `mycelium_ext/adapters/sql/parser.py` over the dialect
+  capability table.
+- A Rust parser shared by Python and Node remains deferred with the
+  `mycelium-sql` crate in [PRD_REPO.md](PRD_REPO.md); add it only when a second
+  SQL host needs the shared parser.
 - Keep the parser separate from execution.
 - Reject unsupported syntax with a clear error, not a silent rewrite.
 
 ### Catalog
 
-SQL needs a catalog that Mycelium does not have today:
+`mycelium_ext/adapters/sql/catalog.py` builds the catalog from a payload sample
+and `<database>.schema.json`. It tracks:
 
-- tables/collections;
-- columns and types;
-- primary keys;
-- vector dimensions and metrics;
-- indexes and lane choices;
-- tenant and schema version;
-- statistics for planning.
+- tables and attached schemas;
+- columns, declared types, and primary keys;
+- vector dimensions;
+- indexes, views, triggers, and connection-local PRAGMA state;
+- schema version.
 
-The catalog can live in a metadata snapshot or a separate metadata store. It must
-be versioned and backed up with the data.
+PostgreSQL exposes it through `information_schema` and the `pg_catalog`
+compatibility views; SQLite exposes `sqlite_master` and PRAGMA tables. Tenant
+metadata, vector metrics, lane choices, and planner statistics remain open.
+The schema sidecar is versioned and travels with the data.
 
 ### Planner
 
@@ -385,8 +392,9 @@ For AWS, PostgreSQL `pgwire` is the highest-leverage first wire target. Redshift
 Athena, and Spark SQL need separate adapters; do not pretend one wire protocol
 covers them.
 
-The first executable slice is SQL over HTTP/SDK. `pgwire` is the next gate in
-stage 1, not a later product. Do not call the door "native" until it passes.
+The first executable slice was SQL over HTTP/SDK; `pgwire` and the catalog
+views then cleared the stage-1 gate. Do not call the door "native" beyond the
+tested slice.
 
 ## Stage 2 - Supabase-style HTTP
 
@@ -402,8 +410,9 @@ Recommended stage 2 scope: PostgREST-style HTTP plus the query operators needed
 by Supabase clients. Auth/RLS/Realtime/Storage are separate doors and are not
 implied by "Supabase-style."
 
-Stage 2 starts only after stage 1 can connect a Postgres client and pass the L0
-corpus. Do not let stage 2 delay `pgwire`.
+Stage 1 connects a PostgreSQL client and passes the committed corpus. The
+PostgREST-style read slice shipped as stage 2; write verbs, schema cache/
+OpenAPI, and Supabase client compatibility remain separate follow-up decisions.
 
 ## Non-goals
 
@@ -430,7 +439,11 @@ corpus. Do not let stage 2 delay `pgwire`.
   `sql/corpus/postgres/corpus.json` and runs with
   `python -m experiments.sql_corpus`; the MySQL corpus is at
   `sql/corpus/mysql/corpus.json` and runs with
-  `python -m experiments.sql_corpus --dialect mysql`.
+  `python -m experiments.sql_corpus --dialect mysql`; the SQLite corpus is at
+  `sql/corpus/sqlite/corpus.json` and runs with
+  `python -m experiments.sql_corpus --dialect sqlite`.
+- `python -m experiments.sql_conformance` runs the shared 14-case
+  cross-dialect set on all three dialects.
 - A wire receipt per protocol door. `python -m experiments.mysql_wire_receipt`
   runs the real PyMySQL client against a temporary database and writes
   `labs/data/mysql_wire_receipt.json`. The receipt is separate from the
@@ -459,17 +472,17 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`, `INSERT ... SELECT`, recursive CTEs, set operations, views; 85-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 55/55 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
-| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 87/87, MySQL 85/85, SQLite 55/55; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; T230 adds `INSERT ... SELECT`, set operations, recursive CTEs, and read-only views in all three dialects; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`, `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py` |
 | C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 14 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
 
 ## Stage 2 decision
 
-Stage 2 starts with a **PostgREST-style HTTP surface**, not full Supabase
-platform parity. The first slice is shipped: read-only `GET /rest/v1/{table}`
-over the existing `Engine` and `Catalog`, with `select`, comparison and
-`IN`/`IS`/`LIKE` filters, `not.`, `order`, `limit`, and `offset`. It reuses the
-SQL parser and result types, so the wire and HTTP surfaces cannot diverge.
-Write verbs and Supabase client compatibility are separate follow-up decisions.
+Stage 2 is a **PostgREST-style HTTP surface**, not full Supabase platform
+parity. The first slice is shipped: read-only `GET /rest/v1/{table}` over the
+existing `Engine` and `Catalog`, with `select`, comparison and `IN`/`IS`/`LIKE`
+filters, `not.`, `order`, `limit`, and `offset`. It reuses the SQL parser and
+result types, so the wire and HTTP surfaces cannot diverge. Write verbs and
+Supabase client compatibility remain separate follow-up decisions.
 The contract is [POSTGREST.md](../docs/POSTGREST.md); evidence is
 `tests/test_postgrest.py`.
 
@@ -490,9 +503,13 @@ storage path for HTTP.
 4. ~~Which Postgres client is the first certification target: `psql`, a Python
    driver, a Node driver, or an ORM?~~ Resolved: `pg8000` is the first Python
    driver in the dev test lane; `psql` and ORM certification remain open.
-5. Is the first interface HTTP SQL, an SDK, or a CLI?
+5. ~~Is the first interface HTTP SQL, an SDK, or a CLI?~~ Resolved: the
+   shipped surfaces are the JSON HTTP API, `pgwire`, the MySQL wire door, and
+   the in-process `sql.embedded` connector.
 6. What type system do we expose: strict Postgres types or a smaller set?
-7. Which vector syntax is canonical?
+7. ~~Which vector syntax is canonical?~~ Resolved: `<->` with the
+   `vector_distance` function; do not add more spellings without a compatibility
+   reason.
 8. ~~Are joins required for the first release?~~ Resolved: the documented
    nested-loop join, derived-table, CTE, and subquery subset is in the C4
    corpus. Index-aware joins remain a later optimization.

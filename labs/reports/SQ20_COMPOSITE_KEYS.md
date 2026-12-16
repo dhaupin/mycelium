@@ -1,5 +1,10 @@
 # SQ20 - SQLite composite primary and foreign keys
 
+> **Update 2026-12-16:** SQ21/SQ22 and T230 later add REPLACE actions, rename,
+> recursive triggers, and shared SQL features. Current SQLite corpus: 55/55
+> (161 steps), 0 planned, 21 implemented, 5 unsupported. The 1271-test count and
+> limits below are the SQ20 snapshot; see `docs/SQL.md`.
+
 Status: done. Tests: `tests/test_sqlite_composite_keys.py` (7 cases). Full
 Python suite: 1271 passed. Docs: `docs/SQL.md`, ADR-62,
 `labs/PRD_SQLITE.md`, `labs/PRD_SQLITE_PRAGMAS.md`.

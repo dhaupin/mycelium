@@ -1,6 +1,6 @@
 # T211 - true SIFT 10M probe
 
-Status: results complete; PR #111 open to staging.
+Status: results complete; PR #111 merged at `6aa8044`.
 
 ## Question
 

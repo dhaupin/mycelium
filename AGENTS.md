@@ -11,6 +11,7 @@ Read first:
 - [docs/PUBLISHING.md](./docs/PUBLISHING.md) - npm phone lane, PyPI, crates, OIDC, tag flow
 - [labs/PRD_INDEX.md](./labs/PRD_INDEX.md) - agent entry point: PRD order, gates, first action
 - [labs/PRD.md](./labs/PRD.md) - intent, users, runtime modes, cadence, lane program
+- [labs/USER_FLOWS.md](./labs/USER_FLOWS.md) - hobbyist, developer, and agent onboarding, vocabulary, and shared marketing starter
 - [labs/PRD_RUNTIMES.md](./labs/PRD_RUNTIMES.md) - local/server/serverless/browser/site runtimes
 - [labs/PRD_SCALE.md](./labs/PRD_SCALE.md) - scale tiers, benchmarks, p99/QPS, reliability gates
 - [labs/PRD_CONNECTORS.md](./labs/PRD_CONNECTORS.md) - engine adapters, connectors, connector x adapter matrix, `/srv`/EFI bridges
@@ -29,7 +30,7 @@ Read first:
 - [srv/CONTRACT.md](./srv/CONTRACT.md) - sidecar `/health`, `/call`, `/stop`, and EFI
 - [docs/FORMAT_PLAN.md](./docs/FORMAT_PLAN.md) - `MYCS4` section-directory plan
 - [docs/HOSTS.md](./docs/HOSTS.md) - canonical host, direct Pages origin, shard fallback
-- [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane/blitz/Vant agents
+- [docs/SUBAGENTS.md](./docs/SUBAGENTS.md) - parallel lane scout, break hunter, and Vant bridge agents
 - [docs/NATIVE.md](./docs/NATIVE.md) - optional PyO3 codec and `MYCELIUM_NATIVE` modes
 - [docs/EXTENSIONS.md](./docs/EXTENSIONS.md) - adapter, connector, and `/srv` contracts, schemas, and gates
 
@@ -316,7 +317,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 
 ## Current notes (2026-12-16)
 
-- Pre-release hardening: `pyo3` 0.29.3 and `numpy` 0.29.0 clear
+- Pre-release hardening: `pyo3` 0.29.3 and the Rust `numpy` crate 0.29.0 clear
   RUSTSEC-2026-0176; PyO3 calls use `py.detach`. SQL `LIKE` uses a wildcard
   matcher, not a backtracking regex. `MYCS4` canonical JSON rejects integers
   outside the finite float range. Backup and branch readers reject symlinked
@@ -393,15 +394,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   now carries static `data-theme`/`data-scheme`/`data-schemes` and the generated
   scheme list; `docs/assets/site.css` is the site-owned stylesheet; the
   generated boot owns the bestiary default. The temporary
-  `web/public/theme-default.js` shim is gone. `coreforge update` re-adds
-  `docs/cli.md`, `docs/theme.md`, and `packs/`, but this tree omits them:
-  `docs/cli.md` collides with the product `docs/CLI.md`, `docs/theme.md` is
-  coreforge documentation, and `packs/README.md` links to a coreforge
-  `MANIFEST.md` this repo does not carry.
+  `web/public/theme-default.js` shim is gone. This tree omits `docs/cli.md`
+  because it collides with the product `docs/CLI.md`; T176 later adopted
+  `docs/theme.md` and `docs/shell-cli.md` under a Site rig nav section, and
+  `packs/README.md` now documents the local pack tree.
 - T159 (2026-12-14): packstruct `1.1.5` and poststruct `1.5.0` are exact
-  devDependencies. `packs/public/mycelium-content/` is the site-owned content
-  pack: footer credit and links, the 20-app suite launcher, audience and legal
-  copy, install surfaces, the release ledger, sitemap completeness, theme boot,
+  devDependencies (poststruct moves to `1.6.0` in T176).
+  `packs/public/mycelium-content/` is the site-owned content pack: footer
+  credit and links, the 20-app suite launcher, audience and legal copy, install
+  surfaces, the release ledger, sitemap completeness, theme boot,
   and stale marketing claims. `npm run lint:packs` gates the pack tree;
   `npm run content` runs the pack lint plus the tree gates. Poststruct arms the
   site pack and its prose pack through `coreforge check-shipped`, so the baked
@@ -418,9 +419,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T162 (2026-12-14): post-publish verification reads the registries back.
   `scripts/verify_release.py` compares local artifact SHA-256 values with npm,
   PyPI, native PyPI, and crates.io metadata, checks the npm SHA-512 integrity,
-  and requires all four native platform wheels. The `verify` job retries for up
-  to five minutes and reports each registry separately. Tests:
-  `tests/test_verify_release.py`.
+  and requires all four native platform wheels. Tests:
+  `tests/test_verify_release.py`. The rendered lane's `verify` job runs the
+  coreforge npm and GitHub Release ladders; each publisher job proves its own
+  registry, and `scripts/verify_release.py` is the manual cross-registry check.
 - T158 (2026-12-14): the web and docs footers credit Creadev.org and link
   `https://creadev.org`; both app launchers list the full 20-app suite from the
   railyard chooser; the docs sidebar links back to `mycelium.creadev.org`.
@@ -466,10 +468,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   unrelated 2019 crate.
 - Next product work: finish the S5 24-hour soak gate run (`49800274737`). The
   release is tagged and live; the bootstrap upload stays untagged and its
-  registry READMEs are frozen snapshots. The `mode: dry-run` lane is green (run
-  `49776685188`). Non-tag
-  `mode: publish` is accepted only for a version already live on all four
-  registries; a branch dispatch for an unreleased version is refused. C1 now
+  registry READMEs are frozen snapshots. The earlier hand-edited `mode: dry-run`
+  dispatch was green (run `49776685188`); the rendered lane's own dry-run
+  dispatch is still open. A non-tag `mode: publish` dispatch is a re-run path,
+  not a cut: each registry skips a version it already serves, and the release
+  job requires the tag, so a dispatch for an untagged version publishes and
+  then fails at the release. C1 now
   writes roster, proposals, ballots, receipts, and the lane decision to
   MyceliumDB and exports a read-only `MYCS3` snapshot for `/community` (26
   records). T42/T52 is `decided` by a single-maintainer decision to keep 6+5;
@@ -660,10 +664,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `read`, `write`, and `admin`; forbidden routes answer 403
   `MYCELIUM_FORBIDDEN`, and `/health` reports `auth` and `role` without the
   token. A single token remains an admin token.
-- T71: the live Vant path requires the Python sidecar; Node snapshots remain
-  offline/read-only. `mycelium-db doctor` checks `/health` and fails closed
-  with the start command. Measured HTTP search latency is in
-  `labs/reports/T71_NODE_PATH.md`.
+- T71: the live Vant path requires the Python sidecar; Node snapshots were
+  offline/read-only at T71. T61/T92 later added Node single-file writes and
+  `MYCD3` delta appends, but portable shards stay read-only. `mycelium-db doctor`
+  checks `/health` and fails closed with the start command. Measured HTTP search
+  latency is in `labs/reports/T71_NODE_PATH.md`.
 - T72: sidecar collections are namespaces with their own width, codec, index,
   and file (`index.<collection>.npz`); every POST accepts `collection`, and
   search/scan/count/delete stay inside it. `/health` lists collections. A
@@ -1005,12 +1010,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   connector has no server, no SQLite file format, and keeps the one-writer lock
   and read-only mode. Tests: `tests/test_sql_embedded.py`; report:
   `labs/reports/SQ10_SQL_EMBEDDED.md`.
-- T202: SQ11 adds read-only `ATTACH DATABASE` over another Mycelium snapshot.
-  `ATTACH DATABASE '<path>' AS <schema>` opens a read-only `MyceliumDB`, builds
-  an attached `Catalog`, and registers schema-qualified tables; `DETACH
+- T202: SQ11 adds `ATTACH DATABASE` over another Mycelium snapshot.
+  `ATTACH DATABASE '<path>' AS <schema>` opens a `MyceliumDB`, builds an
+  attached `Catalog`, and registers schema-qualified tables; `DETACH
   DATABASE <schema>` closes it. Schema-qualified `SELECT`, joins,
   `other.sqlite_master`, `PRAGMA table_info(other.table)`, and `PRAGMA
-  database_list` work. Writes and DDL to an attached schema fail with `0A000`;
+  database_list` work. At T202 the attached handle was read-only and writes or
+  DDL failed with `0A000`; SQ19 adds writable attached DML and DDL.
   `.sqlite`/`.sqlite3` paths, the primary path, reserved or duplicate schema
   names, missing/invalid snapshots, and `ATTACH` inside a transaction fail
   closed. D1 and the stateless HTTP query endpoint reject `ATTACH`; embedded
@@ -1059,10 +1065,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `wal_repairs` and acknowledged. 24 h run:
   `python -m experiments.reliability --soak-only --soak-dir /tmp/soak
   --soak-seconds 86400 --rss-interval 30 --window-seconds 3600
-  --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60
-  --out labs/data/s5_soak_24h.json`. Run it on a 24+ GB durable host, or use
-  the T227 chained GitHub-hosted workflow below. A single GitHub-hosted job
-  caps at 6 h; self-hosted caps at 5 days. Runbook: `docs/SOAK.md`.
+  --max-rss-mb 512 --retain-cycles 100 --checkpoint-interval 60
+  --out labs/data/s5_soak_24h.json`. Run it on a durable host that stays up;
+  the 24-hour soak is small. The 16-24 GB host size belongs to the separate
+  10M gate. Or use the T227 chained GitHub-hosted workflow below. A single
+  GitHub-hosted job caps at 6 h; self-hosted caps at 5 days. Runbook:
+  `docs/SOAK.md`.
 - Range receipt: `python -m experiments.range_read_receipt --count 2000` reads
   2,022 of 128,856 bytes (1.57%) in 8 requests. `docs/REMOTE.md`.
 - S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
@@ -1071,11 +1079,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   0.975 at 0.22 ms. Mycelium E8-IVF is 156 ms. `labs/reports/S2_BASELINES.md`,
   `/scale`, and `labs/data/s2_baselines.json` carry the table. pgvector HNSW
   needs `--shm-size=4g`. S2 is done.
-- S5: `experiments/reliability.py` is the bounded slice. 11/11 fault
-  scenarios, 600 fuzz cases, and a 60 s soak passed with 0 errors; report is
-  `labs/reports/S5_RELIABILITY.md`, raw `labs/data/s5_reliability.json`. The
-  24 h soak is in progress as T228; power-loss, disk-full, and concurrent-reader
-  cases remain.
+- S5: `experiments/reliability.py` is the bounded slice. 17 scenarios
+  (including shared readers and writer-blocks-reader), 600 fuzz cases, and a
+  60 s soak passed with 0 errors; report is `labs/reports/S5_RELIABILITY.md`,
+  raw `labs/data/s5_reliability.json`. The 24 h soak is in progress as T228;
+  power-loss, disk-full on the WAL device, and concurrent readers across hosts
+  remain out of scope.
   A bit-flipped compressed `.npz` leaked `zlib.error`; `_open_snapshot` now
   wraps it as `ValueError` (T60). The old fuzz run opened 181/200 mutated
   `MYCW1` WALs with at least one record; T126 adds per-frame CRC-32 in
@@ -1341,11 +1350,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
   PyPI/crates proof steps install coreforge before calling it. No tag or
   publish. Report: `labs/reports/T215_COREFORGE_181.md`.
-- T217: `publish.yml`'s `verify` job downloads the GitHub Release artifacts
-  and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI,
-  native PyPI, crates.io, npm, and the GitHub Release. The dead tag-only
-  `verify` job is removed from `release.yml`. Report:
-  `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md`.
+- T217: `publish.yml` added a verify-only recheck of every registry by
+  downloading the GitHub Release artifacts and running
+  `scripts/verify_release.py`; the dead tag-only `verify` job is removed from
+  `release.yml`. Report: `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md`. The
+  rendered lane now runs `coreforge verify-release` for npm and the GitHub
+  Release; the PyPI, native PyPI, and crates proofs belong to their publisher
+  jobs, and `scripts/verify_release.py` is a manual cross-registry check.
 - T218: `publish.yml` has a `mode: dry-run` dispatch that builds and checks
   npm, PyPI, native PyPI, and crates.io without publishing. It uploads workflow
   artifacts only and skips registry uploads, OIDC, the release job, and live
@@ -1363,15 +1374,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `<table>_pkey`; `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]` migrates payload
   rows and refuses the primary key, vector column, indexed columns,
   foreign-key columns, and columns referenced by a view or trigger. Rename
-  table/column now has corpus coverage in all three dialects. Corpora:
-  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests:
+  table/column now has corpus coverage in all three dialects. At T220 corpora
+  were PostgreSQL 84/84, MySQL 81/81, and SQLite 51/51 (151 steps); T230 later
+  brings them to 87/87, 85/85, and 55/55. Tests:
   `tests/test_sql_migration.py`; report: `labs/reports/T220_SCHEMA_MIGRATION.md`.
 - T221: the MySQL grammar corpus grows from 22 to 81 cases and 124 steps.
   It now covers filters, aggregates/`DISTINCT`, vector order, join variants,
   subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON `->`/`->>`,
   `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row insert, windows,
   and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection
-  cases. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51. Report:
+  cases. At T221 corpora were PostgreSQL 84/84, MySQL 81/81, and SQLite 51/51;
+  current counts after T230 are 87/87, 85/85, and 55/55. Report:
   `labs/reports/T221_MYSQL_CORPUS.md`.
 - T222: `HttpApiServer` serves the PostgREST-style read slice at
   `GET /rest/v1/{table}`. It builds a `SELECT` over the configured `Engine`
@@ -1478,7 +1491,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - SQ0-SQ22: the SQLite dialect is registered, the 55-case corpus passes 55/55,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
-  without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
+  without HTTP, `ATTACH DATABASE` reads and writes another snapshot, durable `PRAGMA` setters
   persist in `<database>.pragma.json`, and SQ13-SQ16 make `journal_mode`,
   `synchronous`, and `foreign_keys` functional with multi-table storage. SQ20
   adds composite keys; SQ21 runs REPLACE parent actions; SQ22 adds real
@@ -1797,30 +1810,42 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
   `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
   lane gate passes. The browser lab is in the main nav (`/lab`).
-- T226: the release lane is rendered again, end to end. `publish.yml` had been
-  hand-edited for properties the renderer could not express, which made
-  `coreforge publish declare` destructive here. Upstream (coreforge#240) now
-  declares them: `release.tagTrigger` (fires on `v*`, serializes cuts per ref)
-  and `release.environments` (every publisher job bound to an environment named
-  for its registry, dry-run leg on the unprotected `dry-run` environment). The
-  native job is the tree's own fragment and takes the `{{mode_name}}` token.
-  `publish declare` is idempotent: it reproduces the lane byte for byte, and
-  `sync --check` passes on the published coreforge 1.8.3 too. Dropped with the
-  hand edit, on purpose: the npm manual-publish gate, the `check:package` step,
-  the `scripts/verify_release.py` call in `verify` (each publisher job proves
-  its own registry; the script stays as a manual cross-registry check), and the
+- Release lane (2026-12-16): the lane is rendered again, end to end.
+  `publish.yml` had been hand-edited for properties the renderer could not
+  express, which made
+  `coreforge publish declare` destructive here. The open coreforge#240 branch
+  declares them (not yet merged or published): `release.tagTrigger` (fires on
+  `v*`, serializes cuts per ref) and `release.environments` (every publisher
+  job bound to an environment named for its registry, dry-run leg on the
+  unprotected `dry-run` environment). The native job is the tree's own fragment
+  and takes the `{{mode_name}}` token. `publish declare` is idempotent in the
+  upstream branch: it reproduces the lane byte for byte, and `sync --check`
+  passes with the pinned coreforge 1.8.1. Dropped with the hand edit, on
+  purpose: the npm manual-publish gate, the `check:package` step, the
+  `scripts/verify_release.py` call in `verify` (each publisher job proves its
+  own registry; the script stays as a manual cross-registry check), and the
   `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane, and
   `tests/test_release.py` follows it too: the manual gate test became the
   rendered gate's own test (a tag must equal the packaged version, a branch
   dispatch passes), the verify test asserts the two-leg ladder, and a new test
-  holds each publisher job to proving its own registry. PR #122 is CLEAN on
-  `881c20d7` with all 19 checks green. Two things stay open on purpose: the
-  lane's own dry-run dispatch (it must publish nothing, fetch no credential, and
-  reach no proof) and the first real cut - both need `coreforge#240` merged, and
-  neither can be proved by a render. The `native-wheel-matrix (macos-latest)`
-  job is runner-capacity flaky: on the close-out commit two attempts were
-  cancelled after ~15 minutes with `runner_name: ""` and zero steps, and a third
-  rerun passed. A cancelled macOS job with no runner is capacity, not the tree.
+  holds each publisher job to proving its own registry. PR #122 merged at
+  `0a350b2` with all 19 checks green on `881c20d7`; PR #123 merged at `a0ae3bf`
+  fixed the `crates-io` environment in the rendered lane and made the PyPI and
+  crates proofs install the tool they run. PR #124 merged at `ca35b80`: the
+  `release` job now needs all four publisher jobs, and `verify` packs with
+  npm@11 and looks for the flattened tarball basename. PR #125 merged at
+  `5ef9397` (T230 SQL dialect completion); PR #126 merged at `da340d9`: the
+  crates probe sends a User-Agent and stops on any status other than 200 or
+  404, and the lane's version census covers all five release surfaces. PR #127
+  merged at `969b8b6`: test CI groups push runs by commit and cancels
+  superseded pull-request runs. Two things stay open on purpose for the
+  re-rendered lane (the current live cut predates it): its own dry-run dispatch
+  (it must publish nothing, fetch no credential, and reach no proof) and its
+  first real cut. Both need `coreforge#240` merged, and neither can be proved
+  by a render. The `native-wheel-matrix (macos-latest)` job is
+  runner-capacity flaky: on the close-out commit two attempts were cancelled
+  after ~15 minutes with `runner_name: ""` and zero steps, and a third rerun
+  passed. A cancelled macOS job with no runner is capacity, not the tree.
   One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
   cannot express `tagTrigger`/`environments`, so `publish declare` from the
   pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240

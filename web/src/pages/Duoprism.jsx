@@ -19,8 +19,9 @@ export default function Duoprism() {
           <p className="eyebrow">Geometry lab</p>
           <h1>Duoprisms in 4D</h1>
           <p className="lede">
-            Two copies of the <code>{'{5}x{12}'}</code> duoprism at different 4D orientations.
-            Blue and orange are the inputs; gold is their convex intersection.
+            The three duoprism viewers show two copies of the <code>{'{5}x{12}'}</code> duoprism
+            at different 4D orientations. Blue and orange are the inputs; gold is their convex
+            intersection. The 120 vs 120 card compares the 600-cell with a duoprism intersection.
           </p>
         </div>
       </section>

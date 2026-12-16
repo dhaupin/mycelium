@@ -317,7 +317,7 @@ KV, filters, vector search, snapshot
   with a delimiter-joined string. Existing single-key storage keys must stay
   byte-identical.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records T203 (SQ12), the SQ17-SQ22 semantics pass, T210
-  (D1/HTTP multi-table foreign keys), and T212 (rename and recursive triggers). Keep PostgreSQL, MySQL, and SQLite corpora
+- `TASKS.md` records T203 (SQ12), the SQ17-SQ22 semantics pass, and T210
+  (D1/HTTP multi-table foreign keys). Keep PostgreSQL, MySQL, and SQLite corpora
   green together; SQLite is no longer a second-stage lane. Do not add a SQLite
   feature without a corpus case and an unsupported-list decision.

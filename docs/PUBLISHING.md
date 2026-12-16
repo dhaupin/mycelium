@@ -39,14 +39,14 @@ Checked against the public registries during this pass:
 | crates.io | `mycelium-db` | published; the bootstrap was manual |
 | crates.io | `mycelium-core` | taken by an unrelated 2019 crate, `mycelium_core` 0.1.1 |
 
-The PyPI `mycelium-core` placeholder is not ours. The native wheel uses
+The PyPI `mycelium-core` name is not ours. The native wheel uses
 **`mycelium-db-native`**, which is published on PyPI and matches the product
 name. Keep the library crate name `mycelium_core`; the extension module inside
 the wheel is still `mycelium_core`.
 
-The Cargo package is **`mycelium-db`**, the same name as the PyPI, npm, and
-crates.io packages. It is live on crates.io at the current release, so the name
-stays consistent across all three registries.
+The Cargo package is **`mycelium-db`**, matching the npm and PyPI product names.
+It is live on crates.io at the current release, so the name stays consistent
+across all three registries.
 
 ## npm: checkout bootstrap
 
@@ -228,8 +228,11 @@ The tag lane is idempotent for an already-uploaded version: PyPI uses
 crates.io API before publishing. A tag for the bootstrap version would
 therefore be only a lane check: it cannot add provenance to the already-published
 npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
-because those jobs stop at their version checks. The first tagged release was
-the first full OIDC and provenance-bearing release; the current release is live.
+because those jobs stop at their version checks. Before skipping a crate, the
+crates job reads the crates.io index with a named User-Agent and treats any
+answer other than HTTP 200 or 404 as a failure, so a refused probe cannot look
+like a missing version. The first tagged release was the first full OIDC and
+provenance-bearing release; the current release is live.
 
 ## The lane is generated
 
@@ -240,6 +243,12 @@ the lane; change the config and re-render. The per-distribution build for the
 native wheels is this tree's own fragment,
 `lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
 over the shell's.
+
+The tree still pins `coreforge: 1.8.1`, which predates the `tagTrigger` and
+`environments` knobs. The committed lane already carries them, but running
+`coreforge publish declare` from that pinned tool would strip them. Wait for a
+coreforge release with those knobs (open coreforge#240), bump the pin, then
+re-render.
 
 The environment names are the registry ids unless `release.environments` says
 otherwise. It is a map here because the trusted publishers are registered on
@@ -258,14 +267,16 @@ mismatched name fails the OIDC exchange rather than the publish.
 
 ## Verification after each upload
 
-The tag lane's `release` job creates or updates the GitHub Release from the
-dated `CHANGELOG.md` section and attaches every artifact uploaded by the
-publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
-the crate. It promotes an orphaned draft release and refuses to leave an
-unpublished draft. The `verify` job is the post-publish trust ladder for the
-two things no publisher job can see - the npm tarball's contents as npm serves
-them, and the release object targeting the tag's commit with each attached
-asset's digest intact. Every registry is proved where it is published instead:
+The tag lane's `release` job waits for all four publisher jobs, then creates
+or updates the GitHub Release from the dated `CHANGELOG.md` section and
+attaches every artifact uploaded by the publish jobs: the npm tarball, the
+Python sdist/wheel, the native wheels, and the crate. It promotes an orphaned
+draft release and refuses to leave an unpublished draft. The `verify` job is
+the post-publish trust ladder for the two things no publisher job can see -
+the npm tarball's contents as npm serves them, and the release object targeting
+the tag's commit with each attached asset's digest intact. Both the publish and
+verify legs pack with npm 11, because the npm pack set can change between
+majors. Every registry is proved where it is published instead:
 `publish-pypi` and `publish-crates` prove the served bytes are the bytes they
 built, and `publish-pypi-native` proves the version is served on all four
 platforms. A missing platform wheel, a stale version, or a changed artifact

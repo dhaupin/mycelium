@@ -1,9 +1,13 @@
-"""A deliberately small SQL parser for the PostgreSQL slice.
+"""A bounded multi-dialect SQL parser.
 
-The parser accepts SELECT, single-table INSERT/UPDATE/DELETE with RETURNING,
-SQLite DDL and PRAGMA, transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not
-a PostgreSQL grammar.
-Unsupported syntax raises a clear error instead of being silently rewritten.
+The parser accepts SELECT (joins, derived tables, CTEs including bounded
+WITH RECURSIVE, set operations, aggregates, window functions, DISTINCT ON, and
+JSON operators), INSERT ... SELECT / UPDATE / DELETE with RETURNING and dialect
+upserts, DDL (tables, indexes, views, triggers, ALTER, TRUNCATE), PRAGMA,
+transactions and savepoints, EXPLAIN, SHOW, SET, DISCARD, and SQLite
+ATTACH/DETACH. Dialect adapters gate syntax that a dialect does not support. It
+is not a full PostgreSQL, MySQL, or SQLite grammar; unsupported syntax raises a
+clear error instead of being silently rewritten.
 """
 
 from __future__ import annotations
@@ -903,7 +907,7 @@ class Parser:
             raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
         if not self.match_keyword("TABLE"):
             raise SQLSyntaxError(
-                "only CREATE TABLE, CREATE INDEX, and CREATE VIEW are supported"
+                "only CREATE TABLE, CREATE INDEX, CREATE VIEW, and CREATE TRIGGER are supported"
             )
         if not self.adapter.supports_create_table():
             raise SQLSyntaxError(

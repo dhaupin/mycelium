@@ -4,7 +4,7 @@ import site, { routeMeta } from '../site.js'
 import releases from '../data/releases.json'
 
 const surfaces = [
-  ['Python', 'pip install mycelium-db', 'Import mycelium. Optional native wheel: mycelium-db-native.'],
+  ['Python', 'pip install mycelium-db', 'Python 3.11+. Import mycelium. Optional native wheel: mycelium-db-native.'],
   ['Node', 'npm install mycelium-db', 'CLI mycelium-db. Reads and writes the same MYCS3 snapshots.'],
   ['Rust', 'cargo add mycelium-db', 'Library crate mycelium_core.'],
 ]

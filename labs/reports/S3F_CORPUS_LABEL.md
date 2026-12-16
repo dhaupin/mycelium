@@ -59,5 +59,7 @@ the integration lane can add it if the extra should cover the HDF5 runner.
 
 Obtain the SIFT10M HDF5, record its SHA-256 and license in
 `experiments/corpora.json`, and run the 10M gate on a durable 16-24 GB host.
-The aarch64 wheel is available from CI for the next release; until then use the
-source build on Arm.
+T211/T213/T226/T229 later measured true SIFT 10M on a 4-core sandbox; a
+durable-host repeat remains open. The Linux aarch64 wheel shipped in the 0.3.0
+release, so Arm hosts can install `mycelium-db-native`; use the source build
+only for older releases or an unsupported platform.

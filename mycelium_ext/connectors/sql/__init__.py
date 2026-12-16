@@ -1,4 +1,4 @@
-"""SQL connector family: PostgreSQL, MySQL, D1, and embedded surfaces."""
+"""SQL connector family: PostgreSQL, MySQL, D1, and embedded SQLite surfaces."""
 
 from __future__ import annotations
 

@@ -1,5 +1,10 @@
 # T186 - MySQL wire first slice
 
+> **Update 2026-12-16:** AC13 moved the wire modules to
+> `mycelium_ext/connectors/sql/`; the `mycelium/sql/...` paths below are
+> historical. T187 later hardens the wire, and SQ0-SQ22/T230 complete the
+> SQLite/D1 and shared SQL lanes.
+
 **Status:** done
 **Date:** 2026-12-12
 **Branch:** `hypha/mysql-wire`
@@ -68,6 +73,12 @@ Results:
 The receipt covers version, backtick reads, `LIMIT offset, count`,
 `SHOW TABLES`, multi-statement queries, writes, transaction rollback,
 unknown-column error, and `RETURNING` rejection.
+
+> **Update 2026-12-16:** T187 later adds prepared statements, `COM_FIELD_LIST`,
+> and the `SHOW VARIABLES` / `information_schema` slice. T221 expands the
+> MySQL grammar corpus, T230 closes shared SQL gaps, and SQ0-SQ22 complete
+> SQLite/D1. The limits and next gate below are the T186 snapshot; see
+> `docs/SQL.md`.
 
 ## Limits and no-gos
 
