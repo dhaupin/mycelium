@@ -140,6 +140,13 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "pip install --no-index --find-links dist mycelium-db-native" in test_workflow
 
 
+def test_ci_cancels_duplicate_push_runs():
+    workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert "concurrency:" in workflow
+    assert "github.event_name == 'push' && github.sha || github.ref" in workflow
+    assert "cancel-in-progress: true" in workflow
+
+
 def test_ci_packs_and_installs_the_npm_tarball():
     workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
     assert "npm-pack:" in workflow

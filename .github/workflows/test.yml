@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A promotion pushes the same commit to staging and main. Group push runs by
+# commit so the fast-forward mirror cannot queue a second macOS wheel build;
+# pull requests still cancel superseded commits on the same head branch.
+concurrency:
+  group: test-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest
