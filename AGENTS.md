@@ -523,7 +523,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, joins, and `INSERT`/`UPDATE`/`DELETE`).
   T97 adds writes; `--read-only` opts out. Trust auth only; no TLS.
   `docs/SQL.md`.
-- Current suite: 996 Python with the native wheel, 247 Node; conformance
+- Current suite: 1226 Python with the native wheel, 249 Node; conformance
   123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
   jobs.
 - C1: `experiments/community_store.py` writes 25 records to MyceliumDB and
@@ -1515,7 +1515,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `put_many_code` WAL replay decodes one batch per record, and D4-PQ/E8-PQ
   `add`/`load_state` use batch encode/decode. Report:
   `labs/reports/T204_CODEC_BATCH.md`; receipt:
-  `labs/data/t204_codec_batch.json`.
+  `labs/data/t204_codec_batch.json`; merged at `118b7b7` (#104).
 - T205: WAL `put_many` and `put_many_code` frames build into one `bytearray`;
   `None` payloads use a shared prefix, and internal records carry NumPy
   vectors and raw code bytes instead of Python float lists and base64 strings.
@@ -1525,7 +1525,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   write from 92.0 ms to 40.8 ms (2.25x). A legacy JSON-lines WAL still gets
   base64 codes through `_jsonable`. Report:
   `labs/reports/T205_WAL_BATCH.md`; receipt:
-  `labs/data/t205_wal_batch.json`.
+  `labs/data/t205_wal_batch.json`; merged at `c01a060` (#105).
 - T206: a 4-core, 15.6 GB sandbox built 10M synthetic 64D vectors in eight
   compact key-hash shards with the published `mycelium-db-native`
   wheel. Build wall 420.6 s, snapshot 960.5 MB (96.05 B/vector), search peak
@@ -1533,7 +1533,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   shards. This is a synthetic sandbox probe, not the SIFT 10M gate. Report:
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
-  `labs/data/stream_10m_sandbox_resume.json`.
+  `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
 - AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
   submodules. `mycelium_ext/adapters/` owns the generic `Adapter` contract and
   registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect
