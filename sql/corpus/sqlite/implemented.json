@@ -103,6 +103,18 @@
       "status": "done",
       "reason": "PRIMARY KEY (a, b) and FOREIGN KEY (a, b) REFERENCES parent(a, b) use a \\x1e-prefixed typed JSON storage key. Composite ON DELETE/ON UPDATE actions, deferred checks, ON CONFLICT, rowid display, and PRAGMA table_info/foreign_key_list ordinals are supported. Schema version 3 writes key_columns; v1/v2 schemas load as single-key tables.",
       "sql": "CREATE TABLE parts (sku TEXT, region TEXT, PRIMARY KEY (sku, region))"
+    },
+    {
+      "id": "replace-fk-actions",
+      "status": "done",
+      "reason": "INSERT OR REPLACE and REPLACE INTO run parent-side ON DELETE actions before reinserting the replacement row. CASCADE and SET NULL/SET DEFAULT update or delete children, RESTRICT fails with 23503, and NO ACTION succeeds because the same parent key is reinserted. Child cascade triggers fire; the replaced row does not fire a parent delete trigger, matching SQLite default recursive_triggers behavior.",
+      "sql": "INSERT OR REPLACE INTO parents (id, name) VALUES ('p', 'new')"
+    },
+    {
+      "id": "legacy-alter-table",
+      "status": "done",
+      "reason": "PRAGMA legacy_alter_table is accepted as a connection-local 0/1 compatibility setting and reported by a read. It has no effect because ALTER TABLE RENAME is still rejected with 0A000; the setting is not silently ignored.",
+      "sql": "PRAGMA legacy_alter_table = OFF"
     }
   ]
 }

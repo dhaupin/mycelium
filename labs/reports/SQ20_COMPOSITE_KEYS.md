@@ -58,8 +58,8 @@ means a value containing `\x1f` cannot collide with a table prefix.
 ## Known limits
 
 - Self-referential `ON UPDATE` actions still fail closed.
-- `INSERT OR REPLACE` does not run parent-side delete actions for the replaced
-  row.
+- `INSERT OR REPLACE` parent-side delete actions were closed in SQ21; this
+  report records the SQ20 limit.
 - Attached databases do not participate in primary-database FK action plans,
   matching the SQ19 limit.
 - `ON UPDATE CASCADE` does not change a child primary key when the foreign-key

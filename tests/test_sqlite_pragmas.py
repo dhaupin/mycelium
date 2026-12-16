@@ -7,6 +7,7 @@ import pytest
 from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
 from mycelium_ext.adapters.sql.errors import SQLError
+from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 from mycelium_ext.adapters.sql.executor import Engine
 
 
@@ -287,4 +288,32 @@ def test_journal_mode_switch_flushes_acknowledged_writes(tmp_path):
         )
     finally:
         engine.close_transaction()
+        db.close()
+
+
+def test_legacy_alter_table_is_connection_local_and_has_no_effect(tmp_path):
+    db = make_db(tmp_path / "legacy.npz")
+    first = engine_for(db)
+    second = engine_for(db)
+    try:
+        assert first.execute("PRAGMA legacy_alter_table").rows == ((0,),)
+        assert first.execute("PRAGMA legacy_alter_table = ON").rows == ()
+        assert first.execute("PRAGMA legacy_alter_table").rows == ((1,),)
+        assert second.execute("PRAGMA legacy_alter_table").rows == ((0,),)
+        clone = first.fork()
+        try:
+            assert clone.execute("PRAGMA legacy_alter_table").rows == ((1,),)
+        finally:
+            clone.close_transaction()
+        assert first.execute("PRAGMA legacy_alter_table = 0").rows == ()
+        assert first.execute("PRAGMA legacy_alter_table").rows == ((0,),)
+        with pytest.raises(SQLError) as error:
+            first.execute("PRAGMA legacy_alter_table = maybe")
+        assert error.value.code == "22023"
+        first.execute("CREATE TABLE t (id TEXT PRIMARY KEY)")
+        with pytest.raises(SQLSyntaxError, match="only ALTER TABLE"):
+            first.execute("ALTER TABLE t RENAME TO t2")
+    finally:
+        first.close_transaction()
+        second.close_transaction()
         db.close()

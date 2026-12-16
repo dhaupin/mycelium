@@ -1,7 +1,7 @@
 # PRD - SQLite and D1 lane
 
 **Version:** 0.5
-**Status:** active; SQ0-SQ20 done; no active SQLite gate
+**Status:** active; SQ0-SQ21 done; no active SQLite gate
 **Owner:** unassigned
 **Updated:** 2026-12-12
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -165,7 +165,7 @@ D1 HTTP.
 
 ### Active build
 
-None. SQ0-SQ20 are complete; the remaining items are non-goals or explicit
+None. SQ0-SQ21 are complete; the remaining items are non-goals or explicit
 follow-ups in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md). SQLite
 file-format and rollback-journal parity remain non-goals for this dialect
 lane.
@@ -205,7 +205,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ16 to 48 cases and 129 steps; plan now carries 0 planned features, 17 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ21 to 48 cases and 134 steps; plan now carries 0 planned features, 19 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |
@@ -280,7 +280,8 @@ KV, filters, vector search, snapshot
    documented read set plus the five SQ12 setters; full parity is a non-goal.
    SQ13-SQ16 give `journal_mode`, `synchronous`, and `foreign_keys` real
    behavior; SQ17-SQ20 add deferred and composite foreign keys plus
-   `ON UPDATE` actions.
+   `ON UPDATE` actions; SQ21 adds REPLACE parent actions and
+   `legacy_alter_table`.
 4. Do we expose a SQLite-like embedded API, or only SQL text?
 5. ~~Is `ON CONFLICT` enough, or is `INSERT OR REPLACE` required?~~ Resolved:
    both are supported; `INSERT OR IGNORE` is also mapped.
@@ -292,7 +293,7 @@ KV, filters, vector search, snapshot
 
 ## Handoff
 
-- C7b (MySQL wire hardening) and SQ0-SQ20 are closed. No SQLite roadmap item is
+- C7b (MySQL wire hardening) and SQ0-SQ21 are closed. No SQLite roadmap item is
   active; the remaining file-format/extension items are non-goals.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The
   SQLite-only `INSERT OR ...`, `ON CONFLICT`, `CREATE TABLE`, `PRIMARY KEY
@@ -302,7 +303,7 @@ KV, filters, vector search, snapshot
   with a delimiter-joined string. Existing single-key storage keys must stay
   byte-identical.
 - Update `PRD_COMPATIBILITY.md` only if the shared core changes.
-- `TASKS.md` records T203 (SQ12), the SQ17-SQ20 semantics pass, and T210
+- `TASKS.md` records T203 (SQ12), the SQ17-SQ21 semantics pass, and T210
   (D1/HTTP multi-table foreign keys). Keep PostgreSQL, MySQL, and SQLite corpora
   green together; SQLite is no longer a second-stage lane. Do not add a SQLite
   feature without a corpus case and an unsupported-list decision.

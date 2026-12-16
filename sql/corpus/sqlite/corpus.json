@@ -1895,6 +1895,60 @@
               ]
             ]
           }
+        },
+        {
+          "sql": "PRAGMA legacy_alter_table",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "legacy_alter_table"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA legacy_alter_table = ON",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA legacy_alter_table",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "legacy_alter_table"
+            ],
+            "rows": [
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "PRAGMA legacy_alter_table = OFF",
+          "expect": {
+            "tag": "PRAGMA"
+          }
+        },
+        {
+          "sql": "PRAGMA legacy_alter_table",
+          "expect": {
+            "tag": "PRAGMA",
+            "columns": [
+              "legacy_alter_table"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          }
         }
       ]
     },

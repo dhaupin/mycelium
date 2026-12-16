@@ -613,3 +613,146 @@ def test_composite_foreign_key_must_match_parent_key(tmp_path):
     finally:
         engine.close_transaction()
         db.close()
+
+
+@pytest.mark.parametrize("verb", ("INSERT OR REPLACE", "REPLACE"))
+def test_replace_parent_runs_cascade_delete_actions(tmp_path, verb):
+    db, engine = open_engine(tmp_path / f"replace-{verb.split()[0].lower()}.npz")
+    try:
+        create_parent_child(engine, action="CASCADE")
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'old')")
+        engine.execute(
+            "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'child')"
+        )
+        into = "" if verb == "REPLACE" else " INTO"
+        statement = (
+            f"{verb}{into} parents (id, name) VALUES ('p', 'new')"
+            if verb == "REPLACE"
+            else f"{verb} INTO parents (id, name) VALUES ('p', 'new')"
+        )
+        assert engine.execute(statement).tag == "INSERT 0 1"
+        assert engine.execute("SELECT name FROM parents").rows == (("new",),)
+        assert engine.execute("SELECT id FROM children").rows == ()
+        assert engine.execute("PRAGMA foreign_key_check").rows == ()
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_replace_parent_set_null_and_set_default(tmp_path):
+    db, engine = open_engine(tmp_path / "replace-set.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, "
+            "parent TEXT DEFAULT 'p0' REFERENCES parents(id) ON DELETE SET NULL, "
+            "name TEXT)"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p0', 'zero')")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p1', 'one')")
+        engine.execute("INSERT INTO children (id, parent) VALUES ('c', 'p1')")
+        engine.execute("INSERT OR REPLACE INTO parents (id, name) VALUES ('p1', 'new')")
+        assert engine.execute("SELECT parent FROM children WHERE id = 'c'").rows == (
+            (None,),
+        )
+
+        engine.execute("UPDATE children SET parent = 'p1' WHERE id = 'c'")
+        engine.execute("DROP TABLE children")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, "
+            "parent TEXT DEFAULT 'p0' REFERENCES parents(id) ON DELETE SET DEFAULT, "
+            "name TEXT)"
+        )
+        engine.execute("INSERT INTO children (id, parent) VALUES ('c', 'p1')")
+        engine.execute("INSERT OR REPLACE INTO parents (id, name) VALUES ('p1', 'newer')")
+        assert engine.execute("SELECT parent FROM children WHERE id = 'c'").rows == (
+            ("p0",),
+        )
+        assert engine.execute("PRAGMA foreign_key_check").rows == ()
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_replace_parent_no_action_keeps_child_and_restrict_fails(tmp_path):
+    for action in ("NO ACTION", "RESTRICT"):
+        db, engine = open_engine(tmp_path / f"replace-{action.replace(' ', '-')}.npz")
+        try:
+            create_parent_child(engine, action=action)
+            engine.execute("PRAGMA foreign_keys = ON")
+            engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'old')")
+            engine.execute(
+                "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'child')"
+            )
+            if action == "RESTRICT":
+                with pytest.raises(SQLError) as error:
+                    engine.execute(
+                        "INSERT OR REPLACE INTO parents (id, name) "
+                        "VALUES ('p', 'new')"
+                    )
+                assert error.value.code == "23503"
+                assert engine.execute("SELECT name FROM parents").rows == (("old",),)
+                assert engine.execute("SELECT id FROM children").rows == (("c",),)
+            else:
+                assert engine.execute(
+                    "INSERT OR REPLACE INTO parents (id, name) VALUES ('p', 'new')"
+                ).tag == "INSERT 0 1"
+                assert engine.execute("SELECT name FROM parents").rows == (("new",),)
+                assert engine.execute("SELECT parent FROM children").rows == (("p",),)
+            assert engine.execute("PRAGMA foreign_key_check").rows == ()
+        finally:
+            engine.close_transaction()
+            db.close()
+
+
+def test_replace_parent_fires_child_delete_trigger_not_parent_trigger(tmp_path):
+    db, engine = open_engine(tmp_path / "replace-trigger.npz")
+    try:
+        create_parent_child(engine, action="CASCADE")
+        engine.execute("CREATE TABLE audit (id TEXT PRIMARY KEY, msg TEXT)")
+        engine.execute(
+            "CREATE TRIGGER parent_deleted AFTER DELETE ON parents "
+            "BEGIN INSERT INTO audit (id, msg) VALUES ('parent', 'parent'); END"
+        )
+        engine.execute(
+            "CREATE TRIGGER child_deleted AFTER DELETE ON children "
+            "BEGIN INSERT INTO audit (id, msg) VALUES ('child', 'child'); END"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'old')")
+        engine.execute(
+            "INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'child')"
+        )
+        engine.execute("INSERT OR REPLACE INTO parents (id, name) VALUES ('p', 'new')")
+        assert engine.execute("SELECT msg FROM audit").rows == (("child",),)
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_replace_multiple_parents_cascades_each(tmp_path):
+    db, engine = open_engine(tmp_path / "replace-many.npz")
+    try:
+        create_parent_child(engine, action="CASCADE")
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p1', 'a'), ('p2', 'b')")
+        engine.execute(
+            "INSERT INTO children (id, parent, name) VALUES "
+            "('c1', 'p1', 'one'), ('c2', 'p2', 'two')"
+        )
+        assert engine.execute(
+            "INSERT OR REPLACE INTO parents (id, name) VALUES "
+            "('p1', 'a2'), ('p2', 'b2')"
+        ).tag == "INSERT 0 2"
+        assert engine.execute("SELECT id FROM children").rows == ()
+        assert engine.execute("SELECT name FROM parents ORDER BY id").rows == (
+            ("a2",),
+            ("b2",),
+        )
+    finally:
+        engine.close_transaction()
+        db.close()

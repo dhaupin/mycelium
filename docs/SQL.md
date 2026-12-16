@@ -477,7 +477,7 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 48 executable cases, 129 steps;
+- `sql/corpus/sqlite/corpus.json` - 48 executable cases, 134 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
 - `labs/data/sql_corpus_sqlite_receipt.json` - 48/48 corpus pass;
@@ -635,6 +635,10 @@ inputs, return the new `journal_mode` as a row, and reject read-only stores
 The `synchronous` value is held per engine, but the underlying `store.fsync`
 switch is shared by the database, so two engines do not get independent fsync
 policies. `schema_version` and the other catalog PRAGMAs stay read-only.
+`PRAGMA legacy_alter_table` is also connection-local and accepts `0`/`1` or
+`ON`/`OFF`. It has no effect because `ALTER TABLE ... RENAME` is not supported;
+the setting is accepted for compatibility and reported by a read, not silently
+ignored.
 
 SQ13-SQ16 make the settings functional:
 
@@ -673,6 +677,12 @@ PRAGMA foreign_key_check;
 Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
 `SET DEFAULT`; `SET DEFAULT` uses the declared column default, or `NULL` when
 none exists. `ON UPDATE` actions run when a parent primary key changes.
+`INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE` plan
+before reinserting the row. `CASCADE` deletes children, `SET NULL` and
+`SET DEFAULT` update them, and `RESTRICT` fails with `23503`. `NO ACTION`
+succeeds because the same parent key is reinserted. Child cascade triggers
+fire; the replaced parent row does not fire a delete trigger, matching
+SQLite's default `recursive_triggers` behavior.
 `DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
 `INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A
 foreign key must target the parent primary key, and a missing parent table
@@ -725,7 +735,8 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ11_ATTACH_DATABASE.md`,
 `labs/reports/SQ12_PRAGMA_SETTERS.md`,
 `labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
-`labs/reports/SQ20_COMPOSITE_KEYS.md`, and
+`labs/reports/SQ20_COMPOSITE_KEYS.md`,
+`labs/reports/SQ21_REPLACE_FK.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
 

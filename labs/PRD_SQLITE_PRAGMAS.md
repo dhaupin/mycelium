@@ -147,8 +147,16 @@ Limitations:
 - A parent delete or update is enforced only when the parent and child are in
   the primary database. Attached databases can be written directly, but they
   do not participate in primary-database FK action plans.
-- `INSERT OR REPLACE` checks the replacement row; it does not run parent-side
-  delete actions for the row it replaces.
+- `INSERT OR REPLACE` and `REPLACE INTO` run parent-side `ON DELETE` actions
+  before reinserting the replacement row. `CASCADE` deletes children,
+  `SET NULL`/`SET DEFAULT` update them, `RESTRICT` fails with `23503`, and
+  `NO ACTION` succeeds because the same parent key returns. Child cascade
+  triggers fire; the replaced parent row does not fire a delete trigger,
+  matching SQLite's default `recursive_triggers` behavior.
+- `PRAGMA legacy_alter_table` is accepted as a connection-local 0/1
+  compatibility setting and reported by a read. It has no effect because
+  `ALTER TABLE ... RENAME` is still rejected with `0A000`; it is documented,
+  not silently ignored.
 - Foreign keys to a not-yet-created table are stored. They fail at the first
   write or check with `42P01` if the parent is still missing.
 
@@ -215,18 +223,21 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 
 ## Evidence
 
-- `tests/test_sqlite_pragmas.py`: 11 passed.
-- `tests/test_sqlite_foreign_keys.py`: 26 passed.
+- `tests/test_sqlite_pragmas.py`: 12 passed, including the
+  `legacy_alter_table` read/write/fork case.
+- `tests/test_sqlite_foreign_keys.py`: 32 passed, including REPLACE with
+  `CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`, triggers, and
+  multiple replaced parents.
 - `tests/test_sqlite_attach.py`: 14 passed.
 - `tests/test_sqlite_ddl.py`: 10 passed.
 - `tests/test_sqlite_http.py`: 13 passed, including multi-table FK enforcement.
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
-- Focused SQL suite: 73 passed (five SQLite/SQL test files).
-- Full Python suite: 1271 passed before T210; run the full suite for the current
-  tree.
+- Focused SQL suite: 86 passed (six SQLite/SQL test files).
+- Full Python suite: 1281 passed.
 - SQLite corpus: 48/48 after changing the old "requires vector" case to
-  "requires primary key".
-- SQLite plan: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported.
+  "requires primary key"; the `pragma-setters` case also covers
+  `legacy_alter_table`.
+- SQLite plan: 48 cases, 134 steps, 0 planned, 19 implemented, 5 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 
@@ -237,8 +248,8 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 - `mycelium_ext/adapters/sql/catalog.py`: `ForeignKey`, `Table.prefix`,
   optional vector, schema v2 save/load, v1 compatibility.
 - `mycelium_ext/adapters/sql/executor.py`: prefix mapping, vectorless rows,
-  PRAGMA policy, FK checks, delete plans, `foreign_key_list`,
-  `foreign_key_check`.
+  PRAGMA policy, FK checks, delete plans, REPLACE parent actions,
+  `legacy_alter_table`, `foreign_key_list`, `foreign_key_check`.
 - `mycelium_ext/adapters/sql/planner.py`: vectorless tables fall back to scan.
 - `sql/corpus/sqlite/corpus.json`: old vector-required case now checks the
   primary-key requirement.
@@ -258,6 +269,8 @@ The session tracker held eight items. Logical mapping:
 | `foreign_keys` parsing and enforcement | done for the documented subset |
 | Cross-table storage prerequisite | done (schema v2 prefixes) |
 | Composite primary/foreign keys | done (SQ20; schema v3 `key_columns`) |
+| `INSERT OR REPLACE` parent actions | done (SQ21) |
+| `PRAGMA legacy_alter_table` | done (SQ21; documented no-op) |
 | Test lane per setting | done |
 | `/labs` documentation | this PRD plus the SQ13 report |
 | Pipeline check (PostgreSQL/MySQL/SQLite) | unchanged; all three corpora remain in CI |
@@ -267,13 +280,18 @@ The session tracker held eight items. Logical mapping:
 1. ~~Add composite primary and foreign keys.~~ Done in SQ20: `key_columns`,
    schema v3, a `\x1e` typed JSON storage key, v1/v2 read compatibility, and
    composite FK actions. Tests: `tests/test_sqlite_composite_keys.py`.
-2. Decide whether `INSERT OR REPLACE` should run parent-side delete actions.
+2. ~~Decide whether `INSERT OR REPLACE` should run parent-side delete actions.~~
+   Done in SQ21: `INSERT OR REPLACE`/`REPLACE INTO` run the parent-side
+   `ON DELETE` plan before reinserting, with `RESTRICT` failing and `NO ACTION`
+   succeeding on the reinserted key. Tests: `tests/test_sqlite_foreign_keys.py`.
 3. ~~Add a D1/HTTP test that opens a multi-table schema and exercises a FK.~~
    Done in T210: a D1 batch keeps connection-local `foreign_keys`; the test
    covers multi-table FK DDL, enforcement, atomic rollback, cascade delete, and
    `foreign_key_check`. Tests: `tests/test_sqlite_http.py`, receipt 16/16.
-4. Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
-   accept it.
+4. ~~Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
+   accept it.~~ Done in SQ21: accepted as a documented connection-local no-op
+   because `ALTER TABLE ... RENAME` is still rejected. Tests:
+   `tests/test_sqlite_pragmas.py`, corpus `pragma-setters`.
 5. Keep SQLite file-format and rollback-journal work out of this dialect lane.
    A real `.sqlite` file bridge is a separate connector decision, not a PRAGMA
    or FK feature.

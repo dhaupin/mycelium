@@ -643,6 +643,7 @@ class Engine:
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
         self._synchronous = int(PRAGMA_DEFAULTS["synchronous"])
         self._foreign_keys = int(PRAGMA_DEFAULTS["foreign_keys"])
+        self._legacy_alter_table = 0
         self._journal_mode = str(
             catalog.pragma("journal_mode", PRAGMA_DEFAULTS["journal_mode"])
         )
@@ -680,6 +681,7 @@ class Engine:
         clone.budget = self.budget
         clone._synchronous = self._synchronous
         clone._foreign_keys = self._foreign_keys
+        clone._legacy_alter_table = self._legacy_alter_table
         clone._base_db.store.fsync = clone._fsync_for_synchronous(
             clone._synchronous
         )
@@ -1691,7 +1693,9 @@ class Engine:
                 if foreign_key.parent.lower() == parent.name.lower():
                     yield table, foreign_key
 
-    def _foreign_key_delete_plan(self, table: Table, keys) -> tuple[list, list]:
+    def _foreign_key_delete_plan(
+        self, table: Table, keys, *, replace: bool = False
+    ) -> tuple[list, list]:
         deletes = []
         updates = []
         seen = {(table.name.lower(), str(key)) for key in keys}
@@ -1718,13 +1722,19 @@ class Engine:
                     if identity in seen:
                         continue
                     action = foreign_key.on_delete
-                    if action in ("NO ACTION", "RESTRICT"):
+                    if action == "RESTRICT" or (
+                        action == "NO ACTION" and not replace
+                    ):
                         columns = ", ".join(foreign_key.columns)
                         raise SQLError(
                             "FOREIGN KEY constraint failed: "
                             f"{child.name}.({columns}) -> {parent.name}",
                             "23503",
                         )
+                    if action == "NO ACTION":
+                        # REPLACE reinserts the same parent key, so the child
+                        # reference is valid again by the end of the statement.
+                        continue
                     if action == "CASCADE":
                         seen.add(identity)
                         deletes.append((child, child_key, row))
@@ -1875,6 +1885,7 @@ class Engine:
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
         prepared = []
+        replace_keys = []
         pending: dict[str, dict] = {}
         primary_key = table.primary_key()
         for values in statement.rows:
@@ -1937,6 +1948,8 @@ class Engine:
                         f"{self._key_label(table, key)}",
                         "23505",
                     )
+                if existing is True and statement.replace_existing:
+                    replace_keys.append(key)
             if existing is not None and statement.on_conflict == "update":
                 excluded = {column.name: None for column in table.columns}
                 excluded.update(row)
@@ -1989,6 +2002,11 @@ class Engine:
             self._check_foreign_keys(table, result_row, pending)
             prepared.append((storage_key, vector, payload, result_row))
             pending[key] = result_row
+        cascade_deletes, cascade_updates = (
+            self._foreign_key_delete_plan(table, replace_keys, replace=True)
+            if self._foreign_keys and replace_keys
+            else ([], [])
+        )
         tag = f"INSERT 0 {len(prepared)}"
         result = None
         if statement.returning is not None:
@@ -1999,14 +2017,75 @@ class Engine:
                 params,
                 tag,
             )
-        for storage_key, vector, payload, result_row in prepared:
-            self._fire_triggers(
-                table, "before", "insert", None, result_row, params
-            )
-            target.put(storage_key, vector, payload)
-            self._fire_triggers(
-                table, "after", "insert", None, result_row, params
-            )
+        if not cascade_deletes and not cascade_updates:
+            for storage_key, vector, payload, result_row in prepared:
+                self._fire_triggers(
+                    table, "before", "insert", None, result_row, params
+                )
+                target.put(storage_key, vector, payload)
+                self._fire_triggers(
+                    table, "after", "insert", None, result_row, params
+                )
+        else:
+            for storage_key, vector, payload, result_row in prepared:
+                self._fire_triggers(
+                    table, "before", "insert", None, result_row, params
+                )
+            for child, child_key, row in cascade_deletes:
+                self._fire_triggers(child, "before", "delete", row, None, params)
+            for child, child_key, row, payload in cascade_updates:
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "before", "update", row, new_row, params
+                )
+            operations = []
+            for child, child_key, row in cascade_deletes:
+                operations.append(
+                    {
+                        "op": "delete",
+                        "key": self._storage_key(child, child_key),
+                    }
+                )
+            for child, child_key, row, payload in cascade_updates:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(child, child_key),
+                        "vector": (
+                            row[child.vector]
+                            if child.vector is not None
+                            else np.zeros(child.dim, dtype=float)
+                        ),
+                        "payload": payload,
+                    }
+                )
+            for storage_key, vector, payload, result_row in prepared:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": storage_key,
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                )
+            self._apply_operations(operations, target)
+            for child, child_key, row in cascade_deletes:
+                self._fire_triggers(child, "after", "delete", row, None, params)
+            for child, child_key, row, payload in cascade_updates:
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "after", "update", row, new_row, params
+                )
+            for storage_key, vector, payload, result_row in prepared:
+                self._fire_triggers(
+                    table, "after", "insert", None, result_row, params
+                )
         if prepared:
             last_key = self._display_storage_key(table, prepared[-1][0])
             self._last_insert_rowid = self._rowid_value(table, last_key)
@@ -4281,6 +4360,7 @@ class Engine:
             "foreign_keys",
             "journal_mode",
             "synchronous",
+            "legacy_alter_table",
             "user_version",
             "schema_version",
             "application_id",
@@ -4454,6 +4534,28 @@ class Engine:
                 )
             self._set_foreign_keys(value)
             return Result((), (), "PRAGMA")
+        if name == "legacy_alter_table":
+            if isinstance(value, str):
+                modes = {
+                    "off": 0,
+                    "on": 1,
+                    "false": 0,
+                    "true": 1,
+                    "no": 0,
+                    "yes": 1,
+                }
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value not in (0, 1)
+            ):
+                raise SQLError(
+                    "PRAGMA legacy_alter_table needs 0, 1, ON, or OFF",
+                    "22023",
+                )
+            self._legacy_alter_table = value
+            return Result((), (), "PRAGMA")
         raise SQLError(f"PRAGMA {name} is read-only", "0A000")
 
     def _pragma(self, statement: PragmaStatement, params) -> Result:
@@ -4564,6 +4666,7 @@ class Engine:
             "foreign_keys": self._foreign_keys,
             "journal_mode": self._journal_mode,
             "synchronous": self._synchronous,
+            "legacy_alter_table": self._legacy_alter_table,
             "user_version": catalog.pragma(
                 "user_version", PRAGMA_DEFAULTS["user_version"]
             ),

@@ -1398,12 +1398,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ20: the SQLite dialect is registered, the 48-case corpus passes 48/48,
+- SQ0-SQ21: the SQLite dialect is registered, the 48-case corpus passes 48/48,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
   without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
   persist in `<database>.pragma.json`, and SQ13-SQ16 make `journal_mode`,
-  `synchronous`, and `foreign_keys` functional with multi-table storage. `SQLITE` enables
+  `synchronous`, and `foreign_keys` functional with multi-table storage. SQ20
+  adds composite keys; SQ21 runs REPLACE parent actions and accepts
+  `PRAGMA legacy_alter_table` as a documented no-op. `SQLITE` enables
   `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
@@ -1446,7 +1448,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. SQ12 adds durable
   documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ20
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ21
   are closed; no SQLite roadmap item is active.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
@@ -1606,6 +1608,17 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ON CONFLICT`, and `PRAGMA table_info`/`foreign_key_list`. `rowid` displays
   the first key component. Tests: `tests/test_sqlite_composite_keys.py`; docs:
   `docs/SQL.md`, ADR-62.
+- SQ21: `INSERT OR REPLACE` and `REPLACE INTO` run the parent-side `ON DELETE`
+  plan before reinserting the conflicting row. `CASCADE`, `SET NULL`, and
+  `SET DEFAULT` act, `RESTRICT` fails with `23503`, and `NO ACTION` succeeds
+  because the same parent key returns. The plan and replacements apply in one
+  `write_batch`; child cascade triggers fire, while the replaced parent row
+  does not fire a delete trigger, matching SQLite's default
+  `recursive_triggers`. `PRAGMA legacy_alter_table` is a connection-local 0/1
+  setting that reads and writes but has no effect while `ALTER TABLE ... RENAME`
+  stays rejected with `0A000`. Tests: `tests/test_sqlite_foreign_keys.py` (32),
+  `tests/test_sqlite_pragmas.py` (12); report:
+  `labs/reports/SQ21_REPLACE_FK.md`.
 - T210: D1/HTTP multi-table foreign keys. `Engine.fork()` now copies the
   connection-local `_synchronous` and `_foreign_keys` values; a D1 batch forks
   the server engine, so before this fix `PRAGMA foreign_keys = ON` did not

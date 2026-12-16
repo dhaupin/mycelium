@@ -18,6 +18,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   p50. Peak RSS was 5.49 GB under a 6 GB guard. Report:
   `labs/reports/T211_SIFT_10M.md`; receipts:
   `labs/data/stream_sift10m_*.json`.
+- **SQLite REPLACE parent actions and `legacy_alter_table` (SQ21).**
+  `INSERT OR REPLACE` and `REPLACE INTO` now run the parent-side `ON DELETE`
+  plan before reinserting the conflicting row. `CASCADE` deletes children,
+  `SET NULL`/`SET DEFAULT` update them, `RESTRICT` fails with `23503`, and
+  `NO ACTION` succeeds because the same parent key returns. Child cascade
+  triggers fire; the replaced parent row does not fire a delete trigger,
+  matching SQLite's default `recursive_triggers` behavior. `PRAGMA
+  legacy_alter_table` is accepted as a connection-local 0/1 setting and reads
+  back, but has no effect while `ALTER TABLE ... RENAME` remains unsupported.
+  Tests: `tests/test_sqlite_foreign_keys.py`,
+  `tests/test_sqlite_pragmas.py`; report:
+  `labs/reports/SQ21_REPLACE_FK.md`.
 - **SQLite composite primary and foreign keys (SQ20).** `CREATE TABLE` accepts
   `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Rows
   use a `\x1e`-prefixed typed JSON storage key rather than a concatenated text

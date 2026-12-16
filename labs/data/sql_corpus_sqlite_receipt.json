@@ -5,11 +5,11 @@
     "total": 48
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "734f1ba7e89e6ecb05b7e13c3d964f9bde3baa00a9efdaaa203efaf89abf75c9",
+  "corpus_sha256": "70a157a4fbdbd592e19525716626f43b34d2f3d8d4556d21fdceb5115ab776cf",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T04:32:27+00:00",
+  "generated_at": "2026-12-16T08:34:59+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -370,7 +370,7 @@
       ]
     },
     {
-      "id": "ddl-create-table-requires-vector",
+      "id": "ddl-create-table-requires-key",
       "ok": true,
       "steps": [
         {
@@ -379,7 +379,7 @@
             "kind": "SQLError"
           },
           "ok": true,
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, tenant TEXT)"
+          "sql": "CREATE TABLE documents (tenant TEXT)"
         }
       ]
     },
@@ -1004,6 +1004,36 @@
           "rows": 1,
           "sql": "PRAGMA foreign_keys",
           "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA legacy_alter_table",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA legacy_alter_table = ON",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA legacy_alter_table",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA legacy_alter_table = OFF",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA legacy_alter_table",
+          "tag": "PRAGMA"
         }
       ]
     },
@@ -1064,7 +1094,7 @@
         {
           "ok": true,
           "rows": 0,
-          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-abhbfbtf/attach-database.tenants.npz' AS tenants",
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-r9lzz10w/attach-database.tenants.npz' AS tenants",
           "tag": "ATTACH"
         },
         {
