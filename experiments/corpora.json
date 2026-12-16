@@ -85,6 +85,23 @@
       },
       "ground_truth": "exact squared L2 over the generated base set",
       "status": "generated"
+    },
+    {
+      "name": "deep-image-96-angular",
+      "dim": 96,
+      "count": 10000000,
+      "role": "real 10M image-embedding corpus; angular metric evaluated as L2 on normalized vectors",
+      "source": "http://ann-benchmarks.com/",
+      "license": "research use; cite ann-benchmarks and the Deep1B authors",
+      "sha256": null,
+      "download": "http://ann-benchmarks.com/deep-image-96-angular.hdf5",
+      "split": {
+        "train": "train",
+        "query": "test",
+        "neighbors": "neighbors"
+      },
+      "ground_truth": "exact squared L2 over the full base set; normalized vectors make L2 order match cosine",
+      "status": "not-fetched"
     }
   ]
 }
