@@ -532,3 +532,38 @@ def test_cross_table_foreign_key_check_reports_orphans(tmp_path):
     finally:
         engine.close_transaction()
         db.close()
+
+
+def test_match_clause_is_accepted_and_ignored(tmp_path):
+    db, engine = open_engine(tmp_path / "match.npz")
+    try:
+        engine.execute("CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)")
+        engine.execute(
+            "CREATE TABLE children ("
+            "id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) MATCH SIMPLE)"
+        )
+        engine.execute("PRAGMA foreign_keys = ON")
+        engine.execute("INSERT INTO parents (id, name) VALUES ('p', 'P')")
+        engine.execute("INSERT INTO children (id, parent) VALUES ('c', 'p')")
+        with pytest.raises(SQLError) as error:
+            engine.execute("INSERT INTO children (id, parent) VALUES ('x', 'missing')")
+        assert error.value.code == "23503"
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
+def test_composite_foreign_keys_fail_closed(tmp_path):
+    db, engine = open_engine(tmp_path / "composite.npz")
+    try:
+        engine.execute("CREATE TABLE parents (a TEXT PRIMARY KEY, b TEXT)")
+        with pytest.raises(SQLError) as error:
+            engine.execute(
+                "CREATE TABLE children ("
+                "id TEXT PRIMARY KEY, a TEXT, b TEXT, "
+                "FOREIGN KEY (a, b) REFERENCES parents(a, b))"
+            )
+        assert error.value.code == "0A000"
+    finally:
+        engine.close_transaction()
+        db.close()
