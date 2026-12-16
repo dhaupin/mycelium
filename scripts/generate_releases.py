@@ -279,13 +279,16 @@ def _payload(existing: dict, offline: bool, timeout: float) -> dict:
         checked_at = existing.get("registry_checked_at")
     else:
         registries, state = registry_snapshot(local, timeout, previous)
-        checked_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        # The stamp is content, not a run log. Re-verifying the same registry
+        # facts must not change the file, or every regeneration is a diff and
+        # `--check` cannot be a byte comparison; it moves when the facts move.
+        stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        keep = existing.get("registry_checked_at")
+        checked_at = keep if registries == previous and keep else stamp
 
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     return {
         "schema": SCHEMA,
         "local_version": local,
-        "generated_at": now,
         "registry_status": state,
         "registry_checked_at": checked_at,
         "registries": registries,

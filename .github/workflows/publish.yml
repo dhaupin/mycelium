@@ -182,12 +182,19 @@ jobs:
           case "$VERSION" in *{*) echo "pypi: pyproject.toml inherits its version; state it in the member manifest"; exit 1 ;; esac
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if curl -sf "https://pypi.org/pypi/$NAME/$VERSION/json" > /dev/null; then
-            echo "pypi: $NAME $VERSION is already served -- skipping publish"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          # Read the code, not curl's exit status: `-f` fails the same way on a
+          # 404 (this version is new) and on a 403/429/5xx (the index is
+          # declining to answer), and a refusal read as "not served" publishes
+          # over a version that is already there.
+          UA='coreforge-lane (+https://github.com/dhaupin/coreforge)'
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "https://pypi.org/pypi/$NAME/$VERSION/json")
+          case "$CODE" in
+            200) echo "pypi: $NAME $VERSION is already served -- skipping publish"
+                 echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "skip=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "pypi: the index answered HTTP $CODE for $NAME $VERSION - a refusal is not a missing version"
+               exit 1 ;;
+          esac
 
       # A dry run builds even when the version is already served: the point of
       # the run is the build and the metadata check, and skipping both because
@@ -399,7 +406,11 @@ jobs:
         run: |
           TAG="$BLOCK_TAG"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "release $TAG already exists - not re-minting; the verify job judges its truth"
+            # Re-minting is not the point (the assets are attached below), but
+            # the notes are GENERATED from the changelog: `release-notes`
+            # refuses an empty section, not a wrong one, so a re-run after a
+            # changelog fix is the only way to land corrected notes.
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           else
             gh release create "$TAG" --verify-tag --title "${{ github.event.repository.name }} $BLOCK_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           fi
