@@ -1,6 +1,6 @@
 # T213 - SIFT 10M stability rounds
 
-Status: results complete; PR pending.
+Status: merged; PR #115 at `9e04e75`.
 
 ## Question
 

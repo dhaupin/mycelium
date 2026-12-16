@@ -1,6 +1,6 @@
 # T212 - parallel isolated shard builds
 
-Status: results complete; PR #114 open to staging.
+Status: merged; PR #114 at `c37dd47`.
 
 ## Question
 
