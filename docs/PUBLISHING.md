@@ -231,6 +231,31 @@ npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
 because those jobs stop at their version checks. The first tagged release was
 the first full OIDC and provenance-bearing release; the current release is live.
 
+## The lane is generated
+
+`.github/workflows/publish.yml` is rendered from `site.config.js` by
+`coreforge publish declare` - the publishers, `cratesPackage`, the tag trigger,
+and the environment names all come from the `release` line. Do not hand-edit
+the lane; change the config and re-render. The per-distribution build for the
+native wheels is this tree's own fragment,
+`lib/publish/lane/jobs/pypi.native.adopter.yml`, which the renderer prefers
+over the shell's.
+
+The environment names are the registry ids unless `release.environments` says
+otherwise. It is a map here because the trusted publishers are registered on
+the registries' side under names this repository cannot rename:
+
+| registry | GitHub environment | registered on |
+| --- | --- | --- |
+| npm | `npm` | npmjs.com, package settings |
+| PyPI `mycelium-db` | `pypi` | pypi.org, publishing |
+| PyPI `mycelium-db-native` | `pypi` | pypi.org, publishing |
+| crates.io `mycelium-db` | `crates-io` | crates.io, trusted publishing |
+
+`crates-io` is the one that is not its registry id: `environments: { crates:
+'crates-io' }` in `site.config.js` is what puts it in the lane, and a
+mismatched name fails the OIDC exchange rather than the publish.
+
 ## Verification after each upload
 
 The tag lane's `release` job creates or updates the GitHub Release from the
@@ -319,16 +344,17 @@ python -m venv /tmp/native-clean
   and live verification are skipped. Dry-run jobs use the unprotected
   `dry-run` environment, so publish environment approval rules do not block
   them.
-- A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
-  version is already live on npm, PyPI, native PyPI, and crates.io. For an
-  already-live version, PyPI uses `skip-existing`, npm and crates.io skip at
-  their version checks, and the release and verify jobs are skipped. It
-  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
-  next version. `mode: verify-only` skips every publish job and re-checks npm,
-  PyPI, native PyPI, crates.io, and the GitHub Release for the version in
-  `package.json` on the dispatched ref. That version must be the current latest
-  npm version and have a matching GitHub Release; verify-only cannot check an
-  older version or an unreleased branch version.
+- A non-tag `workflow_dispatch` in `mode: publish` is a re-run path, not a
+  cut: it publishes the version in `package.json` and every registry skips a
+  version it already serves, so a dispatch after a partial cut finishes it. The
+  release job still needs the tag (`gh release create --verify-tag`), so a
+  dispatch for an untagged version publishes and then reds at the release. Tag
+  first, or push the tag instead.
+- `mode: verify-only` skips every publish job and re-runs the lane's verify leg
+  for the version in `package.json` on the dispatched ref: npm's served tarball
+  and the GitHub Release. That version must be the registry's latest and have a
+  matching release. The PyPI and crates proofs belong to their own publisher
+  jobs, so verify-only does not re-check them.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.
