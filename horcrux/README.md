@@ -27,7 +27,7 @@ measured wall in this workspace is 1274 Python passed, 249 Node passed, and
 29 sidecar passed; the release recorded 16 Rust tests, and
 conformance is 123/123.
 
-SHA-256: `e46e903fe27427cf5e846e9a40039fa353f83e2721f43d8816e21cd989463cda`
+SHA-256: `27f0397633425150164afc539c6d62a067c1dd18989deda49e05c84386954d69`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
