@@ -11,8 +11,9 @@ verify-only to recheck PyPI, native PyPI, and crates.io from the release
 artifacts and removes the dead tag-only `verify` job from `release.yml`.
 T217 adds `mode: dry-run` to `publish.yml` so all four lanes build and check
 without registry uploads, OIDC, `release`, or live verification. T218 removes
-the stale `dry_run` input and unused version output from `release.yml`.
-PR #107 merged at
+the stale `dry_run` input and unused version output from `release.yml`, and
+adds `--version` to the Node CLI so the npm trust ladder can probe the
+installed bin. PR #107 merged at
 `16cedd8`, PR #112 at `6e4e330`, and PR #113 at `628de61`. The release lane
 lives in `.github/workflows/publish.yml`; repoint all four Trusted Publishers
 from `release.yml` to `publish.yml` and run `mode: verify-only` before the
@@ -476,7 +477,7 @@ future hypha work must not reuse the branch name.
 | T215 | Coreforge 1.8.1 and publish-lane readiness | done | `coreforge` moves to exact 1.8.1 in `package.json`, `package-lock.json`, and `.coreforge/stamp.json`; update conflicts resolved while keeping site docs shape and omitting colliding shell docs; `.github/workflows/release.yml` loses its `v*` tag trigger; `publish.yml` ports the 1.8.1 release-job fixes (find all artifacts, promote/assert a published release, wait for all publishers, upload native wheels); `publish-pypi`/`publish-crates` install Node + coreforge before the served-bytes proof; no tag or publish; report `labs/reports/T215_COREFORGE_181.md` |
 | T216 | Verify-only rechecks all registries | done | `.github/workflows/publish.yml` `verify` downloads the GitHub Release artifacts and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI, native PyPI, crates.io, npm, and the GitHub Release; `.github/workflows/release.yml` drops the dead tag-only `verify` job; workflow tests added; no tag or publish; report `labs/reports/T216_VERIFY_ONLY_ALL_REGISTRIES.md` |
 | T217 | Dry-run mode for all publish lanes | done | `.github/workflows/publish.yml` adds `mode: dry-run`: npm package gate and pack, PyPI build and `twine check`, four-OS native build and install smoke, and `cargo package` run and upload workflow artifacts; registry uploads, OIDC, `release`, and `verify` are skipped; branch dispatch run `49769830693` passed with 7 artifacts; coreforge issue #234 tracks upstream support; report `labs/reports/T217_DRY_RUN_LANE.md` |
-| T218 | Release workflow cleanup | done | `.github/workflows/release.yml` drops the stale `dry_run` workflow input, unused `validate` version output, and the unused version read step; test pins the cleanup; branch dispatch `mode: verify-only` confirms all four registry checks in GitHub Actions |
+| T218 | Release workflow cleanup and verify-only dispatch | done | `.github/workflows/release.yml` drops the stale `dry_run` workflow input, unused `validate` version output, and the unused version read step; test pins the cleanup; Node CLI adds `--version`; `publish.yml` verifies the four registry artifacts before the coreforge ladder; branch dispatch `mode: verify-only` run `49772520809` passed PyPI, native PyPI, npm, and crates.io (`release 0.3.0: all registries serve the built artifacts`), then failed on the served 0.3.0 npm tarball's bin lacking `--version` (fixed for the next cut) |
 | T208 | 10M e8ivf Gaussian probe and probe forwarding | done | `search_shards()` now forwards `--nprobe`/`--candidates` to `ivf`/`e8ivf` stores instead of silently using index defaults; 10M synthetic 64D Gaussian, 8 shards, nlist 256, warm, 100 queries: nprobe 8/64/128/256 recall 0.353/0.880/0.975/0.993, p50 11.77/66.21/123.33/185.17 ms, QPS 25.10/10.55/6.60/4.67, RSS ~2.95 GB; nprobe 8 is not competitive; flat f32 remains 0.9930 at 192.77 ms; test `tests/test_stream_scale.py`; report `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`; receipts `labs/data/stream_10m_e8ivf*.json` |
 | T207 | Exact flat index keeps float32 rows | done | `FlatIndex.add()` no longer casts float32 rows to float64; float32/float64 input keeps its dtype, other float kinds become float32, and non-float input stays float64; 2M x 64 synthetic, 50 queries, top-10, p50 100.360 ms -> 39.229 ms (2.558x), matrix 1,024,000,000 B -> 512,000,000 B, top-k ids agree; 10M synthetic rerun p50 506.03 -> 192.77 ms, p99 631.79 -> 304.52 ms, QPS 1.74 -> 3.94, RSS 2,305 -> 1,842 MB at the same 0.9930 recall; test `tests/test_auto_index.py`; harness `experiments/flat_dtype_bench.py`; report `labs/reports/T207_FLAT_F32.md`; receipts `labs/data/t207_flat_dtype.json`, `labs/data/stream_10m_flat_f32.json` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
@@ -3967,3 +3968,27 @@ SQ12 setters.
   `release` and `verify` skipped, and 7 workflow artifacts uploaded.
 - Upstream coreforge issue #234 asks for the same mode in the shared lane.
 - Report: `labs/reports/T217_DRY_RUN_LANE.md`.
+
+## 2026-12-16 - T218: verify-only dispatch and release workflow cleanup
+
+- `.github/workflows/release.yml` drops the stale `dry_run` workflow input,
+  the unused `validate` version output, and the unused version read step.
+  `tests/test_release.py` pins the cleanup.
+- Added `--version` to `integrations/vant/bin/mycelium-db.js` and moved the
+  release-artifact registry checks ahead of the coreforge npm/GH trust ladder
+  in `publish.yml`, so all four registry checks always run.
+- Branch dispatch run `49771771911` (commit `1cd0832`) failed in the coreforge
+  npm ladder before the new registry steps because the served 0.3.0
+  `mycelium-db --version` returned an empty value.
+- Branch dispatch run `49772520809` (commit `c78937e`) skipped `publish`,
+  `publish-pypi`, `publish-pypi-native`, `publish-crates`, and `release`.
+  The verify job passed `recheck PyPI, native PyPI, npm, and crates.io`:
+  `PyPI ok`, `native PyPI ok`, `npm ok`, `crates.io ok`, and
+  `release 0.3.0: all registries serve the built artifacts`.
+- The verify job still concludes `failure` at `the post-publish trust ladder
+  (npm + GH release)`: the served 0.3.0 tarball's installed bin answers `""`
+  for `--version`. The branch CLI now supports `--version`, so this check
+  passes once the next version is published. No tag or publish was created.
+- Checks: release-lane gate PASS, focused release tests 31 passed, Node CLI and
+  package tests 65 passed, `check_docs.py` 232 files 0 missing/0 drift,
+  `check_release.py` 0.3.0, `git diff --check` clean. Soak pid `3684` alive.
