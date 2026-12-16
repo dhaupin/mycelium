@@ -516,8 +516,9 @@ storage path for HTTP.
    `vector_distance` function; do not add more spellings without a compatibility
    reason.
 8. ~~Are joins required for the first release?~~ Resolved: the documented
-   nested-loop join, derived-table, CTE, and subquery subset is in the C4
-   corpus. Index-aware joins remain a later optimization.
+   hash-bucket equi-join with nested-loop fallback, derived-table, CTE, and
+   subquery subset is in the C4 corpus. Index-aware joins remain a later
+   optimization.
 9. ~~Are transactions required, or is autocommit enough?~~ Resolved: pgwire
    sessions support transactions and savepoints; the HTTP query endpoint stays
    stateless and uses the transaction write endpoint instead.

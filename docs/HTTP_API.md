@@ -13,9 +13,9 @@ the PostgreSQL wire server. It is a small JSON API, not a second SQL parser.
 The server is part of the optional `mycelium_ext` package; the core `mycelium`
 package never imports it.
 
-The server is one collection, standard-library HTTP, JSON only, and optional
-bearer-token auth with read, write, and admin scopes. Bind it to localhost or
-put it behind a trusted proxy.
+The server serves one Mycelium database over standard-library HTTP, JSON only,
+and optional bearer-token auth with read, write, and admin scopes. Bind it to
+localhost or put it behind a trusted proxy.
 
 ## Run it
 
@@ -82,7 +82,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | `POST` | `/execute` | D1-style SQLite write or query endpoint with the same response shape. |
 | `POST` | `/v1/collections/{name}/search` | Vector search with `where`, `budget`, and `source`. |
 | `POST` | `/v1/collections/{name}/search-batch` | Up to 64 vectors in one request; returns one result list per vector. |
-| `GET` | `/v1/collections/{name}/stats` | Database stats for the collection (`db.stats()`). |
+| `GET` | `/v1/collections/{name}/stats` | Database stats for the served database (`db.stats()`). |
 | `GET` | `/v1/collections/{name}/records` | Key-ordered page with `limit`, `after`, `before`, `prefix`, `vectors`. |
 | `GET` | `/v1/collections/{name}/records/{key}` | One record. |
 | `PUT` / `POST` | `/v1/collections/{name}/records/{key}` | Upsert one record. |
@@ -265,7 +265,10 @@ traceback.
 - There is no streaming response or compression. `--request-timeout` bounds
   socket reads for one request; an idle keep-alive or header timeout closes the
   connection, while a timed-out body returns `408`/`57014`.
-- One database and one collection are served per process. `--workers N` runs
+- One database is served per process. The `/v1/collections/{name}` routes check
+  that `name` exists in the SQL catalog, then operate on the served database;
+  SQLite schemas can hold multiple tables for `/v1/query`, `/v1/tables`, and
+  `/rest/v1/{table}`. `--workers N` runs
   N read-only processes over one snapshot; each has its own counters. The
   default preload path shares the warmed arrays copy-on-write; `--no-preload`
   trades memory for per-worker isolation.
@@ -284,7 +287,8 @@ traceback.
   the D1 routes also accept a JSON array batch. `NaN` and `Infinity` are
   rejected.
 - `k`, page `limit`, `max_rows`, and transaction operation counts cap at
-  `1000`. Values above the cap are a `400`.
+  `1000`, and a search batch accepts up to 64 vectors. Values above a cap are a
+  `400`.
 - Boolean query parameters (`vectors`) accept `1`/`true`/`yes`/`on` or
   `0`/`false`/`no`/`off`; any other value is a `400`.
 - The API is not a replacement for the PostgreSQL wire path. Use `pgwire` for

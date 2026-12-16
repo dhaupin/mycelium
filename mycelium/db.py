@@ -1,9 +1,10 @@
 """Small durable database facade over the KV, WAL, and snapshot layers.
 
 The facade keeps the public surface narrow: open, put, get, delete, search,
-flush, export, backup, restore, portable import, and verify. ``readonly=True``
-takes a shared lock and rejects mutation. Index/codec choices still pass
-through to ``MyceliumKV``, so D4/E8/IVF lanes can be selected per database.
+scan, batch and conditional writes, transactions, branches, backups, flush,
+portable export/import, and verify. ``readonly=True`` takes a shared lock and
+rejects mutation. Index/codec choices still pass through to ``MyceliumKV``, so
+D4/E8/IVF/graph lanes can be selected per database.
 """
 
 from __future__ import annotations
@@ -261,7 +262,7 @@ class MyceliumDB:
 
     @classmethod
     def open_portable(cls, path, **options) -> "MyceliumDB":
-        """Open a Node ``MYCS3`` plus delta read-only; use ``store.save`` to write."""
+        """Open a portable snapshot plus delta read-only; use ``store.save`` to write."""
         store = MyceliumKV.from_portable(path, **options)
         database = cls.__new__(cls)
         database.path = Path(path)

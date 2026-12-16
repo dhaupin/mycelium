@@ -48,9 +48,11 @@ PRAGMA legacy_alter_table;       -- 1
 PRAGMA legacy_alter_table = OFF;
 ```
 
-It has no effect because `ALTER TABLE ... RENAME` is still rejected with
-`0A000`. The setting is documented and readable, so it is not silently
-ignored. `Engine.fork()` copies it like the other connection-local PRAGMAs.
+At SQ21 it had no effect because `ALTER TABLE ... RENAME` was still rejected
+with `0A000`; SQ22 later adds rename and makes the setting control rewrite
+behavior (`SQ22_RENAME.md`). The setting was documented and readable, so it was
+not silently ignored. `Engine.fork()` copies it like the other connection-local
+PRAGMAs.
 
 ## Verification
 

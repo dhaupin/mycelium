@@ -1,8 +1,8 @@
 # web
 
 Cloudflare Pages project root for the mycelium site. The site is a coreforge
-React shell; the source is `src/`, `public/`, `index.html`, and the root
-`site.config.js`. `dist/` is generated and ignored.
+React shell; the source is `src/`, `public/`, `index.html`, and the
+repository-root `site.config.js`. `dist/` is generated and ignored.
 
 ## Build
 

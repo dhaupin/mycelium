@@ -17,7 +17,8 @@ Status: done (local + edge code); production binding live since 2026-12-10.
 - `manifest_sha256`: SHA-256 over the canonical manifest body without the hash
 
 `python -m experiments.build_web` writes the public copy to
-`web/task-manifest.json`. The hash is content addressing, not a signature.
+`web/public/task-manifest.json` (the legacy builder also writes
+`web/task-manifest.json`). The hash is content addressing, not a signature.
 
 ## Kill switch
 

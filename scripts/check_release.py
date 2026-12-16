@@ -2,9 +2,9 @@
 """Fail when the release version surfaces disagree.
 
 Checks ``pyproject.toml``, ``mycelium.__version__``, ``Cargo.toml``,
-``crates/mycelium-core/pyproject.toml``, ``package.json``, both
-``package-lock.json`` version fields, and ``Cargo.lock`` against the canonical
-project version. ``--tag`` also requires ``v<version>``. A product version in
+``crates/mycelium-core/pyproject.toml``, ``package.json``, both version fields
+in ``package-lock.json``, and ``Cargo.lock`` against the canonical project
+version. ``--tag`` also requires ``v<version>``. A product version in
 ``web/package.json`` or ``web/package-lock.json`` is rejected.
 """
 

@@ -93,12 +93,12 @@ The 10M synthetic run is now measured on the 4-core runtime with
 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and 832.7 s of
 shard build time. The runner now supports `--isolate-shards` (one subprocess per
 shard) and `--resume` (completed shards are skipped after a restart). Report:
-`S3_10M_NATIVE.md`; receipt: `../labs/data/stream_10m.json`.
+`S3_10M_NATIVE.md`; receipt: `labs/data/stream_10m.json`.
 
 The 0.3.0 repeat uses native `mycelium-db-native==0.3.0` and keeps recall@10 at
 0.9940. p99 improves from 1134.99 ms to 1098.04 ms, peak RSS falls from 4609.2
 MB to 3971.9 MB, and build time is 845.7 s. Receipt:
-`../labs/data/stream_10m_030.json`; combined note: `T165_STREAM_030.md`.
+`labs/data/stream_10m_030.json`; combined note: `T165_STREAM_030.md`.
 
 The pure-Python build is still the reason the native wheel matters: a matched
 20k run is 22.7 s pure versus 1.4 s native. True SIFT 10M was later measured on

@@ -20,11 +20,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 30.171,
@@ -66,11 +63,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 12.673,
@@ -112,11 +106,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 11.233,
@@ -158,11 +149,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 8.957,
@@ -204,11 +192,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 8.496,
@@ -250,11 +235,8 @@
       "memory_budget_mb": 512,
       "memory_estimate_mb": 65,
       "device_class": {
-        "cores": 4,
         "cores_bucket": "3-4",
-        "device_memory_gb": null,
         "device_memory_bucket": "unknown",
-        "heap_limit_mb": null,
         "heap_limit_bucket": "unknown"
       },
       "wall_ms": 10.501,

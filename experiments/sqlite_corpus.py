@@ -4,8 +4,9 @@
     python -m experiments.sqlite_corpus --json
 
 SQ0 is corpus collection, not execution. This runner validates the corpus and
-the planned/unsupported lists; it never opens a store or claims a passing SQL
-corpus. SQ1 is implemented separately, and the executable corpus is run with
+the planned, implemented, and unsupported lists; it never opens a store or
+claims a passing SQL corpus. SQ1 and later gates are implemented separately,
+and the executable corpus is run with
 ``python -m experiments.sql_corpus --dialect sqlite``.
 """
 

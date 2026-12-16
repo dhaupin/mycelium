@@ -82,5 +82,8 @@ The receipt records the corpus SHA-256, per-case results, and any failures.
 
 > **Update 2026-12-16:** T180 and later SQL work add joins, subqueries, CTEs,
 > schema migration, set operations, recursive CTEs, `INSERT ... SELECT`, and
-> PostgreSQL/MySQL views. The PostgreSQL corpus is 87/87 after T230 (see
-> `labs/TASKS.md` and `docs/SQL.md`); the `mycelium-sql` crate remains open.
+> read-only views across PostgreSQL, MySQL, and SQLite. T231 tunes the shared
+> executor without changing the dialect surface. The corpora now pass
+> PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 (see `labs/TASKS.md` and
+> `docs/SQL.md`); the `mycelium-sql` crate remains a deferred structural item,
+> not a SQL feature gap.

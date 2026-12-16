@@ -119,5 +119,5 @@ Pick the next C7 door and add its corpus first:
 
 > **Update 2026-12-16:** the MySQL wire protocol landed in T186 and hardened
 > in T187; the SQLite/D1 corpus lane runs SQ0-SQ22, T221 expands the MySQL
-> grammar corpus, and T230 closes shared SQL gaps. The 24-hour soak gate is
-> T228 (in progress). See `docs/SQL.md`.
+> grammar corpus, T230 closes shared SQL gaps, and T231 tunes the shared
+> executor. The 24-hour soak gate is T228 (in progress). See `docs/SQL.md`.

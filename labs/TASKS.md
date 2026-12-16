@@ -4337,8 +4337,9 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
 
 ## 2026-12-16 - Sixth docs, release, and content refresh
 
-- Re-read root/release docs, SQL docs, PRDs, and the React content pages
-  against the merged T231 executor tuning and the release-lane changes.
+- Ran two parallel review waves across root/release/governance docs, all 56
+  docs pages, PRDs and guidance, React pages, labs reports, other Markdown,
+  source docstrings/CLI help, and test docstrings.
 - Updated `README.md`, `HUMANS.md`, `DEPLOY.md`, `docs/PUBLISHING.md`,
   `docs/RELEASES.md`, `labs/PRD_INDEX.md`, `labs/PRD_COMPATIBILITY.md`,
   `labs/README.md`, `AGENTS.md`, and `labs/reports/T180_SQL_JOINS.md` for
@@ -4347,12 +4348,28 @@ Receipts: `publish declare --check` PASS (the lane is exactly what the renderer 
 - Corrected `docs/SQL.md` join behavior: single-column equi-joins use hash
   buckets, other joins use nested loops, simple inner `COUNT(*)` avoids
   materialization, qualified columns resolve across joins and CTEs, and
-  duplicate bare columns raise `42702`. Removed the stale `generated_at`
+  duplicate bare columns raise `42702`. Documented that `EXPLAIN` still labels
+  a join node `nested_loop` and that this implementation sorts `NULL` last for
+  PostgreSQL and MySQL, first for SQLite. Removed the stale `generated_at`
   fallback from `Releases.jsx`, fixed the `tests/test_sql_engine.py` docstring,
   and normalized the remaining non-report em dashes in the labs PRDs.
+- Closed remaining content gaps: the HTTP API docs now say the
+  `/v1/collections/{name}` routes check the SQL catalog and use the served
+  database rather than claiming one route per SQLite table; B1 reports only
+  bucketed device-class fields and the committed example matches; lane
+  promotion objections/next gates reflect T42a, T42b, and T225 and the public
+  JSON copies match; the PR template includes `npm run eyes:check`.
+- Updated stale report claims across `labs/reports/` (B1 medians, T36 paths,
+  T44D/T44F paths, T56/T57/T72 era notes, T121/T123/T132/T133/T138/T178/
+  T179/T184/T186/T187/T191, S3/S3D/S4/S5, SQ5/SQ7/SQ11/SQ21, C1, and E1) and
+  refreshed stale docstrings in core/extension/test code without behavior
+  changes.
 - Checks: `scripts/check_docs.py` 246 files, 0 missing links, 0 drift;
   `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3/5/1;
-  `scripts/generate_releases.py --check` matches after the build; focused pytest
-  72 passed; `npm run build` 27/27 pages with SEO audit 0 failures and
-  poststruct clean; `npm run content` passed 32 gates with 8 tier-3 gates
-  skipped; `git diff --check` clean.
+  `scripts/generate_releases.py --check` matches; focused pytest 90 passed;
+  Node bench/community/package tests 13 passed; `npm run build` 27/27 pages
+  with SEO audit 0 failures and poststruct clean; `npm run content` passed 32
+  gates with 8 tier-3 gates skipped; `npm run doctor` 0 failures; web tests 16
+  passed; `npm run sync:check` PASS; `npm run eyes:gate` PASS; `git diff --check`
+  clean. Local `npm run eyes:check` is blocked because Chrome lacks
+  `libglib-2.0.so.0`; the Lanes baseline refresh needs the CI capture.

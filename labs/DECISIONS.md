@@ -770,8 +770,16 @@ Decision: `MYCS4` version 1 is frozen as the range-readable container.
 
 Consequences: a one-byte change in the reserved header now fails closed, so the
 S5 MYCS4 fuzz corpus rejects 200/200 mutations. Readers accept old `MYCS4`
-files and old index arrays. Writers emit zero reserved bytes and `int32` E8
-codes. `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` carry the same rule.
+files and old index arrays. Writers emit zero reserved bytes; the T141 status
+update below supersedes the E8 code width. `docs/FORMAT.md` and
+`docs/FORMAT_PLAN.md` carry the same rule.
+
+Status update (2026-12-16): T141 changed E8 IVF codes to the smallest safe
+integer dtype (`int8`, `int16`, `int32`, or `int64`) and promotes automatically
+when a later chunk needs more range; 1M SIFT stores `int8`. D4 IVF codes remain
+`int64`. MYCS4 v1 bytes and the freeze are unchanged. See `docs/DB.md` and
+`labs/reports/T141_COMPACT_STORAGE.md`.
+
 ## ADR-56 - Coreforge 1.4.1 is the site and docs rig
 
 Context: the site was a committed Python-generated `web/dist` tree. Coreforge

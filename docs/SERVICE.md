@@ -180,10 +180,12 @@ queueing without bound.
   runs in
   [S4_QUERY_SLO.md](https://github.com/dhaupin/mycelium/blob/main/labs/reports/S4_QUERY_SLO.md)
   missed it. Report: `labs/reports/T166_SERVICE_THREADS.md`.
-- One database and one collection per worker. Read-only searches are concurrent;
-  writable traffic still uses the process lock. `--workers` adds read-only
-  process replicas. The default preload path shares the warmed snapshot
-  copy-on-write; `--no-preload` uses one snapshot per worker.
+- One database per worker. The `/v1/collections/{name}` routes check the name
+  against the SQL catalog and then use the served database; SQLite schemas can
+  hold multiple tables for SQL queries. Read-only searches are concurrent;
+  writable traffic still uses the process lock. `--workers` adds read-only process replicas. The default preload path
+  shares the warmed snapshot copy-on-write; `--no-preload` uses one snapshot per
+  worker.
 - No TLS, connection cap, streaming, or compression. Request timeouts are
   socket-read timeouts, not server-side query cancellation.
 - The cap protects in-flight work, not every socket or thread.

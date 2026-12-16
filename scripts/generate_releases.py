@@ -4,12 +4,13 @@
 The releases page is a rendering of this file, never a second copy of the
 release story. Changelog entries are parsed locally on every run; registry
 versions are fetched when the network is available and reused from the last
-snapshot when it is not.
+snapshot when it is not. The registry stamp moves only when the registry facts
+change.
 
 Usage:
   python scripts/generate_releases.py             # fetch registries, write JSON
   python scripts/generate_releases.py --offline   # changelog only, keep registry cache
-  python scripts/generate_releases.py --check     # fail if the JSON is stale
+  python scripts/generate_releases.py --check     # fail if the changelog or local version drifted
 """
 
 from __future__ import annotations
@@ -315,7 +316,11 @@ def _write(payload: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="do not fetch registries")
-    parser.add_argument("--check", action="store_true", help="fail when the JSON is stale")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="fail if the JSON does not match CHANGELOG.md and the local version",
+    )
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)

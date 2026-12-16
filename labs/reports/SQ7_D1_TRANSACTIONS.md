@@ -1,5 +1,9 @@
 # SQ7 - D1 batch transactions
 
+> **Update 2026-12-16:** the current SQLite/D1 HTTP receipt passes 16/16 after
+> T210 adds the multi-table foreign-key checks, and SQ8-SQ22/T230 complete the
+> lane. The 11/11 count and tests below are the SQ7 snapshot.
+
 Status: done.
 
 ## What changed

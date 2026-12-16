@@ -1,14 +1,15 @@
-"""SQL execution over a Mycelium collection.
+"""SQL execution over a Mycelium database and catalog.
 
 The read path supports SELECT with payload predicates, vector ordering,
 LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs
 (including bounded WITH RECURSIVE), UNION/INTERSECT/EXCEPT set operations,
-window functions, and scalar/IN/EXISTS subqueries. The write path covers
-INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect upserts, DDL
-for tables, indexes, read-only views, and triggers, ALTER/TRUNCATE,
-transactions and savepoints, SQLite PRAGMA settings, and SQLite
-ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a clear
-error rather than approximated.
+window functions, and scalar/IN/EXISTS subqueries. Single-column equality and
+USING joins use hash buckets; other joins use nested loops. The write path
+covers INSERT ... SELECT, INSERT/UPDATE/DELETE with RETURNING and dialect
+upserts, DDL for tables, indexes, read-only views, and triggers,
+ALTER/TRUNCATE, transactions and savepoints, SQLite PRAGMA settings, and
+SQLite ATTACH/DETACH of another Mycelium snapshot. LATERAL is rejected with a
+clear error rather than approximated.
 """
 
 from __future__ import annotations

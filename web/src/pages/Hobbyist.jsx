@@ -51,9 +51,8 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
         print(hit.key, hit.distance, hit.payload)
     db.export_portable("notes.mycs")`}</pre>
           <p className="sub">
-            With vectors like these, each one is stored in 93 bytes. Search reranks a short
-            candidate list, so results stay close to an exact scan without carrying full
-            vectors.
+            With vectors like these, each one takes 93 bytes of snapshot data. Search stays
+            close to an exact scan without carrying full vectors.
           </p>
         </div>
       </section>
@@ -74,7 +73,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
           <div className="grid">
             <article className="card">
               <h3>What you get</h3>
-              <p>Compact snapshots, search that reranks a short candidate list, one checksummed file across Python and Node, and local reads with no network hop.</p>
+              <p>Compact snapshots, search that stays close to an exact scan, one checksummed file across Python and Node, and local reads with no network hop.</p>
             </article>
             <article className="card">
               <h3>What stays out of your way</h3>

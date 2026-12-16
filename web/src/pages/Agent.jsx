@@ -65,8 +65,10 @@ python scripts/ops/audit.py soak --level smoke --solve-jobs 5`}</pre>
             </table>
           </div>
           <p className="sub">
-            Errors are structured JSON with a code and a message; some messages include a
-            remediation hint. A missing key returns an error, not a traceback. The Python CLI
+            With <code>--json</code>, both CLIs report errors as structured JSON. The Python CLI
+            nests <code>code</code> and <code>message</code> under <code>error</code>; the Node CLI
+            returns numeric <code>code</code> and string <code>error</code>. Some messages include
+            a remediation hint. A missing key returns an error, not a traceback. The Python CLI
             uses these codes; the Node CLI uses 0, 2, 3, and 5.
           </p>
         </div>

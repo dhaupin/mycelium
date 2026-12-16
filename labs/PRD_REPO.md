@@ -259,8 +259,8 @@ PyPI extension is `mycelium-db-native`.
 - Packages: `pip install`, `npm pack`, wheel/sdist smoke.
 - Release: the first PyPI, npm, and crates.io publish was a manual bootstrap.
   Later releases use the version-gated OIDC Trusted Publishing workflow in
-  `.github/workflows/publish.yml`; no long-lived `NPM_TOKEN` or PyPI token. Use
-  signed tags and a changelog.
+  `.github/workflows/publish.yml`; no long-lived registry token. Use signed
+  tags and a changelog.
 - Security: fuzz snapshot parsing, SQL parser, and delta replay in CI. Scheduled
   `cargo audit`, `npm audit`, and `pip-audit` runs are a checklist item, not
   wired in this tree yet.
@@ -380,8 +380,9 @@ The target tree is a map, not a checklist for one commit.
    root `mycelium-db` package until R2 starts.
 6. ~~Is there a separate docs site, or does `docs/` stay Markdown in-repo?~~
    Resolved: `docs/` Markdown deploys to `https://docs.creadev.org/mycelium`.
-7. Which packstruct packages (`crashtest`, `eyestruct`, `govstruct`,
-   `poststruct`) become required release gates, and when?
+7. Which additional suite gates (`crashtest`, `govstruct`) become required
+   release gates, and when? `packstruct`, `poststruct`, and `eyestruct` are
+   pinned for the site and content checks today.
 
 ## Handoff
 

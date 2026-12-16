@@ -3,9 +3,10 @@
     python -m experiments.cost_model labs/data/t123_1m.json \
       --hourly-rate 0.10 --storage-gb-month 0.02
 
-Costs are compute-only unless ``storage_cost_*`` is read. The model normalizes
-bytes, memory, build time, and query time to one million vectors or queries so
-receipts at different corpus sizes are comparable.
+The model reports CPU cost and storage cost from the supplied hourly rate and
+storage rate. It normalizes bytes, memory, build time, and query time to one
+million vectors or queries so receipts at different corpus sizes are
+comparable.
 """
 
 from __future__ import annotations

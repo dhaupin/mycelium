@@ -1,4 +1,4 @@
-"""T55: subprocess tests for the Python DB CLI vertical slice."""
+"""T55: subprocess tests for the Python DB CLI."""
 
 import json
 import os

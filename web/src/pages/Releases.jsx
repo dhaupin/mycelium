@@ -115,9 +115,9 @@ python scripts/check_published.py`}</pre>
             and crate to the GitHub Release.
           </p>
           <p className="sub">
-            To update the release notes on this page, edit <code>CHANGELOG.md</code> and run
-            <code>npm run releases:sync</code>. The build only re-reads the changelog; it does not
-            invent a release note.
+            To update the release notes on this page, edit <code>CHANGELOG.md</code> and run{' '}
+            <code>npm run releases:sync</code>. The build runs the generator offline: it re-reads
+            the changelog, keeps the last registry snapshot, and does not invent a release note.
           </p>
         </div>
       </section>

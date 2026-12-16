@@ -69,7 +69,7 @@ mycelium_ext/
     http_api.py          # HttpApiConnector + HttpApiServer re-export
     http_api_server.py   # stage-2 JSON HTTP surface
     http_replicas.py     # read-only HTTP replica cluster
-    sql/                 # built-in pgwire, MySQL wire, D1, runner
+    sql/                 # built-in pgwire, MySQL wire, D1, embedded, runner
   srv/
     contract.py          # SrvFunction, SrvRegistry, typed validation
     efi.py               # built-in echo, l2_topk; store_stats and count when a backend is attached

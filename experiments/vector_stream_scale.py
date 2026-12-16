@@ -2,7 +2,7 @@
 
 This is the 10M-shaped companion to ``stream_scale.py``. It trains a vector
 routing spec on a bounded sample, writes the corpus in blocks, and builds one
-``MyceliumKV`` shard at a time. Queries probe only the routed shards.
+``VectorShardedDB``. Queries probe only the routed shards.
 
 The receipt uses ``mycelium-scale-run@1`` so the existing scale contract, cost
 model, and gate can read it. It is a local synthetic receipt unless a caller

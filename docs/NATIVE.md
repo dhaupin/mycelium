@@ -24,9 +24,9 @@ Set `MYCELIUM_NATIVE` before importing `mycelium`:
 
 An unknown value raises `ValueError` instead of silently falling back. The
 switch covers `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec`.
-The native squared-L2 scan backs every store index search, including flat, D4,
-E8, and IVF. Fit, state loading, manifests, WAL, locks, and shard routing
-remain Python-owned.
+The native squared-L2 scan backs the non-graph store indexes: flat, D4, E8, and
+IVF. The optional graph lane uses faiss HNSW over float32 vectors. Fit, state
+loading, manifests, WAL, locks, and shard routing remain Python-owned.
 
 ## Portable snapshots
 
@@ -81,8 +81,9 @@ On a 1000 x 64 synthetic corpus with the current manifest parameters:
 These are codec and storage-path numbers, not a claim that the whole database is
 24x faster. The 10M row is a synthetic, 8-shard, `flat` build on a 4-core
 runtime; it reached 0.994 recall@10 at p50 1005 ms and 4.6 GB RSS. Search now
-uses a native squared-L2 top-k scan for every index. T123 adds `float32` full
-and subset scans: the subset form returns positions into `ids`, so IVF reads
+uses a native squared-L2 top-k scan for each non-graph index. T123 adds
+`float32` full and subset scans: the subset form returns positions into `ids`,
+so IVF reads
 only probed decoded chunks. The x86_64 kernel uses AVX2/FMA when available,
 AArch64 uses NEON, and other targets use a scalar fallback. Rayon parallelizes
 rows. T132 adds `nearest_l2_subset_i8_f32`: IVF keeps a per-dimension int8

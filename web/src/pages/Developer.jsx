@@ -49,7 +49,7 @@ with MyceliumDB.open("demo.npz", dim=64, compact=True) as db:
     hits = db.search(query, k=10, where={"bucket": 2})
     db.export_portable("demo.mycs")`}</pre>
           <p className="sub">
-            <code>MyceliumKV</code> is the lower-level store with its own WAL and snapshots.
+            <code>MyceliumKV</code> is the lower-level store with its own WAL and snapshots.{' '}
             <code>MyceliumDB</code> wraps it with the one-writer lock and context-managed
             lifecycle, and adds portable export. A <code>LaneSpec</code> names the codec, bits,
             transform, search policy, and public/private scope. Changing search policy or

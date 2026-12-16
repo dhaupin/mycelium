@@ -126,11 +126,8 @@ function deviceClass() {
     ? memoryInfo.jsHeapSizeLimit / (1024 * 1024)
     : null;
   return {
-    cores: Number.isFinite(cores) && cores > 0 ? cores : null,
     cores_bucket: bucket(cores, [2, 4, 8, 16], ['1-2', '3-4', '5-8', '9-16', '17+']),
-    device_memory_gb: Number.isFinite(memory) && memory > 0 ? memory : null,
     device_memory_bucket: bucket(memory, [2, 4, 8], ['<=2', '3-4', '5-8', '9+']),
-    heap_limit_mb: heapLimit == null ? null : Math.round(heapLimit),
     heap_limit_bucket: bucket(heapLimit, [512, 1024, 2048, 4096], ['<=512', '513-1024', '1025-2048', '2049-4096', '4097+']),
   };
 }

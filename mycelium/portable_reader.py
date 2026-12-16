@@ -1,7 +1,7 @@
 """Read portable snapshots plus their ``MYCD3`` delta journals.
 
-The base may be ``MYCS1``-``MYCS4``; Node writes ``MYCS3`` by default and
-appends puts/tombstones to a ``<snapshot>.delta`` sidecar. This module decodes
+The base may be ``MYCS1``-``MYCS4``; Node writes ``MYCS3`` by default, and
+writers append puts/tombstones to a ``<snapshot>.delta`` sidecar. This module decodes
 the base codec, validates the delta CRC, and rebuilds the final
 keys/vectors/codes once.
 """
@@ -143,7 +143,7 @@ class PortableSnapshot:
         self._key_to_id = {key: index for index, key in enumerate(order)}
 
     def append(self, items, *, fsync: bool = True) -> dict:
-        """Append puts to the Node-style delta journal and apply them."""
+        """Append puts to the delta journal and apply them."""
         records = []
         for item in items:
             key = item.get("key", item.get("id"))
@@ -266,7 +266,7 @@ class PortableSnapshot:
 
 
 def load_portable(path, apply_delta: bool = True) -> PortableSnapshot:
-    """Load a Node ``MYCS3`` snapshot and apply its delta sidecar."""
+    """Load a portable snapshot (``MYCS1``-``MYCS4``) and apply its delta sidecar."""
     start = time.perf_counter()
     manifest, codes, magic = read_snapshot(path)
     snapshot = PortableSnapshot(path, manifest, codes, magic, apply_delta=apply_delta)

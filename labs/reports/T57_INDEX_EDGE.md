@@ -8,7 +8,8 @@
 Date: 2026-12-10
 
 Scope: the Python in-memory payload index and its interaction with
-`MyceliumDB.search(where=...)`. The Node CLI keeps its full-scan filter path.
+`MyceliumDB.search(where=...)`. At T57, the Node CLI kept its full-scan filter
+path; T130 adds a read-only Node index.
 
 ## Attack surface
 
@@ -72,10 +73,13 @@ vectors over that set. This avoids the approximate index's candidate order for
 the supported filter case. The scan fallback still uses the database's normal
 approximate search path.
 
-## Remaining limits
+## Remaining limits at T57
 
-- The index is rebuilt per handle and costs O(records × fields) memory.
+- At T57, the index was rebuilt per handle and cost O(records × fields) memory;
+  T127/T128 persist it and keep it current on writes.
 - Broad equality filters still rank most records.
-- Ordered comparisons, `$ne`, and `$nin` have no index.
-- The Node reader has no index and still scans.
-- No persistence, no SQL, no full-text search, no distributed execution.
+- At T57, ordered comparisons, `$ne`, and `$nin` had no index; T59 adds scalar
+  support.
+- At T57, the Node reader had no index and scanned; T130 adds a read-only Node
+  index.
+- No SQL, no full-text search, no distributed execution.

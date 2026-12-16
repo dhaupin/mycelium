@@ -1,4 +1,4 @@
-"""Optional native codec acceleration.
+"""Optional native codec and scan acceleration.
 
 ``MYCELIUM_NATIVE`` accepts ``auto`` (default), ``off``, ``on``, or ``shadow``.
 ``auto`` uses the extension when it imports. ``on`` raises when it is missing.

@@ -58,5 +58,7 @@ The full slice writes `labs/data/s5_reliability.json`; the 600 s receipt is
 
 This is a single local process, not a distributed failure test. Power loss,
 disk full on the WAL device, and concurrent readers across hosts remain out of
-scope. WAL frames still have no checksum, so a mutated WAL can replay a changed
-record; that is recorded as a known limit in `labs/reports/S5_RELIABILITY.md`.
+scope. `MYCW2` frames carry a CRC-32, so accidental corruption is detected;
+CRC-32 is not an authentication code against an attacker who rewrites both the
+body and the checksum. See `labs/reports/T126_WAL_CHECKSUMS.md` and
+`labs/reports/T174_WAL_INTEGRITY.md`.
