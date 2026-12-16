@@ -629,6 +629,9 @@ class D4IVFPQIndex:
         if self.pq.center is not None:
             state["center"] = self.pq.center
             state["scale"] = self.pq.scale
+        if self._decoded_q8 is not None and self._decoded_scale is not None:
+            state["q8"] = self._decoded_q8
+            state["q8_scale"] = self._decoded_scale
         return state
 
     def load_state(self, meta, arrays, vectors, payloads) -> "D4IVFPQIndex":
@@ -653,14 +656,8 @@ class D4IVFPQIndex:
         vector_chunk = np.asarray(vectors)
         if vector_chunk.dtype.kind != "f":
             vector_chunk = vector_chunk.astype(np.float64)
-        labels_array = np.asarray(self._labels, dtype=np.int64)
-        decoded_chunk = (
-            self.centroids[labels_array].astype(np.float32)
-            + self.pq.decode_batch(codes)
-        )
         self._vector_chunks = [vector_chunk]
         self._vector_rows = None
-        self._decoded_chunks = [decoded_chunk]
         self._length = len(vector_chunk)
         self._payloads = list(payloads)
         self._list_arrays = [None] * self.nlist
@@ -671,6 +668,9 @@ class D4IVFPQIndex:
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
+        self._decoded_chunks = []
+        self._matrix = None
+        self._decoded_matrix = None
         if "list_offsets" in arrays and "list_ids" in arrays:
             try:
                 self._list_offsets, self._list_ids = self._validate_list_csr(
@@ -681,6 +681,29 @@ class D4IVFPQIndex:
                 # Rebuild it from labels when a legacy or damaged state is seen.
                 self._list_offsets = None
                 self._list_ids = None
-        self._matrix = None
-        self._decoded_matrix = None
+        q8 = arrays.get("q8")
+        q8_scale = arrays.get("q8_scale")
+        if self._list_ids is not None and q8 is not None and q8_scale is not None:
+            q8_array = np.asarray(q8)
+            scale_array = np.asarray(q8_scale, dtype=np.float32)
+            if (
+                q8_array.dtype == np.int8
+                and q8_array.shape == (self._length, self.dim)
+                and scale_array.shape == (self.dim,)
+            ):
+                self._decoded_order = self._list_ids
+                self._decoded_q8 = q8_array
+                self._decoded_scale = scale_array
+                self._decoded_released = True
+                return self
+        labels_array = np.asarray(self._labels, dtype=np.int64)
+        decoded_chunk = (
+            self.centroids[labels_array].astype(np.float32)
+            + self.pq.decode_batch(codes)
+        )
+        if self._list_ids is not None:
+            decoded_chunk = decoded_chunk[self._list_ids]
+            self._decoded_order = self._list_ids
+        self._decoded_chunks = [decoded_chunk]
+        self._decoded_matrix = decoded_chunk
         return self

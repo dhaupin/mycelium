@@ -1,6 +1,8 @@
 import numpy as np
+import pytest
 
 from mycelium import MyceliumDB
+from mycelium.store import native
 
 
 def _fill(path, count=512):
@@ -58,3 +60,31 @@ def test_open_warm_index_builds_and_persists(tmp_path):
         assert readonly.search(vectors[0], k=1)[0].key == "0"
     finally:
         readonly.close()
+
+
+@pytest.mark.skipif(
+    not native.supports_i8_subset(), reason="native int8 subset scan not built"
+)
+def test_warm_index_persists_the_q8_scan(tmp_path):
+    path = tmp_path / "db-q8.npz"
+    count = 5000
+    rng = np.random.default_rng(12)
+    vectors = rng.normal(size=(count, 16)).astype(np.float32)
+    db = MyceliumDB(
+        path, dim=16, index="e8ivf", compact=True, fsync=False, auto_flush=False
+    )
+    db.put_many([str(i) for i in range(count)], vectors.tolist())
+    db.warm_index()
+    with np.load(path) as archive:
+        assert "idx_q8" in archive.files
+        assert "idx_q8_scale" in archive.files
+    db.close()
+
+    reopened = MyceliumDB(path, dim=16, index="e8ivf", nprobe=4, readonly=True)
+    try:
+        index = reopened.store._index
+        assert index._decoded_q8 is not None
+        assert index._decoded_chunks == []
+        assert reopened.search(vectors[0], k=1)[0].key == "0"
+    finally:
+        reopened.close()
