@@ -421,8 +421,9 @@ final completeness check. It is manual, not a pull-request check. A 60-second
 smoke run passed all five jobs and resumed a completed state; receipt
 `../labs/data/t227_soak_smoke.json`, report
 `../labs/reports/T227_SOAK_WORKFLOW.md`. The real 24-hour run is
-`49800274737`; the gate stays open until its final receipt is complete. Runbook:
-`../docs/SOAK.md`.
+`49800274737`; the gate stays open until its final receipt is complete. The
+16-D soak is tens of MB, so the workflow default is a 512 MB abort threshold;
+the 16-24 GB host note is for the 10M SIFT gate. Runbook: `../docs/SOAK.md`.
 The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
 became a validated zero field.
 

@@ -25,7 +25,7 @@ on:
         type: string
       max_rss_mb:
         description: "Abort the soak above this RSS budget"
-        default: "12000"
+        default: "512"
         type: string
 
 permissions:

@@ -1622,8 +1622,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt
   `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`.
   The real 24-hour run is `49800274737`; S5 stays open until its final receipt is
-  complete. GitHub Actions expressions do not support arithmetic, so the
-  previous artifact name is passed as an explicit `state_artifact` input.
+  complete. The soak is tens of MB, so the workflow default is a 512 MB abort
+  threshold; 16-24 GB is the 10M SIFT gate, not the soak. GitHub Actions
+  expressions do not support arithmetic, so the previous artifact name is
+  passed as an explicit `state_artifact` input.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

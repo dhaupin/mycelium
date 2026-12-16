@@ -61,7 +61,7 @@ python -m experiments.reliability --soak-only \
   --soak-dir /var/lib/mycelium/soak-24h \
   --soak-seconds 86400 \
   --rss-interval 30 --window-seconds 3600 \
-  --max-rss-mb 12000 \
+  --max-rss-mb 512 \
   --retain-cycles 100 \
   --checkpoint-interval 60 \
   --out labs/data/s5_soak_24h.json
@@ -74,7 +74,7 @@ python -m experiments.reliability --resume \
   --soak-dir /var/lib/mycelium/soak-24h \
   --soak-seconds 86400 \
   --rss-interval 30 --window-seconds 3600 \
-  --max-rss-mb 12000 \
+  --max-rss-mb 512 \
   --retain-cycles 100 \
   --checkpoint-interval 60 \
   --out labs/data/s5_soak_24h.json
@@ -183,7 +183,7 @@ gh workflow run soak.yml --ref main \
   -f soak_seconds=86400 \
   -f segment_seconds=19800 \
   -f retain_cycles=100 \
-  -f max_rss_mb=12000
+  -f max_rss_mb=512
 ```
 
 Validate the chaining and artifact handoff with a short run first:
@@ -193,7 +193,7 @@ gh workflow run soak.yml --ref main \
   -f soak_seconds=60 \
   -f segment_seconds=30 \
   -f retain_cycles=100 \
-  -f max_rss_mb=12000
+  -f max_rss_mb=512
 ```
 
 The short run completes in the second segment; the remaining segments resume a
@@ -202,6 +202,10 @@ completed state and exit. Smoke run `49799017784` passed all five jobs at
 `labs/data/t227_soak_smoke.json`. Watch it with
 `gh run list --workflow soak.yml` and `gh run watch <run-id>`. Download the
 final receipt with `gh run download <run-id> -n soak-24h-receipt`.
+
+The 16-D soak's working set is tens of MB; 512 MB is a generous guard. The
+16-24 GB figure in the host section is for the 10M SIFT build, not this soak.
+A larger `--max-rss-mb` does not reserve memory; it is only an abort threshold.
 
 Do not run the 24-hour gate in the development sandbox. It is also not the right
 host for the 10M build; see `labs/PRD_SCALE.md` and `labs/reports/T121_MEMORY.md`.

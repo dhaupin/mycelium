@@ -18,7 +18,7 @@ does not run on a schedule.
 
 - Run: `49799017784` on `main` at `826dc15`
 - Inputs: `soak_seconds=60`, `segment_seconds=30`, `retain_cycles=100`,
-  `max_rss_mb=12000`
+  `max_rss_mb=512`
 - Result: all five jobs succeeded; `complete=true`, `reason=complete`,
   `cumulative_seconds=60.098`, 2,580 cycles, 246,970 operations, zero soak
   errors, zero WAL repairs, peak RSS 61.3 MB.
@@ -34,7 +34,7 @@ Short smoke:
 ```bash
 gh workflow run soak.yml --ref main \
   -f soak_seconds=60 -f segment_seconds=30 \
-  -f retain_cycles=100 -f max_rss_mb=12000
+  -f retain_cycles=100 -f max_rss_mb=512
 ```
 
 Real gate:
@@ -42,7 +42,7 @@ Real gate:
 ```bash
 gh workflow run soak.yml --ref main \
   -f soak_seconds=86400 -f segment_seconds=19800 \
-  -f retain_cycles=100 -f max_rss_mb=12000
+  -f retain_cycles=100 -f max_rss_mb=512
 ```
 
 Download the final receipt:
@@ -56,6 +56,10 @@ gh run download <run-id> -n soak-24h-receipt
 GitHub Actions expressions do not support arithmetic. The first dispatch was
 rejected on `inputs.segment - 1`; the workflow now passes `state_artifact` as an
 explicit input. Do not reintroduce subtraction in workflow expressions.
+
+The 16-D soak peaked at 61.3 MB RSS in the smoke run. The workflow default is
+now a 512 MB abort threshold; the earlier 12 GB value was a loose guard, not a
+memory reservation. The 16-24 GB host note belongs to the 10M SIFT gate.
 
 The 24-hour gate still needs a real run. The five segments cover 27.5 active
 hours, so the fifth segment normally stops at the 24-hour target. A segment can
