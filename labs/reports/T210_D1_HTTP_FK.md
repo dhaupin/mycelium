@@ -1,7 +1,7 @@
 # T210 - D1/HTTP multi-table foreign keys
 
 Status: done. Tests: `tests/test_sqlite_http.py` (13 cases),
-`tests/test_sqlite_foreign_keys.py` (25 cases), D1 receipt 16/16.
+`tests/test_sqlite_foreign_keys.py` (26 cases), D1 receipt 16/16.
 
 ## Problem
 
@@ -15,7 +15,8 @@ a parent delete skipped `ON DELETE CASCADE`.
 ## Fix
 
 `Engine.fork()` now copies the connection-local `_synchronous` and
-`_foreign_keys` values. The base database and catalog stay shared. A D1 batch
+`_foreign_keys` values and reapplies the matching fsync policy. The base
+database and catalog stay shared. A D1 batch
 therefore keeps the server connection's FK enforcement inside its transaction,
 including deferred `COMMIT` checks. Wire connections still start from default
 settings because they fork from the default server engine.

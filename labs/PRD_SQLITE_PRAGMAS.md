@@ -216,7 +216,7 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 ## Evidence
 
 - `tests/test_sqlite_pragmas.py`: 11 passed.
-- `tests/test_sqlite_foreign_keys.py`: 25 passed.
+- `tests/test_sqlite_foreign_keys.py`: 26 passed.
 - `tests/test_sqlite_attach.py`: 14 passed.
 - `tests/test_sqlite_ddl.py`: 10 passed.
 - `tests/test_sqlite_http.py`: 13 passed, including multi-table FK enforcement.

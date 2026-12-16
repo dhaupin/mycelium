@@ -202,6 +202,28 @@ def test_fork_copies_connection_local_pragmas(tmp_path):
         db.close()
 
 
+def test_fork_preserves_unsafe_synchronous_off(tmp_path):
+    db = MyceliumDB.open(tmp_path / "unsafe.npz", dim=2)
+    engine = Engine(
+        db,
+        Catalog.from_store(db),
+        dialect="sqlite",
+        allow_unsafe_fsync=True,
+    )
+    try:
+        engine.execute("PRAGMA synchronous = OFF")
+        assert db.store.fsync is False
+        clone = engine.fork()
+        try:
+            assert clone.execute("PRAGMA synchronous").rows == ((0,),)
+            assert db.store.fsync is False
+        finally:
+            clone.close_transaction()
+    finally:
+        engine.close_transaction()
+        db.close()
+
+
 def test_foreign_keys_are_connection_local_and_transaction_checked(tmp_path):
     db, first = open_engine(tmp_path / "local.npz")
     second = Engine(db, Catalog.from_store(db), dialect="sqlite")

@@ -680,6 +680,9 @@ class Engine:
         clone.budget = self.budget
         clone._synchronous = self._synchronous
         clone._foreign_keys = self._foreign_keys
+        clone._base_db.store.fsync = clone._fsync_for_synchronous(
+            clone._synchronous
+        )
         return clone
 
     @property
