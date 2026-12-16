@@ -612,6 +612,20 @@ class MyceliumKV:
         self._ensure_index()
         return self
 
+    def warm_search(self) -> "MyceliumKV":
+        """Pay the first-search setup now instead of on the first query.
+
+        For IVF indexes this builds the decoded order and the int8 scan matrix.
+        A snapshot that persisted ``q8`` already skips both steps.
+        """
+        if not self._keys:
+            return self
+        self._ensure_index()
+        warm = getattr(self._index, "warm", None)
+        if warm is not None:
+            warm()
+        return self
+
     def _append_records(self, records) -> None:
         if self.log_path is None:
             return

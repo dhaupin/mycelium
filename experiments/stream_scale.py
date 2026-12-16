@@ -404,6 +404,9 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
         if getattr(args, "warm_index", False):
             warm_started = time.perf_counter()
             store._ensure_index()
+            index = getattr(store, "_index", None)
+            if index is not None and hasattr(index, "warm"):
+                index.warm()
             store.flush()
             index_warm_s += time.perf_counter() - warm_started
         size = path.stat().st_size
@@ -475,10 +478,15 @@ def search_shards(args, entries, query, truth, k: int):
     root = Path(args.root)
     matches_by_query = [[] for _ in query]
     latencies = [0.0] * len(query)
+    cold_start_ms = 0.0
     max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
     for number, entry in enumerate(entries):
         store = MyceliumKV.load(root / entry["file"])
         store.auto_flush = False
+        if getattr(args, "warmup", False):
+            warm_started = time.perf_counter()
+            store.warm_search()
+            cold_start_ms += (time.perf_counter() - warm_started) * 1000
         search_kwargs = {}
         if args.nprobe is not None and store.index_name in ("ivf", "e8ivf"):
             search_kwargs["nprobe"] = int(args.nprobe)
@@ -514,6 +522,7 @@ def search_shards(args, entries, query, truth, k: int):
         "p95_ms": round(float(np.percentile(ordered, 95)), 4) if len(ordered) else 0.0,
         "p99_ms": round(float(np.percentile(ordered, 99)), 4) if len(ordered) else 0.0,
         "max_ms": round(float(ordered[-1]), 4) if len(ordered) else 0.0,
+        "cold_start_ms": round(cold_start_ms, 4),
         "latency_basis": "sum_shard_ms",
     }
 
@@ -579,6 +588,7 @@ def run(args) -> dict:
         "p95_ms": 0.0,
         "p99_ms": 0.0,
         "max_ms": 0.0,
+        "cold_start_ms": 0.0,
         "rss_mb": _rss_mb(),
         "build_s": 0.0,
         "index_bytes": 0,
@@ -649,6 +659,7 @@ def run(args) -> dict:
             "resume": bool(getattr(args, "resume", False)),
             "isolate_shards": bool(getattr(args, "isolate_shards", False)),
             "workers": int(getattr(args, "workers", 1)),
+            "warmup": bool(getattr(args, "warmup", False)),
             "exact_chunk": args.exact_chunk,
         },
         "shards": entries,
@@ -680,6 +691,11 @@ def main(argv=None) -> int:
     parser.add_argument("--exact-chunk", type=int, default=50000)
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--warm-index", action="store_true")
+    parser.add_argument(
+        "--warmup",
+        action="store_true",
+        help="warm each shard before timing and record cold_start_ms",
+    )
     parser.add_argument("--max-rss-mb", type=float, default=0.0)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--isolate-shards", action="store_true")
