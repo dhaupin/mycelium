@@ -236,13 +236,15 @@ The tag lane's `release` job creates or updates the GitHub Release from the
 dated `CHANGELOG.md` section and attaches every artifact uploaded by the
 publish jobs: the npm tarball, the Python sdist/wheel, the native wheels, and
 the crate. It promotes an orphaned draft release and refuses to leave an
-unpublished draft. The `verify` job re-reads npm and the GitHub Release, checks
-the asset integrity and target commit, and retries for up to five minutes
-before failing. `publish-pypi` and `publish-crates` prove the served bytes are
-the bytes they built; `publish-pypi-native` proves the version is served on all
-four platforms. A missing platform wheel, a stale version, or a changed
-artifact fails the run. `release.yml` is a manual build and
-artifact-verification lane; it no longer triggers on version tags.
+unpublished draft. The `verify` job re-reads npm and the GitHub Release, then
+downloads the release-attached Python dist, native wheels, and crate and
+compares them with PyPI, native PyPI, and crates.io metadata. It checks the npm
+asset integrity and target commit, and retries for up to five minutes before
+failing. `publish-pypi` and `publish-crates` prove the served bytes are the
+bytes they built at publish time; `publish-pypi-native` proves the version is
+served on all four platforms. A missing platform wheel, a stale version, or a
+changed artifact fails the run. `release.yml` is a manual artifact-build lane;
+it no longer triggers on version tags.
 
 The same checks can be run locally after downloading the four artifact sets:
 
@@ -309,8 +311,9 @@ python -m venv /tmp/native-clean
 - A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
   version: PyPI uses `skip-existing`, and npm/crates.io skip at their version
   checks. It verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those
-  run on the next version. `mode: verify-only` skips every publish job and only
-  re-checks what is already served.
+  run on the next version. `mode: verify-only` skips every publish job and
+  re-checks npm, PyPI, native PyPI, crates.io, and the GitHub Release against
+  what is already served.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.

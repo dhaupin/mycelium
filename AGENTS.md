@@ -441,10 +441,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
   `mycelium-db`. `.github/workflows/publish.yml` is the version-gated
-  multi-registry publish lane; `.github/workflows/release.yml` is the dry-run
-  and build lane. No long-lived registry token. A dry-run dispatch builds and
-  installs all four native wheels (Linux x86_64, Linux aarch64, macOS arm64,
-  Windows x86_64) and skips every publish job. The current release carries all
+  multi-registry publish lane; `.github/workflows/release.yml` is the manual
+  artifact-build lane. No long-lived registry token. A manual dispatch builds
+  and installs all four native wheels (Linux x86_64, Linux aarch64, macOS
+  arm64, Windows x86_64) and publishes nothing. The current release carries all
   four wheels. The GitHub environments `npm`, `pypi`, and `crates-io` exist and
   the publish jobs use them; the Trusted Publishers must point at `publish.yml`
   before the next tag.
@@ -1318,6 +1318,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
   PyPI/crates proof steps install coreforge before calling it. No tag or
   publish. Report: `labs/reports/T215_COREFORGE_181.md`.
+- T216: `publish.yml`'s `verify` job now downloads the GitHub Release artifacts
+  and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI,
+  native PyPI, crates.io, npm, and the GitHub Release. The dead tag-only
+  `verify` job is removed from `release.yml`. Report:
+  `labs/reports/T216_VERIFY_ONLY_ALL_REGISTRIES.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

@@ -21,7 +21,9 @@ name: publish
 #                 package (`npx --no-install coreforge verify-release`): the
 #                 registry latest == this version, the served tarball's sha512
 #                 == the registry integrity, provenance present, and the GH
-#                 release targets the tag's commit.
+#                 release targets the tag's commit. The same job downloads the
+#                 release artifacts and rechecks PyPI, native PyPI, crates.io,
+#                 and npm with scripts/verify_release.py.
 #
 # This lane is stamped by `coreforge create` and is YOURS to edit. It needs a
 # package.json (the version truth) and a prepublishOnly/`test` script - the
@@ -434,3 +436,30 @@ jobs:
           ALLOW="web/,docs/,.github/"
           npx --no-install coreforge verify-release --npm --version "$V" --allow "$ALLOW"
           npx --no-install coreforge verify-release --gh --tag "v$V" --asset "$NAME-$V.tgz"
+      - name: download the release artifacts for registry checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          V="$(node -p "require('./package.json').version")"
+          ASSETS="$RUNNER_TEMP/release-assets"
+          rm -rf "$ASSETS"
+          mkdir -p "$ASSETS/python" "$ASSETS/native" "$ASSETS/npm" "$ASSETS/crate"
+          gh release download "v$V" --repo "$GITHUB_REPOSITORY" --dir "$ASSETS/python" \
+            --pattern "mycelium_db-$V-*.whl" --pattern "mycelium_db-$V.tar.gz" --clobber
+          gh release download "v$V" --repo "$GITHUB_REPOSITORY" --dir "$ASSETS/native" \
+            --pattern "mycelium_db_native-$V-*.whl" --clobber
+          gh release download "v$V" --repo "$GITHUB_REPOSITORY" --dir "$ASSETS/npm" \
+            --pattern "mycelium-db-$V.tgz" --clobber
+          gh release download "v$V" --repo "$GITHUB_REPOSITORY" --dir "$ASSETS/crate" \
+            --pattern "mycelium-db-$V.crate" --clobber
+      - name: recheck PyPI, native PyPI, and crates.io
+        run: |
+          set -e
+          V="$(node -p "require('./package.json').version")"
+          python3 scripts/verify_release.py --version "$V" \
+            --python-dist "$RUNNER_TEMP/release-assets/python" \
+            --native-dist "$RUNNER_TEMP/release-assets/native" \
+            --npm-dist "$RUNNER_TEMP/release-assets/npm" \
+            --crate-dist "$RUNNER_TEMP/release-assets/crate" \
+            --wait 300 --interval 10

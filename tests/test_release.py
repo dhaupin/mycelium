@@ -183,6 +183,28 @@ def test_cargo_package_uses_the_public_product_name():
     assert cargo["lib"]["name"] == "mycelium_core"
 
 
+def test_verify_only_rechecks_all_registries():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    verify_job = workflow.split("  verify:\n", 1)[1]
+    assert "inputs.mode == 'verify-only'" in verify_job
+    assert "gh release download" in verify_job
+    assert "scripts/verify_release.py" in verify_job
+    assert "--python-dist" in verify_job
+    assert "--native-dist" in verify_job
+    assert "--npm-dist" in verify_job
+    assert "--crate-dist" in verify_job
+
+
+def test_manual_release_workflow_has_no_tag_only_verify_job():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "  verify:\n" not in workflow
+    assert "startsWith(github.ref, 'refs/tags/v')" not in workflow
+
+
 def test_phone_publish_script_is_repo_specific():
     script = (ROOT / "scripts/ship-from-download.cjs").read_text(encoding="utf-8")
     assert "const PACKAGE_NAME = 'mycelium-db'" in script
