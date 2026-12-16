@@ -1656,6 +1656,25 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
   M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
   1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
+- T230: 32-shard vector routing is rejected as the next 10M build. True SIFT
+  1M, 32 vector shards, `e8ivf`: `nlist=256` per 31k-vector shard caps recall
+  at 0.830 even at route 32; `nlist=32` route 8/16 gives 0.961/0.967 at
+  10.49/20.28 ms; `index_nprobe=16` route 16 gives 0.993 at 19.73 ms. The
+  graph control is 1.000 at 3.67 ms sequential / 1.69 ms parallel. Routing and
+  per-shard IVF probes are separate: `search_vector_shards(..., index_nprobe=N)`.
+  `vector_stream_scale` now loads real HDF5 corpora, computes subset truth, and
+  supports `--index-nprobe` and `--nprobe-sweep`. Report:
+  `labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
+- T231: `experiments.stream_scale --search-workers N` searches shards in a
+  thread pool. True SIFT 1M, 8 compact graph shards, M12 efC160 efS256:
+  sequential 3.67 ms p50 / 280.73 QPS; 4 workers 1.69 ms / 482.34 QPS; 8
+  workers 1.92 ms. Batch stays sequential (1.24 ms / 809.66 QPS) because FAISS
+  already parallelizes a query matrix. RSS 467 MB -> 1.82 GB. True SIFT 10M
+  M12 sequential: 0.996 recall, 4.56 ms p50, p99 6.42 ms, 220.2 QPS, 3.79 GB
+  RSS, 2,153 s build wall. The 10M four-worker fanout is rejected because eight
+  resident graph shards exceed a 16 GB host; the loader now raises
+  `memory_budget` after each shard load. Report:
+  `labs/reports/T231_PARALLEL_FANOUT.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

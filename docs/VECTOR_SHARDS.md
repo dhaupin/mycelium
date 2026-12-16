@@ -56,6 +56,23 @@ hits = search_vector_shards(spec, shards, query, k=10, nprobe=2)
 work and can reduce recall; the caller chooses the trade-off. The function does
 not claim recall it did not measure.
 
+Routing and the per-shard IVF probe are separate controls:
+
+```python
+# Probe 4 shards; each IVF shard scans 16 of its own lists.
+hits = search_vector_shards(
+    spec, shards, query, k=10, nprobe=4, index_nprobe=16
+)
+```
+
+Without `index_nprobe`, each shard keeps the probe count it was built with.
+`index_nprobe` must be a positive integer and is forwarded only to the shard
+index. It does not change routing. A 32-shard SIFT 1M receipt shows why the
+distinction matters: `nlist=256` per 31k-vector shard caps recall at 0.83 even
+when every shard is probed; `nlist=32` with `index_nprobe=16` reaches 0.993 but
+costs 19.73 ms p50. The graph lane reaches 1.000 at 3.67 ms sequential and
+1.69 ms with parallel fanout. See `labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
+
 ## VectorShardedDB
 
 ```python
@@ -127,13 +144,21 @@ corpora. It trains the routing spec on a bounded sample, writes fixed blocks,
 builds one shard at a time, searches only routed shards, and exports MYCS4:
 
 ```bash
+# True SIFT subset: exact truth is computed over the selected rows.
 python -m experiments.vector_stream_scale \
-  --corpus clustered --count 1000000 --dim 64 --queries 100 \
-  --shards 8 --index flat --nprobe 1 --train-sample 50000 \
-  --batch 10000 --compact --warm-index \
+  --corpus sift10m --data-dir /workspace/data/sift10m-bigann.hdf5 \
+  --count 1000000 --queries 100 --shards 32 \
+  --index e8ivf --nlist 32 --index-nprobe 8 \
+  --nprobe-sweep 1,2,4,8,16,32 \
+  --train-sample 50000 --batch 50000 --compact --warm-index \
   --root /tmp/vector-1m --portable /tmp/vector-1m-portable \
-  --out labs/data/vector_stream_1m.json
+  --out labs/data/vector_shard_sift1m_32_n32.json
 ```
+
+`--nprobe-sweep` reuses one build for several routing probe counts. The first
+entry is the primary receipt; every entry is recorded under `sweeps`. A
+non-synthetic corpus needs `sha256`; pass `--corpus-sha256` to avoid hashing a
+large HDF5 file on every run.
 
 A 1M synthetic clustered receipt (8 shards, `nprobe=1`) builds in 87 s at
 2.57 GB peak RSS, writes a 118.9 MB MYCS4 snapshot, recalls 1.000 while the

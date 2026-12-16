@@ -206,15 +206,31 @@ def search_vector_shards(
     k: int = 10,
     *,
     nprobe: int | None = None,
+    index_nprobe: int | None = None,
     **search_kwargs,
 ) -> list[VectorShardMatch]:
-    """Search only routed shards and merge their top-k results."""
+    """Search only routed shards and merge their top-k results.
+
+    ``nprobe`` controls routing between shards. ``index_nprobe`` controls the
+    IVF probe count inside each routed shard; without it, the shard keeps the
+    probe count it was built with.
+    """
     if len(shards) != spec.shards:
         raise ValueError("shard count does not match the spec")
     if isinstance(k, bool) or not isinstance(k, int) or k < 0:
         raise ValueError("k must be a non-negative integer")
     if k == 0:
         return []
+    if index_nprobe is not None:
+        if (
+            isinstance(index_nprobe, bool)
+            or not isinstance(index_nprobe, int)
+            or index_nprobe < 1
+        ):
+            raise ValueError("index_nprobe must be a positive integer")
+        if "nprobe" in search_kwargs:
+            raise ValueError("pass nprobe as index_nprobe, not search_kwargs")
+        search_kwargs["nprobe"] = index_nprobe
     matches = []
     for number in spec.route(vector, nprobe):
         for match in shards[number].nearest(vector, k=k, **search_kwargs):
@@ -475,9 +491,23 @@ class VectorShardedDB:
     def route(self, vector, nprobe: int | None = None) -> list[int]:
         return self.spec.route(vector, nprobe)
 
-    def search(self, vector, k: int = 10, *, nprobe: int | None = None, **kwargs):
+    def search(
+        self,
+        vector,
+        k: int = 10,
+        *,
+        nprobe: int | None = None,
+        index_nprobe: int | None = None,
+        **kwargs,
+    ):
         return search_vector_shards(
-            self.spec, self.shards, vector, k=k, nprobe=nprobe, **kwargs
+            self.spec,
+            self.shards,
+            vector,
+            k=k,
+            nprobe=nprobe,
+            index_nprobe=index_nprobe,
+            **kwargs,
         )
 
     def export_portable(

@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -489,7 +490,132 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
     }
 
 
+def _search_summary(args, matches_by_query, latencies, truth, k: int, cold_start_ms):
+    recalls = []
+    for position in range(len(matches_by_query)):
+        matches = sorted(
+            matches_by_query[position], key=lambda item: (item[0], item[1])
+        )
+        expected = {str(int(value)) for value in truth[position][:k]}
+        actual = {key for _, key, _ in matches[:k]}
+        recalls.append(len(expected.intersection(actual)) / max(1, len(expected)))
+    ordered = np.sort(np.asarray(latencies, dtype=float))
+    elapsed = sum(latencies) / 1000
+    if len(ordered):
+        p50 = round(float(np.percentile(ordered, 50)), 4)
+        p95 = round(float(np.percentile(ordered, 95)), 4)
+        p99 = round(float(np.percentile(ordered, 99)), 4)
+        max_ms = round(float(ordered[-1]), 4)
+    else:
+        p50 = p95 = p99 = max_ms = 0.0
+    parallel = int(getattr(args, "search_workers", 1)) > 1
+    batch = bool(getattr(args, "batch_queries", False))
+    if parallel:
+        basis = "parallel_sum_shard_batch_ms" if batch else "parallel_sum_shard_ms"
+    else:
+        basis = "sum_shard_batch_ms" if batch else "sum_shard_ms"
+    return {
+        "recall_at_10": round(float(np.mean(recalls)), 6) if recalls else 0.0,
+        "qps": round(len(matches_by_query) / max(elapsed, 1e-9), 2),
+        "p50_ms": p50,
+        "p95_ms": p95,
+        "p99_ms": p99,
+        "max_ms": max_ms,
+        "cold_start_ms": round(cold_start_ms, 4),
+        "latency_basis": basis,
+    }
+
+
+def _search_kwargs_for(args, store):
+    kwargs = {}
+    if args.nprobe is not None and store.index_name in ("ivf", "e8ivf"):
+        kwargs["nprobe"] = int(args.nprobe)
+    if store.index_name == "graph":
+        kwargs["ef_search"] = int(getattr(args, "graph_ef_search", 128))
+    if (
+        getattr(args, "candidates", None) is not None
+        and store.index_name in ("ivf", "e8ivf")
+    ):
+        kwargs["candidates"] = int(args.candidates)
+    return kwargs
+
+
+def _parallel_search_shards(args, entries, query, truth, k: int):
+    root = Path(args.root)
+    stores = []
+    cold_start_ms = 0.0
+    max_rss = float(getattr(args, "max_rss_mb", 0) or 0)
+    matches_by_query = [[] for _ in query]
+    latencies = [0.0] * len(query)
+    workers = max(1, int(getattr(args, "search_workers", 1)))
+    try:
+        for entry in entries:
+            store = MyceliumKV.load(root / entry["file"])
+            store.auto_flush = False
+            if getattr(args, "warmup", False):
+                started = time.perf_counter()
+                store.warm_search()
+                cold_start_ms += (time.perf_counter() - started) * 1000
+            stores.append(store)
+            if max_rss and _rss_mb() > max_rss:
+                raise MemoryBudgetError(
+                    f"memory budget exceeded while loading shards: {_rss_mb():.0f} MB "
+                    f"> {max_rss:.0f} MB"
+                )
+        with ThreadPoolExecutor(max_workers=min(workers, len(stores))) as pool:
+            if getattr(args, "batch_queries", False):
+                started = time.perf_counter()
+                futures = [
+                    pool.submit(
+                        store.nearest_batch,
+                        query,
+                        k=k,
+                        **_search_kwargs_for(args, store),
+                    )
+                    for store in stores
+                ]
+                for number, future in enumerate(futures):
+                    for position, matches in enumerate(future.result()):
+                        for match in matches:
+                            matches_by_query[position].append(
+                                (match.distance, match.key, number)
+                            )
+                per_query_ms = (
+                    (time.perf_counter() - started) * 1000 / max(1, len(query))
+                )
+                latencies = [per_query_ms] * len(query)
+            else:
+                for position, vector in enumerate(query):
+                    started = time.perf_counter()
+                    futures = [
+                        pool.submit(
+                            store.nearest,
+                            vector,
+                            k=k,
+                            **_search_kwargs_for(args, store),
+                        )
+                        for store in stores
+                    ]
+                    for number, future in enumerate(futures):
+                        for match in future.result():
+                            matches_by_query[position].append(
+                                (match.distance, match.key, number)
+                            )
+                    latencies[position] = (time.perf_counter() - started) * 1000
+                    if max_rss and _rss_mb() > max_rss:
+                        raise MemoryBudgetError(
+                            f"memory budget exceeded during search: {_rss_mb():.0f} MB "
+                            f"> {max_rss:.0f} MB"
+                        )
+    finally:
+        del stores
+        gc.collect()
+    return _search_summary(args, matches_by_query, latencies, truth, k, cold_start_ms)
+
+
 def search_shards(args, entries, query, truth, k: int):
+    if max(1, int(getattr(args, "search_workers", 1))) > 1:
+        return _parallel_search_shards(args, entries, query, truth, k)
     root = Path(args.root)
     matches_by_query = [[] for _ in query]
     latencies = [0.0] * len(query)
@@ -539,28 +665,7 @@ def search_shards(args, entries, query, truth, k: int):
                 f"memory budget exceeded during search: {_rss_mb():.0f} MB "
                 f"> {max_rss:.0f} MB"
             )
-    recalls = []
-    for position in range(len(query)):
-        matches = sorted(matches_by_query[position], key=lambda item: (item[0], item[1]))
-        expected = {str(int(value)) for value in truth[position][:k]}
-        actual = {key for _, key, _ in matches[:k]}
-        recalls.append(len(expected.intersection(actual)) / max(1, len(expected)))
-    ordered = np.sort(np.asarray(latencies, dtype=float))
-    elapsed = sum(latencies) / 1000
-    return {
-        "recall_at_10": round(float(np.mean(recalls)), 6) if recalls else 0.0,
-        "qps": round(len(query) / max(elapsed, 1e-9), 2),
-        "p50_ms": round(float(np.percentile(ordered, 50)), 4) if len(ordered) else 0.0,
-        "p95_ms": round(float(np.percentile(ordered, 95)), 4) if len(ordered) else 0.0,
-        "p99_ms": round(float(np.percentile(ordered, 99)), 4) if len(ordered) else 0.0,
-        "max_ms": round(float(ordered[-1]), 4) if len(ordered) else 0.0,
-        "cold_start_ms": round(cold_start_ms, 4),
-        "latency_basis": (
-            "sum_shard_batch_ms"
-            if getattr(args, "batch_queries", False)
-            else "sum_shard_ms"
-        ),
-    }
+    return _search_summary(args, matches_by_query, latencies, truth, k, cold_start_ms)
 
 
 def run_shard_worker(args) -> int:
@@ -695,6 +800,7 @@ def run(args) -> dict:
             "resume": bool(getattr(args, "resume", False)),
             "isolate_shards": bool(getattr(args, "isolate_shards", False)),
             "workers": int(getattr(args, "workers", 1)),
+            "search_workers": int(getattr(args, "search_workers", 1)),
             "warmup": bool(getattr(args, "warmup", False)),
             "batch_queries": bool(getattr(args, "batch_queries", False)),
             "exact_chunk": args.exact_chunk,
@@ -760,10 +866,18 @@ def main(argv=None) -> int:
         default=1,
         help="parallel isolated shard workers (requires --isolate-shards)",
     )
+    parser.add_argument(
+        "--search-workers",
+        type=int,
+        default=1,
+        help="parallel shard fanout workers during query search",
+    )
     parser.add_argument("--shard-worker", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--root", default="labs/data/stream-shards")
     parser.add_argument("--out", default="labs/data/stream_scale.json")
     args = parser.parse_args(argv)
+    if args.search_workers < 1:
+        parser.error("--search-workers must be at least 1")
     if args.shard_worker is not None:
         return run_shard_worker(args)
     receipt = run(args)

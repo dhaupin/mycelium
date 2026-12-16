@@ -259,6 +259,38 @@ def test_isolated_shards_build_the_same_database(tmp_path):
     validate_result(receipt)
 
 
+def test_parallel_search_matches_sequential_search(tmp_path):
+    receipt = run(_args(tmp_path, search_workers=4))
+    assert receipt["failures"] == []
+    assert receipt["metrics"]["recall_at_10"] == 1.0
+    assert receipt["config"]["search_workers"] == 4
+    assert receipt["metrics"]["latency_basis"] == "parallel_sum_shard_ms"
+    validate_result(receipt)
+
+
+def test_parallel_search_stops_at_memory_budget(monkeypatch, tmp_path):
+    class _Store:
+        index_name = "flat"
+        auto_flush = True
+
+        def warm_search(self):
+            return None
+
+    monkeypatch.setattr(stream_scale.MyceliumKV, "load", lambda path: _Store())
+    args = Namespace(
+        root=str(tmp_path),
+        max_rss_mb=0.001,
+        search_workers=2,
+        index="flat",
+    )
+    query = np.zeros((1, 8), dtype=np.float32)
+    truth = np.zeros((1, 10), dtype=np.int64)
+    with pytest.raises(stream_scale.MemoryBudgetError, match="loading shards"):
+        stream_scale._parallel_search_shards(
+            args, [{"file": "shard-000.npz"}], query, truth, 10
+        )
+
+
 def test_parallel_isolated_shards_build_the_same_database(tmp_path):
     receipt = run(_args(tmp_path, isolate_shards=True, workers=2))
     assert receipt["failures"] == []

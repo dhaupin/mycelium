@@ -25,6 +25,25 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
+- **Independent vector-shard index probes (T230).** `search_vector_shards()`
+  and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
+  per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
+  vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps
+  recall at 0.83, and `nlist=32` with `index_nprobe=16` reaches 0.993 at
+  19.73 ms p50 versus 1.000 at 3.67 ms for the graph lane.
+  `experiments/vector_stream_scale.py` now loads a real HDF5 corpus, computes
+  exact subset truth, and supports `--index-nprobe` and `--nprobe-sweep`.
+  Report: `labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
+- **Parallel shard fanout (T231).** `experiments/stream_scale.py` adds
+  `--search-workers N`. On true SIFT 1M, 8 compact graph shards, `M=12`, four
+  workers cut p50 from 3.67 ms to 1.69 ms, p99 from 4.55 ms to 3.13 ms, and
+  raise QPS from 280.73 to 482.34 at 1.82 GB RSS. Batch search stays sequential
+  because FAISS already parallelizes a query matrix. True SIFT 10M M12 was
+  measured sequentially at 0.996 recall, 4.56 ms p50, p99 6.42 ms, 220.2 QPS,
+  3.79 GB RSS, and a 2,153 s build wall. The 10M four-worker fanout is rejected
+  because eight resident graph shards exceed a 16 GB host; the loader now fails
+  with `memory_budget` after each shard load. Report:
+  `labs/reports/T231_PARALLEL_FANOUT.md`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next

@@ -70,6 +70,24 @@ def test_partition_and_bounded_search():
     assert len(search_vector_shards(spec, shards, query, k=2, nprobe=2)) == 2
 
 
+def test_index_nprobe_is_forwarded_to_each_shard(tmp_path):
+    rng = np.random.default_rng(12)
+    vectors = rng.normal(size=(400, 8)).astype(np.float32)
+    spec = train_vector_shards(vectors[:100], 1, dim=8, seed=12)
+    shard = MyceliumKV(
+        8, path=tmp_path / "shard.myc", index="ivf", nlist=4, nprobe=4, auto_flush=False
+    )
+    shard.put_many([f"k{i}" for i in range(len(vectors))], vectors)
+    query = vectors[0]
+    search_vector_shards(spec, [shard], query, k=5, nprobe=1, index_nprobe=1)
+    narrow = shard._index.last_scanned
+    search_vector_shards(spec, [shard], query, k=5, nprobe=1, index_nprobe=4)
+    wide = shard._index.last_scanned
+    assert wide > narrow
+    with pytest.raises(ValueError, match="index_nprobe"):
+        search_vector_shards(spec, [shard], query, k=5, nprobe=1, index_nprobe=0)
+
+
 def test_vector_sharded_database_round_trip(tmp_path):
     records = [
         (f"k{index}", vector, {"index": index})
