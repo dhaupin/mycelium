@@ -3,12 +3,14 @@
 **Version:** 0.2 draft
 **Status:** active; packaging, embedded parity, local/server, sharding, and
 remote range reads are shipped. A product browser mode, writable serverless,
-and the site/operations pilot remain open; browser WASM is a no-go for now.
+and the site/operations pilot remain open; the site runbook and pilot plan are
+ready in [../docs/SITE.md](../docs/SITE.md), and browser WASM is a no-go for now.
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
-[../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md)
+[../docs/DB.md](../docs/DB.md), [../docs/SHARDING.md](../docs/SHARDING.md),
+[../docs/SITE.md](../docs/SITE.md)
 
 ## Agent brief
 
@@ -393,7 +395,7 @@ the Phase 4 no-go.
 | R4 | key-hash sharding in server/serverless | shipped |
 | R5 | vector-aware sharding | shipped |
 | R6 | writable serverless research | open; needs a consistency design |
-| R7 | site/operations runtime pilot | open; needs a durable host |
+| R7 | site/operations runtime pilot | runbook ready; pilot open, needs a durable host |
 | R8 | store-and-forward fleet sync | later; needs R7 and a conflict policy |
 | R9 | site enterprise hardening | later; needs R8 plus auth, audit, release pinning |
 

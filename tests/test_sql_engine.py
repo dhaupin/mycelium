@@ -87,9 +87,22 @@ def test_like_wildcards_are_literal_safe_and_bounded():
     assert _like("%a", "%")
     assert _like("a\nb", "a_b")
     assert not _like("a%b", "a__b")
+    assert _like("a%b", r"a\%b", escape="\\")
+    assert not _like("axb", r"a\%b", escape="\\")
+    assert not _like("a\\", "a\\", escape="\\")
     started = time.perf_counter()
     assert _like("a" * 2000 + "b", "%a" * 30 + "%")
     assert time.perf_counter() - started < 2.0
+
+
+def test_like_default_escape_by_dialect(engine):
+    postgres = Engine(engine.db, engine.catalog, dialect="postgres")
+    mysql = Engine(engine.db, engine.catalog, dialect="mysql")
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert postgres.execute(r"SELECT 'a%b' LIKE 'a\%b'").rows == ((True,),)
+    assert postgres.execute(r"SELECT 'a\b' LIKE 'a\b'").rows == ((False,),)
+    assert mysql.execute(r"SELECT 'a%b' LIKE 'a\%b'").rows == ((True,),)
+    assert sqlite.execute(r"SELECT 'a%b' LIKE 'a\%b'").rows == ((False,),)
 
 
 def test_numeric_coercion_rejects_overflow():
@@ -485,3 +498,156 @@ def test_transaction_abort_and_savepoint_errors(engine):
     assert engine.execute("ROLLBACK TO SAVEPOINT recover").tag == "ROLLBACK"
     assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
     engine.execute("ROLLBACK")
+
+
+def test_three_valued_logic_null_arithmetic_and_cast(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "nulls.npz",
+        dim=2,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0], {"price": 10, "tag": None, "title": "alpha"})
+    db.put("b", [0, 1], {"price": None, "tag": "x", "title": "beta"})
+    db.put("c", [0, 0], {"price": 30, "tag": "y", "title": "gamma"})
+    try:
+        catalog = Catalog.from_store(db)
+        engine = Engine(db, catalog)
+        assert engine.execute(
+            "SELECT id FROM documents WHERE NOT (price > 15) ORDER BY id"
+        ).rows == (("a",),)
+        assert engine.execute(
+            "SELECT id FROM documents WHERE price NOT IN (10) ORDER BY id"
+        ).rows == (("c",),)
+        assert engine.execute(
+            "SELECT id FROM documents WHERE price NOT IN (10, NULL) ORDER BY id"
+        ).rows == ()
+        assert engine.execute(
+            "SELECT id, price + 5 FROM documents ORDER BY id"
+        ).rows == (("a", 15), ("b", None), ("c", 35))
+        assert engine.execute("SELECT 5 % 2").rows == ((1,),)
+        assert engine.execute(
+            "SELECT CAST(price AS text) FROM documents ORDER BY id"
+        ).rows == (("10",), (None,), ("30",))
+        with pytest.raises(SQLError, match="division by zero"):
+            engine.execute("SELECT 1 / 0")
+
+        sqlite = Engine(db, catalog, dialect="sqlite")
+        assert sqlite.execute("SELECT 1 / 0").rows == ((None,),)
+        assert sqlite.execute(
+            "SELECT id FROM documents WHERE tag NOT LIKE 'x%' ORDER BY id"
+        ).rows == (("c",),)
+        assert sqlite.execute(
+            "SELECT id FROM documents WHERE price NOT BETWEEN 5 AND 15 ORDER BY id"
+        ).rows == (("c",),)
+        assert sqlite.execute(
+            "SELECT id FROM documents WHERE tag LIKE 'x%' ESCAPE '\\' ORDER BY id"
+        ).rows == (("b",),)
+    finally:
+        db.close()
+
+
+def test_order_by_ordinal_group_by_ordinal_and_nulls(engine):
+    assert engine.execute(
+        "SELECT id, price FROM documents ORDER BY 2 DESC"
+    ).rows == (("c", 30), ("b", 20), ("a", 10))
+    assert engine.execute(
+        "SELECT tenant, count(*) FROM documents GROUP BY 1 ORDER BY 1"
+    ).rows == (("t1", 2), ("t2", 1))
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY tag NULLS FIRST"
+    ).rows == (("a",), ("b",), ("c",))
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY tag DESC"
+    ).rows == (("a",), ("c",), ("b",))
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY tag DESC NULLS LAST"
+    ).rows == (("c",), ("b",), ("a",))
+
+
+def test_aggregate_text_coercion_matches_sqlite(engine):
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute(
+        "SELECT sum(title), avg(title) FROM documents"
+    ).rows == ((0, 0.0),)
+    assert sqlite.execute(
+        "SELECT id, sum(title) OVER () FROM documents ORDER BY id LIMIT 1"
+    ).rows == (("a", 0),)
+
+
+def test_group_by_positional_expression_and_alias(engine):
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute(
+        "SELECT price + 1, count(*) FROM documents GROUP BY 1 ORDER BY 1"
+    ).rows == ((11, 1), (21, 1), (31, 1))
+    assert sqlite.execute(
+        "SELECT price + 1 AS p, count(*) FROM documents GROUP BY p ORDER BY p"
+    ).rows == ((11, 1), (21, 1), (31, 1))
+
+
+def test_cast_matches_sqlite(engine):
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute("SELECT CAST(12.9 AS INTEGER)").rows == ((12,),)
+    assert sqlite.execute("SELECT CAST('abc' AS INTEGER)").rows == ((0,),)
+    assert sqlite.execute("SELECT CAST('12abc' AS INTEGER)").rows == ((12,),)
+    assert sqlite.execute("SELECT CAST('2020-01-02' AS DATE)").rows == ((2020,),)
+    assert sqlite.execute("SELECT CAST('true' AS BOOLEAN)").rows == ((0,),)
+    assert sqlite.execute(
+        "SELECT CAST(count(*) AS TEXT) FROM documents"
+    ).rows == (("3",),)
+
+
+def test_aggregate_min_max_mixed_types_match_sqlite(engine):
+    engine.db.put("d", [0, 0, 0, 1], {"tag": 5})
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute(
+        "SELECT min(tag), max(tag) FROM documents"
+    ).rows == ((5, "y"),)
+
+
+def test_distinct_numeric_types_collapse(engine):
+    engine.db.put("d", [0, 0, 0, 1], {"tag": 5})
+    engine.db.put("e", [1, 1, 1, 1], {"tag": 5.0})
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute(
+        "SELECT DISTINCT tag FROM documents ORDER BY tag"
+    ).rows == ((None,), (5,), ("x",), ("y",))
+    assert sqlite.execute(
+        "SELECT count(DISTINCT tag) FROM documents"
+    ).rows == ((3,),)
+
+
+def test_arithmetic_and_in_follow_dialect_coercion(engine):
+    postgres = Engine(engine.db, engine.catalog, dialect="postgres")
+    assert postgres.execute("SELECT 5.5 % 2").rows == ((1.5,),)
+    assert postgres.execute("SELECT 5 + '5'").rows == ((10,),)
+    assert postgres.execute("SELECT 5 IN ('5')").rows == ((True,),)
+    mysql = Engine(engine.db, engine.catalog, dialect="mysql")
+    assert mysql.execute("SELECT 5 / 2").rows == ((2.5,),)
+    assert mysql.execute("SELECT 0 IN ('abc')").rows == ((True,),)
+    sqlite = Engine(engine.db, engine.catalog, dialect="sqlite")
+    assert sqlite.execute("SELECT 5.5 % 2").rows == ((1,),)
+    assert sqlite.execute("SELECT 5 IN ('5')").rows == ((False,),)
+    assert postgres.execute("SELECT CAST(12.9 AS INTEGER)").rows == ((13,),)
+    assert postgres.execute("SELECT CAST(-12.9 AS INTEGER)").rows == ((-13,),)
+    with pytest.raises(SQLError, match="invalid input syntax"):
+        postgres.execute("SELECT CAST('abc' AS INTEGER)")
+    assert mysql.execute("SELECT CAST(12.9 AS INTEGER)").rows == ((13,),)
+    assert mysql.execute("SELECT CAST('abc' AS INTEGER)").rows == ((0,),)
+
+
+def test_order_by_ordinal_with_star_expands_select_list(engine):
+    assert [row[0] for row in engine.execute(
+        "SELECT * FROM documents ORDER BY 5 DESC"
+    ).rows] == ["c", "b", "a"]
+    assert [row[0] for row in engine.execute(
+        "SELECT id, embedding <-> $1 AS distance FROM documents ORDER BY 2 LIMIT 2",
+        [[0, 1, 0, 0]],
+    ).rows] == ["b", "a"]
+
+
+def test_expression_nesting_is_bounded(engine):
+    with pytest.raises(SQLSyntaxError, match="nesting is too deep"):
+        engine.execute("SELECT " + "(" * 500 + "1" + ")" * 500)

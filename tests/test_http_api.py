@@ -841,6 +841,22 @@ def test_jsonable_turns_non_finite_numpy_values_into_null():
     ]
 
 
+def test_http_query_rejects_deeply_nested_json(server):
+    api, _ = server
+    raw = ('{"x":' + "[" * 100_000 + "]" * 100_000 + "}").encode()
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{api.port}/v1/query",
+        data=raw,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        urllib.request.urlopen(request)
+    assert caught.value.code == 400
+    body = json.loads(caught.value.read())
+    assert "nesting" in body["error"]["message"]
+
+
 def test_http_query_rejects_attach_database(server):
     api, _ = server
     status, body = call(

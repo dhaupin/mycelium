@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
+
 from .dialect import MYSQL
-from .base import SqlAdapter
+from .base import SqlAdapter, numeric_value
 
 MYSQL_VARIABLES = {
     "autocommit": "ON",
@@ -37,6 +39,24 @@ class MySQLAdapter(SqlAdapter):
     def supports_replace_into(self) -> bool:
         return True
 
+    def cast_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        if data_type.lower() in ("bigint", "integer", "smallint"):
+            number = numeric_value(value)
+            if isinstance(number, float):
+                if not math.isfinite(number):
+                    return 0
+                number = (
+                    math.floor(number + 0.5)
+                    if number >= 0
+                    else math.ceil(number - 0.5)
+                )
+            if isinstance(number, int):
+                return max(-(2**63), min(2**63 - 1, number))
+            return 0
+        return super().cast_value(value, data_type, declared_type)
+
     def supports_insert_ignore(self) -> bool:
         return True
 
@@ -44,6 +64,34 @@ class MySQLAdapter(SqlAdapter):
         return True
 
     def supports_aggregate_filter(self) -> bool:
+        return False
+
+    def truth(self, value):
+        if value is None:
+            return None
+        return bool(numeric_value(value))
+
+    def numeric_operand(self, value):
+        return numeric_value(value)
+
+    def compare_values(
+        self,
+        left_expr,
+        right_expr,
+        left,
+        right,
+        expression_affinity=None,
+    ):
+        if isinstance(left, (int, float)) and isinstance(right, str):
+            right = numeric_value(right)
+        elif isinstance(right, (int, float)) and isinstance(left, str):
+            left = numeric_value(left)
+        return left, right
+
+    def integer_division(self) -> bool:
+        return False
+
+    def integer_modulo(self) -> bool:
         return False
 
     def supports_autoincrement(self) -> bool:

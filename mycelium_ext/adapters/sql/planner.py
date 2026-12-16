@@ -151,7 +151,16 @@ def find_vector_order(statement: SelectStatement, vector_column: str):
     if vector_column is None or len(statement.order) != 1:
         return None
     item = statement.order[0]
-    expression = resolve_alias(statement, item.expression)
+    expression = item.expression
+    if (
+        isinstance(expression, Literal)
+        and isinstance(expression.value, int)
+        and not isinstance(expression.value, bool)
+        and 1 <= expression.value <= len(statement.items)
+    ):
+        expression = statement.items[expression.value - 1].expression
+    else:
+        expression = resolve_alias(statement, expression)
     if isinstance(expression, Binary) and expression.op == "<->":
         if _is_column(expression.left, vector_column):
             return VectorOrder(expression.right, "l2", item.descending)
@@ -216,6 +225,8 @@ def to_json_filter(expression, table, params, dialect=None):
                 return None
             return {field: {"$in": coerced}}
         if expression.op == "BETWEEN":
+            if not adapter.supports_payload_range_pushdown():
+                return None
             field = _payload_field(expression.left, table)
             if field is None or not isinstance(expression.right, TupleExpr):
                 return None

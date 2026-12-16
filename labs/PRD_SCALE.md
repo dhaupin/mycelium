@@ -1,8 +1,9 @@
 # PRD - scale, benchmarking, and reliability
 
 **Version:** 0.1 draft
-**Status:** active; S0-S6 first slices are measured. The 24-hour soak and S7
-site/operations pilot remain open.
+**Status:** active; S0-S6 first slices are measured, including a true SIFT 10M
+probe. The 24-hour soak is running and the S7 site/operations pilot remains
+open.
 **Owner:** unassigned
 **Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
@@ -15,17 +16,18 @@ site/operations pilot remain open.
 - **Build:** a reproducible scale and reliability harness that can prove or
   falsify million-vector and million-query claims, then only the scale features
   the evidence demands.
-- **Start here:** the S5 24-hour soak receipt (T228), or the S7
-  site/operations pilot. S0-S4 and S6 have measured first slices.
+- **Start here:** S5's 24-hour soak (run `49800274737`), or the S7
+  site/operations pilot. S0-S6 have measured first slices, including true
+  SIFT 10M.
 - **Do not:** claim million-scale, competitor parity, or an SLO before the
   harness exists; add a new index to win a benchmark; benchmark only self-hits
   or synthetic data; hide hardware, configuration, or failed runs.
 - **Done when:** fixed corpora produce reproducible results at 1M and 10M
   vectors, with recall, p50/p95/p99, QPS, RSS, bytes read, build time, and
   baselines, and the reliability gates pass.
-- **Blocked by:** S5's full 24-hour gate (T228) and S7 need a completed run and
-  a pilot host. The true SIFT 10M probe (T211), 10M synthetic, and 1M SIFT
-  receipts exist.
+- **Blocked by:** S5's full 24-hour gate and S7 need a durable host. True SIFT
+  10M has a 4-core/15.6 GB sandbox receipt (T211/T213/T216/T226); a durable-host
+  repeat is still open.
 - **Read next:** `PRD_RUNTIMES.md`, `PRD_FEATURES.md`, `docs/FINDINGS.md`.
 
 ## Problem
@@ -252,11 +254,11 @@ errors, and bounded recovery. A failed gate is published, not hidden.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `labs/reports/scale-contract.md` |
 | S1 | 1M-vector harness on SIFT1M | done | JSONL + report + reproduce command |
 | S2 | External baselines with fair tuning | done | FAISS/pgvector/Qdrant table |
-| S3 | 10M-vector and 4-shard fanout | first slice; SIFT 10M probe done (T211) | report + bytes/query |
+| S3 | 10M-vector and 4-shard fanout | done for true SIFT 10M; durable-host repeat open | report + bytes/query |
 | S4 | Query-service SLO and concurrency test | first slice | p99/QPS/error report |
 | S5 | Fault injection, fuzz, and 24h soak | first slice; 24 h run in progress | reliability report; chained workflow `.github/workflows/soak.yml`; 60 s smoke passed; run `49800274737` |
 | S6 | Cost model and CI regression gates | done | cost table + CI job |
-| S7 | Site/operations runtime pilot | open; needs a durable host | pilot report |
+| S7 | Site/operations runtime pilot | open; runbook ready, needs a durable host | pilot report; `../docs/SITE.md` |
 | B1 | Browser benchmark arena (field data) | shipped | example report; never a scale claim |
 
 ### S2 first slice (2026-12-12)
@@ -406,6 +408,24 @@ and an 8 GB process-tree guard. The true SIFT 10M probe is done (T211); the
 24-hour soak remains open. Report: `../labs/reports/T165_STREAM_030.md`; receipts:
 `../labs/data/stream_100k_030.json`, `../labs/data/stream_10m_030.json`.
 
+### S3d true SIFT 10M probe (T211/T213/T216/T226)
+
+T211 fetched the first 10M BigANN SIFT vectors (1.32 GB streamed, HDF5 4.8 GB),
+computed exact squared-L2 top-10 over the subset, and built eight compact
+`e8ivf` shards with `nlist=256`. On 100 queries, `nprobe=40` reached 0.990
+recall@10 at p50 35.33 ms, p99 85.82 ms, 13.43 QPS, and 5,485 MB RSS; the flat
+control reached 0.992 at p50 260.94 ms. `nprobe=48` matched flat recall at
+0.992 and 42.36 ms p50. T213 repeated the run three times and kept
+0.990/0.992 at nprobe 40/48. T216 persisted the int8 scan matrix and cut p99 to
+45.27 ms with 3.39 GB RSS. T226 added the optional graph lane: M16/efS256
+reached 0.998 at p50 5.37 ms, p99 7.74 ms, and 187.17 QPS; `e8ivf` nlist 1024
+at nprobe 80 kept 0.990 at 24.62 ms p50.
+
+Host: 4-core AMD EPYC 9B14, 15.6 GB RAM. This is a bounded sandbox probe, not a
+durable-host SLO, a full 1B BigANN result, or a competitor-parity claim. The
+corpus and receipts are in `../experiments/corpora.json` and
+`../labs/reports/T211_SIFT_10M.md`; the durable-host repeat remains open.
+
 ### S5 first slice (2026-12-12)
 
 The soak runner now samples RSS, emits per-window latency summaries, and stops
@@ -419,8 +439,9 @@ final completeness check. It is manual, not a pull-request check. A 60-second
 smoke run passed all five jobs and resumed a completed state; receipt
 `../labs/data/t227_soak_smoke.json`, report
 `../labs/reports/T227_SOAK_WORKFLOW.md`. The real 24-hour run is
-`49800274737`; the gate stays open until its final receipt is complete. Runbook:
-`../docs/SOAK.md`.
+`49800274737`; the gate stays open until its final receipt is complete. The
+16-D soak is tens of MB, so the workflow default is a 512 MB abort threshold;
+the 16-24 GB host note is for the 10M SIFT gate. Runbook: `../docs/SOAK.md`.
 The MYCS4 fuzz corpus rejects 200/200 mutations after reserved header bytes
 became a validated zero field.
 

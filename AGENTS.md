@@ -1628,8 +1628,34 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt
   `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`.
   The real 24-hour run is `49800274737`; S5 stays open until its final receipt is
-  complete. GitHub Actions expressions do not support arithmetic, so the
-  previous artifact name is passed as an explicit `state_artifact` input.
+  complete. The soak is tens of MB, so the workflow default is a 512 MB abort
+  threshold; 16-24 GB is the 10M SIFT gate, not the soak. GitHub Actions
+  expressions do not support arithmetic, so the previous artifact name is
+  passed as an explicit `state_artifact` input.
+- S3 true SIFT 10M is measured, not open: T211 (first 10M BigANN, exact truth,
+  e8ivf nprobe 40 0.990 @35.33 ms p50, 5.5 GB RSS), T213 stability, T216 q8
+  cache, T226 graph. A durable-host repeat is open. Host budget and the
+  "not fetched" correction are in `docs/BENCHMARK.md`.
+- S7 site/operations runbook and pilot plan are in `docs/SITE.md`. The pilot
+  still needs a durable host; host profiles, offline/restart/replica/backup
+  checks, and the `mycelium-site-pilot@1` receipt shape are ready.
+- T42/T52 roster recruitment is in `docs/VOTES.md` and
+  `.github/ISSUE_TEMPLATE/lane_vote_nomination.md`. Four distinct real people,
+  one seat each, roster PR before `open`, ballots by PR, 3/4 quorum. No voters
+  are generated.
+- PRD_REPO R2/R3 are layout, not missing features. R2 is the `js/packages/*`
+  workspace split; the Node API/CLI/npm package already ship under
+  `integrations/vant`. R3's corpora and Python SQL engine already ship; the
+  `mycelium-sql` crate would be a second Rust parser/planner, not a wrapper.
+  Both are deferred until a second JS or SQL host exists. PRD_RUNTIMES R2/R3
+  (read-only server and serverless range reads) are different and shipped.
+- T229: graph profiles on true SIFT 10M. M8 efC128 efS256: recall 0.978,
+  p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, 3.69 GB RSS,
+  3.76 GB index, 1,534 s build. M12 efC160 efS256: recall 0.996, p50 4.53 ms,
+  p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, 3.89 GB RSS, 3.95 GB index,
+  1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
+  M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
+  1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
@@ -1760,3 +1786,31 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - PR #117 is merged: release tasks are T217-T219 and SQL tasks are T220-T223.
   `publish.yml` supports `mode: dry-run` and `mode: verify-only`; the release
   lane gate passes. The browser lab is in the main nav (`/lab`).
+- T226: the release lane is rendered again, end to end. `publish.yml` had been
+  hand-edited for properties the renderer could not express, which made
+  `coreforge publish declare` destructive here. Upstream (coreforge#240) now
+  declares them: `release.tagTrigger` (fires on `v*`, serializes cuts per ref)
+  and `release.environments` (every publisher job bound to an environment named
+  for its registry, dry-run leg on the unprotected `dry-run` environment). The
+  native job is the tree's own fragment and takes the `{{mode_name}}` token.
+  `publish declare` is idempotent: it reproduces the lane byte for byte, and
+  `sync --check` passes on the published coreforge 1.8.3 too. Dropped with the
+  hand edit, on purpose: the npm manual-publish gate, the `check:package` step,
+  the `scripts/verify_release.py` call in `verify` (each publisher job proves
+  its own registry; the script stays as a manual cross-registry check), and the
+  `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane, and
+  `tests/test_release.py` follows it too: the manual gate test became the
+  rendered gate's own test (a tag must equal the packaged version, a branch
+  dispatch passes), the verify test asserts the two-leg ladder, and a new test
+  holds each publisher job to proving its own registry. PR #122 is CLEAN on
+  `881c20d7` with all 19 checks green. Two things stay open on purpose: the
+  lane's own dry-run dispatch (it must publish nothing, fetch no credential, and
+  reach no proof) and the first real cut - both need `coreforge#240` merged, and
+  neither can be proved by a render. The `native-wheel-matrix (macos-latest)`
+  job is runner-capacity flaky: on the close-out commit two attempts were
+  cancelled after ~15 minutes with `runner_name: ""` and zero steps, and a third
+  rerun passed. A cancelled macOS job with no runner is capacity, not the tree.
+  One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
+  cannot express `tagTrigger`/`environments`, so `publish declare` from the
+  pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
+  ships; the lane file is already correct either way, only `declare` is not.

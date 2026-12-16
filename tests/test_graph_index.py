@@ -40,6 +40,38 @@ def test_graph_search_batch_and_persistence(tmp_path):
         reopened.close()
 
 
+def test_graph_efficiency_profile_persists(tmp_path):
+    path = tmp_path / "graph-m8.myc"
+    rng = np.random.default_rng(11)
+    vectors = rng.normal(size=(500, 8)).astype(np.float32)
+    db = MyceliumDB(
+        path,
+        dim=8,
+        index="graph",
+        m=8,
+        ef_construction=128,
+        ef_search=256,
+        compact=True,
+        fsync=False,
+        auto_flush=False,
+    )
+    db.put_many([str(index) for index in range(len(vectors))], vectors.tolist())
+    db.warm_index()
+    assert db.store._index.m == 8
+    assert db.store._index.ef_construction == 128
+    assert db.store._index.ef_search == 256
+    db.close()
+
+    reopened = MyceliumDB(path, dim=8, readonly=True)
+    try:
+        assert reopened.store._index.m == 8
+        assert reopened.store._index.ef_construction == 128
+        assert reopened.store._index.ef_search == 256
+        assert reopened.search(vectors[0], k=3)[0].key == "0"
+    finally:
+        reopened.close()
+
+
 def test_graph_rejects_unknown_options():
     from mycelium.store import GraphIndex
 

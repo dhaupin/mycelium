@@ -25,6 +25,9 @@ class Token:
     quoted: bool = False
 
 
+MAX_EXPRESSION_DEPTH = 200
+
+
 KEYWORDS = {
     "SELECT",
     "FROM",
@@ -343,7 +346,7 @@ def tokenize(
                 break
         if matched:
             continue
-        if char in "(),;.*+-/=<>@":
+        if char in "(),;.*+-/=<>@%":
             tokens.append(Token("PUNCT", char))
             index += 1
             continue
@@ -382,6 +385,7 @@ class Binary:
     op: str
     left: object
     right: object
+    escape: object | None = None
 
 
 @dataclass(frozen=True)
@@ -396,6 +400,12 @@ class Function:
     args: tuple
     distinct: bool = False
     filter: object | None = None
+
+
+@dataclass(frozen=True)
+class Cast:
+    expression: object
+    data_type: str
 
 
 @dataclass(frozen=True)
@@ -476,6 +486,7 @@ class SelectItem:
 class OrderItem:
     expression: object
     descending: bool = False
+    nulls: str | None = None
 
 
 @dataclass(frozen=True)
@@ -701,6 +712,7 @@ class Parser:
         self.dialect = self.adapter.dialect
         self.source = source
         self.index = 0
+        self._depth = 0
 
     def peek(self, offset: int = 0) -> Token:
         return self.tokens[min(self.index + offset, len(self.tokens) - 1)]
@@ -1850,7 +1862,21 @@ class Parser:
                 descending = True
             else:
                 self.match_keyword("ASC")
-            order.append(OrderItem(expression, descending))
+            nulls = None
+            if (
+                self.peek().kind in ("IDENT", "KEYWORD")
+                and self.peek().value.upper() == "NULLS"
+            ):
+                self.advance()
+                token = self.peek()
+                if (
+                    token.kind not in ("IDENT", "KEYWORD")
+                    or token.value.upper() not in ("FIRST", "LAST")
+                ):
+                    raise SQLSyntaxError("NULLS needs FIRST or LAST")
+                nulls = token.value.lower()
+                self.advance()
+            order.append(OrderItem(expression, descending, nulls))
             if not self.match("PUNCT", ","):
                 break
         return tuple(order)
@@ -1969,7 +1995,44 @@ class Parser:
             value += "." + (nxt.value if nxt.quoted else nxt.value.lower())
         return value
 
+    def parse_cast_type(self) -> str:
+        name = self.parse_identifier()
+        lowered = name.lower()
+        if lowered in ("double", "character") and self.peek().kind in (
+            "IDENT",
+            "KEYWORD",
+        ):
+            extra = self.peek().value.lower()
+            if (lowered, extra) in (
+                ("double", "precision"),
+                ("character", "varying"),
+            ):
+                self.advance()
+                name = f"{lowered} {extra}"
+        if self.match("PUNCT", "("):
+            depth = 1
+            while depth:
+                token = self.peek()
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("unterminated cast type")
+                if token.kind == "PUNCT" and token.value == "(":
+                    depth += 1
+                elif token.kind == "PUNCT" and token.value == ")":
+                    depth -= 1
+                self.advance()
+        return name
+
     def parse_expression(self, min_precedence: int = 0):
+        self._depth += 1
+        if self._depth > MAX_EXPRESSION_DEPTH:
+            self._depth -= 1
+            raise SQLSyntaxError("expression nesting is too deep")
+        try:
+            return self._parse_expression(min_precedence)
+        finally:
+            self._depth -= 1
+
+    def _parse_expression(self, min_precedence: int = 0):
         if self.match_keyword("NOT"):
             left = Unary("NOT", self.parse_expression(3))
         else:
@@ -1995,20 +2058,47 @@ class Parser:
             "-": 4,
             "*": 5,
             "/": 5,
+            "%": 5,
         }
         while True:
             token = self.peek()
-            if token.kind == "KEYWORD" and token.value in precedence:
-                op = token.value
-            elif token.kind == "OP" and token.value in precedence:
-                op = token.value
-            elif token.kind == "PUNCT" and token.value in precedence:
-                op = token.value
+            if token.kind == "KEYWORD" and token.value == "IS":
+                level = 7
+                if level < min_precedence:
+                    break
+                self.advance()
+                negate = self.match_keyword("NOT")
+                self.expect_keyword("NULL")
+                left = Unary("IS NOT NULL" if negate else "IS NULL", left)
+                continue
+            negated = False
+            if token.kind == "KEYWORD" and token.value == "NOT":
+                following = self.peek(1)
+                if not (
+                    following.kind == "KEYWORD"
+                    and following.value in ("IN", "LIKE", "ILIKE", "BETWEEN")
+                ):
+                    break
+                op = following.value
+                level = precedence[op]
+                if level < min_precedence:
+                    break
+                self.advance()
+                self.advance()
+                negated = True
             else:
-                break
-            level = precedence[op]
-            if level < min_precedence:
-                break
+                if token.kind == "KEYWORD" and token.value in precedence:
+                    op = token.value
+                elif token.kind == "OP" and token.value in precedence:
+                    op = token.value
+                elif token.kind == "PUNCT" and token.value in precedence:
+                    op = token.value
+                else:
+                    break
+                level = precedence[op]
+                if level < min_precedence:
+                    break
+                self.advance()
             if op == "ILIKE" and not self.adapter.supports_ilike():
                 raise SQLSyntaxError(
                     f"ILIKE is not supported by the {self.dialect.name} dialect"
@@ -2017,7 +2107,6 @@ class Parser:
                 raise SQLSyntaxError(
                     f"JSON operators are not supported by the {self.dialect.name} dialect"
                 )
-            self.advance()
             if op == "IN":
                 self.expect("PUNCT", "(")
                 if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
@@ -2025,7 +2114,8 @@ class Parser:
                     if not isinstance(select, SelectStatement):
                         raise SQLSyntaxError("IN subquery must be a SELECT")
                     self.expect("PUNCT", ")")
-                    left = Binary("IN", left, SubqueryExpr(select))
+                    node = Binary("IN", left, SubqueryExpr(select))
+                    left = Unary("NOT", node) if negated else node
                     continue
                 values = []
                 if not self.match("PUNCT", ")"):
@@ -2034,20 +2124,27 @@ class Parser:
                         if not self.match("PUNCT", ","):
                             break
                     self.expect("PUNCT", ")")
-                left = Binary("IN", left, ListExpr(tuple(values)))
+                node = Binary("IN", left, ListExpr(tuple(values)))
+                left = Unary("NOT", node) if negated else node
                 continue
             if op == "BETWEEN":
                 low = self.parse_expression(level + 1)
                 self.expect_keyword("AND")
                 high = self.parse_expression(level + 1)
-                left = Binary("BETWEEN", left, TupleExpr((low, high)))
+                node = Binary("BETWEEN", left, TupleExpr((low, high)))
+                left = Unary("NOT", node) if negated else node
                 continue
             right = self.parse_expression(level + 1)
-            left = Binary(op, left, right)
-        if self.match_keyword("IS"):
-            negate = self.match_keyword("NOT")
-            self.expect_keyword("NULL")
-            left = Unary("IS NOT NULL" if negate else "IS NULL", left)
+            escape = None
+            if (
+                op in ("LIKE", "ILIKE")
+                and self.peek().kind in ("IDENT", "KEYWORD")
+                and self.peek().value.upper() == "ESCAPE"
+            ):
+                self.advance()
+                escape = self.parse_primary()
+            node = Binary(op, left, right, escape)
+            left = Unary("NOT", node) if negated else node
         return left
 
     def parse_unary(self):
@@ -2137,6 +2234,14 @@ class Parser:
         if token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL"):
             self.advance()
             return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
+        if token.kind in ("IDENT", "KEYWORD") and token.value.upper() == "CAST":
+            self.advance()
+            self.expect("PUNCT", "(")
+            value = self.parse_expression()
+            self.expect_keyword("AS")
+            data_type = self.parse_cast_type()
+            self.expect("PUNCT", ")")
+            return Cast(value, data_type)
         if token.kind in ("IDENT", "KEYWORD"):
             name = self.parse_identifier()
             if self.match("PUNCT", "("):

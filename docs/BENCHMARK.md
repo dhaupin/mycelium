@@ -161,7 +161,7 @@ MYCELIUM_NATIVE=on python -m experiments.stream_scale \
   --corpus sift10m --data-dir /data/sift-10m.hdf5 \
   --count 10000000 --dim 128 --queries 100 --k 10 \
   --shards 8 --index flat --batch 5000 --compact \
-  --max-rss-mb 16000 --isolate-shards --resume \
+  --max-rss-mb 6000 --isolate-shards --resume \
   --root /data/stream-10m-sift --out labs/data/stream_10m_sift.json
 ```
 
@@ -176,14 +176,19 @@ and license in `experiments/corpora.json` when the corpus is fetched.
 failure receipt instead of letting the OOM killer end the run. The 10M synthetic
 result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
 832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
-is in `labs/reports/S3_STREAM.md`. The true SIFT 10M probe is done (T211:
-recall@10 0.990 at nprobe 40, p50 35.33 ms, 5.49 GB RSS;
-`labs/reports/T211_SIFT_10M.md`), and T226 adds the graph and batch results.
-The 24-hour soak gate is tracked by T228; run `49800274737` is in progress on
-GitHub-hosted runners. A laptop or small VM can run the 60-second soak and
-small slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while
-the streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
-worker. Use a 16-24 GB host with the native wheel for the gate.
+is in `labs/reports/S3_STREAM.md`.
+
+The true SIFT 10M probe is measured (T211/T213/T216/T226), not open. T211
+streamed the first 10M BigANN vectors, built eight `e8ivf` shards, and measured
+0.990 recall@10 at p50 35.33 ms and 5,485 MB RSS on a 4-core, 15.6 GB host. A
+durable-host repeat and the full 1B BigANN set remain out of scope.
+
+Host budget for the gate: 4+ cores, 16-24 GB RAM, and about 50 GB free disk for
+the 1.32 GB `.bvecs` stream, 4.8 GB HDF5, 2.3 GB snapshot, and build temp. Use
+the native wheel. A standard GitHub-hosted runner (4 cores, 16 GB RAM, 14 GB
+SSD) is borderline for disk, so prefer a self-hosted or cloud VM with 50 GB SSD.
+The current agent sandbox (4 cores, 15 GB RAM, 21 GB free on `/workspace` plus a
+50 GB overlay) can run a bounded confirmation, but it is not a durable host.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

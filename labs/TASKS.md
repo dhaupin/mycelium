@@ -10,7 +10,10 @@ cross-dialect conformance. T224 opened T42/T52 roster collection; T225 records a
 single-maintainer decision to keep 6+5 because no four distinct real people
 exist. T226 adds the optional graph lane, batch search, and larger IVF
 profile. T227 adds the chained GitHub-hosted 24-hour soak workflow; T228 is the
-in-progress real 24-hour gate run (`49800274737`). T215 lands coreforge 1.8.1, resolves the update
+real 24-hour gate run (`49800274737`). S3 now includes the true SIFT 10M probe
+(T211/T213/T216/T226); only a durable-host repeat is open. T229 measures
+M8/M12/M16 graph profiles on true SIFT 10M and documents the
+throughput/balanced/quality tradeoffs. T215 lands coreforge 1.8.1, resolves the update
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
@@ -477,8 +480,9 @@ future hypha work must not reuse the branch name.
 | T213 | SIFT 10M stability rounds | done | Three independent query passes each at nprobe 40/48 on the T212 SIFT 10M index. nprobe 40 p50 35.69-36.09 ms, p99 84.07-86.88 ms; nprobe 48 p50 41.69-41.87 ms, p99 90.85-91.57 ms; recall 0.990/0.992 and RSS 5.48 GB every run; cold max 3.83-3.95 s. Report `labs/reports/T213_STABILITY.md`; PR #115, merged at `9e04e75` |
 | T216 | Persist the IVF int8 scan matrix | done | `state_dict()` persists `q8`/`q8_scale`; `load_state()` restores them and skips the float32 decode. True SIFT 10M nprobe 40: p50 35.35 ms (same), p99 45.27 ms (was 89.76), max 46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48), index 2.838 GB (+25.8%). Three passes; recall 0.990. Report `labs/reports/T216_Q8_CACHE.md`; PR #118, merged at `818d45b` |
 | T226 | Graph lane, batch search, and larger IVF lists | done | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T226_GRAPH_BATCH.md`; PR #120, merged at `f0099a0` |
-| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. T228 tracks the real 24-hour dispatch |
-| T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000`. The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
+| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
+| T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
+| T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
 | T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md`; merged at `6e4e330` (#112) |
@@ -553,10 +557,11 @@ the engine gates; S1+ need the current release work to settle.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
-| S3 | 10M-vector and shard fanout | done | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, 10M synthetic native build, and true SIFT 10M probe (T211) done; T226 adds the graph lane. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md`, `labs/reports/T211_SIFT_10M.md` |
+| S3 | 10M-vector and shard fanout | done | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, 10M synthetic native build, and true SIFT 10M probe done; durable-host repeat open. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md`, `labs/reports/T211_SIFT_10M.md` |
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; 0.3.0 repeat: 0.994 recall, p99 1098.04 ms, 3.97 GB RSS, 845.7 s; `labs/reports/S3_10M_NATIVE.md`, `labs/reports/T165_STREAM_030.md` |
+| S3d | True SIFT 10M probe | done | First 10M BigANN SIFT, 100 queries, exact squared-L2 truth; e8ivf nlist 256 nprobe 40 0.990 @35.33 ms p50 / 85.82 ms p99 / 5,485 MB RSS; flat 0.992 @260.94 ms; T213 stability, T216 q8 p99 45.27 ms, T226 graph 0.998 @5.37 ms; 4-core/15.6 GB sandbox, not a durable-host SLO; `labs/reports/T211_SIFT_10M.md`, `labs/reports/T213_STABILITY.md`, `labs/reports/T216_Q8_CACHE.md`, `labs/reports/T226_GRAPH_BATCH.md` |
 | S3E | Linux aarch64 native wheel CI | done | `ubuntu-24.04-arm` in test/release matrices; dry run `49017463384` uploaded four artifacts and skipped publish jobs; wheel tag `manylinux2014_aarch64.manylinux_2_17_aarch64`; 0.2.0 remains three wheels; report `labs/reports/S3E_AARCH64_WHEEL.md` |
 | S3F | 10M corpus label and HDF5 preflight | done | `--corpus sift10m`; `sift10m-subset` receipts; train/test/neighbors preflight; report `labs/reports/S3F_CORPUS_LABEL.md` |
 | S4 | Query-service SLO and concurrency | done | Admission control, read-only concurrent searches, read-only replicas, request timeouts, and queue/connection metrics; T132 int8 scan + GIL release closes the local 1M p99 gate: c1/c4/c8 p99 9.79/14.85/17.83 ms at nprobe 8/2/1, QPS 151/516/393, zero errors; reports `labs/reports/S4_SERVICE_SLO.md`, `labs/reports/S4_QUERY_SLO.md`, `labs/reports/T132_QUERY_FAST_PATH.md` |
@@ -567,7 +572,8 @@ the engine gates; S1+ need the current release work to settle.
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
 | S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; T228 is the 24 h soak gate run |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
-| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
+| S7a | Site runbook and pilot plan | done | `docs/SITE.md`: host profiles, install/init/serve/backup runbook, offline/restart/replica/backup pilot checks, and `mycelium-site-pilot@1` receipt shape; no durable-host run yet |
+| S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5; runbook `docs/SITE.md`; needs a durable host |
 
 ## T5 - Real embeddings benchmark
 
@@ -4068,6 +4074,53 @@ SQ12 setters.
 - Community snapshot regenerated with a `decision` record (26 records).
 - A future packet can reopen issue #119 if four real people join.
 
+- Native fragment restored to its job (2026-12-16): the dry-run fix landed in
+  `.github/workflows/publish.yml` by hand - `needs: publish`, the `verify-only`
+  gate, a dry-run `environment`, a smoke install, and mode guards - while
+  `lib/publish/lane/jobs/pypi.native.adopter.yml` still described the older job.
+  The two disagreed by 51 lines, so the next `coreforge publish declare` would
+  have deleted the job's safety and re-rendered a lane that publishes ahead of
+  the npm gate. The fragment now carries the job it renders, and its proof step
+  is marked `x-proof: true` (coreforge#238/#239) so the renderer composes the
+  guard. Checked by rendering to a scratch file: the job matches except `if:`
+  ordering. `sync:check` PASS, `coreforge check` 28 gates 0 fails.
+- Open: the rest of `publish.yml` is hand-edited in ways the shell cannot
+  express - the tag trigger (the adopter template ships it commented out), the
+  `concurrency` group, `environment:` on the npm and crates jobs, the header
+  prose, and the verify job's `scripts/verify_release.py` recheck of all four
+  registries (the verify job is template text, not a fragment). A re-render
+  still clobbers all of that, so `publish declare` is unsafe here until the lane
+  is either declared tree-owned or the shell learns those knobs.
+- The lane is rendered again (2026-12-16, same day): `coreforge#240` added
+  `release.tagTrigger` and `release.environments`, so the hand edits that made
+  `publish declare` destructive here are now declared config. `site.config.js`
+  carries both; the native fragment takes `{{mode_name}}`; `publish declare`
+  reproduces `.github/workflows/publish.yml` exactly and the lane audits clean
+  for a dry run (every publish step, every proof step, and the crates token
+  fetch guarded; release and verify skip at job level). Dropped: the manual
+  publish gate, the `check:package` step, the `scripts/verify_release.py`
+  recheck (each job proves its own registry), and the environment urls.
+- T226 closes (2026-12-16): PR #122 is CLEAN on `881c20d7`, all 19 checks green
+  (python 3.11/3.12, npm-pack, native-wheel-matrix on 4 os, native-python on 3
+  arch, rust, node, web, windows, sql-dialects, python-wheel, docs build,
+  scale-gate, sync-check). `tests/test_release.py` follows the rendered lane -
+  the tag must equal the packaged version, a branch dispatch passes, each
+  publisher job proves its own registry, and `verify` is the two-leg ladder - so
+  the five assertions that held the hand edit are gone. `releases.json` was
+  regenerated after the changelog entry (the check compares content, not the
+  timestamps the generator stamps). Still open, and it is not this PR's to
+  prove: the lane's own dry-run dispatch (`mode: dry-run` publishes nothing,
+  fetches no credential, reaches no proof) and the first real cut. Depends on
+  `coreforge#240` landing first - `tagTrigger`/`environments` are its knobs.
+- The pin is the last hand on the wheel: `package.json` still declares
+  `coreforge: 1.8.1`, and 1.8.1 has no `tagTrigger`/`environments`, so a
+  `coreforge publish declare` run from the pinned tool would strip both back
+  out - the destructive path, one version removed. 1.8.4 is not on the registry
+  yet (checked: the highest published is 1.8.3, which has the knobs but not this
+  branch's fixes). Order: merge `coreforge#240`, cut coreforge 1.8.4, bump this
+  pin to it, re-render (byte-identical), then the dry-run dispatch and the first
+  real cut. The lane file itself does not need the bump to be correct - it is
+  already the rendered bytes - only `declare` does.
 ## 2026-12-16 - Docs, fiction, and accuracy pass
 
 - Fixed the fiction-signature gate hits by replacing unsupported "fastest"

@@ -17,6 +17,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `nlist=1024, nprobe=80` keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14.
   `persist_q8=False` opts out of the int8 scan cache. Report:
   `labs/reports/T226_GRAPH_BATCH.md`.
+- **Graph efficiency profiles (T229).** True SIFT 10M, 8 compact shards,
+  100 queries. `M=8, efConstruction=128, efSearch=256` gives recall 0.978,
+  p50 3.63 ms, p99 5.01 ms, 276 QPS, batch p50 1.25 ms / 803 QPS, 3.69 GB RSS,
+  3.76 GB index, and a 1,534 s build. `M=12, efConstruction=160, efSearch=256`
+  gives recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch p50 1.77 ms /
+  564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
+  profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
+  `labs/reports/T229_GRAPH_PROFILES.md`.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
   segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next
@@ -471,6 +479,33 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The lane is rendered again, end to end.** `publish.yml` had been hand-edited
+  for properties the renderer could not express, so any `coreforge publish
+  declare` would have deleted them. Two of them are now declared instead:
+  `release.tagTrigger` (the lane fires on `v*` and serializes cuts per ref) and
+  `release.environments` (every publisher job is bound to an environment named
+  for its registry, with the dry-run leg on the unprotected `dry-run`
+  environment). `coreforge publish declare` reproduces the lane byte for byte;
+  the native job is the tree's own fragment.
+  Dropped with the hand edit, on purpose: the npm manual-publish gate (a
+  dispatch from a non-tag ref no longer has to find the version live on all four
+  registries), the `check:package` step, and the `scripts/verify_release.py`
+  recheck in `verify` - every publisher job already proves its own registry with
+  `coreforge verify-release`, so the recheck judged the same bytes twice. The
+  `environment.url` links go too: the knob emits the name, and a url is a tree
+  edit that a render would overwrite.
+- **The native lane's fragment is the job again.** `pypi.native.adopter.yml`
+  had drifted from the `publish-pypi-native` job it renders: the job carried
+  `needs: publish`, the `verify-only` gate, a dry-run `environment`, a smoke
+  install, and mode guards on its publish and proof steps, and the fragment
+  carried none of them - so any `coreforge publish declare` would have thrown
+  the job away and produced a lane that published a wheel ahead of the npm
+  job's tag==version gate and proved a registry nothing had reached. The
+  fragment now reproduces the job key for key, and its proof step is declared
+  `x-proof: true` so the renderer composes the dry-run guard instead of the
+  file carrying it by hand. Verified by rendering the lane to a scratch file
+  and diffing the job: identical except that `if:` sorts before `name:` in the
+  lane's own text.
 - **Streaming scale honors probe settings (T208).** `search_shards()` in
   `experiments/stream_scale.py` ignored `--nprobe` and `--candidates` and used
   the index defaults, so a resumed probe could report the wrong plan. It now

@@ -14,6 +14,8 @@ from __future__ import annotations
 import math
 import re
 
+from ..base import numeric_value
+
 INTEGER = "INTEGER"
 REAL = "REAL"
 TEXT = "TEXT"
@@ -139,6 +141,55 @@ def apply_sqlite_affinity(value, declared_type: str):
     if affinity == REAL:
         return _real_value(value)
     return _numeric_value(value)
+
+
+def _cast_integer(value):
+    number = numeric_value(value)
+    if isinstance(number, float):
+        if not math.isfinite(number):
+            return _MAX_INT if number > 0 else _MIN_INT if number < 0 else 0
+        number = int(number)
+    if isinstance(number, int):
+        return max(_MIN_INT, min(_MAX_INT, number))
+    return 0
+
+
+def _cast_real(value):
+    number = numeric_value(value)
+    if isinstance(number, bool):
+        return float(int(number))
+    if isinstance(number, (int, float)):
+        return float(number)
+    return 0.0
+
+
+def _cast_numeric(value):
+    number = numeric_value(value)
+    if isinstance(number, float):
+        if not math.isfinite(number):
+            return number
+        if number.is_integer():
+            return _fit_integer(int(number))
+        return number
+    if isinstance(number, int):
+        return _fit_integer(number)
+    return 0
+
+
+def sqlite_cast(value, declared_type: str):
+    """Apply SQLite CAST semantics, which differ from column affinity."""
+    if value is None:
+        return None
+    affinity = affinity_for(declared_type)
+    if affinity == BLOB:
+        return value
+    if affinity == TEXT:
+        return _text_value(value)
+    if affinity == INTEGER:
+        return _cast_integer(value)
+    if affinity == REAL:
+        return _cast_real(value)
+    return _cast_numeric(value)
 
 
 def sqlite_order(value):
