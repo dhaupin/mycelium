@@ -102,6 +102,23 @@
       },
       "ground_truth": "exact squared L2 over the full base set; normalized vectors make L2 order match cosine",
       "status": "ready"
+    },
+    {
+      "name": "sift10m",
+      "dim": 128,
+      "count": 10000000,
+      "role": "true SIFT 10M from the first 10M BigANN base vectors; external ANN comparability",
+      "source": "http://corpus-texmex.irisa.fr/",
+      "license": "research use; cite the SIFT/BigANN authors",
+      "sha256": "8b2ab2f6a65e5c21c067b7267059cb7a9dfa3212bdc6d0462872d1403497d3ef",
+      "download": "first 10,000,000 vectors of ftp://ftp.irisa.fr/local/texmex/corpus/bigann_base.bvecs.gz (132 B/vector, streamed)",
+      "split": {
+        "train": "first 10M base vectors",
+        "query": "first 100 bigann_query.bvecs queries",
+        "neighbors": "exact squared L2 computed over the 10M subset"
+      },
+      "ground_truth": "exact squared L2 over the 10M subset",
+      "status": "ready"
     }
   ]
 }
