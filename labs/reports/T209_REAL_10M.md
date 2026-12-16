@@ -43,6 +43,7 @@ E8-IVF probe sweep, 9,990,000 vectors, 96D, eight compact shards, 100 queries:
 | 32 | **0.992** | **27.12** | **33.29** | **75.09** | **14.95** | 4,225.7 |
 | 64 | 0.994 | 47.50 | 56.97 | 101.50 | 11.27 | 4,225.4 |
 | 128 | 0.994 | 86.91 | 95.27 | 138.22 | 7.86 | 4,224.9 |
+| flat (exact) | 0.995 | 227.46 | 230.59 | 251.61 | 4.06 | 2,628.5 |
 
 Build: 710.0 s for all eight shards; warm: 308.4 s; snapshot 1,821,092,198 B
 (1.82 GB); peak search RSS 4,225.7 MB under the 6,000 MB guard. `--resume`
@@ -59,10 +60,28 @@ production SLO.
 
 ## Flat control
 
-Pending the flat build on the same corpus. The T207 10M Gaussian flat control
-measured 0.9930 recall at p50 192.77 ms; this corpus is larger in dimension and
-has a different distribution, so the flat number must be measured here rather
-than copied.
+The flat float32 control on the same 9.99M x 96 corpus measured recall 0.995 at
+p50 227.46 ms, p95 230.59 ms, p99 251.61 ms, 4.06 QPS, 2,628.5 MB RSS, a
+1,407,829,283 B snapshot, 509.7 s build, and 111.8 s warm.
+
+Compared with flat, `e8ivf` nprobe 32 is **8.4x faster at p50** and **3.35x
+faster at p99** for a 0.003 recall loss. nprobe 64 is 4.8x faster at p50 for a
+0.001 loss. The IVF snapshot is 1.29x larger and search RSS is 1.61x higher
+(4.23 GB versus 2.63 GB), still under the 6 GB guard.
+
+## Reading
+
+- The real 10M corpus behaves like a clustered ANN workload, unlike the T208
+  Gaussian probe. Low-probe recall is usable and the curve has a clear knee.
+- **nprobe 32 is the candidate default for this corpus**: 0.992 recall at
+  27.12 ms p50 / 75.09 ms p99 on four cores. nprobe 64 is the higher-recall
+  option at 47.50 ms p50 / 101.50 ms p99.
+- The e8ivf p99 is still above a 20 ms service SLO. This is a single-process,
+  four-core local probe; concurrency and durable-host measurements remain
+  separate.
+- Deep-image is a real 10M corpus, but it is **not SIFT**. The vectors are
+  normalized, so exact L2 order matches cosine; every receipt says `deep10m`
+  and the report keeps the caveat.
 
 ## Limits
 

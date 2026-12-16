@@ -55,6 +55,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   Receipts: `labs/data/stream_10m_sandbox.json` and
   `labs/data/stream_10m_sandbox_resume.json`; report:
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`.
+- **Real 9.99M corpus ANN probe (T209).** `stream_scale --corpus deep10m`
+  adds the `deep-image-96-angular` corpus (9,990,000 x 96, real image
+  embeddings; normalized vectors, so L2 order matches cosine). Eight compact
+  shards, `e8ivf` `nlist=256`, 100 queries: nprobe 8/16/32/64/128 measured
+  recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms.
+  The flat float32 control measured 0.995 at p50 227.46 ms, so nprobe 32 is
+  8.4x faster at p50 for a 0.003 recall loss. Build peaked at 4.23 GB under a
+  6 GB guard. Report: `labs/reports/T209_REAL_10M.md`.
 - **SQL dialect completion (C8).** PostgreSQL adds `INSERT ... ON CONFLICT`,
   `ILIKE`, `SELECT DISTINCT ON`, JSON1 operators, window functions, aggregate
   `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`,
