@@ -264,7 +264,7 @@ def _payload_field(expression, table) -> str | None:
         return None
     name = expression.name.split(".")[-1]
     lowered = name.lower()
-    hidden = {table.key.lower()}
+    hidden = {name.lower() for name in table.primary_key()}
     if table.vector is not None:
         hidden.add(table.vector.lower())
     if lowered in hidden:

@@ -943,3 +943,41 @@ writes are single-database and non-transactional with the primary snapshot, so
 they are not SQLite's multi-database atomic commit. The reserved `\x1f`
 separator is rejected in the unprefixed table so a user key cannot collide with
 a prefixed table key.
+
+## ADR-62 - Composite SQLite keys use a typed structured storage key
+
+Context: ADR-61 stored one primary-key column per SQLite table and rejected
+composite primary keys. The next compatibility gap was `PRIMARY KEY (a, b)`
+and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Faking a composite key by
+joining values with the table separator would collide when a value contains
+that separator, and it would lose the value types needed for comparisons.
+
+Decision:
+
+1. Add `Table.key_columns`; `Table.primary_key()` returns it, or `(key,)` for
+   existing single-key tables.
+2. Encode a composite storage key as `\x1e` plus a compact JSON array of typed
+   components: `["s", value]`, `["i", value]`, `["f", value]`,
+   `["b", 0|1]`, `["x", base64]`, or `["n"]`. Single-key storage keys stay
+   byte-identical (`str(value)`).
+3. Rebuild primary-key columns from the storage key on read so scans and
+   `SELECT *` can project them; the stored payload omits them.
+4. Write schema version 3 with `key_columns`. Read version 1 and 2 schemas as
+   `[key]`; do not rewrite their storage keys. A schema with a duplicate or
+   missing key column fails closed.
+5. Validate composite foreign keys at DDL time: the child column count must
+   match the parent primary key, and the parent columns must name the parent
+   primary key in order. `MATCH` stays parsed and ignored.
+6. Apply composite `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+   `SET DEFAULT` on delete and update. `PRAGMA table_info` reports the primary
+   key ordinal, and `PRAGMA foreign_key_list` reports one row per key column.
+
+Why: a typed structured key is deterministic, collision-free, and readable
+without a second index. It preserves single-key snapshots and does not add a
+second storage engine or a SQLite file-format claim.
+
+Consequences: composite keys are longer than a joined string and are opaque to
+users; that is acceptable because the storage key is hidden. `rowid` displays
+the first primary-key component for a composite key. Self-referential
+`ON UPDATE` actions still fail closed. `INSERT OR REPLACE` still does not run
+parent-side delete actions for the replaced row.

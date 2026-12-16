@@ -1397,7 +1397,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ16: the SQLite dialect is registered, the 48-case corpus passes 48/48,
+- SQ0-SQ20: the SQLite dialect is registered, the 48-case corpus passes 48/48,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
   without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
@@ -1445,7 +1445,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. SQ12 adds durable
   documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ16
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ20
   are closed; no SQLite roadmap item is active.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
@@ -1575,3 +1575,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   loads it. The tracked source is `horcrux/hypha-p_mycelium-lattice-2026.svg`;
   the 2026-12-15 refresh is SHA-256
   `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`.
+- SQ20: SQLite composite primary and foreign keys. `Table.key_columns` and
+  `Table.primary_key()` are the source of truth; `key` stays the first column
+  for compatibility. Composite storage keys are `\x1e` plus a compact typed
+  JSON array (`s/i/f/b/x/n`), not delimiter-joined text. Schema version 3 writes
+  `key_columns`; v1/v2 schemas load as `[key]` and keep their storage keys.
+  `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b) REFERENCES p(a, b)` work through
+  insert/update/delete/reopen, `ON DELETE`/`ON UPDATE` actions, deferred checks,
+  `ON CONFLICT`, and `PRAGMA table_info`/`foreign_key_list`. `rowid` displays
+  the first key component. Tests: `tests/test_sqlite_composite_keys.py`; docs:
+  `docs/SQL.md`, ADR-62.

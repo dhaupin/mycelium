@@ -148,9 +148,10 @@ send the same JSON text through `$1`.
   `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
   (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares a
   table schema and persists it in `<database>.schema.json`; DDL inside a
-  transaction fails with `0A000`. A table needs one text or integer primary
-  key; a vector column is optional. SQLite schema version 2 can hold multiple
-  tables in one snapshot, each with an isolated key prefix.
+  transaction fails with `0A000`. A table needs one or more text or integer
+  primary-key columns; composite primary keys are supported. A vector column
+  is optional. SQLite schema version 3 can hold multiple tables in one
+  snapshot, each with an isolated key prefix.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
   `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
   `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
@@ -492,8 +493,9 @@ case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
 with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
 first in ascending order, matching SQLite.
 
-DDL is shared across the three dialects. A table needs one text or integer
-primary key and one vector column; `NOT NULL` is enforced for declared columns.
+DDL is shared across the three dialects. A table needs one or more text or
+integer primary-key columns and an optional vector column; `NOT NULL` is
+enforced for declared columns.
 The declared schema is stored in `<database>.schema.json`, so an empty table
 survives a reopen. The sidecar is not inside the snapshot; copy it with the
 database when moving or backing up a SQLite-schema database. `CREATE TABLE`
@@ -502,12 +504,13 @@ fails with SQLSTATE `42P07`. `DROP TABLE` deletes that table's rows and writes
 the schema sidecar, so the table stays gone after a reopen. DDL inside a
 transaction fails with SQLSTATE `0A000`.
 
-Schema version 2 stores a `tables` list. The original `documents` table keeps
+Schema version 3 stores a `tables` list. The original `documents` table keeps
 prefix `""`; a new table `notes` uses prefix `"notes\x1f"`. The separator is
 reserved in the unprefixed table and a key containing it fails with SQLSTATE
 `22023`. A vectorless table stores a hidden zero vector because every
-Mycelium record has one; `SELECT *` does not expose it. Version 1 schemas still
-load as one unprefixed table.
+Mycelium record has one; `SELECT *` does not expose it. Version 1 and version 2
+schemas still load as single-key tables; a missing `key_columns` list means
+`[key]`, so their storage keys do not change.
 
 SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
 `sqlite_schema` expose the catalog tables and their implicit `<table>_pkey`
@@ -669,10 +672,41 @@ Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
 `SET DEFAULT`; `SET DEFAULT` uses the declared column default, or `NULL` when
 none exists. `ON UPDATE` actions run when a parent primary key changes.
 `DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
-`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end.
-Composite foreign keys and `MATCH` semantics are not implemented. A foreign key
-must target the parent primary key, and a missing parent table fails closed.
-Self-referential `ON UPDATE` actions fail closed.
+`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A
+foreign key must target the parent primary key, and a missing parent table
+fails closed. Self-referential `ON UPDATE` actions fail closed. `MATCH` is
+parsed and ignored, matching SQLite's own behavior.
+
+Composite keys use a structured storage key, not concatenated text. The hidden
+key is `\x1e` plus a compact JSON array of typed components
+(`["s", ...]`, `["i", ...]`, `["f", ...]`, `["b", ...]`, `["x", ...]`,
+`["n"]`), so a value containing the table separator cannot collide with
+another row. The primary-key columns remain in the payload and are projected
+back on read. `INSERT`, `UPDATE`, `DELETE`, `ON CONFLICT`, `rowid` display,
+`PRAGMA table_info` ordinals, and `PRAGMA foreign_key_list` all understand the
+composite key:
+
+```sql
+CREATE TABLE parts (
+    sku TEXT,
+    region TEXT,
+    name TEXT,
+    PRIMARY KEY (sku, region)
+);
+
+CREATE TABLE shipments (
+    id TEXT PRIMARY KEY,
+    sku TEXT,
+    region TEXT,
+    FOREIGN KEY (sku, region) REFERENCES parts(sku, region)
+        ON DELETE CASCADE ON UPDATE CASCADE
+);
+```
+
+Composite primary keys reject `AUTOINCREMENT` and any missing key component
+with `23502`. Duplicate composite keys fail with `23505`. A composite foreign
+key must name every parent primary-key column in the same order; a shorter,
+longer, or reordered target fails with `0A000`.
 
 `ATTACH DATABASE` opens another Mycelium snapshot read-write. DML and DDL work
 through the schema prefix, but attached writes are rejected inside a
@@ -688,7 +722,8 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
 `labs/reports/SQ11_ATTACH_DATABASE.md`,
 `labs/reports/SQ12_PRAGMA_SETTERS.md`,
-`labs/reports/SQ13_PRAGMA_SEMANTICS.md`, and
+`labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
+`labs/reports/SQ20_COMPOSITE_KEYS.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
 `labs/PRD_SQLITE_PRAGMAS.md`.
 

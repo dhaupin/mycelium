@@ -1,7 +1,7 @@
 # PRD - SQLite PRAGMA semantics and relational tables
 
-Status: implemented in the working tree. This is the durable multi-session
-contract for the "make PRAGMAs real" lane.
+Status: implemented; SQ20 closes the composite-key gap. This is the durable
+multi-session contract for the "make PRAGMAs real" lane.
 
 ## Intent
 
@@ -24,8 +24,9 @@ The lane is deliberately narrow:
 - No SQLite file-format compatibility. The store remains `MYCS` snapshots.
 - No byte-level rollback journal, WAL-index, shared-memory, or checkpoint
   protocol parity.
-- No composite foreign keys in this slice; they need a composite storage key.
 - No `MATCH` semantics. `MATCH` is parsed and ignored, as before.
+- Composite keys use the SQ20 structured storage key; they are not faked with
+  concatenated text.
 - No byte-level SQLite rollback journal or SQLite file format.
 - Attached databases accept DML and DDL, but only one database at a time. They
   are not transactional with the primary database; see below.
@@ -132,9 +133,11 @@ Enforcement points:
 
 Limitations:
 
-- One column per foreign key. Composite foreign keys need a composite storage
-  key and remain a separate slice.
-- The parent target must be the parent table's primary key.
+- The parent target must be the parent table's primary key. Composite foreign
+  keys are supported when they name every parent primary-key column in order.
+- Composite keys use a `\x1e`-prefixed typed JSON array as the hidden storage
+  key; primary-key columns stay in the payload. A missing `key_columns` in a
+  v1/v2 schema means `[key]`, so existing storage keys do not move.
 - Self-referential `ON UPDATE` actions fail closed; self-referential delete
   actions work.
 - A parent delete or update is enforced only when the parent and child are in
@@ -147,9 +150,10 @@ Limitations:
 
 ## Relational storage
 
-Schema sidecar version 2 stores a `tables` list instead of one `table` object.
-Each table keeps its own key, vector, columns, indexes, foreign keys, and
-storage prefix.
+Schema sidecar version 3 stores a `tables` list instead of one `table` object.
+Each table keeps its own key, optional `key_columns`, vector, columns, indexes,
+foreign keys, and storage prefix. A version 1 or 2 sidecar loads with
+`key_columns = [key]`, so existing keys do not move.
 
 - The original `documents` table keeps prefix `""`, so existing snapshots and
   keys remain readable.
@@ -197,21 +201,22 @@ The foreign-key lane covers DDL parsing, schema persistence, self-references,
 cross-table references, attached parents, `foreign_key_list`,
 `foreign_key_check`, `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`,
 `SET DEFAULT`, `ON UPDATE` actions, deferred commit checks, literal column
-defaults, `NOT NULL` conflicts, transaction visibility, rollback, and
-fail-closed composite/non-primary targets. The attach lane covers writable DML
+defaults, `NOT NULL` conflicts, transaction visibility, rollback, composite
+keys, and fail-closed non-primary targets. The attach lane covers writable DML
 and DDL, transaction rejection, and fail-closed attached views/triggers.
 
 ## Evidence
 
 - `tests/test_sqlite_pragmas.py`: 11 passed.
-- `tests/test_sqlite_foreign_keys.py`: 22 passed.
+- `tests/test_sqlite_foreign_keys.py`: 24 passed.
 - `tests/test_sqlite_attach.py`: 14 passed.
 - `tests/test_sqlite_ddl.py`: 10 passed.
-- Focused SQL suite: 57 passed.
-- Full Python suite: 1262 passed.
+- `tests/test_sqlite_composite_keys.py`: 7 passed.
+- Focused SQL suite: 97 passed.
+- Full Python suite: 1271 passed.
 - SQLite corpus: 48/48 after changing the old "requires vector" case to
   "requires primary key".
-- SQLite plan: 48 cases, 129 steps, 0 planned, 16 implemented, 5 unsupported.
+- SQLite plan: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 
@@ -242,15 +247,16 @@ The session tracker held eight items. Logical mapping:
 | `journal_mode` storage policy | done |
 | `foreign_keys` parsing and enforcement | done for the documented subset |
 | Cross-table storage prerequisite | done (schema v2 prefixes) |
+| Composite primary/foreign keys | done (SQ20; schema v3 `key_columns`) |
 | Test lane per setting | done |
 | `/labs` documentation | this PRD plus the SQ13 report |
 | Pipeline check (PostgreSQL/MySQL/SQLite) | unchanged; all three corpora remain in CI |
 
 ## Next session
 
-1. Add composite primary and foreign keys. This needs a composite storage key
-   and a migration for the single-key table layout; do not fake it with a
-   concatenated text key.
+1. ~~Add composite primary and foreign keys.~~ Done in SQ20: `key_columns`,
+   schema v3, a `\x1e` typed JSON storage key, v1/v2 read compatibility, and
+   composite FK actions. Tests: `tests/test_sqlite_composite_keys.py`.
 2. Decide whether `INSERT OR REPLACE` should run parent-side delete actions.
 3. Add a D1/HTTP test that opens a multi-table schema and exercises a FK.
 4. Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently

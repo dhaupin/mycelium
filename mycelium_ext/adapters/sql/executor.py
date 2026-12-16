@@ -9,7 +9,9 @@ rejected with a clear error rather than being approximated.
 
 from __future__ import annotations
 
+import base64
 import json
+import numbers
 import os
 import re
 import time
@@ -93,6 +95,7 @@ from .parser import (
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
 _WINDOW_PREFIX = "\x00window:"
 TABLE_SEPARATOR = "\x1f"
+COMPOSITE_KEY_PREFIX = "\x1e"
 
 
 @dataclass(frozen=True)
@@ -307,6 +310,72 @@ def _value_key(value):
     return (type(value).__name__, value)
 
 
+def _encode_key_component(value):
+    if value is None:
+        return ["n"]
+    if isinstance(value, bool):
+        return ["b", 1 if value else 0]
+    if isinstance(value, numbers.Integral):
+        return ["i", str(int(value))]
+    if isinstance(value, numbers.Real):
+        return ["f", repr(float(value))]
+    if isinstance(value, (bytes, bytearray)):
+        return ["x", base64.b64encode(bytes(value)).decode("ascii")]
+    return ["s", str(value)]
+
+
+def _key_token(value):
+    if value is None:
+        return ("n",)
+    if isinstance(value, bool):
+        return ("b", bool(value))
+    if isinstance(value, numbers.Integral):
+        return ("i", int(value))
+    if isinstance(value, numbers.Real):
+        return ("f", float(value))
+    if isinstance(value, (bytes, bytearray)):
+        return ("x", bytes(value))
+    return ("s", str(value))
+
+
+def _decode_key_component(payload):
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("bad composite key component")
+    tag = payload[0]
+    if tag == "n" and len(payload) == 1:
+        return None
+    if len(payload) != 2:
+        raise ValueError("bad composite key component")
+    value = payload[1]
+    if tag == "b" and value in (0, 1):
+        return bool(value)
+    if tag == "i" and isinstance(value, str):
+        return int(value)
+    if tag == "f" and isinstance(value, str):
+        return float(value)
+    if tag == "x" and isinstance(value, str):
+        return base64.b64decode(value, validate=True)
+    if tag == "s" and isinstance(value, str):
+        return value
+    raise ValueError("bad composite key component")
+
+
+def _encode_composite_key(values) -> str:
+    payload = [_encode_key_component(value) for value in values]
+    return COMPOSITE_KEY_PREFIX + json.dumps(
+        payload, separators=(",", ":"), ensure_ascii=False
+    )
+
+
+def _decode_composite_key(key: str):
+    if not key.startswith(COMPOSITE_KEY_PREFIX):
+        raise ValueError("bad composite key")
+    payload = json.loads(key[len(COMPOSITE_KEY_PREFIX) :])
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("bad composite key")
+    return tuple(_decode_key_component(item) for item in payload)
+
+
 def _unique_values(values):
     seen = set()
     unique = []
@@ -403,8 +472,10 @@ def _sqlite_declared_type(column: Column) -> str:
 
 def _sqlite_create_sql(table: Table) -> str:
     definitions = []
+    primary_key = table.primary_key()
+    composite = len(primary_key) > 1
     for column in table.columns:
-        if column.name == table.key:
+        if not composite and column.name == table.key:
             declaration = (
                 "INTEGER PRIMARY KEY AUTOINCREMENT"
                 if table.autoincrement
@@ -414,9 +485,12 @@ def _sqlite_create_sql(table: Table) -> str:
             declaration = "BLOB"
         else:
             declaration = _sqlite_declared_type(column)
-            if not column.nullable:
+            if not column.nullable or column.name in primary_key:
                 declaration += " NOT NULL"
         definitions.append(f'"{column.name}" {declaration}')
+    if composite:
+        columns = ", ".join(f'"{name}"' for name in primary_key)
+        definitions.append(f"PRIMARY KEY ({columns})")
     sql = f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
     if table.without_rowid:
         sql += " WITHOUT ROWID"
@@ -1008,9 +1082,11 @@ class Engine:
         else:
             prefix = f"{name.lower()}{TABLE_SEPARATOR}"
         columns = []
-        key = None
+        key_columns = []
+        key_types = []
         vector = None
-        autoincrement = False
+        explicit_autoincrement = False
+        integer_key = False
         seen = set()
         for definition in statement.columns:
             if definition.name.lower() in seen:
@@ -1029,23 +1105,18 @@ class Engine:
                     raise SQLError(
                         "AUTOINCREMENT requires an INTEGER primary key", "0A000"
                     )
-                autoincrement = True
+                explicit_autoincrement = True
             if definition.primary_key:
-                if key is not None:
-                    raise SQLError("table has more than one primary key", "42601")
                 if data_type not in ("text", "bigint"):
                     raise SQLError(
                         "primary key must be TEXT or INTEGER", "0A000"
                     )
-                if data_type == "bigint" and not definition.autoincrement:
+                if data_type == "bigint":
                     declared = definition.data_type.lower().split("(", 1)[0].strip()
                     if declared in ("serial", "bigserial") or self.dialect.name == "sqlite":
-                        autoincrement = True
-                    else:
-                        raise SQLError(
-                            "INTEGER primary keys require AUTOINCREMENT", "0A000"
-                        )
-                key = definition.name
+                        integer_key = True
+                key_columns.append(definition.name)
+                key_types.append(data_type)
                 nullable = False
             if data_type == "vector":
                 if vector is not None:
@@ -1071,15 +1142,29 @@ class Engine:
                     definition.has_default,
                 )
             )
-        if key is None:
+        if not key_columns:
             raise SQLError("CREATE TABLE needs a primary key", "42601")
+        if len(key_columns) > 1 and explicit_autoincrement:
+            raise SQLError(
+                "AUTOINCREMENT requires a single-column primary key", "0A000"
+            )
+        autoincrement = False
+        if len(key_columns) == 1:
+            if explicit_autoincrement:
+                autoincrement = True
+            elif key_types[0] == "bigint":
+                if not integer_key:
+                    raise SQLError(
+                        "INTEGER primary keys require AUTOINCREMENT", "0A000"
+                    )
+                autoincrement = True
         if statement.without_rowid and autoincrement:
             raise SQLError(
                 "WITHOUT ROWID cannot be combined with AUTOINCREMENT", "0A000"
             )
         table = Table(
             statement.table.split(".")[-1],
-            key,
+            key_columns[0],
             vector,
             target_db.dim,
             columns,
@@ -1087,21 +1172,11 @@ class Engine:
             without_rowid=statement.without_rowid,
             autoincrement=autoincrement,
             prefix=prefix,
+            key_columns=tuple(key_columns),
         )
         for definition in statement.foreign_keys:
-            if len(definition.columns) != 1:
-                raise SQLError(
-                    "composite foreign keys are not supported", "0A000"
-                )
-            if len(definition.parent_columns) > 1:
-                raise SQLError(
-                    "composite foreign keys are not supported", "0A000"
-                )
-            self._column(table, definition.columns[0])
-            if definition.parent_columns:
-                parent_column = definition.parent_columns[0]
-            else:
-                parent_column = ""
+            for column_name in definition.columns:
+                self._column(table, column_name)
             is_self = "." not in definition.parent and (
                 definition.parent.lower() == table.name.lower()
             )
@@ -1116,21 +1191,36 @@ class Engine:
                     )
                 except KeyError:
                     parent_table = None
+            parent_columns = ()
             if parent_table is not None:
-                if not parent_column:
-                    parent_column = parent_table.key
-                parent_column_obj = self._column(parent_table, parent_column)
-                if parent_column_obj.name != parent_table.key:
+                parent_key = parent_table.primary_key()
+                parent_columns = (
+                    tuple(definition.parent_columns)
+                    if definition.parent_columns
+                    else parent_key
+                )
+                if len(parent_columns) != len(definition.columns):
+                    raise SQLError(
+                        "foreign key column count must match the parent primary key",
+                        "0A000",
+                    )
+                normalized = tuple(
+                    self._column(parent_table, name).name for name in parent_columns
+                )
+                if tuple(name.lower() for name in normalized) != tuple(
+                    name.lower() for name in parent_key
+                ):
                     raise SQLError(
                         "foreign keys must reference the parent primary key",
                         "0A000",
                     )
+                parent_columns = normalized
             table.foreign_keys.append(
                 ForeignKey(
                     definition.name,
                     tuple(definition.columns),
                     definition.parent,
-                    (parent_column,) if parent_column else (),
+                    parent_columns,
                     definition.on_delete,
                     definition.on_update,
                     definition.deferrable,
@@ -1314,7 +1404,7 @@ class Engine:
                     f"duplicate column in index: {column.name}", "42701"
                 )
             columns.append(column.name)
-        if statement.unique and tuple(columns) != (table.key,):
+        if statement.unique and tuple(columns) != table.primary_key():
             raise SQLError(
                 "unique indexes are limited to the primary key", "0A000"
             )
@@ -1430,23 +1520,57 @@ class Engine:
         except KeyError:
             return None
         payload = payload if isinstance(payload, dict) else {}
-        row = {
-            **payload,
-            table.key: self._display_key(table, key),
-        }
+        row = {**payload}
+        self._apply_key(table, row, key)
         if table.vector is not None:
             row[table.vector] = vector
         for column in table.columns:
             row.setdefault(column.name, None)
         return row
 
-    def _display_key(self, table: Table, key: str):
+    def _scalar_key(self, table: Table, key: str):
         try:
-            if table.column(table.key).data_type == "bigint":
+            if table.column(table.primary_key()[0]).data_type == "bigint":
                 return int(key)
         except (KeyError, TypeError, ValueError):
             pass
         return key
+
+    def _key_values(self, table: Table, key: str):
+        if len(table.primary_key()) == 1:
+            return (self._scalar_key(table, key),)
+        return _decode_composite_key(str(key))
+
+    def _key_from_values(self, table: Table, values) -> str:
+        values = tuple(values)
+        if len(values) != len(table.primary_key()):
+            raise ValueError("wrong number of primary-key values")
+        if len(values) == 1:
+            return str(values[0])
+        return _encode_composite_key(values)
+
+    def _row_key(self, table: Table, row: dict) -> str:
+        return self._key_from_values(
+            table, tuple(row.get(name) for name in table.primary_key())
+        )
+
+    def _apply_key(self, table: Table, row: dict, key: str) -> None:
+        for name, value in zip(table.primary_key(), self._key_values(table, key)):
+            row[name] = value
+
+    def _display_key(self, table: Table, key: str):
+        values = self._key_values(table, key)
+        return values[0] if len(values) == 1 else values
+
+    def _key_label(self, table: Table, key: str) -> str:
+        values = self._key_values(table, key)
+        if len(values) == 1:
+            return str(values[0])
+        return "(" + ", ".join(str(value) for value in values) + ")"
+
+    def _rowid_value(self, table: Table, key: str):
+        display = self._display_key(table, key)
+        return display[0] if isinstance(display, tuple) else display
 
     def _storage_key(self, table: Table, key) -> str:
         return f"{table.prefix}{key}"
@@ -1471,19 +1595,29 @@ class Engine:
         except KeyError:
             return None
 
-    def _foreign_key_parent_column(self, table: Table, foreign_key: ForeignKey):
+    def _foreign_key_parent_columns(
+        self, table: Table, foreign_key: ForeignKey
+    ) -> tuple[Table | None, tuple[str, ...]]:
         parent = self._foreign_key_parent(table, foreign_key)
-        if foreign_key.parent_columns:
-            return parent, foreign_key.parent_columns[0]
         if parent is None:
-            return None, None
-        return parent, parent.key
+            return None, ()
+        parent_key = parent.primary_key()
+        columns = foreign_key.parent_columns or parent_key
+        if len(columns) != len(foreign_key.columns) or len(columns) != len(parent_key):
+            raise SQLError(
+                "foreign key column count must match the parent primary key", "0A000"
+            )
+        normalized = tuple(self._column(parent, name).name for name in columns)
+        if tuple(name.lower() for name in normalized) != tuple(
+            name.lower() for name in parent_key
+        ):
+            raise SQLError(
+                "foreign keys must reference the parent primary key", "0A000"
+            )
+        return parent, normalized
 
-    def _foreign_key_value(self, row: dict, foreign_key: ForeignKey):
-        value = row.get(foreign_key.columns[0])
-        if value is None:
-            return None
-        return str(value)
+    def _foreign_key_values(self, row: dict, foreign_key: ForeignKey):
+        return tuple(row.get(name) for name in foreign_key.columns)
 
     def _foreign_key_parent_exists(
         self,
@@ -1492,24 +1626,29 @@ class Engine:
         row: dict,
         pending: dict | None = None,
     ) -> bool:
-        parent, parent_column = self._foreign_key_parent_column(table, foreign_key)
-        if parent is None or parent_column is None:
+        parent, parent_columns = self._foreign_key_parent_columns(table, foreign_key)
+        if parent is None:
             raise SQLError(
                 f"foreign key parent table does not exist: {foreign_key.parent}",
                 "42P01",
             )
-        if parent_column != parent.key:
-            raise SQLError(
-                "foreign keys must reference the parent primary key", "0A000"
-            )
-        value = self._foreign_key_value(row, foreign_key)
-        if value is None:
+        values = self._foreign_key_values(row, foreign_key)
+        if any(value is None for value in values):
             return True
-        if pending is not None and parent is table and value in pending:
+        coerced = []
+        for column_name, value in zip(parent_columns, values):
+            column = parent.column(column_name)
+            coerced.append(
+                self.adapter.coerce_value(
+                    value, column.data_type, column.declared_type
+                )
+            )
+        parent_key = self._key_from_values(parent, coerced)
+        if pending is not None and parent is table and parent_key in pending:
             return True
         source = parent.db or self.db
         try:
-            source.get(self._storage_key(parent, value))
+            source.get(self._storage_key(parent, parent_key))
         except KeyError:
             return False
         return True
@@ -1530,10 +1669,10 @@ class Engine:
             if self._foreign_key_deferred(foreign_key):
                 continue
             if not self._foreign_key_parent_exists(table, foreign_key, row, pending):
-                column = foreign_key.columns[0]
+                columns = ", ".join(foreign_key.columns)
                 raise SQLError(
                     "FOREIGN KEY constraint failed: "
-                    f"{table.name}.{column} -> {foreign_key.parent}",
+                    f"{table.name}.({columns}) -> {foreign_key.parent}",
                     "23503",
                 )
 
@@ -1553,13 +1692,21 @@ class Engine:
         seen = {(table.name.lower(), str(key)) for key in keys}
         pending = [str(key) for key in keys]
 
+        def matches(row: dict, foreign_key: ForeignKey, parent_values) -> bool:
+            values = self._foreign_key_values(row, foreign_key)
+            if any(value is None for value in values):
+                return False
+            return tuple(_key_token(value) for value in values) == tuple(
+                _key_token(value) for value in parent_values
+            )
+
         def visit(parent: Table, parent_key: str) -> None:
+            parent_values = self._key_values(parent, parent_key)
             for child, foreign_key in self._foreign_key_child_tables(parent):
-                column = foreign_key.columns[0]
                 for row in self._collection_rows(child):
-                    if str(row.get(column)) != str(parent_key):
+                    if not matches(row, foreign_key, parent_values):
                         continue
-                    child_key = str(row[child.key])
+                    child_key = self._row_key(child, row)
                     if child is parent and child_key == parent_key:
                         continue
                     identity = (child.name.lower(), child_key)
@@ -1567,9 +1714,10 @@ class Engine:
                         continue
                     action = foreign_key.on_delete
                     if action in ("NO ACTION", "RESTRICT"):
+                        columns = ", ".join(foreign_key.columns)
                         raise SQLError(
                             "FOREIGN KEY constraint failed: "
-                            f"{child.name}.{column} -> {parent.name}",
+                            f"{child.name}.({columns}) -> {parent.name}",
                             "23503",
                         )
                     if action == "CASCADE":
@@ -1578,19 +1726,26 @@ class Engine:
                         visit(child, child_key)
                         continue
                     if action in ("SET NULL", "SET DEFAULT"):
-                        column_def = child.column(column)
-                        if not column_def.nullable:
-                            raise SQLError(
-                                "NOT NULL constraint failed: "
-                                f"{child.name}.{column}",
-                                "23502",
-                            )
                         payload = {
                             name: value
                             for name, value in row.items()
-                            if name not in (child.key, child.vector)
+                            if name not in (*child.primary_key(), child.vector)
                         }
-                        payload[column] = None
+                        for column_name in foreign_key.columns:
+                            column_def = child.column(column_name)
+                            value = (
+                                column_def.default
+                                if action == "SET DEFAULT"
+                                and column_def.has_default
+                                else None
+                            )
+                            if not column_def.nullable and value is None:
+                                raise SQLError(
+                                    "NOT NULL constraint failed: "
+                                    f"{child.name}.{column_name}",
+                                    "23502",
+                                )
+                            payload[column_name] = value
                         seen.add(identity)
                         updates.append((child, child_key, row, payload))
 
@@ -1639,7 +1794,9 @@ class Engine:
                         rows.append(
                             (
                                 child.name,
-                                self._display_key(child, str(row[child.key])),
+                                self._display_key(
+                                    child, self._row_key(child, row)
+                                ),
                                 foreign_key.parent,
                                 0,
                             )
@@ -1672,7 +1829,9 @@ class Engine:
         if columns is None:
             return
         target = tuple(self._column(table, name).name for name in columns)
-        if target != (table.key,):
+        if tuple(name.lower() for name in target) != tuple(
+            name.lower() for name in table.primary_key()
+        ):
             raise SQLError("ON CONFLICT target must be the primary key", "0A000")
 
     def _insert(self, statement: InsertStatement, params) -> Result:
@@ -1701,7 +1860,7 @@ class Engine:
                 )
             for name, expression in statement.conflict_assignments:
                 column = self._column(table, name)
-                if column.name == table.key:
+                if column.name in table.primary_key():
                     raise SQLError(
                         "primary key updates are not supported", "0A000"
                     )
@@ -1712,6 +1871,7 @@ class Engine:
             )
         prepared = []
         pending: dict[str, dict] = {}
+        primary_key = table.primary_key()
         for values in statement.rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
@@ -1731,14 +1891,15 @@ class Engine:
                 if (
                     column.name not in row
                     and column.has_default
-                    and column.name not in (table.key, table.vector)
+                    and column.name not in (*primary_key, table.vector)
                 ):
                     row[column.name] = column.default
-            if table.key not in row or row[table.key] is None:
-                if table.autoincrement:
+            missing = [name for name in primary_key if row.get(name) is None]
+            if missing:
+                if table.autoincrement and len(primary_key) == 1:
                     row[table.key] = self._next_key(table, pending)
                 else:
-                    raise SQLError(f"INSERT needs a {table.key} value", "23502")
+                    raise SQLError(f"INSERT needs a {missing[0]} value", "23502")
             if table.declared:
                 for column in table.columns:
                     if not column.nullable and row.get(column.name) is None:
@@ -1750,9 +1911,9 @@ class Engine:
                 table.vector not in row or row[table.vector] is None
             ):
                 raise SQLError(f"INSERT needs an {table.vector} value", "23502")
-            key = row[table.key]
-            if not isinstance(key, str):
-                key = str(key)
+            key = self._key_from_values(
+                table, tuple(row[name] for name in primary_key)
+            )
             if not table.prefix and TABLE_SEPARATOR in key:
                 raise SQLError("key contains the reserved table separator", "22023")
             storage_key = self._storage_key(table, key)
@@ -1760,14 +1921,15 @@ class Engine:
             if existing is None:
                 if statement.on_conflict == "update":
                     existing = self._existing_row(table, key)
-                elif key in target:
+                elif storage_key in target:
                     existing = True
             if existing is not None:
                 if statement.on_conflict == "nothing":
                     continue
                 if not statement.replace_existing and statement.on_conflict != "update":
                     raise SQLError(
-                        f"duplicate key value violates unique constraint: {key}",
+                        "duplicate key value violates unique constraint: "
+                        f"{self._key_label(table, key)}",
                         "23505",
                     )
             if existing is not None and statement.on_conflict == "update":
@@ -1790,7 +1952,7 @@ class Engine:
                 payload = {
                     name: value
                     for name, value in existing.items()
-                    if name not in (table.key, table.vector)
+                    if name not in (*primary_key, table.vector)
                 }
                 for column, expression in conflict_assignments:
                     value = self._eval(
@@ -1813,12 +1975,10 @@ class Engine:
                 payload = {
                     name: value
                     for name, value in row.items()
-                    if name not in (table.key, table.vector)
+                    if name not in (*primary_key, table.vector)
                 }
-            result_row = {
-                **payload,
-                table.key: self._display_key(table, key),
-            }
+            result_row = {**payload}
+            self._apply_key(table, result_row, key)
             if table.vector is not None:
                 result_row[table.vector] = vector
             self._check_foreign_keys(table, result_row, pending)
@@ -1844,7 +2004,7 @@ class Engine:
             )
         if prepared:
             last_key = self._display_storage_key(table, prepared[-1][0])
-            self._last_insert_rowid = self._display_key(table, last_key)
+            self._last_insert_rowid = self._rowid_value(table, last_key)
         self._last_changes = len(prepared)
         if result is not None:
             return result
@@ -1853,14 +2013,19 @@ class Engine:
     def _foreign_key_update_plan(self, table: Table, old_key, new_key):
         updates = []
         seen = set()
+        old_values = self._key_values(table, old_key)
+        new_values = self._key_values(table, new_key)
         for child, foreign_key in self._foreign_key_child_tables(table):
-            column = foreign_key.columns[0]
-            column_def = child.column(column)
             for row in self._collection_rows(child):
-                if str(row.get(column)) != str(old_key):
+                values = self._foreign_key_values(row, foreign_key)
+                if any(value is None for value in values):
                     continue
-                child_key = str(row[child.key])
-                if child is table and child_key == str(old_key):
+                if tuple(_key_token(value) for value in values) != tuple(
+                    _key_token(value) for value in old_values
+                ):
+                    continue
+                child_key = self._row_key(child, row)
+                if child is table and child_key == old_key:
                     raise SQLError(
                         "self-referential ON UPDATE actions are not supported",
                         "0A000",
@@ -1870,19 +2035,24 @@ class Engine:
                     continue
                 action = foreign_key.on_update
                 if action in ("NO ACTION", "RESTRICT"):
+                    columns = ", ".join(foreign_key.columns)
                     raise SQLError(
                         "FOREIGN KEY constraint failed: "
-                        f"{child.name}.{column} -> {table.name}",
+                        f"{child.name}.({columns}) -> {table.name}",
                         "23503",
                     )
                 payload = {
                     name: value
                     for name, value in row.items()
-                    if name not in (child.key, child.vector)
+                    if name not in (*child.primary_key(), child.vector)
                 }
-                if action == "CASCADE":
-                    payload[column] = new_key
-                else:
+                for column_name, new_value in zip(
+                    foreign_key.columns, new_values
+                ):
+                    if action == "CASCADE":
+                        payload[column_name] = new_value
+                        continue
+                    column_def = child.column(column_name)
                     value = (
                         column_def.default
                         if action == "SET DEFAULT" and column_def.has_default
@@ -1890,10 +2060,10 @@ class Engine:
                     )
                     if not column_def.nullable and value is None:
                         raise SQLError(
-                            f"NOT NULL constraint failed: {child.name}.{column}",
+                            f"NOT NULL constraint failed: {child.name}.{column_name}",
                             "23502",
                         )
-                    payload[column] = value
+                    payload[column_name] = value
                 seen.add(identity)
                 updates.append((child, child_key, row, payload))
         return updates
@@ -1903,28 +2073,29 @@ class Engine:
         table = self._write_table(statement.table)
         target = table.db or self.db
         assignments = []
-        key_assignment = None
+        key_assignments = []
+        primary_key = table.primary_key()
+        primary_lookup = {name.lower(): name for name in primary_key}
         for name, expression in statement.assignments:
             column = self._column(table, name)
-            if column.name == table.key:
-                key_assignment = expression
+            if column.name.lower() in primary_lookup:
+                key_assignments.append((column, expression))
             else:
                 assignments.append((column, expression))
-        if not assignments and key_assignment is None:
+        if not assignments and not key_assignments:
             raise SQLError("UPDATE needs at least one assignment", "42601")
         if len({column.name.lower() for column, _ in assignments}) != len(assignments):
             raise SQLError("UPDATE has duplicate columns", "42701")
-        key_column = table.column(table.key)
         prepared = []
         child_updates = []
         old_keys = set()
+        new_keys = set()
         for row in self._collection_rows(table):
             if statement.where is not None and not self._truth(
                 self._eval(statement.where, row, params)
             ):
                 continue
-            key = row[table.key]
-            old_key = str(key)
+            old_key = self._row_key(table, row)
             vector = (
                 np.asarray(row[table.vector], dtype=float)
                 if table.vector is not None
@@ -1933,7 +2104,7 @@ class Engine:
             payload = {
                 name: value
                 for name, value in row.items()
-                if name not in (table.key, table.vector)
+                if name not in (*primary_key, table.vector)
                 and not (self.adapter.has_rowid() and name == "rowid")
             }
             for column, expression in assignments:
@@ -1946,34 +2117,41 @@ class Engine:
                         column.data_type,
                         column.declared_type,
                     )
-            new_key = key
-            if key_assignment is not None:
-                value = self._eval(key_assignment, row, params)
-                new_key = self.adapter.coerce_value(
-                    value, key_column.data_type, key_column.declared_type
+            key_values = {name: row.get(name) for name in primary_key}
+            for column, expression in key_assignments:
+                value = self._eval(expression, row, params)
+                value = self.adapter.coerce_value(
+                    value, column.data_type, column.declared_type
                 )
-                if new_key is None:
+                if value is None:
                     raise SQLError(
-                        f"NOT NULL constraint failed: {table.name}.{table.key}",
+                        f"NOT NULL constraint failed: {table.name}.{column.name}",
                         "23502",
                     )
-                if not isinstance(new_key, str):
-                    new_key = str(new_key)
-                if not table.prefix and TABLE_SEPARATOR in new_key:
+                key_values[column.name] = value
+            new_key = self._key_from_values(
+                table, tuple(key_values[name] for name in primary_key)
+            )
+            if not table.prefix and TABLE_SEPARATOR in new_key:
+                raise SQLError(
+                    "key contains the reserved table separator", "22023"
+                )
+            if new_key != old_key:
+                if (
+                    new_key in old_keys
+                    or new_key in new_keys
+                    or self._existing_row(table, new_key) is not None
+                ):
                     raise SQLError(
-                        "key contains the reserved table separator", "22023"
+                        "duplicate key value violates unique constraint: "
+                        f"{self._key_label(table, new_key)}",
+                        "23505",
                     )
-                if new_key != old_key:
-                    if new_key in old_keys or self._existing_row(table, new_key) is not None:
-                        raise SQLError(
-                            "duplicate key value violates unique constraint: "
-                            f"{new_key}",
-                            "23505",
-                        )
             old_keys.add(old_key)
+            new_keys.add(new_key)
             if table.declared:
                 for column in table.columns:
-                    if column.name == table.key:
+                    if column.name in primary_key:
                         continue
                     value = (
                         vector
@@ -1985,14 +2163,12 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            new_row = {
-                **payload,
-                table.key: self._display_key(table, new_key),
-            }
+            new_row = {**payload}
+            self._apply_key(table, new_row, new_key)
             if table.vector is not None:
                 new_row[table.vector] = vector
             self._check_foreign_keys(table, new_row)
-            if str(new_key) != old_key and self._foreign_keys:
+            if new_key != old_key and self._foreign_keys:
                 child_updates.extend(
                     self._foreign_key_update_plan(table, old_key, new_key)
                 )
@@ -2024,7 +2200,8 @@ class Engine:
                     table, "before", "update", old_row, new_row, params
                 )
             for child, child_key, row, payload in child_updates:
-                new_row = {**payload, child.key: child_key}
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
                 if child.vector is not None:
                     new_row[child.vector] = row[child.vector]
                 self._fire_triggers(
@@ -2062,7 +2239,8 @@ class Engine:
                     table, "after", "update", old_row, new_row, params
                 )
             for child, child_key, row, payload in child_updates:
-                new_row = {**payload, child.key: child_key}
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
                 if child.vector is not None:
                     new_row[child.vector] = row[child.vector]
                 self._fire_triggers(
@@ -2085,7 +2263,7 @@ class Engine:
             ):
                 continue
             rows.append(row)
-            keys.append(row[table.key])
+            keys.append(self._row_key(table, row))
         result = None
         if statement.returning is not None:
             result = self._returning_result(
@@ -2101,7 +2279,8 @@ class Engine:
         for child, child_key, row in cascade_deletes:
             self._fire_triggers(child, "before", "delete", row, None, params)
         for child, child_key, row, payload in cascade_updates:
-            new_row = {**payload, child.key: child_key}
+            new_row = {**payload}
+            self._apply_key(child, new_row, child_key)
             if child.vector is not None:
                 new_row[child.vector] = row[child.vector]
             self._fire_triggers(
@@ -2150,7 +2329,8 @@ class Engine:
         for child, child_key, row in cascade_deletes:
             self._fire_triggers(child, "after", "delete", row, None, params)
         for child, child_key, row, payload in cascade_updates:
-            new_row = {**payload, child.key: child_key}
+            new_row = {**payload}
+            self._apply_key(child, new_row, child_key)
             if child.vector is not None:
                 new_row[child.vector] = row[child.vector]
             self._fire_triggers(child, "after", "update", row, new_row, params)
@@ -3105,17 +3285,13 @@ class Engine:
             if not self._table_key_visible(table, item.key):
                 continue
             payload = item.payload if isinstance(item.payload, dict) else {}
-            display_key = self._display_key(
-                table, self._display_storage_key(table, item.key)
-            )
-            row = {
-                **payload,
-                table.key: display_key,
-            }
+            storage_key = self._display_storage_key(table, item.key)
+            row = {**payload}
+            self._apply_key(table, row, storage_key)
             if table.vector is not None:
                 row[table.vector] = item.vector
             if self.adapter.has_rowid():
-                row["rowid"] = display_key
+                row["rowid"] = self._rowid_value(table, storage_key)
             for column in table.columns:
                 row.setdefault(column.name, None)
             rows.append(self._qualify_row(row, alias))
@@ -3124,17 +3300,13 @@ class Engine:
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
         vector, payload = db.get(match.key)
         payload = payload if isinstance(payload, dict) else {}
-        display_key = self._display_key(
-            table, self._display_storage_key(table, match.key)
-        )
-        row = {
-            **payload,
-            table.key: display_key,
-        }
+        storage_key = self._display_storage_key(table, match.key)
+        row = {**payload}
+        self._apply_key(table, row, storage_key)
         if table.vector is not None:
             row[table.vector] = vector
         if self.adapter.has_rowid():
-            row["rowid"] = display_key
+            row["rowid"] = self._rowid_value(table, storage_key)
         for column in table.columns:
             row.setdefault(column.name, None)
         return self._qualify_row(row, alias)
@@ -3311,17 +3483,13 @@ class Engine:
             if not self._table_key_visible(table, item.key):
                 continue
             payload = item.payload if isinstance(item.payload, dict) else {}
-            display_key = self._display_key(
-                table, self._display_storage_key(table, item.key)
-            )
-            row = {
-                **payload,
-                table.key: display_key,
-            }
+            storage_key = self._display_storage_key(table, item.key)
+            row = {**payload}
+            self._apply_key(table, row, storage_key)
             if table.vector is not None:
                 row[table.vector] = item.vector
             if self.adapter.has_rowid():
-                row["rowid"] = display_key
+                row["rowid"] = self._rowid_value(table, storage_key)
             rows.append(row)
         return rows
 
@@ -4294,6 +4462,10 @@ class Engine:
             table = self._pragma_table(statement.table)
             if table is None:
                 return Result(columns, (), "PRAGMA")
+            primary = {
+                name.lower(): position
+                for position, name in enumerate(table.primary_key(), start=1)
+            }
             rows = tuple(
                 (
                     index,
@@ -4301,7 +4473,7 @@ class Engine:
                     _sqlite_declared_type(column),
                     0 if column.nullable else 1,
                     None,
-                    1 if column.name == table.key else 0,
+                    primary.get(column.name.lower(), 0),
                 )
                 for index, column in enumerate(table.columns)
             )
@@ -4327,24 +4499,29 @@ class Engine:
                 return Result(columns, (), "PRAGMA")
             rows = []
             for position, foreign_key in enumerate(table.foreign_keys):
-                parent, parent_column = self._foreign_key_parent_column(
+                parent, parent_columns = self._foreign_key_parent_columns(
                     table, foreign_key
                 )
-                to_column = parent_column
-                if to_column is None and foreign_key.parent_columns:
-                    to_column = foreign_key.parent_columns[0]
-                rows.append(
-                    (
-                        position,
-                        0,
-                        foreign_key.parent,
-                        foreign_key.columns[0],
-                        to_column,
-                        foreign_key.on_update,
-                        foreign_key.on_delete,
-                        "NONE",
+                if parent is None:
+                    parent_columns = foreign_key.parent_columns
+                for sequence, column in enumerate(foreign_key.columns):
+                    to_column = (
+                        parent_columns[sequence]
+                        if sequence < len(parent_columns)
+                        else None
                     )
-                )
+                    rows.append(
+                        (
+                            position,
+                            sequence,
+                            foreign_key.parent,
+                            column,
+                            to_column,
+                            foreign_key.on_update,
+                            foreign_key.on_delete,
+                            "NONE",
+                        )
+                    )
             return Result(columns, tuple(rows), "PRAGMA")
         if name == "foreign_key_check":
             table = (
@@ -4361,6 +4538,10 @@ class Engine:
             table = self._pragma_table(statement.table)
             if table is None:
                 return Result(columns, (), "PRAGMA")
+            primary = {
+                name.lower(): position
+                for position, name in enumerate(table.primary_key(), start=1)
+            }
             rows = tuple(
                 (
                     index,
@@ -4368,7 +4549,7 @@ class Engine:
                     _sqlite_declared_type(column),
                     0 if column.nullable else 1,
                     None,
-                    1 if column.name == table.key else 0,
+                    primary.get(column.name.lower(), 0),
                     0,
                 )
                 for index, column in enumerate(table.columns)
@@ -4456,7 +4637,7 @@ class Engine:
                         column.name,
                         column.data_type,
                         "YES" if column.nullable else "NO",
-                        "PRI" if column.name == table.key else "",
+                        "PRI" if column.name in table.primary_key() else "",
                         None,
                         "",
                     )

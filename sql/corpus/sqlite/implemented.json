@@ -89,14 +89,20 @@
     {
       "id": "foreign-key-enforcement",
       "status": "done",
-      "reason": "Single-column REFERENCES and FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+      "reason": "Single-column and composite REFERENCES/FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
       "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)"
     },
     {
       "id": "multi-table-storage",
       "status": "done",
-      "reason": "Schema version 2 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes. The original documents table stays unprefixed, vectorless tables are allowed, and version 1 schemas still load.",
+      "reason": "Schema version 3 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes and optional key_columns. The original documents table stays unprefixed, vectorless tables are allowed, and version 1/2 schemas still load.",
       "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)"
+    },
+    {
+      "id": "composite-keys",
+      "status": "done",
+      "reason": "PRIMARY KEY (a, b) and FOREIGN KEY (a, b) REFERENCES parent(a, b) use a \\x1e-prefixed typed JSON storage key. Composite ON DELETE/ON UPDATE actions, deferred checks, ON CONFLICT, rowid display, and PRAGMA table_info/foreign_key_list ordinals are supported. Schema version 3 writes key_columns; v1/v2 schemas load as single-key tables.",
+      "sql": "CREATE TABLE parts (sku TEXT, region TEXT, PRIMARY KEY (sku, region))"
     }
   ]
 }

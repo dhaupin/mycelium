@@ -42,7 +42,7 @@ def test_sqlite_plan_receipt(tmp_path):
     assert receipt["cases"] == {"total": 48, "steps": 129}
     assert receipt["planned"]["total"] == 0
     assert receipt["planned"]["by_gate"] == {}
-    assert receipt["implemented_features"]["total"] == 16
+    assert receipt["implemented_features"]["total"] == 17
     assert receipt["unsupported"]["total"] == 5
     assert receipt["unsupported"]["by_status"] == {"never": 5}
     assert len(receipt["case_ids"]) == len(set(receipt["case_ids"]))
