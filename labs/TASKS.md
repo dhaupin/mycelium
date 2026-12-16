@@ -4080,3 +4080,6 @@ SQ12 setters.
   `check_docs.py` 232 files 0 missing/0 drift; `check_release.py` 0.3.0;
   `generate_releases.py --check` matches; release-lane gate PASS;
   `git diff --check` clean. Soak pid `3684` alive.
+- Added the `docs/fiction` opt-in marker. `coreforge check --all` now runs
+  `FICTION SIGNATURES: PASS (427 files scanned, 4 signatures)` with 39 gates
+  ran and 1 skipped (exit 0); `sync:check` and docs checks still pass.
