@@ -300,7 +300,7 @@ KV, filters, vector search, snapshot
 - C7b (MySQL wire hardening) and SQ0-SQ22 are closed. No SQLite roadmap item is
   active; the remaining file-format/extension items are non-goals.
 - Schema migration is now shared. PostgreSQL and MySQL already accept
-  `ALTER TABLE ... RENAME`; T216 adds corpus and docs for that path and adds
+  `ALTER TABLE ... RENAME`; T220 adds corpus and docs for that path and adds
   shared `DROP INDEX` and `ALTER TABLE ... DROP COLUMN`. SQLite keeps the same
   behavior and corpus coverage.
 - Do not add SQLite syntax to the PostgreSQL or MySQL dialect adapters. The

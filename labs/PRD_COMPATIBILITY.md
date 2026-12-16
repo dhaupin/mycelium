@@ -29,7 +29,7 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
   `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
-- **T216:** shared schema migration is now proven across all three dialects:
+- **T220:** shared schema migration is now proven across all three dialects:
   rename table/column, `DROP INDEX`, and `ALTER TABLE ... DROP COLUMN` with
   dependency checks. Tests: `tests/test_sql_migration.py`.
 - **Do not:** claim full MySQL protocol parity; claim native Supabase/RDS

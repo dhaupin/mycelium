@@ -1,4 +1,4 @@
-# T218 PostgREST-style read slice
+# T222 PostgREST-style read slice
 
 Date: 2026-12-16
 

@@ -35,9 +35,9 @@ goes into `DECISIONS.md`.
 
 ## Current next action
 
-T216-T218 are done: shared schema migration across PostgreSQL, MySQL, and
-SQLite; the MySQL corpus grows to 81 cases; and `GET /rest/v1/{table}` serves
-the PostgREST-style read slice. T219 adds PostgreSQL/MySQL unsupported
+T217-T219 close the release lane; T220-T223 close the SQL compatibility lane.
+T220 adds shared schema migration, T221 grows the MySQL corpus to 81 cases,
+T222 serves the PostgREST-style read slice, and T223 adds unsupported
 manifests, 14 shared cross-dialect cases, and `EXPLAIN` snapshots. No SQL
 compatibility gate is open; the next lane comes from `PRD_INDEX.md`.
 
@@ -54,8 +54,8 @@ run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
 
-SQL lane order: T216 schema-migration parity, T217 MySQL corpus expansion,
-T218 PostgREST-style stage-2 read slice, then T219 unsupported manifests and
+SQL lane order: T220 schema-migration parity, T221 MySQL corpus expansion,
+T222 PostgREST-style stage-2 read slice, then T223 unsupported manifests and
 cross-dialect conformance. C6 is decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,

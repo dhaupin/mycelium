@@ -442,16 +442,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   uploads were the untagged bootstrap: npm `mycelium-db`, PyPI `mycelium-db`,
   PyPI `mycelium-db-native` with three native wheels, and crates.io
   `mycelium-db`. `.github/workflows/publish.yml` is the version-gated
-  multi-registry publish lane; `.github/workflows/release.yml` is the dry-run
-  and build lane. No long-lived registry token. A dry-run dispatch builds and
-  installs all four native wheels (Linux x86_64, Linux aarch64, macOS arm64,
-  Windows x86_64) and skips every publish job. The current release carries all
+  multi-registry publish lane; `.github/workflows/release.yml` is the manual
+  artifact-build lane. No long-lived registry token. A manual dispatch builds
+  and installs all four native wheels (Linux x86_64, Linux aarch64, macOS
+  arm64, Windows x86_64) and publishes nothing. The current release carries all
   four wheels. The GitHub environments `npm`, `pypi`, and `crates-io` exist and
   the publish jobs use them; the Trusted Publishers must point at `publish.yml`
   before the next tag.
   `python scripts/check_published.py` compares all four public projects with
   the local version. First-upload checklist: `labs/reports/first-publish.md`.
-- `npm pack` ships 15 files (library + CLI + shared codec + README/LICENSE);
+- `npm pack` ships 16 files (library + CLI + shared codec + README/LICENSE);
   CI installs the tarball in a clean directory and runs the CLI help. Checkout
   bootstrap is `scripts/npm-bootstrap.cjs`; the phone lane is
   `scripts/ship-from-download.cjs`; `prepublishOnly` runs
@@ -463,7 +463,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   unrelated 2019 crate.
 - Next product work: open T42/T52 collection on the C1 store. The release is
   tagged and live; the bootstrap upload stays untagged and its registry READMEs
-  are frozen snapshots. The release dry run and non-tag lane are green. C1 now
+  are frozen snapshots. The `mode: dry-run` lane and non-tag publish lane are green. C1 now
   writes roster, proposals, ballots, and receipts to MyceliumDB and exports a
   read-only `MYCS3` snapshot for `/community`. The roster and votes are still
   empty, no real ballots exist, and `binding` is false. The lane leaderboard is
@@ -734,12 +734,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 - T50/T51: read-only shared readers use a read-only sidecar lock and never
   repair a torn WAL; Vant rejects mixed-lane portable shards. T52: real-vote
   packet is awaiting a real roster; default remains 6+5.
-- [Coreforge](https://github.com/dhaupin/coreforge) is 1.7.0: the React site
-  shell and Jekyll docs rig; it explicitly has no server layer. 1.7.0 moves
-  the shell CLI reference to `shell-cli/`, adds `check-lock` and lock refresh
-  on a moved pin, and pins the docs lane to freestruct 1.6.0 and poststruct to
-  1.6.0. The cutover is live (T150): the public site and
-  `docs.creadev.org/mycelium` both serve the new build. See
+- [Coreforge](https://github.com/dhaupin/coreforge) is pinned at 1.8.1
+  (T215). It is the React site shell and Jekyll docs rig; it explicitly has no
+  server layer. 1.7.0 moved the shell CLI reference to `shell-cli/`, added
+  `check-lock` and lock refresh on a moved pin, and pinned the docs lane to
+  freestruct 1.6.0 and poststruct to 1.6.0. The cutover is live (T150): the
+  public site and `docs.creadev.org/mycelium` both serve the new build. See
   [DEPLOY.md](./DEPLOY.md).
 
 - S0/S1: `docs/BENCHMARK.md` is the scale contract; `experiments/corpora.json`
@@ -1319,22 +1319,39 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
   PyPI/crates proof steps install coreforge before calling it. No tag or
   publish. Report: `labs/reports/T215_COREFORGE_181.md`.
-- T216: schema migration is shared by PostgreSQL, MySQL, and SQLite. `DROP
+- T217: `publish.yml`'s `verify` job downloads the GitHub Release artifacts
+  and runs `scripts/verify_release.py`, so `mode: verify-only` rechecks PyPI,
+  native PyPI, crates.io, npm, and the GitHub Release. The dead tag-only
+  `verify` job is removed from `release.yml`. Report:
+  `labs/reports/T217_VERIFY_ONLY_ALL_REGISTRIES.md`.
+- T218: `publish.yml` has a `mode: dry-run` dispatch that builds and checks
+  npm, PyPI, native PyPI, and crates.io without publishing. It uploads workflow
+  artifacts only and skips registry uploads, OIDC, the release job, and live
+  verification. Coreforge issue #234 tracks upstream support. Report:
+  `labs/reports/T218_DRY_RUN_LANE.md`.
+- T219: `release.yml` drops the stale `dry_run` input, unused version output,
+  and version read step; the Node CLI answers `--version`. `publish.yml`
+  verifies the four registry artifacts before the coreforge ladders, splits the
+  npm and GitHub Release ladders so both run, requires release success in
+  verify, guards manual `mode: publish` against an untagged new version, and
+  uses an unprotected `dry-run` environment. Docs and TASKS record the limits
+  of `mode: verify-only` and the current dry-run artifact names.
+- T220: schema migration is shared by PostgreSQL, MySQL, and SQLite. `DROP
   INDEX [IF EXISTS] [ON table]` removes a declared index and refuses
   `<table>_pkey`; `ALTER TABLE ... DROP [COLUMN] [IF EXISTS]` migrates payload
   rows and refuses the primary key, vector column, indexed columns,
   foreign-key columns, and columns referenced by a view or trigger. Rename
   table/column now has corpus coverage in all three dialects. Corpora:
   PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests:
-  `tests/test_sql_migration.py`; report: `labs/reports/T216_SCHEMA_MIGRATION.md`.
-- T217: the MySQL grammar corpus grows from 22 to 81 cases and 124 steps.
+  `tests/test_sql_migration.py`; report: `labs/reports/T220_SCHEMA_MIGRATION.md`.
+- T221: the MySQL grammar corpus grows from 22 to 81 cases and 124 steps.
   It now covers filters, aggregates/`DISTINCT`, vector order, join variants,
   subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON `->`/`->>`,
   `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row insert, windows,
   and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection
   cases. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51. Report:
-  `labs/reports/T217_MYSQL_CORPUS.md`.
-- T218: `HttpApiServer` serves the PostgREST-style read slice at
+  `labs/reports/T221_MYSQL_CORPUS.md`.
+- T222: `HttpApiServer` serves the PostgREST-style read slice at
   `GET /rest/v1/{table}`. It builds a `SELECT` over the configured `Engine`
   and `Catalog`; no second parser or storage path. It supports `select`,
   `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`, `in.(...)`,
@@ -1342,13 +1359,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Errors use `{code,details,hint,message}`; a missing table is 404 `42P01`.
   Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/Realtime/
   Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
-  `docs/POSTGREST.md`; report: `labs/reports/T218_POSTGREST_READ.md`.
-- T219: each implemented SQL dialect has an explicit
+  `docs/POSTGREST.md`; report: `labs/reports/T222_POSTGREST_READ.md`.
+- T223: each implemented SQL dialect has an explicit
   `sql/corpus/<dialect>/unsupported.json` manifest. `experiments/sql_conformance.py`
   validates the manifests, runs 14 shared cases on PostgreSQL, MySQL, and
   SQLite, and records scan/vector `EXPLAIN` snapshots. All three pass 14/14;
   the receipt is `labs/data/sql_conformance.json`. Tests:
-  `tests/test_sql_conformance.py`; report: `labs/reports/T219_SQL_CONFORMANCE.md`.
+  `tests/test_sql_conformance.py`; report: `labs/reports/T223_SQL_CONFORMANCE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

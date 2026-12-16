@@ -1,4 +1,4 @@
-# T216 schema-migration parity
+# T220 schema-migration parity
 
 Date: 2026-12-16
 
