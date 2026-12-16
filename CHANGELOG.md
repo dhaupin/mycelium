@@ -489,6 +489,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A registry refusal is not a missing version, and a re-run lands the
+  notes.** The PyPI probe read `curl -sf`'s exit status, which is non-zero
+  for a 404 (a new version) and for a 403/429/5xx (the index declining to
+  answer) alike, so a refusal would have published over a version that was
+  already served; it reads the status code now (200 skip, 404 publish,
+  anything else stops the job with the code), the same shape as the crates
+  probe. The release job edits the notes on a re-run (`gh release edit`),
+  because `release-notes` refuses an empty changelog section, not a wrong
+  one, so a corrected section previously could not be landed without a hand
+  edit.
+
 - **SQL dialect edge cases close.** SQLite grouped selects now allow bare
   columns and read them from an arbitrary row in the group, matching SQLite
   instead of raising `42803`. PostgreSQL rejects a `LIKE` pattern that ends
