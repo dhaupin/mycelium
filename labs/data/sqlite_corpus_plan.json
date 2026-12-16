@@ -64,7 +64,7 @@
   "corpus_sha256": "f23d4b759b945099f490622aed754df436035dd9bc4a1d7f3430a70fb04ded8f",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T19:44:52+00:00",
+  "generated_at": "2026-12-16T20:49:50+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
