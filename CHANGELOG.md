@@ -9,14 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Persisted int8 scan matrix (T215).** A warmed `e8ivf`/`ivf` index now
+- **Persisted int8 scan matrix (T216).** A warmed `e8ivf`/`ivf` index now
   writes `q8` and `q8_scale` with its compact snapshot. `load_state()` restores
   them and skips the float32 decode; legacy snapshots still decode. True SIFT
   10M nprobe 40: p50 unchanged at 35.35 ms, p99 45.27 ms (was 89.76), max
   46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48).
   Snapshot bytes rise 25.8%. `MyceliumKV.warm_search()` and
   `stream_scale --warmup` expose the warm step. Report:
-  `labs/reports/T215_Q8_CACHE.md`.
+  `labs/reports/T216_Q8_CACHE.md`.
 - **SIFT 10M stability rounds (T213).** Three independent query passes at
   nprobe 40 and 48 on the T212 index. nprobe 40 p50/p99 spreads were 0.40/2.81
   ms; nprobe 48 spreads were 0.18/0.72 ms. Recall was 0.990/0.992 and RSS was

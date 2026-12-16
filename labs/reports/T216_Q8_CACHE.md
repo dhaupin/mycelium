@@ -1,4 +1,4 @@
-# T215 - persist the int8 scan matrix
+# T216 - persist the int8 scan matrix
 
 Status: results complete; PR pending.
 
@@ -28,7 +28,7 @@ less memory?
 
 ## Results
 
-| metric | T212/T213 | T215 q8 | change |
+| metric | T212/T213 | T216 q8 | change |
 | --- | ---: | ---: | ---: |
 | recall@10 | 0.990 | 0.990 | same |
 | p50 | 35.62 ms | 35.35 ms | same |

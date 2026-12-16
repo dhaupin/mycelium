@@ -1544,14 +1544,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
-- T215: a warmed IVF index persists its int8 scan matrix (`q8`,
+- T216: a warmed IVF index persists its int8 scan matrix (`q8`,
   `q8_scale`) in the compact snapshot. `load_state()` restores it in list order
   and skips the float32 decode; legacy snapshots still decode. On true SIFT 10M
   nprobe 40 the p50 is unchanged at 35.35 ms, but p99 falls to 45.27 ms (was
   89.76), max to 46.77 ms (was 3,883.89), QPS doubles to 27.76, and search RSS
   falls to 3.39 GB (was 5.48). Snapshot bytes rise 25.8% and build+warm wall
   rises 7.4%. `MyceliumKV.warm_search()` and `stream_scale --warmup` expose the
-  warm step. Report: `labs/reports/T215_Q8_CACHE.md`.
+  warm step. Report: `labs/reports/T216_Q8_CACHE.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
