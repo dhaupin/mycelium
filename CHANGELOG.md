@@ -9,6 +9,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SIFT 10M stability rounds (T213).** Three independent query passes at
+  nprobe 40 and 48 on the T212 index. nprobe 40 p50/p99 spreads were 0.40/2.81
+  ms; nprobe 48 spreads were 0.18/0.72 ms. Recall was 0.990/0.992 and RSS was
+  5.48 GB in every run; the cold first query was a repeatable 3.83-3.95 s.
+  Report: `labs/reports/T213_STABILITY.md`; receipts:
+  `labs/data/stream_sift10m_stability_*.json`.
 - **SQLite table/column rename and recursive triggers (SQ22).**
   `ALTER TABLE ... RENAME TO` moves a table's storage keys to the new prefix,
   preserves rows and vectors, and updates foreign-key parents, indexes, view

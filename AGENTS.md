@@ -1537,6 +1537,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
+- T213: SIFT 10M stability is steady across independent runs. Three passes
+  each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
+  90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,
+  not noise; the cold first query is a repeatable 3.83-3.95 s. Report:
+  `labs/reports/T213_STABILITY.md`.
 - T212: `experiments.stream_scale --isolate-shards --workers N` runs
   isolated shard builds in parallel. The parent divides `--max-rss-mb` across
   workers (3 GB each at 2 workers / 6 GB) and fails on a non-zero child exit.
