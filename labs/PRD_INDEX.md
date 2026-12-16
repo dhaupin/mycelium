@@ -31,7 +31,7 @@ goes into `DECISIONS.md`.
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured, including true SIFT 10M | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 51/51 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 55/55 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
 ## Current next action
 
@@ -67,13 +67,14 @@ conformance. C6 is decided; Supabase platform parity is deferred.
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector
 search. The HTTP query endpoint stays stateless. The dialect corpus is shipped:
-`sql/corpus/postgres/corpus.json` runs 84 cases with
+`sql/corpus/postgres/corpus.json` runs 87 cases with
 `python -m experiments.sql_corpus`, and `pg8000` connects as a real client in
-the dev test lane. C4 joins, derived tables, non-recursive CTEs,
-scalar/correlated/`IN`/`EXISTS` subqueries, and the `pg_catalog`
-namespace/class/attribute/type/tables/index/constraint/indexes views are live,
-including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
-support `RETURNING`. The MySQL grammar adapter is live with an 81-case corpus
+the dev test lane. C4 joins, derived tables, recursive CTEs, set operations,
+`INSERT ... SELECT`, scalar/correlated/`IN`/`EXISTS` subqueries, and the
+`pg_catalog` namespace/class/attribute/type/tables/index/constraint/indexes
+views are live, including primary-key index rows in `pg_class`, and
+`INSERT`/`UPDATE`/`DELETE` support `RETURNING`. The MySQL grammar adapter is
+live with an 85-case corpus
 at `sql/corpus/mysql/corpus.json`; it runs with
 `python -m experiments.sql_corpus --dialect mysql`. The MySQL wire door is live
 in `mycelium_ext/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
@@ -83,8 +84,8 @@ Connector/Python connect in the dev test lane;
 `python -m experiments.mysql_wire_receipt` passes 9/9 and
 `python -m experiments.mysql_prepared_receipt` passes 6/6. TLS terminates at a
 trusted proxy. SQLite/D1 SQ0-SQ22 are done:
-`sql/corpus/sqlite/corpus.json` has 51 cases and 151 steps, and
-`python -m experiments.sql_corpus --dialect sqlite` passes 51/51. The dialect
+`sql/corpus/sqlite/corpus.json` has 55 cases and 161 steps, and
+`python -m experiments.sql_corpus --dialect sqlite` passes 55/55. The dialect
 supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
 `INSERT OR REPLACE`, `ON CONFLICT`, `CREATE TABLE [IF NOT EXISTS]`,
 `DROP TABLE [IF EXISTS]`, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `ALTER TABLE ... RENAME`,
@@ -126,7 +127,7 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L2, `pgwire`, the 84-case Postgres corpus, the 81-case MySQL grammar corpus, the 51-case SQLite corpus, 14/14 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 87-case Postgres corpus, the 85-case MySQL grammar corpus, the 55-case SQLite corpus, 14/14 shared cross-dialect cases, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, recursive CTEs, set operations, `INSERT ... SELECT`, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
 | SQLite lane | active; SQ0-SQ22 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, multi-table storage, table/column rename, and recursive trigger control; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
@@ -162,7 +163,7 @@ A PRD slice is done when:
   grammar and wire, then Supabase-style HTTP stage 2.
 - **SQLite:** `PRD_SQLITE.md`. Active pipeline lane alongside PostgreSQL and
   MySQL. SQ0-SQ22 are done, including functional `PRAGMA` semantics and
-  foreign-key enforcement. The corpus passes 51/51, `ATTACH DATABASE` reads
+  foreign-key enforcement. The corpus passes 55/55, `ATTACH DATABASE` reads
   another snapshot read-only, and D1 `/query`/`/execute` are live. The durable
   PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
 - **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and

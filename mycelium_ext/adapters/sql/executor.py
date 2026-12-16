@@ -118,6 +118,8 @@ class Result:
 
 _QUALIFIED_PREFIX = "\x00q:"
 MAX_JOIN_ROWS = 1_000_000
+MAX_RECURSIVE_ITERATIONS = 1_000
+MAX_RECURSIVE_ROWS = 100_000
 _VIRTUAL_NAMES = {
     "tables",
     "columns",
@@ -2581,16 +2583,23 @@ class Engine:
             raise SQLError(
                 f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
             )
+        source_rows = statement.rows
+        if statement.select is not None:
+            source_rows = self._select(statement.select, params, None).rows
         prepared = []
         replace_keys = []
         pending: dict[str, dict] = {}
         primary_key = table.primary_key()
-        for values in statement.rows:
+        for values in source_rows:
             if len(values) != len(columns):
                 raise SQLError("INSERT has the wrong number of values", "42601")
             row = {}
             for column, expression in zip(columns, values):
-                value = self._eval(expression, {}, params)
+                value = (
+                    expression
+                    if statement.select is not None
+                    else self._eval(expression, {}, params)
+                )
                 row[column.name] = (
                     value
                     if column.data_type.lower() == "vector"
@@ -3231,6 +3240,18 @@ class Engine:
         self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
     ) -> tuple[ResultColumn, ...]:
         local = self._cte_columns(statement.ctes, ctes or {})
+        if statement.set_ops:
+            columns = self._select_columns(
+                replace(statement, set_ops=()), local
+            )
+            for operation in statement.set_ops:
+                other = self._select_columns(operation.select, local)
+                if len(other) != len(columns):
+                    raise SQLError(
+                        "each set operation query must have the same number of columns",
+                        "42601",
+                    )
+            return columns
         sources = (
             self._source_columns(statement.from_item, local)
             if statement.from_item is not None
@@ -3263,7 +3284,25 @@ class Engine:
                     f"WITH query name {cte.name!r} specified more than once", "42712"
                 )
             seen.add(key)
-            columns = self._select_columns(cte.select, local)
+            if cte.recursive and self._select_mentions(cte.select, key):
+                base = replace(cte.select, set_ops=())
+                if self._select_mentions(base, key):
+                    raise SQLError(
+                        f"recursive reference to {cte.name!r} is not in the recursive term",
+                        "42P19",
+                    )
+                columns = self._select_columns(base, local)
+                recursive_scope = dict(local)
+                recursive_scope[key] = columns
+                for operation in cte.select.set_ops:
+                    other = self._select_columns(operation.select, recursive_scope)
+                    if len(other) != len(columns):
+                        raise SQLError(
+                            "each set operation query must have the same number of columns",
+                            "42601",
+                        )
+            else:
+                columns = self._select_columns(cte.select, local)
             if cte.columns is not None:
                 if len(cte.columns) != len(columns):
                     raise SQLError(
@@ -3277,6 +3316,28 @@ class Engine:
                 )
             local[key] = columns
         return local
+
+    @classmethod
+    def _select_mentions(cls, select, name: str) -> bool:
+        if not isinstance(select, SelectStatement):
+            return False
+        if select.from_item is not None and cls._relation_mentions(
+            select.from_item, name
+        ):
+            return True
+        return any(cls._select_mentions(op.select, name) for op in select.set_ops)
+
+    @classmethod
+    def _relation_mentions(cls, item, name: str) -> bool:
+        if isinstance(item, TableRef):
+            return item.name.lower() == name
+        if isinstance(item, SubqueryRef):
+            return cls._select_mentions(item.select, name)
+        if isinstance(item, Join):
+            return cls._relation_mentions(item.left, name) or cls._relation_mentions(
+                item.right, name
+            )
+        return False
 
     def _source_columns(
         self, item, ctes: dict[str, tuple[ResultColumn, ...]]
@@ -3443,6 +3504,8 @@ class Engine:
     ) -> Result:
         local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
         self._cte_scope = local_ctes
+        if statement.set_ops:
+            return self._select_set_ops(statement, params, max_rows, local_ctes)
         offset = (
             self._limit_value(statement.offset, params, "OFFSET")
             if statement.offset is not None
@@ -3652,6 +3715,200 @@ class Engine:
         self._apply_result_oids(columns, projected)
         return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
 
+    def _select_set_ops(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized],
+    ) -> Result:
+        base = replace(statement, set_ops=(), order=(), limit=None, offset=None)
+        result = self._select(base, params, None, ctes)
+        columns = list(result.columns)
+        rows = [tuple(row) for row in result.rows]
+        for operation in statement.set_ops:
+            right = self._select(operation.select, params, None, ctes)
+            if len(right.columns) != len(columns):
+                raise SQLError(
+                    "each set operation query must have the same number of columns",
+                    "42601",
+                )
+            rows = self._combine_set_rows(rows, list(right.rows), operation.operator)
+        names = [column.name for column in columns]
+        row_keys = []
+        seen_names = set()
+        for index, name in enumerate(names):
+            if name in seen_names:
+                row_keys.append(f"__set_column_{index}")
+            else:
+                seen_names.add(name)
+                row_keys.append(name)
+        dictionaries = [dict(zip(row_keys, row)) for row in rows]
+        if statement.order:
+            dictionaries = self._ordered(
+                dictionaries, statement.order, params, statement, []
+            )
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        if offset:
+            dictionaries = dictionaries[offset:]
+        if limit is not None:
+            dictionaries = dictionaries[:limit]
+        if max_rows is not None:
+            dictionaries = dictionaries[:max_rows]
+        projected = [
+            tuple(row.get(name) for name in row_keys) for row in dictionaries
+        ]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    @staticmethod
+    def _combine_set_rows(left, right, operator: str):
+        left_keys = [tuple(_value_key(value) for value in row) for row in left]
+        right_keys = [tuple(_value_key(value) for value in row) for row in right]
+        if operator == "union all":
+            return list(left) + list(right)
+        if operator == "union":
+            seen = set()
+            combined = []
+            for row, key in zip(list(left) + list(right), left_keys + right_keys):
+                if key in seen:
+                    continue
+                seen.add(key)
+                combined.append(row)
+            return combined
+        if operator == "intersect":
+            right_set = set(right_keys)
+            seen = set()
+            return [
+                row
+                for row, key in zip(left, left_keys)
+                if key in right_set and key not in seen and not seen.add(key)
+            ]
+        if operator == "intersect all":
+            counts = {}
+            for key in right_keys:
+                counts[key] = counts.get(key, 0) + 1
+            result = []
+            for row, key in zip(left, left_keys):
+                if counts.get(key, 0):
+                    counts[key] -= 1
+                    result.append(row)
+            return result
+        if operator == "except":
+            right_set = set(right_keys)
+            seen = set()
+            return [
+                row
+                for row, key in zip(left, left_keys)
+                if key not in right_set and key not in seen and not seen.add(key)
+            ]
+        if operator == "except all":
+            counts = {}
+            for key in right_keys:
+                counts[key] = counts.get(key, 0) + 1
+            result = []
+            for row, key in zip(left, left_keys):
+                if counts.get(key, 0):
+                    counts[key] -= 1
+                    continue
+                result.append(row)
+            return result
+        raise SQLError(f"unsupported set operation: {operator}", "0A000")
+
+    def _materialize_recursive_cte(
+        self,
+        cte: CTE,
+        key: str,
+        local: dict[str, Materialized],
+        params,
+    ) -> Materialized:
+        base = replace(cte.select, set_ops=())
+        if self._select_mentions(base, key):
+            raise SQLError(
+                f"recursive reference to {cte.name!r} is not in the recursive term",
+                "42P19",
+            )
+        if len(cte.select.set_ops) != 1:
+            raise SQLError(
+                "a recursive CTE requires exactly one UNION or UNION ALL",
+                "42P19",
+            )
+        operation = cte.select.set_ops[0]
+        if operation.operator not in ("union", "union all"):
+            raise SQLError(
+                "recursive CTEs support only UNION and UNION ALL", "42P19"
+            )
+        base_result = self._select(base, params, None, local)
+        columns = base_result.columns
+        if cte.columns is not None:
+            if len(cte.columns) != len(columns):
+                raise SQLError(
+                    f"WITH query {cte.name!r} has {len(columns)} columns available "
+                    f"but {len(cte.columns)} columns were specified",
+                    "42P10",
+                )
+            columns = tuple(
+                ResultColumn(name, column.oid, column.size)
+                for name, column in zip(cte.columns, columns)
+            )
+        frontier = list(base_result.rows)
+        if operation.operator == "union":
+            deduped = []
+            seen_base = set()
+            for row in frontier:
+                row_key = tuple(_value_key(value) for value in row)
+                if row_key in seen_base:
+                    continue
+                seen_base.add(row_key)
+                deduped.append(row)
+            frontier = deduped
+        accumulated = list(frontier)
+        if len(accumulated) > MAX_RECURSIVE_ROWS:
+            raise SQLError("recursive query exceeds 100000 rows", "54000")
+        seen = {
+            tuple(_value_key(value) for value in row) for row in accumulated
+        }
+        for _ in range(MAX_RECURSIVE_ITERATIONS):
+            scope = dict(local)
+            scope[key] = Materialized(columns, tuple(frontier))
+            result = self._select(operation.select, params, None, scope)
+            if len(result.columns) != len(columns):
+                raise SQLError(
+                    "each set operation query must have the same number of columns",
+                    "42601",
+                )
+            if operation.operator == "union all":
+                new_rows = list(result.rows)
+            else:
+                new_rows = []
+                for row in result.rows:
+                    row_key = tuple(_value_key(value) for value in row)
+                    if row_key in seen:
+                        continue
+                    seen.add(row_key)
+                    new_rows.append(row)
+            if not new_rows:
+                return Materialized(columns, tuple(accumulated))
+            if len(accumulated) + len(new_rows) > MAX_RECURSIVE_ROWS:
+                raise SQLError(
+                    "recursive query exceeds 100000 rows", "54000"
+                )
+            accumulated.extend(new_rows)
+            frontier = new_rows
+        raise SQLError(
+            "recursive query exceeds 1000 iterations; check the termination condition",
+            "54000",
+        )
+
     def _materialize_ctes(
         self,
         ctes: tuple[CTE, ...],
@@ -3667,6 +3924,9 @@ class Engine:
                     f"WITH query name {cte.name!r} specified more than once", "42712"
                 )
             seen.add(key)
+            if cte.recursive and self._select_mentions(cte.select, key):
+                local[key] = self._materialize_recursive_cte(cte, key, local, params)
+                continue
             previous_scope = self._cte_scope
             try:
                 result = self._select(cte.select, params, None, local)

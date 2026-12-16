@@ -209,7 +209,7 @@ KV, filters, vector search, snapshot
 
 | ID | Task | Depends on | Evidence |
 | --- | --- | --- | --- |
-| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ22 to 51 cases and 151 steps; plan now carries 0 planned features, 21 implemented features, and 5 non-goals; plan receipt |
+| SQ0 | Collect SQLite/D1 corpus and unsupported list | shared SQL core | done: corpus grew through SQ22 to 55 cases and 161 steps (T230 adds set operations, recursive CTEs, and `INSERT ... SELECT`); plan now carries 0 planned features, 21 implemented features, and 5 non-goals; plan receipt |
 | SQ1 | Dialect adapter for L0 `SELECT` | SQ0, C1 | done: 21/21 corpus pass, SQLite upserts, `CASE`, `typeof`; receipt `labs/data/sql_corpus_sqlite_receipt.json` |
 | SQ2 | DDL and remaining writes | SQ1, C2 | done: `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, durable `<database>.schema.json`; 26/26 corpus pass; `tests/test_sqlite_ddl.py` |
 | SQ3 | `sqlite_master`, `rowid`, small `PRAGMA` set | SQ2 | done: `sqlite_master`/`sqlite_schema`, `rowid`, `last_insert_rowid()`, `changes()`, `PRAGMA table_info|index_list|database_list`; 33/33 corpus pass; `tests/test_sqlite_sq3.py` |

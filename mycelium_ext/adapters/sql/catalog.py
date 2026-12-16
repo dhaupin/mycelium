@@ -872,6 +872,10 @@ class Catalog:
             ("public", table.name, "BASE TABLE")
             for table in self._ordered_tables()
         ]
+        rows.extend(
+            ("public", view.name, "VIEW")
+            for view in sorted(self.views.values(), key=lambda item: item.name)
+        )
         return columns, rows
 
     def information_schema_schemata(self) -> tuple[list[str], list[tuple]]:

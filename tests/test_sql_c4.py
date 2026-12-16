@@ -204,8 +204,8 @@ def test_join_errors_are_explicit(engine):
         engine.execute("SELECT (SELECT id FROM documents) AS n")
     with pytest.raises(SQLSyntaxError, match="JOIN requires ON or USING"):
         engine.execute("SELECT * FROM documents a JOIN documents b")
-    with pytest.raises(SQLSyntaxError, match="recursive CTEs"):
-        engine.execute("WITH RECURSIVE x AS (SELECT 1) SELECT * FROM x")
+    with pytest.raises(SQLError, match="recursive reference"):
+        engine.execute("WITH RECURSIVE x AS (SELECT 1 FROM x) SELECT * FROM x")
 
 
 def test_grouping_does_not_mix_join_aliases(engine):

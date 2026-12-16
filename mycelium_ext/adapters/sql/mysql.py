@@ -39,6 +39,9 @@ class MySQLAdapter(SqlAdapter):
     def supports_replace_into(self) -> bool:
         return True
 
+    def supports_create_view(self) -> bool:
+        return True
+
     def cast_value(self, value, data_type: str, declared_type: str | None = None):
         if value is None:
             return None

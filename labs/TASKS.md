@@ -1,7 +1,9 @@
 # TASKS
 
-Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ22 are complete; T216 persists the IVF int8
+Last updated: 2026-12-12
+Current focus: T230 closes the shared SQL dialect gaps: `INSERT ... SELECT`,
+`UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
+three dialects. SQLite SQ0-SQ22 are complete; T216 persists the IVF int8
 scan matrix, T217 extends verify-only to all registries, T218 adds the dry-run
 lane, T219 cleans the release workflow and guards manual publish, T220 adds
 shared SQL schema migration, T221 expands the MySQL corpus, T222 starts the
@@ -34,7 +36,7 @@ batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
 2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
 to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
 10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
-PostgreSQL 84/84, MySQL 81/81, and SQLite 51/51 corpus cases pass; the SQLite
+PostgreSQL 87/87, MySQL 85/85, and SQLite 55/55 corpus cases pass; the SQLite
 plan carries 0 planned features, 21 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads and writes another snapshot, durable
@@ -167,8 +169,9 @@ runs transactions and savepoints, sees aborted state, and reads vector
 distances over pgwire. The corpus also found and fixed a direct-engine gap:
 an error inside a transaction now aborts it without waiting for the wire
 layer. T180 is merged at `11d41fc`: the SQL read slice runs inner, left, right,
-full, cross, self, and `USING` joins; derived tables; non-recursive CTEs with
-column aliases; and scalar, correlated, `IN`, and `EXISTS` subqueries. T181
+full, cross, self, and `USING` joins; derived tables; recursive CTEs with
+column aliases; set operations; `INSERT ... SELECT`; and scalar, correlated,
+`IN`, and `EXISTS` subqueries. T181
 adds the `pg_catalog` namespace/class/attribute/type/tables compatibility
 views, stable public/table OIDs, and the `pg_table_is_visible`,
 `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`
@@ -485,6 +488,7 @@ future hypha work must not reuse the branch name.
 | T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
 | T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000` (loose guard; measured ~61 MB). The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
 | T229 | Graph efficiency profiles on SIFT 10M | done | True SIFT 10M, 8 compact shards, 100 queries. M8 efC128 efS256: recall 0.978, p50 3.63 ms, p99 5.01 ms, 276 QPS, batch 1.25 ms / 803 QPS, RSS 3.69 GB, index 3.76 GB, build 1,534 s. M12 efC160 efS256: recall 0.996, p50 4.53 ms, p99 6.24 ms, 223 QPS, batch 1.77 ms / 564 QPS, RSS 3.89 GB, index 3.95 GB, build 1,969 s. M16 remains 0.998 at 5.37 ms / 187 QPS. Report `labs/reports/T229_GRAPH_PROFILES.md`; receipts `labs/data/stream_sift10m_graph_m8*.json`, `..._m12*.json` |
+| T230 | SQL dialect completion | done | `INSERT ... SELECT` (including CTE, set-op, conflict, and `RETURNING` paths), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with final ordering, `WITH RECURSIVE` with a 1,000-iteration/100,000-row guard, and read-only views shared by PostgreSQL, MySQL, and SQLite. `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL 87/87 (128 steps), MySQL 85/85 (134), SQLite 55/55 (161). Tests `tests/test_sql_insert_select.py` (20 passed, 1 skipped), `tests/test_sql_set_ops.py` (25), `tests/test_sql_recursive_cte.py` (21) |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
 | T210 | D1/HTTP multi-table foreign keys | done | `Engine.fork()` copies connection-local `_synchronous` and `_foreign_keys`, so a D1 batch keeps `PRAGMA foreign_keys = ON`; D1/HTTP tests cover multi-table FK DDL, single-statement and batch enforcement, atomic batch rollback, cascade delete, and `PRAGMA foreign_key_check`; D1 receipt 16/16; tests `tests/test_sqlite_http.py` (13), `tests/test_sqlite_foreign_keys.py` (26); report `labs/reports/T210_D1_HTTP_FK.md`; merged at `6e4e330` (#112) |

@@ -215,6 +215,10 @@ def sqlite_compare(
     expression_affinity,
 ):
     """Compare two values using SQLite storage-class and column affinity."""
+    if type(left) is type(right) and isinstance(
+        left, (str, int, float, bytes)
+    ):
+        return left, right
     left_affinity = expression_affinity(left_expr)
     right_affinity = expression_affinity(right_expr)
     if left_affinity is None and right_affinity is None:
