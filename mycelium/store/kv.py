@@ -10,7 +10,6 @@ JSON manifest (keys, payloads, index configuration).
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import math
@@ -39,7 +38,7 @@ from .receipt import (
     reconstruction,
     saturation,
 )
-from .wal import append_records, read_records
+from .wal import append_records, code_bytes, read_records
 from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
@@ -650,7 +649,7 @@ class MyceliumKV:
             elif operation == "put_code":
                 if self._codec is None:
                     raise ValueError("compact WAL record without a codec")
-                code = base64.b64decode(record["code"])
+                code = code_bytes(record["code"])
                 self._put_array(
                     record["key"],
                     self._codec.decode(code),
@@ -663,7 +662,7 @@ class MyceliumKV:
                 if self._codec is None:
                     raise ValueError("compact WAL record without a codec")
                 items = record.get("items", [])
-                codes = [base64.b64decode(item["code"]) for item in items]
+                codes = [code_bytes(item["code"]) for item in items]
                 vectors = self._codec.decode_batch(codes)
                 for item, vector, code in zip(items, vectors, codes):
                     self._put_array(
@@ -694,7 +693,7 @@ class MyceliumKV:
                     elif item_operation == "put_code":
                         if self._codec is None:
                             raise ValueError("compact WAL record without a codec")
-                        code = base64.b64decode(item["code"])
+                        code = code_bytes(item["code"])
                         self._put_array(
                             item["key"],
                             self._codec.decode(code),
@@ -729,7 +728,7 @@ class MyceliumKV:
                 {
                     "op": "put",
                     "key": key,
-                    "vector": [float(value) for value in array],
+                    "vector": array,
                     "payload": payload,
                 }
             )
@@ -745,7 +744,7 @@ class MyceliumKV:
                 {
                     "op": "put_code",
                     "key": key,
-                    "code": base64.b64encode(code).decode("ascii"),
+                    "code": code,
                     "payload": payload,
                 }
             )
@@ -754,7 +753,7 @@ class MyceliumKV:
                 {
                     "op": "put",
                     "key": key,
-                    "vector": [float(value) for value in array],
+                    "vector": array,
                     "payload": payload,
                 }
             )
@@ -841,7 +840,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "vector": [float(value) for value in vector],
+                            "vector": vector,
                             "payload": payload,
                         }
                         for key, vector, payload in prepared
@@ -863,7 +862,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "code": base64.b64encode(code).decode("ascii"),
+                            "code": code,
                             "payload": payload,
                         }
                         for (key, _, payload), code in zip(prepared, codes)
@@ -877,7 +876,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "vector": [float(value) for value in vector],
+                            "vector": vector,
                             "payload": payload,
                         }
                         for key, vector, payload in prepared
@@ -953,7 +952,7 @@ class MyceliumKV:
                         {
                             "op": "put_code",
                             "key": item["key"],
-                            "code": base64.b64encode(item["code"]).decode("ascii"),
+                            "code": item["code"],
                             "payload": item["payload"],
                         }
                     )
@@ -962,7 +961,7 @@ class MyceliumKV:
                         {
                             "op": "put",
                             "key": item["key"],
-                            "vector": [float(value) for value in item["vector"]],
+                            "vector": item["vector"],
                             "payload": item["payload"],
                         }
                     )

@@ -1502,6 +1502,16 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `add`/`load_state` use batch encode/decode. Report:
   `labs/reports/T204_CODEC_BATCH.md`; receipt:
   `labs/data/t204_codec_batch.json`.
+- T205: WAL `put_many` and `put_many_code` frames build into one `bytearray`;
+  `None` payloads use a shared prefix, and internal records carry NumPy
+  vectors and raw code bytes instead of Python float lists and base64 strings.
+  The format and frame bytes are unchanged, including `MYCW1`/`MYCW2`.
+  Encoding 5k x 64D `put_many` falls from 30.05 ms to 18.64 ms (1.61x),
+  `put_many_code` from 15.00 ms to 3.47 ms (4.32x), and a plain `put_many`
+  write from 92.0 ms to 40.8 ms (2.25x). A legacy JSON-lines WAL still gets
+  base64 codes through `_jsonable`. Report:
+  `labs/reports/T205_WAL_BATCH.md`; receipt:
+  `labs/data/t205_wal_batch.json`.
 - AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
   submodules. `mycelium_ext/adapters/` owns the generic `Adapter` contract and
   registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect
