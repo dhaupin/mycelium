@@ -115,7 +115,11 @@ send the same JSON text through `$1`.
   and SQLite; `concat` ignores nulls except on MySQL, where a null argument
   yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
   `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
-  SQLite; MySQL uses `<=>`.
+  SQLite; MySQL uses `<=>`. `substr` follows each engine's zero/negative
+  offset and negative-length rules; `round` uses half-up rounding, ignores
+  negative precision on SQLite, and `power` overflow returns infinity on
+  PostgreSQL/SQLite but raises on MySQL. PostgreSQL rejects numeric truth
+  values and boolean/number comparisons; MySQL and SQLite coerce them.
 - `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
   in `ORDER BY`.
 - Vector order: `ORDER BY embedding <-> $1` or
@@ -259,7 +263,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. String comparison, grouping, `DISTINCT`, set operations, and ordering use a case-insensitive collation; ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, and `CAST(... AS SIGNED|UNSIGNED)`. String comparison, grouping, `DISTINCT`, set operations, joins, `IN`, `BETWEEN`, `min`/`max`, and ordering use a case- and accent-insensitive PAD SPACE collation; `LIKE` folds case and accents but keeps trailing spaces significant. Ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
@@ -455,9 +459,10 @@ different table.
   transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards. `ESCAPE` is supported; PostgreSQL and MySQL also
-  default to backslash. A PostgreSQL pattern that ends with the escape
-  character raises SQLSTATE `22025`; SQLite and MySQL return false for the same
-  pattern.
+  default to backslash. Literal patterns and patterns that only use `%` take a
+  string-search fast path; `_` and explicit escapes use the general matcher. A
+  PostgreSQL pattern that ends with the escape character raises SQLSTATE
+  `22025`; SQLite and MySQL return false for the same pattern.
 - `CAST(... AS BLOB)` and `CAST(... AS BYTEA)` return bytes. Text is encoded as
   UTF-8 and other values use their text representation.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
@@ -478,7 +483,9 @@ different table.
   search. A final SQL predicate pass guards the result.
 - **scan**: everything else uses `MyceliumDB.scan()`. A supported predicate is
   pushed into the payload index; otherwise the exact SQL predicate runs after
-  the scan. Payload ordering and multi-key ordering stay on this path.
+  the scan. Payload ordering and multi-key ordering stay on this path. The scan
+  reads vector payloads only when the select list, predicate, grouping, or
+  ordering references the vector column.
 
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or

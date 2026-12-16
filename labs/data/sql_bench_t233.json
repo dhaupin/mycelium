@@ -1,0 +1,72 @@
+{
+  "dialect": "postgres",
+  "dim": 8,
+  "format": "mycelium-sql-bench@1",
+  "queries": [
+    {
+      "best_ms": 1.79,
+      "median_ms": 1.84,
+      "name": "count_all",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs"
+    },
+    {
+      "best_ms": 2.56,
+      "median_ms": 2.6,
+      "name": "filter_eq",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE tenant = 't3'"
+    },
+    {
+      "best_ms": 70.25,
+      "median_ms": 70.59,
+      "name": "filter_range",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n >= 500"
+    },
+    {
+      "best_ms": 255.14,
+      "median_ms": 271.14,
+      "name": "like_prefix",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE s LIKE 'name1%'"
+    },
+    {
+      "best_ms": 79.07,
+      "median_ms": 80.22,
+      "name": "group",
+      "rows": 20,
+      "sql": "SELECT tenant, count(*), avg(n) FROM docs GROUP BY tenant"
+    },
+    {
+      "best_ms": 180.46,
+      "median_ms": 205.77,
+      "name": "order_top10",
+      "rows": 10,
+      "sql": "SELECT id FROM docs ORDER BY score DESC LIMIT 10"
+    },
+    {
+      "best_ms": 248.18,
+      "median_ms": 250.5,
+      "name": "join_count",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs a JOIN docs b ON a.tenant = b.tenant"
+    },
+    {
+      "best_ms": 0.58,
+      "median_ms": 0.58,
+      "name": "project_100",
+      "rows": 100,
+      "sql": "SELECT id, n, s FROM docs LIMIT 100"
+    },
+    {
+      "best_ms": 388.86,
+      "median_ms": 413.25,
+      "name": "expression",
+      "rows": 1,
+      "sql": "SELECT count(*) FROM docs WHERE n * 2 + 1 > 1000"
+    }
+  ],
+  "repeats": 3,
+  "rows": 50000
+}
