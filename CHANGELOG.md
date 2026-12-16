@@ -27,6 +27,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   write from 92.0 ms to 40.8 ms (2.25x). Receipt:
   `labs/data/t205_wal_batch.json`; report:
   `labs/reports/T205_WAL_BATCH.md`.
+- **10M native-wheel sandbox probe (T206).** A 4-core, 15.6 GB sandbox built
+  10M synthetic 64D vectors in eight compact key-hash shards with the published
+  `mycelium-db-native==0.3.0` wheel. Build wall was 420.6 s, the snapshot was
+  960.5 MB (96.05 B/vector), and search peaked at 2.3 GB RSS. Recall@10 was
+  0.9930 at p50 506.03 ms; `--resume` skipped all eight shards and preserved
+  the build times. This is a synthetic sandbox probe, not the SIFT 10M gate.
+  Receipts: `labs/data/stream_10m_sandbox.json` and
+  `labs/data/stream_10m_sandbox_resume.json`; report:
+  `labs/reports/T206_NATIVE_10M_SANDBOX.md`.
 - **SQL dialect completion (C8).** PostgreSQL adds `INSERT ... ON CONFLICT`,
   `ILIKE`, `SELECT DISTINCT ON`, JSON1 operators, window functions, aggregate
   `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`,

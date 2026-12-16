@@ -5,7 +5,9 @@ Current focus: SQLite SQ0-SQ12 are complete; no SQLite gate is active.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build on `perf/t204-packed-codec-batch`; T205
 batches WAL `put_many`/`put_many_code` frame encoding on
-`perf/t205-wal-append-batch`; neither touches SQL or dialect files.
+`perf/t205-wal-append-batch`; T206 records a 10M synthetic native-wheel
+sandbox probe on `perf/t206-native-10m-probe`; none touches SQL or dialect
+files.
 PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
 plan carries 0 planned features, 12 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
@@ -51,10 +53,15 @@ T205 batches WAL frame encoding: `put_many` and `put_many_code` build into one
 NumPy vectors and raw code bytes. Frame bytes are unchanged. Encoding 5k x 64D
 `put_many` falls from 30.05 ms to 18.64 ms, `put_many_code` from 15.00 ms to
 3.47 ms, and a plain `put_many` write from 92.0 ms to 40.8 ms.
+T206 builds 10M synthetic 64D vectors in eight compact key-hash shards with the
+published native 0.3.0 wheel on a 4-core, 15.6 GB sandbox: 420.6 s build wall,
+960.5 MB snapshot, 2.3 GB search RSS, recall@10 0.9930 at p50 506.03 ms, and a
+resume pass that skips all eight shards. It is a synthetic probe, not the SIFT
+10M gate.
 Reports: `labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
 `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`, `T192_SEARCH_GATE.md`,
 `T193_D4_BATCH_BUILD.md`, `T194_IVF_RANGE_SCAN.md`,
-`T204_CODEC_BATCH.md`, `T205_WAL_BATCH.md`.
+`T204_CODEC_BATCH.md`, `T205_WAL_BATCH.md`, `T206_NATIVE_10M_SANDBOX.md`.
 The root README now links the website, docs, Creadev.org, npm, PyPI, and
 crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
@@ -420,6 +427,7 @@ future hypha work must not reuse the branch name.
 | T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
 | T204 | Vectorized packed-codec batch paths | done | `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec` batch encode/decode in 8192-vector chunks and stay byte-identical to scalar, including the E8 parity tie; compact `put_many` 2.50 s -> 0.105 s, WAL replay 0.306 s -> 0.063 s, D4-PQ index build 0.897 s -> 0.100 s, E8-PQ 1.408 s -> 0.112 s at 5k-10k x 64D; tests `tests/test_packed.py`, `tests/test_packed_e8.py`, `tests/test_store.py`, `tests/test_e8.py`; report `labs/reports/T204_CODEC_BATCH.md`; receipt `labs/data/t204_codec_batch.json`; branch `perf/t204-packed-codec-batch` |
 | T205 | Batched WAL frame encoding | done | `put_many`/`put_many_code` frames build into one `bytearray`, `None` payloads use a shared prefix, and internal records carry NumPy vectors and raw code bytes instead of Python lists and base64; frame bytes are unchanged for all seven operations at `MYCW1` and `MYCW2`; encode 5k x 64D `put_many` 30.05 ms -> 18.64 ms, `put_many_code` 15.00 ms -> 3.47 ms, plain `put_many` 92.0 ms -> 40.8 ms; tests `tests/test_wal.py`, `tests/test_store.py`, `tests/test_write_batch.py`; report `labs/reports/T205_WAL_BATCH.md`; receipt `labs/data/t205_wal_batch.json`; branch `perf/t205-wal-append-batch` |
+| T206 | 10M native-wheel sandbox probe | done | published `mycelium-db-native==0.3.0`, `MYCELIUM_NATIVE=on`; 10M synthetic 64D, 8 compact key-hash shards, flat; build wall 420.6 s, snapshot 960.5 MB (96.05 B/vector), search RSS 2.3 GB, recall@10 0.9930, p50 506.03 ms, p99 631.79 ms, 1.74 QPS; `--resume` skips all eight shards and preserves build times; synthetic probe, not the SIFT 10M gate; report `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts `labs/data/stream_10m_sandbox.json`, `labs/data/stream_10m_sandbox_resume.json`; branch `perf/t206-native-10m-probe` |
 | SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
 | SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
 | SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |

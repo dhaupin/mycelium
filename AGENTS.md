@@ -1512,6 +1512,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   base64 codes through `_jsonable`. Report:
   `labs/reports/T205_WAL_BATCH.md`; receipt:
   `labs/data/t205_wal_batch.json`.
+- T206: a 4-core, 15.6 GB sandbox built 10M synthetic 64D vectors in eight
+  compact key-hash shards with the published `mycelium-db-native`
+  wheel. Build wall 420.6 s, snapshot 960.5 MB (96.05 B/vector), search peak
+  2.3 GB RSS, recall@10 0.9930 at p50 506.03 ms; `--resume` skipped all eight
+  shards. This is a synthetic sandbox probe, not the SIFT 10M gate. Report:
+  `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
+  `labs/data/stream_10m_sandbox.json`,
+  `labs/data/stream_10m_sandbox_resume.json`.
 - AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
   submodules. `mycelium_ext/adapters/` owns the generic `Adapter` contract and
   registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect
