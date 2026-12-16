@@ -1,5 +1,11 @@
   publish:
+      # the npm job holds the tag==version gate, so every other publisher waits.
+      needs: publish
+      if: github.event_name == 'push' || inputs.mode != 'verify-only'
       runs-on: ${{ matrix.os }}
+      environment:
+        name: ${{ inputs.mode == 'dry-run' && 'dry-run' || 'pypi' }}
+        url: https://pypi.org/project/mycelium-db-native/
       permissions:
         contents: read
         id-token: write
@@ -17,12 +23,17 @@
             command: build
             args: --release --out dist --manifest-path crates/mycelium-core/Cargo.toml
             manylinux: auto
+        - name: smoke install the wheel
+          run: python -m pip install --find-links dist mycelium-db-native
         - name: publish the wheels (skip a version that is already served)
           uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
           with:
             packages-dir: dist
             skip-existing: true
         - name: prove the version is served
+          # a proof asserts what a registry serves, so it is meaningless in a
+          # dry-run: the renderer composes the mode guard from this marker.
+          x-proof: true
           run: |
             set -e
             V=$(python3 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
@@ -33,3 +44,9 @@
               sleep 6
             done
             echo "pypi: mycelium-db-native $V is NOT served"; exit 1
+        - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          with:
+            name: native-wheels-${{ matrix.os }}
+            path: dist/*.whl
+            if-no-files-found: error
+            retention-days: 1

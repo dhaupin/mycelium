@@ -4068,3 +4068,21 @@ SQ12 setters.
   `default_changed=false`.
 - Community snapshot regenerated with a `decision` record (26 records).
 - A future packet can reopen issue #119 if four real people join.
+
+- Native fragment restored to its job (2026-12-16): the dry-run fix landed in
+  `.github/workflows/publish.yml` by hand - `needs: publish`, the `verify-only`
+  gate, a dry-run `environment`, a smoke install, and mode guards - while
+  `lib/publish/lane/jobs/pypi.native.adopter.yml` still described the older job.
+  The two disagreed by 51 lines, so the next `coreforge publish declare` would
+  have deleted the job's safety and re-rendered a lane that publishes ahead of
+  the npm gate. The fragment now carries the job it renders, and its proof step
+  is marked `x-proof: true` (coreforge#238/#239) so the renderer composes the
+  guard. Checked by rendering to a scratch file: the job matches except `if:`
+  ordering. `sync:check` PASS, `coreforge check` 28 gates 0 fails.
+- Open: the rest of `publish.yml` is hand-edited in ways the shell cannot
+  express - the tag trigger (the adopter template ships it commented out), the
+  `concurrency` group, `environment:` on the npm and crates jobs, the header
+  prose, and the verify job's `scripts/verify_release.py` recheck of all four
+  registries (the verify job is template text, not a fragment). A re-render
+  still clobbers all of that, so `publish declare` is unsafe here until the lane
+  is either declared tree-owned or the shell learns those knobs.
