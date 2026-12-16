@@ -1605,6 +1605,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   falls to 3.39 GB (was 5.48). Snapshot bytes rise 25.8% and build+warm wall
   rises 7.4%. `MyceliumKV.warm_search()` and `stream_scale --warmup` expose the
   warm step. Report: `labs/reports/T216_Q8_CACHE.md`.
+- T226: optional graph lane. `mycelium/store/graph.py` wraps faiss HNSW behind
+  `index="graph"` and `mycelium-db[graph]`; the base install never imports
+  faiss. The serialized graph is `idx_index_blob`; exact vectors remain in the
+  snapshot. True SIFT 10M M16 efC200 efS256: recall 0.998, p50 5.37 ms, p99
+  7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s;
+  `--batch-queries` gives p50 2.01 ms and QPS 498.52. e8ivf nlist 1024 nprobe
+  80 keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14. `persist_q8=False`
+  opts out of the q8 cache. Report: `labs/reports/T226_GRAPH_BATCH.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

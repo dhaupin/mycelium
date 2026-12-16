@@ -296,3 +296,52 @@ def test_search_shards_passes_nprobe_and_candidates(monkeypatch, tmp_path):
     truth = np.zeros((2, 10), dtype=np.int64)
     search_shards(args, [{"file": "shard-000.npz"}], query, truth, 10)
     assert seen == [{"nprobe": 4, "candidates": 150}] * 2
+
+
+def test_shard_command_forwards_graph_options(tmp_path):
+    args = _args(
+        tmp_path,
+        index="graph",
+        graph_m=32,
+        graph_ef_construction=100,
+        graph_ef_search=64,
+    )
+    command = stream_scale._shard_command(args, 0)
+    assert command[command.index("--graph-m") + 1] == "32"
+    assert command[command.index("--graph-ef-construction") + 1] == "100"
+    assert command[command.index("--graph-ef-search") + 1] == "64"
+
+
+def test_main_parses_graph_and_batch(monkeypatch, tmp_path):
+    captured = {}
+
+    def fake_run(args):
+        captured["args"] = args
+        return {
+            "corpus": {"name": "synthetic", "count": 0},
+            "config": {"shards": 1},
+            "metrics": {"recall_at_10": 0.0, "p50_ms": 0.0, "qps": 0.0},
+        }
+
+    monkeypatch.setattr(stream_scale, "run", fake_run)
+    out = tmp_path / "out.json"
+    assert (
+        stream_scale.main(
+            [
+                "--index",
+                "graph",
+                "--batch-queries",
+                "--graph-m",
+                "32",
+                "--graph-ef-search",
+                "64",
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    assert captured["args"].index == "graph"
+    assert captured["args"].batch_queries is True
+    assert captured["args"].graph_m == 32
+    assert captured["args"].graph_ef_search == 64

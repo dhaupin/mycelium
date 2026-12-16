@@ -28,6 +28,7 @@ import numpy as np
 from . import l2
 from .d4_index import D4Index, D4PQIndex
 from .e8_index import E8IVFPQIndex, E8PQIndex
+from .graph import GraphIndex
 from .ivf import D4IVFPQIndex
 from .lane_scope import normalize_visibility
 from .codecs import make_codec
@@ -62,6 +63,9 @@ INDEX_KWARG_NAMES = frozenset(
         "train_sample",
         "adaptive_nprobe",
         "adaptive_extra",
+        "m",
+        "ef_construction",
+        "ef_search",
     }
 )
 
@@ -189,6 +193,7 @@ class MyceliumKV:
         fit_policy: str = "warn",
         fit_saturation_threshold: float = 0.01,
         persist_index: bool = True,
+        persist_q8: bool = True,
         snapshot_compresslevel: int = 6,
         **index_kwargs,
     ):
@@ -214,6 +219,7 @@ class MyceliumKV:
         self.fit_policy = policy
         self.fit_saturation_threshold = threshold
         self.persist_index = bool(persist_index)
+        self.persist_q8 = bool(persist_q8)
         if not isinstance(snapshot_compresslevel, int) or isinstance(
             snapshot_compresslevel, bool
         ):
@@ -291,6 +297,7 @@ class MyceliumKV:
         if self.index_name == "auto":
             self.index_name = self._resolved_index_name()
         self._index = self._make_index()
+        self._index.persist_q8 = self.persist_q8
         self._dirty = False
         self._payload_index: PayloadIndex | None = None
         self.wal_repair: dict | None = None
@@ -336,8 +343,10 @@ class MyceliumKV:
         if self.index_name == "e8ivf":
             kwargs = self._auto_index_kwargs()
             return E8IVFPQIndex(self.dim, **kwargs)
+        if self.index_name == "graph":
+            return GraphIndex(self.dim, **self.index_kwargs)
         raise ValueError(
-            "index must be one of auto, flat, d4, d4pq, e8pq, ivf, e8ivf"
+            "index must be one of auto, flat, d4, d4pq, e8pq, ivf, e8ivf, graph"
         )
 
     def _vector(self, vector) -> np.ndarray:
@@ -364,6 +373,7 @@ class MyceliumKV:
         if resolved != self.index_name:
             self.index_name = resolved
         self._index = self._make_index()
+        self._index.persist_q8 = self.persist_q8
         if self._vectors:
             count = len(self._vectors)
             fit = getattr(self._index, "fit", None)
@@ -1101,6 +1111,24 @@ class MyceliumKV:
             for i, d in zip(ids, distances)
         ]
 
+    def nearest_batch(self, queries, k: int = 1, **search_kwargs):
+        """Search several queries while sharing one warmed index."""
+        vectors = [self._vector(query) for query in queries]
+        if not vectors:
+            return []
+        self._ensure_index()
+        batch = getattr(self._index, "search_batch", None)
+        if batch is None:
+            return [self.nearest(vector, k=k, **search_kwargs) for vector in vectors]
+        raw = batch(vectors, k=k, **search_kwargs)
+        return [
+            [
+                Match(self._keys[int(i)], float(d), self._payloads[int(i)])
+                for i, d in zip(ids, distances)
+            ]
+            for ids, distances in raw
+        ]
+
     def __len__(self) -> int:
         return len(self._keys)
 
@@ -1136,6 +1164,7 @@ class MyceliumKV:
             "count": len(self._keys),
             "vector_dtype": str(self.vector_dtype or np.dtype(np.float32)),
             "persist_index": self.persist_index,
+            "persist_q8": self.persist_q8,
             "keys": self._keys,
             "payloads": self._payloads,
             "lane_visibility": self.lane_visibility,
@@ -1411,6 +1440,7 @@ class MyceliumKV:
             "compact_bits": compact_meta.get("base_bits", 6),
             "residual_bits": compact_meta.get("residual_bits", 5),
             "lane_visibility": stored_visibility,
+            "persist_q8": bool(meta.get("persist_q8", True)),
             **index_kwargs,
         }
         options.update(overrides)
@@ -1483,6 +1513,7 @@ class MyceliumKV:
         store.persist_index = bool(meta.get("persist_index", True))
         if index_meta.get("type"):
             store._index = store._make_index()
+            store._index.persist_q8 = store.persist_q8
             store._index.load_state(
                 index_meta, index_arrays, store._vectors, store._payloads
             )

@@ -629,7 +629,11 @@ class D4IVFPQIndex:
         if self.pq.center is not None:
             state["center"] = self.pq.center
             state["scale"] = self.pq.scale
-        if self._decoded_q8 is not None and self._decoded_scale is not None:
+        if (
+            getattr(self, "persist_q8", True)
+            and self._decoded_q8 is not None
+            and self._decoded_scale is not None
+        ):
             state["q8"] = self._decoded_q8
             state["q8_scale"] = self._decoded_scale
         return state

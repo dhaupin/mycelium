@@ -16,12 +16,14 @@ embedding, index, codec, and snapshot layers.
 | layer | current options | stored where |
 | --- | --- | --- |
 | embedding model | any model producing a fixed-dimension vector | outside the DB; caller supplies vectors |
-| vector index | `auto`, `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf` | resolved `index` and `index_mode` in the `.npz` manifest |
+| vector index | `auto`, `flat`, `d4`, `d4pq`, `e8pq`, `ivf`, `e8ivf`; optional `graph` (faiss HNSW) | resolved `index` and `index_mode` in the `.npz` manifest |
 | compact codec | packed E8 residual (`base_bits`, `residual_bits`); packed D4 also exists; `scalar-int8` is a registry pilot | `compact` metadata in `.npz`; `codec`/params in `MYCS3`; contract in [CODECS.md](/mycelium/codecs) |
 | snapshot container | `MYCS3` (SHA-256), `MYCS2`, `MYCS1` | magic + manifest |
 
 `MyceliumKV` chooses the index and codec at creation time. `MyceliumDB` passes
-those options through, so two databases can use different lanes today.
+those options through, so two databases can use different lanes today. The
+optional `graph` lane needs `mycelium-db[graph]` and is documented in
+[GRAPH.md](/mycelium/graph).
 
 `auto` is the default. A new store stays exact (`flat`) below 50,000 vectors.
 At or above that count it uses `e8ivf` for dimensions divisible by 8, `ivf` for
