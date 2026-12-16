@@ -9,14 +9,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **True SIFT 10M ANN probe (T210).** The streaming harness now carries a
+- **True SIFT 10M ANN probe (T211).** The streaming harness now carries a
   `sift10m` corpus: the first 10,000,000 BigANN SIFT vectors (128D), 100
   queries, and exact squared-L2 truth over the subset. Eight compact `e8ivf`
   shards at nlist 256 measured nprobe 32/40/48 recall 0.988/0.990/0.992 at
   p50 30.38/35.33/42.36 ms; the flat float32 control was 0.992 at 260.94 ms.
   nprobe 40 is the 0.99 floor and nprobe 48 matches flat recall at 6.2x lower
   p50. Peak RSS was 5.49 GB under a 6 GB guard. Report:
-  `labs/reports/T210_SIFT_10M.md`; receipts:
+  `labs/reports/T211_SIFT_10M.md`; receipts:
   `labs/data/stream_sift10m_*.json`.
 - **SQLite composite primary and foreign keys (SQ20).** `CREATE TABLE` accepts
   `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Rows

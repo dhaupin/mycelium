@@ -1535,7 +1535,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts:
   `labs/data/stream_10m_sandbox.json`,
   `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106).
-- T210: true SIFT 10M subset from the first 10M BigANN base vectors
+- T211: true SIFT 10M subset from the first 10M BigANN base vectors
   (128D, 1.32 GB, SHA-256 `8b2ab2f...`; HDF5 `29f3d56...`), 100 queries,
   exact squared-L2 truth. Eight compact `e8ivf` shards, nlist 256: nprobe
   8/16/32/40/48/56/64 recall 0.932/0.975/0.988/0.990/0.992/0.992/0.992 at
@@ -1543,7 +1543,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   p50 260.94 ms, p99 293.92 ms. nprobe 32 misses a 0.99 floor; nprobe 40 is
   the floor point, and nprobe 48 matches flat recall at 6.2x lower p50. Build
   852.7 s, warm 370.9 s, snapshot 2.26 GB, search peak 5.49 GB under a 6 GB
-  guard. Report: `labs/reports/T210_SIFT_10M.md`; PR #111.
+  guard. Report: `labs/reports/T211_SIFT_10M.md`; PR #111.
 - T209: `experiments/stream_scale.py --corpus deep10m` reads
   `deep-image-96-angular` (9,990,000 x 96 real image embeddings, normalized,
   so L2 order matches cosine; not SIFT). Eight compact shards, `e8ivf`
