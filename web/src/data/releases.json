@@ -1,9 +1,8 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T21:58:43Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-16T21:58:43Z",
+  "registry_checked_at": "2026-12-16T21:09:50Z",
   "registries": [
     {
       "id": "npm",
