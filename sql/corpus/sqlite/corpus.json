@@ -2233,6 +2233,167 @@
           }
         }
       ]
+    },
+    {
+      "id": "completion-insert-select",
+      "steps": [
+        {
+          "sql": "CREATE TABLE copied (id TEXT PRIMARY KEY, title TEXT, embedding BLOB)",
+          "expect": {
+            "tag": "CREATE TABLE"
+          }
+        },
+        {
+          "sql": "INSERT INTO copied (id, title, embedding) SELECT id, title, embedding FROM documents WHERE tenant = 't1'",
+          "expect": {
+            "tag": "INSERT 0 2"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM copied ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-view",
+      "steps": [
+        {
+          "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+          "expect": {
+            "tag": "CREATE VIEW"
+          }
+        },
+        {
+          "sql": "SELECT id, title FROM t1 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id",
+              "title"
+            ],
+            "rows": [
+              [
+                "a",
+                "alpha"
+              ],
+              [
+                "b",
+                "beta"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "DROP VIEW t1",
+          "expect": {
+            "tag": "DROP VIEW"
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-set-ops",
+      "steps": [
+        {
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' UNION SELECT id FROM documents WHERE tenant = 't2' ORDER BY id",
+          "expect": {
+            "tag": "SELECT 3",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ],
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents INTERSECT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 2",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "b"
+              ],
+              [
+                "c"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT id FROM documents EXCEPT SELECT id FROM documents WHERE price >= 20 ORDER BY id",
+          "expect": {
+            "tag": "SELECT 1",
+            "columns": [
+              "id"
+            ],
+            "rows": [
+              [
+                "a"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "completion-recursive-cte",
+      "steps": [
+        {
+          "sql": "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 5) SELECT n FROM t ORDER BY n",
+          "expect": {
+            "tag": "SELECT 5",
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                1
+              ],
+              [
+                2
+              ],
+              [
+                3
+              ],
+              [
+                4
+              ],
+              [
+                5
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "notes": {

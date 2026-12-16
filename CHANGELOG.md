@@ -9,6 +9,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **SQL dialect completion (T230).** `INSERT ... SELECT` now accepts CTEs, set
+  operations, conflict clauses, and `RETURNING` where the dialect supports it.
+  `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` support parenthesized operands, a
+  final `ORDER BY`/`LIMIT`/`OFFSET`, and `ALL`. `WITH RECURSIVE` runs a base
+  term plus one `UNION`/`UNION ALL` recursive term with 1,000-iteration and
+  100,000-row guards. Read-only views are shared by PostgreSQL, MySQL, and
+  SQLite, and `information_schema.tables` reports them as `VIEW`. Corpora:
+  PostgreSQL 87/87, MySQL 85/85, SQLite 55/55. Tests:
+  `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`,
+  `tests/test_sql_recursive_cte.py`.
 - **Optional graph lane and batch search (T226).** `index="graph"` wraps a
   faiss HNSW graph behind the optional `mycelium-db[graph]` extra; the base
   install never imports faiss. True SIFT 10M M16 efC200 efS256: recall 0.998,

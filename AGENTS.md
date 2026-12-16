@@ -534,8 +534,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/SQL.md`.
 - Current suite: CI runs the Python suite with and without the native wheel,
   Node tests, sidecar tests, native-wheel builds, and clean installs of the npm
-  tarball and Python wheel. SQL corpora: PostgreSQL 84/84, MySQL 81/81, SQLite
-  51/51; shared conformance 14/14.
+  tarball and Python wheel. SQL corpora: PostgreSQL 87/87, MySQL 85/85, SQLite
+  55/55; shared conformance 14/14.
 - C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
@@ -914,6 +914,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- T230: SQL dialect completion. `INSERT ... SELECT` (CTEs, set ops, conflict
+  clauses, `RETURNING`), `UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT` with a final
+  `ORDER BY`/`LIMIT`/`OFFSET`, `WITH RECURSIVE` (1,000 iterations / 100,000
+  rows), and read-only views work in PostgreSQL, MySQL, and SQLite.
+  `information_schema.tables` reports views as `VIEW`. Corpora: PostgreSQL
+  87/87, MySQL 85/85, SQLite 55/55. Tests: `tests/test_sql_insert_select.py`,
+  `tests/test_sql_set_ops.py`, `tests/test_sql_recursive_cte.py`.
 - SQ13-SQ16: SQLite `journal_mode`, `synchronous`, and `foreign_keys` are
   functional. `synchronous` maps to `store.fsync` (`NORMAL` is conservative;
   `OFF` needs `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`). `journal_mode=wal` keeps the
@@ -1464,7 +1471,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ22: the SQLite dialect is registered, the 51-case corpus passes 51/51,
+- SQ0-SQ22: the SQLite dialect is registered, the 55-case corpus passes 55/55,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
   without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters

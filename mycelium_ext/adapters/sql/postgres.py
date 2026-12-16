@@ -41,6 +41,9 @@ class PostgresAdapter(SqlAdapter):
     def supports_distinct_on(self) -> bool:
         return True
 
+    def supports_create_view(self) -> bool:
+        return True
+
 
 ADAPTER = PostgresAdapter(
     "sql.postgres",

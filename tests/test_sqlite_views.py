@@ -16,7 +16,7 @@ from mycelium_ext.adapters.sql.parser import SQLSyntaxError, parse
 from mycelium_ext.connectors.http_api import HttpApiServer
 
 
-def open_engine(path):
+def open_engine(path, dialect="sqlite"):
     db = MyceliumDB.open(
         path, dim=4, compact=False, auto_flush=False, log=False, fsync=False
     )
@@ -27,7 +27,7 @@ def open_engine(path):
     catalog = Catalog.from_store(
         db, table="documents", key="id", vector="embedding"
     )
-    return db, Engine(db, catalog, dialect="sqlite")
+    return db, Engine(db, catalog, dialect=dialect)
 
 
 @pytest.fixture()
@@ -104,6 +104,31 @@ def test_view_if_not_exists_and_name_collisions(engine):
     assert sql.execute("DROP VIEW IF EXISTS missing").tag == "DROP VIEW"
 
 
+def test_view_accepts_set_operations_and_recursive_ctes(engine):
+    _, sql = engine
+    sql.execute(
+        "CREATE VIEW both AS "
+        "SELECT id FROM documents WHERE tenant = 't1' "
+        "UNION ALL "
+        "SELECT id FROM documents WHERE tenant = 't2'"
+    )
+    assert sql.execute("SELECT id FROM both ORDER BY id").rows == (
+        ("a",),
+        ("b",),
+        ("c",),
+    )
+    sql.execute(
+        "CREATE VIEW nums AS WITH RECURSIVE t(n) AS ("
+        "SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 3"
+        ") SELECT n FROM t"
+    )
+    assert sql.execute("SELECT n FROM nums ORDER BY n").rows == (
+        (1,),
+        (2,),
+        (3,),
+    )
+
+
 def test_view_cycles_fail_closed(engine):
     _, sql = engine
     sql.execute("CREATE VIEW t1 AS SELECT * FROM t2")
@@ -113,9 +138,47 @@ def test_view_cycles_fail_closed(engine):
     assert "circular" in str(error.value)
 
 
-def test_view_is_sqlite_only():
-    with pytest.raises(SQLSyntaxError):
-        parse("CREATE VIEW t1 AS SELECT 1", dialect="postgres")
+@pytest.mark.parametrize("dialect", ["postgres", "mysql"])
+def test_views_are_supported_across_dialects(tmp_path, dialect):
+    path = tmp_path / f"{dialect}-views.npz"
+    db, sql = open_engine(path, dialect=dialect)
+    try:
+        assert (
+            sql.execute(
+                "CREATE VIEW t1 AS SELECT id, title FROM documents "
+                "WHERE tenant = 't1'"
+            ).tag
+            == "CREATE VIEW"
+        )
+        assert sql.execute("SELECT id, title FROM t1 ORDER BY id").rows == (
+            ("a", "alpha"),
+            ("b", "beta"),
+        )
+        assert (
+            "public",
+            "t1",
+            "VIEW",
+        ) in sql.execute(
+            "SELECT table_schema, table_name, table_type "
+            "FROM information_schema.tables"
+        ).rows
+        assert sql.execute("CREATE VIEW IF NOT EXISTS t1 AS SELECT 1").tag == (
+            "CREATE VIEW"
+        )
+        with pytest.raises(SQLError) as error:
+            sql.execute("CREATE VIEW t1 AS SELECT 1")
+        assert error.value.code == "42P07"
+        assert sql.execute("DROP VIEW t1").tag == "DROP VIEW"
+        with pytest.raises(SQLError) as error:
+            sql.execute("SELECT * FROM t1")
+        assert error.value.code == "42P01"
+    finally:
+        db.close()
+
+
+def test_views_parse_across_dialects():
+    for dialect in ("postgres", "mysql", "sqlite"):
+        assert parse("CREATE VIEW t1 AS SELECT 1", dialect=dialect)
 
 
 def call(api, method, path, body=None):

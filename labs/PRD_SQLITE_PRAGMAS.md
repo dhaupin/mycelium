@@ -242,10 +242,10 @@ batch rollback, cascade delete, and `foreign_key_check` over `/query` and
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
 - Focused SQL suite: 97 passed (eight SQLite/SQL test files).
 - Full Python suite: 1281 passed.
-- SQLite corpus: 51/51; `pragma-setters` covers `legacy_alter_table`,
+- SQLite corpus: 55/55; `pragma-setters` covers `legacy_alter_table`,
   `pragma-recursive-triggers` covers the new setting, and
   `alter-table-rename` covers table and column rename.
-- SQLite plan: 51 cases, 151 steps, 0 planned, 21 implemented, 5 unsupported.
+- SQLite plan: 55 cases, 161 steps, 0 planned, 21 implemented, 5 unsupported.
 - No new runtime dependencies. Only stdlib `os` was already present in the
   executor.
 

@@ -300,7 +300,7 @@ package is the product.
 The SQL parser, catalog, planner, executor, PostgreSQL wire, MySQL wire and
 prepared statements, SQLite/D1 HTTP, and the committed corpora are shipped in
 Python under `mycelium_ext/adapters/sql` and `mycelium_ext/connectors/sql`. The
-corpora already pass 84/84 PostgreSQL, 81/81 MySQL, and 51/51 SQLite cases.
+corpora already pass 87/87 PostgreSQL, 85/85 MySQL, and 55/55 SQLite cases.
 
 The `mycelium-sql` crate is not a wrapper around that code. It would be a second
 implementation of parsing, catalog, planning, and dialect semantics in Rust,
@@ -326,7 +326,7 @@ is a map, not a checklist for one commit.
 | R0 | Web cutover: coreforge `web/src` + `web/public` + `web/functions`; `web/dist` generated | done 2026-12-13 | preview + production smoke |
 | R1 | Rust workspace `crates/mycelium-core`; PyO3 and WASM bindings | done | `cargo test --workspace` |
 | R2 | Node workspace `js/packages/*`; move `integrations/vant/lib` behind it | deferred; Node API/CLI/npm package shipped, workspace split waits for a second JS package | npm pack + tests |
-| R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 84/84; `--dialect mysql` passes 81/81; `--dialect sqlite` passes 51/51; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 51 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
+| R3 | `sql/` corpus and `mycelium-sql` crate | corpora and Python SQL engine done; Rust crate deferred until a second SQL host needs it | `python -m experiments.sql_corpus` passes 87/87; `--dialect mysql` passes 85/85; `--dialect sqlite` passes 55/55; `python -m experiments.mysql_wire_receipt` passes 9/9; `python -m experiments.mysql_prepared_receipt` passes 6/6; `python -m experiments.sqlite_corpus` validates 55 cases; `python -m experiments.sqlite_http_receipt` passes 16/16; `python -m experiments.sql_conformance` passes 14/14 on all three dialects |
 | R4 | OSS files, package names, release automation | baseline done | `pip`/`npm` smoke |
 | R5 | PyPI, npm, and crates.io OIDC lane after the first manual uploads | done | bootstrap dry run `48777250618`; historical non-tag lane `48777615314`; release-lane dry run `49776685188`; `scripts/check_published.py` |
 
@@ -341,8 +341,8 @@ is a map, not a checklist for one commit.
   `--dialect mysql` passes the MySQL grammar corpus;
   `python -m experiments.mysql_wire_receipt` passes the MySQL text wire
   receipt; `python -m experiments.mysql_prepared_receipt` passes the prepared
-  and metadata receipt; `--dialect sqlite` passes the 51-case SQLite corpus;
-  `python -m experiments.sqlite_corpus` validates 51 cases and 151 steps; and
+  and metadata receipt; `--dialect sqlite` passes the 55-case SQLite corpus;
+  `python -m experiments.sqlite_corpus` validates 55 cases and 161 steps; and
   `python -m experiments.sqlite_http_receipt` passes 16/16.
 - Python and Node tests still pass from their new locations.
 - `pip install mycelium-db` and `npm pack mycelium-db` work without a Rust

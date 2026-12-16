@@ -36,16 +36,16 @@ keeps its existing OID range.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 83/83 passed, 0 failed
+# postgres corpus: 87/87 passed, 0 failed
 
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 21/21 passed, 0 failed
+# mysql corpus: 85/85 passed, 0 failed
 
 python -m experiments.sql_corpus --dialect sqlite
-# sqlite corpus: 46/46 passed, 0 failed
+# sqlite corpus: 55/55 passed, 0 failed
 
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 46 cases, 115 steps, 0 planned, 6 implemented, 8 unsupported
+# sqlite SQ0: 55 cases, 161 steps, 0 planned, 21 implemented, 5 unsupported
 ```
 
 Committed receipts:
@@ -62,16 +62,32 @@ Tests:
 - `tests/test_sql_completion.py` covers the new grammar, DDL, upserts, JSON1,
   windows, savepoints, `PRAGMA`, cross-dialect rejection, read-only rejection,
   and DDL-in-transaction rejection.
+- `tests/test_sql_insert_select.py`, `tests/test_sql_set_ops.py`, and
+  `tests/test_sql_recursive_cte.py` cover T230.
 - `tests/test_sql_corpus.py`, `tests/test_sqlite_corpus.py`,
   `tests/test_sqlite_ddl.py`, `tests/test_sqlite_sq3.py`,
   `tests/test_sqlite_dialect.py`, `tests/test_sql_dialects.py`,
   `tests/test_sql_engine.py`, `tests/test_sql_catalog.py`, and
   `tests/test_sql_planner.py` stay green.
 
+## Performance
+
+A 5,000-row local table, nine timed runs, median latency:
+
+| Dialect | Filter | Union | Recursive CTE |
+| --- | --- | --- | --- |
+| PostgreSQL | 10.3 ms | 26.3 ms | 1.1 ms |
+| MySQL | 10.4 ms | 26.6 ms | 1.1 ms |
+| SQLite | 10.9 ms | 28.0 ms | 1.1 ms |
+
+SQLite comparisons take a same-type fast path before affinity conversion.
+The remaining gap is storage-class dispatch, not the new grammar.
+
 ## Remaining unsupported
 
 The SQLite unsupported list is now only `never` items: SQLite file format,
-`ATTACH DATABASE`, FTS3/4/5, R-Tree, loadable extensions, triggers, views, and
-virtual tables. Across dialects, `UNION`/`INTERSECT`/`EXCEPT`, recursive CTEs,
-`LATERAL`, `NATURAL` joins, `INSERT ... SELECT`, triggers, views, and full-text
-search remain out of scope. Stage 2 is not started.
+FTS3/4/5, R-Tree, loadable extensions, and virtual tables. At C8,
+`UNION`/`INTERSECT`/`EXCEPT`, recursive CTEs, `INSERT ... SELECT`, and
+PostgreSQL/MySQL views were out of scope. T230 adds those and keeps `LATERAL`,
+`NATURAL` joins, PostgreSQL/MySQL triggers, and full-text search out of scope.
+Stage 2 is not started.

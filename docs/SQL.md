@@ -11,9 +11,10 @@ Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
 grammar adapters, a hardened MySQL wire slice with prepared statements, and an
 active SQLite/D1 lane with an in-process `sql.embedded` connector and
 writable `ATTACH DATABASE`. The server
-speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
-deliberately small SELECT subset with joins, derived tables, CTEs, and
-scalar/IN/EXISTS subqueries. Each write statement targets one table; SQLite
+speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a bounded
+SELECT surface with joins, derived tables, recursive CTEs, set operations,
+views, and scalar/IN/EXISTS subqueries. Each write statement targets one table;
+SQLite
 snapshots can hold multiple tables, and writable `ATTACH DATABASE` adds
 attached snapshots. It is not a general PostgreSQL or MySQL server and does not
 claim compatibility beyond the messages, grammar, and queries listed here.
@@ -84,8 +85,13 @@ send the same JSON text through `$1`.
 - `FROM` table aliases, derived tables (`FROM (SELECT ...) AS name`), and
   `INNER`, `LEFT`, `RIGHT`, `FULL`, and `CROSS` joins. Non-cross joins require
   `ON` or `USING`.
-- Non-recursive `WITH` CTEs, including multiple CTEs, optional column aliases
+- `WITH` CTEs, including multiple CTEs, optional column aliases
   (`WITH t(k, v) AS (...)`), and references from later CTEs or subqueries.
+  `WITH RECURSIVE` supports a base term plus one `UNION`/`UNION ALL` recursive
+  term, with a 1,000-iteration and 100,000-row guard.
+- `UNION [ALL]`, `INTERSECT [ALL]`, and `EXCEPT [ALL]`, including parenthesized
+  operands and a final `ORDER BY`/`LIMIT`/`OFFSET`. `INTERSECT` binds tighter
+  than `UNION` and `EXCEPT`; `ALL` keeps duplicates.
 - Scalar subqueries, `IN (SELECT ...)`, and `EXISTS (SELECT ...)` /
   `NOT EXISTS (SELECT ...)`. Correlated references to the outer row are
   supported.
@@ -135,6 +141,8 @@ send the same JSON text through `$1`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
   the collection dimension.
+- `INSERT INTO table (columns) SELECT ...`, including CTEs, set operations,
+  conflict clauses, and `RETURNING` where the dialect supports it.
 - `INSERT ... ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...` with
   `excluded.*` for PostgreSQL and SQLite; `ON CONFLICT` targets must be the
   primary key. MySQL rejects it.
@@ -176,12 +184,11 @@ send the same JSON text through `$1`.
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. Recursive CTEs, `LATERAL`,
-`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, multi-statement triggers,
-`INSTEAD OF` triggers, `UPDATE OF` triggers, and full-text search are not
-supported. The SQLite lane adds read-only views and single-statement triggers;
-PostgreSQL and MySQL reject both DDL forms. Writes autocommit outside a
-transaction block.
+Every other statement fails with a SQLSTATE error. `LATERAL`, `NATURAL` joins,
+multi-statement triggers, `INSTEAD OF` triggers, `UPDATE OF` triggers, and
+full-text search are not supported. Read-only views are available in all three
+dialects; single-statement triggers remain SQLite-only. Writes autocommit
+outside a transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
@@ -256,8 +263,9 @@ LIMIT 1, 2;
 The MySQL grammar adapter is SQL-text compatibility. It can run over either
 wire door, but only `--wire mysql` speaks the MySQL protocol. `ON DUPLICATE KEY
 UPDATE`, `REPLACE INTO`, and `INSERT IGNORE` are implemented. `INSERT ...
-SELECT`, recursive CTEs, and MySQL vector functions remain unsupported; use the
-native API or the PostgreSQL vector ordering for vector search.
+SELECT`, recursive CTEs, and set operations are implemented through the shared
+engine. MySQL-specific vector functions remain unsupported; use the native API
+or the PostgreSQL vector ordering for vector search.
 
 ## MySQL wire
 
@@ -335,7 +343,7 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 84 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 87 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -343,24 +351,25 @@ inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
 correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 `pg_catalog` views and helpers, writes, transactions, savepoints, abort state,
 `EXPLAIN`,
-`EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON CONFLICT`, DDL, index and
-column metadata, window functions, aggregate `FILTER`, and expected SQLSTATE
-failures.
+`EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON CONFLICT`, `INSERT ... SELECT`,
+views, set operations, recursive CTEs, DDL, index and column metadata, window
+functions, aggregate `FILTER`, and expected SQLSTATE failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 81 cases and 124
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 85 cases and 134
 steps over the same fixture: backtick identifiers, `LIMIT offset, count`, `?`
 parameters in reads and writes, `#` comments, backslash strings,
 `CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
 joins, subqueries, CTEs, grouping, transactions and savepoints, `EXPLAIN`,
 JSON `->`/`->>`, windows, DDL, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
-`INSERT IGNORE`, `AUTO_INCREMENT`, and explicit rejections for `RETURNING`,
-`ILIKE`, and `ON CONFLICT`.
+`INSERT IGNORE`, `AUTO_INCREMENT`, `INSERT ... SELECT`, views, set operations,
+recursive CTEs, and explicit rejections for `RETURNING`, `ILIKE`, and
+`ON CONFLICT`.
 
 ```bash
 python -m experiments.sql_corpus
-# postgres corpus: 84/84 passed, 0 failed
+# postgres corpus: 87/87 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 81/81 passed, 0 failed
+# mysql corpus: 85/85 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json`,
@@ -510,10 +519,10 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 51 executable cases, 151 steps;
+- `sql/corpus/sqlite/corpus.json` - 55 executable cases, 161 steps;
 - `sql/corpus/sqlite/planned.json` - no planned features;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 51/51 corpus pass;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 55/55 corpus pass;
 - `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
 
 `python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
@@ -593,11 +602,13 @@ and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
 `DELETE`.
 
 SQ8 adds read-only views. `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS
-SELECT ...` stores the query in the schema sidecar, returns a `type = 'view'`
-row from `sqlite_master`/`sqlite_schema`, and supports nested views. `DROP VIEW
-[IF EXISTS]` removes the definition. A circular view fails closed, a view
-cannot be a write target, and `CREATE TEMP VIEW` stays in memory. D1 accepts
-view DDL as a single statement and rejects it in a batch.
+SELECT ...` stores the query in the schema sidecar and supports nested views
+and set operations. `DROP VIEW [IF EXISTS]` removes the definition. A circular
+view fails closed and a view cannot be a write target. SQLite returns a
+`type = 'view'` row from `sqlite_master`/`sqlite_schema`, keeps `CREATE TEMP
+VIEW` in memory, and rejects view DDL in a D1 batch. PostgreSQL and MySQL use
+the same view store and expose views as `VIEW` rows in
+`information_schema.tables`.
 
 SQ9 adds single-statement triggers. `CREATE TRIGGER [IF NOT EXISTS] name
 [BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW] [WHEN ...] BEGIN

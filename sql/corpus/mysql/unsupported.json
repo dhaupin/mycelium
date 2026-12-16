@@ -38,11 +38,6 @@
       "reason": "Shared DDL currently exposes triggers only for the SQLite dialect."
     },
     {
-      "id": "views",
-      "status": "later",
-      "reason": "Read-only views are SQLite-only in the shared DDL layer today."
-    },
-    {
       "id": "events",
       "status": "never",
       "reason": "No event scheduler."
