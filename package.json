@@ -33,6 +33,7 @@
   "files": [
     "integrations/vant/lib/",
     "integrations/vant/bin/mycelium-db.js",
+    "integrations/vant/README.md",
     "shared/",
     "README.md",
     "LICENSE",
