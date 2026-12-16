@@ -62,28 +62,26 @@ def test_lockfiles_and_site_do_not_drift():
     assert "version" not in site_lock["packages"][""]
 
 
-def test_release_workflow_publishes_python_and_npm():
-    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+def test_publish_workflow_publishes_python_and_npm():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
         encoding="utf-8"
     )
-    assert "npm-publish:" in workflow
-    assert "registry-url: https://registry.npmjs.org" in workflow
-    assert "npm publish --provenance --access public" in workflow
-    assert "unset NODE_AUTH_TOKEN" in workflow
+    assert "publish:" in workflow
+    assert "npm publish --provenance" in workflow
     assert "id-token: write" in workflow
     assert "NPM_TOKEN" not in workflow
+    assert "NODE_AUTH_TOKEN" not in workflow
     assert "pypa/gh-action-pypi-publish" in workflow
 
 
-def test_release_workflow_publishes_the_crate_with_oidc():
-    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+def test_publish_workflow_publishes_the_crate_with_oidc():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
         encoding="utf-8"
     )
-    assert "publish-crate:" in workflow
-    assert "name: crates-io" in workflow
+    assert "publish-crates:" in workflow
     assert "rust-lang/crates-io-auth-action@" in workflow
     assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
-    assert "https://crates.io/api/v1/crates/mycelium-db/$version" in workflow
+    assert "https://crates.io/api/v1/crates/$NAME/$VERSION" in workflow
     assert "cargo publish -p mycelium-db" in workflow
 
 
@@ -120,7 +118,13 @@ def test_release_builds_native_wheels_from_the_crate():
     assert "--manifest-path crates/mycelium-core/Cargo.toml" in workflow
     assert "PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b" in workflow
     assert "pip install --find-links dist mycelium-db-native" in workflow
-    assert "https://pypi.org/project/mycelium-db-native/" in workflow
+
+    publish_workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "publish-pypi-native:" in publish_workflow
+    assert "--manifest-path crates/mycelium-core/Cargo.toml" in publish_workflow
+    assert "https://pypi.org/pypi/mycelium-db-native/$V/json" in publish_workflow
 
     test_workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(
         encoding="utf-8"
