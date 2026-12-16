@@ -1,9 +1,10 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: T232 closes the shared scalar-function gaps and the MySQL
-collation/null-ordering differences; T231 tunes the shared SQL executor without
-changing the dialect surface. Key order is cached until the next write, scan rows are built from
+Current focus: T233 closes the PostgreSQL/MySQL/SQLite edge, stability, and
+scan-cost gaps found by the live differential probe. T232 closes the shared
+scalar-function gaps and the MySQL collation/null-ordering differences; T231
+tunes the shared SQL executor without changing the dialect surface. Key order is cached until the next write, scan rows are built from
 payloads, join sides skip vector copies, hash-bucket join counts replace
 per-pair counting, and count/group/join aggregates plus simple equality
 pushdown avoid generic row evaluation. Qualified columns resolve across joins,
@@ -11,7 +12,15 @@ duplicate bare columns raise `42702`, and CTE joins share the same resolution.
 All three corpora stay green (PostgreSQL 87/87, MySQL 85/85, SQLite 55/55),
 and 15/15 shared cases pass on live PostgreSQL 17.12, MariaDB 11.8.9, and
 SQLite. On 50k rows at d8, a 25M-match join is ~182 ms and its count ~194 ms;
-aggregate is ~60 ms and ordered top-10 ~43 ms. T230 closes the shared SQL
+aggregate is ~60 ms and ordered top-10 ~43 ms. T233 aligns MySQL PAD SPACE and
+accent-insensitive comparison, `LIKE`, `CAST(... AS SIGNED|UNSIGNED)`, MySQL
+string truncation, PostgreSQL strict string casts and boolean predicates,
+`substr` zero/negative rules, `round`/`power`/non-finite edges, and JSON depth.
+It also adds a `LIKE` string-search fast path and skips vector reads when no
+expression references the vector column; on the 50k d8 probe prefix `LIKE`
+falls to ~255 ms and ordered top-10 to ~181 ms. Receipt:
+`labs/data/sql_bench_t233.json`; report: `labs/reports/T233_SQL_EDGE_PERF.md`.
+T230 closes the shared SQL
 dialect gaps: `INSERT ... SELECT`,
 `UNION`/`INTERSECT`/`EXCEPT`, `WITH RECURSIVE`, and read-only views in all
 three dialects. SQLite SQ0-SQ22 are complete; T216 persists the IVF int8

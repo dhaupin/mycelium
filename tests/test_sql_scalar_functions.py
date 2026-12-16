@@ -6,7 +6,13 @@ import pytest
 
 from mycelium import MyceliumDB
 from mycelium_ext.adapters.sql.catalog import Catalog
-from mycelium_ext.adapters.sql.executor import Engine, SQLError
+from mycelium_ext.adapters.sql.executor import (
+    Engine,
+    SQLError,
+    _json_load,
+    _json_text,
+    _value_key,
+)
 from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 
@@ -63,6 +69,70 @@ def test_math_function_null_and_error_paths(engines):
         _value(engines["postgres"], "sqrt(-1)")
 
 
+def test_substring_negative_offsets_follow_the_dialect(engines):
+    assert _value(engines["postgres"], "substr('abcdef', -2)") == "abcdef"
+    assert _value(engines["mysql"], "substr('abcdef', -2)") == "ef"
+    assert _value(engines["sqlite"], "substr('abcdef', -2)") == "ef"
+    assert _value(engines["postgres"], "substr('abcdef', -2, 3)") == ""
+    assert _value(engines["mysql"], "substr('abcdef', -2, 3)") == "ef"
+    assert _value(engines["sqlite"], "substr('abcdef', -2, 3)") == "ef"
+    assert _value(engines["postgres"], "substr('abcdef', 0)") == "abcdef"
+    assert _value(engines["mysql"], "substr('abcdef', 0)") == ""
+    assert _value(engines["sqlite"], "substr('abcdef', 0)") == "abcdef"
+
+
+def test_substring_negative_length_follows_the_dialect(engines):
+    with pytest.raises(SQLError, match="negative substring length"):
+        _value(engines["postgres"], "substr('abcdef', 1, -1)")
+    assert _value(engines["mysql"], "substr('abcdef', 1, -1)") == ""
+    assert _value(engines["sqlite"], "substr('abcdef', 1, -1)") == ""
+
+
+def test_integer_casts_follow_the_dialect(engines):
+    assert _value(engines["postgres"], "CAST(1.5 AS INTEGER)") == 2
+    assert _value(engines["postgres"], "CAST(-1.5 AS INTEGER)") == -2
+    with pytest.raises(SQLError, match="invalid input syntax"):
+        _value(engines["postgres"], "CAST('1.5' AS INTEGER)")
+    assert _value(engines["mysql"], "CAST(1.5 AS SIGNED)") == 2
+    assert _value(engines["mysql"], "CAST(-1.5 AS SIGNED)") == -2
+    assert _value(engines["mysql"], "CAST('1.5' AS SIGNED)") == 1
+    assert _value(engines["mysql"], "CAST('-1.9' AS SIGNED)") == -1
+    assert _value(engines["mysql"], "CAST('1e2' AS SIGNED)") == 1
+    assert _value(engines["sqlite"], "CAST('1.5' AS INTEGER)") == 1
+
+
+def test_postgres_rejects_numeric_truth_and_boolean_number_comparison(engines):
+    with pytest.raises(SQLError, match="boolean"):
+        _value(engines["postgres"], "TRUE = 1")
+    with pytest.raises(SQLError, match="boolean"):
+        engines["postgres"].execute("SELECT 1 WHERE 1")
+    assert _value(engines["mysql"], "TRUE = 1") is True
+    assert _value(engines["sqlite"], "TRUE = 1") is True
+
+
+def test_deep_json_values_fail_closed():
+    deep = []
+    for _ in range(20_000):
+        deep = [deep]
+    assert _json_load("not-json") is None
+    with pytest.raises(SQLError, match="too deeply nested"):
+        _json_text(deep)
+    assert _value_key(deep) is not None
+
+
+def test_round_and_power_extremes_do_not_leak_python_errors(engines):
+    assert _value(engines["postgres"], "round(1e308, 2)") == 1e308
+    assert _value(engines["mysql"], "round(1e308, 2)") == 1e308
+    assert _value(engines["sqlite"], "round(1e308, 2)") == 1e308
+    assert _value(engines["sqlite"], "round(125, -1)") == 125.0
+    assert _value(engines["postgres"], "round(125, -1)") == 130.0
+    assert _value(engines["mysql"], "round(125, -1)") == 130.0
+    assert _value(engines["postgres"], "power(1e308, 2)") == float("inf")
+    assert _value(engines["sqlite"], "power(1e308, 2)") == float("inf")
+    with pytest.raises(SQLError, match="out of range"):
+        _value(engines["mysql"], "power(1e308, 2)")
+
+
 def test_string_functions_across_dialects(engines):
     for engine in engines.values():
         assert _value(engine, "substr('abcdef', 2, 3)") == "bcd"
@@ -88,6 +158,23 @@ def test_length_semantics_follow_the_dialect(engines):
     assert _value(engines["mysql"], "length('é')") == 2
     assert _value(engines["mysql"], "char_length('é')") == 1
     assert _value(engines["postgres"], "char_length('é')") == 1
+
+
+def test_like_wildcard_paths_match_the_general_matcher(engines):
+    for engine in engines.values():
+        assert _value(engine, "'abc' LIKE 'abc'") is True
+        assert _value(engine, "'abc' LIKE 'a%'") is True
+        assert _value(engine, "'abc' LIKE '%c'") is True
+        assert _value(engine, "'abc' LIKE '%b%'") is True
+        assert _value(engine, "'abc' LIKE 'a%c'") is True
+        assert _value(engine, "'abc' LIKE 'a%c%'") is True
+        assert _value(engine, "'abc' LIKE 'a%b%c'") is True
+        assert _value(engine, "'abc' LIKE 'a%c%b'") is False
+        assert _value(engine, "'abab' LIKE 'ab%ab'") is True
+        assert _value(engine, "'a' LIKE 'a%a'") is False
+        assert _value(engine, "'abc' LIKE 'a_c'") is True
+        assert _value(engine, "'a%c' LIKE 'a!%c' ESCAPE '!'") is True
+        assert _value(engine, "'abc' LIKE 'a!%c' ESCAPE '!'") is False
 
 
 def test_position_functions_follow_the_dialect(engines):
