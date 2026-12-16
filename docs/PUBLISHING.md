@@ -223,16 +223,18 @@ first live exercise of the GitHub Release and post-publish verification jobs.
 Evidence: `labs/TASKS.md` (T163) and the
 [release run](https://github.com/dhaupin/mycelium/actions/runs/49229716769).
 
-The tag lane is idempotent for an already-uploaded version: PyPI uses
-`skip-existing`, the npm job checks `npm view`, and the crate job checks the
-crates.io API before publishing. A tag for the bootstrap version would
-therefore be only a lane check: it cannot add provenance to the already-published
-npm bootstrap, and it does not exercise the npm or crates.io OIDC exchange
-because those jobs stop at their version checks. Before skipping a crate, the
-crates job reads the crates.io index with a named User-Agent and treats any
-answer other than HTTP 200 or 404 as a failure, so a refused probe cannot look
-like a missing version. The first tagged release was the first full OIDC and
-provenance-bearing release; the current release is live.
+The tag lane is idempotent for an already-uploaded version: `publish-pypi`
+skips a version already on PyPI, the native PyPI job uses `skip-existing`, the
+npm job checks `npm view`, and `publish-crates` checks the crates.io API before
+publishing. A tag for the bootstrap version would therefore be only a lane
+check: it cannot add provenance to the already-published npm bootstrap, and it
+does not exercise the npm or crates.io OIDC exchange because those jobs stop at
+their version checks. The `publish-pypi` and `publish-crates` probes query with
+a named User-Agent and read the HTTP status code: HTTP 200 skips the upload as
+already served, HTTP 404 proceeds, and any other answer fails the job so a
+refused probe cannot look like a missing version. The first tagged release was
+the first full OIDC and provenance-bearing release; the current release is
+live.
 
 ## The lane is generated
 
@@ -270,8 +272,10 @@ mismatched name fails the OIDC exchange rather than the publish.
 The tag lane's `release` job waits for all four publisher jobs, then creates
 or updates the GitHub Release from the dated `CHANGELOG.md` section and
 attaches every artifact uploaded by the publish jobs: the npm tarball, the
-Python sdist/wheel, the native wheels, and the crate. It promotes an orphaned
-draft release and refuses to leave an unpublished draft. The `verify` job is
+Python sdist/wheel, the native wheels, and the crate. A rerun edits the
+existing Release notes from the current `CHANGELOG.md` section before attaching
+assets, so a corrected changelog can land without re-cutting the tag. It
+promotes an orphaned draft release and refuses to leave an unpublished draft. The `verify` job is
 the post-publish trust ladder for the two things no publisher job can see -
 the npm tarball's contents as npm serves them, and the release object targeting
 the tag's commit with each attached asset's digest intact. Both the publish and

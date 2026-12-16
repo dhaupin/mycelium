@@ -4334,3 +4334,25 @@ Re-rendered against coreforge `2d58aa6` (branch `lane/release-lane-knobs`). The 
 - **A re-run rewrites the notes.** `gh release edit` in the else branch, so a changelog fix can be landed without hand-editing the release.
 
 Receipts: `publish declare --check` PASS (the lane is exactly what the renderer produces), `coreforge check` 29 gates 0 fails with the new renderer, `RELEASE LANE` PASS (6 jobs), `sync --check` PASS, lane YAML parses.
+
+## 2026-12-16 - Sixth docs, release, and content refresh
+
+- Re-read root/release docs, SQL docs, PRDs, and the React content pages
+  against the merged T231 executor tuning and the release-lane changes.
+- Updated `README.md`, `HUMANS.md`, `DEPLOY.md`, `docs/PUBLISHING.md`,
+  `docs/RELEASES.md`, `labs/PRD_INDEX.md`, `labs/PRD_COMPATIBILITY.md`,
+  `labs/README.md`, `AGENTS.md`, and `labs/reports/T180_SQL_JOINS.md` for
+  T231, the deterministic `registry_checked_at` stamp, PyPI/crates HTTP status
+  probes, the four-wheel native state, and release-note reruns.
+- Corrected `docs/SQL.md` join behavior: single-column equi-joins use hash
+  buckets, other joins use nested loops, simple inner `COUNT(*)` avoids
+  materialization, qualified columns resolve across joins and CTEs, and
+  duplicate bare columns raise `42702`. Removed the stale `generated_at`
+  fallback from `Releases.jsx`, fixed the `tests/test_sql_engine.py` docstring,
+  and normalized the remaining non-report em dashes in the labs PRDs.
+- Checks: `scripts/check_docs.py` 246 files, 0 missing links, 0 drift;
+  `scripts/check_release.py` 0.3.0; `scripts/check_extensions.py` 3/5/1;
+  `scripts/generate_releases.py --check` matches after the build; focused pytest
+  72 passed; `npm run build` 27/27 pages with SEO audit 0 failures and
+  poststruct clean; `npm run content` passed 32 gates with 8 tier-3 gates
+  skipped; `git diff --check` clean.

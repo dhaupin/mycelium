@@ -238,15 +238,15 @@ PyPI extension is `mycelium-db-native`.
 
 ### Required files
 
-- `LICENSE` — MIT, present.
-- `CONTRIBUTING.md` — setup, tests, PR rules, DCO, present.
-- `CODE_OF_CONDUCT.md` — Contributor Covenant 2.1, present.
-- `SECURITY.md` — private disclosure, supported versions, scope, present.
+- `LICENSE`: MIT, present.
+- `CONTRIBUTING.md`: setup, tests, PR rules, DCO, present.
+- `CODE_OF_CONDUCT.md`: Contributor Covenant 2.1, present.
+- `SECURITY.md`: private disclosure, supported versions, scope, present.
 - Issue and PR templates, present.
-- `GOVERNANCE.md` — maintainer model, ADR/RFC, release authority, present.
-- `CHANGELOG.md` — already present; keep it truthful.
-- `README.md` — install, quickstart, supported platforms, status.
-- `docs/` — user docs; keep `labs/` for research and PRDs.
+- `GOVERNANCE.md`: maintainer model, ADR/RFC, release authority, present.
+- `CHANGELOG.md`: already present; keep it truthful.
+- `README.md`: install, quickstart, supported platforms, status.
+- `docs/`: user docs; keep `labs/` for research and PRDs.
 
 ### CI and release
 

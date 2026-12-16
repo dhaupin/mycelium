@@ -345,6 +345,14 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   bypass it. Tests: `tests/test_backup.py`, `tests/test_branches.py`,
   `tests/test_changefeed.py`, `tests/test_remote_snapshot.py`,
   `tests/test_http_api.py`, `tests/test_ops_audit.py`.
+- T231: shared SQL executor tuning keeps the dialect surface and adds cached
+  key order until the next write, payload-built scan rows, hash-bucket
+  equi-joins and join counts, faster aggregate paths, equality pushdown, and
+  qualified-column resolution across joins and CTEs. Duplicate bare columns
+  raise `42702`. Corpora stay 87/87, 85/85, and 55/55. The release ledger has
+  no `generated_at` field; `registry_checked_at` moves only when registry facts
+  change, and PyPI/crates probes read HTTP status codes rather than curl exit
+  status.
 - T141/T144: vector rows preserve `float32`; E8 IVF codes choose `int8` when
   they fit and promote to `int16`/`int32`/`int64` otherwise. On 1M SIFT steady
   RSS is 1.41 GB (from 2.63 GB), snapshot 224 MB (from 243 MB), build peak

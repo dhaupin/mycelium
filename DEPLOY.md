@@ -480,7 +480,7 @@ five-surface census checks `pyproject.toml`, `package.json`, workspace
 | --- | --- | --- | --- | --- |
 | npm | `mycelium-db` | live | manual npm token | OIDC + provenance, environment `npm` |
 | PyPI | `mycelium-db` | live | OIDC | OIDC, environment `pypi` |
-| PyPI | `mycelium-db-native` | live, 3 wheels (bootstrap) | manual PyPI token | OIDC, environment `pypi` |
+| PyPI | `mycelium-db-native` | live; 3 wheels at bootstrap, 4 now | manual PyPI token | OIDC, environment `pypi` |
 | crates.io | `mycelium-db` | live | manual `publish-new` token | OIDC via `rust-lang/crates-io-auth-action`, environment `crates-io` |
 
 The first npm upload could not carry provenance. The first crates.io upload could
@@ -531,12 +531,13 @@ skips the publish jobs and judges what is already served.
 | `publish-pypi` | builds and publishes the `mycelium-db` sdist/wheel to PyPI with `skip-existing`, then proves the served bytes | PyPI OIDC, environment `pypi` |
 | `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, proves the version is served, and uploads the wheels for the Release | PyPI OIDC, environment `pypi` |
 | `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
-| `release` | runs on a tag push or a non-dry-run dispatch after all four publisher jobs finish; creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate); its `gh release create --verify-tag` needs the tag | GitHub token, `contents: write` |
+| `release` | runs on a tag push or a non-dry-run dispatch after all four publisher jobs finish; creates or updates the GitHub Release with the dated CHANGELOG body (a rerun edits the notes from the current CHANGELOG section), promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate); its `gh release create --verify-tag` needs the tag | GitHub token, `contents: write` |
 | `verify` | runs the `coreforge verify-release` trust ladder for npm and the GitHub Release; also runs alone in `verify-only` mode | none |
 
-`publish-crates` queries the crates.io index with an accepted User-Agent:
-HTTP 200 skips the upload as already served, HTTP 404 publishes, and any other
-status fails the job instead of treating a refusal as a missing version.
+`publish-pypi` and `publish-crates` probe the registries with a named
+User-Agent and read the HTTP status code rather than curl's exit status: HTTP
+200 skips the upload as already served, HTTP 404 proceeds, and any other status
+fails the job instead of treating a refusal as a missing version.
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap

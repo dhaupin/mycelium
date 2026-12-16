@@ -67,8 +67,8 @@ python -m mycelium put /srv/mycelium/site.db \
 ellipsis above is a placeholder.
 
 Start the read-only replica service over the flushed snapshot. `--workers`
-requires `--read-only`; run writes in one writer process while the replica
-service is stopped, or use one writable server without `--workers`. Bind to
+above 1 requires `--read-only`; run writes in one writer process while the
+replica service is stopped, or use one writable server without `--workers`. Bind to
 localhost behind a trusted proxy; the built-in token is not a full auth
 system:
 

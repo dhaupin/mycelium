@@ -103,8 +103,11 @@ Start here:
   M12 0.996 at 4.53 ms / 223 QPS; M16 remains 0.998 at 5.37 ms / 187 QPS (T229).
 - SQL surface: T230 adds `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
   `WITH RECURSIVE`, and read-only views across PostgreSQL, MySQL, and SQLite;
-  the corpora pass 87/87, 85/85, and 55/55.
-- Main-thread tasks through T230 are recorded; T228 is the in-progress
+  the corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared executor with
+  cached key order, payload-built scan rows, hash-bucket equi-joins and join
+  counts, faster aggregates, equality pushdown, and qualified-column resolution
+  across joins and CTEs; duplicate bare columns raise `42702`.
+- Main-thread tasks through T231 are recorded; T228 is the in-progress
   24-hour soak gate run. T10 remains an open research fork; T11 closed
   negative. C1 shipped the community store and `/community`; B1 shipped
   `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119

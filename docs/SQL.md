@@ -194,10 +194,14 @@ full-text search are not supported. Read-only views are available in all three
 dialects; single-statement triggers remain SQLite-only. Writes autocommit
 outside a transaction block.
 
-Joins run as nested loops and materialize their result in memory. A join whose
-estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
-selective `WHERE` or use a smaller relation. Tables in the primary database
-and attached SQLite schemas are writable. Attached writes are rejected inside a
+A single-column equality or `USING` join key uses hash buckets; other join
+conditions, cross joins, and multi-column `USING` fall back to nested loops.
+Materialized joins run in memory. A materializing join whose estimated pair
+count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a selective
+`WHERE` or use a smaller relation. A simple inner equi-join `COUNT(*)` is
+answered from hash buckets without materializing rows, and a limited query with
+pushable predicates can stop once it has enough rows. Tables in the primary
+database and attached SQLite schemas are writable. Attached writes are rejected inside a
 transaction and do not share an atomic commit with the primary database. A
 catalog may also expose additional tables backed by separate read-only stores,
 which is how the corpus exercises a cross-collection join.
@@ -235,10 +239,11 @@ WHERE d.price >= 10
 ORDER BY d.id;
 ```
 
-A derived table needs an alias. Unqualified duplicate names across joined
-relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
-the duplicate right-hand column from an unqualified `SELECT *`, but
-`right_alias.column` remains available.
+A derived table needs an alias. Qualified columns (`d.id`, `t.name`) resolve
+across joins, and CTE joins use the same resolution. Unqualified duplicate
+names across joined relations are ambiguous (SQLSTATE `42702`); use the table
+alias. `USING` hides the duplicate right-hand column from an unqualified
+`SELECT *`, but `right_alias.column` remains available.
 
 ## Dialect adapters
 
@@ -487,6 +492,11 @@ The `--budget` server flag accepts the same JSON as the Python
 python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
+
+The executor (T231) caches table key order until the next write, builds scan
+rows from payloads, skips vector copies on join sides, and uses hash-bucket
+join counts and fast count, group, and join aggregate paths. Qualified columns
+resolve across joins and CTE joins; duplicate bare columns raise `42702`.
 
 Flat scans still materialize matching rows; ANN indexes avoid that for a
 bounded top-k vector query. Open planner work is multi-key pushdown, calibrated

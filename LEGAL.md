@@ -33,7 +33,7 @@ do not claim exclusive rights in the word "mycelium".
 This project is independent from, and not endorsed by, any other product,
 company, dataset, or project called Mycelium, including:
 
-- **Mycelium Network / mycelium.global** — an open-access corporate carbon
+- **Mycelium Network / mycelium.global**: an open-access corporate carbon
   emissions database. We are not affiliated with it and do not provide carbon,
   emissions, sustainability, or ESG data.
 - Other unrelated "Mycelium" software, storage, network, or database projects.

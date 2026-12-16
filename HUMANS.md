@@ -11,20 +11,20 @@ primitive? It is a research preview, not a drop-in vector database.
 
 ## Read in this order
 
-1. [README.md](README.md) — the one-screen lander.
-2. **HUMANS.md** — this orientation.
-3. [docs/FINDINGS.md](docs/FINDINGS.md) — what has actually been measured.
-4. [docs/PROMOTION.md](docs/PROMOTION.md) — lane promotion and the T41 dry run.
-5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md) — opt-in browser compute contract.
-6. [labs/PRD.md](labs/PRD.md) — product intent, runtime modes, and non-goals.
+1. [README.md](README.md): the one-screen lander.
+2. **HUMANS.md**: this orientation.
+3. [docs/FINDINGS.md](docs/FINDINGS.md): what has actually been measured.
+4. [docs/PROMOTION.md](docs/PROMOTION.md): lane promotion and the T41 dry run.
+5. [docs/BROWSER_COMPUTE.md](docs/BROWSER_COMPUTE.md): opt-in browser compute contract.
+6. [labs/PRD.md](labs/PRD.md): product intent, runtime modes, and non-goals.
 7. [labs/PRD_RUNTIMES.md](labs/PRD_RUNTIMES.md) and
-   [labs/PRD_SCALE.md](labs/PRD_SCALE.md) — runtime family, scale tiers, and
+   [labs/PRD_SCALE.md](labs/PRD_SCALE.md): runtime family, scale tiers, and
    reliability gates.
-8. [labs/TASKS.md](labs/TASKS.md) — current work queue and handoff.
-9. [docs/SUBAGENTS.md](docs/SUBAGENTS.md) — the three parallel agents and their rules.
-10. [AGENTS.md](AGENTS.md) — if you are an AI coding agent.
-11. [DEPLOY.md](DEPLOY.md) — if you are deploying or releasing.
-12. [docs/PUBLISHING.md](docs/PUBLISHING.md) — if you are publishing npm, PyPI, or crates.
+8. [labs/TASKS.md](labs/TASKS.md): current work queue and handoff.
+9. [docs/SUBAGENTS.md](docs/SUBAGENTS.md): the three parallel agents and their rules.
+10. [AGENTS.md](AGENTS.md): if you are an AI coding agent.
+11. [DEPLOY.md](DEPLOY.md): if you are deploying or releasing.
+12. [docs/PUBLISHING.md](docs/PUBLISHING.md): if you are publishing npm, PyPI, or crates.
 
 ## What is real today
 
@@ -74,9 +74,9 @@ conversations; there is no hidden local worker.
 
 There are three reusable project agents in `.agents/agents/`:
 
-- `mycelium-lane-scout` — shapes, lanes, and Pareto sweeps.
-- `mycelium-break-hunter` — DB/WAL/snapshot/lock/shard failures.
-- `mycelium-vant-bridge` — Python/Node/Vant parity.
+- `mycelium-lane-scout`: shapes, lanes, and Pareto sweeps.
+- `mycelium-break-hunter`: DB/WAL/snapshot/lock/shard failures.
+- `mycelium-vant-bridge`: Python/Node/Vant parity.
 
 ### Do it in Canvas
 
@@ -245,7 +245,11 @@ overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
 PostgREST-style read slice, and cross-dialect conformance. T230 completes the
 shared SQL surface with `INSERT ... SELECT`, `UNION`/`INTERSECT`/`EXCEPT`,
 `WITH RECURSIVE`, and read-only views in PostgreSQL, MySQL, and SQLite; the
-corpora pass 87/87, 85/85, and 55/55.
+corpora pass 87/87, 85/85, and 55/55. T231 tunes the shared SQL executor
+without changing the dialect surface: cached key order, payload-built scan
+rows, hash-bucket join counts, faster aggregates, simple equality pushdown,
+and qualified-column resolution across joins and CTEs. Duplicate bare columns
+raise `42702`.
 
 T225 records a single-maintainer decision to keep the 6+5 default
 (`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;
