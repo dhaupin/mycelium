@@ -89,7 +89,7 @@ def test_publish_workflow_publishes_the_crate_with_oidc():
     assert "CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}" in workflow
     assert "https://crates.io/api/v1/crates/$NAME/$VERSION" in workflow
     assert "cargo publish -p mycelium-db" in workflow
-    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates'" in workflow
 
 
 def test_published_version_parsers():
@@ -187,45 +187,58 @@ def test_cargo_package_uses_the_public_product_name():
     assert cargo["lib"]["name"] == "mycelium_core"
 
 
-def test_verify_only_rechecks_all_registries():
+def test_verify_only_judges_what_the_registries_serve():
     workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
         encoding="utf-8"
     )
     verify_job = workflow.split("  verify:\n", 1)[1]
     assert "inputs.mode == 'verify-only'" in verify_job
-    assert "gh release download" in verify_job
-    assert "scripts/verify_release.py" in verify_job
-    assert "--python-dist" in verify_job
-    assert "--native-dist" in verify_job
-    assert "--npm-dist" in verify_job
-    assert "--crate-dist" in verify_job
-    assert verify_job.index("scripts/verify_release.py") < verify_job.index(
-        "coreforge verify-release --npm"
-    )
-    assert "needs.release.result == 'success'" in verify_job
-    assert "id: npm_ladder" in verify_job
-    assert "name: the post-publish npm trust ladder" in verify_job
-    assert "name: the GitHub Release trust ladder" in verify_job
+    assert "inputs.mode != 'dry-run'" in verify_job
+    assert "needs.publish.result == 'success'" in verify_job
+    assert "needs.publish.result == 'skipped'" in verify_job
+    # the ladder covers what no publisher job can see: the npm tarball as npm
+    # serves it, and the release object with its attached assets
+    assert "coreforge verify-release --npm" in verify_job
+    assert "coreforge verify-release --gh" in verify_job
     assert verify_job.index("verify-release --npm") < verify_job.index(
         "verify-release --gh"
     )
-    assert "steps.npm_ladder.outcome != 'skipped'" in verify_job
+    assert 'ALLOW="web/,docs/,.github/"' in verify_job
 
 
-def test_manual_publish_requires_a_live_version():
+def test_each_publisher_proves_its_own_registry():
     workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
         encoding="utf-8"
     )
-    publish_job = workflow.split("  publish:\n", 1)[1].split(
-        "  publish-pypi:\n", 1
-    )[0]
-    assert "TAG_TYPE: ${{ github.ref_type }}" in publish_job
-    assert "MODE: ${{ inputs.mode }}" in publish_job
-    assert "registry.npmjs.org/$NAME/$V" in publish_job
-    assert "pypi.org/pypi/mycelium-db/$V/json" in publish_job
-    assert "pypi.org/pypi/mycelium-db-native/$V/json" in publish_job
-    assert "crates.io/api/v1/crates/mycelium-db/$V" in publish_job
-    assert "requires $V to be live on npm, PyPI, native PyPI, and crates.io" in publish_job
+    proofs = {
+        "publish-pypi": "coreforge verify-release --pypi dist",
+        "publish-pypi-native": "pypi.org/pypi/mycelium-db-native/$V/json",
+        "publish-crates": "coreforge verify-release --crates",
+    }
+    for job, proof in proofs.items():
+        block = workflow.split(f"  {job}:\n", 1)[1].split("\n  publish", 1)[0]
+        assert proof in block, job
+        # a proof asserts what a registry serves, so a dry-run must skip it
+        assert "inputs.mode != 'dry-run'" in block, job
+
+
+def test_the_lane_carries_its_declared_release_properties():
+    workflow = (ROOT / ".github" / "workflows" / "publish.yml").read_text(
+        encoding="utf-8"
+    )
+    config = (ROOT / "site.config.js").read_text(encoding="utf-8")
+    assert "tagTrigger: true" in config
+    assert "environments: true" in config
+    assert "  push:\n    tags: ['v*']\n" in workflow
+    assert "concurrency:\n  group: publish-${{ github.ref }}\n  cancel-in-progress: false" in workflow
+    for registry in ("npm", "pypi", "crates"):
+        assert (
+            f"name: ${{{{ inputs.mode == 'dry-run' && 'dry-run' || '{registry}' }}}}"
+            in workflow
+        )
+    # a dispatch from a branch no longer has to find the version live on all
+    # four registries: that gate was a hand edit, and the render dropped it
+    assert "requires $V to be live" not in workflow
 
 
 def _publish_gate_script():
@@ -247,92 +260,46 @@ def _publish_gate_script():
     return "\n".join(script) + "\n"
 
 
-def test_manual_publish_gate_refuses_unpublished_and_accepts_live_version(tmp_path):
-    if os.name == "nt":
-        pytest.skip("shell gate test runs on POSIX runners")
+def _run_gate(tmp_path, version, ref, event):
     bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("bash is not available")
-
+    if bash is None or os.name == "nt":
+        pytest.skip("the gate script is bash")
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(exist_ok=True)
     node = bin_dir / "node"
-    node.write_text(
-        "#!/bin/sh\n"
-        "case \"$*\" in\n"
-        "  *'.version'*) printf '%s\\n' \"$FAKE_VERSION\" ;;\n"
-        "  *'.name'*) printf '%s\\n' \"mycelium-db\" ;;\n"
-        "  *) echo \"unexpected node call: $*\" >&2; exit 2 ;;\n"
-        "esac\n",
-        encoding="utf-8",
-    )
+    node.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "{version}"\n', encoding="utf-8")
     node.chmod(0o755)
-    curl = bin_dir / "curl"
-    curl.write_text(
-        "#!/bin/sh\n"
-        "url=\"\"\n"
-        "for arg in \"$@\"; do\n"
-        "  case \"$arg\" in http://*|https://*) url=\"$arg\" ;; esac\n"
-        "done\n"
-        "printf '%s\\n' \"$url\" >> \"$CURL_LOG\"\n"
-        "case \"$url\" in\n"
-        "  https://registry.npmjs.org/mycelium-db/*|https://pypi.org/pypi/mycelium-db/*|https://pypi.org/pypi/mycelium-db-native/*|https://crates.io/api/v1/crates/mycelium-db/*) ;;\n"
-        "  *) echo \"unexpected curl URL: $url\" >&2; exit 99 ;;\n"
-        "esac\n"
-        "if [ \"$FAKE_LIVE\" = \"1\" ]; then exit 0; fi\n"
-        "exit 22\n",
-        encoding="utf-8",
-    )
-    curl.chmod(0o755)
-
     env = os.environ.copy()
     env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
-    env["TAG_REF"] = "freebuff/manual-publish"
-    env["TAG_TYPE"] = "branch"
-    env["EVENT_NAME"] = "workflow_dispatch"
-    env["MODE"] = "publish"
+    env["TAG_REF"] = ref
+    env["EVENT_NAME"] = event
     env["GITHUB_OUTPUT"] = str(tmp_path / "github-output")
-    env["CURL_LOG"] = str(tmp_path / "curl.log")
-    script = _publish_gate_script()
-
-    unpublished = env | {"FAKE_VERSION": "9.9.9", "FAKE_LIVE": "0"}
-    result = subprocess.run(
-        [bash, "-c", script],
+    return subprocess.run(
+        [bash, "-c", _publish_gate_script()],
         cwd=tmp_path,
-        env=unpublished,
+        env=env,
         capture_output=True,
         text=True,
     )
+
+
+def test_publish_gate_refuses_a_tag_that_disagrees_with_the_version(tmp_path):
+    result = _run_gate(tmp_path, "1.2.3", "v1.2.2", "push")
     assert result.returncode == 1
-    assert (
-        "refusing - manual publish from freebuff/manual-publish requires 9.9.9 to be live"
-        in result.stdout
-    )
+    assert "tag v1.2.2 does not equal the packaged version v1.2.3" in result.stdout
     assert not (tmp_path / "github-output").exists()
-    assert "registry.npmjs.org/mycelium-db/9.9.9" in (
-        tmp_path / "curl.log"
-    ).read_text(encoding="utf-8")
 
-    (tmp_path / "curl.log").write_text("", encoding="utf-8")
-    live = env | {"FAKE_VERSION": "1.2.3", "FAKE_LIVE": "1"}
-    result = subprocess.run(
-        [bash, "-c", script],
-        cwd=tmp_path,
-        env=live,
-        capture_output=True,
-        text=True,
-    )
+
+def test_publish_gate_accepts_the_matching_tag_and_a_branch_dispatch(tmp_path):
+    result = _run_gate(tmp_path, "1.2.3", "v1.2.3", "push")
     assert result.returncode == 0, result.stderr
-    assert "1.2.3 is already live on all four registries" in result.stdout
     output = (tmp_path / "github-output").read_text(encoding="utf-8")
     assert "version=1.2.3" in output
     assert "tag=v1.2.3" in output
-    assert (tmp_path / "curl.log").read_text(encoding="utf-8").splitlines() == [
-        "https://registry.npmjs.org/mycelium-db/1.2.3",
-        "https://pypi.org/pypi/mycelium-db/1.2.3/json",
-        "https://pypi.org/pypi/mycelium-db-native/1.2.3/json",
-        "https://crates.io/api/v1/crates/mycelium-db/1.2.3",
-    ]
+
+    dispatch = _run_gate(tmp_path, "1.2.3", "freebuff/manual-publish", "workflow_dispatch")
+    assert dispatch.returncode == 0, dispatch.stderr
+    assert "v1.2.3 passes the gate" in dispatch.stdout
 
 
 def test_publish_workflow_has_dry_run_mode():
@@ -340,16 +307,14 @@ def test_publish_workflow_has_dry_run_mode():
         encoding="utf-8"
     )
     assert "options: ['publish', 'dry-run', 'verify-only']" in workflow
-    assert "npm run check:package" in workflow
     assert "if: inputs.mode != 'dry-run'" in workflow
     assert "if: inputs.mode == 'dry-run' || steps.probe.outputs.skip != 'true'" in workflow
-    assert "python3 -m twine check dist/*" in workflow
+    assert "twine check dist/*" in workflow
     assert "smoke install the wheel" in workflow
 
     release_job = workflow.split("  release:\n", 1)[1].split("  verify:\n", 1)[0]
-    assert "inputs.mode != 'verify-only'" in release_job
-    assert "inputs.mode != 'dry-run'" in release_job
-    assert "github.ref_type == 'tag'" in release_job
+    assert "if: inputs.mode != 'dry-run'" in release_job
+    assert "needs: publish" in release_job
 
     verify_job = workflow.split("  verify:\n", 1)[1]
     assert "inputs.mode != 'dry-run'" in verify_job
@@ -361,7 +326,7 @@ def test_dry_run_uses_unprotected_environment_and_plural_wheels():
     )
     assert "inputs.mode == 'dry-run' && 'dry-run' || 'npm'" in workflow
     assert "inputs.mode == 'dry-run' && 'dry-run' || 'pypi'" in workflow
-    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates-io'" in workflow
+    assert "inputs.mode == 'dry-run' && 'dry-run' || 'crates'" in workflow
     assert "name: native-wheels-${{ matrix.os }}" in workflow
 
 

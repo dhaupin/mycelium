@@ -1792,4 +1792,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   hand edit, on purpose: the npm manual-publish gate, the `check:package` step,
   the `scripts/verify_release.py` call in `verify` (each publisher job proves
   its own registry; the script stays as a manual cross-registry check), and the
-  `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane.
+  `environment.url` links. `docs/PUBLISHING.md` follows the rendered lane, and
+  `tests/test_release.py` follows it too: the manual gate test became the
+  rendered gate's own test (a tag must equal the packaged version, a branch
+  dispatch passes), the verify test asserts the two-leg ladder, and a new test
+  holds each publisher job to proving its own registry.
