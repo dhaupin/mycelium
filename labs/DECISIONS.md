@@ -896,3 +896,42 @@ it competes for the same release gate. PostgreSQL and MySQL behavior must stay
 green when SQLite changes, and SQLite grammar stays behind its adapter. File
 format, FTS/R-Tree, loadable extensions, and virtual-table modules remain
 explicit non-goals.
+
+## ADR-61 - SQLite PRAGMAs control Mycelium behavior
+
+Context: SQ12 made `journal_mode`, `synchronous`, and `foreign_keys` durable
+and readable, but they did not change behavior. That left a compatibility trap:
+a client could set `foreign_keys = ON` and still write orphans. The lane also
+needed more than one table before a foreign key could reference a different
+relation.
+
+Decision:
+
+1. Map `synchronous` to `store.fsync`. `OFF` is allowed only with
+   `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+   Mycelium has one durability switch.
+2. Map `journal_mode` to the existing WAL/snapshot policy. `wal` keeps the
+   append/replay log; every other mode flushes and uses snapshot-on-write.
+   `delete`, `memory`, and `off` remove the WAL; `truncate` and `persist` leave
+   a zero-byte marker.
+3. Parse and persist single-column `REFERENCES` and `FOREIGN KEY` constraints.
+   Enforce them on `INSERT`, `UPDATE`, and `DELETE` with `NO ACTION`,
+   `RESTRICT`, `CASCADE`, `SET NULL`, and `SET DEFAULT` (`NULL` for now).
+   Composite, deferred, non-primary-key targets, and `ON UPDATE` fail closed.
+4. Store multiple SQLite tables in schema version 2. The original `documents`
+   table keeps prefix `""`; new tables use `<name>\x1f`. A vector column is
+   optional. Version 1 schemas still load.
+5. Keep attached databases read-only. Foreign keys may target an attached
+   parent, but only primary-database parents can run delete actions.
+
+Why: a compatibility setting that does nothing is worse than a missing
+setting. The mapping uses the storage primitives Mycelium already has, so it
+does not introduce a second storage engine or a SQLite file-format claim. The
+key prefix is the smallest change that makes cross-table constraints possible
+without rewriting existing snapshots.
+
+Consequences: `journal_mode` is a policy switch, not a byte-level rollback
+journal. `memory` means "no WAL file", not "no snapshot". Foreign-key support
+is intentionally narrow; deferred and composite constraints remain follow-ups.
+The reserved `\x1f` separator is rejected in the unprefixed table so a user key
+cannot collide with a prefixed table key.

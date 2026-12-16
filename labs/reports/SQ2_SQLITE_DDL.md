@@ -1,5 +1,10 @@
 # SQ2 - SQLite DDL and remaining writes
 
+> Superseded by SQ13-SQ16: SQLite schema v2 stores multiple tables and
+> `journal_mode`/`synchronous`/`foreign_keys` are functional. See
+> [PRD_SQLITE_PRAGMAS.md](../PRD_SQLITE_PRAGMAS.md).
+
+
 **Status:** done
 **Date:** 2026-12-12
 **Branch:** `hypha/sqlite-sq2`

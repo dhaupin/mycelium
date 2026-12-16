@@ -146,14 +146,16 @@ send the same JSON text through `$1`.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
 - `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
   `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
-  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares or
-  replaces the primary collection's schema and persists it in
-  `<database>.schema.json`; DDL inside a transaction fails with `0A000`.
-  A table needs one text or integer primary key and one vector column.
+  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares a
+  table schema and persists it in `<database>.schema.json`; DDL inside a
+  transaction fails with `0A000`. A table needs one text or integer primary
+  key; a vector column is optional. SQLite schema version 2 can hold multiple
+  tables in one snapshot, each with an isolated key prefix.
 - SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
   `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
   `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
-  `foreign_keys`, `journal_mode`, and the documented read-only scalar set.
+  `foreign_key_list`, `foreign_key_check`, `foreign_keys`, `journal_mode`, and
+  the documented read-only scalar set.
 - SQLite JSON1 `->` and `->>` operators plus `json_extract`, `json_type`,
   `json_valid`, `json_array_length`, `json_quote`, `json_object`, and
   `json_array`.
@@ -177,9 +179,10 @@ transaction block.
 
 Joins run as nested loops and materialize their result in memory. A join whose
 estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
-selective `WHERE` or use a smaller relation. Only the primary collection is
-writable. A catalog may expose additional tables backed by separate read-only
-stores, which is how the corpus exercises a cross-collection join.
+selective `WHERE` or use a smaller relation. Only tables in the primary
+database are writable. A catalog may expose additional tables backed by
+separate read-only stores, which is how the corpus exercises a cross-collection
+join.
 
 Grouped example:
 
@@ -495,14 +498,20 @@ The declared schema is stored in `<database>.schema.json`, so an empty table
 survives a reopen. The sidecar is not inside the snapshot; copy it with the
 database when moving or backing up a SQLite-schema database. `CREATE TABLE`
 adopts an inferred schema on an existing collection, and a later duplicate
-fails with SQLSTATE `42P07`. `DROP TABLE` deletes the rows and writes a
-tombstone to the schema sidecar, so the table stays gone after a reopen. DDL
-inside a transaction fails with SQLSTATE `0A000`. The lane still writes one
-collection per database; a second `CREATE TABLE` name is rejected.
+fails with SQLSTATE `42P07`. `DROP TABLE` deletes that table's rows and writes
+the schema sidecar, so the table stays gone after a reopen. DDL inside a
+transaction fails with SQLSTATE `0A000`.
+
+Schema version 2 stores a `tables` list. The original `documents` table keeps
+prefix `""`; a new table `notes` uses prefix `"notes\x1f"`. The separator is
+reserved in the unprefixed table and a key containing it fails with SQLSTATE
+`22023`. A vectorless table stores a hidden zero vector because every
+Mycelium record has one; `SELECT *` does not expose it. Version 1 schemas still
+load as one unprefixed table.
 
 SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
-`sqlite_schema` expose the primary collection's table and implicit
-`<table>_pkey` index; extra read-only collections are not in the main catalog.
+`sqlite_schema` expose the catalog tables and their implicit `<table>_pkey`
+indexes; extra read-only collections are not in the main catalog.
 `rowid` maps to the primary key for explicit references but is not part of
 `SELECT *`. `last_insert_rowid()` returns the last key written on the
 connection, and `changes()` returns the affected-row count of the last
@@ -613,13 +622,55 @@ PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
 ```
 
-Values persist in `<database>.pragma.json` and survive a reopen. The setters
-validate their inputs, return the new `journal_mode` as a row, and reject
-read-only stores (`25006`), transactions (`0A000`), and attached schemas
-(`0A000`). `foreign_keys`, `journal_mode`, and `synchronous` are recorded
-compatibility metadata; Mycelium always uses its own WAL and snapshot path, and
-foreign-key constraints are not parsed or enforced. `schema_version` and the
-other catalog PRAGMAs stay read-only.
+`user_version`, `application_id`, and `journal_mode` persist in
+`<database>.pragma.json` and survive a reopen. The setters validate their
+inputs, return the new `journal_mode` as a row, and reject read-only stores
+(`25006`), transactions (`0A000`), and attached schemas (`0A000`).
+`synchronous` and `foreign_keys` stay connection-local, matching SQLite.
+The `synchronous` value is held per engine, but the underlying `store.fsync`
+switch is shared by the database, so two engines do not get independent fsync
+policies. `schema_version` and the other catalog PRAGMAs stay read-only.
+
+SQ13-SQ16 make the settings functional:
+
+- `synchronous = OFF|NORMAL|FULL|EXTRA` maps to `store.fsync`. `OFF` requires
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+  Mycelium has one durability switch.
+- `journal_mode = wal` keeps the append/replay WAL and disables snapshot-on-
+  write. `delete`, `memory`, and `off` flush and remove the WAL;
+  `truncate` and `persist` flush and leave a zero-byte WAL marker. All
+  non-`wal` modes use atomic snapshot-on-write.
+- Foreign-key DDL is parsed, persisted, and enforced on `INSERT`, `UPDATE`, and
+  `DELETE`. `PRAGMA foreign_key_list(table)` returns SQLite-shaped rows and
+  `PRAGMA foreign_key_check[(table)]` reports orphan rows without writing.
+- Multiple tables share one snapshot through per-table key prefixes, which is
+  what makes cross-table foreign keys possible.
+
+```sql
+CREATE TABLE parents (
+    id TEXT PRIMARY KEY,
+    name TEXT
+);
+
+CREATE TABLE children (
+    id TEXT PRIMARY KEY,
+    parent TEXT REFERENCES parents(id) ON DELETE CASCADE,
+    name TEXT
+);
+
+PRAGMA foreign_keys = ON;
+INSERT INTO parents (id, name) VALUES ('p', 'Parent');
+INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'Child');
+DELETE FROM parents WHERE id = 'p';  -- cascades to children
+PRAGMA foreign_key_check;
+```
+
+Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+`SET DEFAULT`; `SET DEFAULT` currently assigns `NULL`. Composite foreign keys,
+deferred constraints, `ON UPDATE` actions, and `MATCH` semantics are not
+implemented. A foreign key must target the parent primary key, and a missing
+parent table fails closed. Writable foreign keys are limited to the primary
+database; attached databases stay read-only.
 
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
@@ -629,8 +680,10 @@ See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
 `labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
 `labs/reports/SQ11_ATTACH_DATABASE.md`,
-`labs/reports/SQ12_PRAGMA_SETTERS.md`, and
-`labs/reports/C8_SQL_COMPLETION.md`.
+`labs/reports/SQ12_PRAGMA_SETTERS.md`,
+`labs/reports/SQ13_PRAGMA_SEMANTICS.md`, and
+`labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
+`labs/PRD_SQLITE_PRAGMAS.md`.
 
 
 ## Connectors, adapters, and `/srv`

@@ -23,7 +23,7 @@
     "insert-or-replace",
     "ddl-create-table",
     "ddl-create-table-not-null",
-    "ddl-create-table-requires-vector",
+    "ddl-create-table-requires-key",
     "ddl-drop-table",
     "ddl-update-not-null",
     "sqlite-master",
@@ -54,10 +54,10 @@
     "total": 48
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "86c4964c5fc0eb861685adfa0311a3a6756bdde7b074ecfd6c901c44fe900ba4",
+  "corpus_sha256": "86c3d9d400178a5fa8388993751a9749ea9ed8ce1b55fe7019374ac48c2d67fb",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T04:07:21+00:00",
+  "generated_at": "2026-12-16T04:48:27+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
@@ -132,18 +132,42 @@
         "reason": "The documented read-only set is supported: table_info, table_xinfo, index_list, database_list, foreign_keys, journal_mode, synchronous, user_version, schema_version, application_id, page_size, page_count, freelist_count, encoding, integrity_check, and compile_options. Full PRAGMA parity is not claimed.",
         "sql": "PRAGMA foreign_keys",
         "status": "done"
+      },
+      {
+        "id": "synchronous-fsync",
+        "reason": "PRAGMA synchronous maps to MyceliumDB store.fsync: OFF disables fsync only with the unsafe opt-in, while NORMAL/FULL/EXTRA keep fsync on because Mycelium has one durability switch.",
+        "sql": "PRAGMA synchronous = NORMAL",
+        "status": "done"
+      },
+      {
+        "id": "journal-mode-storage",
+        "reason": "PRAGMA journal_mode selects WAL append/replay or snapshot-on-write. delete, memory, and off remove the WAL; truncate and persist leave a zero-byte marker. The mode is persisted and reapplied on open.",
+        "sql": "PRAGMA journal_mode = DELETE",
+        "status": "done"
+      },
+      {
+        "id": "foreign-key-enforcement",
+        "reason": "Single-column REFERENCES and FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+        "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)",
+        "status": "done"
+      },
+      {
+        "id": "multi-table-storage",
+        "reason": "Schema version 2 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes. The original documents table stays unprefixed, vectorless tables are allowed, and version 1 schemas still load.",
+        "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)",
+        "status": "done"
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "f35914b953bd197108ca783e8160277ebafce78aafb6503790153aab7f80af36",
-    "total": 12
+    "sha256": "cd7f72cab64020dd2e7b27940870484390786506a9b1806d22707fb6910f7576",
+    "total": 16
   },
   "next_gate": "done",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
-    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
+    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
     "file_format": "No .sqlite file is read or written.",
     "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
     "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",

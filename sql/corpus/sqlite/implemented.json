@@ -73,6 +73,30 @@
       "status": "done",
       "reason": "The documented read-only set is supported: table_info, table_xinfo, index_list, database_list, foreign_keys, journal_mode, synchronous, user_version, schema_version, application_id, page_size, page_count, freelist_count, encoding, integrity_check, and compile_options. Full PRAGMA parity is not claimed.",
       "sql": "PRAGMA foreign_keys"
+    },
+    {
+      "id": "synchronous-fsync",
+      "status": "done",
+      "reason": "PRAGMA synchronous maps to MyceliumDB store.fsync: OFF disables fsync only with the unsafe opt-in, while NORMAL/FULL/EXTRA keep fsync on because Mycelium has one durability switch.",
+      "sql": "PRAGMA synchronous = NORMAL"
+    },
+    {
+      "id": "journal-mode-storage",
+      "status": "done",
+      "reason": "PRAGMA journal_mode selects WAL append/replay or snapshot-on-write. delete, memory, and off remove the WAL; truncate and persist leave a zero-byte marker. The mode is persisted and reapplied on open.",
+      "sql": "PRAGMA journal_mode = DELETE"
+    },
+    {
+      "id": "foreign-key-enforcement",
+      "status": "done",
+      "reason": "Single-column REFERENCES and FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+      "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)"
+    },
+    {
+      "id": "multi-table-storage",
+      "status": "done",
+      "reason": "Schema version 2 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes. The original documents table stays unprefixed, vectorless tables are allowed, and version 1 schemas still load.",
+      "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)"
     }
   ]
 }

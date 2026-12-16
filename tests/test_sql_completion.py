@@ -226,7 +226,7 @@ def test_sqlite_completion_json_window_and_pragmas(tmp_path):
             "rank() OVER (ORDER BY tenant) AS rnk FROM documents ORDER BY id"
         ).rows == (("a", 1, 1), ("b", 2, 1), ("c", 3, 3))
         assert engine.execute("PRAGMA foreign_keys").rows == ((0,),)
-        assert engine.execute("PRAGMA journal_mode").rows == (("memory",),)
+        assert engine.execute("PRAGMA journal_mode").rows == (("wal",),)
         assert engine.execute("PRAGMA table_xinfo(documents)").rows[0][1] == "id"
     finally:
         db.close()

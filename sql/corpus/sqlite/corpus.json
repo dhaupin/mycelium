@@ -753,15 +753,15 @@
       ]
     },
     {
-      "id": "ddl-create-table-requires-vector",
+      "id": "ddl-create-table-requires-key",
       "empty": true,
       "steps": [
         {
-          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, tenant TEXT)",
+          "sql": "CREATE TABLE documents (tenant TEXT)",
           "error": {
             "kind": "SQLError",
             "code": "42601",
-            "message": "BLOB vector"
+            "message": "primary key"
           }
         }
       ]
@@ -1778,7 +1778,7 @@
             ],
             "rows": [
               [
-                "memory"
+                "wal"
               ]
             ]
           }
@@ -2020,7 +2020,7 @@
   ],
   "notes": {
     "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it.",
-    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
+    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
     "file_format": "No .sqlite file is read or written.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",

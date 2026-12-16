@@ -902,6 +902,18 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   are normalized. HTTP rejects bad `Content-Length`, oversized bodies, limits
   above 1000, and unknown boolean query values. Negative corpus and seeded fuzz:
   `tests/test_format_hardening.py`; report: `labs/reports/T118_HARDENING.md`.
+- SQ13-SQ16: SQLite `journal_mode`, `synchronous`, and `foreign_keys` are
+  functional. `synchronous` maps to `store.fsync` (`NORMAL` is conservative;
+  `OFF` needs `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`). `journal_mode=wal` keeps the
+  WAL; `delete`/`memory`/`off` remove it, `truncate`/`persist` leave a zero-byte
+  marker; other modes snapshot-on-write. `foreign_keys` parses `REFERENCES`
+  and `FOREIGN KEY`, enforces single-column `NO ACTION`/`RESTRICT`/`CASCADE`/
+  `SET NULL`/`SET DEFAULT` (`NULL`), and exposes `foreign_key_list`/
+  `foreign_key_check`. Schema v2 stores multiple tables with `<name>\x1f` key
+  prefixes; `documents` keeps `""`; vectorless tables are allowed. Composite,
+  deferred, non-primary-key targets, `ON UPDATE`, and writable attached
+  databases are not implemented. Contract: `labs/PRD_SQLITE_PRAGMAS.md`;
+  evidence: `labs/reports/SQ13_PRAGMA_SEMANTICS.md`; ADR-61.
 - AC12: extension contracts are explicit. `mycelium_ext/adapters/base.py`,
   `mycelium_ext/connectors/base.py`, and `mycelium_ext/srv/contract.py` validate
   namespaced ids, family prefixes, versions, JSON-safe manifests, ports,
@@ -944,8 +956,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
   PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; the SQLite plan now carries
-  0 planned features, 12 implemented features, and 5 non-goals. Tests:
-  `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`;
+  0 planned features, 16 implemented features, and 5 non-goals. Tests:
+  `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`,
+  `tests/test_sqlite_foreign_keys.py`;
   docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - T199: SQ8 adds read-only SQLite views. `CREATE VIEW [IF NOT EXISTS] name
   [(column, ...)] AS SELECT ...` and `DROP VIEW [IF EXISTS]` are SQLite-only,
@@ -1384,11 +1397,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ12: the SQLite dialect is registered, the 48-case corpus passes 48/48,
+- SQ0-SQ16: the SQLite dialect is registered, the 48-case corpus passes 48/48,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
-  without HTTP, `ATTACH DATABASE` reads another snapshot read-only, and durable
-  `PRAGMA` setters persist in `<database>.pragma.json`. `SQLITE` enables
+  without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
+  persist in `<database>.pragma.json`, and SQ13-SQ16 make `journal_mode`,
+  `synchronous`, and `foreign_keys` functional with multi-table storage. `SQLITE` enables
   `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
@@ -1431,7 +1445,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
   DELETE. PostgreSQL and MySQL keep strict coercion. SQ12 adds durable
   documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ12
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ16
   are closed; no SQLite roadmap item is active.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and

@@ -1,16 +1,17 @@
 # SQ12 - Durable SQLite `PRAGMA` setters
 
 Status: done. The SQLite dialect records the documented write-side `PRAGMA`
-values and keeps them across a reopen.
+values. `user_version`, `application_id`, and `journal_mode` persist across a
+reopen; `synchronous` and `foreign_keys` are connection-local.
 
 ## What changed
 
 - `mycelium_ext/adapters/sql/parser.py` accepts `PRAGMA name = value` and
   keeps `PRAGMA table_info = table` as the table-target form.
 - `mycelium_ext/adapters/sql/catalog.py` stores `user_version`,
-  `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` in
-  `<database>.pragma.json` with an atomic replace. The schema sidecar is
-  unchanged.
+  `application_id`, and `journal_mode` in `<database>.pragma.json` with an
+  atomic replace. `synchronous` and `foreign_keys` stay connection-local.
+  The schema sidecar is unchanged.
 - `mycelium_ext/adapters/sql/executor.py` validates setter values, returns the
   new `journal_mode` as a row, and rejects read-only stores, transactions, and
   attached schemas.
@@ -19,7 +20,7 @@ values and keeps them across a reopen.
   rejects a setter with `0A000` because the batch transaction cannot roll back a
   sidecar write.
 - The SQLite corpus gains `pragma-setters` (48 cases, 129 steps). The plan now
-  has 0 planned, 12 implemented, and 5 non-goal features.
+  has 0 planned, 16 implemented, and 5 non-goal features.
 
 ## Contract
 
@@ -55,11 +56,13 @@ schema fails with `0A000`.
 
 ## Semantics
 
-`journal_mode`, `synchronous`, and `foreign_keys` are recorded compatibility
-metadata. Mycelium keeps its own WAL and snapshot path, and foreign-key
-constraints are not parsed or enforced. The values are durable and readable for
-clients that probe SQLite connection state; they do not change storage behavior.
-This is why the lane still does not claim full `PRAGMA` parity.
+SQ12 records the values and makes them durable. SQ13-SQ16 then make
+`journal_mode`, `synchronous`, and `foreign_keys` functional: the first two
+control the WAL/snapshot policy and `store.fsync`, and the third parses and
+enforces single-column foreign keys. See
+[SQ13_PRAGMA_SEMANTICS.md](SQ13_PRAGMA_SEMANTICS.md) and
+[PRD_SQLITE_PRAGMAS.md](../PRD_SQLITE_PRAGMAS.md). Full `PRAGMA` parity is
+still not claimed.
 
 ## Evidence
 
@@ -68,7 +71,7 @@ python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 48/48 passed, 0 failed
 
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 48 cases, 129 steps, 0 planned, 12 implemented, 5 unsupported
+# sqlite SQ0: 48 cases, 129 steps, 0 planned, 16 implemented, 5 unsupported
 
 python -m pytest -q tests/test_sqlite_pragmas.py tests/test_sqlite_http.py \
   tests/test_http_api.py tests/test_sql_embedded.py
@@ -86,5 +89,9 @@ Receipts: `labs/data/sql_corpus_sqlite_receipt.json`,
   database.
 - A setter is not transactional. The engine rejects it inside a transaction
   rather than implying rollback support.
-- `foreign_keys = ON` does not enforce foreign keys; no foreign-key constraint
-  grammar is implemented.
+- `synchronous` and `foreign_keys` are connection-local; only
+  `user_version`, `application_id`, and `journal_mode` persist.
+- `journal_mode` selects Mycelium's WAL/snapshot policy; it is not a byte-level
+  SQLite rollback journal.
+- Foreign keys are single-column, immediate, and must target the parent primary
+  key. Composite, deferred, and `ON UPDATE` behavior are follow-ups.

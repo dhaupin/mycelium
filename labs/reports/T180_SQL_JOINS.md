@@ -1,5 +1,10 @@
 # T180 - SQL joins, subqueries, and CTEs
 
+> Superseded by SQ13-SQ16: SQLite schema v2 stores multiple tables and
+> `journal_mode`/`synchronous`/`foreign_keys` are functional. See
+> [PRD_SQLITE_PRAGMAS.md](../PRD_SQLITE_PRAGMAS.md).
+
+
 Status: done.
 
 ## Scope

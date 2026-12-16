@@ -1383,7 +1383,7 @@
           "error": {
             "kind": "SQLError",
             "code": "0A000",
-            "message": "primary collection"
+            "message": "primary database"
           }
         }
       ]

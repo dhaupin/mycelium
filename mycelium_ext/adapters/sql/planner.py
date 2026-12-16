@@ -101,7 +101,11 @@ def build_select_plan(
         if statement.where is not None
         else None
     )
-    vector_order = find_vector_order(statement, table.vector) if table else None
+    vector_order = (
+        find_vector_order(statement, table.vector)
+        if table is not None and table.vector is not None
+        else None
+    )
     fallback = None
     strategy = "scan"
     k = None
@@ -144,7 +148,7 @@ def build_select_plan(
 
 
 def find_vector_order(statement: SelectStatement, vector_column: str):
-    if len(statement.order) != 1:
+    if vector_column is None or len(statement.order) != 1:
         return None
     item = statement.order[0]
     expression = resolve_alias(statement, item.expression)
@@ -260,7 +264,10 @@ def _payload_field(expression, table) -> str | None:
         return None
     name = expression.name.split(".")[-1]
     lowered = name.lower()
-    if lowered in (table.key.lower(), table.vector.lower()):
+    hidden = {table.key.lower()}
+    if table.vector is not None:
+        hidden.add(table.vector.lower())
+    if lowered in hidden:
         return None
     try:
         return table.column(name).name

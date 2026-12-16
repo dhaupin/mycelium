@@ -1,13 +1,14 @@
 """SQL catalog over a Mycelium collection.
 
-The catalog is intentionally small: each table maps to one collection, the key
-column maps to the Mycelium key, the vector column maps to the stored vector,
-and every other column is a payload field. A table may carry a separate
-database handle, which lets a join read another collection.
+The catalog is intentionally small: each table maps to a key namespace inside
+one collection, the key column maps to the Mycelium key, the vector column maps
+to the stored vector, and every other column is a payload field. A table may
+carry a separate database handle, which lets a join read another collection.
 
 The first slice infers the schema from a sample of rows. SQLite `CREATE TABLE`
-can replace that inferred schema for the primary collection and records it in
-``<database>.schema.json`` so an empty table survives a reopen.
+can declare a table schema and records it in ``<database>.schema.json`` so an
+empty table survives a reopen. Schema version 2 stores multiple tables, each
+with its own key prefix.
 """
 
 from __future__ import annotations
@@ -29,10 +30,11 @@ from .types import (
 PRAGMA_DEFAULTS = {
     "application_id": 0,
     "foreign_keys": 0,
-    "journal_mode": "memory",
+    "journal_mode": "wal",
     "synchronous": 2,
     "user_version": 0,
 }
+PERSISTED_PRAGMAS = frozenset(("application_id", "journal_mode", "user_version"))
 JOURNAL_MODES = frozenset(("delete", "truncate", "persist", "memory", "wal", "off"))
 
 
@@ -85,6 +87,16 @@ class Index:
     method: str = "btree"
 
 
+@dataclass(frozen=True)
+class ForeignKey:
+    name: str | None
+    columns: tuple[str, ...]
+    parent: str
+    parent_columns: tuple[str, ...] = ()
+    on_delete: str = "NO ACTION"
+    on_update: str = "NO ACTION"
+
+
 @dataclass
 class View:
     name: str
@@ -108,15 +120,17 @@ class Trigger:
 class Table:
     name: str
     key: str
-    vector: str
+    vector: str | None
     dim: int
     columns: list[Column]
     metric: str = "l2"
     db: object | None = field(default=None, repr=False, compare=False)
     declared: bool = False
     indexes: list[Index] = field(default_factory=list)
+    foreign_keys: list[ForeignKey] = field(default_factory=list)
     without_rowid: bool = False
     autoincrement: bool = False
+    prefix: str = ""
 
     def column(self, name: str) -> Column:
         lowered = name.lower()
@@ -197,7 +211,9 @@ class Catalog:
     schema_path: Path | None = None
     pragma_path: Path | None = None
     pragmas: dict[str, object] = field(
-        default_factory=lambda: dict(PRAGMA_DEFAULTS)
+        default_factory=lambda: {
+            name: PRAGMA_DEFAULTS[name] for name in PERSISTED_PRAGMAS
+        }
     )
     attached: dict[str, AttachedDatabase] = field(default_factory=dict)
 
@@ -229,6 +245,9 @@ class Catalog:
         catalog.add(Table(table, key, vector, db.dim, columns))
         if path.is_file():
             catalog._load_schema(table)
+        for item in catalog.tables.values():
+            if item.db is None and item.dim != db.dim:
+                raise ValueError("SQL schema dimension does not match the database")
         catalog._load_pragmas()
         return catalog
 
@@ -342,17 +361,24 @@ class Catalog:
         return self.pragmas.get(name, default)
 
     def set_pragma(self, name: str, value: object) -> None:
+        if name not in PERSISTED_PRAGMAS:
+            raise ValueError(f"PRAGMA {name} is connection-local")
         self.pragmas[name] = value
         self.save_pragmas()
 
     def save_pragmas(self) -> None:
         if self.pragma_path is None:
             return
+        persisted = {
+            name: value
+            for name, value in self.pragmas.items()
+            if name in PERSISTED_PRAGMAS
+        }
         self._write_json(
             self.pragma_path,
             {
-                "version": 1,
-                "pragmas": dict(sorted(self.pragmas.items())),
+                "version": 2,
+                "pragmas": dict(sorted(persisted.items())),
             },
         )
 
@@ -365,7 +391,8 @@ class Catalog:
             raise ValueError(
                 f"cannot read SQL pragmas {self.pragma_path}: {error}"
             ) from None
-        if not isinstance(data, dict) or data.get("version") != 1:
+        version = data.get("version") if isinstance(data, dict) else None
+        if version not in (1, 2):
             raise ValueError(
                 f"cannot read SQL pragmas {self.pragma_path}: bad version"
             )
@@ -375,11 +402,17 @@ class Catalog:
                 f"cannot read SQL pragmas {self.pragma_path}: bad pragmas"
             )
         for name, value in stored.items():
-            if name not in PRAGMA_DEFAULTS or not valid_pragma_value(name, value):
+            if name not in PERSISTED_PRAGMAS:
+                continue
+            if version == 1 and name == "journal_mode" and value == "memory":
+                # Version 1 used "memory" as a placeholder default. It was
+                # never a real journal mode; migrate it to the native WAL mode.
+                value = "wal"
+            if not valid_pragma_value(name, value):
                 raise ValueError(
                     f"cannot read SQL pragmas {self.pragma_path}: bad {name}"
                 )
-        self.pragmas.update(stored)
+            self.pragmas[name] = value
 
     def save_schema(self) -> None:
         if self.schema_path is None:
@@ -400,52 +433,71 @@ class Catalog:
             for trigger in sorted(self.triggers.values(), key=lambda item: item.name)
             if not trigger.temporary
         ]
-        primary = [table for table in self.tables.values() if table.db is None]
-        if not primary:
+        tables = [
+            table for table in self.tables.values() if table.db is None
+        ]
+        if not tables:
             self._write_schema(
                 {
-                    "version": 1,
-                    "table": None,
+                    "version": 2,
                     "dropped": True,
                     "views": views,
                     "triggers": triggers,
                 }
             )
             return
-        if len(primary) != 1:
-            raise ValueError("SQL schema supports one primary table")
-        table = primary[0]
         self._write_schema(
             {
-                "version": 1,
-                "table": table.name,
-                "key": table.key,
-                "vector": table.vector,
-                "dim": table.dim,
-                "columns": [
-                    {
-                        "name": column.name,
-                        "data_type": column.data_type,
-                        "nullable": column.nullable,
-                        "declared_type": column.declared_type,
-                    }
-                    for column in table.columns
+                "version": 2,
+                "tables": [
+                    self._table_spec(table)
+                    for table in sorted(tables, key=lambda item: item.name)
                 ],
-                "indexes": [
-                    {
-                        "name": index.name,
-                        "columns": list(index.columns),
-                        "unique": index.unique,
-                        "method": index.method,
-                    }
-                    for index in table.indexes
-                ],
-                "without_rowid": table.without_rowid,
-                "autoincrement": table.autoincrement,
                 "views": views,
                 "triggers": triggers,
             }
         )
+
+    @staticmethod
+    def _table_spec(table: Table) -> dict:
+        return {
+            "name": table.name,
+            "prefix": table.prefix,
+            "key": table.key,
+            "vector": table.vector,
+            "dim": table.dim,
+            "columns": [
+                {
+                    "name": column.name,
+                    "data_type": column.data_type,
+                    "nullable": column.nullable,
+                    "declared_type": column.declared_type,
+                }
+                for column in table.columns
+            ],
+            "indexes": [
+                {
+                    "name": index.name,
+                    "columns": list(index.columns),
+                    "unique": index.unique,
+                    "method": index.method,
+                }
+                for index in table.indexes
+            ],
+            "foreign_keys": [
+                {
+                    "name": foreign_key.name,
+                    "columns": list(foreign_key.columns),
+                    "parent": foreign_key.parent,
+                    "parent_columns": list(foreign_key.parent_columns),
+                    "on_delete": foreign_key.on_delete,
+                    "on_update": foreign_key.on_update,
+                }
+                for foreign_key in table.foreign_keys
+            ],
+            "without_rowid": table.without_rowid,
+            "autoincrement": table.autoincrement,
+        }
 
     def _write_schema(self, payload: dict) -> None:
         self._write_json(self.schema_path, payload)
@@ -467,54 +519,97 @@ class Catalog:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: {error}"
             ) from None
-        if not isinstance(data, dict) or data.get("version") != 1:
+        version = data.get("version") if isinstance(data, dict) else None
+        if version not in (1, 2):
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad version"
             )
+        if version == 1:
+            if data.get("dropped") is True:
+                self.tables.pop(table_name.lower(), None)
+                self._load_views(data)
+                self._load_triggers(data)
+                return
+            spec = dict(data)
+            spec.setdefault("name", data.get("table"))
+            spec.setdefault("prefix", "")
+            table = self._table_from_spec(spec, fallback_name=table_name)
+            if table.name.lower() != table_name.lower():
+                if table_name.lower() != "documents":
+                    raise ValueError(
+                        f"cannot read SQL schema {self.schema_path}: table mismatch"
+                    )
+                self.tables.pop(table_name.lower(), None)
+            self.add(table)
+            self._load_views(data)
+            self._load_triggers(data)
+            return
+        primary = [table for table in self.tables.values() if table.db is None]
+        for table in primary:
+            self.tables.pop(table.name.lower(), None)
+        if data.get("dropped") is True:
+            self._load_views(data)
+            self._load_triggers(data)
+            return
+        specs = data.get("tables")
+        if not isinstance(specs, list) or not specs:
+            raise ValueError(
+                f"cannot read SQL schema {self.schema_path}: bad tables"
+            )
+        prefixes = set()
+        for spec in specs:
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad table"
+                )
+            table = self._table_from_spec(spec)
+            key = table.name.lower()
+            if key in self.tables:
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: duplicate table"
+                )
+            if table.prefix in prefixes:
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: duplicate prefix"
+                )
+            prefixes.add(table.prefix)
+            self.add(table)
         self._load_views(data)
         self._load_triggers(data)
-        if data.get("dropped") is True:
-            self.tables.pop(table_name.lower(), None)
-            return
-        schema_table = data.get("table")
-        if not isinstance(schema_table, str) or not schema_table:
-            raise ValueError(
-                f"cannot read SQL schema {self.schema_path}: bad table"
-            )
-        if schema_table.lower() != table_name.lower():
-            if table_name.lower() != "documents":
-                raise ValueError(
-                    f"cannot read SQL schema {self.schema_path}: table mismatch"
-                )
-            self.tables.pop(table_name.lower(), None)
-            table_name = schema_table
-        key = data.get("key")
-        vector = data.get("vector")
-        dim = data.get("dim")
+
+    def _table_from_spec(self, spec: dict, fallback_name: str | None = None) -> Table:
+        name = spec.get("name", fallback_name)
+        prefix = spec.get("prefix", "")
+        key = spec.get("key")
+        vector = spec.get("vector")
+        dim = spec.get("dim")
         if (
-            not isinstance(key, str)
+            not isinstance(name, str)
+            or not name
+            or not isinstance(prefix, str)
+            or not isinstance(key, str)
             or not key
-            or not isinstance(vector, str)
-            or not vector
+            or (vector is not None and (not isinstance(vector, str) or not vector))
             or not isinstance(dim, int)
+            or isinstance(dim, bool)
             or dim <= 0
         ):
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad table"
             )
         columns = []
-        for spec in data.get("columns", []):
-            if not isinstance(spec, dict):
+        for column_spec in spec.get("columns", []):
+            if not isinstance(column_spec, dict):
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad column"
                 )
-            name = spec.get("name")
-            data_type = spec.get("data_type")
-            nullable = spec.get("nullable", True)
-            declared_type = spec.get("declared_type")
+            column_name = column_spec.get("name")
+            data_type = column_spec.get("data_type")
+            nullable = column_spec.get("nullable", True)
+            declared_type = column_spec.get("declared_type")
             if (
-                not isinstance(name, str)
-                or not name
+                not isinstance(column_name, str)
+                or not column_name
                 or not isinstance(data_type, str)
                 or not data_type
                 or not isinstance(nullable, bool)
@@ -526,26 +621,31 @@ class Catalog:
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad column"
                 )
-            columns.append(Column(name, data_type, nullable, declared_type))
+            columns.append(
+                Column(column_name, data_type, nullable, declared_type)
+            )
         if not columns:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: no columns"
             )
         indexes = []
-        for spec in data.get("indexes", []):
-            if not isinstance(spec, dict):
+        for index_spec in spec.get("indexes", []):
+            if not isinstance(index_spec, dict):
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad index"
                 )
-            index_name = spec.get("name")
-            index_columns = spec.get("columns")
-            unique = spec.get("unique", False)
-            method = spec.get("method", "btree")
+            index_name = index_spec.get("name")
+            index_columns = index_spec.get("columns")
+            unique = index_spec.get("unique", False)
+            method = index_spec.get("method", "btree")
             if (
                 not isinstance(index_name, str)
                 or not index_name
                 or not isinstance(index_columns, list)
-                or not all(isinstance(name, str) and name for name in index_columns)
+                or not all(
+                    isinstance(column_name, str) and column_name
+                    for column_name in index_columns
+                )
                 or not isinstance(unique, bool)
                 or not isinstance(method, str)
                 or not method
@@ -553,37 +653,90 @@ class Catalog:
                 raise ValueError(
                     f"cannot read SQL schema {self.schema_path}: bad index"
                 )
-            indexes.append(Index(index_name, tuple(index_columns), unique, method))
-        without_rowid = data.get("without_rowid", False)
-        autoincrement = data.get("autoincrement", False)
+            indexes.append(
+                Index(index_name, tuple(index_columns), unique, method)
+            )
+        foreign_keys = []
+        for fk_spec in spec.get("foreign_keys", []):
+            if not isinstance(fk_spec, dict):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad foreign key"
+                )
+            fk_name = fk_spec.get("name")
+            fk_columns = fk_spec.get("columns")
+            parent = fk_spec.get("parent")
+            parent_columns = fk_spec.get("parent_columns", [])
+            on_delete = fk_spec.get("on_delete", "NO ACTION")
+            on_update = fk_spec.get("on_update", "NO ACTION")
+            actions = (
+                "NO ACTION",
+                "RESTRICT",
+                "CASCADE",
+                "SET NULL",
+                "SET DEFAULT",
+            )
+            if (
+                (
+                    fk_name is not None
+                    and (not isinstance(fk_name, str) or not fk_name)
+                )
+                or not isinstance(fk_columns, list)
+                or not fk_columns
+                or not all(
+                    isinstance(column_name, str) and column_name
+                    for column_name in fk_columns
+                )
+                or not isinstance(parent, str)
+                or not parent
+                or not isinstance(parent_columns, list)
+                or not all(
+                    isinstance(column_name, str) and column_name
+                    for column_name in parent_columns
+                )
+                or on_delete not in actions
+                or on_update not in actions
+            ):
+                raise ValueError(
+                    f"cannot read SQL schema {self.schema_path}: bad foreign key"
+                )
+            foreign_keys.append(
+                ForeignKey(
+                    fk_name,
+                    tuple(fk_columns),
+                    parent,
+                    tuple(parent_columns),
+                    on_delete,
+                    on_update,
+                )
+            )
+        without_rowid = spec.get("without_rowid", False)
+        autoincrement = spec.get("autoincrement", False)
         if not isinstance(without_rowid, bool) or not isinstance(autoincrement, bool):
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: bad table flags"
             )
         table = Table(
-            data["table"],
+            name,
             key,
             vector,
             dim,
             columns,
             declared=True,
             indexes=indexes,
+            foreign_keys=foreign_keys,
             without_rowid=without_rowid,
             autoincrement=autoincrement,
+            prefix=prefix,
         )
-        current = self.tables.get(table_name.lower())
-        if current is not None and table.dim != current.dim:
-            raise ValueError(
-                f"cannot read SQL schema {self.schema_path}: dimension mismatch"
-            )
         try:
             table.column(table.key)
-            table.column(table.vector)
+            if table.vector is not None:
+                table.column(table.vector)
         except KeyError:
             raise ValueError(
                 f"cannot read SQL schema {self.schema_path}: missing key or vector"
             ) from None
-        self.add(table)
+        return table
 
     def _load_triggers(self, data: dict) -> None:
         specs = data.get("triggers", [])

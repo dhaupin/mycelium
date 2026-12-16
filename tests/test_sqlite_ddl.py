@@ -1,4 +1,4 @@
-"""SQ2: SQLite CREATE TABLE and DROP TABLE over the primary collection."""
+"""SQ2: SQLite CREATE TABLE and DROP TABLE over Mycelium snapshots."""
 
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ def test_create_table_adopts_inferred_schema_and_rejects_duplicate(tmp_path):
         db.close()
 
 
-def test_create_table_requires_text_key_and_blob_vector(tmp_path):
+def test_create_table_requires_text_key_and_allows_vectorless(tmp_path):
     db = _open(tmp_path / "sqlite.npz")
     try:
         engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
@@ -110,13 +110,17 @@ def test_create_table_requires_text_key_and_blob_vector(tmp_path):
                 "CREATE TABLE documents (id REAL PRIMARY KEY, embedding BLOB)"
             )
         assert error.value.code == "0A000"
-        with pytest.raises(SQLError) as error:
-            engine.execute("CREATE TABLE documents (id TEXT PRIMARY KEY, title TEXT)")
-        assert error.value.code == "42601"
-        assert "BLOB vector" in str(error.value)
+        assert engine.execute(
+            "CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT)"
+        ).tag == "CREATE TABLE"
+        assert engine.execute(
+            "INSERT INTO notes (id, title) VALUES ('a', 'alpha')"
+        ).tag == "INSERT 0 1"
+        assert engine.execute("SELECT id, title FROM notes").rows == (("a", "alpha"),)
+        assert engine.execute("SELECT * FROM notes").rows == (("a", "alpha"),)
         with pytest.raises(SQLError) as error:
             engine.execute(
-                "CREATE TABLE documents (id TEXT PRIMARY KEY, a BLOB, b BLOB)"
+                "CREATE TABLE other (id TEXT PRIMARY KEY, a BLOB, b BLOB)"
             )
         assert error.value.code == "42601"
     finally:
@@ -140,16 +144,24 @@ def test_create_table_accepts_table_level_primary_key(tmp_path):
         db.close()
 
 
-def test_create_table_rejects_second_table(tmp_path):
+def test_create_table_allows_second_table(tmp_path):
     db = _open(tmp_path / "sqlite.npz")
     try:
         engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
-        with pytest.raises(SQLError) as error:
-            engine.execute(
-                "CREATE TABLE notes (id TEXT PRIMARY KEY, embedding BLOB)"
-            )
-        assert error.value.code == "0A000"
-        assert "primary collection" in str(error.value)
+        assert engine.execute(
+            "CREATE TABLE notes (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)"
+        ).tag == "CREATE TABLE"
+        assert engine.execute(
+            "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)"
+        ).tag == "CREATE TABLE"
+        engine.execute(
+            "INSERT INTO notes (id, embedding, title) VALUES ('n', '[1,0,0,0]', 'note')"
+        )
+        engine.execute(
+            "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,1,0,0]', 'doc')"
+        )
+        assert engine.execute("SELECT id FROM notes").rows == (("n",),)
+        assert engine.execute("SELECT id FROM documents").rows == (("d",),)
     finally:
         db.close()
 

@@ -10,6 +10,7 @@ rejected with a clear error rather than being approximated.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, replace
@@ -26,6 +27,7 @@ from .sqlite.affinity import affinity_for
 from .catalog import (
     Catalog,
     Column,
+    ForeignKey,
     Index,
     JOURNAL_MODES,
     PRAGMA_DEFAULTS,
@@ -90,6 +92,7 @@ from .parser import (
 
 AGGREGATES = {"count", "sum", "avg", "min", "max"}
 _WINDOW_PREFIX = "\x00window:"
+TABLE_SEPARATOR = "\x1f"
 
 
 @dataclass(frozen=True)
@@ -550,13 +553,34 @@ def _like(value, pattern, case_insensitive: bool = False) -> bool:
 
 
 class Engine:
-    def __init__(self, db: MyceliumDB, catalog: Catalog, budget=None, dialect=None):
+    def __init__(
+        self,
+        db: MyceliumDB,
+        catalog: Catalog,
+        budget=None,
+        dialect=None,
+        allow_unsafe_fsync: bool | None = None,
+    ):
         self._base_db = db
         self.db = db
         self.catalog = catalog
         self.adapter = resolve_sql_adapter(dialect)
         self.dialect = self.adapter.dialect
         self.budget = SearchBudget.from_dict(budget) if budget is not None else None
+        self._synchronous = int(PRAGMA_DEFAULTS["synchronous"])
+        self._foreign_keys = int(PRAGMA_DEFAULTS["foreign_keys"])
+        self._journal_mode = str(
+            catalog.pragma("journal_mode", PRAGMA_DEFAULTS["journal_mode"])
+        )
+        if allow_unsafe_fsync is None:
+            allow_unsafe_fsync = os.environ.get(
+                "MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC", ""
+            ).lower() in ("1", "true", "yes", "on")
+        self._allow_unsafe_fsync = bool(allow_unsafe_fsync)
+        self._base_db.store.fsync = self._fsync_for_synchronous(
+            self._synchronous
+        )
+        self._apply_journal_mode()
         self._last_plan = None
         self._last_explain = None
         self._transaction = None
@@ -573,7 +597,12 @@ class Engine:
 
     def fork(self) -> "Engine":
         """Return a connection-local engine; the base database stays shared."""
-        clone = Engine(self._base_db, self.catalog, dialect=self.adapter)
+        clone = Engine(
+            self._base_db,
+            self.catalog,
+            dialect=self.adapter,
+            allow_unsafe_fsync=self._allow_unsafe_fsync,
+        )
         clone.budget = self.budget
         return clone
 
@@ -823,7 +852,7 @@ class Engine:
         table = self._table(name)
         if table.db is not None and table.db is not self.db:
             raise SQLError(
-                "writes are limited to the primary collection", "0A000"
+                "writes are limited to tables in the primary database", "0A000"
             )
         return table
 
@@ -832,7 +861,7 @@ class Engine:
             schema = name.rsplit(".", 1)[0].lower()
             if schema not in ("main", "public"):
                 raise SQLError(
-                    "writes are limited to the primary collection", "0A000"
+                    "writes are limited to tables in the primary database", "0A000"
                 )
 
     def _attach(self, statement: AttachStatement, params) -> Result:
@@ -902,7 +931,6 @@ class Engine:
         if self.catalog.has_view(name):
             raise SQLError(f"relation {name} already exists", "42P07")
         existing = self.catalog.tables.get(name.lower())
-        primary = self._primary_table()
         if existing is not None and existing.db is not None:
             raise SQLError(
                 f"table {existing.name} is read-only in this catalog", "0A000"
@@ -911,10 +939,12 @@ class Engine:
             if statement.if_not_exists:
                 return Result((), (), "CREATE TABLE")
             raise SQLError(f"table {existing.name} already exists", "42P07")
-        if existing is None and primary is not None:
-            raise SQLError(
-                "CREATE TABLE is limited to the primary collection", "0A000"
-            )
+        if existing is not None:
+            prefix = existing.prefix
+        elif name.lower() == "documents":
+            prefix = ""
+        else:
+            prefix = f"{name.lower()}{TABLE_SEPARATOR}"
         columns = []
         key = None
         vector = None
@@ -974,8 +1004,6 @@ class Engine:
             )
         if key is None:
             raise SQLError("CREATE TABLE needs a primary key", "42601")
-        if vector is None:
-            raise SQLError("CREATE TABLE needs a BLOB vector column", "42601")
         if statement.without_rowid and autoincrement:
             raise SQLError(
                 "WITHOUT ROWID cannot be combined with AUTOINCREMENT", "0A000"
@@ -989,7 +1017,51 @@ class Engine:
             declared=True,
             without_rowid=statement.without_rowid,
             autoincrement=autoincrement,
+            prefix=prefix,
         )
+        for definition in statement.foreign_keys:
+            if len(definition.columns) != 1:
+                raise SQLError(
+                    "composite foreign keys are not supported", "0A000"
+                )
+            if len(definition.parent_columns) > 1:
+                raise SQLError(
+                    "composite foreign keys are not supported", "0A000"
+                )
+            self._column(table, definition.columns[0])
+            if definition.parent_columns:
+                parent_column = definition.parent_columns[0]
+            else:
+                parent_column = ""
+            is_self = "." not in definition.parent and (
+                definition.parent.lower() == table.name.lower()
+            )
+            if is_self:
+                parent_table = table
+            else:
+                try:
+                    parent_table = self.catalog.table(definition.parent)
+                except KeyError:
+                    parent_table = None
+            if parent_table is not None:
+                if not parent_column:
+                    parent_column = parent_table.key
+                parent_column_obj = self._column(parent_table, parent_column)
+                if parent_column_obj.name != parent_table.key:
+                    raise SQLError(
+                        "foreign keys must reference the parent primary key",
+                        "0A000",
+                    )
+            table.foreign_keys.append(
+                ForeignKey(
+                    definition.name,
+                    tuple(definition.columns),
+                    definition.parent,
+                    (parent_column,) if parent_column else (),
+                    definition.on_delete,
+                    definition.on_update,
+                )
+            )
         self.catalog.add(table)
         self.catalog.save_schema()
         self._affinity_cache = None
@@ -1221,8 +1293,15 @@ class Engine:
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
         table = self._write_table(statement.table)
-        page = self._base_db.scan(limit=max(1, len(self._base_db)))
-        keys = [item.key for item in page.items]
+        page = self._base_db.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(self._base_db)),
+        )
+        keys = [
+            item.key
+            for item in page.items
+            if self._table_key_visible(table, item.key)
+        ]
         if keys:
             self._base_db.delete_many(keys)
         self._last_changes = len(keys)
@@ -1245,8 +1324,15 @@ class Engine:
             raise SQLError(
                 f"table {table.name} is read-only in this catalog", "0A000"
             )
-        page = self._base_db.scan(limit=max(1, len(self._base_db)))
-        keys = [item.key for item in page.items]
+        page = self._base_db.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(self._base_db)),
+        )
+        keys = [
+            item.key
+            for item in page.items
+            if self._table_key_visible(table, item.key)
+        ]
         if keys:
             self._base_db.delete_many(keys)
         self.catalog.remove_triggers_for(table.name)
@@ -1261,15 +1347,16 @@ class Engine:
 
     def _existing_row(self, table: Table, key: str) -> dict | None:
         try:
-            vector, payload = self.db.get(key)
+            vector, payload = self.db.get(self._storage_key(table, key))
         except KeyError:
             return None
         payload = payload if isinstance(payload, dict) else {}
         row = {
             **payload,
             table.key: self._display_key(table, key),
-            table.vector: vector,
         }
+        if table.vector is not None:
+            row[table.vector] = vector
         for column in table.columns:
             row.setdefault(column.name, None)
         return row
@@ -1282,6 +1369,182 @@ class Engine:
             pass
         return key
 
+    def _storage_key(self, table: Table, key) -> str:
+        return f"{table.prefix}{key}"
+
+    def _display_storage_key(self, table: Table, key: str):
+        if table.prefix and key.startswith(table.prefix):
+            return key[len(table.prefix) :]
+        return key
+
+    def _table_key_visible(self, table: Table, key: str) -> bool:
+        if table.prefix:
+            return key.startswith(table.prefix)
+        return TABLE_SEPARATOR not in key
+
+    def _foreign_key_parent(self, table: Table, foreign_key: ForeignKey):
+        if "." not in foreign_key.parent and (
+            foreign_key.parent.lower() == table.name.lower()
+        ):
+            return table
+        try:
+            return self.catalog.table(foreign_key.parent)
+        except KeyError:
+            return None
+
+    def _foreign_key_parent_column(self, table: Table, foreign_key: ForeignKey):
+        parent = self._foreign_key_parent(table, foreign_key)
+        if foreign_key.parent_columns:
+            return parent, foreign_key.parent_columns[0]
+        if parent is None:
+            return None, None
+        return parent, parent.key
+
+    def _foreign_key_value(self, row: dict, foreign_key: ForeignKey):
+        value = row.get(foreign_key.columns[0])
+        if value is None:
+            return None
+        return str(value)
+
+    def _foreign_key_parent_exists(
+        self,
+        table: Table,
+        foreign_key: ForeignKey,
+        row: dict,
+        pending: dict | None = None,
+    ) -> bool:
+        parent, parent_column = self._foreign_key_parent_column(table, foreign_key)
+        if parent is None or parent_column is None:
+            raise SQLError(
+                f"foreign key parent table does not exist: {foreign_key.parent}",
+                "42P01",
+            )
+        if parent_column != parent.key:
+            raise SQLError(
+                "foreign keys must reference the parent primary key", "0A000"
+            )
+        value = self._foreign_key_value(row, foreign_key)
+        if value is None:
+            return True
+        if pending is not None and parent is table and value in pending:
+            return True
+        source = parent.db or self.db
+        try:
+            source.get(self._storage_key(parent, value))
+        except KeyError:
+            return False
+        return True
+
+    def _check_foreign_keys(
+        self, table: Table, row: dict, pending: dict | None = None
+    ) -> None:
+        if not self._foreign_keys:
+            return
+        for foreign_key in table.foreign_keys:
+            if not self._foreign_key_parent_exists(table, foreign_key, row, pending):
+                column = foreign_key.columns[0]
+                raise SQLError(
+                    "FOREIGN KEY constraint failed: "
+                    f"{table.name}.{column} -> {foreign_key.parent}",
+                    "23503",
+                )
+
+    def _foreign_key_child_tables(self, parent: Table):
+        for table in self.catalog.tables.values():
+            if table.db is not None:
+                continue
+            for foreign_key in table.foreign_keys:
+                if "." in foreign_key.parent:
+                    continue
+                if foreign_key.parent.lower() == parent.name.lower():
+                    yield table, foreign_key
+
+    def _foreign_key_delete_plan(self, table: Table, keys) -> tuple[list, list]:
+        deletes = []
+        updates = []
+        seen = {(table.name.lower(), str(key)) for key in keys}
+        pending = [str(key) for key in keys]
+
+        def visit(parent: Table, parent_key: str) -> None:
+            for child, foreign_key in self._foreign_key_child_tables(parent):
+                column = foreign_key.columns[0]
+                for row in self._collection_rows(child):
+                    if str(row.get(column)) != str(parent_key):
+                        continue
+                    child_key = str(row[child.key])
+                    if child is parent and child_key == parent_key:
+                        continue
+                    identity = (child.name.lower(), child_key)
+                    if identity in seen:
+                        continue
+                    action = foreign_key.on_delete
+                    if action in ("NO ACTION", "RESTRICT"):
+                        raise SQLError(
+                            "FOREIGN KEY constraint failed: "
+                            f"{child.name}.{column} -> {parent.name}",
+                            "23503",
+                        )
+                    if action == "CASCADE":
+                        seen.add(identity)
+                        deletes.append((child, child_key, row))
+                        visit(child, child_key)
+                        continue
+                    if action in ("SET NULL", "SET DEFAULT"):
+                        column_def = child.column(column)
+                        if not column_def.nullable:
+                            raise SQLError(
+                                "NOT NULL constraint failed: "
+                                f"{child.name}.{column}",
+                                "23502",
+                            )
+                        payload = {
+                            name: value
+                            for name, value in row.items()
+                            if name not in (child.key, child.vector)
+                        }
+                        payload[column] = None
+                        seen.add(identity)
+                        updates.append((child, child_key, row, payload))
+
+        for key in pending:
+            visit(table, key)
+        return deletes, updates
+
+    def _apply_operations(self, operations) -> None:
+        if hasattr(self.db, "write_batch"):
+            self.db.write_batch(operations)
+            return
+        for operation in operations:
+            if operation["op"] == "put":
+                self.db.put(
+                    operation["key"],
+                    operation["vector"],
+                    operation.get("payload"),
+                )
+            else:
+                self.db.delete(operation["key"])
+
+    def _foreign_key_violations(self, table: Table | None = None):
+        tables = [table] if table is not None else [
+            item for item in self.catalog.tables.values() if item.db is None
+        ]
+        rows = []
+        for child in tables:
+            for foreign_key in child.foreign_keys:
+                for row in self._collection_rows(child):
+                    if not self._foreign_key_parent_exists(
+                        child, foreign_key, row
+                    ):
+                        rows.append(
+                            (
+                                child.name,
+                                self._display_key(child, str(row[child.key])),
+                                foreign_key.parent,
+                                0,
+                            )
+                        )
+        return rows
+
     def _next_key(self, table: Table, pending: dict) -> str:
         largest = 0
         if hasattr(self.db, "keys"):
@@ -1289,6 +1552,9 @@ class Engine:
         else:
             keys = [key for key, _, _ in self.db._records()]
         for key in keys:
+            if not self._table_key_visible(table, key):
+                continue
+            key = self._display_storage_key(table, key)
             try:
                 largest = max(largest, int(key))
             except (TypeError, ValueError):
@@ -1370,11 +1636,16 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
-            if table.vector not in row or row[table.vector] is None:
+            if table.vector is not None and (
+                table.vector not in row or row[table.vector] is None
+            ):
                 raise SQLError(f"INSERT needs an {table.vector} value", "23502")
             key = row[table.key]
             if not isinstance(key, str):
                 key = str(key)
+            if not table.prefix and TABLE_SEPARATOR in key:
+                raise SQLError("key contains the reserved table separator", "22023")
+            storage_key = self._storage_key(table, key)
             existing = pending.get(key)
             if existing is None:
                 if statement.on_conflict == "update":
@@ -1401,7 +1672,11 @@ class Engine:
                         for name, value in excluded.items()
                     }
                 )
-                vector = np.asarray(existing[table.vector], dtype=float)
+                vector = (
+                    np.asarray(existing[table.vector], dtype=float)
+                    if table.vector is not None
+                    else np.zeros(table.dim, dtype=float)
+                )
                 payload = {
                     name: value
                     for name, value in existing.items()
@@ -1420,7 +1695,11 @@ class Engine:
                             column.declared_type,
                         )
             else:
-                vector = _as_vector(row[table.vector], table.dim)
+                vector = (
+                    _as_vector(row[table.vector], table.dim)
+                    if table.vector is not None
+                    else np.zeros(table.dim, dtype=float)
+                )
                 payload = {
                     name: value
                     for name, value in row.items()
@@ -1429,9 +1708,11 @@ class Engine:
             result_row = {
                 **payload,
                 table.key: self._display_key(table, key),
-                table.vector: vector,
             }
-            prepared.append((key, vector, payload, result_row))
+            if table.vector is not None:
+                result_row[table.vector] = vector
+            self._check_foreign_keys(table, result_row, pending)
+            prepared.append((storage_key, vector, payload, result_row))
             pending[key] = result_row
         tag = f"INSERT 0 {len(prepared)}"
         result = None
@@ -1443,16 +1724,17 @@ class Engine:
                 params,
                 tag,
             )
-        for key, vector, payload, result_row in prepared:
+        for storage_key, vector, payload, result_row in prepared:
             self._fire_triggers(
                 table, "before", "insert", None, result_row, params
             )
-            self.db.put(key, vector, payload)
+            self.db.put(storage_key, vector, payload)
             self._fire_triggers(
                 table, "after", "insert", None, result_row, params
             )
         if prepared:
-            self._last_insert_rowid = self._display_key(table, prepared[-1][0])
+            last_key = self._display_storage_key(table, prepared[-1][0])
+            self._last_insert_rowid = self._display_key(table, last_key)
         self._last_changes = len(prepared)
         if result is not None:
             return result
@@ -1478,7 +1760,11 @@ class Engine:
             ):
                 continue
             key = row[table.key]
-            vector = np.asarray(row[table.vector], dtype=float)
+            vector = (
+                np.asarray(row[table.vector], dtype=float)
+                if table.vector is not None
+                else np.zeros(table.dim, dtype=float)
+            )
             payload = {
                 name: value
                 for name, value in row.items()
@@ -1509,13 +1795,17 @@ class Engine:
                             f"NOT NULL constraint failed: {table.name}.{column.name}",
                             "23502",
                         )
+            new_row = {**payload, table.key: key}
+            if table.vector is not None:
+                new_row[table.vector] = vector
+            self._check_foreign_keys(table, new_row)
             prepared.append(
                 (
-                    key,
+                    self._storage_key(table, key),
                     vector,
                     payload,
                     row,
-                    {**payload, table.key: key, table.vector: vector},
+                    new_row,
                 )
             )
         result = None
@@ -1527,11 +1817,11 @@ class Engine:
                 params,
                 f"UPDATE {len(prepared)}",
             )
-        for key, vector, payload, old_row, new_row in prepared:
+        for storage_key, vector, payload, old_row, new_row in prepared:
             self._fire_triggers(
                 table, "before", "update", old_row, new_row, params
             )
-            self.db.put(key, vector, payload)
+            self.db.put(storage_key, vector, payload)
             self._fire_triggers(
                 table, "after", "update", old_row, new_row, params
             )
@@ -1557,18 +1847,69 @@ class Engine:
             result = self._returning_result(
                 table, statement.returning, rows, params, f"DELETE {len(keys)}"
             )
-        for row in rows:
-            self._fire_triggers(
-                table, "before", "delete", row, None, params
-            )
-        delete_many = getattr(self.db, "delete_many_count", None)
-        deleted = (
-            delete_many(keys) if delete_many is not None else self.db.delete_many(keys)
+        cascade_deletes, cascade_updates = (
+            self._foreign_key_delete_plan(table, keys)
+            if self._foreign_keys
+            else ([], [])
         )
         for row in rows:
+            self._fire_triggers(table, "before", "delete", row, None, params)
+        for child, child_key, row in cascade_deletes:
+            self._fire_triggers(child, "before", "delete", row, None, params)
+        for child, child_key, row, payload in cascade_updates:
+            new_row = {**payload, child.key: child_key}
+            if child.vector is not None:
+                new_row[child.vector] = row[child.vector]
             self._fire_triggers(
-                table, "after", "delete", row, None, params
+                child, "before", "update", row, new_row, params
             )
+        if not cascade_deletes and not cascade_updates:
+            storage_keys = [self._storage_key(table, key) for key in keys]
+            delete_many = getattr(self.db, "delete_many_count", None)
+            deleted = (
+                delete_many(storage_keys)
+                if delete_many is not None
+                else self.db.delete_many(storage_keys)
+            )
+        else:
+            operations = []
+            seen_keys = set()
+            for key in keys:
+                storage_key = self._storage_key(table, key)
+                if storage_key in seen_keys:
+                    continue
+                seen_keys.add(storage_key)
+                operations.append({"op": "delete", "key": storage_key})
+            for child, child_key, row in cascade_deletes:
+                storage_key = self._storage_key(child, child_key)
+                if storage_key in seen_keys:
+                    continue
+                seen_keys.add(storage_key)
+                operations.append({"op": "delete", "key": storage_key})
+            for child, child_key, row, payload in cascade_updates:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(child, child_key),
+                        "vector": (
+                            row[child.vector]
+                            if child.vector is not None
+                            else np.zeros(child.dim, dtype=float)
+                        ),
+                        "payload": payload,
+                    }
+                )
+            self._apply_operations(operations)
+            deleted = len(keys)
+        for row in rows:
+            self._fire_triggers(table, "after", "delete", row, None, params)
+        for child, child_key, row in cascade_deletes:
+            self._fire_triggers(child, "after", "delete", row, None, params)
+        for child, child_key, row, payload in cascade_updates:
+            new_row = {**payload, child.key: child_key}
+            if child.vector is not None:
+                new_row[child.vector] = row[child.vector]
+            self._fire_triggers(child, "after", "update", row, new_row, params)
         self._last_changes = deleted
         if result is not None:
             return replace(result, tag=f"DELETE {deleted}")
@@ -2506,16 +2847,29 @@ class Engine:
             limit = max(1, plan.offset + plan.limit)
         else:
             limit = max(1, len(db))
-        page = db.scan(where=plan.where, limit=limit, include_vectors=True)
+        scan_prefix = table.prefix or None
+        if scan_prefix is None:
+            limit = max(1, len(db))
+        page = db.scan(
+            prefix=scan_prefix,
+            where=plan.where,
+            limit=limit,
+            include_vectors=True,
+        )
         rows = []
         for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
             payload = item.payload if isinstance(item.payload, dict) else {}
-            display_key = self._display_key(table, item.key)
+            display_key = self._display_key(
+                table, self._display_storage_key(table, item.key)
+            )
             row = {
                 **payload,
                 table.key: display_key,
-                table.vector: item.vector,
             }
+            if table.vector is not None:
+                row[table.vector] = item.vector
             if self.adapter.has_rowid():
                 row["rowid"] = display_key
             for column in table.columns:
@@ -2526,12 +2880,15 @@ class Engine:
     def _match_row(self, match, table: Table, alias: str, db) -> dict:
         vector, payload = db.get(match.key)
         payload = payload if isinstance(payload, dict) else {}
-        display_key = self._display_key(table, match.key)
+        display_key = self._display_key(
+            table, self._display_storage_key(table, match.key)
+        )
         row = {
             **payload,
             table.key: display_key,
-            table.vector: vector,
         }
+        if table.vector is not None:
+            row[table.vector] = vector
         if self.adapter.has_rowid():
             row["rowid"] = display_key
         for column in table.columns:
@@ -2700,16 +3057,25 @@ class Engine:
 
     def _collection_rows(self, table: Table, db=None) -> list[dict]:
         source = db or table.db or self.db
-        page = source.scan(limit=max(1, len(source)), include_vectors=True)
+        page = source.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(source)),
+            include_vectors=True,
+        )
         rows = []
         for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
             payload = item.payload if isinstance(item.payload, dict) else {}
-            display_key = self._display_key(table, item.key)
+            display_key = self._display_key(
+                table, self._display_storage_key(table, item.key)
+            )
             row = {
                 **payload,
                 table.key: display_key,
-                table.vector: item.vector,
             }
+            if table.vector is not None:
+                row[table.vector] = item.vector
             if self.adapter.has_rowid():
                 row["rowid"] = display_key
             rows.append(row)
@@ -3476,6 +3842,24 @@ class Engine:
                 ResultColumn("pk", OID_INT8, TYPE_SIZES[OID_INT8]),
                 ResultColumn("hidden", OID_INT8, TYPE_SIZES[OID_INT8]),
             )
+        if key == "foreign_key_list":
+            return (
+                ResultColumn("id", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("table", OID_TEXT, -1),
+                ResultColumn("from", OID_TEXT, -1),
+                ResultColumn("to", OID_TEXT, -1),
+                ResultColumn("on_update", OID_TEXT, -1),
+                ResultColumn("on_delete", OID_TEXT, -1),
+                ResultColumn("match", OID_TEXT, -1),
+            )
+        if key == "foreign_key_check":
+            return (
+                ResultColumn("table", OID_TEXT, -1),
+                ResultColumn("rowid", OID_TEXT, -1),
+                ResultColumn("parent", OID_TEXT, -1),
+                ResultColumn("fkid", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
         scalar_pragmas = {
             "foreign_keys",
             "journal_mode",
@@ -3514,6 +3898,75 @@ class Engine:
             raise SQLError(f"unknown database: {schema}", "1")
         return attached.catalog
 
+    def _wal_path(self) -> Path:
+        return Path(f"{self._base_db.path}.wal")
+
+    def _configure_wal(self) -> None:
+        store = self._base_db.store
+        if not store.log_enabled:
+            store.log_enabled = True
+            if store.log_path is None:
+                store.log_path = self._wal_path()
+        store.auto_flush = False
+
+    def _configure_checkpoint(self, mode: str) -> None:
+        store = self._base_db.store
+        wal = Path(store.log_path) if store.log_path else self._wal_path()
+        if store.log_enabled:
+            self._base_db.flush()
+        store.log_enabled = False
+        store.log_path = None
+        store.auto_flush = True
+        if mode in ("delete", "memory", "off"):
+            wal.unlink(missing_ok=True)
+        elif mode in ("truncate", "persist"):
+            wal.write_bytes(b"")
+
+    def _apply_journal_mode(self) -> None:
+        if getattr(self._base_db, "readonly", False):
+            return
+        if self._journal_mode == "wal":
+            self._configure_wal()
+        else:
+            self._configure_checkpoint(self._journal_mode)
+
+    def _set_journal_mode(self, value: str) -> None:
+        if self._transaction is not None:
+            raise SQLError(
+                "PRAGMA journal_mode is not supported in a transaction", "0A000"
+            )
+        self._write_check("PRAGMA journal_mode")
+        if value == self._journal_mode:
+            self._apply_journal_mode()
+        elif value == "wal":
+            self._configure_wal()
+        else:
+            self._configure_checkpoint(value)
+        self._journal_mode = value
+        self.catalog.set_pragma("journal_mode", value)
+
+    @staticmethod
+    def _fsync_for_synchronous(value: int) -> bool:
+        # Mycelium has one durability switch, so NORMAL is conservative (FULL).
+        return value != 0
+
+    def _set_synchronous(self, value: int) -> None:
+        if value == 0 and not self._allow_unsafe_fsync:
+            raise SQLError(
+                "PRAGMA synchronous=OFF requires "
+                "MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1",
+                "0A000",
+            )
+        self._synchronous = value
+        self._base_db.store.fsync = self._fsync_for_synchronous(value)
+
+    def _set_foreign_keys(self, value: int) -> None:
+        if self._transaction is not None:
+            raise SQLError(
+                "PRAGMA foreign_keys is not supported in a transaction", "0A000"
+            )
+        self._foreign_keys = value
+
     def _pragma_set(
         self,
         name: str,
@@ -3525,27 +3978,31 @@ class Engine:
             schema = name.rsplit(".", 1)[0].lower()
             if schema not in ("main", "public"):
                 raise SQLError(
-                    "PRAGMA setters are limited to the primary collection", "0A000"
+                    "PRAGMA setters are limited to the primary database", "0A000"
                 )
         name = name.rsplit(".", 1)[-1]
-        if self._transaction is not None:
-            raise SQLError("PRAGMA setters are not supported in a transaction", "0A000")
-        self._write_check("PRAGMA")
         value = self._eval(value_expression, {}, params)
         if name in ("user_version", "application_id"):
+            if self._transaction is not None:
+                raise SQLError(
+                    "PRAGMA setters are not supported in a transaction", "0A000"
+                )
+            self._write_check("PRAGMA")
             if not isinstance(value, int) or isinstance(value, bool):
                 raise SQLError(f"PRAGMA {name} needs an integer", "22023")
             if not -(2**31) <= value < 2**31:
                 raise SQLError(f"PRAGMA {name} is out of range", "22003")
-        elif name == "journal_mode":
+            catalog.set_pragma(name, value)
+            return Result((), (), "PRAGMA")
+        if name == "journal_mode":
             if not isinstance(value, str):
                 raise SQLError("PRAGMA journal_mode needs a string", "22023")
             value = value.lower()
             if value not in JOURNAL_MODES:
-                raise SQLError(
-                    f"unsupported journal_mode: {value}", "22023"
-                )
-        elif name == "synchronous":
+                raise SQLError(f"unsupported journal_mode: {value}", "22023")
+            self._set_journal_mode(value)
+            return Result(self._pragma_columns(name), ((value,),), "PRAGMA")
+        if name == "synchronous":
             if isinstance(value, str):
                 modes = {"off": 0, "normal": 1, "full": 2, "extra": 3}
                 value = modes.get(value.lower(), value)
@@ -3557,7 +4014,9 @@ class Engine:
                 raise SQLError(
                     "PRAGMA synchronous needs 0, 1, 2, 3, or a mode name", "22023"
                 )
-        elif name == "foreign_keys":
+            self._set_synchronous(value)
+            return Result((), (), "PRAGMA")
+        if name == "foreign_keys":
             if isinstance(value, str):
                 modes = {
                     "off": 0,
@@ -3576,12 +4035,9 @@ class Engine:
                 raise SQLError(
                     "PRAGMA foreign_keys needs 0, 1, ON, or OFF", "22023"
                 )
-        else:
-            raise SQLError(f"PRAGMA {name} is read-only", "0A000")
-        catalog.set_pragma(name, value)
-        if name == "journal_mode":
-            return Result(self._pragma_columns(name), ((value,),), "PRAGMA")
-        return Result((), (), "PRAGMA")
+            self._set_foreign_keys(value)
+            return Result((), (), "PRAGMA")
+        raise SQLError(f"PRAGMA {name} is read-only", "0A000")
 
     def _pragma(self, statement: PragmaStatement, params) -> Result:
         full_name = statement.name.lower()
@@ -3621,6 +4077,42 @@ class Engine:
             for position, attached in enumerate(self.catalog.attached.values(), 1):
                 rows.append((position, attached.schema, str(attached.path)))
             return Result(columns, tuple(rows), "PRAGMA")
+        if name == "foreign_key_list":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            rows = []
+            for position, foreign_key in enumerate(table.foreign_keys):
+                parent, parent_column = self._foreign_key_parent_column(
+                    table, foreign_key
+                )
+                to_column = parent_column
+                if to_column is None and foreign_key.parent_columns:
+                    to_column = foreign_key.parent_columns[0]
+                rows.append(
+                    (
+                        position,
+                        0,
+                        foreign_key.parent,
+                        foreign_key.columns[0],
+                        to_column,
+                        foreign_key.on_update,
+                        foreign_key.on_delete,
+                        "NONE",
+                    )
+                )
+            return Result(columns, tuple(rows), "PRAGMA")
+        if name == "foreign_key_check":
+            table = (
+                self._pragma_table(statement.table)
+                if statement.table is not None
+                else None
+            )
+            if statement.table is not None and table is None:
+                return Result(columns, (), "PRAGMA")
+            return Result(
+                columns, tuple(self._foreign_key_violations(table)), "PRAGMA"
+            )
         if name == "table_xinfo":
             table = self._pragma_table(statement.table)
             if table is None:
@@ -3639,15 +4131,9 @@ class Engine:
             )
             return Result(columns, rows, "PRAGMA")
         scalar_values = {
-            "foreign_keys": catalog.pragma(
-                "foreign_keys", PRAGMA_DEFAULTS["foreign_keys"]
-            ),
-            "journal_mode": catalog.pragma(
-                "journal_mode", PRAGMA_DEFAULTS["journal_mode"]
-            ),
-            "synchronous": catalog.pragma(
-                "synchronous", PRAGMA_DEFAULTS["synchronous"]
-            ),
+            "foreign_keys": self._foreign_keys,
+            "journal_mode": self._journal_mode,
+            "synchronous": self._synchronous,
             "user_version": catalog.pragma(
                 "user_version", PRAGMA_DEFAULTS["user_version"]
             ),

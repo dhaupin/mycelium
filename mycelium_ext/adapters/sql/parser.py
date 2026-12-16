@@ -146,6 +146,19 @@ KEYWORDS = {
     "ATTACH",
     "DETACH",
     "DATABASE",
+    "FOREIGN",
+    "REFERENCES",
+    "CONSTRAINT",
+    "CASCADE",
+    "RESTRICT",
+    "ACTION",
+    "NO",
+    "DEFAULT",
+    "MATCH",
+    "DEFERRABLE",
+    "INITIALLY",
+    "DEFERRED",
+    "IMMEDIATE",
 }
 
 CLAUSE_KEYWORDS = {
@@ -508,12 +521,23 @@ class DeleteStatement:
 
 
 @dataclass(frozen=True)
+class ForeignKeyDef:
+    columns: tuple[str, ...]
+    parent: str
+    parent_columns: tuple[str, ...] = ()
+    on_delete: str = "NO ACTION"
+    on_update: str = "NO ACTION"
+    name: str | None = None
+
+
+@dataclass(frozen=True)
 class ColumnDef:
     name: str
     data_type: str
     primary_key: bool = False
     not_null: bool = False
     autoincrement: bool = False
+    references: ForeignKeyDef | None = None
 
 
 @dataclass(frozen=True)
@@ -522,6 +546,7 @@ class CreateTableStatement:
     columns: tuple[ColumnDef, ...]
     if_not_exists: bool = False
     without_rowid: bool = False
+    foreign_keys: tuple[ForeignKeyDef, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -853,7 +878,11 @@ class Parser:
         self.expect("PUNCT", "(")
         columns = []
         table_key = None
+        foreign_keys = []
         while True:
+            constraint_name = None
+            if self.match_keyword("CONSTRAINT"):
+                constraint_name = self.parse_identifier()
             if (
                 self.peek().kind == "KEYWORD"
                 and self.peek().value == "PRIMARY"
@@ -876,7 +905,23 @@ class Parser:
                 if table_key is not None:
                     raise SQLSyntaxError("table has more than one primary key")
                 table_key = names[0]
+            elif self.match_keyword("FOREIGN"):
+                self.expect_keyword("KEY")
+                self.expect("PUNCT", "(")
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                foreign_keys.append(
+                    self.parse_references(tuple(names), constraint_name)
+                )
             else:
+                if constraint_name is not None:
+                    raise SQLSyntaxError(
+                        "CONSTRAINT must be followed by PRIMARY KEY or FOREIGN KEY"
+                    )
                 columns.append(self.parse_column_definition())
             if self.match("PUNCT", ","):
                 continue
@@ -895,6 +940,9 @@ class Parser:
                 raise SQLSyntaxError(
                     f"primary key column does not exist: {table_key}"
                 )
+        for column in columns:
+            if column.references is not None:
+                foreign_keys.append(column.references)
         without_rowid = False
         if self.match_keyword("WITHOUT"):
             self.expect_keyword("ROWID")
@@ -907,7 +955,89 @@ class Parser:
             self.parse_mysql_table_options()
         self.match("PUNCT", ";")
         return CreateTableStatement(
-            table, tuple(columns), if_not_exists, without_rowid
+            table,
+            tuple(columns),
+            if_not_exists,
+            without_rowid,
+            tuple(foreign_keys),
+        )
+
+    def parse_references(
+        self,
+        columns: tuple[str, ...],
+        constraint_name: str | None = None,
+    ) -> ForeignKeyDef:
+        self.expect_keyword("REFERENCES")
+        parent = self.parse_identifier()
+        parent_columns: tuple[str, ...] = ()
+        if self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            parent_columns = tuple(names)
+        on_delete = "NO ACTION"
+        on_update = "NO ACTION"
+        while self.match_keyword("ON"):
+            if self.match_keyword("DELETE"):
+                event = "delete"
+            elif self.match_keyword("UPDATE"):
+                event = "update"
+            else:
+                found = self.peek()
+                raise SQLSyntaxError(
+                    f"expected DELETE or UPDATE, found {found.value or found.kind}"
+                )
+            action = self.parse_foreign_key_action()
+            if event == "delete":
+                on_delete = action
+            else:
+                on_update = action
+        if self.match_keyword("MATCH"):
+            self.parse_identifier()
+        if self.match_keyword("DEFERRABLE") or (
+            self.peek().kind == "KEYWORD"
+            and self.peek().value == "NOT"
+            and self.peek(1).kind == "KEYWORD"
+            and self.peek(1).value == "DEFERRABLE"
+        ):
+            if self.peek().value == "NOT":
+                self.advance()
+                self.advance()
+            raise SQLSyntaxError("deferred foreign keys are not supported")
+        if self.match_keyword("INITIALLY"):
+            raise SQLSyntaxError("deferred foreign keys are not supported")
+        return ForeignKeyDef(
+            columns,
+            parent,
+            parent_columns,
+            on_delete,
+            on_update,
+            constraint_name,
+        )
+
+    def parse_foreign_key_action(self) -> str:
+        if self.match_keyword("CASCADE"):
+            return "CASCADE"
+        if self.match_keyword("RESTRICT"):
+            return "RESTRICT"
+        if self.match_keyword("SET"):
+            if self.match_keyword("NULL"):
+                return "SET NULL"
+            if self.match_keyword("DEFAULT"):
+                return "SET DEFAULT"
+            found = self.peek()
+            raise SQLSyntaxError(
+                f"expected NULL or DEFAULT, found {found.value or found.kind}"
+            )
+        if self.match_keyword("NO"):
+            self.expect_keyword("ACTION")
+            return "NO ACTION"
+        found = self.peek()
+        raise SQLSyntaxError(
+            f"unsupported foreign key action: {found.value or found.kind}"
         )
 
     def parse_create_view(self, temporary: bool) -> CreateViewStatement:
@@ -1057,6 +1187,8 @@ class Parser:
         primary_key = False
         not_null = False
         autoincrement = False
+        references = None
+        constraint_name = None
         while not (
             self.peek().kind == "EOF"
             or (
@@ -1064,7 +1196,9 @@ class Parser:
                 and self.peek().value in (",", ")", ";")
             )
         ):
-            if self.match_keyword("PRIMARY"):
+            if self.match_keyword("CONSTRAINT"):
+                constraint_name = self.parse_identifier()
+            elif self.match_keyword("PRIMARY"):
                 self.expect_keyword("KEY")
                 primary_key = True
             elif self.match_keyword("NOT"):
@@ -1078,12 +1212,24 @@ class Parser:
                         f"AUTOINCREMENT is not supported by the {self.dialect.name} dialect"
                     )
                 autoincrement = True
+            elif self.peek().kind == "KEYWORD" and self.peek().value == "REFERENCES":
+                references = self.parse_references(
+                    (name,), constraint_name
+                )
+                constraint_name = None
             else:
                 token = self.peek()
                 raise SQLSyntaxError(
                     f"unsupported column constraint: {token.value or token.kind}"
                 )
-        return ColumnDef(name, data_type, primary_key, not_null, autoincrement)
+        return ColumnDef(
+            name,
+            data_type,
+            primary_key,
+            not_null,
+            autoincrement,
+            references,
+        )
 
     def parse_mysql_table_options(self) -> None:
         known = {

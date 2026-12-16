@@ -1,7 +1,7 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: SQLite SQ0-SQ12 are complete; no SQLite gate is active.
+Current focus: SQLite SQ0-SQ16 are complete; no SQLite gate is active.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build on `perf/t204-packed-codec-batch`; T205
 batches WAL `put_many`/`put_many_code` frame encoding on
@@ -9,11 +9,15 @@ batches WAL `put_many`/`put_many_code` frame encoding on
 sandbox probe on `perf/t206-native-10m-probe`; none touches SQL or dialect
 files.
 PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
-plan carries 0 planned features, 12 implemented, and 5 non-goals. D1 batches
+plan carries 0 planned features, 16 implemented, and 5 non-goals. D1 batches
 are atomic, views and triggers are supported, `sql.embedded` is the in-process
 connector, `ATTACH DATABASE` reads another snapshot read-only, durable
-`PRAGMA` setters persist in `<database>.pragma.json`, and the
-PostgreSQL/MySQL/SQLite corpora run together in the `sql-dialects` CI job.
+`PRAGMA` setters persist in `<database>.pragma.json`, and
+`journal_mode`/`synchronous`/`foreign_keys` now control real storage and
+enforcement behavior. Multi-table schema v2 supplies the storage for
+cross-table foreign keys. The PostgreSQL/MySQL/SQLite corpora run together in
+the `sql-dialects` CI job. Durable contract:
+`labs/PRD_SQLITE_PRAGMAS.md`; evidence: `labs/reports/SQ13_PRAGMA_SEMANTICS.md`.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports
@@ -420,6 +424,10 @@ future hypha work must not reuse the branch name.
 | T197 | SQL dialect completion (C8) | done | shared parser/executor now covers PostgreSQL `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`; MySQL `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, DDL, JSON1, and windows; SQLite JSON1 `->`/`->>`, `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set; `sql/corpus/{postgres,mysql,sqlite}` pass 83/83, 21/21, 46/46; tests `tests/test_sql_completion.py`; docs `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md` |
 | T202 | SQLite `ATTACH DATABASE` (SQ11) | done | `ATTACH DATABASE '<path>' AS <schema>` opens another Mycelium snapshot read-only; schema-qualified SELECT/joins, attached `sqlite_master`, `PRAGMA table_info`, and `PRAGMA database_list` work; writes/DDL to attached schemas fail `0A000`; `.sqlite`/`.sqlite3`, primary path, reserved/duplicate schemas, missing/invalid files, and ATTACH in a transaction fail closed; D1 and HTTP reject ATTACH; corpus gains `attach-database` (47 cases / 119 steps) and `{extra:<name>}` path placeholders; tests `tests/test_sqlite_attach.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
 | T203 | SQLite `PRAGMA` setters (SQ12) | done | `PRAGMA user_version`, `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept write-side assignments, validate values, and persist in `<database>.pragma.json` across reopen; `journal_mode` returns the new mode as a row; read-only stores, transactions, attached schemas, and catalog-only PRAGMAs fail closed; D1 and HTTP treat setters as writes; corpus grows to 48 cases / 129 steps; tests `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`, `tests/test_sql_embedded.py`; report `labs/reports/SQ12_PRAGMA_SETTERS.md` |
+| SQ13 | `synchronous` fsync policy | done | `PRAGMA synchronous` maps to `store.fsync`: `OFF` disables fsync only with `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL`/`FULL`/`EXTRA` keep it on because Mycelium has one durability switch; connection-local; tests `tests/test_sqlite_pragmas.py` |
+| SQ14 | `journal_mode` storage policy | done | `wal` keeps the append/replay WAL and disables snapshot-on-write; `delete`/`memory`/`off` flush and remove the WAL; `truncate`/`persist` flush and leave a zero-byte marker; the mode persists in `<database>.pragma.json` and is reapplied on open; tests `tests/test_sqlite_pragmas.py` |
+| SQ15 | Foreign-key parsing and enforcement | done | `REFERENCES` and `FOREIGN KEY` parse into a persisted catalog, single-column targets must be the parent primary key, `INSERT`/`UPDATE`/`DELETE` enforce `NO ACTION`/`RESTRICT`/`CASCADE`/`SET NULL`/`SET DEFAULT`, and `PRAGMA foreign_key_list|foreign_key_check` work; composite/deferred/non-primary targets fail closed; tests `tests/test_sqlite_foreign_keys.py` |
+| SQ16 | Multi-table relational storage | done | schema v2 stores a `tables` list with per-table key prefixes (`documents` keeps `""`); vectorless tables are allowed for relational parents; `DROP TABLE` and `TRUNCATE` stay table-scoped; v1 schemas still load; `\x1f` is reserved; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_foreign_keys.py`; docs `labs/PRD_SQLITE_PRAGMAS.md` |
 | T201 | In-process SQLite connector (SQ10) | done | `sql.embedded` opens a MyceliumDB, builds Catalog + Engine, and exposes execute/query, explicit transactions, context-managed close, read-only mode, and the one-writer lock with no HTTP or SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
 | T200 | SQLite triggers (SQ9) | done | single-statement `BEFORE`/`AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
 | T199 | SQLite views (SQ8) | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 view DDL is single-statement only; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
@@ -3753,3 +3761,41 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   connector; no second SQL family.
 - Next: explore `labs/PRD_COMPATIBILITY.md` and continue closing compatibility
   gaps.
+
+
+## 2026-12-16 - SQ13-SQ16: functional SQLite PRAGMAs and foreign keys
+
+Recovered the interrupted SQLite round and finished the behavior behind the
+SQ12 setters.
+
+- `synchronous` now maps to `store.fsync`. `OFF` requires
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+  Mycelium has one durability switch. `FULL` and `EXTRA` stay on.
+- `journal_mode` now selects the WAL/snapshot policy. `wal` keeps the
+  append/replay WAL; `delete`, `memory`, and `off` flush and remove the WAL;
+  `truncate` and `persist` leave a zero-byte marker. The mode is persisted in
+  `<database>.pragma.json` and reapplied on open.
+- `foreign_keys` now parses `REFERENCES` and table-level `FOREIGN KEY`, stores
+  the constraint in the catalog, and enforces `INSERT`, `UPDATE`, and `DELETE`.
+  Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+  `SET DEFAULT` (currently `NULL`). `PRAGMA foreign_key_list` and
+  `PRAGMA foreign_key_check` are implemented.
+- Multi-table storage is the prerequisite: schema version 2 stores a `tables`
+  list, the original `documents` table keeps prefix `""`, and new tables use
+  `<name>\x1f`. Vectorless relational tables are allowed; version 1 schemas
+  still load. `DROP TABLE` and `TRUNCATE` stay table-scoped.
+- Composite, deferred, non-primary-key targets, `MATCH` semantics, and
+  `ON UPDATE` actions fail closed or remain follow-ups. Attached databases stay
+  read-only.
+- Evidence: `tests/test_sqlite_pragmas.py` 11 passed,
+  `tests/test_sqlite_foreign_keys.py` 15 passed, focused SQL suite 78 passed,
+  full Python suite 1253 passed, SQLite corpus 48/48, and the SQLite plan now
+  reports 16 implemented features.
+  Durable contract: `labs/PRD_SQLITE_PRAGMAS.md`; report:
+  `labs/reports/SQ13_PRAGMA_SEMANTICS.md`; ADR-61.
+- Not done: no full SQLite `PRAGMA` parity, no rollback-journal byte parity, no
+  composite/deferred foreign keys, no `ON UPDATE` actions, and no writable
+  attached databases.
+- Next: run the full Python/Node/sidecar checks, then decide whether `ON UPDATE`
+  and column defaults are worth adding. Do not silently change an existing
+  collection's lane or schema prefix.
