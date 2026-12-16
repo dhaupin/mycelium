@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-12
+**Updated:** 2026-12-16
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -38,8 +38,9 @@ goes into `DECISIONS.md`.
 **The current release is tagged (T163).** The tag is pushed at `a92c88e`;
 release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and
 crates.io publish it. T164/T165 close the direct 1M p99 and streaming
-confirmations, and T166 is the current 1M service tuning lane. The bootstrap
-upload stays untagged.
+confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
+multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
+bootstrap upload stays untagged.
 
 The next product gate is the durable-host 24-hour soak. Then open T42/T52
 collection on the C1 store: roster, proposals, ballots, and receipts already
@@ -85,7 +86,7 @@ setters; SQ13-SQ16 make
 multi-table storage for foreign keys. The plan carries 0 planned features, 17
 implemented features, and 5 non-goals.
 
-The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
+The site and docs cutover is complete: coreforge 1.8.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
 workspace) remains open; R3 has its SQL corpus, while the `mycelium-sql` crate

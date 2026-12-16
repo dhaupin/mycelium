@@ -108,8 +108,8 @@ npm install mycelium-db@${releases.local_version}
 cargo add mycelium-db@${releases.local_version}
 python scripts/check_published.py`}</pre>
           <p className="sub">
-            The check compares all four public projects with the local version. The release lane
-            is <code>.github/workflows/release.yml</code>; every publish job uses OIDC or trusted
+            The check compares all four public projects with the local version. The tag lane
+            is <code>.github/workflows/publish.yml</code>; every publish job uses OIDC or trusted
             publishing, with no long-lived registry token.
           </p>
           <p className="sub">

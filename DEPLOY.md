@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.7.0 React app. The source is `site.config.js`,
+The landing is a coreforge 1.8.0 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -410,12 +410,12 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.7.0 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.8.0 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
-the CI gates. 1.7.0 carries the freestruct 1.6.0 docs lane and the
-poststruct 1.6.0 audit pin, adds `check-lock`, refreshes a moved pin's lock
-in the same update, and serves the shell's own CLI reference at `shell-cli/`
-instead of colliding with the site's `cli/` page. The adoption is recorded in
+the CI gates. 1.8.0 reads the `release.publishers` declaration and carries
+`check-release-lane`, which keeps one publish lane per registry. It keeps the
+1.7.0 freestruct 1.6.0 docs lane, the poststruct 1.6.0 audit pin, `check-lock`,
+and the shell's own CLI reference at `shell-cli/`. The adoption is recorded in
 ADR-56.
 
 What we use:
@@ -436,8 +436,9 @@ What stays ours:
 
 Do not edit `web/dist`. The publish lane is `.github/workflows/publish.yml`,
 rendered from the `release` block in `site.config.js`; `release.yml` remains the
-dry-run/build lane. Do not fork the shell casually: a shell change needs a
-separate task and a diff that shows only brand or content changes.
+build and registry-verification lane. Do not fork the shell casually: a shell
+change needs a separate task and a diff that shows only brand or content
+changes.
 
 ## 5. Release
 
@@ -505,20 +506,18 @@ cargo publish -p mycelium-db
 
 ### Automated flow after the first publish
 
-Trigger the lane with a version tag (`v*`) or a `workflow_dispatch` with
-`dry_run: false`. The default dispatch is `dry_run: true`.
+Trigger the lane with a version tag (`v*`), or use `workflow_dispatch` with
+`mode: publish` (the default). `mode: verify-only` skips the publish jobs and
+judges what is already served.
 
 | Job | What it does | Auth |
 | --- | --- | --- |
-| `validate` | checks every version surface, and the tag name on a tag run | none |
-| `python-dist` | builds and checks the `mycelium-db` sdist/wheel | none |
-| `native-wheels` | builds and installs `mycelium-db-native` on Linux, macOS, and Windows | none |
-| `publish-python` | uploads `mycelium-db` to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
-| `publish-native` | uploads `mycelium-db-native` wheels to PyPI, `skip-existing` | PyPI OIDC, environment `pypi` |
-| `npm-publish` | publishes `mycelium-db` with provenance unless `npm view` already has the version; also packs the tarball for the Release | npm OIDC, environment `npm` |
-| `publish-crate` | packages `mycelium-db` and publishes it unless the crates.io API already has the version | crates.io OIDC, environment `crates-io` |
-| `release` | creates or updates the GitHub Release with the dated CHANGELOG body and attaches the Python, native, npm, and crate artifacts | GitHub token, `contents: write` |
-| `verify` | re-reads npm, PyPI, native PyPI, and crates.io, compares artifact hashes, and retries for up to five minutes | none |
+| `publish` | checks the version and tag, publishes `mycelium-db` to npm with provenance unless `npm view` already has the version, and packs the tarball for the Release | npm OIDC, environment `npm` |
+| `publish-pypi` | builds and publishes the `mycelium-db` sdist/wheel to PyPI with `skip-existing`, then proves the served bytes | PyPI OIDC, environment `pypi` |
+| `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, then proves the version is served | PyPI OIDC, environment `pypi` |
+| `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
+| `release` | creates or updates the GitHub Release with the dated CHANGELOG body and attaches the npm tarball | GitHub token, `contents: write` |
+| `verify` | re-reads npm and the GitHub Release; also runs alone in `verify-only` mode | none |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
 and crates.io uploads and uses `skip-existing` on PyPI. A tag for the bootstrap
@@ -527,11 +526,12 @@ untagged. The first tagged release established full npm/crates.io OIDC; the
 current release was the first to exercise the GitHub Release and post-publish
 verification jobs end to end.
 
-A non-tag `workflow_dispatch` with `dry_run: false` is safe for an already-live
+A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
 version. It exercises the PyPI OIDC exchange and `skip-existing`; npm and
-crates.io stop at their version checks. If PyPI attestation fails with a
-transient `sigstore ... RekorClientError: 500`, rerun the failed jobs; that is an
-upstream transparency-log error, not a publisher configuration error.
+crates.io stop at their version checks. A `mode: verify-only` dispatch runs no
+publish job and only re-checks what is already served. If PyPI attestation fails
+with a transient `sigstore ... RekorClientError: 500`, rerun the failed jobs;
+that is an upstream transparency-log error, not a publisher configuration error.
 
 Register these Trusted Publishers once:
 
@@ -594,8 +594,9 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
 
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with
 `mode: verify-only` skips every publish job and judges what is already served.
-The `release` and `verify` jobs only run on a tag or a publish-mode dispatch, so
-no verify-only run can create a Release.
+The `release` job only runs on a tag or a `mode: publish` dispatch; a
+`mode: verify-only` dispatch skips it and runs `verify` alone, so no
+verify-only run can create a Release.
 
 ## 6. Deploy checklist
 

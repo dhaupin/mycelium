@@ -157,8 +157,8 @@ Build the wheels in CI, or use the artifacts from the **latest** green release
 dry run. Do not reuse artifacts from a run before the native-wheel rename: those
 wheels carry the old `mycelium-core` metadata name.
 
-1. Run the `release` workflow with `dry_run: true`, or let the `publish` lane
-   build the wheels on a tag.
+1. Run the `release` workflow to build the wheels, or let the `publish` lane
+   build them on a tag.
 2. Download `native-wheels-ubuntu-latest`, `native-wheels-ubuntu-24.04-arm`,
    `native-wheels-macos-latest`, and `native-wheels-windows-latest`.
 3. Confirm the filenames start with `mycelium_db_native-<version>-` and the
@@ -233,11 +233,13 @@ the first full OIDC and provenance-bearing release; the current release is live.
 ## Verification after each upload
 
 The tag lane's `release` job creates or updates the GitHub Release from the
-dated `CHANGELOG.md` section and attaches the built Python, native, npm, and
-crates.io artifacts. Its `verify` job then re-reads every registry and compares
-the served filenames and hashes with those artifacts; it retries for up to five
-minutes before failing. A missing platform wheel, a stale version, or a changed
-artifact fails the run.
+dated `CHANGELOG.md` section and attaches the npm tarball packed by the
+`publish` job. The `verify` job re-reads npm and the GitHub Release, checks the
+asset integrity and target commit, and retries for up to five minutes before
+failing. `publish-pypi` and `publish-crates` prove the served bytes are the
+bytes they built; `publish-pypi-native` proves the version is served on all four
+platforms. A missing platform wheel, a stale version, or a changed artifact
+fails the run.
 
 The same checks can be run locally after downloading the four artifact sets:
 
@@ -301,10 +303,11 @@ python -m venv /tmp/native-clean
 - The current release is tagged and verified; the next product gate is the
   durable-host 24-hour soak. Do not tag the next version until
   `python scripts/check_published.py` is green.
-- A non-tag `workflow_dispatch` with `dry_run: false` is safe for an
-  already-live version: PyPI uses `skip-existing`, and npm/crates.io skip at
-  their version checks. It verifies the PyPI OIDC exchange but not npm/crates.io
-  OIDC; those run on the next version.
+- A non-tag `workflow_dispatch` in `mode: publish` is safe for an already-live
+  version: PyPI uses `skip-existing`, and npm/crates.io skip at their version
+  checks. It verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those
+  run on the next version. `mode: verify-only` skips every publish job and only
+  re-checks what is already served.
 - If PyPI attestation fails with `sigstore ... RekorClientError: 500`, rerun the
   failed jobs. That is an upstream transparency-log error, not a publisher
   misconfiguration.
