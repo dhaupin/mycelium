@@ -67,7 +67,8 @@ resume pass that skips all eight shards. It is a synthetic probe, not the SIFT
 Reports: `labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
 `T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`, `T192_SEARCH_GATE.md`,
 `T193_D4_BATCH_BUILD.md`, `T194_IVF_RANGE_SCAN.md`,
-`T204_CODEC_BATCH.md`, `T205_WAL_BATCH.md`, `T206_NATIVE_10M_SANDBOX.md`.
+`T204_CODEC_BATCH.md`, `T205_WAL_BATCH.md`, `T206_NATIVE_10M_SANDBOX.md`,
+`T207_FLAT_F32.md`, `T208_10M_E8IVF_GAUSSIAN.md`.
 The root README now links the website, docs, Creadev.org, npm, PyPI, and
 crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
