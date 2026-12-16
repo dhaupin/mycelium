@@ -4297,7 +4297,9 @@ SQ12 setters.
   `PRD_MARKETING.md` in the repo.
 - Refreshed generated `web/src/site.config.js` and
   `web/src/data/releases.json`; updated source-wired Research and Community copy
-  assertions to match the new wording.
+  assertions to match the new wording. Refreshed the 10 Home, Install, and
+  Lanes visual baselines from the CI eyes capture and recorded ledger wave
+  `row-0004`; `npm run eyes:gate` passes with 24 artifacts explained by 4 rows.
 - Closed the npm package gate gap by adding
   `integrations/vant/lib/payload-filter.js`,
   `integrations/vant/lib/sharded-snapshot.js`, and

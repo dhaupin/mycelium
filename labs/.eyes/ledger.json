@@ -73,5 +73,26 @@
     "ratified": false,
     "id": "row-0003",
     "ts": 1797446638028
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "theme-dark/desktop-1280/current.png",
+      "theme-light/desktop-1280/current.png",
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-dark/mobile-390/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "install-theme-light/mobile-390/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-light/mobile-390/current.png"
+    ],
+    "note": "visual baseline refresh for the desktop/mobile dark/light matrix",
+    "ratified": false,
+    "id": "row-0004",
+    "ts": 1797457178712
   }
 ]
