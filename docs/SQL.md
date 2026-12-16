@@ -332,7 +332,7 @@ or connect over pgwire for a multi-statement transaction.
 ## Compatibility corpus
 
 The committed PostgreSQL corpus is
-`sql/corpus/postgres/corpus.json`. It has 75 cases over one deterministic
+`sql/corpus/postgres/corpus.json`. It has 84 cases over one deterministic
 fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
 `IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
 `DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
@@ -344,12 +344,14 @@ correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
 column metadata, window functions, aggregate `FILTER`, and expected SQLSTATE
 failures.
 
-The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 21 cases over the
-same fixture: backtick identifiers, `LIMIT offset, count`, `?` parameters in
-reads and writes, `#` comments, backslash strings, `CONCAT`/`IFNULL`,
-`SHOW TABLES`, joins, grouping, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
-`INSERT IGNORE`, `AUTO_INCREMENT`, DDL, window functions, and expected
-failures.
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 81 cases and 124
+steps over the same fixture: backtick identifiers, `LIMIT offset, count`, `?`
+parameters in reads and writes, `#` comments, backslash strings,
+`CONCAT`/`IFNULL`, `SHOW TABLES`/`COLUMNS`/`VARIABLES`, `@@version_comment`,
+joins, subqueries, CTEs, grouping, transactions and savepoints, `EXPLAIN`,
+JSON `->`/`->>`, windows, DDL, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+`INSERT IGNORE`, `AUTO_INCREMENT`, and explicit rejections for `RETURNING`,
+`ILIKE`, and `ON CONFLICT`.
 
 ```bash
 python -m experiments.sql_corpus
@@ -358,9 +360,22 @@ python -m experiments.sql_corpus --dialect mysql
 # mysql corpus: 81/81 passed, 0 failed
 ```
 
-The runner writes `labs/data/sql_corpus_receipt.json` and
-`labs/data/sql_corpus_mysql_receipt.json` with the corpus SHA-256, per-case
-results, and failures. The dev extra includes `pg8000` and `pymysql`, and
+The runner writes `labs/data/sql_corpus_receipt.json`,
+`labs/data/sql_corpus_mysql_receipt.json`, and
+`labs/data/sql_corpus_sqlite_receipt.json` with the corpus SHA-256, per-case
+results, and failures. `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`
+records explicit non-goals and later features; `experiments/sql_conformance.py`
+validates those manifests, runs 14 shared cases on all three dialects, and
+captures scan/vector `EXPLAIN` snapshots:
+
+```bash
+python -m experiments.sql_conformance
+# postgres: 14/14 shared cases passed
+# mysql: 14/14 shared cases passed
+# sqlite: 14/14 shared cases passed
+```
+
+The dev extra includes `pg8000` and `pymysql`, and
 `tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
 pgwire: connection startup, column descriptions, `SHOW`, transactions,
 savepoints, rollback, error abort status, aggregates, and vector ordering.

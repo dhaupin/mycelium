@@ -25,7 +25,7 @@ goes into `DECISIONS.md`.
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
 | 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C8 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | T219 unsupported manifests and cross-dialect conformance |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; PostgREST-style HTTP stage 2 | active; C0-C9 done; C6 PostgREST-style read slice shipped; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ22 shipped | engine contract | no active SQL compatibility gate; conformance receipt `labs/data/sql_conformance.json` |
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
@@ -37,8 +37,9 @@ goes into `DECISIONS.md`.
 
 T216-T218 are done: shared schema migration across PostgreSQL, MySQL, and
 SQLite; the MySQL corpus grows to 81 cases; and `GET /rest/v1/{table}` serves
-the PostgREST-style read slice. Next is T219: PostgreSQL/MySQL unsupported
-manifests and cross-dialect conformance.
+the PostgREST-style read slice. T219 adds PostgreSQL/MySQL unsupported
+manifests, 14 shared cross-dialect cases, and `EXPLAIN` snapshots. No SQL
+compatibility gate is open; the next lane comes from `PRD_INDEX.md`.
 
 **The current release is tagged (T163).** The tag is pushed at `a92c88e`;
 release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and

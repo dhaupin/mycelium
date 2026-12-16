@@ -236,6 +236,7 @@ npm ci && npm ci --prefix web && npm run build && npm run doctor
 python3 experiments/scale_contract.py manifest
 python3 experiments/scale_run.py --corpus synthetic --count 100000 --dim 64 --queries 100
 python3 experiments/scale_run.py --corpus sift1m --data-dir /tmp/sift-128-euclidean.hdf5
+python -m experiments.sql_conformance
 python -m experiments.vector_stream_scale --corpus clustered --count 1000000 --dim 64 --queries 100 --shards 8 --index flat --nprobe 1 --root /tmp/vector-1m --portable /tmp/vector-1m-portable --out /tmp/vector-1m.json
 python -m experiments.search_gate --baseline labs/data/search_perf_baseline_20k.json --candidate /tmp/search-perf.json
 python scripts/ops/audit.py doctor
@@ -1342,6 +1343,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/Realtime/
   Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
   `docs/POSTGREST.md`; report: `labs/reports/T218_POSTGREST_READ.md`.
+- T219: each implemented SQL dialect has an explicit
+  `sql/corpus/<dialect>/unsupported.json` manifest. `experiments/sql_conformance.py`
+  validates the manifests, runs 14 shared cases on PostgreSQL, MySQL, and
+  SQLite, and records scan/vector `EXPLAIN` snapshots. All three pass 14/14;
+  the receipt is `labs/data/sql_conformance.json`. Tests:
+  `tests/test_sql_conformance.py`; report: `labs/reports/T219_SQL_CONFORMANCE.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

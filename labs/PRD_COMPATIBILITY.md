@@ -445,13 +445,14 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
-| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 84-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 81-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 51/51 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+| C9 | cross-dialect conformance and explicit non-goals | done: `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`; `experiments/sql_conformance.py` runs 14 shared cases on all three dialects and records `EXPLAIN` snapshots; tests `tests/test_sql_conformance.py` |
 
 ## Stage 2 decision
 
@@ -501,7 +502,9 @@ storage path for HTTP.
 A user can write a familiar SQL query with a vector `ORDER BY`, payload
 filters, and the documented join/subquery/CTE subset, and get the same result
 as the native API. The query plan shows the Mycelium index and lane. Unsupported
-SQL fails clearly. A documented dialect corpus proves the compatibility claim:
+SQL fails clearly. Each dialect names its non-goals in `unsupported.json`, 14
+shared cases pass on PostgreSQL, MySQL, and SQLite, and a documented dialect
+corpus proves the compatibility claim:
 
 ```bash
 python -m experiments.sql_corpus

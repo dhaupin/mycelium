@@ -1,0 +1,68 @@
+from experiments.sql_conformance import (
+    DIALECTS,
+    SHARED_CASES,
+    load_unsupported,
+    run,
+)
+
+
+def test_shared_cases_pass_on_every_dialect():
+    receipt = run()
+    assert receipt["format"] == "mycelium-sql-conformance@1"
+    assert receipt["cases"] == len(SHARED_CASES)
+    for dialect in DIALECTS:
+        counts = receipt["dialects"][dialect]
+        assert counts["failed"] == 0
+        assert counts["passed"] == counts["cases"] == len(SHARED_CASES)
+
+
+def test_shared_cases_cover_the_common_surface():
+    ids = {case["id"] for case in SHARED_CASES}
+    assert {
+        "select-basic",
+        "filter-and",
+        "filter-in",
+        "filter-between",
+        "filter-is-null",
+        "filter-like",
+        "distinct",
+        "aggregate",
+        "join",
+        "cte",
+        "vector-order",
+        "window",
+        "case",
+        "count",
+    } <= ids
+
+
+def test_explain_snapshots_agree():
+    receipt = run()
+    for dialect in DIALECTS:
+        explain = receipt["dialects"][dialect]["explain"]
+        assert explain["scan"]["strategy"] == "scan"
+        assert explain["scan"]["table"] == "documents"
+        assert explain["scan"]["where_pushdown"] is True
+        assert explain["vector"]["strategy"] == "vector_search"
+        assert explain["vector"]["k"] == 2
+        assert explain["vector"]["vector_order"] == {
+            "descending": False,
+            "metric": "l2",
+        }
+
+
+def test_unsupported_manifests_are_valid_and_explicit():
+    expected = {
+        "postgres": {"later": 6, "never": 10},
+        "mysql": {"later": 2, "never": 14},
+        "sqlite": {"later": 0, "never": 5},
+    }
+    for dialect in DIALECTS:
+        manifest = load_unsupported(dialect)
+        assert manifest["version"] == 1
+        assert manifest["dialect"] == dialect
+        statuses = {"later": 0, "never": 0}
+        for feature in manifest["features"]:
+            assert feature["reason"]
+            statuses[feature["status"]] += 1
+        assert statuses == expected[dialect]
