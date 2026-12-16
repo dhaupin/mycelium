@@ -98,7 +98,10 @@ Flat, IVF, and E8-IVF recall and latency are unchanged.
   the parity-tie fixture.
 - `tests/test_store.py`, `tests/test_e8.py`: PQ index batch add equals scalar
   codes and decoded arrays.
-- Full Python suite: 1,198 passed, 23 skipped.
+- `decode_batch` validates every code width before native dispatch, so the
+  native and Python paths raise the same `packed codes must be N bytes`
+  message. The native-python CI job caught the earlier native-only wording.
+- Full Python suite: 1,206 passed, 23 skipped.
 - `python scripts/check_docs.py`, `check_release.py`, and
   `check_published.py` are run in the lane gate.
 

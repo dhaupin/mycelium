@@ -47,6 +47,13 @@ def _codes_array(codes, nbytes: int) -> np.ndarray:
     )
 
 
+def _validated_codes(codes, nbytes: int) -> list[bytes]:
+    normalized = [bytes(code) for code in codes]
+    if any(len(code) != nbytes for code in normalized):
+        raise ValueError(f"packed codes must be {nbytes} bytes")
+    return normalized
+
+
 def _unpack_bits(data: np.ndarray, nbits: int) -> np.ndarray:
     return np.unpackbits(data, axis=1, bitorder="little")[:, :nbits]
 
@@ -227,11 +234,12 @@ class PackedD4Codec:
         ]
 
     def decode_batch(self, codes) -> np.ndarray:
+        codes = _validated_codes(codes, self.nbytes)
         if len(codes) == 0:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)
+            return np.asarray(native.decode_batch(codes), dtype=float)
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
         return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])
@@ -533,11 +541,12 @@ class PackedE8Codec:
         ]
 
     def decode_batch(self, codes) -> np.ndarray:
+        codes = _validated_codes(codes, self.nbytes)
         if len(codes) == 0:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch([bytes(code) for code in codes]))
+            return np.asarray(native.decode_batch(codes))
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
         return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])
@@ -812,11 +821,12 @@ class PackedResidualE8Codec:
         ]
 
     def decode_batch(self, codes) -> np.ndarray:
+        codes = _validated_codes(codes, self.nbytes)
         if len(codes) == 0:
             return np.empty((0, self.dim), dtype=float)
         native = self._native()
         if native is not None and not _native.is_shadow():
-            return np.asarray(native.decode_batch([bytes(code) for code in codes]), dtype=float)
+            return np.asarray(native.decode_batch(codes), dtype=float)
         if native is not None:
             return np.asarray([self.decode(code) for code in codes])
         return np.concatenate([self._decode_chunk(chunk) for chunk in _iter_chunks(codes)])

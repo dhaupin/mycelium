@@ -297,3 +297,13 @@ def test_snapshot_load_rejects_code_width_mismatch(tmp_path):
 
     with pytest.raises(ValueError, match="codes width"):
         MyceliumKV.load(crafted)
+
+
+def test_batch_decode_rejects_wrong_code_width():
+    data = _data(32)
+    for codec in (
+        PackedE8Codec(64, bits=6).fit(data),
+        PackedResidualE8Codec(64, base_bits=6, residual_bits=5).fit(data),
+    ):
+        with pytest.raises(ValueError, match="packed codes must be"):
+            codec.decode_batch([b"\x00"])
