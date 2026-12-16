@@ -345,7 +345,7 @@ def tokenize(
             tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
             continue
         matched = False
-        for operator in ("<->", "->>", "<=", ">=", "<>", "!=", "->"):
+        for operator in ("<->", "->>", "<=>", "<=", ">=", "<>", "!=", "->", "||"):
             if sql.startswith(operator, index):
                 tokens.append(Token("OP", operator))
                 index += len(operator)
@@ -1938,6 +1938,10 @@ class Parser:
                     raise SQLSyntaxError("NULLS needs FIRST or LAST")
                 nulls = token.value.lower()
                 self.advance()
+                if self.dialect.name == "mysql":
+                    raise SQLSyntaxError(
+                        "NULLS FIRST/LAST is not supported by the mysql dialect"
+                    )
             order.append(OrderItem(expression, descending, nulls))
             if not self.match("PUNCT", ","):
                 break
@@ -2114,8 +2118,10 @@ class Parser:
             "IN": 3,
             "BETWEEN": 3,
             "<->": 3,
+            "<=>": 3,
             "->": 6,
             "->>": 6,
+            "||": 1 if self.dialect.name == "mysql" else 4,
             "+": 4,
             "-": 4,
             "*": 5,
@@ -2130,6 +2136,19 @@ class Parser:
                     break
                 self.advance()
                 negate = self.match_keyword("NOT")
+                if self.match_keyword("DISTINCT"):
+                    if self.dialect.name == "mysql":
+                        raise SQLSyntaxError(
+                            "IS DISTINCT FROM is not supported by the mysql dialect"
+                        )
+                    self.expect_keyword("FROM")
+                    right = self.parse_expression(4)
+                    left = Binary(
+                        "IS NOT DISTINCT FROM" if negate else "IS DISTINCT FROM",
+                        left,
+                        right,
+                    )
+                    continue
                 self.expect_keyword("NULL")
                 left = Unary("IS NOT NULL" if negate else "IS NULL", left)
                 continue
@@ -2164,6 +2183,10 @@ class Parser:
             if op == "ILIKE" and not self.adapter.supports_ilike():
                 raise SQLSyntaxError(
                     f"ILIKE is not supported by the {self.dialect.name} dialect"
+                )
+            if op == "<=>" and self.dialect.name != "mysql":
+                raise SQLSyntaxError(
+                    f"<=> is not supported by the {self.dialect.name} dialect"
                 )
             if op in ("->", "->>") and not self.adapter.supports_json_arrow():
                 raise SQLSyntaxError(

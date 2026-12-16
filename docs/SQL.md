@@ -106,6 +106,16 @@ send the same JSON text through `$1`.
   `DISTINCT` is accepted inside an aggregate argument, for example
   `count(DISTINCT tenant)` and `avg(DISTINCT price)`. Aggregate queries cannot
   use vector ordering.
+- Scalar functions `abs`, `ceil`/`ceiling`, `floor`, `round`, `sqrt`,
+  `power`/`pow`, `mod`, `sign`, `substr`/`substring`, `trim`, `ltrim`,
+  `rtrim`, `replace`, `concat`, `concat_ws`, `length`, `octet_length`,
+  `lower`, and `upper`. PostgreSQL and MySQL add `char_length`,
+  `greatest`/`least`, and `strpos` (PostgreSQL) or `instr` (MySQL); MySQL
+  also adds `if`. `length` counts bytes on MySQL and characters on PostgreSQL
+  and SQLite; `concat` ignores nulls except on MySQL, where a null argument
+  yields null. `||` concatenates text on PostgreSQL and SQLite and is logical
+  `OR` on MySQL. `IS [NOT] DISTINCT FROM` is available on PostgreSQL and
+  SQLite; MySQL uses `<=>`.
 - `ORDER BY` one or more expressions, `ASC`/`DESC`; select aliases are usable
   in `ORDER BY`.
 - Vector order: `ORDER BY embedding <-> $1` or
@@ -249,7 +259,7 @@ A dialect changes grammar, not storage. `Engine(dialect=...)`, the
 | Dialect | Grammar |
 | --- | --- |
 | `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
-| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. String comparison, grouping, `DISTINCT`, set operations, and ordering use a case-insensitive collation; ascending order puts NULL first and descending order puts NULL last; `NULLS FIRST`/`NULLS LAST` is rejected. |
 | `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
 
 ```bash
@@ -381,14 +391,14 @@ The runner writes `labs/data/sql_corpus_receipt.json`,
 `labs/data/sql_corpus_sqlite_receipt.json` with the corpus SHA-256, per-case
 results, and failures. `sql/corpus/{postgres,mysql,sqlite}/unsupported.json`
 records explicit non-goals and later features; `experiments/sql_conformance.py`
-validates those manifests, runs 14 shared cases on all three dialects, and
+validates those manifests, runs 15 shared cases on all three dialects, and
 captures scan/vector `EXPLAIN` snapshots:
 
 ```bash
 python -m experiments.sql_conformance
-# postgres: 14/14 shared cases passed
-# mysql: 14/14 shared cases passed
-# sqlite: 14/14 shared cases passed
+# postgres: 15/15 shared cases passed
+# mysql: 15/15 shared cases passed
+# sqlite: 15/15 shared cases passed
 ```
 
 The dev extra includes `pg8000` and `pymysql`, and
@@ -473,7 +483,10 @@ different table.
 Unsupported vector forms fail over to an exact scan and the plan records why:
 `metric_not_indexed`, `descending_vector_order`, `no_limit`, or
 `zero_limit`. A predicate that cannot be translated records
-`where_not_pushable`. The planner never silently returns an approximate answer.
+`where_not_pushable`. MySQL text comparisons use a case-insensitive collation,
+so string predicates are evaluated by the adapter after the scan instead of
+using the byte-ordered payload index. The planner never silently returns an
+approximate answer.
 
 `EXPLAIN` shows the chosen strategy, index, source, pushed filter, `k`, limit,
 offset, estimated candidates, budget, and fallback. `EXPLAIN ANALYZE` adds the

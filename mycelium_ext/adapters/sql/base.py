@@ -143,6 +143,9 @@ class SqlAdapter(Adapter):
     def supports_payload_range_pushdown(self) -> bool:
         return True
 
+    def supports_text_pushdown(self) -> bool:
+        return True
+
     def version_string(self) -> str:
         return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
 

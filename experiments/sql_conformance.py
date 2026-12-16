@@ -235,6 +235,25 @@ SHARED_CASES = [
             }
         ],
     },
+    {
+        "id": "scalar-functions",
+        "steps": [
+            {
+                "sql": (
+                    "SELECT abs(-5) AS a, ceil(1.2) AS c, floor(1.8) AS f, "
+                    "round(1.2345, 2) AS r, substr('abcdef', 2, 3) AS s, "
+                    "trim('  x  ') AS t, replace('abcabc', 'b', 'X') AS p, "
+                    "octet_length('é') AS o, concat_ws('-', 'a', NULL, 'b') AS w, "
+                    "-7 % 2 AS m"
+                ),
+                "expect": {
+                    "tag": "SELECT 1",
+                    "columns": ["a", "c", "f", "r", "s", "t", "p", "o", "w", "m"],
+                    "rows": [[5, 2, 1, 1.23, "bcd", "x", "aXcaXc", 2, "a-b", -1]],
+                },
+            }
+        ],
+    },
 ]
 
 
