@@ -264,16 +264,29 @@
             <div class="sidebar-title">{{ group.title }}</div>
             <ul class="sidebar-nav">
                 {% for item in group.items %}
+                  {%- assign is_active = false -%}
                   {%- assign external = false -%}
                   {%- if item.url contains '://' -%}{%- assign external = true -%}{%- endif -%}
                   {%- unless external -%}
                     {%- assign i_path = item.url | remove: '.html' | replace: '/', '' -%}
                     {%- assign p_path = page.url | remove: 'index.html' | replace: '/', '' -%}
+                    {%- comment -%}
+                      The root item normalizes to '', and Liquid's `contains ''`
+                      is always true, so an unguarded containment test lit the
+                      root row on every page. The root is equality; everything
+                      else keeps containment so a section page lights its
+                      parent row.
+                    {%- endcomment -%}
+                    {%- if i_path == '' -%}
+                      {%- if p_path == '' -%}{%- assign is_active = true -%}{%- endif -%}
+                    {%- elsif p_path contains i_path -%}
+                      {%- assign is_active = true -%}
+                    {%- endif -%}
                   {%- endunless -%}
                 {%- assign item_href = item.url -%}
                 {%- unless external %}{%- assign item_href = site.baseurl | append: item.url -%}{%- endunless -%}
                 <li><a href="{{ item_href }}"
-                       {%- if external %} target="_blank" rel="noopener"{% else %}{% if p_path != '' and p_path contains i_path %} class="active"{% endif %}{% endif %}>{{ item.title }}</a></li>
+                       {%- if external %} target="_blank" rel="noopener"{% elsif is_active %} class="active"{% endif %}>{{ item.title }}</a></li>
                 {% endfor %}
             </ul>
         </div>

@@ -207,12 +207,22 @@ jobs:
           retention-days: 1
 
       - if: steps.probe.outputs.skip != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - if: steps.probe.outputs.skip != 'true'
+        name: install the verifier
+        run: npm ci --no-fund --no-audit --ignore-scripts
+
+      - if: steps.probe.outputs.skip != 'true'
         name: prove the served bytes are the bytes this build made
         env:
           VERIFY_RELEASE_ATTEMPTS: '40'
           VERIFY_RELEASE_DELAY_MS: '15000'
         run: npx --no-install coreforge verify-release --pypi dist --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   publish-pypi-native:
+      needs: publish
       if: github.event_name == 'push' || inputs.mode != 'verify-only'
       runs-on: ${{ matrix.os }}
       environment:
@@ -251,6 +261,12 @@ jobs:
               sleep 6
             done
             echo "pypi: mycelium-db-native $V is NOT served"; exit 1
+        - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          with:
+            name: native-wheel-${{ matrix.os }}
+            path: dist/*.whl
+            if-no-files-found: error
+            retention-days: 1
   publish-crates:
     needs: publish
     if: github.event_name == 'push' || inputs.mode != 'verify-only'
@@ -308,6 +324,15 @@ jobs:
           retention-days: 1
 
       - if: steps.probe.outputs.skip != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - if: steps.probe.outputs.skip != 'true'
+        name: install the verifier
+        run: npm ci --no-fund --no-audit --ignore-scripts
+
+      - if: steps.probe.outputs.skip != 'true'
         name: prove the served bytes are the bytes this build made
         env:
           VERIFY_RELEASE_ATTEMPTS: '40'
@@ -316,7 +341,7 @@ jobs:
           npx --no-install coreforge verify-release --crates "target/package/${{ steps.probe.outputs.name }}-${{ steps.probe.outputs.version }}.crate" \
             --name "${{ steps.probe.outputs.name }}" --version "${{ steps.probe.outputs.version }}"
   release:
-    needs: publish
+    needs: [publish, publish-pypi, publish-pypi-native, publish-crates]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -341,25 +366,38 @@ jobs:
         run: |
           TAG="$BLOCK_TAG"
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "release $TAG already exists - not re-minting; the verify job judges its truth"
+            # A draft is not shipped: /releases/tags answers 404 to a reader, so
+            # the verify leg refuses it - correctly. A draft here means the tag
+            # was deleted and re-pushed after the lane ran, which orphans the
+            # release. Publish it rather than report a release nobody can see.
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
+              echo "release $TAG exists but is a draft (an orphaned tag move) - publishing it"
+              gh release edit "$TAG" --draft=false
+            else
+              echo "release $TAG already exists - not re-minting; the verify job judges its truth"
+            fi
           else
             gh release create "$TAG" --verify-tag --title "${{ github.event.repository.name }} $BLOCK_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "false" ] || { echo "release $TAG was created as a draft - refusing to leave an unshipped release"; exit 1; }
           fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/ship
-      - name: attach the served tarball to the release
+      - name: attach every published artifact to the release
         env:
           GH_TOKEN: ${{ github.token }}
           BLOCK_TAG: ${{ needs.publish.outputs.tag }}
         run: |
           set -e
-          # The bytes the publish job minted from the release commit - no
+          # The bytes the publish jobs minted from the release commit - no
           # registry read, no poll. The verify job's --asset leg proves their
           # sha512 against the registry's own integrity metadata, so a drifted
           # pack reds instead of shipping.
-          TARBALL="$(ls "$RUNNER_TEMP"/ship/*.tgz)"
-          gh release upload "$BLOCK_TAG" "$TARBALL" --clobber
+          # One subdirectory per artifact name (tarball, dist, native wheels,
+          # crate), so find is what makes this publisher-count agnostic.
+          mapfile -t ASSETS < <(find "$RUNNER_TEMP/ship" -type f)
+          [ "${#ASSETS[@]}" -gt 0 ] || { echo "release: no artifact was published - refusing an empty release"; exit 1; }
+          gh release upload "$BLOCK_TAG" "${ASSETS[@]}" --clobber
 
   # The verify leg judges what the registry and GitHub actually serve, so it
   # must wait for release to cut the object and attach the tarball - a bare
@@ -381,7 +419,7 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: '22' }
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-fund --no-audit
       - name: the post-publish trust ladder (npm + GH release)
         env:
           GH_TOKEN: ${{ github.token }}

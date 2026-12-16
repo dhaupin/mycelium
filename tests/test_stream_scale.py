@@ -1,5 +1,6 @@
 """Streaming scale runner: chunk stability, shard build, and failure receipt."""
 
+import json
 from argparse import Namespace
 
 import numpy as np
@@ -265,6 +266,11 @@ def test_parallel_isolated_shards_build_the_same_database(tmp_path):
     assert sum(entry["count"] for entry in receipt["shards"]) == 400
     assert receipt["config"]["workers"] == 2
     validate_result(receipt)
+    root = tmp_path / "shards"
+    meta = json.loads((root / "build_meta.json").read_text(encoding="utf-8"))
+    assert meta["lane_visibility"] == "public"
+    assert not list(root.glob("build_meta.*.json"))
+    assert ShardedDB(root, readonly=True).storage["lane_visibility"] == "public"
 
 
 def test_search_shards_passes_nprobe_and_candidates(monkeypatch, tmp_path):

@@ -225,7 +225,7 @@ viewers are still public.
   to end. Research fork T10 remains open; T11 closed as a negative result.
 - **Live:** [mycelium.creadev.org](https://mycelium.creadev.org) on Cloudflare
   Pages. The direct origin `mycelium-pub.pages.dev` remains a fallback. The
-  coreforge 1.8.0 source builds 27 routes; the live site is
+  coreforge 1.8.1 source builds 27 routes; the live site is
   [mycelium.creadev.org](https://mycelium.creadev.org) and docs are at
   [docs.creadev.org/mycelium](https://docs.creadev.org/mycelium). See
   [docs/HOSTS.md](docs/HOSTS.md) and [DEPLOY.md](DEPLOY.md).

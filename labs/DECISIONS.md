@@ -757,7 +757,7 @@ remain separate products.
 
 Decision: adopt coreforge 1.4.1 as the site rig. `site.config.js` is the identity
 file; React pages live in `web/src`; static inputs live in `web/public`; Jekyll
-sources live in `docs`. Update (2026-12-14): the rig is now coreforge 1.7.0;
+sources live in `docs`. Update (2026-12-16): the rig is now coreforge 1.8.1;
 the decision and ownership model are unchanged. `npm run build` produces `web/dist`, which is generated
 in CI and on Pages and is no longer committed. Cloudflare Pages keeps root
 `web`, build command `npm run build`, output `dist`, and `web/functions` stays

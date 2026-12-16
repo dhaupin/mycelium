@@ -49,7 +49,7 @@ the installer or service manager runs the sidecar command.
 
 ## 1. Site build and deploy
 
-The landing is a coreforge 1.8.0 React app. The source is `site.config.js`,
+The landing is a coreforge 1.8.1 React app. The source is `site.config.js`,
 `web/src`, `web/public`, and `web/index.html`; `web/dist` is generated and is
 not committed.
 
@@ -410,13 +410,16 @@ Python batch validator remains the only reproduction authority.
 
 ## 4. Coreforge rigging
 
-[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.8.0 is the site
+[dhaupin/coreforge](https://github.com/dhaupin/coreforge) 1.8.1 is the site
 rig: the landing shell, prestruct prerender, Jekyll/freestruct docs lane, and
-the CI gates. 1.8.0 reads the `release.publishers` declaration and carries
-`check-release-lane`, which keeps one publish lane per registry. It keeps the
-1.7.0 freestruct 1.6.0 docs lane, the poststruct 1.6.0 audit pin, `check-lock`,
-and the shell's own CLI reference at `shell-cli/`. The adoption is recorded in
-ADR-56.
+the CI gates. 1.8.1 fixes the first release cut: it finds release assets
+without a fixed glob, promotes and asserts a published GitHub release, polls
+for the release object in the gh ladder, and derives the version from the tree
+in verify-only mode. It keeps 1.8.0's `release.publishers` declaration,
+qualified distributions, workspace crate selection, and `check-release-lane`
+(one publish lane per registry), plus the 1.7.0 freestruct 1.6.0 docs lane,
+the poststruct 1.6.0 audit pin, `check-lock`, and the shell's own CLI
+reference at `shell-cli/`. The adoption is recorded in ADR-56.
 
 What we use:
 
@@ -435,8 +438,9 @@ What stays ours:
 - the canonical/direct-origin policy and the edge KV binding
 
 Do not edit `web/dist`. The publish lane is `.github/workflows/publish.yml`,
-rendered from the `release` block in `site.config.js`; `release.yml` remains the
-build and registry-verification lane. Do not fork the shell casually: a shell
+rendered from the `release` block in `site.config.js`; `release.yml` is the
+manual build and artifact-verification lane and no longer triggers on version
+tags. Do not fork the shell casually: a shell
 change needs a separate task and a diff that shows only brand or content
 changes.
 
@@ -514,9 +518,9 @@ judges what is already served.
 | --- | --- | --- |
 | `publish` | checks the version and tag, publishes `mycelium-db` to npm with provenance unless `npm view` already has the version, and packs the tarball for the Release | npm OIDC, environment `npm` |
 | `publish-pypi` | builds and publishes the `mycelium-db` sdist/wheel to PyPI with `skip-existing`, then proves the served bytes | PyPI OIDC, environment `pypi` |
-| `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, then proves the version is served | PyPI OIDC, environment `pypi` |
+| `publish-pypi-native` | builds and publishes `mycelium-db-native` wheels on Linux x86_64, Linux aarch64, macOS arm64, and Windows x86_64, proves the version is served, and uploads the wheels for the Release | PyPI OIDC, environment `pypi` |
 | `publish-crates` | packages `mycelium-db` and publishes it unless the crates.io API already has the version, then proves the served bytes | crates.io OIDC, environment `crates-io` |
-| `release` | creates or updates the GitHub Release with the dated CHANGELOG body and attaches the npm tarball | GitHub token, `contents: write` |
+| `release` | creates or updates the GitHub Release with the dated CHANGELOG body, promotes an orphaned draft, and attaches every published artifact (npm tarball, Python dist, native wheels, crate) | GitHub token, `contents: write` |
 | `verify` | re-reads npm and the GitHub Release; also runs alone in `verify-only` mode | none |
 
 The lane is idempotent: a tag for a version that is already live skips the npm
@@ -587,9 +591,10 @@ registry secret; they are the OIDC claim boundary. Do not add a long-lived
    python scripts/check_published.py
    ```
 
-   The `release` job creates or updates the GitHub Release and attaches the
-   tarball the npm job packed. The `verify` job re-reads npm and the GitHub
-   Release; the PyPI and crates jobs prove their own served versions.
+   The `release` job creates or updates the GitHub Release and attaches every
+   published artifact: the npm tarball, the Python dist, the native wheels,
+   and the crate. The `verify` job re-reads npm and the GitHub Release; the
+   PyPI and crates jobs prove their own served versions.
    `check_published.py` remains the fast version-only check.
 
 The tag lane uses no long-lived registry token. A `workflow_dispatch` with

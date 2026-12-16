@@ -302,7 +302,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
 8. **Direct branch flow.** Commit to `staging`, fast-forward `main`, push both.
    No PR unless the user asks. Subagents are the explicit exception: they open
    PRs to `staging` under the flow above; the main thread reviews and merges.
-9. **Coreforge is the site rig.** It is pinned at 1.5.0 and is a real
+9. **Coreforge is the site rig.** It is pinned at 1.8.1 and is a real
    dependency now. See `DEPLOY.md` and ADR-56 before changing the shell,
    docs lane, or deployment settings. Do not fork it casually.
 10. **Stop cleanly.** Leave a handoff in `labs/TASKS.md`; do not invent scope.
@@ -1304,13 +1304,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `docs/cli.md` and `docs/theme.md` stay omitted; the first collides with the
   product `docs/CLI.md` and both describe coreforge. Report:
   `labs/reports/T175_COREFORGE_151.md`.
-- T176: the site rig is coreforge 1.7.0. `check-lock` keeps the exact pins and
-  their locks together; `update` refreshes a moved pin's lock in the same run.
-  The docs lane pins freestruct 1.6.0 and the root audit pins poststruct 1.6.0.
-  1.7.0 moves the shell's own CLI reference to `shell-cli/`, so the product
-  `/cli/` page is no longer a collision. `docs/shell-cli.md` and
-  `docs/theme.md` are adopted under a Site rig docs section. Report:
+- T176: the site rig moved to coreforge 1.7.0. `check-lock` keeps the exact
+  pins and their locks together; `update` refreshes a moved pin's lock in the
+  same run. The docs lane pins freestruct 1.6.0 and the root audit pins
+  poststruct 1.6.0. 1.7.0 moves the shell's own CLI reference to `shell-cli/`,
+  so the product `/cli/` page is no longer a collision. `docs/shell-cli.md`
+  and `docs/theme.md` are adopted under a Site rig docs section. Report:
   `labs/reports/T176_COREFORGE_170.md`.
+- T215: the site rig moves to coreforge 1.8.1. The update adopts the active-nav
+  fix in `docs/_layouts/default.html`, keeps this tree's four-scheme docs
+  shape, and omits the five new shell docs pages (the generic `connectors.md`
+  collides with the product `/connectors` permalink). `release.yml` no longer
+  triggers on tags; `publish.yml` ports the 1.8.1 release-job fixes and the
+  PyPI/crates proof steps install coreforge before calling it. No tag or
+  publish. Report: `labs/reports/T215_COREFORGE_181.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

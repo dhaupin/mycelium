@@ -233,6 +233,11 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
         shutil.rmtree(root)
     root.mkdir(parents=True, exist_ok=True)
     meta_path = root / "build_meta.json"
+    worker_meta_path = (
+        root / f"build_meta.{only_shard}.json"
+        if only_shard is not None
+        else meta_path
+    )
     storage = {
         "index": args.index,
         "compact": bool(args.compact),
@@ -305,6 +310,19 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
                     f"bytes={entry['bytes']} build_s={entry['build_s']}",
                     flush=True,
                 )
+        for entry in entries:
+            worker_meta = root / f"build_meta.{entry['id']}.json"
+            if not worker_meta.is_file():
+                continue
+            first_meta = json.loads(worker_meta.read_text(encoding="utf-8"))
+            temporary_meta = root / "build_meta.parent.tmp"
+            temporary_meta.write_text(
+                json.dumps(first_meta, indent=2) + "\n", encoding="utf-8"
+            )
+            os.replace(temporary_meta, meta_path)
+            break
+        for worker_meta in root.glob("build_meta.*.json"):
+            worker_meta.unlink(missing_ok=True)
     for number in numbers:
         if number in completed:
             continue
@@ -350,7 +368,7 @@ def build_shards(args, spec: ShardSpec, dim: int, factory, only_shard: int | Non
             temporary_meta.write_text(
                 json.dumps(first_meta, indent=2) + "\n", encoding="utf-8"
             )
-            os.replace(temporary_meta, meta_path)
+            os.replace(temporary_meta, worker_meta_path)
         shard_started = time.perf_counter()
         keys: list[str] = []
         vectors: list = []
