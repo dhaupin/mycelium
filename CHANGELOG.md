@@ -22,6 +22,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   50 cases and 143 steps. Tests: `tests/test_sqlite_rename.py`,
   `tests/test_sqlite_recursive_triggers.py`; report:
   `labs/reports/SQ22_RENAME.md`.
+- **Parallel isolated shard builds (T212).** `experiments.stream_scale` accepts
+  `--workers N` with `--isolate-shards`. The parent divides `--max-rss-mb`
+  across workers (3 GB each at `--workers 2 --max-rss-mb 6000`), starts two
+  isolated shard processes at a time, and fails the run if a child exits
+  non-zero. On the true SIFT 10M build, two workers cut the build+warm wall
+  from about 1,224 s to 533 s (2.30x); query recall and latency were unchanged
+  (0.990, p50 35.62 ms, p99 89.76 ms). Receipt:
+  `labs/data/stream_sift10m_parallel_np40.json`; report:
+  `labs/reports/T212_PARALLEL_BUILD.md`.
 - **True SIFT 10M ANN probe (T211).** The streaming harness now carries a
   `sift10m` corpus: the first 10,000,000 BigANN SIFT vectors (128D), 100
   queries, and exact squared-L2 truth over the subset. Eight compact `e8ivf`

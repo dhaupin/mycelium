@@ -36,6 +36,7 @@ def _args(tmp_path, **overrides):
         "max_rss_mb": 0.0,
         "resume": False,
         "isolate_shards": False,
+        "workers": 1,
         "root": str(tmp_path / "shards"),
         "out": str(tmp_path / "out.json"),
     }
@@ -254,6 +255,15 @@ def test_isolated_shards_build_the_same_database(tmp_path):
     assert receipt["failures"] == []
     assert receipt["metrics"]["recall_at_10"] == 1.0
     assert sum(entry["count"] for entry in receipt["shards"]) == 400
+    validate_result(receipt)
+
+
+def test_parallel_isolated_shards_build_the_same_database(tmp_path):
+    receipt = run(_args(tmp_path, isolate_shards=True, workers=2))
+    assert receipt["failures"] == []
+    assert receipt["metrics"]["recall_at_10"] == 1.0
+    assert sum(entry["count"] for entry in receipt["shards"]) == 400
+    assert receipt["config"]["workers"] == 2
     validate_result(receipt)
 
 
