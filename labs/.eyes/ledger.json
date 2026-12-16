@@ -33,5 +33,32 @@
     "ratified": false,
     "id": "row-0001",
     "ts": 1797282343538
+  },
+  {
+    "type": "wave",
+    "agent": "local-agent",
+    "commit": "uncommitted",
+    "artifacts": [
+      "theme-dark/desktop-1280/current.png",
+      "theme-light/desktop-1280/current.png",
+      "install-theme-dark/desktop-1280/current.png",
+      "install-theme-light/desktop-1280/current.png",
+      "lanes-theme-dark/desktop-1280/current.png",
+      "lanes-theme-light/desktop-1280/current.png",
+      "lanes-theme-dark/mobile-390/current.png",
+      "lanes-theme-light/mobile-390/current.png",
+      "lab-theme-dark/desktop-1280/current.png",
+      "lab-theme-light/desktop-1280/current.png",
+      "bench-theme-dark/desktop-1280/current.png",
+      "bench-theme-light/desktop-1280/current.png",
+      "community-theme-dark/desktop-1280/current.png",
+      "community-theme-light/desktop-1280/current.png",
+      "community-theme-dark/mobile-390/current.png",
+      "community-theme-light/mobile-390/current.png"
+    ],
+    "note": "visual baseline refresh for the desktop/mobile dark/light matrix",
+    "ratified": false,
+    "id": "row-0002",
+    "ts": 1797424358767
   }
 ]
