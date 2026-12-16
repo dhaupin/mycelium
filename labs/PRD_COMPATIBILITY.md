@@ -447,7 +447,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
 | C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
-| C6 | Supabase-style HTTP stage 2 | decided: PostgREST-style HTTP first (T218); Supabase Auth/RLS/Realtime/Storage stay deferred |
+| C6 | Supabase-style HTTP stage 2 | done for the read slice: `GET /rest/v1/{table}` with `select`, filters, `order`, `limit`, and `offset` over the shared `Engine`; Supabase Auth/RLS/Realtime/Storage stay deferred |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 81-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 51/51 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
@@ -456,11 +456,13 @@ The compatibility claim is the test corpus, not the parser's grammar.
 ## Stage 2 decision
 
 Stage 2 starts with a **PostgREST-style HTTP surface**, not full Supabase
-platform parity. The first slice is a read-only `GET /rest/v1/{table}` over the
-existing `Engine` and `Catalog`: `select`, equality and comparison filters,
-`order`, `limit`, and `offset`. It reuses the SQL planner and result types, so
-the wire and HTTP surfaces cannot diverge. Write verbs and Supabase client
-compatibility are separate follow-up decisions.
+platform parity. The first slice is shipped: read-only `GET /rest/v1/{table}`
+over the existing `Engine` and `Catalog`, with `select`, comparison and
+`IN`/`IS`/`LIKE` filters, `not.`, `order`, `limit`, and `offset`. It reuses the
+SQL parser and result types, so the wire and HTTP surfaces cannot diverge.
+Write verbs and Supabase client compatibility are separate follow-up decisions.
+The contract is [POSTGREST.md](../docs/POSTGREST.md); evidence is
+`tests/test_postgrest.py`.
 
 Supabase Auth, RLS, Realtime, Storage, and client-library parity remain out of
 scope until the read slice is measured. Do not add a second parser or a second
@@ -468,8 +470,9 @@ storage path for HTTP.
 
 ## Open questions
 
-1. Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
-   both?
+1. ~~Does stage 2 mean PostgREST-style HTTP, Supabase client compatibility, or
+   both?~~ Resolved: the PostgREST-style read slice is shipped; Supabase client
+   compatibility remains a separate decision.
 2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
 3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?

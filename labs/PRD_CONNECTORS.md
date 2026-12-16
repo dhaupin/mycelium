@@ -205,7 +205,7 @@ connector test and a corpus or real-client test.
 | `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 81/81 corpus; 9/9 + 6/6 wire receipts |
 | `sql.d1_http` | `sql.sqlite` | live | 51/51 corpus; 16/16 D1 receipt; atomic batches; multi-table foreign keys |
 | `sql.embedded` | `sql.sqlite` | live | in-process connector; `tests/test_sql_embedded.py`; no network |
-| `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
+| `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; read-only `/rest/v1/{table}`; `tests/test_postgrest.py`; no real-client matrix |
 | `sqlite_file` | `sql.sqlite` | not built | explicit no-go; SQLite file format, not dialect/API |
 
 A connector may serve more than one adapter. An adapter may run over more than

@@ -468,15 +468,17 @@ test lane.
 
 ## Stage 2
 
-Stage 2 is a **PostgREST-style HTTP surface** first. The first slice is a
-read-only `GET /rest/v1/{table}` over the same `Engine`, `Catalog`, and result
-types as the SQL lane, with `select`, equality and comparison filters, `order`,
-`limit`, and `offset`. Full Supabase Auth, RLS, Realtime, Storage, and client
-library parity are deferred until that slice is measured. The generic JSON API
-in [HTTP_API.md](/mycelium/http-api) is a separate surface and is not the
-PostgREST contract. Do not add a second SQL parser or storage path for HTTP.
-Dialect adapters live in `mycelium_ext/adapters/sql/dialect.py` and configure the shared
-tokenizer and parser; they do not fork the engine.
+Stage 2 starts with a **PostgREST-style HTTP read slice**. `GET
+/rest/v1/{table}` runs over the same `Engine`, `Catalog`, and result types as
+the SQL lane, with `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`
+filters, `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (at most
+1000), and `offset`. Errors use the PostgREST envelope. The contract and limits
+are in [POSTGREST.md](POSTGREST.md). Full Supabase Auth, RLS, Realtime, Storage,
+and client library parity are deferred until that slice is measured. The
+generic JSON API in [HTTP_API.md](/mycelium/http-api) is a separate surface and
+is not the PostgREST contract. Do not add a second SQL parser or storage path
+for HTTP. Dialect adapters live in `mycelium_ext/adapters/sql/dialect.py` and
+configure the shared tokenizer and parser; they do not fork the engine.
 
 ## SQLite/D1 lane
 

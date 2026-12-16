@@ -347,6 +347,8 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
                 return self._tables()
             if method == "GET" and parts == ["v1", "metrics"]:
                 return self._metrics()
+            if method == "GET" and len(parts) == 3 and parts[:2] == ["rest", "v1"]:
+                return self._rest(parts[2], query)
             if method == "POST" and parts == ["v1", "query"]:
                 return self._query()
             if method == "POST" and parts in (
@@ -372,6 +374,104 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
             self._error(400, str(error), "22023")
         except Exception as error:
             self._error(500, f"{type(error).__name__}: {error}", "XX000")
+
+    def _rest(self, table_name: str, query: dict):
+        try:
+            return self._rest_inner(table_name, query)
+        except SQLError as error:
+            status = 404 if error.code == "42P01" else 400
+            self._rest_error(status, str(error), error.code or "PGRST100")
+        except (ValueError, TypeError, KeyError) as error:
+            self._rest_error(400, str(error), "PGRST100")
+
+    def _rest_inner(self, table_name: str, query: dict):
+        api = self.server.api
+        engine = api.engine
+        dialect = engine.adapter.dialect
+        try:
+            table = engine.catalog.table(table_name)
+        except KeyError as error:
+            raise SQLError(f"relation does not exist: {table_name}", "42P01") from error
+        columns = {column.name.lower(): column.name for column in table.columns}
+        selected = _rest_select(query, columns)
+        filters = []
+        params = []
+        for key, values in query.items():
+            name = key.lower()
+            if name in _REST_RESERVED:
+                continue
+            if name not in columns:
+                raise ValueError(f"unknown column: {key}")
+            for value in values:
+                filters.append(
+                    self._rest_filter(columns[name], value, dialect, params)
+                )
+        order = _rest_order(query, columns, dialect)
+        limit = _rest_limit(query, "limit")
+        offset = _rest_limit(query, "offset")
+        sql = (
+            f"SELECT {', '.join(_rest_quote(dialect, name) for name in selected)} "
+            f"FROM {_rest_quote(dialect, table.name)}"
+        )
+        if filters:
+            sql += " WHERE " + " AND ".join(filters)
+        if order:
+            sql += " ORDER BY " + ", ".join(order)
+        if limit is not None:
+            sql += f" LIMIT {limit}"
+        if offset:
+            sql += f" OFFSET {offset}"
+        with api.read_lock():
+            result = engine.execute(sql, params)
+        names = [column.name for column in result.columns]
+        rows = [dict(zip(names, row)) for row in result.rows]
+        self._send(200, rows)
+
+    def _rest_filter(self, column: str, raw: str, dialect, params: list) -> str:
+        value = raw.strip()
+        negate = False
+        if value.startswith("not."):
+            negate = True
+            value = value[4:]
+        op, dot, operand = value.partition(".")
+        if not dot:
+            raise ValueError(f"invalid filter: {raw!r}")
+        op = op.lower()
+        quoted = _rest_quote(dialect, column)
+        if op == "is":
+            keyword = operand.strip().lower()
+            if keyword not in {"null", "true", "false"}:
+                raise ValueError(f"unsupported IS filter: {operand!r}")
+            if keyword == "null":
+                expression = f"{quoted} IS NULL"
+            else:
+                expression = f"{quoted} = {keyword.upper()}"
+        elif op == "in":
+            if not (operand.startswith("(") and operand.endswith(")")):
+                raise ValueError(f"invalid IN filter: {raw!r}")
+            items = _rest_split_list(operand[1:-1])
+            if not items:
+                raise ValueError("IN filter needs at least one value")
+            marks = []
+            for item in items:
+                params.append(item)
+                marks.append(_rest_placeholder(dialect, len(params)))
+            expression = f"{quoted} IN ({', '.join(marks)})"
+        else:
+            sqlop = _REST_FILTER_OPS.get(op)
+            if sqlop is None:
+                raise ValueError(f"unsupported filter operator: {op!r}")
+            params.append(operand)
+            expression = (
+                f"{quoted} {sqlop} {_rest_placeholder(dialect, len(params))}"
+            )
+        return f"NOT ({expression})" if negate else expression
+
+    def _rest_error(self, status: int, message: str, code: str):
+        self._send(
+            status,
+            {"code": code, "details": None, "hint": None, "message": message},
+        )
 
     def _authorized(self) -> bool:
         api = self.server.api
@@ -896,6 +996,113 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
 
 def _reject_constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
+
+
+_REST_FILTER_OPS = {
+    "eq": "=",
+    "neq": "<>",
+    "gt": ">",
+    "gte": ">=",
+    "lt": "<",
+    "lte": "<=",
+    "like": "LIKE",
+    "ilike": "ILIKE",
+}
+_REST_RESERVED = {"select", "order", "limit", "offset", "apikey"}
+
+
+def _rest_quote(dialect, name: str) -> str:
+    quote = dialect.identifier_quotes[0]
+    return quote + name.replace(quote, quote * 2) + quote
+
+
+def _rest_placeholder(dialect, index: int) -> str:
+    return "?" if dialect.question_params else f"${index}"
+
+
+def _rest_split_list(value: str) -> list[str]:
+    items = []
+    buffer = []
+    quote = None
+    escaped = False
+    for char in value:
+        if escaped:
+            buffer.append(char)
+            escaped = False
+        elif quote is not None:
+            if char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            else:
+                buffer.append(char)
+        elif char in {"'", '"'}:
+            quote = char
+        elif char == ",":
+            items.append("".join(buffer).strip())
+            buffer = []
+        else:
+            buffer.append(char)
+    if quote is not None:
+        raise ValueError("unterminated quoted value in filter")
+    items.append("".join(buffer).strip())
+    return [item for item in items if item != ""]
+
+
+def _rest_select(query: dict, columns: dict[str, str]) -> list[str]:
+    raw = _str_param(query, "select")
+    if raw is None or raw.strip() == "*":
+        return list(columns.values())
+    names = []
+    for part in raw.split(","):
+        name = part.strip()
+        if not name:
+            continue
+        if name == "*":
+            return list(columns.values())
+        key = name.lower()
+        if key not in columns:
+            raise ValueError(f"unknown column: {name}")
+        names.append(columns[key])
+    if not names:
+        raise ValueError("select needs at least one column")
+    if len(set(names)) != len(names):
+        raise ValueError("select contains duplicate columns")
+    return names
+
+
+def _rest_order(query: dict, columns: dict[str, str], dialect) -> list[str]:
+    raw = _str_param(query, "order")
+    if raw is None:
+        return []
+    order = []
+    for part in raw.split(","):
+        bits = [bit.strip() for bit in part.split(".")]
+        if not bits or not bits[0]:
+            raise ValueError("order needs a column")
+        key = bits[0].lower()
+        if key not in columns:
+            raise ValueError(f"unknown column: {bits[0]}")
+        direction = bits[1].lower() if len(bits) == 2 else "asc"
+        if len(bits) > 2 or direction not in {"asc", "desc"}:
+            raise ValueError(f"invalid order: {part!r}")
+        order.append(f"{_rest_quote(dialect, columns[key])} {direction.upper()}")
+    return order
+
+
+def _rest_limit(query: dict, name: str) -> int | None:
+    raw = _str_param(query, name)
+    if raw is None:
+        return None if name == "limit" else 0
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ValueError(f"{name} must be an integer") from error
+    if value < 0:
+        raise ValueError(f"{name} must be non-negative")
+    if name == "limit" and value > MAX_LIMIT:
+        raise ValueError(f"limit must be at most {MAX_LIMIT}")
+    return value
 
 
 def _str_param(query, name):

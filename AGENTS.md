@@ -1333,6 +1333,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection
   cases. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51. Report:
   `labs/reports/T217_MYSQL_CORPUS.md`.
+- T218: `HttpApiServer` serves the PostgREST-style read slice at
+  `GET /rest/v1/{table}`. It builds a `SELECT` over the configured `Engine`
+  and `Catalog`; no second parser or storage path. It supports `select`,
+  `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`, `in.(...)`,
+  `is.null|true|false`, `not.`, `order`, `limit` (max 1000), and `offset`.
+  Errors use `{code,details,hint,message}`; a missing table is 404 `42P01`.
+  Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/Realtime/
+  Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
+  `docs/POSTGREST.md`; report: `labs/reports/T218_POSTGREST_READ.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`
