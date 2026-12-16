@@ -4107,3 +4107,12 @@ SQ12 setters.
   prove: the lane's own dry-run dispatch (`mode: dry-run` publishes nothing,
   fetches no credential, reaches no proof) and the first real cut. Depends on
   `coreforge#240` landing first - `tagTrigger`/`environments` are its knobs.
+- The pin is the last hand on the wheel: `package.json` still declares
+  `coreforge: 1.8.1`, and 1.8.1 has no `tagTrigger`/`environments`, so a
+  `coreforge publish declare` run from the pinned tool would strip both back
+  out - the destructive path, one version removed. 1.8.4 is not on the registry
+  yet (checked: the highest published is 1.8.3, which has the knobs but not this
+  branch's fixes). Order: merge `coreforge#240`, cut coreforge 1.8.4, bump this
+  pin to it, re-render (byte-identical), then the dry-run dispatch and the first
+  real cut. The lane file itself does not need the bump to be correct - it is
+  already the rendered bytes - only `declare` does.

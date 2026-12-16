@@ -1804,3 +1804,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   job is runner-capacity flaky: on the close-out commit two attempts were
   cancelled after ~15 minutes with `runner_name: ""` and zero steps, and a third
   rerun passed. A cancelled macOS job with no runner is capacity, not the tree.
+  One hand is still on the wheel: `package.json` pins `coreforge: 1.8.1`, which
+  cannot express `tagTrigger`/`environments`, so `publish declare` from the
+  pinned tool would strip them again. Bump the pin to 1.8.4 after coreforge#240
+  ships; the lane file is already correct either way, only `declare` is not.
