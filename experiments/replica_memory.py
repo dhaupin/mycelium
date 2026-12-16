@@ -25,7 +25,7 @@ import numpy as np
 
 from experiments.scale_run import _code_version, _cpu_name, _ram_gb
 from mycelium import MyceliumDB
-from mycelium.http_replicas import HttpReplicaCluster
+from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
 
 def _smaps_value(pid: int, key: str) -> float | None:

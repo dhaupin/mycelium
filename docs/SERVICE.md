@@ -14,7 +14,9 @@ not a 1M or 10M production SLO claim.
 ## Admission control
 
 `HttpApiServer(max_concurrent=N)` or `mycelium serve-http --max-concurrent N`
-caps in-flight request handling. The default is no cap.
+caps in-flight request handling. The default is no cap. `HttpApiServer` and
+`HttpReplicaCluster` live in the optional `mycelium_ext` package; the core CLI
+imports them only when `serve-http` runs.
 
 When every slot is busy, the server answers:
 

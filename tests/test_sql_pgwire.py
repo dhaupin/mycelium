@@ -8,9 +8,9 @@ import struct
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
-from mycelium.sql.pgwire import MAX_MESSAGE_BYTES, PgServer
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+from mycelium_ext.connectors.sql.pgwire_server import MAX_MESSAGE_BYTES, PgServer
 
 
 async def read_message(reader):
@@ -202,6 +202,16 @@ async def scenario(tmp_path):
             if kind == b"Z":
                 break
         assert tags == [b"DELETE 1"]
+
+        join_rows, join_tags, join_errors, _ = await simple_query(
+            reader,
+            writer,
+            "SELECT a.id, b.id FROM documents a "
+            "JOIN documents b ON a.id = b.id ORDER BY a.id",
+        )
+        assert join_tags == [b"SELECT 3"]
+        assert join_errors == []
+        assert join_rows == [("a", "a"), ("b", "b"), ("c", "c")]
     finally:
         writer.close()
         await writer.wait_closed()
@@ -267,3 +277,92 @@ async def malformed_frames(tmp_path):
 
 def test_pgwire_malformed_frames_fail_closed(tmp_path):
     asyncio.run(malformed_frames(tmp_path))
+
+
+async def simple_query(reader, writer, sql):
+    payload = sql.encode("utf-8") + b"\x00"
+    writer.write(b"Q" + struct.pack("!i", len(payload) + 4) + payload)
+    await writer.drain()
+    rows = []
+    tags = []
+    errors = []
+    status = None
+    while True:
+        kind, body = await read_message(reader)
+        if kind == b"D":
+            rows.append(data_row(body))
+        elif kind == b"C":
+            tags.append(body.rstrip(b"\x00"))
+        elif kind == b"E":
+            errors.append(body)
+        elif kind == b"Z":
+            status = body.decode("ascii")
+            break
+    return rows, tags, errors, status
+
+
+async def transaction_scenario(tmp_path):
+    db = MyceliumDB.open(
+        tmp_path / "tx.npz",
+        dim=4,
+        compact=False,
+        auto_flush=False,
+        log=False,
+        fsync=False,
+    )
+    db.put("a", [1, 0, 0, 0], {"title": "alpha"})
+    server = await PgServer(Engine(db, Catalog.from_store(db)), "127.0.0.1", 0).start()
+    reader, writer = await asyncio.open_connection("127.0.0.1", server.port)
+    try:
+        await startup(reader, writer)
+        _, tags, _, status = await simple_query(reader, writer, "BEGIN")
+        assert tags == [b"BEGIN"]
+        assert status == "T"
+
+        insert = (
+            "INSERT INTO documents (id, embedding, title) "
+            "VALUES ('b', '{0,1,0,0}', 'beta')"
+        )
+        _, tags, _, status = await simple_query(reader, writer, insert)
+        assert tags == [b"INSERT 0 1"]
+        assert status == "T"
+        rows, _, _, status = await simple_query(
+            reader, writer, "SELECT id FROM documents ORDER BY id"
+        )
+        assert rows == [("a",), ("b",)]
+        assert status == "T"
+
+        _, _, errors, status = await simple_query(reader, writer, insert)
+        assert errors and b"23505" in errors[0]
+        assert status == "E"
+        _, _, errors, status = await simple_query(
+            reader, writer, "SELECT id FROM documents"
+        )
+        assert errors and b"25P02" in errors[0]
+        assert status == "E"
+        _, tags, _, status = await simple_query(reader, writer, "ROLLBACK")
+        assert tags == [b"ROLLBACK"]
+        assert status == "I"
+        rows, _, _, status = await simple_query(
+            reader, writer, "SELECT id FROM documents ORDER BY id"
+        )
+        assert rows == [("a",)]
+        assert status == "I"
+
+        _, tags, _, status = await simple_query(
+            reader, writer, "START TRANSACTION"
+        )
+        assert tags == [b"BEGIN"]
+        assert status == "T"
+        _, tags, _, status = await simple_query(reader, writer, "COMMIT")
+        assert tags == [b"COMMIT"]
+        assert status == "I"
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        await server.close()
+        db.close()
+
+
+def test_pgwire_transactions_and_abort_status(tmp_path):
+    asyncio.run(transaction_scenario(tmp_path))

@@ -141,12 +141,7 @@ class D4ProductQuantizer:
         blocks = array.reshape(len(array), self.n_blocks, 4)
         prepared = self._prepare(blocks)
         quantized = d4.quantize_batch(prepared.reshape(-1, 4))
-        quantized = quantized.reshape(len(array), self.n_blocks, 4)
-        codes = np.empty((len(array), self.n_blocks), dtype=np.int64)
-        for row in range(len(array)):
-            for block in range(self.n_blocks):
-                codes[row, block] = d4.encode(quantized[row, block])
-        return codes
+        return d4.encode_batch(quantized).reshape(len(array), self.n_blocks)
 
     def decode(self, code) -> np.ndarray:
         if len(code) != self.n_blocks:
@@ -158,29 +153,42 @@ class D4ProductQuantizer:
             blocks = blocks * (self.scale[:, None] * self.cell_scale) + self.center
         return blocks.reshape(self.dim)
 
-    def decode_batch(self, codes) -> np.ndarray:
-        """Decode a batch of D4 keys to float32 vectors."""
+    def decode_batch(self, codes, dtype=np.float32) -> np.ndarray:
+        """Decode a batch of D4 keys to vectors."""
         array = np.asarray(codes)
         if array.ndim != 2 or array.shape[1] != self.n_blocks:
             raise ValueError("codes must be (n, blocks)")
+        dtype = np.dtype(dtype)
+        points = np.empty((len(array), self.n_blocks, 4), dtype=dtype)
         cache: dict[int, np.ndarray] = {}
-        points = np.empty((len(array), self.n_blocks, 4), dtype=np.float32)
-        for row_index, row in enumerate(array):
-            for block_index, key in enumerate(row):
-                value = int(key)
-                point = cache.get(value)
-                if point is None:
-                    point = d4.decode(value).astype(np.float32)
-                    cache[value] = point
-                points[row_index, block_index] = point
+        chunk_rows = max(1, 2_000_000 // max(1, self.n_blocks))
+        for start in range(0, len(array), chunk_rows):
+            chunk = array[start : start + chunk_rows]
+            unique, inverse = np.unique(chunk, return_inverse=True)
+            if len(unique) * 4 < chunk.size:
+                decoded = np.empty((len(unique), 4), dtype=dtype)
+                for position, key in enumerate(unique.tolist()):
+                    point = cache.get(key)
+                    if point is None:
+                        point = d4.decode(key).astype(dtype)
+                        cache[key] = point
+                    decoded[position] = point
+                points[start : start + len(chunk)] = decoded[inverse].reshape(
+                    len(chunk), self.n_blocks, 4
+                )
+                continue
+            for row_index, row in enumerate(chunk.tolist(), start=start):
+                for block_index, value in enumerate(row):
+                    point = cache.get(value)
+                    if point is None:
+                        point = d4.decode(value).astype(dtype)
+                        cache[value] = point
+                    points[row_index, block_index] = point
         if self.affine:
             if self.center is None:
                 raise RuntimeError("fit the quantizer before decoding")
-            scale = (self.scale * self.cell_scale).astype(np.float32)
-            points = (
-                points * scale[None, :, None]
-                + self.center.astype(np.float32)[None, :, :]
-            )
+            scale = (self.scale * self.cell_scale).astype(dtype)
+            points = points * scale[None, :, None] + self.center.astype(dtype)[None, :, :]
         return points.reshape(len(array), self.dim)
 
     def reconstruction_mse(self, vectors) -> float:
@@ -235,15 +243,18 @@ class D4PQIndex:
             raise ValueError("payloads must match the number of vectors")
         if self.pq.affine and self.pq.center is None:
             self.pq.fit(array)
-        for vector, payload in zip(array, payloads):
-            index = len(self._vectors)
-            code = self.pq.encode(vector)
+        codes = self.pq.encode_batch(array)
+        decoded = self.pq.decode_batch(codes, dtype=float)
+        for index, (row, vector, payload) in enumerate(
+            zip(codes.tolist(), array, payloads), start=len(self._vectors)
+        ):
+            code = tuple(int(value) for value in row)
             self._codes.append(code)
             for block, key in enumerate(code):
                 self._block_cells[block].setdefault(key, []).append(index)
             self._vectors.append(np.asarray(vector, dtype=float))
             self._payloads.append(payload)
-            self._decoded.append(self.pq.decode(code))
+        self._decoded.extend(decoded)
         self._decoded_matrix = None
         return self
 
@@ -328,10 +339,11 @@ class D4PQIndex:
         if self.pq.affine:
             self.pq.center = np.asarray(arrays["center"], dtype=float)
             self.pq.scale = np.asarray(arrays["scale"], dtype=float)
-        self._codes = [tuple(int(value) for value in row) for row in arrays["codes"]]
+        codes = np.asarray(arrays["codes"])
+        self._codes = [tuple(int(value) for value in row) for row in codes]
         self._vectors = [np.asarray(vector, dtype=float) for vector in vectors]
         self._payloads = list(payloads)
-        self._decoded = [self.pq.decode(code) for code in self._codes]
+        self._decoded = list(self.pq.decode_batch(codes, dtype=float))
         self._block_cells = [{} for _ in range(self.pq.n_blocks)]
         for index, code in enumerate(self._codes):
             for block, key in enumerate(code):

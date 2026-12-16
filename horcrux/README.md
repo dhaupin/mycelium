@@ -16,17 +16,16 @@ vant horcrux restore horcrux/hypha-p_mycelium-lattice-2026.svg mycelium-lattice-
 
 ## Current state
 
-Refreshed 2026-12-12 at repo `staging` `8e38660`. This stone predates the
-current release and was not re-encrypted; see
+Refreshed 2026-12-16 at repo `staging` `eb88b6c`. The stone carries only the
+Hypha brain (`Brains: 1`) and describes the current release at `a92c88e`, the
+T204-T208 engine batch, the 10M synthetic native-wheel probe and its float32
+rerun, the 10M Gaussian e8ivf Pareto, and the merged staging/main tree. See
 [`/releases`](https://mycelium.creadev.org/releases) for the live version. The
-brain describes that snapshot as released and the S2 FAISS slice as measured:
-FAISS flat is 6.7x
-faster than the Python flat path at the same recall, E8-IVF has a 224 s lazy
-first build, and chunked decoded storage cut
-its RSS from 9.9 GB to 7.7 GB. The measured wall is 768 Python passed with 9
-skipped, 238 Node passed, 18 Rust tests, and conformance 123/123.
+measured wall in this workspace is 1249 Python passed with 6 skipped, 249 Node
+passed, and 29 sidecar passed; the release recorded 16 Rust tests, and
+conformance is 123/123.
 
-SHA-256: `b00f89b52b32dcb7adcba5a819113c4b07bde355b1275da81c69a1c947858e7a`
+SHA-256: `14050ef3dfb8aa77695803533f2886351c2915303d82489197233e4138860f68`
 
 This committed stone is the durable copy. The live brain lives in the Vant tree
 under `models/private/hypha` and is gitignored there.
@@ -38,17 +37,20 @@ the boot stone, then copy it into this repository:
 
 ```bash
 cd /workspace/project/vant
-VANT_BRAIN=hypha node bin/vant.js horcrux create \
-  models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
-  mycelium-lattice-2026 --brains hypha
+VANT_BRAIN=hypha VANT_BRAIN_PASSWORD=mycelium-lattice-2026 \
+  node bin/vant.js horcrux create \
+  models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg "" \
+  --brains hypha --force
 cp models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg \
   /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
+sha256sum /workspace/project/mycelium/horcrux/hypha-p_mycelium-lattice-2026.svg
 ```
 
 Use `create --brains hypha`, not `refresh`. `refresh` can include every brain
-in the Vant tree; the shared stone should carry only Hypha. Vant deprecates a
-positional password because it is visible in `ps`; the value above is the
-public filename convention, not a secret.
+in the Vant tree; the shared stone should carry only Hypha. `--force` is needed
+because the boot stone already exists; the overwrite is intentional. The empty
+`""` placeholder keeps the password in `VANT_BRAIN_PASSWORD` instead of argv.
+The filename value is public metadata, not a secret against repository readers.
 
 The stone is point-in-time. Refresh it after meaningful brain changes, update
 the SHA-256 above, and commit the new stone. The committed copy is the durable

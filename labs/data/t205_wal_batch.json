@@ -1,0 +1,26 @@
+{
+  "schema": "mycelium-wal-batch-bench@1",
+  "n": 5000,
+  "dim": 64,
+  "code_nbytes": 93,
+  "encode": {
+    "put_many": {
+      "ms": 18.64,
+      "bytes": 1363903
+    },
+    "put_many_code": {
+      "ms": 3.47,
+      "bytes": 548903
+    }
+  },
+  "compact_put_many": {
+    "total_ms": 73.6,
+    "codec_encode_ms": 44.0,
+    "wal_plus_state_ms": 29.6,
+    "wal_mb": 0.549
+  },
+  "plain_put_many": {
+    "total_ms": 40.8,
+    "wal_mb": 1.364
+  }
+}

@@ -1,8 +1,81 @@
 # TASKS
 
-Last updated: 2026-12-14
-Current focus: T176 (coreforge 1.7.0) is done on `db/wal-integrity`; T175 is
-committed at `acc5345`; no PR yet. The `release` job
+Last updated: 2026-12-12
+Current focus: SQLite SQ0-SQ20 are complete; no SQLite gate is active.
+Composite primary/foreign keys are implemented with schema v3.
+Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
+replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
+batches WAL `put_many`/`put_many_code` frame encoding (merged at `c01a060`,
+#105); T206 records a 10M synthetic native-wheel sandbox probe (merged at
+`1f2977f`, #106); T207 keeps float32 rows in the exact flat index and cuts the
+2M flat scan p50 from 100.36 ms to 39.23 ms and the 10M flat p50 from 506.03 ms
+to 192.77 ms; T208 fixes the streaming harness probe forwarding and records a
+10M Gaussian e8ivf Pareto; none touches SQL or dialect files.
+PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48 corpus cases pass; the SQLite
+plan carries 0 planned features, 17 implemented, and 5 non-goals. D1 batches
+are atomic, views and triggers are supported, `sql.embedded` is the in-process
+connector, `ATTACH DATABASE` reads and writes another snapshot, durable
+`PRAGMA` setters persist in `<database>.pragma.json`, and
+`journal_mode`/`synchronous`/`foreign_keys` now control real storage and
+enforcement behavior. Multi-table schema v3 supplies the storage for
+cross-table and composite foreign keys. SQ17-SQ19 add `ON UPDATE` actions, literal defaults,
+deferred FK checks at `COMMIT`, and attached DML/DDL. SQ20 adds composite
+primary/foreign keys with a typed structured storage key and schema v3
+`key_columns`; v1/v2 schemas still load. The next gap is the D1/HTTP FK test. The PostgreSQL/MySQL/SQLite corpora run
+together in the `sql-dialects` CI job. Durable contract:
+`labs/PRD_SQLITE_PRAGMAS.md`; evidence:
+`labs/reports/SQ17_SQ19_SQLITE_SEMANTICS.md`.
+The core `mycelium` package owns the DB, store, codecs, and engine. The optional
+`mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
+HTTP server, and the replica cluster. `import mycelium` never imports
+`mycelium_ext`; the core CLI loads `serve-http` lazily. Parser, planner, and
+executor dialect behavior now goes through `SqlAdapter` methods.
+
+T194 (IVF range scan) is merged at `3d30c7f` (#101). SQ5 (SQLite dynamic
+affinity, query plans, and D1 batch) is merged at `eec0610` (#100). T193
+(vectorized D4 batch build) is done.
+SQ4 is merged at `1853e61` (#99). SQ3 is merged at `3a6b0fa`, SQ2 at `a599bfe`,
+SQ1 at `7e5e7fb`, and SQ0 at `ff2c867`; T187 (C7b) and SQ0 are merged at
+`ff2c867`; T185/T186 at `c006792`, T184 at `09e060b`, T183 at `ceaf907`,
+T182 at `a886d01`, T181 at `01073db`, and T180 at `11d41fc`. The product
+sequence is MySQL first, SQLite second.
+Lanes batch on `perf/engine-pass`: T188 vectorizes the IVF candidate handoff;
+T189 removes a retained D4-IVF vector copy and makes snapshot flush atomic;
+T190 groups vector-shard `put_many`, fixes compact reopen, and adds the bounded
+streaming vector build (1M: 2.57 GB peak RSS, 118.9 MB MYCS4, recall 1.000
+writable / 0.949 compact reopen, 17.1% first-query bytes at `nprobe=1`; a
+`--no-compact` control reopens at recall 1.000 with a 322 MB store); T191 takes
+the reliability slice to 17 scenarios and records the 10-minute soak (27,476
+cycles, 2,649,435 ops, 0 errors, RSS 48.8 -> 59.7 MB); T192 adds the
+search-performance regression gate; T193 vectorizes D4 quantization and key
+encoding, chunks unique-key decoding, drops the unused IVF posting-list build,
+and returns NumPy arrays from the candidate scan. The 100k build falls from
+10.638 s to 0.556 s (19.1x) and search p50 from 1.476 ms to 1.348 ms. T194
+scans IVF row ranges with cached norms and a dot-product distance, cutting
+100k search p50 from 1.551 ms to 0.481 ms (3.22x) for D4-IVF and 1.531 ms to
+0.483 ms (3.17x) for E8-IVF, with identical top-10 order on 200 queries.
+T204 vectorizes packed D4/E8/residual batch encode/decode, compact
+`put_many_code` WAL replay, and D4-PQ/E8-PQ index build: 5k x 64D compact
+`put_many` falls from 2.50 s to 0.105 s, WAL replay from 0.306 s to 0.063 s,
+D4-PQ index build from 0.897 s to 0.100 s, and E8-PQ from 1.408 s to 0.112 s
+with unchanged recall.
+T205 batches WAL frame encoding: `put_many` and `put_many_code` build into one
+`bytearray`, `None` payloads use a shared prefix, and internal records carry
+NumPy vectors and raw code bytes. Frame bytes are unchanged. Encoding 5k x 64D
+`put_many` falls from 30.05 ms to 18.64 ms, `put_many_code` from 15.00 ms to
+3.47 ms, and a plain `put_many` write from 92.0 ms to 40.8 ms.
+T206 builds 10M synthetic 64D vectors in eight compact key-hash shards with the
+published native 0.3.0 wheel on a 4-core, 15.6 GB sandbox: 420.6 s build wall,
+960.5 MB snapshot, 2.3 GB search RSS, recall@10 0.9930 at p50 506.03 ms, and a
+resume pass that skips all eight shards. It is a synthetic probe, not the SIFT
+10M gate.
+Reports: `labs/reports/T188_QUERY_HOTPATH.md`, `T189_BUILD_FLUSH.md`,
+`T190_VECTOR_STREAM.md`, `T191_RELIABILITY.md`, `T192_SEARCH_GATE.md`,
+`T193_D4_BATCH_BUILD.md`, `T194_IVF_RANGE_SCAN.md`,
+`T204_CODEC_BATCH.md`, `T205_WAL_BATCH.md`, `T206_NATIVE_10M_SANDBOX.md`,
+`T207_FLAT_F32.md`, `T208_10M_E8IVF_GAUSSIAN.md`.
+The root README now links the website, docs, Creadev.org, npm, PyPI, and
+crates.io. The `release` job
 creates or updates the GitHub Release from the dated CHANGELOG
 body and attaches every built artifact; the `verify` job re-reads npm, PyPI,
 native PyPI, and crates.io and compares hashes. Dependabot PRs #73-#78 are
@@ -40,8 +113,48 @@ paint-scheme parity gate reads `web/src/themes/active.css`, and
 coreforge 1.7.0 adds `check-lock`, refreshes a moved pin's lock, moves the
 shell CLI reference to `shell-cli/`, and pins the docs lane to freestruct
 1.6.0 and poststruct to 1.6.0; the shell docs join a Site rig nav section,
-and the product docs stay at `/cli/`.
-Next product gate is the durable-host 24-hour soak.
+and the product docs stay at `/cli/`. T177 is done on `hypha/eyestruct-ui`,
+now fast-forwarded to `staging` and `main` at `6deee7f`: eyestruct 1.5.0 pins
+Chrome 159 and commits 24 baselines for six routes at 1280x800 and 390x844 in
+dark and light. `?theme=dark|light` and `?paint=<scheme>` apply before first
+paint, `scripts/eyes.mjs` serves `web/dist` with the `.mjs` MIME the community
+page needs, and the `web` CI job runs `eyes:gate` plus `eyes:check` and uploads
+hidden candidates on failure. CI caught two integration issues: hosted runners
+default to subpixel font rasterization, now pinned by `labs/.eyes/fonts.conf`
+through `FONTCONFIG_FILE`, and native buttons kept the UA font, now
+`font-family: inherit`. Docs: `docs/VISUAL.md`. Upstream `.mjs` MIME fix:
+dhaupin/eyestruct#161 against `staging`, green and clean. T178 is done:
+pgwire connections now own a transaction, `BEGIN`/`START TRANSACTION`,
+`COMMIT`, `ROLLBACK`, savepoints, abort status, and staged reads are real
+instead of no-ops, and transaction-local vector search scans exact staged
+vectors. The HTTP query endpoint rejects transaction statements because it is
+stateless. `docs/SQL.md` and `docs/TRANSACTIONS.md` carry the contract; tests
+cover engine, transaction, pgwire, and HTTP behavior. T179 is done:
+`sql/corpus/postgres/corpus.json` carries 36 golden cases, and
+`python -m experiments.sql_corpus` runs them all against the engine and writes
+`labs/data/sql_corpus_receipt.json`. The dev lane now includes `pg8000`, and
+`tests/test_pgwire_pg8000.py` proves a real Python Postgres driver connects,
+runs transactions and savepoints, sees aborted state, and reads vector
+distances over pgwire. The corpus also found and fixed a direct-engine gap:
+an error inside a transaction now aborts it without waiting for the wire
+layer. T180 is merged at `11d41fc`: the SQL read slice runs inner, left, right,
+full, cross, self, and `USING` joins; derived tables; non-recursive CTEs with
+column aliases; and scalar, correlated, `IN`, and `EXISTS` subqueries. T181
+adds the `pg_catalog` namespace/class/attribute/type/tables compatibility
+views, stable public/table OIDs, and the `pg_table_is_visible`,
+`pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`
+helpers. T182 adds `pg_index`, `pg_constraint`, and `pg_indexes`, plus the
+primary-key index relation and its key attribute in `pg_class`/`pg_attribute`;
+`pg_tables.hasindexes` and `pg_class.relhasindex` are now true. T183 adds
+`RETURNING` to `INSERT`, `UPDATE`, and `DELETE`, including `*`, `table.*`,
+expressions, aliases, and empty results with columns. Returning validation and
+duplicate-key checks run before writes. The committed corpus is 75 cases. T184
+adds the MySQL grammar adapter: backtick/ANSI identifiers, `?` parameters, `#`
+comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`,
+`CONCAT`/`IFNULL`/`NULLIF`, and a 21-case corpus at
+`sql/corpus/mysql/corpus.json`; the wire stays PostgreSQL. The next SQL task is
+the next C7 door, either another Postgres-family grammar or the separate MySQL
+wire protocol; the next product gate remains the durable-host 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -80,7 +193,9 @@ coreforge site and docs cutover are live, with 27 routes, 25 legacy redirects,
 a green production smoke, and `docs.creadev.org/mycelium` serving the new
 docs. The codec registry has
 a scalar-int8 pilot, the Hadamard gate includes a text holdout, and the SQL
-planner and writable PostgreSQL-wire slice are in `mycelium/sql/`. E1 Phase 3
+engine is in `mycelium_ext/adapters/sql/` with wire doors in
+`mycelium_ext/connectors/sql/`. AC13 keeps the core package free of extension
+imports. E1 Phase 3
 and R0 web cutover are complete. T42 real votes/sign-off and T52 roster
 collection are paused behind ADR-53/C1. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
@@ -231,7 +346,7 @@ future hypha work must not reuse the branch name.
 | T81 | Docs/root truth sweep | done | Lane visibility across PRDs/docs/glossary/flows; `SearchSpec` marked identity-only; public default corrected; stale test/task counts fixed |
 | T82 | Codec registry + `scalar-int8` pilot | done | `codec_registry.py` dispatch + `validate_codec`; per-dim int8 with Python/Node golden bytes; snapshot round-trip; `docs/CODECS.md`; not a default lane |
 | T83 | Text holdout for Hadamard | done | 1,071-chunk LSA holdout from repo prose; gate covers digits + outlier + text; text at E8 ceiling, D4 +0.18pt, Hadamard stays opt-in; `labs/reports/T83_TEXT_TRANSFORM_GATE.md` |
-| T84 | PostgreSQL-wire read-only SQL slice | done | `mycelium/sql/`: catalog, parser, executor, pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
+| T84 | PostgreSQL-wire read-only SQL slice | done | SQL engine and pgwire v3; SELECT + payload predicates + vector `<->` + LIMIT/OFFSET + `information_schema`; raw-protocol tests; `docs/SQL.md`; trust auth only |
 | T85 | Live sidecar CI interpreter | done | Node tests probe for an interpreter that can import `numpy` and `mycelium`; PR #55's node job passes |
 | T86 | Default compact lane for 4D | done | issue #45; `MyceliumKV` picks `packed-d4` for compact dimensions that are multiples of 4 but not 8; explicit E8 refusal names the D4 override |
 | T87 | Empty delta sidecar | done | issue #50; zero-byte `.delta` is an empty `MYCD3` journal in Python and Node; tests on both readers |
@@ -295,6 +410,59 @@ future hypha work must not reuse the branch name.
 | T174 | WAL damage visibility and append rollback | done | `read_records(repair=False)` reports a damaged tail with `deferred: true` and leaves the file untouched; `append_records()` truncates a failed write/fsync back to its previous length; `_replace()` cleans its temporary file; `experiments/reliability.py` adds checksum, read-only, and fsync-failure scenarios; stale S5/FINDINGS WAL claims corrected; report `labs/reports/T174_WAL_INTEGRITY.md`; tests `tests/test_wal_integrity.py` |
 | T175 | Coreforge 1.5.1 site and docs update | done | `coreforge` moves from 1.5.0 to 1.5.1; the adopter parity gate now reads `web/src/themes/active.css`, so `coreforge doctor` passes; `package.json`, `package-lock.json`, and `.coreforge/stamp.json` carry 1.5.1; shell `docs/cli.md` and `docs/theme.md` stay omitted; web build passes, docs Jekyll build is CI-only here; report `labs/reports/T175_COREFORGE_151.md` |
 | T176 | Coreforge 1.7.0 site and docs update | done | `coreforge` moves from 1.5.1 to 1.7.0; `poststruct` moves to exact `1.6.0`; the docs lane moves to freestruct `1.6.0`; `check-lock` passes 10 pins; `coreforge doctor` and the 27-route web build pass; shell `docs/shell-cli.md` and `docs/theme.md` are adopted under a Site rig nav section; report `labs/reports/T176_COREFORGE_170.md` |
+| T178 | SQL transactions and savepoints | done | pgwire sessions fork a connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes and commit one `write_batch` frame; `Transaction` now overlays `scan`, `search_with_budget`, `in`, and `len`, and exposes savepoints; `ReadyForQuery` reports `I`/`T`/`E`; errors abort until rollback, and `ROLLBACK TO SAVEPOINT` recovers; HTTP `/v1/query` rejects transactions; docs `docs/SQL.md`, `docs/TRANSACTIONS.md`; tests `tests/test_sql_engine.py`, `tests/test_sql_pgwire.py`, `tests/test_transactions.py`, `tests/test_http_api.py`; report `labs/reports/T178_SQL_TRANSACTIONS.md` |
+| T179 | PostgreSQL dialect corpus and real-client certification | done | 36 golden cases in `sql/corpus/postgres/corpus.json` cover projection, filters, vector order, aggregates, DML, transactions, savepoints, abort state, `EXPLAIN`, and expected SQLSTATE failures; `python -m experiments.sql_corpus` writes `labs/data/sql_corpus_receipt.json`; `pg8000` joins the dev extra and `tests/test_pgwire_pg8000.py` certifies a real Python driver over pgwire; direct `Engine.execute` now aborts a transaction on any statement error; docs `docs/SQL.md`; report `labs/reports/T179_SQL_CORPUS.md` |
+| T180 | SQL joins, subqueries, and CTEs | done | parser and executor support inner/left/right/full/cross/self/`USING` joins, derived tables, non-recursive `WITH` CTEs with column aliases, and scalar/correlated/`IN`/`EXISTS` subqueries; `alias.*`, qualified columns, ambiguity errors, and `EXPLAIN` nested-loop plans; read-only cross-collection catalog tables; nested-loop guard at 1,000,000 pairs; corpus grows to 59 cases with a `tenants` table; `tests/test_sql_c4.py`; report `labs/reports/T180_SQL_JOINS.md`; merged at `11d41fc` |
+| T181 | PostgreSQL `pg_catalog` compatibility views | done | add `pg_namespace`, `pg_class`, `pg_attribute`, `pg_type`, and `pg_tables` views with stable public/table OIDs; add `pg_table_is_visible`, `pg_get_userbyid`, `format_type`, `has_table_privilege`, and `current_schemas`; share type OIDs in `mycelium/adapters/sql/types.py`; corpus grows to 67 cases; tests `tests/test_sql_catalog.py`; merged at `01073db` |
+| T182 | PostgreSQL index and constraint catalogs | done | add `pg_index`, `pg_constraint`, and `pg_indexes`; model the implicit `<table>_pkey` primary-key index with OIDs from `20000` and constraint OIDs from `21000`; `pg_class` lists table and index relations, `pg_attribute` lists index key attributes, and `pg_tables.hasindexes`/`pg_class.relhasindex` are true; corpus grows to 71 cases; tests `tests/test_sql_catalog.py`, `tests/test_pgwire_pg8000.py`; report `labs/reports/T182_SQL_INDEX_CATALOG.md` |
+| T183 | PostgreSQL `RETURNING` | done | add `RETURNING` to `INSERT`, `UPDATE`, and `DELETE`; support `*`, `table.*`, expressions, aliases, and empty results with columns; validate returning expressions and duplicate keys before writing; expose columns over pgwire and HTTP; corpus grows to 75 cases; tests `tests/test_sql_engine.py`, `tests/test_pgwire_pg8000.py`, `tests/test_http_api.py`; report `labs/reports/T183_SQL_RETURNING.md` |
+| T184 | MySQL grammar adapter | done | `mycelium/adapters/sql/dialect.py` selects `postgres` or `mysql`; MySQL accepts backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, and `CONCAT`/`IFNULL`/`NULLIF`; `Engine`, `python -m mycelium.connectors.sql --dialect`, `serve-http --sql-dialect`, and the replica cluster thread the dialect; `sql/corpus/mysql/corpus.json` has 15 cases and writes `labs/data/sql_corpus_mysql_receipt.json`; tests `tests/test_sql_dialects.py`, `tests/test_sql_corpus.py`, `tests/test_http_api.py`; report `labs/reports/T184_SQL_DIALECTS.md` |
+| T185 | Dialect capability contract | done | `Dialect` carries `returning`, function allowlists, and SQLSTATE-to-engine error mapping; MySQL rejects `RETURNING` and PostgreSQL-only functions, and PostgreSQL rejects MySQL-only functions; `VERSION()` is dialect-aware; parser accepts `SET NAMES` / `SET CHARACTER SET` / `SET SESSION|GLOBAL` startup probes; tests `tests/test_sql_dialects.py` |
+| T186 | MySQL wire first slice | done | `mycelium/connectors/sql/mysql_wire_server.py` implements handshake v10, `mysql_native_password` trust auth, `COM_QUERY`, text result sets, OK/ERR/EOF packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`, `COM_SET_OPTION`, multi-statement status flags, and SQLSTATE-to-MySQL error numbers; `python -m mycelium.connectors.sql --wire mysql` defaults to port 3306; `pymysql>=1.1` joins the dev extra; `tests/test_mysql_wire.py`, `tests/test_mysql_pymysql.py`; receipt `labs/data/mysql_wire_receipt.json` (9/9); docs `docs/SQL.md`; report `labs/reports/T186_MYSQL_WIRE.md` |
+| T187 | MySQL wire hardening (C7b) | done | `COM_STMT_PREPARE`/`EXECUTE`/`CLOSE`/`RESET` with typed parameters and binary rows; `COM_FIELD_LIST`; `SHOW VARIABLES`/`COLUMNS`/`FIELDS`/`WARNINGS`; `@@variable`; `information_schema.schemata`; TLS terminates at a proxy; MySQL Connector/Python prepared receipt 6/6; tests `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`, `tests/test_sql_dialects.py`; docs `docs/SQL.md`; report `labs/reports/T187_MYSQL_HARDENING.md`; ADR-58 |
+| SQ0 | SQLite/D1 corpus and unsupported list | done | `sql/corpus/sqlite/corpus.json` (21 cases, 29 steps); `planned.json` (14 features by gate); `unsupported.json` (15 features, 8 never / 7 later); `experiments/sqlite_corpus.py`; receipt `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`; report `labs/reports/SQ0_SQLITE_CORPUS.md` |
+| T188 | Vectorized IVF candidate handoff | done | `D4IVFPQIndex._scan_sorted` returns candidate ids as a NumPy array; `search` maps the whole array through `_decoded_order` in one vectorized operation and keeps the existing rerank/tie order; report `labs/reports/T188_QUERY_HOTPATH.md` |
+| T189 | Build-memory and atomic-flush slice | done | `D4IVFPQIndex.add(..., keep_vectors=False)` and `add_matrix` avoid a retained float32 row copy; `MyceliumKV.flush()` writes `<snapshot>.tmp`, fsyncs, atomically replaces, and removes the temporary file on failure; 1M build peak falls 3321.5 -> 2817.1 MB; report `labs/reports/T189_BUILD_FLUSH.md` |
+| T190 | Vector-shard batching, compact reopen, and streaming build | done | `VectorShardedDB.put_many()` groups by routed shard into one WAL frame per shard, keeps the last duplicate value, and removes a moved key from its old shard; `open()` trusts the recorded compact assignment and still rejects duplicate keys; `experiments/vector_stream_scale.py` builds 1M in 87 s at 2.57 GB peak RSS, writes 118.9 MB, and reads 17.1% of bytes at `nprobe=1`; report `labs/reports/T190_VECTOR_STREAM.md`; receipts `labs/data/vector_stream_1m*.json` |
+| T191 | Reliability slice and 600 s soak | done | the bounded slice runs 17 scenarios, including shared readers, writer-blocks-reader, and snapshot-flush failure; the 600 s soak did 27,476 cycles / 2,649,435 operations with 0 errors, `verify()` true, and RSS 48.8 -> 59.7 MB; report `labs/reports/T191_RELIABILITY.md`; receipt `labs/data/s5_soak_600.json` |
+| T192 | Search-performance regression gate | done | `experiments/search_gate.py` compares two `mycelium-search-perf@1` receipts on the chosen plan (recall, p99, QPS, bytes/query); `search_perf` records `chosen`; `scale-gate.yml` builds a native-off 20k candidate and gates it against `labs/data/search_perf_baseline_20k.json`; report `labs/reports/T192_SEARCH_GATE.md` |
+| T193 | Vectorized D4 batch build | done | `d4.quantize_batch` is batched, `d4.encode_batch` vectorizes small-coordinate keys with a scalar fallback, `D4ProductQuantizer.decode_batch` decodes unique keys per bounded chunk, `D4IVFPQIndex` drops the unused `_lists` build, and `l2` returns NumPy arrays to the candidate scan; 100k build 10.638 s -> 0.556 s (19.1x), search p50 1.476 ms -> 1.348 ms; tests `tests/test_d4.py`; report `labs/reports/T193_D4_BATCH_BUILD.md`; receipt `labs/data/t193_d4_batch_build.json` |
+| T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
+| T196 | SQL adapter review follow-up | done | `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors now pass the engine's `SqlAdapter` object to `parse`/`split_statements` instead of only its `Dialect`, so a custom adapter's grammar hooks are honored end to end; planner helpers keep the `dialect=` keyword while accepting an adapter; regression tests `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`, `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword`; full Python 1166, Node 249, sidecar 29, docs/release/extensions checks pass |
+| T197 | SQL dialect completion (C8) | done | shared parser/executor now covers PostgreSQL `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`; MySQL `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, DDL, JSON1, and windows; SQLite JSON1 `->`/`->>`, `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set; `sql/corpus/{postgres,mysql,sqlite}` pass 83/83, 21/21, 46/46; tests `tests/test_sql_completion.py`; docs `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md` |
+| T202 | SQLite `ATTACH DATABASE` (SQ11) | done | `ATTACH DATABASE '<path>' AS <schema>` opens another Mycelium snapshot read-only; schema-qualified SELECT/joins, attached `sqlite_master`, `PRAGMA table_info`, and `PRAGMA database_list` work; writes/DDL to attached schemas fail `0A000`; `.sqlite`/`.sqlite3`, primary path, reserved/duplicate schemas, missing/invalid files, and ATTACH in a transaction fail closed; D1 and HTTP reject ATTACH; corpus gains `attach-database` (47 cases / 119 steps) and `{extra:<name>}` path placeholders; tests `tests/test_sqlite_attach.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
+| T203 | SQLite `PRAGMA` setters (SQ12) | done | `PRAGMA user_version`, `application_id`, `journal_mode`, `synchronous`, and `foreign_keys` accept write-side assignments, validate values, and persist in `<database>.pragma.json` across reopen; `journal_mode` returns the new mode as a row; read-only stores, transactions, attached schemas, and catalog-only PRAGMAs fail closed; D1 and HTTP treat setters as writes; corpus grows to 48 cases / 129 steps; tests `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`, `tests/test_sql_embedded.py`; report `labs/reports/SQ12_PRAGMA_SETTERS.md` |
+| SQ13 | `synchronous` fsync policy | done | `PRAGMA synchronous` maps to `store.fsync`: `OFF` disables fsync only with `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL`/`FULL`/`EXTRA` keep it on because Mycelium has one durability switch; connection-local; tests `tests/test_sqlite_pragmas.py` |
+| SQ14 | `journal_mode` storage policy | done | `wal` keeps the append/replay WAL and disables snapshot-on-write; `delete`/`memory`/`off` flush and remove the WAL; `truncate`/`persist` flush and leave a zero-byte marker; the mode persists in `<database>.pragma.json` and is reapplied on open; tests `tests/test_sqlite_pragmas.py` |
+| SQ15 | Foreign-key parsing and enforcement | done | `REFERENCES` and `FOREIGN KEY` parse into a persisted catalog, single-column targets must be the parent primary key, `INSERT`/`UPDATE`/`DELETE` enforce `NO ACTION`/`RESTRICT`/`CASCADE`/`SET NULL`/`SET DEFAULT`, and `PRAGMA foreign_key_list|foreign_key_check` work; composite/deferred/non-primary targets fail closed; tests `tests/test_sqlite_foreign_keys.py` |
+| SQ16 | Multi-table relational storage | done | schema v2 stores a `tables` list with per-table key prefixes (`documents` keeps `""`); vectorless tables are allowed for relational parents; `DROP TABLE` and `TRUNCATE` stay table-scoped; v1 schemas still load; `\x1f` is reserved; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_foreign_keys.py`; docs `labs/PRD_SQLITE_PRAGMAS.md` |
+| T201 | In-process SQLite connector (SQ10) | done | `sql.embedded` opens a MyceliumDB, builds Catalog + Engine, and exposes execute/query, explicit transactions, context-managed close, read-only mode, and the one-writer lock with no HTTP or SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
+| T200 | SQLite triggers (SQ9) | done | single-statement `BEFORE`/`AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
+| T199 | SQLite views (SQ8) | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 view DDL is single-statement only; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
+| T198 | SQLite active pipeline and D1 batch transactions (SQ7) | done | SQLite moved from a separate lane to an active dialect pipeline; `sql/corpus/sqlite/planned.json` carried SQ8-SQ11 at SQ7 completion; D1 batches execute in one transaction with rollback on failure and read-your-writes; DDL is single-statement; `experiments.sqlite_http_receipt` passes 11/11; new `sql-dialects` CI job runs PostgreSQL, MySQL, and SQLite corpora together; tests `tests/test_sqlite_http.py`; docs `docs/SQL.md`, `labs/PRD_SQLITE.md`, `labs/DECISIONS.md` ADR-60 |
+| T194 | IVF range-scan distance evaluation | done | `l2.nearest_ranges_arrays` scans contiguous decoded-cell slices with cached row norms and the dot-product distance, avoiding the per-query `N x dim` gather and broadcast temporary; D4/E8 IVF p50 1.551/1.531 ms -> 0.481/0.483 ms (3.22x/3.17x) at 100k x 64D, 200 queries, with identical top-10 order; tests `tests/test_l2.py`, `tests/test_ivf.py`; report `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt `labs/data/t194_ivf_range_scan.json`; PR #101 |
+| T204 | Vectorized packed-codec batch paths | done | `PackedD4Codec`, `PackedE8Codec`, and `PackedResidualE8Codec` batch encode/decode in 8192-vector chunks and stay byte-identical to scalar, including the E8 parity tie; compact `put_many` 2.50 s -> 0.105 s, WAL replay 0.306 s -> 0.063 s, D4-PQ index build 0.897 s -> 0.100 s, E8-PQ 1.408 s -> 0.112 s at 5k-10k x 64D; tests `tests/test_packed.py`, `tests/test_packed_e8.py`, `tests/test_store.py`, `tests/test_e8.py`; report `labs/reports/T204_CODEC_BATCH.md`; receipt `labs/data/t204_codec_batch.json`; merged at `118b7b7` (#104) |
+| T205 | Batched WAL frame encoding | done | `put_many`/`put_many_code` frames build into one `bytearray`, `None` payloads use a shared prefix, and internal records carry NumPy vectors and raw code bytes instead of Python lists and base64; frame bytes are unchanged for all seven operations at `MYCW1` and `MYCW2`; encode 5k x 64D `put_many` 30.05 ms -> 18.64 ms, `put_many_code` 15.00 ms -> 3.47 ms, plain `put_many` 92.0 ms -> 40.8 ms; tests `tests/test_wal.py`, `tests/test_store.py`, `tests/test_write_batch.py`; report `labs/reports/T205_WAL_BATCH.md`; receipt `labs/data/t205_wal_batch.json`; merged at `c01a060` (#105) |
+| T206 | 10M native-wheel sandbox probe | done | published `mycelium-db-native==0.3.0`, `MYCELIUM_NATIVE=on`; 10M synthetic 64D, 8 compact key-hash shards, flat; build wall 420.6 s, snapshot 960.5 MB (96.05 B/vector), search RSS 2.3 GB, recall@10 0.9930, p50 506.03 ms, p99 631.79 ms, 1.74 QPS; `--resume` skips all eight shards and preserves build times; synthetic probe, not the SIFT 10M gate; report `labs/reports/T206_NATIVE_10M_SANDBOX.md`; receipts `labs/data/stream_10m_sandbox.json`, `labs/data/stream_10m_sandbox_resume.json`; merged at `1f2977f` (#106) |
+| T209 | Real 10M corpus ANN probe | in_progress | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108 |
+| T208 | 10M e8ivf Gaussian probe and probe forwarding | done | `search_shards()` now forwards `--nprobe`/`--candidates` to `ivf`/`e8ivf` stores instead of silently using index defaults; 10M synthetic 64D Gaussian, 8 shards, nlist 256, warm, 100 queries: nprobe 8/64/128/256 recall 0.353/0.880/0.975/0.993, p50 11.77/66.21/123.33/185.17 ms, QPS 25.10/10.55/6.60/4.67, RSS ~2.95 GB; nprobe 8 is not competitive; flat f32 remains 0.9930 at 192.77 ms; test `tests/test_stream_scale.py`; report `labs/reports/T208_10M_E8IVF_GAUSSIAN.md`; receipts `labs/data/stream_10m_e8ivf*.json` |
+| T207 | Exact flat index keeps float32 rows | done | `FlatIndex.add()` no longer casts float32 rows to float64; float32/float64 input keeps its dtype, other float kinds become float32, and non-float input stays float64; 2M x 64 synthetic, 50 queries, top-10, p50 100.360 ms -> 39.229 ms (2.558x), matrix 1,024,000,000 B -> 512,000,000 B, top-k ids agree; 10M synthetic rerun p50 506.03 -> 192.77 ms, p99 631.79 -> 304.52 ms, QPS 1.74 -> 3.94, RSS 2,305 -> 1,842 MB at the same 0.9930 recall; test `tests/test_auto_index.py`; harness `experiments/flat_dtype_bench.py`; report `labs/reports/T207_FLAT_F32.md`; receipts `labs/data/t207_flat_dtype.json`, `labs/data/stream_10m_flat_f32.json` |
+| SQ1 | SQLite L0 `SELECT` dialect and corpus pass | done | `SQLITE` dialect in `DIALECTS`; `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and `LIMIT -1`, case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`, `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with `excluded.*`, and `RETURNING`; `python -m experiments.sql_corpus --dialect sqlite` passes 21/21; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`; report `labs/reports/SQ1_SQLITE_SELECT.md` |
+| SQ2 | SQLite DDL and remaining writes | done | `CREATE TABLE [IF NOT EXISTS]` with a `TEXT PRIMARY KEY` and one `BLOB` vector column, `DROP TABLE [IF EXISTS]`, declared `NOT NULL`, and a durable `<database>.schema.json`; SQLite-only and rejected inside transactions; `python -m experiments.sql_corpus --dialect sqlite` passes 26/26; receipts `labs/data/sql_corpus_sqlite_receipt.json`, `labs/data/sqlite_corpus_plan.json`; tests `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ2_SQLITE_DDL.md` |
+| SQ3 | SQLite catalog and connection state | done | `sqlite_master`/`sqlite_schema` list the primary table and implicit `<table>_pkey` index; `rowid` maps to the primary key and stays out of `SELECT *`; `last_insert_rowid()` and `changes()` track the connection; `PRAGMA table_info|index_list|database_list`; SQLite-only and fail-closed for unknown pragmas; `python -m experiments.sql_corpus --dialect sqlite` passes 33/33; tests `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ3_SQLITE_CATALOG.md` |
+| SQ4 | D1-style HTTP endpoints | done | `POST /query` and `POST /execute` plus `/d1/...` and `/v1/d1/...` aliases; always SQLite grammar; D1 envelope with column-keyed `results` and `meta.changes`/`last_row_id`/`changed_db`/`rows_read`/`rows_written`/`size_after`/timings; write scope and read-only rejection; batch, transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` rejected; `python -m experiments.sqlite_http_receipt` passes 7/7; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ4_SQLITE_HTTP.md` |
+| SQ5 | SQLite dynamic affinity and remaining features | done | `mycelium/adapters/sql/sqlite/affinity.py` implements INTEGER/REAL/TEXT/BLOB/NUMERIC affinity; declared types persist in `<database>.schema.json`; SQLite comparisons apply column affinity and storage-class ordering; ordered range predicates fall back to scan; `EXPLAIN QUERY PLAN` returns `id`/`parent`/`notused`/`detail`; D1 batch accepts up to 100 statements (SQ7 adds atomicity); `RETURNING` corpus coverage; `python -m experiments.sql_corpus --dialect sqlite` passes 36/36; tests `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`, `tests/test_sqlite_corpus.py`; report `labs/reports/SQ5_SQLITE_AFFINITY.md` |
+| SQ7 | D1 batch transactions | done | `POST /execute` batches run in one engine transaction; any failure rolls back every statement; later statements read earlier writes; DDL is rejected in batches with `0A000`; single-statement DDL still works; `python -m experiments.sqlite_http_receipt` passes 11/11; tests `tests/test_sqlite_http.py`; report `labs/reports/SQ7_D1_TRANSACTIONS.md` |
+| SQ10 | In-process SQLite connector | done | `sql.embedded` over MyceliumDB + Catalog + Engine; execute/query, explicit transactions, context-managed close, read-only mode, one-writer lock, no HTTP, no SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
+| SQ9 | SQLite triggers | done | single-statement `BEFORE`/`AFTER` triggers for `INSERT`, `UPDATE`, and `DELETE`, with `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, and self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
+| SQ8 | SQLite views | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 accepts view DDL as a single statement and rejects it in a batch; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |
+| AC0 | Connectors/adapters and `/srv` PRD | done | `labs/PRD_CONNECTORS.md` defines engine-side adapters, connectors, principal/schema binding, the connector x adapter matrix, `/srv`, and a typed EFI bridge; links `PRD_INDEX.md` and `labs/README.md`; no code moved yet |
+| AC1-AC8 | Connectors, adapters, `/srv`, EFI, and Julia | done | First SQL-family slice; placement under `mycelium/sql/` was corrected by AC9. `mycelium/srv/` typed EFI registry, Python sidecar `/call` + `srv_contract`, optional `srv/julia/` `l2_topk` spike; PR #102 |
+| AC9 | Engine-level adapters and connectors | done | `mycelium/adapters/` generic `Adapter` registry + `adapters/sql/` (postgres/mysql/sqlite, affinity); `mycelium/connectors/` generic `Connector`/`Principal`/`Binding`/`Session`/`ConnectorSpec` + `connectors/sql/` (pgwire/mysql_wire/d1_http) and adapter-agnostic `http.api`; namespaced ids with aliases; `mycelium/sql/` no longer owns either; matrix receipt regenerated; tests `tests/test_connectors.py`, `tests/test_connector_matrix.py`; PR #103 |
+| AC10 | Engine boundary docs | done | `labs/PRD_CONNECTORS.md` v0.2, `docs/SQL.md`, `AGENTS.md`, `README.md`, `CHANGELOG.md`, `labs/PRD_INDEX.md`, and `labs/TASKS.md` describe top-level adapters/connectors and SQL as a family |
+| AC11 | Retire `mycelium/sql/` | done | SQL dialect, types, parser, planner, catalog, and executor moved to `mycelium/adapters/sql/`; pgwire/MySQL servers, D1, and the runner moved to `mycelium/connectors/sql/`; old package and shim removed; `python -m mycelium.connectors.sql`; guard test `tests/test_sql_layout.py`; all SQL corpora and receipts pass |
+| AC12 | Extension specs, schemas, and docs | done | `schemas/adapter.schema.json`, `connector.schema.json`, and `srv.schema.json`; runtime validation for ids, family prefixes, versions, JSON-safe manifests, ports, bindings, and typed srv args/results; `scripts/check_extensions.py` in CI; guides `docs/EXTENSIONS.md`, `ADAPTERS.md`, `CONNECTORS.md`, `SRV.md`; tests `tests/test_extension_contracts.py` |
+| AC13 | Core and extension package separation | done | `mycelium/` is core only; `mycelium_ext/` owns `adapters/`, `connectors/`, `srv/`, `validation.py`, the JSON HTTP server, and the replica cluster; `mycelium/__init__.py` no longer exports HTTP classes; `serve-http` imports the extension lazily; boundary test `tests/test_sql_layout.py`; full Python, Node, and sidecar suites pass |
 | T161 | GitHub Release object on the tag lane | done | `scripts/release_notes.py` extracts only a dated, non-empty version section and refuses `[Unreleased]`; `release` job has `contents: write`, creates or edits the Release, attaches Python/native/npm/crate artifacts, and is idempotent; dry runs skip it; `tests/test_release_notes.py` |
 | T162 | Post-publish artifact verification | done | `scripts/verify_release.py` compares local artifact hashes with npm, PyPI, native PyPI, and crates.io metadata, requires all four native platforms, and retries for five minutes; `verify` job runs with `always()` and reports each registry; `tests/test_verify_release.py` |
 | T118 | Format and API hardening | done | `ValueError` contract for malformed `MYCS3`/`MYCS4`/`MYCD3`; duplicate-key and manifest range checks; zlib errors normalized; HTTP Content-Length/body/limit/boolean guards; seeded negative corpus; report `labs/reports/T118_HARDENING.md` |
@@ -314,7 +482,7 @@ future hypha work must not reuse the branch name.
 | T104 | Adaptive lane selection | done | `LaneSelector`/`select_lane()` over measured Pareto rows; bytes/recall/MSE/kernel filters; bytes/recall/mse/balanced/latency preferences; index recommendation; CLI `lane-recommend` |
 | T103 | Snapshot branches and time travel | done | `BranchStore` with immutable branch snapshots, parent lineage, `HEAD`, SHA-256 verification, checkout to a new database, delete, and retention GC; CLI `branch`/`branches`/`branch-log`/`branch-checkout`/`branch-delete`/`branch-gc` |
 | T102 | Browser/Node MYCS4 range reader | done | `mycelium-range.js`: `HttpRangeSource` + `RemoteMycs4` on `fetch`/`Uint8Array`/`DataView`; bounded record reads, `If-Match`/ETag checks, optional section verification, CORS test fixture |
-| T101 | SQL planner v1 and `EXPLAIN` | done | `mycelium/planner.py` chooses vector search vs. scan; supported predicates push into the payload index; SQL `EXPLAIN`/`EXPLAIN ANALYZE` reports plan, execution, and `SearchExplain`; `--budget` server flag |
+| T101 | SQL planner v1 and `EXPLAIN` | done | `mycelium/adapters/sql/planner.py` chooses vector search vs. scan; supported predicates push into the payload index; SQL `EXPLAIN`/`EXPLAIN ANALYZE` reports plan, execution, and `SearchExplain`; `--budget` server flag |
 | T100 | HTTP/R2 range reader | done | `HttpRangeSource` with HEAD size discovery, `Range` reads, `If-Match`/ETag checks, and fail-closed handling of ignored ranges; `RemoteSnapshot` reads MYCS4 header/manifest and one record with bounded requests; CLI `remote-info`/`remote-record` |
 | E1 | Engine Phase 0: format spec + conformance harness | done | PRD_ENGINE; `docs/FORMAT.md` and `docs/FORMAT_PLAN.md` frozen; `experiments/conformance` reports 123/123 parity across Python/Node/browser; `labs/reports/conformance_phase0.*`; boundary audit in `labs/reports/e1-format-boundary-audit.md` |
 | E2 | Engine Phase 1: deduplicate the JavaScript codec | done | `shared/codec-core.js`; Node requires it, web build copies it; `tests/codec_shared.test.mjs` + `tests/test_codec_shared.py`; ADR-52 |
@@ -3235,3 +3403,410 @@ the registry publish itself is not exercised without the PyPI bootstrap.
   `check_release.py` 0.2.0; Python 909 passed (23 skipped); Node 247 passed.
 - Next: cut a coreforge release that contains PR #184, consume it, and remove
   `web/public/theme-default.js`.
+
+## 2026-12-12 - T185/T186: MySQL capability contract and wire door
+
+- Dialects: `Dialect` now carries `returning`, a function allowlist, and
+  SQLSTATE-to-engine error mapping. MySQL rejects `RETURNING` and
+  PostgreSQL-only functions; PostgreSQL rejects MySQL-only functions.
+  `SET NAMES`, `SET CHARACTER SET`, and `SET SESSION/GLOBAL` are accepted so
+  MySQL client startup probes succeed.
+- Wire: `mycelium/connectors/sql/mysql_wire_server.py` adds handshake v10,
+  `mysql_native_password` trust auth, `COM_QUERY` text result sets, OK/ERR/EOF
+  packets, `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
+  `COM_SET_OPTION`, multi-statement status flags, and MySQL error numbers.
+  `python -m mycelium.connectors.sql --wire mysql` defaults to port 3306.
+- Evidence: `tests/test_mysql_wire.py` (raw packets), `tests/test_mysql_pymysql.py`
+  (real PyMySQL client), and `python -m experiments.mysql_wire_receipt` writes
+  `labs/data/mysql_wire_receipt.json` at 9/9. PostgreSQL 75/75 and MySQL 15/15
+  grammar corpora still pass.
+- Not done: prepared statements, TLS, compression, `COM_FIELD_LIST`, and full
+  `information_schema` / `SHOW VARIABLES`. Those are the C7b hardening gate.
+- Next: C7b hardening, then SQLite SQ0. MySQL first, SQLite second.
+
+## 2026-12-12 - T187/SQ0: MySQL hardening and SQLite corpus
+
+- T187 (C7b) is done on `hypha/mysql-c7b`. `mycelium/connectors/sql/mysql_wire_server.py` adds
+  `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, `COM_STMT_RESET`,
+  typed parameters, binary rows, `COM_FIELD_LIST`, and the metadata commands.
+  `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`, `SHOW WARNINGS|ERRORS`,
+  `@@variable`, and `information_schema.schemata` work through the shared
+  engine. TLS terminates at a trusted proxy; the door does not advertise
+  `CLIENT_SSL`.
+- Evidence: `tests/test_mysql_wire.py`, `tests/test_mysql_connector.py`,
+  `tests/test_mysql_pymysql.py`, `tests/test_sql_dialects.py`;
+  `python -m experiments.mysql_prepared_receipt` writes 6/6 at
+  `labs/data/mysql_prepared_receipt.json`. The text receipt stays 9/9.
+- Decisions: ADR-58. Prepared statements are in; cursors and long data are
+  no-go; TLS is proxy-only. `mysql-connector-python>=9.0` joins the dev extra.
+- SQ0 is done. `sql/corpus/sqlite/corpus.json` has 21 cases and 29 steps;
+  `planned.json` has 14 features by gate; `unsupported.json` has 15 features
+  (8 never, 7 later). `python -m experiments.sqlite_corpus` writes
+  `labs/data/sqlite_corpus_plan.json`.
+- At SQ0 time the SQLite dialect was not implemented. SQ1 later registered it;
+  no `.sqlite` file is read or written.
+- PR #93 merged to `staging` as `ff2c867`; every CI job and Cloudflare Pages
+  passed.
+- Next: merge SQ1, then SQ2 (DDL and remaining writes). Do not start planned
+  SQLite features without a corpus case.
+
+## 2026-12-12 - SQ1: SQLite L0 SELECT dialect and corpus pass
+
+- PR #93 (T187/SQ0) squash-merged to `staging` as `ff2c867`.
+- `mycelium/adapters/sql/dialect.py` registers `SQLITE` (`sqlite3` alias) with
+  `?`/`?NNN` and named parameters, block comments, `LIMIT offset, count` and
+  `LIMIT -1`, `RETURNING`, ASCII case-insensitive `LIKE`, and a SQLite
+  function allowlist.
+- `mycelium/adapters/sql/parser.py` adds `CASE`/`WHEN`/`THEN`/`ELSE`/`END`,
+  `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
+  `ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...`. The upsert forms are
+  SQLite-only.
+- `mycelium/adapters/sql/executor.py` adds `CASE` evaluation, `typeof()`,
+  `sqlite_version()`, `ifnull()`, and conflict handling with `excluded.*`.
+  `ON CONFLICT` targets must be the primary key. `DO NOTHING` reports
+  `INSERT 0 0`; `DO UPDATE` reports `INSERT 0 1` and works with `RETURNING`.
+- Evidence: `python -m experiments.sql_corpus --dialect sqlite` passes 21/21;
+  PostgreSQL stays 75/75 and MySQL 15/15. `python -m pytest -q` passes 1082.
+  Receipts: `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`.
+- Not done: DDL (`CREATE TABLE`), `sqlite_master`, `rowid`,
+  `last_insert_rowid()`, `changes()`, the small `PRAGMA` set, and D1 HTTP.
+  Those remain SQ2/SQ3/SQ4.
+- PR #95 is open against `staging`; CI is 18 successful, 1 skipped.
+- Next: merge SQ1, then SQ2 (DDL and remaining writes).
+
+## 2026-12-12 - SQ2: SQLite DDL and remaining writes
+
+- `mycelium/adapters/sql/parser.py` adds SQLite-only `CREATE TABLE [IF NOT EXISTS]`
+  and `DROP TABLE [IF EXISTS]`. Columns accept `TEXT`, `VARCHAR(n)`,
+  `INTEGER`, `REAL`, `NUMERIC`, `BOOLEAN`, `JSON`, and `BLOB`; inline or
+  table-level `PRIMARY KEY` and `NOT NULL` are supported.
+- `mycelium/adapters/sql/executor.py` requires one `TEXT PRIMARY KEY` and one `BLOB`
+  vector column, enforces declared `NOT NULL` on `INSERT`/`UPDATE`, and keeps
+  DDL outside transactions. `CREATE TABLE` adopts an inferred schema on the
+  primary collection; a later duplicate fails with SQLSTATE `42P07`.
+  `DROP TABLE` deletes the collection's rows and schema.
+- `mycelium/adapters/sql/catalog.py` persists the declared schema in
+  `<database>.schema.json` and validates it on `Catalog.from_store()`, so an
+  empty table survives a reopen. The sidecar is fail-closed on malformed data
+  or a table-name mismatch.
+- Evidence: `python -m experiments.sql_corpus --dialect sqlite` passes 26/26;
+  PostgreSQL stays 75/75 and MySQL 15/15. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`. Tests:
+  `tests/test_sqlite_ddl.py`, `tests/test_sqlite_corpus.py`. Report:
+  `labs/reports/SQ2_SQLITE_DDL.md`.
+- Not done: `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`, the
+  small `PRAGMA` set, and D1 HTTP. Those remain SQ3/SQ4.
+- PR #96 squash-merged to `staging` as `a599bfe`; all CI jobs and Cloudflare
+  Pages passed.
+- Next: SQ3 (catalog, rowid, and `PRAGMA`).
+
+## 2026-12-12 - SQ3: SQLite catalog and connection state
+
+- `mycelium/adapters/sql/parser.py` adds SQLite-only `PRAGMA name[(table)]` and
+  `PRAGMA name = table`; the PostgreSQL and MySQL dialects reject it.
+- `mycelium/adapters/sql/executor.py` adds `sqlite_master`/`sqlite_schema`, maps
+  `rowid` to the primary key, and tracks `last_insert_rowid()` and `changes()`
+  per engine connection. `rowid` is hidden from `SELECT *` and does not leak
+  into payloads on `UPDATE`.
+- `PRAGMA table_info`, `index_list`, and `database_list` are read-only.
+  Missing tables return no rows; unknown pragmas fail with SQLSTATE `0A000`.
+- `mycelium/adapters/sql/dialect.py` allows the two new functions only in SQLite.
+- Corpus grows to 33 cases / 78 steps and passes 33/33; PostgreSQL stays 75/75
+  and MySQL 15/15. Receipts:
+  `labs/data/sql_corpus_sqlite_receipt.json`,
+  `labs/data/sqlite_corpus_plan.json`. Tests:
+  `tests/test_sqlite_sq3.py`, `tests/test_sqlite_corpus.py`. Report:
+  `labs/reports/SQ3_SQLITE_CATALOG.md`.
+- PR #98 squash-merged to `staging` as `3a6b0fa`; all CI jobs and Cloudflare
+  Pages passed.
+- Next: SQ4 (D1-style HTTP surface).
+
+## 2026-12-15 - SQ4: D1-style SQLite HTTP endpoints
+
+- `mycelium/http_api.py` adds `POST /query` and `POST /execute`, plus
+  `/d1/query`, `/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` aliases.
+  The endpoints always use a SQLite `Engine`, even when `/v1/query` is
+  configured for PostgreSQL or MySQL.
+- Responses use the D1 envelope `{success, errors, messages, result}`. Each
+  page has `results` as column-keyed objects and `meta` with `changed_db`,
+  `changes`, `last_row_id`, `rows_read`, `rows_written`, `size_after`,
+  `duration`, and `timings.sql_duration_ms`. Mycelium text keys mean
+  `last_row_id` is the written key string, or `0` when no insert applied.
+- Writes require `write`/`admin` scope and a writable database. Batch bodies,
+  transactions, `SHOW`, `SET`, `DISCARD`, and `EXPLAIN` are rejected with the
+  D1 error shape. `Engine.last_insert_rowid` and `Engine.changes` expose the
+  connection state used for `meta`.
+- `sql/corpus/sqlite/planned.json` drops the two SQ4 HTTP features; 3 features
+  remain for SQ5. `python -m experiments.sqlite_corpus` reports `next_gate:
+  SQ5`.
+- Evidence: `tests/test_sqlite_http.py` passes 8 tests; PostgreSQL 75/75,
+  MySQL 15/15, SQLite 33/33. `python -m experiments.sqlite_http_receipt`
+  passes 7/7 and writes `labs/data/sqlite_http_receipt.json`. Report:
+  `labs/reports/SQ4_SQLITE_HTTP.md`.
+- PR #99 squash-merged to `staging` as `1853e61`; 18 checks passed; the docs deploy job skipped.
+- Not done: SQ5 dynamic affinity and the remaining planned features.
+- Next: SQ5.
+
+## 2026-12-15 - AC11: retire the SQL package
+
+- Retired `mycelium/sql/`. The shared SQL family implementation now lives in
+  `mycelium/adapters/sql/`: `dialect.py`, `types.py`, `parser.py`, `planner.py`,
+  `catalog.py`, and `executor.py`.
+- Moved `pgwire.py` and `mysql_wire.py` into
+  `mycelium/connectors/sql/pgwire_server.py` and `mysql_wire_server.py`. The
+  connector modules keep the registry wrappers and re-export the servers.
+- Moved `mycelium/sql/__main__.py` to `mycelium/connectors/sql/__main__.py`.
+  The SQL runner is now `python -m mycelium.connectors.sql`.
+- Removed `mycelium/sql/__init__.py` and the `mycelium/sql/affinity.py` shim.
+  Core, test, and experiment imports now point at the new homes.
+- Updated the SQL corpora, D1, MySQL wire, and prepared-statement receipts;
+  `mycelium/sql/` no longer exists in the tree.
+- Next: extract the remaining parser/executor `dialect.name` branches.
+
+
+## 2026-12-15 - AC9: engine-level adapters and connectors
+
+- Moved adapters out of `mycelium/sql/` into `mycelium/adapters/`. The generic
+  `Adapter` contract now carries `id`, `version`, `family`, `capabilities`, and
+  `metadata`; SQL adds `SqlAdapter` with a `Dialect` under `adapters/sql/`.
+- Moved connectors out of `mycelium/sql/` into `mycelium/connectors/`. The
+  generic `Connector`, `Principal`, `Binding`, `Session`, and `ConnectorSpec`
+  no longer import SQL. `connectors/sql/` owns pgwire, mysql_wire, and D1;
+  `connectors/http_api.py` is the adapter-agnostic `http.api` surface.
+- Canonical ids are namespaced (`sql.postgres`, `sql.mysql`, `sql.sqlite`,
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `http.api`) with short aliases.
+- At the AC9 point, `mycelium/sql/` still held the shared grammar, planner,
+  executor, and wire packet code. AC11 later retires it and moves those modules
+  into `mycelium/adapters/sql/` and `mycelium/connectors/sql/`.
+- The connector matrix receipt now records connector and adapter families.
+- Tests: 10 connector/registry tests; 100 targeted SQL/connector tests.
+- Merged as PR #103 (`fe32330`). Next: extract the remaining parser/executor
+  `dialect.name` branches.
+
+
+## 2026-12-15 - AC1-AC8: connectors, adapters, `/srv`, and EFI
+
+- Added the first adapter and connector packages with `Adapter`, registries,
+  and PostgreSQL, MySQL, and SQLite specs. SQLite affinity moved to a named
+  adapter module; `mycelium/adapters/sql/sqlite/affinity.py` is a compatibility import.
+- Added `Principal`, `SchemaBinding`, `Session`, `ConnectorSpec`, registries,
+  and wrappers for `pgwire`, `mysql_wire`, `http_api`, and `d1_http`. D1
+  `/query` and `/execute` moved to a connector mixin; HTTP health and behavior
+  are unchanged. AC9 corrects the package placement.
+- `python -m experiments.connector_matrix` writes
+  `labs/data/connector_matrix.json`; `--check` guards the six supported pairs.
+- Added `mycelium/srv/` with a closed typed `SrvRegistry`/EFI surface. The
+  Python Vant sidecar serves `/call`, reports `srv_contract`, and lists its
+  function manifest. Reserved names such as `eval` are rejected with 403.
+- Added `srv/CONTRACT.md`, `srv/efi/`, `srv/python/`, and the optional
+  `srv/julia/` sidecar. Julia mirrors `l2_topk`; it is not a base dependency.
+- Tests: 90 targeted SQL/connector tests; sidecar 29/29; matrix check current.
+- Not done: parser/executor `dialect.name` branches are still in place; moving
+  them behind adapter methods is follow-on work.
+- Merged as PR #102 (`faf8d34`). Next: extract the remaining dialect branches.
+
+
+## 2026-12-15 - T194: IVF range-scan distance evaluation
+
+- `l2.nearest_ranges_arrays()` evaluates selected contiguous IVF cell ranges
+  with `norm - 2 * row @ query + query_norm` instead of gathering rows and
+  broadcasting a subtraction. It returns positions into the concatenated
+  ranges; `D4IVFPQIndex._range_ids` maps them back to global row ids.
+- `D4IVFPQIndex` caches decoded row norms once per decoded matrix. The cache is
+  cleared on `fit`, `add`, `load_state`, decoded reorder, and q8 release. The
+  range path starts at 8,192 scanned rows, so small-corpus tie behavior and
+  tests stay exact. The native q8 path is unchanged.
+- Evidence: 100k x 64D synthetic clusters, native off, 200 queries, median of
+  three runs. D4-IVF p50 1.551 -> 0.481 ms, p99 1.875 -> 0.631 ms, QPS 647.7 ->
+  2,054.9. E8-IVF p50 1.531 -> 0.483 ms, p99 1.870 -> 0.684 ms, QPS 658.8 ->
+  2,042.8. All 200 D4 and 200 E8 top-10 lists match T193 in set and order.
+- Tests: 1103 Python (23 skipped), 247 Node. New coverage in `tests/test_l2.py`
+  and `tests/test_ivf.py`. Receipt: `labs/data/t194_ivf_range_scan.json`.
+  Report: `labs/reports/T194_IVF_RANGE_SCAN.md`. PR #101.
+- Not done: native q8 range scan; SIFT1M or 10M gate. The synthetic result is
+  a hot-path measurement, not a scale claim.
+- Next: merge this perf lane, then continue with the engine/search backlog.
+
+## 2026-12-15 - SQ5: SQLite dynamic affinity and remaining features
+
+- `mycelium/adapters/sql/sqlite/affinity.py` applies the SQLite affinity rules. INTEGER,
+  REAL, and NUMERIC convert only whole numeric text; non-numeric text stays
+  text. INTEGER and NUMERIC collapse lossless reals. TEXT converts numbers and
+  booleans; BLOB leaves the value alone.
+- `Column.declared_type` preserves `VARCHAR(255)` and `DECIMAL(10,2)` across
+  `<database>.schema.json`. `PRAGMA table_info` and `sqlite_master.sql` use the
+  original declaration. Old schema files without the field still load.
+- SQLite comparisons apply column affinity and order NULL, numeric, text, and
+  blob storage classes. Ordered range predicates are not pushed into the
+  numeric payload index; they use an exact scan.
+- `EXPLAIN QUERY PLAN` is SQLite-only and returns `id`, `parent`, `notused`,
+  and `detail` rows. PostgreSQL and MySQL reject it.
+- D1 `/query` and `/execute` accept a JSON array batch of up to 100 statements.
+  Batch execution is sequential and has no atomicity claim.
+- `sql/corpus/sqlite/planned.json` is empty; `unsupported.json` has 14
+  features (6 later / 8 never). The corpus is 36 cases and 92 steps.
+- Evidence: PostgreSQL 75/75, MySQL 15/15, SQLite 36/36; D1 receipt 8/8;
+  `tests/test_sqlite_affinity.py` passes 7 tests. Report:
+  `labs/reports/SQ5_SQLITE_AFFINITY.md`.
+- Not done: the explicitly unsupported SQLite features.
+- Next: SQ5 is merged. Decide whether to open a new corpus-backed SQLite
+  subset or move to another lane.
+
+## 2026-12-15 - AC0: connectors, adapters, and `/srv` PRD
+
+- Added `labs/PRD_CONNECTORS.md`. It separates engine-side adapters (dialect
+  semantics) from connectors (protocol, principal, schema binding, session) and
+  adds an optional `/srv` contract for sidecars and a typed EFI surface.
+- Recorded the connector x adapter matrix: `pgwire` x postgres,
+  `mysql_wire` x mysql, `d1_http` x sqlite, and the partial generic HTTP
+  surface. SQLite file/embedded remains a no-go until a separate PRD.
+- Added AC0-AC8. AC1 is the first code slice: package scaffolds, thin
+  protocols, registries, and re-exports with no behavior change. AC9 later
+  corrects the package placement to the engine root.
+- Julia is a candidate optional `/srv` runtime, not a base dependency. The
+  first spike must expose one typed function and compare against a Python
+  golden vector.
+- Linked the PRD from `PRD_INDEX.md` and `labs/README.md`.
+- Not done: no code moved; no new dependency; no auth/TLS work.
+- Next: AC1 scaffold.
+
+
+## 2026-12-15 - AC12: extension specs, schemas, and docs
+
+- `mycelium/adapters/base.py`, `mycelium/connectors/base.py`, and
+  `mycelium/srv/contract.py` now validate at construction or registration:
+  namespaced ids, family prefixes, versions, JSON-safe manifests, capability
+  flags, ports, bindings, and typed srv args/results.
+- `mycelium/validation.py` is the shared finite JSON-tree check. The srv
+  registry validates `input_schema` before the handler and `output_schema`
+  after it; bad input is `EFI_BAD_ARGUMENT` (400) and bad output is
+  `EFI_BAD_OUTPUT` (500).
+- `schemas/adapter.schema.json`, `schemas/connector.schema.json`, and
+  `schemas/srv.schema.json` are the machine-readable manifests.
+  `scripts/check_extensions.py` validates the built-ins and runs in CI.
+- Guides: `docs/EXTENSIONS.md` routes the three surfaces;
+  `docs/ADAPTERS.md`, `docs/CONNECTORS.md`, and `docs/SRV.md` give the
+  contracts, examples, gates, and no-gos.
+- Evidence: `tests/test_extension_contracts.py` covers accepted and rejected
+  manifests plus the schema gate; `python scripts/check_extensions.py` reports
+  3 adapters, 4 connectors, and 1 srv manifest.
+- Not done: no external adapter/connector package, no signing/registry service,
+  and no auth/TLS claim.
+- Next: extract the remaining parser/executor `dialect.name` branches behind
+  `SqlAdapter` methods.
+
+
+## 2026-12-15 - AC13: separate the core and extension packages
+
+- `mycelium/` is now the core package only: DB, store, codecs, geometry,
+  replication, sharding, and the public `MyceliumDB` surface.
+- `mycelium_ext/` is the optional extension package: `adapters/`,
+  `connectors/`, `srv/`, shared `validation.py`, `connectors/http_api_server.py`,
+  and `connectors/http_replicas.py`.
+- `mycelium/__init__.py` no longer exports `HttpApiServer`,
+  `HttpReplicaCluster`, or `ReplicaError`. Import them from
+  `mycelium_ext.connectors.http_api` or
+  `mycelium_ext.connectors.http_replicas`.
+- `mycelium/cli.py` imports extension classes only inside `cmd_serve_http`.
+  The SQL dialect choices are a stable tuple, so `import mycelium.cli` does not
+  load the extension package.
+- The Vant sidecar imports `mycelium_ext.srv`; `srv/efi/registry.py` does the
+  same.
+- Boundary tests: `tests/test_sql_layout.py` asserts `mycelium.adapters`,
+  `mycelium.connectors`, and `mycelium.srv` do not exist, and a subprocess
+  asserts `import mycelium` does not load `mycelium_ext`.
+- Evidence: 1162 Python tests pass, 249 Node tests pass, 29 sidecar tests pass,
+  and `python scripts/check_extensions.py` reports 3 adapters, 4 connectors,
+  and 1 srv manifest.
+- Not done: no separate distribution artifact for `mycelium_ext`; it ships in
+  the same wheel but is never imported by core.
+- Next: extract the remaining parser/executor `dialect.name` branches behind
+  `SqlAdapter` methods.
+
+
+## 2026-12-15 - T195: SQL adapter dialect behavior extraction
+
+- `SqlAdapter` now owns dialect behavior hooks: named-parameter prefixes,
+  CREATE/DROP/PRAGMA/EXPLAIN QUERY PLAN/INSERT OR/ON CONFLICT gates, rowid and
+  `sqlite_master` handling, negative LIMIT, type coercion, comparison, IN,
+  BETWEEN, MySQL system variables and SHOW surfaces, version text, and SQLite
+  payload-range pushdown.
+- `MySQLAdapter` and `SQLiteAdapter` are the concrete subclasses. The generic
+  `SqlAdapter` keeps PostgreSQL defaults.
+- `parser.py`, `planner.py`, and `executor.py` call adapter methods instead of
+  `dialect.name`. `dialect.name` remains only in user-facing error text.
+- SQLite comparison and coercion helpers moved to
+  `mycelium_ext/adapters/sql/sqlite/affinity.py`; MySQL variables moved to
+  `mycelium_ext/adapters/sql/mysql.py`.
+- Evidence: `tests/test_sql_dialects.py` adds adapter hook and adapter-object
+  parser tests; targeted SQL suite 100 passed; PostgreSQL corpus 75/75, MySQL
+  15/15, SQLite 36/36; D1 receipt 8/8; `scripts/check_extensions.py` reports
+  3 adapters, 4 connectors, and 1 srv manifest.
+- Not done: no second SQL family; no SQLite file-format claim.
+- Next: run the full Python, Node, and sidecar suites, then continue the
+  compatibility gaps in `labs/PRD_COMPATIBILITY.md`.
+
+## 2026-12-15 - T196: SQL adapter review follow-up
+
+- Reviewed the T195 adapter extraction against the merged tree. The extraction
+  itself is sound for the three built-ins: coercion, comparison/IN/BETWEEN,
+  rowid, `sqlite_master`, negative LIMIT, system variables, SHOW surfaces, and
+  payload-range pushdown all match the pre-refactor behavior.
+- Found one end-to-end gap: `Engine.execute`/`describe` parsed with
+  `self.dialect`, and the wire/HTTP doors pre-parsed with `engine.dialect`.
+  A custom `SqlAdapter` subclass could therefore expose a grammar hook that the
+  executor honored but the parser never saw. The engine now parses with
+  `self.adapter`, and the pgwire, MySQL, D1, and HTTP query doors pass
+  `engine.adapter`. Planner helpers keep the `dialect=` keyword for callers and
+  resolve either a dialect name or an adapter object.
+- Evidence: `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`
+  proves a SQLite adapter that disables `CREATE TABLE` is rejected through
+  `Engine.execute` and `Engine.describe`;
+  `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword` proves the
+  planner compatibility path. Full Python 1166 passed, Node 249 passed, sidecar
+  29 passed, `check_docs.py`, `check_release.py`, `check_extensions.py`, and
+  `git diff --check` pass.
+- Not done: no change to the three built-in adapters' semantics; no new
+  connector; no second SQL family.
+- Next: explore `labs/PRD_COMPATIBILITY.md` and continue closing compatibility
+  gaps.
+
+
+## 2026-12-16 - SQ13-SQ16: functional SQLite PRAGMAs and foreign keys
+
+Recovered the interrupted SQLite round and finished the behavior behind the
+SQ12 setters.
+
+- `synchronous` now maps to `store.fsync`. `OFF` requires
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+  Mycelium has one durability switch. `FULL` and `EXTRA` stay on.
+- `journal_mode` now selects the WAL/snapshot policy. `wal` keeps the
+  append/replay WAL; `delete`, `memory`, and `off` flush and remove the WAL;
+  `truncate` and `persist` leave a zero-byte marker. The mode is persisted in
+  `<database>.pragma.json` and reapplied on open.
+- `foreign_keys` now parses `REFERENCES` and table-level `FOREIGN KEY`, stores
+  the constraint in the catalog, and enforces `INSERT`, `UPDATE`, and `DELETE`.
+  Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+  `SET DEFAULT` (currently `NULL`). `PRAGMA foreign_key_list` and
+  `PRAGMA foreign_key_check` are implemented.
+- Multi-table storage is the prerequisite: schema version 2 stores a `tables`
+  list, the original `documents` table keeps prefix `""`, and new tables use
+  `<name>\x1f`. Vectorless relational tables are allowed; version 1 schemas
+  still load. `DROP TABLE` and `TRUNCATE` stay table-scoped.
+- Composite, deferred, non-primary-key targets, `MATCH` semantics, and
+  `ON UPDATE` actions fail closed or remain follow-ups. Attached databases stay
+  read-only.
+- Evidence: `tests/test_sqlite_pragmas.py` 11 passed,
+  `tests/test_sqlite_foreign_keys.py` 15 passed, focused SQL suite 78 passed,
+  full Python suite 1253 passed, SQLite corpus 48/48, and the SQLite plan now
+  reports 16 implemented features.
+  Durable contract: `labs/PRD_SQLITE_PRAGMAS.md`; report:
+  `labs/reports/SQ13_PRAGMA_SEMANTICS.md`; ADR-61.
+- Not done: no full SQLite `PRAGMA` parity, no rollback-journal byte parity, no
+  composite/deferred foreign keys, no `ON UPDATE` actions, and no writable
+  attached databases.
+- Next: run the full Python/Node/sidecar checks, then decide whether `ON UPDATE`
+  and column defaults are worth adding. Do not silently change an existing
+  collection's lane or schema prefix.

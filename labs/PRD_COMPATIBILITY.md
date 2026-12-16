@@ -1,10 +1,12 @@
 # PRD - SQL and dialect compatibility
 
 **Version:** 0.1 draft
-**Status:** active; C0-C3 and C6 are done for the single-table slice. Aggregates
-and `GROUP BY` are done; joins, subqueries, CTEs, SQL savepoints, and the full
-catalog remain open.
-**Updated:** 2026-12-14
+**Status:** active; C0-C7c and the C8 completion pass are done for the
+documented subset. PostgreSQL `pgwire`, the MySQL grammar adapter and wire
+door, prepared statements, the field-list/metadata surface, the SQLite/D1
+lane, and the remaining grammar/DDL gaps are shipped. Stage 2
+(Supabase/PostgREST HTTP) is explicitly not started.
+**Updated:** 2026-12-12
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -12,17 +14,62 @@ catalog remain open.
 
 ## Agent brief
 
-- **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. Stage 2 is a
-  Supabase-style HTTP surface. SQLite is a separate lane in `PRD_SQLITE.md`.
-- **Start here:** C5 SQL transactions/savepoints, or the C7 dialect corpus.
-  L0/L1, `pgwire`, aggregates, the planner, and the stage-2 JSON HTTP surface
-  are live.
-- **Do not:** claim native Supabase/RDS beyond the tested single-table slice;
-  implement SQLite here; add joins or savepoints without a corpus.
-- **Done when:** a Postgres client can connect, run the documented single-table
-  queries, and introspect the catalog, with results matching the native API.
-- **Blocked by:** nothing for C5/C7; the remaining work is a corpus and tests.
+- **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
+  grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
+  `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
+- **Start here:** C8 is closed. It adds PostgreSQL `ON CONFLICT`, DDL,
+  `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `TRUNCATE`, `ILIKE`, `DISTINCT ON`,
+  JSON1 operators, window functions, and aggregate `FILTER`; MySQL
+  `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, DDL, and
+  `AUTO_INCREMENT`; and SQLite JSON1 operators, `WITHOUT ROWID`,
+  `AUTOINCREMENT`, window functions, savepoints, and the documented extra
+  `PRAGMA` set. The committed corpora are `sql/corpus/postgres/corpus.json`
+  (83 cases), `sql/corpus/mysql/corpus.json` (21 cases), and
+  `sql/corpus/sqlite/corpus.json` (48 cases); the MySQL wire receipts are
+  `labs/data/mysql_wire_receipt.json` and
+  `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
+  `pg_catalog` compatibility views are gated by the PostgreSQL corpus.
+- **Do not:** claim full MySQL protocol parity; claim native Supabase/RDS
+  beyond the tested single-table slice; start the Supabase/PostgREST stage 2;
+  add a dialect feature that the corpus cannot prove; terminate TLS in the
+  MySQL door.
+- **Done when:** a real MySQL client can connect, run the documented reads and
+  writes, use prepared statements and metadata probes, receive MySQL error
+  numbers, and pass both wire receipts; the MySQL grammar corpus, the
+  PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
+  PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; the SQLite plan now carries 0
+  planned features, 17 implemented features, and 5 non-goals.
+- **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
+  SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
+  DATABASE`), SQ12 (durable `PRAGMA` setters), and SQ13-SQ16 (functional
+  `journal_mode`/`synchronous`/`foreign_keys`, foreign-key enforcement, and
+  multi-table storage) are done. Keep PostgreSQL, MySQL, and SQLite corpora
+  green together in CI.
 - **Read next:** `PRD_INDEX.md`, `PRD_SQLITE.md`, `TASKS.md`.
+
+## Completion scope
+
+This pass closed the remaining in-scope grammar and DDL gaps for the three
+committed dialects. It does not start Stage 2.
+
+- **PostgreSQL:** `INSERT ... ON CONFLICT` for the primary key, `CREATE TABLE`,
+  `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`,
+  `TRUNCATE`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, and
+  aggregate `FILTER`. The existing `pgwire`, `pg_catalog`, `information_schema`,
+  joins, subqueries, CTEs, transactions, and `RETURNING` behavior stays green.
+- **MySQL:** `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+  `INSERT IGNORE`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX`,
+  `ALTER TABLE ADD COLUMN`, `TRUNCATE`, `AUTO_INCREMENT`, JSON1 operators,
+  and window functions. The existing grammar corpus and both wire receipts stay
+  green.
+- **SQLite/D1:** JSON1 `->` and `->>` operators plus the documented JSON
+  functions, `WITHOUT ROWID`, `AUTOINCREMENT` for an integer primary key,
+  window functions, SQLite savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`,
+  and the documented read-only `PRAGMA` additions. No SQLite file format is
+  read or written.
+- **Explicitly out of scope:** Supabase/PostgREST HTTP, Auth/RLS/Realtime/
+  Storage, Redshift/Athena/Spark, full MySQL protocol parity, SQLite file-format
+  compatibility, and a second storage engine.
 
 ## Thesis
 
@@ -54,12 +101,12 @@ SQL is the first door.
 
 | Level | Surface | Status |
 | --- | --- | --- |
-| L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | first target |
+| L0 | single-table `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, parameters | done |
 | L1 | `INSERT`, `UPDATE`, `DELETE`, schema/catalog, aggregates, group by, `SELECT DISTINCT` | done for the single-table SQL slice; online schema migration remains |
-| L2 | joins, subqueries, CTEs, `EXPLAIN` | later |
-| L3 | transactions and savepoints within one shard | later |
-| L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire later | after L1 |
-| L5 | full SQL standard, stored procedures, triggers, foreign keys | not planned |
+| L2 | joins, subqueries, CTEs, `EXPLAIN` | done for nested-loop joins, derived tables, non-recursive CTEs, and scalar/`IN`/`EXISTS` subqueries; index-aware joins remain |
+| L3 | transactions and savepoints within one shard | done for PostgreSQL and MySQL wire connections and the SQLite executor; HTTP stays stateless |
+| L4 | PostgreSQL `pgwire` (stage 1 gate); MySQL wire; SQLite D1 HTTP | PostgreSQL done; MySQL handshake, text/binary results, prepared statements, `COM_FIELD_LIST`, and small metadata surface done; SQLite D1 `/query`/`/execute` done with atomic batches; TLS at the proxy |
+| L5 | full SQL standard, stored procedures, foreign keys | not planned for PostgreSQL/MySQL; SQLite triggers are SQ9 and single-column/composite foreign keys are SQ15/SQ20 |
 
 Each level is a contract. Do not advertise L2 because the parser accepts a
 query; advertise only what the planner and executor can run correctly.
@@ -71,9 +118,9 @@ are independent features, not prerequisites for a connection.
 ## Decision: PostgreSQL first
 
 Stage 1 is PostgreSQL/Aurora/RDS: SQL text plus `pgwire`. Stage 2 is a
-Supabase-style HTTP surface. SQLite is a **separate lane** in
-[PRD_SQLITE.md](PRD_SQLITE.md), not a phase of this PRD. See `DECISIONS.md`
-ADR-48 and ADR-49.
+Supabase-style HTTP surface. SQLite is now an **active dialect lane** in
+[PRD_SQLITE.md](PRD_SQLITE.md), alongside PostgreSQL and MySQL, not a separate
+product. See `DECISIONS.md` ADR-48, ADR-49, and ADR-60.
 
 The sequence matters:
 
@@ -81,26 +128,41 @@ The sequence matters:
 2. Writes, filters, vector search, and `EXPLAIN`.
 3. `pgwire`, `pg_catalog`, and `information_schema`; this is the gate for
    claiming native RDS/Supabase-direct compatibility.
-4. Joins, subqueries, and transactions for the Postgres subset. Aggregates and
-   `GROUP BY`/`HAVING` are in the single-table slice.
+4. Joins, subqueries, and transactions for the Postgres subset. Aggregates,
+   `GROUP BY`/`HAVING`, joins, derived tables, non-recursive CTEs, and
+   scalar/`IN`/`EXISTS` subqueries are done; index-aware joins remain.
 5. Supabase-style HTTP stage 2, after the Postgres door is credible.
 6. Additional Postgres-family surfaces and dialects.
 
-SQLite is not abandoned. It is a separate concern with its own PRD, corpus, and
-release gate. "SQLite compatibility" means dialect and API compatibility, not
-reading or writing the SQLite file format.
+SQLite is not a side project. It has its own PRD, corpus, and release gate, and
+it runs in the same CI pipeline as PostgreSQL and MySQL. "SQLite compatibility"
+means dialect and API compatibility, not reading or writing the SQLite file
+format.
 
 ## Dialects
 
 | Dialect | Why | First use |
 | --- | --- | --- |
-| SQLite | embedded/local, Cloudflare D1, single-file mental model | separate lane: `PRD_SQLITE.md` |
+| SQLite | embedded/local, Cloudflare D1, single-file mental model | active lane: `PRD_SQLITE.md`; SQ0-SQ20 done |
 | PostgreSQL | server and tooling ecosystem; AWS RDS/Aurora; Supabase | primary target |
-| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | later |
+| MySQL/MariaDB | broad hosting compatibility; AWS RDS/Aurora | grammar adapter and wire door live; prepared statements certified |
 | Redshift | AWS warehouse SQL | later |
 | Athena/Trino | AWS federated/read-only SQL over S3 | later |
 | Spark SQL | AWS Glue/EMR analytics | later |
 | PartiQL | DynamoDB item queries | separate door, not SQL |
+
+### Adapter contract
+
+`mycelium_ext/adapters/sql/dialect.py` is the only dialect switch. A `Dialect` changes
+tokenizer and parser behavior, not storage: identifier quotes, parameter
+markers, comments, string escapes, `LIMIT` spelling, and a small function and
+statement allowlist. The `Engine`, catalog, planner, WAL, and snapshot stay
+shared.
+
+A dialect ships only with a committed corpus under `sql/corpus/<dialect>/` and
+a receipt under `labs/data/`. The corpus must cover reads, writes, parameters,
+and an expected failure. A grammar adapter does not imply wire-protocol or
+SQLSTATE parity; those are separate gates.
 
 ### AWS
 
@@ -111,11 +173,22 @@ and `pgwire` unlocks existing clients and tools.
 Recommended order:
 
 1. PostgreSQL (Aurora/RDS) — SQL text and, later, `pgwire`.
-2. MySQL/MariaDB (Aurora/RDS) — dialect adapter later.
+2. MySQL/MariaDB (Aurora/RDS) — grammar adapter, wire door, and prepared
+   statements done; TLS terminates at a proxy.
 3. Redshift — warehouse SQL; PostgreSQL-derived but not identical.
 4. Athena/Trino — read-only federated SQL over S3; separate connector.
 5. Spark SQL (Glue/EMR) — batch/analytics; later.
 6. PartiQL (DynamoDB) — not SQL; a separate door, not part of this PRD.
+
+Product sequence now: **PostgreSQL, MySQL, and SQLite are all active**. The
+MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
+C7b hardening is done (T187): prepared statements, the TLS proxy policy,
+`COM_FIELD_LIST`, and a small `information_schema` / `SHOW VARIABLES` surface.
+The SQLite/D1 lane passes its 48-case corpus and the 11-check D1 receipt; SQ7
+atomic batches, SQ8 views, SQ9 triggers, SQ10 in-process connector, SQ11
+`ATTACH DATABASE`, SQ12 durable `PRAGMA` setters, and SQ13-SQ16 functional
+PRAGMA/foreign-key semantics are done.
+Redshift, Athena, and Spark stay behind the three active dialects.
 
 Before we commit to AWS compatibility, decide:
 
@@ -279,7 +352,7 @@ The planner must answer:
 | Time | timestamp type, timezone, formatting |
 | Vector | dimension, metric, normalization, NULL vectors |
 | Transactions | autocommit only, batch transactions, or savepoints |
-| Joins | nested loop first, hash join later, or no joins in v1 |
+| Joins | nested loop first, hash join later, or no joins in v1 | nested loop with a 1,000,000-pair guard; hash/index-aware joins later |
 | Aggregates | exact only, or approximate for large sets |
 | Errors | SQLSTATE-like codes or Mycelium errors |
 | Limits | max query size, max result size, max vector k |
@@ -328,7 +401,10 @@ corpus. Do not let stage 2 delay `pgwire`.
 - SQLite dialect or file-format work in this PRD; see `PRD_SQLITE.md`.
 - Full Supabase platform parity (Auth, RLS, Realtime, Storage) unless stage 2
   explicitly approves it.
-- MySQL, Redshift, Athena, or Spark in stage 1.
+- Full MySQL protocol parity: compression, server-side cursors, long data,
+  in-process TLS, and the full `information_schema` / `SHOW VARIABLES` surface
+  remain out of scope.
+- Redshift, Athena, or Spark in stage 1. They stay behind MySQL and SQLite.
 - Stored procedures, triggers, foreign keys, and user-defined functions.
 - Multi-writer or cross-shard transactions.
 - A general-purpose relational optimizer.
@@ -337,7 +413,15 @@ corpus. Do not let stage 2 delay `pgwire`.
 
 ## Compatibility testing
 
-- A golden query corpus per dialect.
+- A golden query corpus per dialect. The PostgreSQL corpus is committed at
+  `sql/corpus/postgres/corpus.json` and runs with
+  `python -m experiments.sql_corpus`; the MySQL corpus is at
+  `sql/corpus/mysql/corpus.json` and runs with
+  `python -m experiments.sql_corpus --dialect mysql`.
+- A wire receipt per protocol door. `python -m experiments.mysql_wire_receipt`
+  runs the real PyMySQL client against a temporary database and writes
+  `labs/data/mysql_wire_receipt.json`. The receipt is separate from the
+  grammar corpus so a protocol regression cannot hide behind a grammar pass.
 - `sqllogictest`-style cases where applicable.
 - Parser fuzz tests for malformed SQL.
 - Planner tests for filter pushdown and vector index choice.
@@ -352,14 +436,17 @@ The compatibility claim is the test corpus, not the parser's grammar.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done |
+| C0 | PostgreSQL-first decision; collect Supabase/RDS query corpus | done; corpus committed at `sql/corpus/postgres/corpus.json` |
 | C1 | parser, catalog, read-only PostgreSQL single-table `SELECT` | done |
 | C2 | writes, filters, vector search, `EXPLAIN` | done |
-| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice |
-| C4 | aggregates, group by, joins, subqueries, CTEs | aggregates and `GROUP BY` done; joins/subqueries/CTEs open |
-| C5 | transactions/savepoints within one shard | open; the Python transaction API exists, SQL savepoints do not |
-| C6 | Supabase-style HTTP stage 2 | done as the JSON HTTP API |
-| C7 | additional Postgres-family surfaces and dialects | later |
+| C3 | `pgwire`, `pg_catalog`, `information_schema`; native-compat gate | done for the tested slice; namespace/class/attribute/type/tables/index/constraint/indexes views added |
+| C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
+| C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
+| C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
+| C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
+| C7c | SQLite/D1 lane | done: 48/48 corpus, D1 HTTP 11/11, SQ0-SQ20 complete in `PRD_SQLITE.md` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
 
 ## Open questions
 
@@ -368,18 +455,51 @@ The compatibility claim is the test corpus, not the parser's grammar.
 2. Are Auth, RLS, Realtime, and Storage out of scope for stage 2?
 3. Which AWS service is the first real deployment target: Aurora PostgreSQL or
    RDS PostgreSQL?
-4. Which Postgres client is the first certification target: `psql`, a Python
-   driver, a Node driver, or an ORM?
+4. ~~Which Postgres client is the first certification target: `psql`, a Python
+   driver, a Node driver, or an ORM?~~ Resolved: `pg8000` is the first Python
+   driver in the dev test lane; `psql` and ORM certification remain open.
 5. Is the first interface HTTP SQL, an SDK, or a CLI?
 6. What type system do we expose: strict Postgres types or a smaller set?
 7. Which vector syntax is canonical?
-8. Are joins required for the first release?
-9. Are transactions required, or is autocommit enough?
-10. Where does the catalog live?
+8. ~~Are joins required for the first release?~~ Resolved: the documented
+   nested-loop join, derived-table, CTE, and subquery subset is in the C4
+   corpus. Index-aware joins remain a later optimization.
+9. ~~Are transactions required, or is autocommit enough?~~ Resolved: pgwire
+   sessions support transactions and savepoints; the HTTP query endpoint stays
+   stateless and uses the transaction write endpoint instead.
+10. ~~Where does the catalog live?~~ Resolved: it is derived from the local
+    `Catalog` and exposed through `information_schema` and the `pg_catalog`
+    compatibility views. Index and constraint metadata is the implicit
+    primary-key index and constraint; additional index types remain open.
+11. ~~Which MySQL wire features are required before SQLite SQ0?~~ Resolved:
+    prepared statements, `COM_FIELD_LIST`, and a small metadata surface are in;
+    TLS terminates at a proxy; cursors and long data are no-go.
 
 ## Success definition
 
-A user can write a familiar single-table SQL query with a vector `ORDER BY`,
-filter on payload fields, and get the same result as the native API. The query
-plan shows the Mycelium index and lane. Unsupported SQL fails clearly. A
-documented dialect corpus proves the compatibility claim.
+A user can write a familiar SQL query with a vector `ORDER BY`, payload
+filters, and the documented join/subquery/CTE subset, and get the same result
+as the native API. The query plan shows the Mycelium index and lane. Unsupported
+SQL fails clearly. A documented dialect corpus proves the compatibility claim:
+
+```bash
+python -m experiments.sql_corpus
+# postgres corpus: 83/83 passed, 0 failed
+python -m experiments.sql_corpus --dialect mysql
+# mysql corpus: 21/21 passed, 0 failed
+python -m experiments.mysql_wire_receipt
+# mysql wire: 9/9 passed, 0 failed
+python -m experiments.mysql_prepared_receipt
+# mysql prepared: 6/6 passed, 0 failed
+python -m experiments.sql_corpus --dialect sqlite
+# sqlite corpus: 48/48 passed, 0 failed
+python -m experiments.sqlite_corpus
+# sqlite SQ0: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported
+python -m experiments.sqlite_http_receipt
+# sqlite D1 HTTP: 11/11 passed, 0 failed
+```
+
+C7c and C8 are closed. Do not advertise MySQL protocol support beyond the
+receipts and the tests named in [../docs/SQL.md](../docs/SQL.md). Do not claim
+`UNION`, recursive CTEs, `LATERAL`, `NATURAL` joins, triggers, views, or
+full-text search; they remain out of scope.

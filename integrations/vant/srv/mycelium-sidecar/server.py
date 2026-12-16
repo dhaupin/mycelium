@@ -30,6 +30,7 @@ from backends import (
     normalize_top_k,
 )
 from mycelium import __version__
+from mycelium_ext.srv import SRV_CONTRACT_VERSION, SrvError, builtin_registry
 
 VERSION = f"mycelium-sidecar/{__version__}"
 CONTRACT = 2
@@ -53,7 +54,7 @@ def _configured_body_limit() -> int:
     return value
 
 
-READ_ROUTES = {"/search", "/get", "/get-many", "/scan", "/count", "/verify"}
+READ_ROUTES = {"/search", "/get", "/get-many", "/scan", "/count", "/verify", "/call"}
 WRITE_ROUTES = READ_ROUTES | {
     "/index",
     "/put",
@@ -113,6 +114,7 @@ def make_server(
     if body_limit < 1:
         raise ValueError("max_body_bytes must be positive")
     records = _token_records(token, tokens)
+    efi = builtin_registry(backend)
     denied_seen: set[tuple[str, str]] = set()
 
     class MyceliumHandler(BaseHTTPRequestHandler):
@@ -227,10 +229,12 @@ def make_server(
                     "ok": healthy,
                     "service": "mycelium",
                     "contract": CONTRACT,
+                    "srv_contract": SRV_CONTRACT_VERSION,
                     "version": VERSION,
                     **backend.stats(),
                     "auth": caller["auth"],
                     "role": caller["role"],
+                    "functions": efi.manifest(),
                 }
                 error = backend.health_error()
                 if error is not None:
@@ -272,6 +276,12 @@ def make_server(
             path = self.path
             collection = body.get("collection", "default")
             try:
+                if path == "/call":
+                    name = body.get("function")
+                    result = efi.call(name, body.get("args"))
+                    return self._send_json(
+                        200, {"ok": True, "function": name, "result": result}
+                    )
                 if path == "/index":
                     items = body.get("items")
                     if items is None and "vector" in body:
@@ -420,6 +430,8 @@ def make_server(
                     ).start()
                     return
                 self._send_error(404, "not_found", f"not found: {path}")
+            except SrvError as exc:
+                self._send_error(exc.status, exc.code, exc.message)
             except SidecarRequestError as exc:
                 self._send_error(exc.status, exc.code, str(exc))
             except (ValueError, KeyError, TypeError) as exc:

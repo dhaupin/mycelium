@@ -21,8 +21,6 @@ from .branches import BranchStore
 from .changefeed import ChangeFeed
 from .db import MyceliumDB, _UNSET
 from .lane_catalog import LaneCatalog
-from .http_api import HttpApiServer
-from .http_replicas import HttpReplicaCluster
 from .snapshot_server import SnapshotServer
 from .lane_select import LaneSelector
 from .vector_shard import VectorShardSpec, train_vector_shards
@@ -36,8 +34,6 @@ from .replication import (
     compare,
     replicate,
 )
-from .sql.catalog import Catalog
-from .sql.executor import Engine
 from .store import native
 from .store.kv import MyceliumKV
 from .store.lane_spec import LaneSpec
@@ -52,6 +48,8 @@ EXIT_LOCKED = 4
 EXIT_INTEGRITY = 5
 
 INDEX_CHOICES = ("auto", "flat", "d4", "d4pq", "e8pq", "ivf", "e8ivf")
+# Static so importing mycelium.cli never loads mycelium_ext.
+SQL_DIALECT_CHOICES = ("postgres", "mysql", "sqlite")
 CODEC_CHOICES = ("packed-residual-e8", "packed-e8", "packed-d4", "scalar-int8")
 LANE_VISIBILITY_CHOICES = ("public", "private")
 PORTABLE_MAGICS = (b"MYCS1\n", b"MYCS2\n", b"MYCS3\n", b"MYCS4\n")
@@ -1191,6 +1189,11 @@ def _parse_api_keys(values):
 
 
 def cmd_serve_http(args) -> dict:
+    from mycelium_ext.adapters.sql.catalog import Catalog
+    from mycelium_ext.adapters.sql.executor import Engine
+    from mycelium_ext.connectors.http_api_server import HttpApiServer
+    from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
+
     native.configure_threads(getattr(args, "native_threads", None))
     for name in ("nprobe", "candidates"):
         value = getattr(args, name, None)
@@ -1228,6 +1231,7 @@ def cmd_serve_http(args) -> dict:
             preload=args.preload,
             native_in_workers=args.native_in_workers,
             calibration=calibration,
+            dialect=args.sql_dialect,
         )
         try:
             cluster.start()
@@ -1263,6 +1267,7 @@ def cmd_serve_http(args) -> dict:
         Catalog.from_store(
             db, table=args.table, key=args.key, vector=args.vector
         ),
+        dialect=args.sql_dialect,
     )
     server = HttpApiServer(
         db,
@@ -2002,7 +2007,9 @@ def build_parser() -> argparse.ArgumentParser:
     replicate.add_argument("--dry-run", action="store_true")
     replicate.set_defaults(handler=cmd_replicate)
 
-    serve_http = _command(subparsers, "serve-http", "serve the JSON HTTP API")
+    serve_http = _command(
+        subparsers, "serve-http", "serve the JSON and D1-style SQLite HTTP API"
+    )
     serve_http.add_argument("path")
     serve_http.add_argument("--host", default="127.0.0.1")
     serve_http.add_argument("--port", type=int, default=8080)
@@ -2031,6 +2038,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve_http.add_argument("--warm-index", action="store_true")
     serve_http.add_argument("--no-preload", dest="preload", action="store_false")
     serve_http.add_argument("--read-only", action="store_true")
+    serve_http.add_argument(
+        "--sql-dialect",
+        choices=SQL_DIALECT_CHOICES,
+        default="postgres",
+        help="SQL grammar dialect for /v1/query",
+    )
     serve_http.set_defaults(handler=cmd_serve_http)
 
     serve_snapshots = _command(

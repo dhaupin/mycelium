@@ -102,6 +102,52 @@ def test_vector_sharded_database_round_trip(tmp_path):
         loaded.close()
 
 
+def test_put_many_groups_by_shard_and_keeps_last_value(tmp_path):
+    records = [
+        (f"k{index}", vector, {"index": index})
+        for index, vector in enumerate(two_clusters())
+    ]
+    db = VectorShardedDB.create(tmp_path / "vdb", records, 2, dim=2, seed=9)
+    try:
+        db.put_many(
+            ["k0", "k0", "k6"],
+            [[0, 0], [10, 10], [0, 0]],
+            [{"index": 0}, {"index": 60}, {"index": 6}],
+        )
+        assert db.get("k0")[0].tolist() == [10.0, 10.0]
+        assert db.get("k0")[1] == {"index": 60}
+        assert db.get("k6")[1] == {"index": 6}
+        assert len(db) == 7
+    finally:
+        db.close()
+
+
+def test_compact_vector_shard_reopens_after_boundary_shift(tmp_path):
+    rng = np.random.default_rng(3)
+    records = [
+        (f"k{index}", vector, {"index": index})
+        for index, vector in enumerate(rng.normal(size=(200, 8)).astype(np.float32))
+    ]
+    root = tmp_path / "compact-vdb"
+    db = VectorShardedDB.create(
+        root,
+        records,
+        4,
+        dim=8,
+        seed=3,
+        compact=True,
+        index="flat",
+    )
+    db.close()
+    loaded = VectorShardedDB.open(root, readonly=True)
+    try:
+        assert len(loaded) == 200
+        for key, vector, payload in records:
+            assert loaded.get(key)[1] == payload
+    finally:
+        loaded.close()
+
+
 def test_vector_shard_manifest_rejects_unsafe_file(tmp_path):
     records = [
         (f"k{index}", vector, {"index": index})

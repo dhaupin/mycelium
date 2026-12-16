@@ -27,7 +27,25 @@ jobs:
       - if: matrix.python-version == '3.12'
         run: python scripts/check_release.py
       - if: matrix.python-version == '3.12'
+        run: python scripts/check_extensions.py
+      - if: matrix.python-version == '3.12'
         run: python scripts/generate_releases.py --check
+
+  sql-dialects:
+    # Keep PostgreSQL, MySQL, and SQLite visible as one compatibility pipeline.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,experiments]"
+      - run: python -m experiments.sql_corpus --dialect postgres
+      - run: python -m experiments.sql_corpus --dialect mysql
+      - run: python -m experiments.sql_corpus --dialect sqlite
+      - run: python -m experiments.sqlite_corpus
+      - run: python -m experiments.sqlite_http_receipt
+      - run: python -m pytest -q tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sqlite_corpus.py tests/test_sqlite_http.py tests/test_sqlite_views.py tests/test_sqlite_triggers.py tests/test_sql_embedded.py
 
   windows:
     # The pure-Python install is the Windows path. Run the full contract suite
@@ -175,6 +193,17 @@ jobs:
       - run: python scripts/generate_releases.py --check
       - run: npm run lint:packs
       - run: npm run build
+      - run: npx --yes @puppeteer/browsers@3.3.2 install "chrome@159.0.8154.59" --path "$HOME/.cache/puppeteer"
+      - run: npm run eyes:gate
+      - run: npm run eyes:check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: eyes-candidates
+          path: labs/.eyes-candidates
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
       - run: npm run check
       - run: npm run doctor
       - run: npm run check:package

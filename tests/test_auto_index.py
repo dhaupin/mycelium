@@ -54,6 +54,16 @@ def test_auto_stays_flat_for_non_aligned_dimensions(monkeypatch):
     assert store.index_name == "flat"
 
 
+def test_flat_preserves_float32_without_a_float64_copy():
+    store = MyceliumKV(8, index="flat", auto_flush=False)
+    data = _data(20).astype(np.float32)
+    store.put_many(_keys(len(data)), data)
+    hits = store.nearest(data[0], k=3)
+    assert hits[0].key == "k0"
+    assert store._index._vectors[0].dtype == np.float32
+    assert store._index._matrix.dtype == np.float32
+
+
 def test_auto_single_put_crossing_threshold(monkeypatch):
     monkeypatch.setattr(kv, "AUTO_INDEX_THRESHOLD", 20)
     store = MyceliumKV(8, index="auto", auto_flush=False)

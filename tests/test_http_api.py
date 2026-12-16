@@ -9,8 +9,11 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from mycelium import HttpApiServer, MyceliumDB
-from mycelium.http_api import _jsonable
+from mycelium import MyceliumDB
+from mycelium_ext.connectors.http_api import HttpApiServer
+from mycelium_ext.connectors.http_api_server import _jsonable
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
 
 
 def make_db(tmp_path, readonly=False):
@@ -358,6 +361,8 @@ def test_auth_read_only_and_errors(tmp_path):
         assert body["error"]["code"] == "42501"
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "params": "bad"})[0] == 400
         assert call(api, "POST", "/v1/query", {"sql": "SELECT 1", "max_rows": -1})[0] == 400
+        assert call(api, "POST", "/v1/query", {"sql": "BEGIN"})[0] == 400
+        assert call(api, "POST", "/v1/query", {"sql": "SAVEPOINT s"})[0] == 400
         assert call(api, "GET", "/v1/collections/documents/records/a")[0] == 200
     finally:
         api.stop()
@@ -457,6 +462,39 @@ def test_scoped_api_keys(tmp_path):
         )
         assert status == 200
         assert body["tag"] == "UPDATE 1"
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {
+                "sql": "UPDATE documents SET title = 'alpha2' "
+                "WHERE id = 'a' RETURNING id, title"
+            },
+            token="writer",
+        )
+        assert status == 200
+        assert body["tag"] == "UPDATE 1"
+        assert [column["name"] for column in body["columns"]] == ["id", "title"]
+        assert body["rows"] == [["a", "alpha2"]]
+    finally:
+        api.stop()
+        db.close()
+
+
+def test_query_uses_configured_dialect(tmp_path):
+    db = make_db(tmp_path)
+    engine = Engine(db, Catalog.from_store(db), dialect="mysql")
+    api = HttpApiServer(db, engine=engine)
+    api.start()
+    try:
+        status, body = call(
+            api,
+            "POST",
+            "/v1/query",
+            {"sql": "SELECT `id` FROM `documents` ORDER BY `id` LIMIT 1, 1"},
+        )
+        assert status == 200
+        assert body["rows"] == [["b"]]
     finally:
         api.stop()
         db.close()
@@ -801,3 +839,37 @@ def test_jsonable_turns_non_finite_numpy_values_into_null():
         None,
         {"x": [None]},
     ]
+
+
+def test_http_query_rejects_attach_database(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/v1/query",
+        {"sql": "ATTACH DATABASE 'other.npz' AS other"},
+    )
+    assert status == 400
+    assert "not supported" in body["error"]["message"]
+
+
+def test_http_query_pragma_setter_is_a_write(tmp_path):
+    db = make_db(tmp_path)
+    engine = Engine(db, Catalog.from_store(db), dialect="sqlite")
+    api = HttpApiServer(db, engine=engine)
+    api.start()
+    try:
+        status, body = call(
+            api, "POST", "/v1/query", {"sql": "PRAGMA user_version = 7"}
+        )
+        assert status == 200
+        assert body["rows"] == []
+
+        status, body = call(
+            api, "POST", "/v1/query", {"sql": "PRAGMA user_version"}
+        )
+        assert status == 200
+        assert body["rows"] == [[7]]
+    finally:
+        api.stop()
+        db.close()

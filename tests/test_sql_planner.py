@@ -3,8 +3,10 @@ import json
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine
+from mycelium_ext.adapters.sql.parser import parse
+from mycelium_ext.adapters.sql.planner import build_select_plan
 
 
 @pytest.fixture()
@@ -151,3 +153,14 @@ def test_explain_options(engine):
     )
     assert plan["verbose"] is True
     assert plan["execution"]["rows"] == 1
+
+
+def test_planner_keeps_the_dialect_keyword(engine):
+    statement = parse(
+        "SELECT id FROM documents WHERE price > 15 LIMIT 2", "sqlite"
+    )
+    table = engine.catalog.table("documents")
+    plan = build_select_plan(
+        engine.db, statement, [], table, 2, 0, dialect="sqlite"
+    )
+    assert plan.where is None

@@ -103,6 +103,25 @@ The 2% byte gate catches codec or snapshot growth. The loose timing gates catch
 large regressions without failing on shared-runner noise. A dedicated benchmark
 host should use the stricter defaults.
 
+## Search hot-path gate
+
+`experiments/search_gate.py` reads two `mycelium-search-perf@1` receipts and
+compares the selected `chosen` plan:
+
+```bash
+python -m experiments.search_perf \
+  --corpus synthetic --count 20000 --dim 64 --queries 50 \
+  --matrix quick --path /tmp/search-perf.npz --out /tmp/search-perf.json
+python -m experiments.search_gate \
+  --baseline labs/data/search_perf_baseline_20k.json \
+  --candidate /tmp/search-perf.json
+```
+
+Exit `0` is pass, `1` is a regression, and `2` is invalid input. The gate checks
+recall, p99, QPS, and `bytes_per_query`; the baseline is native-off so CI and a
+local pure-Python run compare the same path. `scale-gate.yml` runs this pair
+after the flat scale gate. Report: `labs/reports/T192_SEARCH_GATE.md`.
+
 ## Limits
 
 - CPU cost only; storage is separate, and network, replicas, backups, egress,

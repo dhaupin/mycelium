@@ -22,8 +22,9 @@ import numpy as np
 
 from experiments.scale_run import _code_version, _cpu_name, _ram_gb, exact_top_k
 from experiments.service_slo import _post, _run_level
-from mycelium import HttpApiServer, MyceliumDB
-from mycelium.http_replicas import HttpReplicaCluster
+from mycelium import MyceliumDB
+from mycelium_ext.connectors.http_api import HttpApiServer
+from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
 
 def _build(path: Path, count: int, dim: int, seed: int):

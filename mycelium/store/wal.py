@@ -31,10 +31,16 @@ OP_DELETE_MANY = 6
 OP_BATCH = 7
 
 _MAX_FRAME = 1 << 30
+_NONE_PAYLOAD = struct.pack("<I", 4) + b"null"
 
 
 def _reject_constant(value: str):
     raise ValueError(f"WAL payload has a non-finite number: {value}")
+
+
+def code_bytes(code) -> bytes:
+    """Return the raw code for a base64 string or a bytes-like value."""
+    return base64.b64decode(code) if isinstance(code, str) else bytes(code)
 
 
 class _Reader:
@@ -87,6 +93,8 @@ def _key(key: str) -> bytes:
 
 
 def _payload(payload) -> bytes:
+    if payload is None:
+        return _NONE_PAYLOAD
     encoded = json.dumps(
         payload, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
@@ -105,7 +113,7 @@ def _vector(vector) -> bytes:
 
 
 def _code(code) -> bytes:
-    raw = base64.b64decode(code) if isinstance(code, str) else bytes(code)
+    raw = code_bytes(code)
     if len(raw) > 0xFFFF:
         raise ValueError("code is too long")
     return struct.pack("<H", len(raw)) + raw
@@ -132,6 +140,58 @@ def _batch_item(item: dict) -> bytes:
     raise ValueError(f"unknown batch operation: {operation}")
 
 
+def _write_key(out: bytearray, key: str) -> None:
+    encoded = key.encode("utf-8")
+    if len(encoded) > 0xFFFF:
+        raise ValueError("key is too long")
+    out += struct.pack("<H", len(encoded))
+    out += encoded
+
+
+def _write_payload(out: bytearray, payload) -> None:
+    if payload is None:
+        out += _NONE_PAYLOAD
+        return
+    encoded = json.dumps(
+        payload, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    if len(encoded) > 0xFFFFFFFF:
+        raise ValueError("payload is too long")
+    out += struct.pack("<I", len(encoded))
+    out += encoded
+
+
+def _write_vector(out: bytearray, vector) -> None:
+    array = np.asarray(vector, dtype=np.float32).reshape(-1)
+    if not np.all(np.isfinite(array)):
+        raise ValueError("WAL vector contains a non-finite number")
+    if len(array) > 0xFFFF:
+        raise ValueError("vector is too long")
+    out += struct.pack("<H", len(array))
+    out += array.tobytes()
+
+
+def _write_code(out: bytearray, code) -> None:
+    raw = code_bytes(code)
+    if len(raw) > 0xFFFF:
+        raise ValueError("code is too long")
+    out += struct.pack("<H", len(raw))
+    out += raw
+
+
+def _jsonable(value):
+    """Convert internal bytes and NumPy arrays for a legacy JSON WAL."""
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, dict):
+        return {key: _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    return value
+
+
 def _frame(body: bytes, version: int) -> bytes:
     if version == 1:
         return struct.pack("<I", len(body)) + body
@@ -144,63 +204,51 @@ def _frame(body: bytes, version: int) -> bytes:
 def encode_record(record: dict, version: int = 2) -> bytes:
     """Encode one record as a length-prefixed frame."""
     operation = record["op"]
+    body = bytearray()
     if operation == "put":
-        body = (
-            bytes([OP_PUT])
-            + _key(record["key"])
-            + _payload(record.get("payload"))
-            + _vector(record["vector"])
-        )
+        body.append(OP_PUT)
+        _write_key(body, record["key"])
+        _write_payload(body, record.get("payload"))
+        _write_vector(body, record["vector"])
     elif operation == "put_many":
         items = record.get("items", [])
-        body = (
-            bytes([OP_PUT_MANY])
-            + struct.pack("<I", len(items))
-            + b"".join(
-                _key(item["key"])
-                + _payload(item.get("payload"))
-                + _vector(item["vector"])
-                for item in items
-            )
-        )
+        body.append(OP_PUT_MANY)
+        body += struct.pack("<I", len(items))
+        for item in items:
+            _write_key(body, item["key"])
+            _write_payload(body, item.get("payload"))
+            _write_vector(body, item["vector"])
     elif operation == "delete":
-        body = bytes([OP_DELETE]) + _key(record["key"])
+        body.append(OP_DELETE)
+        _write_key(body, record["key"])
     elif operation == "delete_many":
         keys = record.get("keys", [])
-        body = (
-            bytes([OP_DELETE_MANY])
-            + struct.pack("<I", len(keys))
-            + b"".join(_key(key) for key in keys)
-        )
+        body.append(OP_DELETE_MANY)
+        body += struct.pack("<I", len(keys))
+        for key in keys:
+            _write_key(body, key)
     elif operation == "batch":
         items = record.get("items", [])
-        body = (
-            bytes([OP_BATCH])
-            + struct.pack("<I", len(items))
-            + b"".join(_batch_item(item) for item in items)
-        )
+        body.append(OP_BATCH)
+        body += struct.pack("<I", len(items))
+        for item in items:
+            body += _batch_item(item)
     elif operation == "put_code":
-        body = (
-            bytes([OP_PUT_CODE])
-            + _key(record["key"])
-            + _payload(record.get("payload"))
-            + _code(record["code"])
-        )
+        body.append(OP_PUT_CODE)
+        _write_key(body, record["key"])
+        _write_payload(body, record.get("payload"))
+        _write_code(body, record["code"])
     elif operation == "put_many_code":
         items = record.get("items", [])
-        body = (
-            bytes([OP_PUT_MANY_CODE])
-            + struct.pack("<I", len(items))
-            + b"".join(
-                _key(item["key"])
-                + _payload(item.get("payload"))
-                + _code(item["code"])
-                for item in items
-            )
-        )
+        body.append(OP_PUT_MANY_CODE)
+        body += struct.pack("<I", len(items))
+        for item in items:
+            _write_key(body, item["key"])
+            _write_payload(body, item.get("payload"))
+            _write_code(body, item["code"])
     else:
         raise ValueError(f"unknown WAL operation: {operation}")
-    return _frame(body, version)
+    return _frame(bytes(body), version)
 
 
 def decode_record(body: bytes) -> dict:
@@ -597,7 +645,8 @@ def append_records(path, records, fsync: bool = False) -> None:
             magic = handle.read(6)
         if _is_legacy(path):
             data = "".join(
-                json.dumps(record, separators=(",", ":"), allow_nan=False) + "\n"
+                json.dumps(_jsonable(record), separators=(",", ":"), allow_nan=False)
+                + "\n"
                 for record in records
             ).encode("utf-8")
             _append_bytes(path, data, fsync)

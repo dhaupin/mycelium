@@ -182,3 +182,32 @@ test('verify and backup use the sidecar maintenance routes', async () => {
     fake.restore();
   }
 });
+
+
+test('callAsync sends a typed EFI call', async () => {
+  const fake = installFetch(() =>
+    respond({ ok: true, function: 'l2_topk', result: { indices: [0] } })
+  );
+  try {
+    const connector = new MyceliumConnector();
+    const result = await connector.callAsync('l2_topk', {
+      query: [0, 0],
+      rows: [[1, 0]],
+      k: 1
+    });
+    assert.deepEqual(result.result.indices, [0]);
+    const call = fake.calls.find((item) => item.url.endsWith('/call'));
+    assert.equal(call.method, 'POST');
+    assert.equal(call.body.function, 'l2_topk');
+    assert.deepEqual(call.body.args.query, [0, 0]);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('callAsync rejects an empty function name', async () => {
+  const connector = new MyceliumConnector();
+  await assert.rejects(() => connector.callAsync(''), {
+    code: 'MYCELIUM_BAD_FUNCTION'
+  });
+});

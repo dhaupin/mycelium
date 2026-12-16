@@ -10,7 +10,6 @@ JSON manifest (keys, payloads, index configuration).
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import math
@@ -39,7 +38,7 @@ from .receipt import (
     reconstruction,
     saturation,
 )
-from .wal import append_records, read_records
+from .wal import append_records, code_bytes, read_records
 from ..jsonutil import validate_payload
 from ..payload_index import PayloadIndex, candidate_keys, is_plannable
 
@@ -127,14 +126,18 @@ class FlatIndex:
         return len(self._vectors)
 
     def add(self, vectors, payloads=None) -> "FlatIndex":
-        array = np.asarray(vectors, dtype=float)
+        array = np.asarray(vectors)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"FlatIndex expects an (N, {self.dim}) array")
+        if array.dtype.kind != "f":
+            array = array.astype(np.float64)
+        elif array.dtype not in (np.float32, np.float64):
+            array = array.astype(np.float32)
         if payloads is None:
             payloads = [None] * len(array)
         if len(payloads) != len(array):
             raise ValueError("payloads must match the number of vectors")
-        self._vectors.extend(np.asarray(vector, dtype=float) for vector in array)
+        self._vectors.extend(np.asarray(vector, dtype=array.dtype) for vector in array)
         self._payloads.extend(payloads)
         self._matrix = None
         return self
@@ -368,12 +371,15 @@ class MyceliumKV:
                 step = max(1, count // 10_000)
                 fit(np.asarray(self._vectors[::step]))
             batch_size = 100_000
+            add_matrix = getattr(self._index, "add_matrix", None)
             for start in range(0, count, batch_size):
                 end = min(start + batch_size, count)
-                self._index.add(
-                    np.asarray(self._vectors[start:end]),
-                    list(self._keys[start:end]),
-                )
+                batch = np.asarray(self._vectors[start:end])
+                keys = list(self._keys[start:end])
+                if add_matrix is not None:
+                    add_matrix(batch, keys, keep_vectors=False)
+                else:
+                    self._index.add(batch, keys)
             set_rows = getattr(self._index, "set_vector_rows", None)
             if set_rows is not None:
                 set_rows(self._vectors)
@@ -647,7 +653,7 @@ class MyceliumKV:
             elif operation == "put_code":
                 if self._codec is None:
                     raise ValueError("compact WAL record without a codec")
-                code = base64.b64decode(record["code"])
+                code = code_bytes(record["code"])
                 self._put_array(
                     record["key"],
                     self._codec.decode(code),
@@ -659,11 +665,13 @@ class MyceliumKV:
             elif operation == "put_many_code":
                 if self._codec is None:
                     raise ValueError("compact WAL record without a codec")
-                for item in record.get("items", []):
-                    code = base64.b64decode(item["code"])
+                items = record.get("items", [])
+                codes = [code_bytes(item["code"]) for item in items]
+                vectors = self._codec.decode_batch(codes)
+                for item, vector, code in zip(items, vectors, codes):
                     self._put_array(
                         item["key"],
-                        self._codec.decode(code),
+                        vector,
                         item.get("payload"),
                         flush=False,
                         code=code,
@@ -689,7 +697,7 @@ class MyceliumKV:
                     elif item_operation == "put_code":
                         if self._codec is None:
                             raise ValueError("compact WAL record without a codec")
-                        code = base64.b64decode(item["code"])
+                        code = code_bytes(item["code"])
                         self._put_array(
                             item["key"],
                             self._codec.decode(code),
@@ -724,7 +732,7 @@ class MyceliumKV:
                 {
                     "op": "put",
                     "key": key,
-                    "vector": [float(value) for value in array],
+                    "vector": array,
                     "payload": payload,
                 }
             )
@@ -740,7 +748,7 @@ class MyceliumKV:
                 {
                     "op": "put_code",
                     "key": key,
-                    "code": base64.b64encode(code).decode("ascii"),
+                    "code": code,
                     "payload": payload,
                 }
             )
@@ -749,7 +757,7 @@ class MyceliumKV:
                 {
                     "op": "put",
                     "key": key,
-                    "vector": [float(value) for value in array],
+                    "vector": array,
                     "payload": payload,
                 }
             )
@@ -836,7 +844,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "vector": [float(value) for value in vector],
+                            "vector": vector,
                             "payload": payload,
                         }
                         for key, vector, payload in prepared
@@ -858,7 +866,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "code": base64.b64encode(code).decode("ascii"),
+                            "code": code,
                             "payload": payload,
                         }
                         for (key, _, payload), code in zip(prepared, codes)
@@ -872,7 +880,7 @@ class MyceliumKV:
                     "items": [
                         {
                             "key": key,
-                            "vector": [float(value) for value in vector],
+                            "vector": vector,
                             "payload": payload,
                         }
                         for key, vector, payload in prepared
@@ -948,7 +956,7 @@ class MyceliumKV:
                         {
                             "op": "put_code",
                             "key": item["key"],
-                            "code": base64.b64encode(item["code"]).decode("ascii"),
+                            "code": item["code"],
                             "payload": item["payload"],
                         }
                     )
@@ -957,7 +965,7 @@ class MyceliumKV:
                         {
                             "op": "put",
                             "key": item["key"],
-                            "vector": [float(value) for value in item["vector"]],
+                            "vector": item["vector"],
                             "payload": item["payload"],
                         }
                     )
@@ -1201,20 +1209,24 @@ class MyceliumKV:
                 dtype=np.uint8,
             )
         temporary = target.parent / (target.name + ".tmp")
-        with open(temporary, "wb") as handle:
-            np.savez_compressed(
-                handle,
-                compresslevel=self.snapshot_compresslevel,
-                meta=np.array(json.dumps(meta, allow_nan=False)),
-                index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
-                **arrays,
-                **index_arrays,
-                **payload_index_arrays,
-            )
-            handle.flush()
-            if self.fsync:
-                os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        try:
+            with open(temporary, "wb") as handle:
+                np.savez_compressed(
+                    handle,
+                    compresslevel=self.snapshot_compresslevel,
+                    meta=np.array(json.dumps(meta, allow_nan=False)),
+                    index_meta=np.array(json.dumps(index_meta, allow_nan=False)),
+                    **arrays,
+                    **index_arrays,
+                    **payload_index_arrays,
+                )
+                handle.flush()
+                if self.fsync:
+                    os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
         if self.fsync:
             try:
                 directory = os.open(target.parent, os.O_RDONLY)

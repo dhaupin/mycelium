@@ -1,0 +1,335 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 21,
+    "total": 21
+  },
+  "corpus": "sql/corpus/mysql/corpus.json",
+  "corpus_sha256": "123ff940eeb91229922d37efb22415285e830c467c6133822df01e5ebb216c65",
+  "dialect": "mysql",
+  "failures": [],
+  "format": "mycelium-sql-corpus@1",
+  "generated_at": "2026-12-16T03:35:10+00:00",
+  "results": [
+    {
+      "id": "select-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT `id`, `title` FROM `documents` ORDER BY `id`",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-offset-comma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT ?, ?",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-hash-comment",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents # trailing comment\nORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "select-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-concat-ifnull",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT CONCAT(title, '-', id) AS label, IFNULL(tag, 'none') AS tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-backslash-string",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT 'it\\'s' AS label",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "show-tables",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SHOW TABLES",
+          "tag": "SHOW"
+        }
+      ]
+    },
+    {
+      "id": "insert-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO `documents` (`id`, `embedding`, `tenant`, `title`, `price`) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = ?",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES (?, ?, ?, ?, ?)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "update-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = ? WHERE id = ?",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price FROM documents WHERE id = ?",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "delete-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM `documents` WHERE `id` = 'c'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "join-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id, t.name FROM `documents` AS d JOIN `tenants` AS t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "group-by-backticks",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT `tenant`, COUNT(*) AS n, SUM(`price`) AS total FROM `documents` GROUP BY `tenant` ORDER BY `tenant`",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "error-unknown-column",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42703",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT missing FROM documents"
+        }
+      ]
+    },
+    {
+      "id": "completion-on-duplicate",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 11) ON DUPLICATE KEY UPDATE price = VALUES(price)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-replace",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta', 22)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-insert-ignore",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT IGNORE INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', 99)",
+          "tag": "INSERT 0 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT price FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-ddl-auto-increment",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id INT AUTO_INCREMENT PRIMARY KEY, embedding VECTOR(4), title VARCHAR(64)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "TRUNCATE TABLE documents",
+          "tag": "TRUNCATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    }
+  ]
+}

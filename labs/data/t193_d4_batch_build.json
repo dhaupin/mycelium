@@ -1,0 +1,51 @@
+{
+  "task": "T193",
+  "date": "2026-12-15",
+  "scope": "D4-IVFPQ batch build and candidate handoff",
+  "environment": {
+    "python": "3.13.15",
+    "native": false,
+    "baseline_commit": "66f09b7",
+    "baseline_worktree": "/tmp/mycelium-base"
+  },
+  "benchmark": {
+    "corpus": "synthetic 64-center clusters, dim 64",
+    "rows": 100000,
+    "nlist": 64,
+    "nprobe": 8,
+    "candidates": 300,
+    "queries": 100,
+    "repeats": 3,
+    "value": "median"
+  },
+  "before": {
+    "add_100k_s": 10.638,
+    "search_100k_ms": 1.476,
+    "encode_batch_100k_s": 10.217,
+    "decode_batch_100k_s": 0.697,
+    "quantize_1_6m_s": 7.273
+  },
+  "after": {
+    "add_100k_s": 0.556,
+    "search_100k_ms": 1.348,
+    "encode_batch_100k_s": 0.22,
+    "decode_batch_100k_s": 0.256,
+    "quantize_1_6m_s": 0.122
+  },
+  "speedup": {
+    "add": 19.13,
+    "search": 1.09,
+    "encode_batch": 46.44,
+    "decode_batch": 2.72,
+    "quantize": 59.61
+  },
+  "memory": {
+    "decode_1m_codes_rows": 1000000,
+    "decode_1m_after_s": 2.537,
+    "decode_1m_peak_rss_mb": 1026.7
+  },
+  "tests": {
+    "python": "1100 passed, 23 skipped",
+    "node": "247 passed"
+  }
+}

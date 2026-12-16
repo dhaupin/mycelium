@@ -126,3 +126,9 @@ def test_docs_links_resolve_to_a_docs_page():
 def test_theme_boot_source_keeps_the_bestiary_fallback():
     boot = (ROOT / "web" / "public" / "theme-boot.js").read_text(encoding="utf-8")
     assert "var fallback = 'bestiary'" in boot
+
+
+def test_theme_query_override_ships_before_first_paint():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert "params.get('theme')" in html
+    assert "el.dataset.theme = theme" in html

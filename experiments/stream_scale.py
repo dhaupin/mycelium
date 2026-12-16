@@ -400,9 +400,17 @@ def search_shards(args, entries, query, truth, k: int):
     for number, entry in enumerate(entries):
         store = MyceliumKV.load(root / entry["file"])
         store.auto_flush = False
+        search_kwargs = {}
+        if args.nprobe is not None and store.index_name in ("ivf", "e8ivf"):
+            search_kwargs["nprobe"] = int(args.nprobe)
+        if (
+            getattr(args, "candidates", None) is not None
+            and store.index_name in ("ivf", "e8ivf")
+        ):
+            search_kwargs["candidates"] = int(args.candidates)
         for position, vector in enumerate(query):
             started = time.perf_counter()
-            for match in store.nearest(vector, k=k):
+            for match in store.nearest(vector, k=k, **search_kwargs):
                 matches_by_query[position].append((match.distance, match.key, number))
             latencies[position] += (time.perf_counter() - started) * 1000
         del store
@@ -574,7 +582,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--corpus",
-        choices=["synthetic", "sift1m", "sift10m"],
+        choices=["synthetic", "sift1m", "sift10m", "deep10m"],
         default="synthetic",
     )
     parser.add_argument("--data-dir", default="/workspace/data/sift-128-euclidean.hdf5")

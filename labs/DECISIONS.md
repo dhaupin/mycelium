@@ -568,14 +568,15 @@ replicas remain future work; local transactions shipped in T109.
 Context: SQL compatibility is a product surface, not a second storage engine.
 The first target could be SQLite (embedded, D1) or PostgreSQL (server, Supabase,
 RDS). Both are popular, but they pull the first release in different directions.
-Decision: PostgreSQL/Aurora/RDS is the primary SQL compatibility target; SQLite
-is the second dialect adapter. Build one shared SQL core with dialect adapters.
-PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`, `pg_catalog`, and
-`information_schema` are required before claiming native Supabase/RDS
-compatibility. SQLite/D1 compatibility comes after the Postgres path.
+Decision: PostgreSQL/Aurora/RDS is the primary SQL compatibility target; MySQL
+is the second door and SQLite is the third. Build one shared SQL core with
+dialect adapters. PostgreSQL SQL text over HTTP/SDK comes first; `pgwire`,
+`pg_catalog`, and `information_schema` are required before claiming native
+Supabase/RDS compatibility. MySQL grammar and wire come next, and SQLite/D1
+compatibility follows after the MySQL wire gate (ADR-57).
 Why: PostgreSQL unlocks the server and managed-database ecosystem, and `pgwire`
 is the highest-leverage protocol for existing clients and BI tools. SQLite is
-still important for embedded/local and Cloudflare D1, but it is a second door,
+still important for embedded/local and Cloudflare D1, but it is a later door,
 not a competing engine.
 Consequences: do not claim "native Supabase/RDS" until `pgwire` and the catalog
 surface pass a conformance corpus. Do not claim SQLite file-format compatibility;
@@ -774,3 +775,209 @@ Consequences: site edits happen in `web/src` or `site.config.js`, never in
 `tests/test_web_contract.py` runs against a built tree and skips when the tree
 is absent; the CI `web` job builds first. The edge API contract, KV binding,
 canonical host, and direct Pages fallback are unchanged.
+
+## ADR-57 - MySQL wire before SQLite
+
+Context: after PostgreSQL, two doors compete for the next slice: MySQL/MariaDB
+and SQLite/D1. The MySQL grammar adapter is already shipped, but the protocol
+door is not. SQLite needs its own corpus and semantics, so it cannot reuse the
+MySQL wire work.
+
+Decision: finish the MySQL wire gate before starting SQLite. The order is C7b
+MySQL wire hardening, then SQ0 SQLite/D1 corpus. MySQL wire hardening includes
+a prepared-statement decision, a TLS policy, `COM_FIELD_LIST`, and a small
+`information_schema` / `SHOW VARIABLES` surface. SQLite remains a separate lane
+under `PRD_SQLITE.md`.
+
+Why: MySQL clients fail early when the protocol is missing, so the wire door is
+the smaller, higher-leverage slice. It also reuses the dialect capability
+contract and error mapping from T185. Starting SQLite first would leave two
+half-finished doors and blur the compatibility claim.
+
+Consequences: do not start SQ1 before C7b is reviewed. Do not add SQLite grammar
+to the MySQL adapter. The MySQL wire receipt and the named client tests are the
+evidence for C7b; a passing grammar corpus is not enough. Redshift, Athena, and
+Spark stay behind both doors.
+
+## ADR-58 - MySQL wire hardening: prepared statements in, TLS at the proxy
+
+Context: C7b asks whether the MySQL door needs server-side prepared statements
+and how it handles TLS. The door is a local, trust-auth protocol adapter over
+the shared SQL engine, not a network perimeter.
+
+Decision:
+
+1. Implement `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, and
+   `COM_STMT_RESET` with typed integer, float, decimal, string, blob, bit, and
+   null parameters and binary result rows. Reject cursors
+   (`COM_STMT_FETCH`), `COM_STMT_SEND_LONG_DATA`, and non-zero execute flags
+   with error `1235`.
+2. Certify prepared statements with MySQL Connector/Python
+   (`cursor(prepared=True)`). PyMySQL remains the text-protocol client; it does
+   not use prepared statements.
+3. Do not terminate TLS in-process. Do not advertise `CLIENT_SSL`. A client
+   that sends an SSL request fails closed with SQLSTATE `08S01`. Deploy behind
+   a trusted proxy that terminates TLS, or run on a trusted local network with
+   TLS disabled.
+4. Add `COM_FIELD_LIST`, `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS`,
+   `SHOW WARNINGS|ERRORS`, a documented `@@variable` set, and
+   `information_schema.schemata`. These are the small metadata surface clients
+   probe at startup, not a claim of full MySQL catalog parity.
+
+Why: prepared statements are the main client feature that was missing, and the
+shared engine already accepts positional parameters. TLS belongs at the proxy
+because certificate lifecycle, ALPN, and trust configuration are deployment
+concerns, and adding them inside an asyncio trust-auth door would enlarge the
+security surface without changing the SQL contract.
+
+Consequences: a client that requires in-process TLS or server-side cursors must
+use a proxy or a different door. The wire receipt now has a separate
+prepared/metadata receipt (`mycelium-mysql-prepared@1`) alongside the existing
+text-protocol receipt. Compression and full `information_schema` parity remain
+out of scope. SQLite/D1 SQ0 can start after this gate.
+
+## ADR-59 - SQLite is a dialect adapter, not a file format
+
+Context: SQ1 adds a SQLite door over the shared SQL engine. SQLite users expect
+`?` parameters, `LIMIT offset, count`, `ON CONFLICT`, `INSERT OR REPLACE`,
+`typeof`, and case-insensitive `LIKE`. They may also expect `.sqlite` files,
+hidden `rowid` values, `sqlite_master`, and `PRAGMA`.
+
+Decision:
+
+1. Implement SQLite as a `Dialect` over the same parser, catalog, executor, and
+   Mycelium snapshot. Do not add a second storage engine or read/write
+   `.sqlite` / `.sqlite3` files.
+2. Support `?` positional parameters, `LIMIT offset, count`, `RETURNING`, ASCII
+   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
+   `INSERT OR REPLACE`, `INSERT OR IGNORE`, and
+   `ON CONFLICT DO NOTHING|DO UPDATE SET ...` with `excluded.*`.
+3. Limit `ON CONFLICT` targets to the primary key. A row is identified by its
+   Mycelium key, so a target on another column cannot be honored. Reject it with
+   `0A000`.
+4. Treat `INSERT OR REPLACE` as a whole-row replacement and `INSERT OR IGNORE`
+   as `ON CONFLICT DO NOTHING`. Report `INSERT 0 0` when every row is skipped.
+5. Keep `CASE` in the shared parser, not in the SQLite adapter. It is valid in
+   the PostgreSQL grammar too.
+6. Defer `CREATE TABLE`, `sqlite_master`, `rowid`, `last_insert_rowid()`,
+   `changes()`, the small `PRAGMA` set, and D1 HTTP to SQ2/SQ3/SQ4.
+
+Why: the shared engine already has the relational core. A dialect adapter keeps
+one plan and one storage format, and it prevents SQLite semantics from leaking
+into the MySQL or PostgreSQL doors. The primary-key restriction is honest: the
+engine cannot enforce an arbitrary SQLite unique index yet.
+
+Consequences: no `.sqlite` file compatibility claim. `rowid` will map to the
+primary key when SQ3 adds it, not to a hidden integer. `ON CONFLICT` on a
+non-key column fails clearly instead of silently ignoring the target.
+
+## ADR-60 - SQLite joins the active dialect pipeline
+
+Context: ADR-49 kept SQLite/D1 separate so the first PostgreSQL release would
+not stall on SQLite semantics. SQ0-SQ6 have since shipped, the SQLite corpus
+passes, and D1 `/query`/`/execute` are live. The remaining gaps were bounded:
+atomic D1 batches, views, triggers, `ATTACH DATABASE` over Mycelium snapshots,
+and the documented write-side `PRAGMA` set. SQ7-SQ12 closed all of them.
+
+Decision: supersede ADR-49's lane separation. SQLite is an active dialect lane
+alongside PostgreSQL and MySQL. The PostgreSQL, MySQL, and SQLite corpora run in
+the same CI pipeline. SQ7, SQ8, SQ9, SQ10, SQ11, and SQ12 shipped; no SQLite
+roadmap item is active.
+ADR-59 still
+governs the boundary: SQLite is a dialect adapter over the shared engine, not a
+SQLite file-format implementation, second storage engine, or forked grammar.
+
+Why: users should not need to know that the three doors were once staged
+separately. One engine, one snapshot, and one corpus pipeline keep the
+compatibility claim honest and make regressions visible across all dialects.
+
+Consequences: SQLite feature work can no longer be deferred as "another lane";
+it competes for the same release gate. PostgreSQL and MySQL behavior must stay
+green when SQLite changes, and SQLite grammar stays behind its adapter. File
+format, FTS/R-Tree, loadable extensions, and virtual-table modules remain
+explicit non-goals.
+
+## ADR-61 - SQLite PRAGMAs control Mycelium behavior
+
+Context: SQ12 made `journal_mode`, `synchronous`, and `foreign_keys` durable
+and readable, but they did not change behavior. That left a compatibility trap:
+a client could set `foreign_keys = ON` and still write orphans. The lane also
+needed more than one table before a foreign key could reference a different
+relation.
+
+Decision:
+
+1. Map `synchronous` to `store.fsync`. `OFF` is allowed only with
+   `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+   Mycelium has one durability switch.
+2. Map `journal_mode` to the existing WAL/snapshot policy. `wal` keeps the
+   append/replay log; every other mode flushes and uses snapshot-on-write.
+   `delete`, `memory`, and `off` remove the WAL; `truncate` and `persist` leave
+   a zero-byte marker.
+3. Parse and persist single-column `REFERENCES` and `FOREIGN KEY` constraints.
+   Enforce them on `INSERT`, `UPDATE`, and `DELETE` with `NO ACTION`,
+   `RESTRICT`, `CASCADE`, `SET NULL`, and `SET DEFAULT`. Literal column
+   defaults are stored so `SET DEFAULT` can assign a real value. `ON UPDATE`
+   actions run when a parent primary key changes. `DEFERRABLE INITIALLY
+   DEFERRED` constraints are checked at `COMMIT`; immediate and
+   `NOT DEFERRABLE` constraints are checked at statement end. Composite and
+   non-primary-key targets fail closed.
+4. Store multiple SQLite tables in schema version 2. The original `documents`
+   table keeps prefix `""`; new tables use `<name>\x1f`. A vector column is
+   optional. Version 1 schemas still load.
+5. Open attached databases read-write and route DML and DDL through the schema
+   prefix. Attached writes are rejected inside a transaction and do not share
+   an atomic commit with the primary database. Attached views and triggers fail
+   closed.
+
+Why: a compatibility setting that does nothing is worse than a missing
+setting. The mapping uses the storage primitives Mycelium already has, so it
+does not introduce a second storage engine or a SQLite file-format claim. The
+key prefix is the smallest change that makes cross-table constraints possible
+without rewriting existing snapshots.
+
+Consequences: `journal_mode` is a policy switch, not a byte-level rollback
+journal. `memory` means "no WAL file", not "no snapshot". Foreign-key support
+is intentionally narrow; composite constraints remain a follow-up. Attached
+writes are single-database and non-transactional with the primary snapshot, so
+they are not SQLite's multi-database atomic commit. The reserved `\x1f`
+separator is rejected in the unprefixed table so a user key cannot collide with
+a prefixed table key.
+
+## ADR-62 - Composite SQLite keys use a typed structured storage key
+
+Context: ADR-61 stored one primary-key column per SQLite table and rejected
+composite primary keys. The next compatibility gap was `PRIMARY KEY (a, b)`
+and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Faking a composite key by
+joining values with the table separator would collide when a value contains
+that separator, and it would lose the value types needed for comparisons.
+
+Decision:
+
+1. Add `Table.key_columns`; `Table.primary_key()` returns it, or `(key,)` for
+   existing single-key tables.
+2. Encode a composite storage key as `\x1e` plus a compact JSON array of typed
+   components: `["s", value]`, `["i", value]`, `["f", value]`,
+   `["b", 0|1]`, `["x", base64]`, or `["n"]`. Single-key storage keys stay
+   byte-identical (`str(value)`).
+3. Rebuild primary-key columns from the storage key on read so scans and
+   `SELECT *` can project them; the stored payload omits them.
+4. Write schema version 3 with `key_columns`. Read version 1 and 2 schemas as
+   `[key]`; do not rewrite their storage keys. A schema with a duplicate or
+   missing key column fails closed.
+5. Validate composite foreign keys at DDL time: the child column count must
+   match the parent primary key, and the parent columns must name the parent
+   primary key in order. `MATCH` stays parsed and ignored.
+6. Apply composite `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+   `SET DEFAULT` on delete and update. `PRAGMA table_info` reports the primary
+   key ordinal, and `PRAGMA foreign_key_list` reports one row per key column.
+
+Why: a typed structured key is deterministic, collision-free, and readable
+without a second index. It preserves single-key snapshots and does not add a
+second storage engine or a SQLite file-format claim.
+
+Consequences: composite keys are longer than a joined string and are opaque to
+users; that is acceptable because the storage key is hidden. `rowid` displays
+the first primary-key component for a composite key. Self-referential
+`ON UPDATE` actions still fail closed. `INSERT OR REPLACE` still does not run
+parent-side delete actions for the replaced row.

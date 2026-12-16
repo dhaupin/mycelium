@@ -1,0 +1,170 @@
+---
+permalink: srv
+layout: default
+title: "/srv and EFI"
+description: "The typed sidecar process contract, function manifest, argument validation, error codes, and the Python and Julia implementations."
+---
+
+# /srv and EFI
+
+`/srv` is the optional out-of-process bridge. It is for runtimes that should not
+be linked into the main Python process: a sidecar, a Julia kernel, or a future
+language runtime. It is not a second database and it never evaluates source
+text. The Python contract lives in `mycelium_ext.srv`; the core `mycelium`
+package never imports it.
+
+EFI means typed external functions. The sidecar exposes a closed registry of
+named functions. A caller sends a function name and a JSON object. The sidecar
+validates the arguments, calls the handler, validates the result, and returns
+JSON.
+
+## Process contract
+
+- Bind to loopback by default.
+- Require a token before reading a request body when a token is configured.
+- Cap request bodies and result sizes.
+- Expose a closed set of typed functions. Never evaluate source text.
+- Keep `/health` readable without a token when the implementation allows it.
+- Report `srv_contract` and the function manifest in `/health`.
+- Use stable error codes and JSON bodies.
+- A sidecar failure must not corrupt the store or the caller.
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/health` | GET | liveness, contract version, function manifest |
+| `/call` | POST | `{ "function": "name", "args": {...} }` |
+| `/stop` | POST | graceful shutdown; admin token |
+
+The shared process text is in [`srv/CONTRACT.md`](https://github.com/dhaupin/mycelium/blob/main/srv/CONTRACT.md).
+
+## Function manifest
+
+```json
+{
+  "name": "l2_topk",
+  "description": "Return stable top-k squared L2 matches for a query and rows.",
+  "input_schema": {
+    "type": "object",
+    "required": ["query", "rows"],
+    "properties": {
+      "query": {"type": "array", "items": {"type": "number"}},
+      "rows": {"type": "array", "items": {"type": "array"}},
+      "k": {"type": "integer", "minimum": 1}
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "indices": {"type": "array", "items": {"type": "integer"}},
+      "distances": {"type": "array", "items": {"type": "number"}}
+    }
+  }
+}
+```
+
+The `/health` body wraps the list as `{ "contract": 1, "functions": [...] }`.
+The schema is [`schemas/srv.schema.json`](https://github.com/dhaupin/mycelium/blob/main/schemas/srv.schema.json).
+
+## Registration
+
+```python
+from mycelium_ext.srv import SrvFunction, SrvRegistry
+
+registry = SrvRegistry()
+registry.register(
+    SrvFunction(
+        "add",
+        "Add two numbers.",
+        lambda args: {"sum": args["a"] + args["b"]},
+        {
+            "type": "object",
+            "required": ["a", "b"],
+            "properties": {
+                "a": {"type": "number"},
+                "b": {"type": "number"},
+            },
+        },
+        {
+            "type": "object",
+            "required": ["sum"],
+            "properties": {"sum": {"type": "number"}},
+        },
+    )
+)
+assert registry.call("add", {"a": 2, "b": 3}) == {"sum": 5}
+```
+
+`SrvRegistry.register()` validates the function and rejects a duplicate name.
+`SrvRegistry.call()` validates `args` against `input_schema` before the handler
+runs, and validates the handler result against `output_schema` after it runs.
+A bad input is `EFI_BAD_ARGUMENT` (400). A bad result is `EFI_BAD_OUTPUT` (500).
+
+## Typed validation
+
+The runtime validator supports the subset of JSON Schema used by the built-in
+functions:
+
+- `type`: `object`, `array`, `string`, `integer`, `number`, `boolean`, `null`,
+  or a list of those;
+- `required`;
+- `properties`;
+- `additionalProperties`: `false` or a schema;
+- `items`;
+- `enum`;
+- `minimum`, `maximum`, and `minLength`.
+
+An unsupported or malformed schema is `EFI_BAD_SCHEMA` (500). Booleans are not
+integers.
+
+## Error codes
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `EFI_FORBIDDEN` | 403 | a reserved name was called |
+| `EFI_NOT_FOUND` | 404 | the name is not registered |
+| `EFI_BAD_ARGUMENT` | 400 | args are not an object or do not match the schema |
+| `EFI_BAD_SCHEMA` | 500 | the function schema is malformed |
+| `EFI_BAD_OUTPUT` | 500 | the handler result does not match the schema |
+
+Reserved names are `eval`, `exec`, `system`, `run`, `include`, and `require`.
+They are rejected at registration and at call time. No public endpoint accepts
+source text.
+
+## Built-in functions
+
+`mycelium_ext.srv.builtin_registry()` registers:
+
+| Name | Input | Output |
+| --- | --- | --- |
+| `echo` | any object | the same object |
+| `l2_topk` | `query`, `rows`, optional `k` | stable indices and squared distances |
+| `store_stats` | object | backend stats, when a backend is bound |
+| `count` | optional filters | `{count}`, when a backend is bound |
+
+## Python and Julia
+
+The reference Python sidecar lives at
+`integrations/vant/srv/mycelium-sidecar/`. It serves `/call`, reports
+`srv_contract`, and exposes the manifest. `srv/python/` documents the launch
+path.
+
+`srv/julia/` is the optional second runtime spike. It mirrors `l2_topk` and the
+same golden vector. Julia is not a base dependency and is not required in CI.
+
+## Gate
+
+```bash
+python -m pytest -q tests/test_srv_efi.py tests/test_extension_contracts.py
+python scripts/check_extensions.py
+```
+
+The schema gate checks the built-in manifest. The tests check reserved names,
+duplicate rejection, unknown functions, bad arguments, and bad output.
+
+## Do not
+
+- Add an `eval`, shell, or dynamic import endpoint.
+- Return a raw exception object, a callable, or a non-finite number.
+- Put storage ownership in a sidecar. It may call a backend; it does not become
+  the database.
+- Require Julia, or any optional runtime, for the base install or required CI.

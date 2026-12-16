@@ -1,5 +1,6 @@
 """Tests for the append-only write-ahead log."""
 
+import base64
 import struct
 import zlib
 
@@ -7,7 +8,14 @@ import numpy as np
 
 from mycelium import MyceliumDB
 from mycelium.store import MyceliumKV
-from mycelium.store.wal import MAGIC, MAGIC_V1, encode_record, read_records
+from mycelium.store.wal import (
+    MAGIC,
+    MAGIC_V1,
+    append_records,
+    decode_record,
+    encode_record,
+    read_records,
+)
 
 
 def _store(tmp_path, **kwargs):
@@ -49,6 +57,61 @@ def test_wal_put_many_replays(tmp_path):
 
     assert set(loaded.keys()) == {"seed", "a", "b"}
     assert loaded.get("a")[1] == {"i": 1}
+
+
+def test_wal_batch_encoder_accepts_raw_codes_and_arrays():
+    record = {
+        "op": "put_many_code",
+        "items": [
+            {
+                "key": "a",
+                "code": b"\x00\x01\x02",
+                "payload": None,
+            }
+        ],
+    }
+    decoded = decode_record(encode_record(record)[8:])
+    assert decoded["items"][0]["code"] == base64.b64encode(b"\x00\x01\x02").decode(
+        "ascii"
+    )
+    assert decoded["items"][0]["payload"] is None
+
+    vector = np.asarray([1.5, -2.0, 0.0, 3.25], dtype=np.float64)
+    decoded = decode_record(
+        encode_record(
+            {
+                "op": "put_many",
+                "items": [{"key": "b", "vector": vector, "payload": None}],
+            }
+        )[8:]
+    )
+    assert np.array_equal(decoded["items"][0]["vector"], vector.astype(np.float32))
+
+
+def test_legacy_json_wal_accepts_raw_batch_values(tmp_path):
+    wal = tmp_path / "legacy.wal"
+    wal.write_text('{"op":"delete","key":"seed"}\n', encoding="utf-8")
+    append_records(
+        wal,
+        [
+            {
+                "op": "put_many_code",
+                "items": [
+                    {
+                        "key": "a",
+                        "code": b"\x00\x01\x02",
+                        "payload": {"i": 1},
+                    }
+                ],
+            }
+        ],
+        fsync=False,
+    )
+
+    records = list(read_records(wal))
+    assert records[0] == {"op": "delete", "key": "seed"}
+    assert records[1]["items"][0]["code"] == "AAEC"
+    assert records[1]["items"][0]["payload"] == {"i": 1}
 
 
 def test_wal_truncated_tail_is_ignored(tmp_path):

@@ -415,9 +415,9 @@ the Phase 4 no-go.
 
 SQL and dialect compatibility are covered in
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md): PostgreSQL and `pgwire` first,
-Supabase-style HTTP stage 2. SQLite/D1 is a separate lane in
-[PRD_SQLITE.md](PRD_SQLITE.md). All are front-ends over the same engine, not a
-second database.
+Supabase-style HTTP stage 2. SQLite/D1 is an active lane in
+[PRD_SQLITE.md](PRD_SQLITE.md), alongside PostgreSQL and MySQL. All are
+front-ends over the same engine, not a second database.
 
 ## Open questions
 

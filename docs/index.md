@@ -54,6 +54,17 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Sharding](/mycelium/sharding) and [vector shards](/mycelium/vector-shards)
   for the local fanout contracts.
 
+## Extend
+
+- [Extension contracts](/mycelium/extensions) for the adapter, connector, and
+  `/srv` boundaries, the JSON schemas, and the gate command.
+- [Adapters](/mycelium/adapters) for grammar, value semantics, capabilities, and
+  the SQL family.
+- [Connectors](/mycelium/connectors) for protocols, principals, bindings,
+  sessions, and the connector x adapter matrix.
+- [`/srv` and EFI](/mycelium/srv) for typed sidecar functions and the process
+  contract.
+
 ## Operations
 
 - [HTTP API](/mycelium/http-api) and [SQL](/mycelium/sql) for the service
@@ -66,6 +77,8 @@ The exported `MYCS3` file is checksummed and readable from Node. See
 - [Community audit ladder](/mycelium/audit) for a 60-second smoke, a 24-hour
   soak, or a SIFT 100k/1M run on your own hardware, with optional data-only
   lane solves.
+- [Visual regression](/mycelium/visual) for the committed desktop/mobile and
+  dark/light eyestruct matrix.
 
 ## Research
 

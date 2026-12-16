@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.creadev.org/schemas/srv.schema.json",
+  "title": "Mycelium /srv health manifest",
+  "description": "The typed function manifest reported by /health and SrvRegistry.manifest().",
+  "type": "object",
+  "required": ["contract", "functions"],
+  "properties": {
+    "contract": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "functions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/function"}
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "function": {
+      "type": "object",
+      "required": ["name", "description", "input_schema", "output_schema"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_schema": {"type": "object"},
+        "output_schema": {"type": "object"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "examples": [
+    {
+      "contract": 1,
+      "functions": [
+        {
+          "name": "l2_topk",
+          "description": "Return stable top-k squared L2 matches for a query and rows.",
+          "input_schema": {
+            "type": "object",
+            "required": ["query", "rows"],
+            "properties": {
+              "query": {"type": "array", "items": {"type": "number"}},
+              "rows": {"type": "array", "items": {"type": "array"}},
+              "k": {"type": "integer", "minimum": 1}
+            }
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "indices": {"type": "array", "items": {"type": "integer"}},
+              "distances": {"type": "array", "items": {"type": "number"}}
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

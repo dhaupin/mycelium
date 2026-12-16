@@ -9,7 +9,8 @@ import urllib.request
 
 import pytest
 
-from mycelium import HttpReplicaCluster, MyceliumDB, SearchCalibration
+from mycelium import MyceliumDB, SearchCalibration
+from mycelium_ext.connectors.http_replicas import HttpReplicaCluster
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32" or not hasattr(socket, "SO_REUSEPORT"),

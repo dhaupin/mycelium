@@ -1,0 +1,4657 @@
+"""SQL execution over a Mycelium collection.
+
+The read slice supports SELECT with payload predicates, vector ordering,
+LIMIT/OFFSET, aggregates, GROUP BY/HAVING, joins, derived tables, CTEs, and
+scalar/IN/EXISTS subqueries. The write slice is single-table INSERT, UPDATE, and
+DELETE with RETURNING, plus SQLite DDL. Recursive CTEs and LATERAL are still
+rejected with a clear error rather than being approximated.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import numbers
+import os
+import re
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+
+from mycelium.db import MyceliumDB
+from .base import resolve_sql_adapter
+from .errors import SQLError
+from .planner import build_select_plan
+from mycelium.search_budget import SearchBudget
+from .sqlite.affinity import affinity_for
+from .catalog import (
+    Catalog,
+    Column,
+    ForeignKey,
+    Index,
+    JOURNAL_MODES,
+    PRAGMA_DEFAULTS,
+    Table,
+    Trigger,
+    View,
+)
+from .types import (
+    OID_BOOL,
+    OID_FLOAT8,
+    OID_INT8,
+    OID_JSON,
+    OID_TEXT,
+    TYPE_NAMES,
+    TYPE_SIZES,
+    type_oid,
+)
+from .parser import (
+    AlterTableStatement,
+    AttachStatement,
+    Binary,
+    CaseExpr,
+    CTE,
+    ColumnRef,
+    CreateIndexStatement,
+    CreateTableStatement,
+    CreateTriggerStatement,
+    CreateViewStatement,
+    DeleteStatement,
+    DetachStatement,
+    DropTableStatement,
+    DropTriggerStatement,
+    DropViewStatement,
+    Exists,
+    ExplainStatement,
+    Function,
+    InsertStatement,
+    Join,
+    ListExpr,
+    Literal,
+    Param,
+    PragmaStatement,
+    SavepointStatement,
+    SelectStatement,
+    ShowStatement,
+    SQLSyntaxError,
+    Star,
+    SubqueryExpr,
+    parse,
+    SubqueryRef,
+    TableRef,
+    TransactionStatement,
+    TruncateStatement,
+    TupleExpr,
+    Unary,
+    UpdateStatement,
+    VariableRef,
+    Window,
+    WindowSpec,
+    parse,
+)
+
+AGGREGATES = {"count", "sum", "avg", "min", "max"}
+_WINDOW_PREFIX = "\x00window:"
+TABLE_SEPARATOR = "\x1f"
+COMPOSITE_KEY_PREFIX = "\x1e"
+
+
+@dataclass(frozen=True)
+class ResultColumn:
+    name: str
+    oid: int = OID_TEXT
+    size: int = -1
+
+
+@dataclass(frozen=True)
+class Result:
+    columns: tuple[ResultColumn, ...]
+    rows: tuple[tuple, ...]
+    tag: str
+
+
+_QUALIFIED_PREFIX = "\x00q:"
+MAX_JOIN_ROWS = 1_000_000
+_VIRTUAL_NAMES = {
+    "tables",
+    "columns",
+    "schemata",
+    "pg_tables",
+    "pg_class",
+    "pg_attribute",
+    "pg_type",
+    "pg_namespace",
+    "pg_index",
+    "pg_constraint",
+    "pg_indexes",
+    "sqlite_master",
+    "sqlite_schema",
+}
+_VIRTUAL_INT_COLUMNS = {
+    "oid",
+    "rootpage",
+    "nspowner",
+    "relnamespace",
+    "relowner",
+    "relam",
+    "relnatts",
+    "attrelid",
+    "atttypid",
+    "attnum",
+    "attlen",
+    "atttypmod",
+    "typnamespace",
+    "typlen",
+    "indexrelid",
+    "indrelid",
+    "indnatts",
+    "indnkeyatts",
+    "connamespace",
+    "conrelid",
+    "contypid",
+    "conindid",
+    "conparentid",
+    "confrelid",
+    "coninhcount",
+    "ordinal_position",
+}
+_VIRTUAL_BOOL_COLUMNS = {
+    "relhasindex",
+    "relrowsecurity",
+    "attnotnull",
+    "attisdropped",
+    "typbyval",
+    "typisdefined",
+    "indisunique",
+    "indisprimary",
+    "indisclustered",
+    "indisvalid",
+    "indisready",
+    "indislive",
+    "indisreplident",
+    "condeferrable",
+    "condeferred",
+    "convalidated",
+    "conislocal",
+    "connoinherit",
+    "hasindexes",
+    "hasrules",
+    "hastriggers",
+    "rowsecurity",
+}
+
+
+class _Ambiguous:
+    pass
+
+
+AMBIGUOUS = _Ambiguous()
+
+
+@dataclass(frozen=True)
+class SourceColumn:
+    alias: str
+    name: str
+    oid: int
+    visible: bool = True
+
+
+@dataclass(frozen=True)
+class Materialized:
+    columns: tuple[ResultColumn, ...]
+    rows: tuple[tuple, ...]
+
+
+def _qualify(alias: str, name: str) -> str:
+    return f"{_QUALIFIED_PREFIX}{alias.lower()}.{name.lower()}"
+
+
+def _bare_name(name: str) -> str:
+    return name.split(".")[-1].lower()
+
+
+def _like_matches(name: str, pattern: str | None) -> bool:
+    if not pattern or pattern == "%":
+        return True
+    regex = "".join(
+        ".*" if char == "%" else "." if char == "_" else re.escape(char)
+        for char in pattern
+    )
+    return re.match(f"^{regex}$", name, re.IGNORECASE) is not None
+
+
+def _oid_for_type(data_type: str) -> int:
+    return type_oid(data_type)
+
+
+def _oid_for_value(value) -> int:
+    if isinstance(value, bool):
+        return OID_BOOL
+    if isinstance(value, int):
+        return OID_INT8
+    if isinstance(value, float):
+        return OID_FLOAT8
+    if isinstance(value, (dict, list)):
+        return OID_JSON
+    return OID_TEXT
+
+
+def _name_of(expression) -> str:
+    if isinstance(expression, ColumnRef):
+        return expression.name.split(".")[-1]
+    if isinstance(expression, Function):
+        return expression.name.split(".")[-1]
+    if isinstance(expression, Window):
+        return expression.function.name.split(".")[-1]
+    if isinstance(expression, VariableRef):
+        return expression.name
+    return "?column?"
+
+
+def _is_aggregate(expression) -> bool:
+    if isinstance(expression, Window):
+        return False
+    if isinstance(expression, Function):
+        if expression.name.lower().split(".")[-1] in AGGREGATES:
+            return True
+        return any(_is_aggregate(argument) for argument in expression.args)
+    if isinstance(expression, Binary):
+        return _is_aggregate(expression.left) or _is_aggregate(expression.right)
+    if isinstance(expression, Unary):
+        return _is_aggregate(expression.operand)
+    if isinstance(expression, (ListExpr, TupleExpr)):
+        return any(_is_aggregate(value) for value in expression.values)
+    if isinstance(expression, CaseExpr):
+        return any(
+            _is_aggregate(when) or _is_aggregate(then)
+            for when, then in expression.branches
+        ) or (expression.otherwise is not None and _is_aggregate(expression.otherwise))
+    return False
+
+
+def _iter_windows(expression):
+    if isinstance(expression, Window):
+        yield expression
+        return
+    if isinstance(expression, Function):
+        for argument in expression.args:
+            yield from _iter_windows(argument)
+        if expression.filter is not None:
+            yield from _iter_windows(expression.filter)
+    elif isinstance(expression, Binary):
+        yield from _iter_windows(expression.left)
+        yield from _iter_windows(expression.right)
+    elif isinstance(expression, Unary):
+        yield from _iter_windows(expression.operand)
+    elif isinstance(expression, (ListExpr, TupleExpr)):
+        for value in expression.values:
+            yield from _iter_windows(value)
+    elif isinstance(expression, CaseExpr):
+        if expression.operand is not None:
+            yield from _iter_windows(expression.operand)
+        for when, then in expression.branches:
+            yield from _iter_windows(when)
+            yield from _iter_windows(then)
+        if expression.otherwise is not None:
+            yield from _iter_windows(expression.otherwise)
+
+
+def _value_key(value):
+    if isinstance(value, np.ndarray):
+        return ("ndarray", value.dtype.str, value.shape, value.tobytes())
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True)
+    try:
+        hash(value)
+    except TypeError:
+        return (type(value).__name__, repr(value))
+    return (type(value).__name__, value)
+
+
+def _encode_key_component(value):
+    if value is None:
+        return ["n"]
+    if isinstance(value, bool):
+        return ["b", 1 if value else 0]
+    if isinstance(value, numbers.Integral):
+        return ["i", str(int(value))]
+    if isinstance(value, numbers.Real):
+        return ["f", repr(float(value))]
+    if isinstance(value, (bytes, bytearray)):
+        return ["x", base64.b64encode(bytes(value)).decode("ascii")]
+    return ["s", str(value)]
+
+
+def _key_token(value):
+    if value is None:
+        return ("n",)
+    if isinstance(value, bool):
+        return ("b", bool(value))
+    if isinstance(value, numbers.Integral):
+        return ("i", int(value))
+    if isinstance(value, numbers.Real):
+        return ("f", float(value))
+    if isinstance(value, (bytes, bytearray)):
+        return ("x", bytes(value))
+    return ("s", str(value))
+
+
+def _decode_key_component(payload):
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("bad composite key component")
+    tag = payload[0]
+    if tag == "n" and len(payload) == 1:
+        return None
+    if len(payload) != 2:
+        raise ValueError("bad composite key component")
+    value = payload[1]
+    if tag == "b" and value in (0, 1):
+        return bool(value)
+    if tag == "i" and isinstance(value, str):
+        return int(value)
+    if tag == "f" and isinstance(value, str):
+        return float(value)
+    if tag == "x" and isinstance(value, str):
+        return base64.b64decode(value, validate=True)
+    if tag == "s" and isinstance(value, str):
+        return value
+    raise ValueError("bad composite key component")
+
+
+def _encode_composite_key(values) -> str:
+    payload = [_encode_key_component(value) for value in values]
+    return COMPOSITE_KEY_PREFIX + json.dumps(
+        payload, separators=(",", ":"), ensure_ascii=False
+    )
+
+
+def _decode_composite_key(key: str):
+    if not key.startswith(COMPOSITE_KEY_PREFIX):
+        raise ValueError("bad composite key")
+    payload = json.loads(key[len(COMPOSITE_KEY_PREFIX) :])
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("bad composite key")
+    return tuple(_decode_key_component(item) for item in payload)
+
+
+def _unique_values(values):
+    seen = set()
+    unique = []
+    for value in values:
+        key = _value_key(value)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(value)
+    return unique
+
+
+def _unique_rows(rows):
+    seen = set()
+    unique = []
+    for row in rows:
+        key = tuple(_value_key(value) for value in row)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(row)
+    return unique
+
+
+def _columns_outside_aggregate(expression) -> list[str]:
+    if isinstance(expression, Function):
+        if expression.name.lower().split(".")[-1] in AGGREGATES:
+            return []
+        names = []
+        for argument in expression.args:
+            names.extend(_columns_outside_aggregate(argument))
+        return names
+    if isinstance(expression, ColumnRef):
+        return [expression.name]
+    if isinstance(expression, Binary):
+        return _columns_outside_aggregate(expression.left) + _columns_outside_aggregate(
+            expression.right
+        )
+    if isinstance(expression, Unary):
+        return _columns_outside_aggregate(expression.operand)
+    if isinstance(expression, (ListExpr, TupleExpr)):
+        names = []
+        for value in expression.values:
+            names.extend(_columns_outside_aggregate(value))
+        return names
+    if isinstance(expression, CaseExpr):
+        names = []
+        if expression.operand is not None:
+            names.extend(_columns_outside_aggregate(expression.operand))
+        for when, then in expression.branches:
+            names.extend(_columns_outside_aggregate(when))
+            names.extend(_columns_outside_aggregate(then))
+        if expression.otherwise is not None:
+            names.extend(_columns_outside_aggregate(expression.otherwise))
+        return names
+    return []
+
+
+def _as_vector(value, dim: int) -> np.ndarray:
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError:
+            value = [piece for piece in re.split(r"[,\s]+", text.strip("{}[]")) if piece]
+    if not isinstance(value, (list, tuple, np.ndarray)):
+        raise SQLError("vector parameter must be a list or JSON array", "22P02")
+    vector = np.asarray(value, dtype=float)
+    if vector.shape != (dim,):
+        raise SQLError(f"vector parameter must have {dim} dimensions", "22000")
+    if not np.isfinite(vector).all():
+        raise SQLError("vector parameter must be finite", "22000")
+    return vector
+
+
+def _declared_dimension(declared_type: str) -> int | None:
+    match = re.match(r"\s*[A-Za-z_]+\s*\(\s*(\d+)\s*\)", declared_type)
+    return int(match.group(1)) if match else None
+
+
+def _sqlite_declared_type(column: Column) -> str:
+    if column.declared_type:
+        return column.declared_type
+    if column.data_type == "vector":
+        return "BLOB"
+    if column.data_type == "bigint":
+        return "INTEGER"
+    if column.data_type == "double precision":
+        return "REAL"
+    if column.data_type == "text":
+        return "TEXT"
+    return column.data_type.upper()
+
+
+def _sqlite_create_sql(table: Table) -> str:
+    definitions = []
+    primary_key = table.primary_key()
+    composite = len(primary_key) > 1
+    for column in table.columns:
+        if not composite and column.name == table.key:
+            declaration = (
+                "INTEGER PRIMARY KEY AUTOINCREMENT"
+                if table.autoincrement
+                else "TEXT PRIMARY KEY"
+            )
+        elif column.name == table.vector:
+            declaration = "BLOB"
+        else:
+            declaration = _sqlite_declared_type(column)
+            if not column.nullable or column.name in primary_key:
+                declaration += " NOT NULL"
+        definitions.append(f'"{column.name}" {declaration}')
+    if composite:
+        columns = ", ".join(f'"{name}"' for name in primary_key)
+        definitions.append(f"PRIMARY KEY ({columns})")
+    sql = f'CREATE TABLE "{table.name}" ({", ".join(definitions)})'
+    if table.without_rowid:
+        sql += " WITHOUT ROWID"
+    return sql
+
+
+def _coerce(
+    value,
+    data_type: str,
+    dialect="postgres",
+    declared_type: str | None = None,
+):
+    return resolve_sql_adapter(dialect).coerce_value(
+        value, data_type, declared_type
+    )
+
+
+def _json_load(value):
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return None
+    if isinstance(value, (dict, list)):
+        return value
+    return None
+
+
+def _json_extract(value, path):
+    if path is None:
+        return value
+    if not isinstance(path, str) or not path.startswith("$"):
+        raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    current = _json_load(value)
+    if current is None:
+        return None
+    index = 1
+    while index < len(path):
+        if path[index] == ".":
+            index += 1
+            start = index
+            while index < len(path) and path[index] not in ".[":
+                index += 1
+            key = path[start:index]
+            if not isinstance(current, dict) or key not in current:
+                return None
+            current = current[key]
+        elif path[index] == "[":
+            close = path.find("]", index + 1)
+            if close < 0:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023")
+            try:
+                position = int(path[index + 1 : close])
+            except ValueError:
+                raise SQLError(f"invalid JSON path: {path!r}", "22023") from None
+            if not isinstance(current, list) or not -len(current) <= position < len(current):
+                return None
+            current = current[position]
+            index = close + 1
+        else:
+            raise SQLError(f"invalid JSON path: {path!r}", "22023")
+    return current
+
+
+def _json_type(value) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "real"
+    if isinstance(value, (dict,)):
+        return "object"
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return "text"
+
+
+def _json_text(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _distance(left, right, metric: str) -> float:
+    a = np.asarray(left, dtype=float)
+    b = np.asarray(right, dtype=float)
+    if a.shape != b.shape:
+        raise SQLError("vector distance operands have different dimensions", "22000")
+    if metric == "cosine":
+        denominator = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if denominator == 0:
+            return 0.0
+        return 1.0 - float(np.dot(a, b) / denominator)
+    return float(np.linalg.norm(a - b))
+
+
+_ASCII_LOWER = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
+)
+
+
+def _like(value, pattern, case_insensitive: bool = False) -> bool:
+    if value is None or pattern is None:
+        return False
+    value = str(value)
+    pattern = str(pattern)
+    if case_insensitive:
+        value = value.translate(_ASCII_LOWER)
+        pattern = pattern.translate(_ASCII_LOWER)
+    value_index = pattern_index = 0
+    wildcard = -1
+    resume = 0
+    while value_index < len(value):
+        if pattern_index < len(pattern) and pattern[pattern_index] == "%":
+            wildcard = pattern_index
+            resume = value_index
+            pattern_index += 1
+        elif pattern_index < len(pattern) and (
+            pattern[pattern_index] == "_"
+            or pattern[pattern_index] == value[value_index]
+        ):
+            value_index += 1
+            pattern_index += 1
+        elif wildcard >= 0:
+            pattern_index = wildcard + 1
+            resume += 1
+            value_index = resume
+        else:
+            return False
+    while pattern_index < len(pattern) and pattern[pattern_index] == "%":
+        pattern_index += 1
+    return pattern_index == len(pattern)
+
+
+class Engine:
+    def __init__(
+        self,
+        db: MyceliumDB,
+        catalog: Catalog,
+        budget=None,
+        dialect=None,
+        allow_unsafe_fsync: bool | None = None,
+    ):
+        self._base_db = db
+        self.db = db
+        self.catalog = catalog
+        self.adapter = resolve_sql_adapter(dialect)
+        self.dialect = self.adapter.dialect
+        self.budget = SearchBudget.from_dict(budget) if budget is not None else None
+        self._synchronous = int(PRAGMA_DEFAULTS["synchronous"])
+        self._foreign_keys = int(PRAGMA_DEFAULTS["foreign_keys"])
+        self._journal_mode = str(
+            catalog.pragma("journal_mode", PRAGMA_DEFAULTS["journal_mode"])
+        )
+        if allow_unsafe_fsync is None:
+            allow_unsafe_fsync = os.environ.get(
+                "MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC", ""
+            ).lower() in ("1", "true", "yes", "on")
+        self._allow_unsafe_fsync = bool(allow_unsafe_fsync)
+        self._base_db.store.fsync = self._fsync_for_synchronous(
+            self._synchronous
+        )
+        self._apply_journal_mode()
+        self._last_plan = None
+        self._last_explain = None
+        self._transaction = None
+        self._transaction_failed = False
+        self._last_insert_rowid = 0
+        self._last_changes = 0
+        self._outer_rows: list[dict] = []
+        self._cte_scope: dict[str, Materialized] = {}
+        self._affinity_cache: dict[str, str] | None = None
+        self._view_stack: set[str] = set()
+        self._trigger_rows: list[dict] = []
+        self._trigger_stack: list[str] = []
+        self._trigger_depth = 0
+
+    def fork(self) -> "Engine":
+        """Return a connection-local engine; the base database stays shared."""
+        clone = Engine(
+            self._base_db,
+            self.catalog,
+            dialect=self.adapter,
+            allow_unsafe_fsync=self._allow_unsafe_fsync,
+        )
+        clone.budget = self.budget
+        return clone
+
+    @property
+    def in_transaction(self) -> bool:
+        return self._transaction is not None
+
+    @property
+    def transaction_status(self) -> str:
+        if self._transaction is None:
+            return "I"
+        return "E" if self._transaction_failed else "T"
+
+    def fail_transaction(self) -> None:
+        if self._transaction is not None:
+            self._transaction_failed = True
+
+    def close_transaction(self) -> None:
+        if self._transaction is None:
+            return
+        try:
+            self._transaction.rollback()
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+
+    def _begin(self) -> Result:
+        if self._transaction is not None:
+            raise SQLError("transaction already in progress", "25001")
+        self._transaction = self._base_db.transaction()
+        self.db = self._transaction
+        self._transaction_failed = False
+        return Result((), (), "BEGIN")
+
+    def _commit(self) -> Result:
+        if self._transaction is None:
+            return Result((), (), "COMMIT")
+        if self._transaction_failed:
+            self.close_transaction()
+            return Result((), (), "ROLLBACK")
+        transaction = self._transaction
+        try:
+            self._check_deferred_foreign_keys()
+            transaction.commit()
+        except Exception:
+            transaction.rollback()
+            raise
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+        return Result((), (), "COMMIT")
+
+    def _rollback(self) -> Result:
+        if self._transaction is None:
+            return Result((), (), "ROLLBACK")
+        transaction = self._transaction
+        try:
+            transaction.rollback()
+        finally:
+            self._transaction = None
+            self._transaction_failed = False
+            self.db = self._base_db
+        return Result((), (), "ROLLBACK")
+
+    def _savepoint(self, statement: SavepointStatement) -> Result:
+        if self._transaction is None:
+            raise SQLError(
+                "SAVEPOINT can only be used in transaction blocks", "25P01"
+            )
+        if self._transaction_failed and statement.action != "rollback_to":
+            raise SQLError(
+                "current transaction is aborted, commands ignored until end of transaction block",
+                "25P02",
+            )
+        try:
+            if statement.action == "savepoint":
+                self._transaction.savepoint(statement.name)
+                tag = "SAVEPOINT"
+            elif statement.action == "release":
+                self._transaction.release_savepoint(statement.name)
+                tag = "RELEASE"
+            else:
+                self._transaction.rollback_to_savepoint(statement.name)
+                self._transaction_failed = False
+                tag = "ROLLBACK"
+        except KeyError:
+            raise SQLError(
+                f"savepoint does not exist: {statement.name}", "3B001"
+            ) from None
+        return Result((), (), tag)
+
+    def execute(self, sql: str, params=None, max_rows: int | None = None) -> Result:
+        statement = None
+        try:
+            statement = parse(sql, self.adapter)
+            return self._run_statement(statement, params, max_rows)
+        except Exception:
+            nested_begin = (
+                isinstance(statement, TransactionStatement)
+                and statement.kind == "BEGIN"
+            )
+            if self._transaction is not None and not nested_begin:
+                self._transaction_failed = True
+            raise
+
+    def _run_statement(
+        self, statement, params=None, max_rows: int | None = None
+    ) -> Result:
+        if isinstance(statement, TransactionStatement):
+            if statement.kind == "BEGIN":
+                return self._begin()
+            if self._transaction_failed:
+                if statement.kind == "ROLLBACK":
+                    return self._rollback()
+                return self._commit()
+            return self._commit() if statement.kind == "COMMIT" else self._rollback()
+        if isinstance(statement, SavepointStatement):
+            return self._savepoint(statement)
+        if self._transaction_failed:
+            raise SQLError(
+                "current transaction is aborted, commands ignored until end of transaction block",
+                "25P02",
+            )
+        if isinstance(statement, SelectStatement):
+            return self._select(statement, params, max_rows)
+        if isinstance(statement, CreateTableStatement):
+            return self._create_table(statement)
+        if isinstance(statement, CreateViewStatement):
+            return self._create_view(statement)
+        if isinstance(statement, DropViewStatement):
+            return self._drop_view(statement)
+        if isinstance(statement, CreateTriggerStatement):
+            return self._create_trigger(statement)
+        if isinstance(statement, DropTriggerStatement):
+            return self._drop_trigger(statement)
+        if isinstance(statement, CreateIndexStatement):
+            return self._create_index(statement)
+        if isinstance(statement, AlterTableStatement):
+            return self._alter_table(statement)
+        if isinstance(statement, TruncateStatement):
+            return self._truncate(statement)
+        if isinstance(statement, DropTableStatement):
+            return self._drop_table(statement)
+        if isinstance(statement, InsertStatement):
+            return self._insert(statement, params)
+        if isinstance(statement, UpdateStatement):
+            return self._update(statement, params)
+        if isinstance(statement, DeleteStatement):
+            return self._delete(statement, params)
+        if isinstance(statement, ExplainStatement):
+            return self._explain(statement, params)
+        if isinstance(statement, ShowStatement):
+            return self._show(statement)
+        if isinstance(statement, PragmaStatement):
+            return self._pragma(statement, params)
+        if isinstance(statement, AttachStatement):
+            return self._attach(statement, params)
+        if isinstance(statement, DetachStatement):
+            return self._detach(statement)
+        if statement.__class__.__name__ == "SetStatement":
+            return Result((), (), "SET")
+        if statement.__class__.__name__ == "DiscardStatement":
+            return Result((), (), f"DISCARD {statement.what.upper()}")
+        raise SQLError(f"unsupported statement: {statement.__class__.__name__}")
+
+    def describe(self, sql: str) -> tuple[ResultColumn, ...]:
+        statement = parse(sql, self.adapter)
+        if isinstance(statement, SelectStatement):
+            return self._select_columns(statement)
+        if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
+            if statement.returning is not None:
+                table = self._table(statement.table)
+                return self._returning_columns(table, statement.returning)
+            return ()
+        if isinstance(statement, ExplainStatement):
+            return (ResultColumn("QUERY PLAN", OID_JSON, -1),)
+        if isinstance(statement, ShowStatement):
+            return self._show_columns(statement)
+        if isinstance(statement, PragmaStatement):
+            return self._pragma_columns(statement.name)
+        return ()
+
+    @property
+    def last_insert_rowid(self):
+        return self._last_insert_rowid
+
+    @property
+    def changes(self) -> int:
+        return self._last_changes
+
+    def _param(self, params, name) -> object:
+        if isinstance(name, int):
+            if isinstance(params, dict):
+                raise SQLError(f"positional parameter ${name} needs a list", "42P02")
+            if params is None or name - 1 >= len(params):
+                raise SQLError(f"missing parameter ${name}", "42P02")
+            return params[name - 1]
+        if not isinstance(params, dict) or name not in params:
+            raise SQLError(f"missing parameter :{name}", "42P02")
+        return params[name]
+
+    def _variable(self, name: str) -> str:
+        if not self.adapter.supports_system_variables():
+            raise SQLError(f"unknown system variable: {name}", "42704")
+        value = self.adapter.system_variable(name)
+        if value is None:
+            raise SQLError(f"unknown system variable: {name}", "42704")
+        return value
+
+    def _table(self, name: str) -> Table:
+        try:
+            return self.catalog.table(name)
+        except KeyError as error:
+            raise SQLError(f"relation does not exist: {name}", "42P01") from error
+
+    def _table_sources(self, table: Table, alias: str) -> list[SourceColumn]:
+        sources = [
+            SourceColumn(alias, column.name, _oid_for_type(column.data_type))
+            for column in table.columns
+        ]
+        if self.adapter.has_rowid():
+            sources.append(
+                SourceColumn(alias, "rowid", OID_TEXT, visible=False)
+            )
+        return sources
+
+    def field_list(
+        self, table_name: str, pattern: str | None = None
+    ) -> tuple[ResultColumn, ...]:
+        table = self._table(table_name)
+        columns = []
+        for column in table.columns:
+            if not _like_matches(column.name, pattern):
+                continue
+            oid = _oid_for_type(column.data_type)
+            columns.append(ResultColumn(column.name, oid, TYPE_SIZES[oid]))
+        return tuple(columns)
+
+    def _write_check(self, statement: str) -> None:
+        if getattr(self.db, "readonly", False):
+            raise SQLError(
+                f"cannot execute {statement} in a read-only transaction", "25006"
+            )
+
+    def _attached_table(self, table: Table) -> bool:
+        return any(
+            attached.db is table.db
+            for attached in self.catalog.attached.values()
+        )
+
+    def _write_table(self, name: str) -> Table:
+        table = self._table(name)
+        if table.db is not None:
+            if not self._attached_table(table):
+                raise SQLError(
+                    f"table {table.name} is read-only in this catalog", "0A000"
+                )
+            if self._transaction is not None:
+                raise SQLError(
+                    "attached writes are not supported inside a transaction",
+                    "0A000",
+                )
+            if getattr(table.db, "readonly", False):
+                raise SQLError(
+                    f"table {table.name} is read-only in this catalog", "0A000"
+                )
+        return table
+
+    def _write_catalog(self, name: str) -> Catalog:
+        if "." not in name:
+            return self.catalog
+        schema = name.rsplit(".", 1)[0].lower()
+        if schema in ("main", "public"):
+            return self.catalog
+        attached = self.catalog.attached.get(schema)
+        if attached is None:
+            raise SQLError(f"unknown database: {schema}", "1")
+        return attached.catalog
+
+    def _write_schema(self, name: str) -> None:
+        if "." in name:
+            schema = name.rsplit(".", 1)[0].lower()
+            if schema not in ("main", "public"):
+                raise SQLError(
+                    "attached views and triggers are not supported", "0A000"
+                )
+
+    def _catalog_for_table(self, table: Table) -> Catalog:
+        if table.db is None:
+            return self.catalog
+        for attached in self.catalog.attached.values():
+            if attached.catalog.tables.get(table.name.lower()) is table:
+                return attached.catalog
+        return self.catalog
+
+    def _db_for_catalog(self, catalog: Catalog):
+        if catalog is self.catalog:
+            return self._base_db
+        for attached in self.catalog.attached.values():
+            if attached.catalog is catalog:
+                return attached.db
+        return self._base_db
+
+    @staticmethod
+    def _target_db(table: Table, db):
+        return table.db or db
+
+    def _attach(self, statement: AttachStatement, params) -> Result:
+        if self._transaction is not None:
+            raise SQLError("ATTACH is not supported inside a transaction", "0A000")
+        schema = statement.schema.lower()
+        if schema in ("main", "temp", "local", "public") or schema.startswith(
+            "sqlite_"
+        ):
+            raise SQLError(f"cannot attach database with reserved name: {schema}", "1")
+        if schema in self.catalog.attached:
+            raise SQLError(f"database {schema} is already in use", "1")
+        path = self._eval(statement.path, {}, params)
+        if not isinstance(path, str) or not path:
+            raise SQLError("database path must be a non-empty string", "22023")
+        if path.lower().endswith((".sqlite", ".sqlite3")):
+            raise SQLError(
+                "SQLite files are not supported; attach a Mycelium snapshot", "0A000"
+            )
+        try:
+            if Path(path).resolve() == Path(self._base_db.path).resolve():
+                raise SQLError("cannot attach the primary database", "1")
+        except OSError:
+            pass
+        resolved = Path(path).resolve()
+        shared = None
+        for table in self.catalog.tables.values():
+            if table.db is None:
+                continue
+            if Path(table.db.path).resolve() == resolved:
+                shared = table.db
+                break
+        if shared is None:
+            try:
+                db = MyceliumDB.open(path, readonly=False)
+            except Exception as error:
+                raise SQLError(
+                    f"cannot open database {path}: {error}", "58030"
+                ) from None
+        else:
+            db = shared
+        try:
+            catalog = Catalog.from_store(db)
+            for table in catalog.tables.values():
+                table.db = db
+            self.catalog.add_attached(
+                schema, Path(path), db, catalog, owned=shared is None
+            )
+        except ValueError as error:
+            if shared is None:
+                db.close()
+            raise SQLError(str(error), "1") from None
+        except Exception:
+            if shared is None:
+                db.close()
+            raise
+        return Result((), (), "ATTACH")
+
+    def _detach(self, statement: DetachStatement) -> Result:
+        if self._transaction is not None:
+            raise SQLError("DETACH is not supported inside a transaction", "0A000")
+        schema = statement.schema.lower()
+        if schema in ("main", "temp", "local", "public"):
+            raise SQLError(f"cannot detach database {schema}", "1")
+        try:
+            attached = self.catalog.detach(schema)
+        except KeyError:
+            raise SQLError(f"no such database: {schema}", "1") from None
+        attached.close()
+        return Result((), (), "DETACH")
+
+    def _primary_table(self) -> Table | None:
+        for table in self.catalog.tables.values():
+            if table.db is None:
+                return table
+        return None
+
+    def _create_table(self, statement: CreateTableStatement) -> Result:
+        self._write_check("CREATE TABLE")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        target_catalog = self._write_catalog(statement.table)
+        target_db = self._db_for_catalog(target_catalog)
+        name = statement.table.split(".")[-1]
+        if target_catalog.has_view(name):
+            raise SQLError(f"relation {name} already exists", "42P07")
+        existing = target_catalog.tables.get(name.lower())
+        if existing is not None and existing.declared:
+            if statement.if_not_exists:
+                return Result((), (), "CREATE TABLE")
+            raise SQLError(f"table {existing.name} already exists", "42P07")
+        if existing is not None:
+            prefix = existing.prefix
+        elif name.lower() == "documents":
+            prefix = ""
+        else:
+            prefix = f"{name.lower()}{TABLE_SEPARATOR}"
+        columns = []
+        key_columns = []
+        key_types = []
+        vector = None
+        explicit_autoincrement = False
+        integer_key = False
+        seen = set()
+        for definition in statement.columns:
+            if definition.name.lower() in seen:
+                raise SQLError(
+                    f"duplicate column name: {definition.name}", "42701"
+                )
+            seen.add(definition.name.lower())
+            data_type = self.adapter.column_type(definition.data_type)
+            nullable = not definition.not_null
+            if definition.autoincrement:
+                if not definition.primary_key:
+                    raise SQLError(
+                        "AUTOINCREMENT requires a primary key", "42601"
+                    )
+                if data_type != "bigint":
+                    raise SQLError(
+                        "AUTOINCREMENT requires an INTEGER primary key", "0A000"
+                    )
+                explicit_autoincrement = True
+            if definition.primary_key:
+                if data_type not in ("text", "bigint"):
+                    raise SQLError(
+                        "primary key must be TEXT or INTEGER", "0A000"
+                    )
+                if data_type == "bigint":
+                    declared = definition.data_type.lower().split("(", 1)[0].strip()
+                    if declared in ("serial", "bigserial") or self.dialect.name == "sqlite":
+                        integer_key = True
+                key_columns.append(definition.name)
+                key_types.append(data_type)
+                nullable = False
+            if data_type == "vector":
+                if vector is not None:
+                    raise SQLError(
+                        "table has more than one vector column", "42601"
+                    )
+                dimension = _declared_dimension(definition.data_type)
+                if dimension is not None and dimension != target_db.dim:
+                    raise SQLError(
+                        f"vector column {definition.name} declares {dimension} "
+                        f"dimensions but the collection has {target_db.dim}",
+                        "22000",
+                    )
+                vector = definition.name
+                nullable = False
+            columns.append(
+                Column(
+                    definition.name,
+                    data_type,
+                    nullable,
+                    definition.data_type,
+                    definition.default,
+                    definition.has_default,
+                )
+            )
+        if not key_columns:
+            raise SQLError("CREATE TABLE needs a primary key", "42601")
+        if len(key_columns) > 1 and explicit_autoincrement:
+            raise SQLError(
+                "AUTOINCREMENT requires a single-column primary key", "0A000"
+            )
+        autoincrement = False
+        if len(key_columns) == 1:
+            if explicit_autoincrement:
+                autoincrement = True
+            elif key_types[0] == "bigint":
+                if not integer_key:
+                    raise SQLError(
+                        "INTEGER primary keys require AUTOINCREMENT", "0A000"
+                    )
+                autoincrement = True
+        if statement.without_rowid and autoincrement:
+            raise SQLError(
+                "WITHOUT ROWID cannot be combined with AUTOINCREMENT", "0A000"
+            )
+        table = Table(
+            statement.table.split(".")[-1],
+            key_columns[0],
+            vector,
+            target_db.dim,
+            columns,
+            declared=True,
+            without_rowid=statement.without_rowid,
+            autoincrement=autoincrement,
+            prefix=prefix,
+            key_columns=tuple(key_columns),
+        )
+        for definition in statement.foreign_keys:
+            for column_name in definition.columns:
+                self._column(table, column_name)
+            is_self = "." not in definition.parent and (
+                definition.parent.lower() == table.name.lower()
+            )
+            if is_self:
+                parent_table = table
+            else:
+                try:
+                    parent_table = (
+                        self.catalog.table(definition.parent)
+                        if "." in definition.parent
+                        else target_catalog.table(definition.parent)
+                    )
+                except KeyError:
+                    parent_table = None
+            parent_columns = ()
+            if parent_table is not None:
+                parent_key = parent_table.primary_key()
+                parent_columns = (
+                    tuple(definition.parent_columns)
+                    if definition.parent_columns
+                    else parent_key
+                )
+                if len(parent_columns) != len(definition.columns):
+                    raise SQLError(
+                        "foreign key column count must match the parent primary key",
+                        "0A000",
+                    )
+                normalized = tuple(
+                    self._column(parent_table, name).name for name in parent_columns
+                )
+                if tuple(name.lower() for name in normalized) != tuple(
+                    name.lower() for name in parent_key
+                ):
+                    raise SQLError(
+                        "foreign keys must reference the parent primary key",
+                        "0A000",
+                    )
+                parent_columns = normalized
+            table.foreign_keys.append(
+                ForeignKey(
+                    definition.name,
+                    tuple(definition.columns),
+                    definition.parent,
+                    parent_columns,
+                    definition.on_delete,
+                    definition.on_update,
+                    definition.deferrable,
+                    definition.initially,
+                )
+            )
+        table.db = target_db if target_catalog is not self.catalog else None
+        target_catalog.add(table)
+        target_catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "CREATE TABLE")
+
+    def _view_query(self, view: View):
+        if view.query is None:
+            if not view.sql.strip():
+                raise SQLError(
+                    f"view definition is not available: {view.name}", "42P01"
+                )
+            parsed = parse(view.sql, self.adapter)
+            if not isinstance(parsed, CreateViewStatement):
+                raise SQLError(
+                    f"view definition is not a CREATE VIEW: {view.name}", "42P01"
+                )
+            view.query = parsed.query
+        return view.query
+
+    def _create_view(self, statement: CreateViewStatement) -> Result:
+        self._write_check("CREATE VIEW")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
+        name = statement.name.split(".")[-1]
+        if self.catalog.tables.get(name.lower()) is not None:
+            raise SQLError(f"relation {name} already exists", "42P07")
+        if self.catalog.has_view(name):
+            if statement.if_not_exists:
+                return Result((), (), "CREATE VIEW")
+            raise SQLError(f"view {name} already exists", "42P07")
+        view = View(
+            name,
+            statement.sql,
+            statement.query,
+            temporary=statement.temporary,
+        )
+        self.catalog.add_view(view)
+        self.catalog.save_schema()
+        return Result((), (), "CREATE VIEW")
+
+    def _drop_view(self, statement: DropViewStatement) -> Result:
+        self._write_check("DROP VIEW")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
+        name = statement.name.split(".")[-1]
+        if not self.catalog.has_view(name):
+            if statement.if_exists:
+                return Result((), (), "DROP VIEW")
+            raise SQLError(f"view does not exist: {statement.name}", "42P01")
+        self.catalog.remove_view(name)
+        return Result((), (), "DROP VIEW")
+
+    def _trigger_statement(self, trigger: Trigger) -> CreateTriggerStatement:
+        if trigger.statement is None:
+            parsed = parse(trigger.sql, self.adapter)
+            if not isinstance(parsed, CreateTriggerStatement):
+                raise SQLError(
+                    f"trigger definition is not a CREATE TRIGGER: {trigger.name}",
+                    "42P01",
+                )
+            trigger.statement = parsed
+        return trigger.statement
+
+    def _create_trigger(self, statement: CreateTriggerStatement) -> Result:
+        self._write_check("CREATE TRIGGER")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
+        self._write_schema(statement.table)
+        table = self.catalog.tables.get(statement.table.lower().split(".")[-1])
+        if table is None:
+            if self.catalog.has_view(statement.table):
+                raise SQLError("triggers on views are not supported", "0A000")
+            raise SQLError(
+                f"relation does not exist: {statement.table}", "42P01"
+            )
+        if self.catalog.has_trigger(statement.name):
+            if statement.if_not_exists:
+                return Result((), (), "CREATE TRIGGER")
+            raise SQLError(
+                f"trigger {statement.name} already exists", "42P07"
+            )
+        trigger = Trigger(
+            statement.name,
+            table.name,
+            statement.timing,
+            statement.event,
+            statement.sql,
+            statement=statement,
+            temporary=statement.temporary,
+        )
+        self.catalog.add_trigger(trigger)
+        self.catalog.save_schema()
+        return Result((), (), "CREATE TRIGGER")
+
+    def _drop_trigger(self, statement: DropTriggerStatement) -> Result:
+        self._write_check("DROP TRIGGER")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
+        if not self.catalog.has_trigger(statement.name):
+            if statement.if_exists:
+                return Result((), (), "DROP TRIGGER")
+            raise SQLError(
+                f"trigger does not exist: {statement.name}", "42P01"
+            )
+        self.catalog.remove_trigger(statement.name)
+        return Result((), (), "DROP TRIGGER")
+
+    def _trigger_row(self, table: Table, old, new) -> dict:
+        row = {}
+        for alias, values in (("old", old), ("new", new)):
+            for column in table.columns:
+                row[_qualify(alias, column.name)] = (
+                    None if values is None else values.get(column.name)
+                )
+        return row
+
+    def _fire_triggers(self, table, timing, event, old, new, params) -> None:
+        triggers = [
+            trigger
+            for trigger in self.catalog.triggers_for(table.name)
+            if trigger.timing == timing and trigger.event == event
+        ]
+        if not triggers:
+            return
+        row = self._trigger_row(table, old, new)
+        for trigger in triggers:
+            key = trigger.name.lower()
+            if key in self._trigger_stack:
+                continue
+            statement = self._trigger_statement(trigger)
+            if statement.when is not None and not self._truth(
+                self._eval(statement.when, row, params)
+            ):
+                continue
+            if self._trigger_depth >= 32:
+                raise SQLError(
+                    "trigger recursion limit exceeded", "54001"
+                )
+            self._trigger_depth += 1
+            self._trigger_stack.append(key)
+            self._trigger_rows.append(row)
+            try:
+                self._run_statement(statement.body, params)
+            finally:
+                self._trigger_rows.pop()
+                self._trigger_stack.pop()
+                self._trigger_depth -= 1
+
+    def _create_index(self, statement: CreateIndexStatement) -> Result:
+        self._write_check("CREATE INDEX")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
+        name = statement.index.split(".")[-1]
+        if name.lower() == f"{table.name}_pkey".lower():
+            raise SQLError(
+                f"index {name} conflicts with the primary-key index", "42P07"
+            )
+        for index in table.indexes:
+            if index.name.lower() == name.lower():
+                if statement.if_not_exists:
+                    return Result((), (), "CREATE INDEX")
+                raise SQLError(f"index {index.name} already exists", "42P07")
+        columns = []
+        for column_name in statement.columns:
+            column = self._column(table, column_name)
+            if column.name in columns:
+                raise SQLError(
+                    f"duplicate column in index: {column.name}", "42701"
+                )
+            columns.append(column.name)
+        if statement.unique and tuple(columns) != table.primary_key():
+            raise SQLError(
+                "unique indexes are limited to the primary key", "0A000"
+            )
+        method = (statement.method or "btree").lower()
+        if method not in ("btree", "mycelium", "hash"):
+            raise SQLError(f"unsupported index method: {method}", "0A000")
+        table.indexes.append(
+            Index(name, tuple(columns), statement.unique, method)
+        )
+        target_catalog.save_schema()
+        return Result((), (), "CREATE INDEX")
+
+    def _alter_table(self, statement: AlterTableStatement) -> Result:
+        self._write_check("ALTER TABLE")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        target_catalog = self._catalog_for_table(table)
+        definition = statement.column
+        if table.has_column(definition.name):
+            if getattr(statement, "if_not_exists", False):
+                return Result((), (), "ALTER TABLE")
+            raise SQLError(
+                f"column {definition.name} already exists", "42701"
+            )
+        data_type = self.adapter.column_type(definition.data_type)
+        if definition.primary_key:
+            raise SQLError("ALTER TABLE cannot add a primary key", "0A000")
+        if definition.autoincrement:
+            raise SQLError("ALTER TABLE cannot add AUTOINCREMENT", "0A000")
+        if definition.not_null:
+            raise SQLError(
+                "ALTER TABLE ADD COLUMN with NOT NULL needs a default", "0A000"
+            )
+        if data_type == "vector":
+            raise SQLError("ALTER TABLE cannot add a vector column", "0A000")
+        table.columns.append(
+            Column(
+                definition.name,
+                data_type,
+                True,
+                definition.data_type,
+                definition.default,
+                definition.has_default,
+            )
+        )
+        table.declared = True
+        target_catalog.save_schema()
+        self._affinity_cache = None
+        return Result((), (), "ALTER TABLE")
+
+    def _truncate(self, statement: TruncateStatement) -> Result:
+        self._write_check("TRUNCATE")
+        if self._transaction is not None:
+            raise SQLError("DDL is not supported inside a transaction", "0A000")
+        table = self._write_table(statement.table)
+        target = table.db or self._base_db
+        page = target.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(target)),
+        )
+        keys = [
+            item.key
+            for item in page.items
+            if self._table_key_visible(table, item.key)
+        ]
+        if keys:
+            target.delete_many(keys)
+        self._last_changes = len(keys)
+        return Result((), (), "TRUNCATE TABLE")
+
+    def _drop_table(self, statement: DropTableStatement) -> Result:
+        self._write_check("DROP TABLE")
+        if self._transaction is not None:
+            raise SQLError(
+                "DDL is not supported inside a transaction", "0A000"
+            )
+        target_catalog = self._write_catalog(statement.table)
+        name = statement.table.split(".")[-1]
+        table = target_catalog.tables.get(name.lower())
+        if table is None:
+            if statement.if_exists:
+                return Result((), (), "DROP TABLE")
+            raise SQLError(f"relation does not exist: {statement.table}", "42P01")
+        target = table.db or self._base_db
+        page = target.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(target)),
+        )
+        keys = [
+            item.key
+            for item in page.items
+            if self._table_key_visible(table, item.key)
+        ]
+        if keys:
+            target.delete_many(keys)
+        target_catalog.remove_triggers_for(table.name)
+        target_catalog.remove(table.name)
+        target_catalog.save_schema()
+        return Result((), (), "DROP TABLE")
+
+    def _column(self, table: Table, name: str):
+        try:
+            return table.column(name)
+        except KeyError:
+            raise SQLError(f"column does not exist: {name}", "42703") from None
+
+    def _existing_row(self, table: Table, key: str) -> dict | None:
+        try:
+            vector, payload = (table.db or self.db).get(
+                self._storage_key(table, key)
+            )
+        except KeyError:
+            return None
+        payload = payload if isinstance(payload, dict) else {}
+        row = {**payload}
+        self._apply_key(table, row, key)
+        if table.vector is not None:
+            row[table.vector] = vector
+        for column in table.columns:
+            row.setdefault(column.name, None)
+        return row
+
+    def _scalar_key(self, table: Table, key: str):
+        try:
+            if table.column(table.primary_key()[0]).data_type == "bigint":
+                return int(key)
+        except (KeyError, TypeError, ValueError):
+            pass
+        return key
+
+    def _key_values(self, table: Table, key: str):
+        if len(table.primary_key()) == 1:
+            return (self._scalar_key(table, key),)
+        return _decode_composite_key(str(key))
+
+    def _key_from_values(self, table: Table, values) -> str:
+        values = tuple(values)
+        if len(values) != len(table.primary_key()):
+            raise ValueError("wrong number of primary-key values")
+        if len(values) == 1:
+            return str(values[0])
+        return _encode_composite_key(values)
+
+    def _row_key(self, table: Table, row: dict) -> str:
+        return self._key_from_values(
+            table, tuple(row.get(name) for name in table.primary_key())
+        )
+
+    def _apply_key(self, table: Table, row: dict, key: str) -> None:
+        for name, value in zip(table.primary_key(), self._key_values(table, key)):
+            row[name] = value
+
+    def _display_key(self, table: Table, key: str):
+        values = self._key_values(table, key)
+        return values[0] if len(values) == 1 else values
+
+    def _key_label(self, table: Table, key: str) -> str:
+        values = self._key_values(table, key)
+        if len(values) == 1:
+            return str(values[0])
+        return "(" + ", ".join(str(value) for value in values) + ")"
+
+    def _rowid_value(self, table: Table, key: str):
+        display = self._display_key(table, key)
+        return display[0] if isinstance(display, tuple) else display
+
+    def _storage_key(self, table: Table, key) -> str:
+        return f"{table.prefix}{key}"
+
+    def _display_storage_key(self, table: Table, key: str):
+        if table.prefix and key.startswith(table.prefix):
+            return key[len(table.prefix) :]
+        return key
+
+    def _table_key_visible(self, table: Table, key: str) -> bool:
+        if table.prefix:
+            return key.startswith(table.prefix)
+        return TABLE_SEPARATOR not in key
+
+    def _foreign_key_parent(self, table: Table, foreign_key: ForeignKey):
+        if "." not in foreign_key.parent and (
+            foreign_key.parent.lower() == table.name.lower()
+        ):
+            return table
+        try:
+            return self.catalog.table(foreign_key.parent)
+        except KeyError:
+            return None
+
+    def _foreign_key_parent_columns(
+        self, table: Table, foreign_key: ForeignKey
+    ) -> tuple[Table | None, tuple[str, ...]]:
+        parent = self._foreign_key_parent(table, foreign_key)
+        if parent is None:
+            return None, ()
+        parent_key = parent.primary_key()
+        columns = foreign_key.parent_columns or parent_key
+        if len(columns) != len(foreign_key.columns) or len(columns) != len(parent_key):
+            raise SQLError(
+                "foreign key column count must match the parent primary key", "0A000"
+            )
+        normalized = tuple(self._column(parent, name).name for name in columns)
+        if tuple(name.lower() for name in normalized) != tuple(
+            name.lower() for name in parent_key
+        ):
+            raise SQLError(
+                "foreign keys must reference the parent primary key", "0A000"
+            )
+        return parent, normalized
+
+    def _foreign_key_values(self, row: dict, foreign_key: ForeignKey):
+        return tuple(row.get(name) for name in foreign_key.columns)
+
+    def _foreign_key_parent_exists(
+        self,
+        table: Table,
+        foreign_key: ForeignKey,
+        row: dict,
+        pending: dict | None = None,
+    ) -> bool:
+        parent, parent_columns = self._foreign_key_parent_columns(table, foreign_key)
+        if parent is None:
+            raise SQLError(
+                f"foreign key parent table does not exist: {foreign_key.parent}",
+                "42P01",
+            )
+        values = self._foreign_key_values(row, foreign_key)
+        if any(value is None for value in values):
+            return True
+        coerced = []
+        for column_name, value in zip(parent_columns, values):
+            column = parent.column(column_name)
+            coerced.append(
+                self.adapter.coerce_value(
+                    value, column.data_type, column.declared_type
+                )
+            )
+        parent_key = self._key_from_values(parent, coerced)
+        if pending is not None and parent is table and parent_key in pending:
+            return True
+        source = parent.db or self.db
+        try:
+            source.get(self._storage_key(parent, parent_key))
+        except KeyError:
+            return False
+        return True
+
+    def _foreign_key_deferred(self, foreign_key: ForeignKey) -> bool:
+        return (
+            foreign_key.deferrable
+            and foreign_key.initially == "DEFERRED"
+            and self._transaction is not None
+        )
+
+    def _check_foreign_keys(
+        self, table: Table, row: dict, pending: dict | None = None
+    ) -> None:
+        if not self._foreign_keys:
+            return
+        for foreign_key in table.foreign_keys:
+            if self._foreign_key_deferred(foreign_key):
+                continue
+            if not self._foreign_key_parent_exists(table, foreign_key, row, pending):
+                columns = ", ".join(foreign_key.columns)
+                raise SQLError(
+                    "FOREIGN KEY constraint failed: "
+                    f"{table.name}.({columns}) -> {foreign_key.parent}",
+                    "23503",
+                )
+
+    def _foreign_key_child_tables(self, parent: Table):
+        for table in self.catalog.tables.values():
+            if table.db is not None:
+                continue
+            for foreign_key in table.foreign_keys:
+                if "." in foreign_key.parent:
+                    continue
+                if foreign_key.parent.lower() == parent.name.lower():
+                    yield table, foreign_key
+
+    def _foreign_key_delete_plan(self, table: Table, keys) -> tuple[list, list]:
+        deletes = []
+        updates = []
+        seen = {(table.name.lower(), str(key)) for key in keys}
+        pending = [str(key) for key in keys]
+
+        def matches(row: dict, foreign_key: ForeignKey, parent_values) -> bool:
+            values = self._foreign_key_values(row, foreign_key)
+            if any(value is None for value in values):
+                return False
+            return tuple(_key_token(value) for value in values) == tuple(
+                _key_token(value) for value in parent_values
+            )
+
+        def visit(parent: Table, parent_key: str) -> None:
+            parent_values = self._key_values(parent, parent_key)
+            for child, foreign_key in self._foreign_key_child_tables(parent):
+                for row in self._collection_rows(child):
+                    if not matches(row, foreign_key, parent_values):
+                        continue
+                    child_key = self._row_key(child, row)
+                    if child is parent and child_key == parent_key:
+                        continue
+                    identity = (child.name.lower(), child_key)
+                    if identity in seen:
+                        continue
+                    action = foreign_key.on_delete
+                    if action in ("NO ACTION", "RESTRICT"):
+                        columns = ", ".join(foreign_key.columns)
+                        raise SQLError(
+                            "FOREIGN KEY constraint failed: "
+                            f"{child.name}.({columns}) -> {parent.name}",
+                            "23503",
+                        )
+                    if action == "CASCADE":
+                        seen.add(identity)
+                        deletes.append((child, child_key, row))
+                        visit(child, child_key)
+                        continue
+                    if action in ("SET NULL", "SET DEFAULT"):
+                        payload = {
+                            name: value
+                            for name, value in row.items()
+                            if name not in (*child.primary_key(), child.vector)
+                        }
+                        for column_name in foreign_key.columns:
+                            column_def = child.column(column_name)
+                            value = (
+                                column_def.default
+                                if action == "SET DEFAULT"
+                                and column_def.has_default
+                                else None
+                            )
+                            if not column_def.nullable and value is None:
+                                raise SQLError(
+                                    "NOT NULL constraint failed: "
+                                    f"{child.name}.{column_name}",
+                                    "23502",
+                                )
+                            payload[column_name] = value
+                        seen.add(identity)
+                        updates.append((child, child_key, row, payload))
+
+        for key in pending:
+            visit(table, key)
+        return deletes, updates
+
+    def _apply_operations(self, operations, db=None) -> None:
+        target = db or self.db
+        if hasattr(target, "write_batch"):
+            target.write_batch(operations)
+            return
+        for operation in operations:
+            if operation["op"] == "put":
+                target.put(
+                    operation["key"],
+                    operation["vector"],
+                    operation.get("payload"),
+                )
+            else:
+                target.delete(operation["key"])
+
+    def _check_deferred_foreign_keys(self) -> None:
+        if not self._foreign_keys:
+            return
+        violations = self._foreign_key_violations()
+        if violations:
+            child, key, parent, _ = violations[0]
+            raise SQLError(
+                "FOREIGN KEY constraint failed: "
+                f"{child}.{key} -> {parent}",
+                "23503",
+            )
+
+    def _foreign_key_violations(self, table: Table | None = None):
+        tables = [table] if table is not None else [
+            item for item in self.catalog.tables.values() if item.db is None
+        ]
+        rows = []
+        for child in tables:
+            for foreign_key in child.foreign_keys:
+                for row in self._collection_rows(child):
+                    if not self._foreign_key_parent_exists(
+                        child, foreign_key, row
+                    ):
+                        rows.append(
+                            (
+                                child.name,
+                                self._display_key(
+                                    child, self._row_key(child, row)
+                                ),
+                                foreign_key.parent,
+                                0,
+                            )
+                        )
+        return rows
+
+    def _next_key(self, table: Table, pending: dict) -> str:
+        largest = 0
+        source = table.db or self.db
+        if hasattr(source, "keys"):
+            keys = source.keys()
+        else:
+            keys = [key for key, _, _ in source._records()]
+        for key in keys:
+            if not self._table_key_visible(table, key):
+                continue
+            key = self._display_storage_key(table, key)
+            try:
+                largest = max(largest, int(key))
+            except (TypeError, ValueError):
+                continue
+        for key in pending:
+            try:
+                largest = max(largest, int(key))
+            except (TypeError, ValueError):
+                continue
+        return str(largest + 1)
+
+    def _conflict_target(self, table: Table, columns) -> None:
+        if columns is None:
+            return
+        target = tuple(self._column(table, name).name for name in columns)
+        if tuple(name.lower() for name in target) != tuple(
+            name.lower() for name in table.primary_key()
+        ):
+            raise SQLError("ON CONFLICT target must be the primary key", "0A000")
+
+    def _insert(self, statement: InsertStatement, params) -> Result:
+        self._write_check("INSERT")
+        table = self._write_table(statement.table)
+        target = table.db or self.db
+        if statement.replace_existing and statement.on_conflict is not None:
+            raise SQLError(
+                "INSERT OR REPLACE cannot be combined with ON CONFLICT", "42601"
+            )
+        columns = (
+            [self._column(table, name) for name in statement.columns]
+            if statement.columns is not None
+            else list(table.columns)
+        )
+        if not columns:
+            raise SQLError("INSERT needs at least one column", "42601")
+        if len({column.name.lower() for column in columns}) != len(columns):
+            raise SQLError("INSERT has duplicate columns", "42701")
+        self._conflict_target(table, statement.conflict_columns)
+        conflict_assignments = []
+        if statement.on_conflict == "update":
+            if not statement.conflict_assignments:
+                raise SQLError(
+                    "ON CONFLICT DO UPDATE needs at least one assignment", "42601"
+                )
+            for name, expression in statement.conflict_assignments:
+                column = self._column(table, name)
+                if column.name in table.primary_key():
+                    raise SQLError(
+                        "primary key updates are not supported", "0A000"
+                    )
+                conflict_assignments.append((column, expression))
+        elif statement.on_conflict not in (None, "nothing"):
+            raise SQLError(
+                f"unsupported ON CONFLICT action: {statement.on_conflict}", "42601"
+            )
+        prepared = []
+        pending: dict[str, dict] = {}
+        primary_key = table.primary_key()
+        for values in statement.rows:
+            if len(values) != len(columns):
+                raise SQLError("INSERT has the wrong number of values", "42601")
+            row = {}
+            for column, expression in zip(columns, values):
+                value = self._eval(expression, {}, params)
+                row[column.name] = (
+                    value
+                    if column.data_type.lower() == "vector"
+                    else self.adapter.coerce_value(
+                        value,
+                        column.data_type,
+                        column.declared_type,
+                    )
+                )
+            for column in table.columns:
+                if (
+                    column.name not in row
+                    and column.has_default
+                    and column.name not in (*primary_key, table.vector)
+                ):
+                    row[column.name] = column.default
+            missing = [name for name in primary_key if row.get(name) is None]
+            if missing:
+                if table.autoincrement and len(primary_key) == 1:
+                    row[table.key] = self._next_key(table, pending)
+                else:
+                    raise SQLError(f"INSERT needs a {missing[0]} value", "23502")
+            if table.declared:
+                for column in table.columns:
+                    if not column.nullable and row.get(column.name) is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{column.name}",
+                            "23502",
+                        )
+            if table.vector is not None and (
+                table.vector not in row or row[table.vector] is None
+            ):
+                raise SQLError(f"INSERT needs an {table.vector} value", "23502")
+            key = self._key_from_values(
+                table, tuple(row[name] for name in primary_key)
+            )
+            if not table.prefix and TABLE_SEPARATOR in key:
+                raise SQLError("key contains the reserved table separator", "22023")
+            storage_key = self._storage_key(table, key)
+            existing = pending.get(key)
+            if existing is None:
+                if statement.on_conflict == "update":
+                    existing = self._existing_row(table, key)
+                elif storage_key in target:
+                    existing = True
+            if existing is not None:
+                if statement.on_conflict == "nothing":
+                    continue
+                if not statement.replace_existing and statement.on_conflict != "update":
+                    raise SQLError(
+                        "duplicate key value violates unique constraint: "
+                        f"{self._key_label(table, key)}",
+                        "23505",
+                    )
+            if existing is not None and statement.on_conflict == "update":
+                excluded = {column.name: None for column in table.columns}
+                excluded.update(row)
+                aliases = {
+                    f"excluded.{name}": value for name, value in excluded.items()
+                }
+                aliases.update(
+                    {
+                        f"excluded.{name}".lower(): value
+                        for name, value in excluded.items()
+                    }
+                )
+                vector = (
+                    np.asarray(existing[table.vector], dtype=float)
+                    if table.vector is not None
+                    else np.zeros(table.dim, dtype=float)
+                )
+                payload = {
+                    name: value
+                    for name, value in existing.items()
+                    if name not in (*primary_key, table.vector)
+                }
+                for column, expression in conflict_assignments:
+                    value = self._eval(
+                        expression, existing, params, aliases=aliases
+                    )
+                    if column.name == table.vector:
+                        vector = _as_vector(value, table.dim)
+                    else:
+                        payload[column.name] = self.adapter.coerce_value(
+                            value,
+                            column.data_type,
+                            column.declared_type,
+                        )
+            else:
+                vector = (
+                    _as_vector(row[table.vector], table.dim)
+                    if table.vector is not None
+                    else np.zeros(table.dim, dtype=float)
+                )
+                payload = {
+                    name: value
+                    for name, value in row.items()
+                    if name not in (*primary_key, table.vector)
+                }
+            result_row = {**payload}
+            self._apply_key(table, result_row, key)
+            if table.vector is not None:
+                result_row[table.vector] = vector
+            self._check_foreign_keys(table, result_row, pending)
+            prepared.append((storage_key, vector, payload, result_row))
+            pending[key] = result_row
+        tag = f"INSERT 0 {len(prepared)}"
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table,
+                statement.returning,
+                [row for _, _, _, row in prepared],
+                params,
+                tag,
+            )
+        for storage_key, vector, payload, result_row in prepared:
+            self._fire_triggers(
+                table, "before", "insert", None, result_row, params
+            )
+            target.put(storage_key, vector, payload)
+            self._fire_triggers(
+                table, "after", "insert", None, result_row, params
+            )
+        if prepared:
+            last_key = self._display_storage_key(table, prepared[-1][0])
+            self._last_insert_rowid = self._rowid_value(table, last_key)
+        self._last_changes = len(prepared)
+        if result is not None:
+            return result
+        return Result((), (), tag)
+
+    def _foreign_key_update_plan(self, table: Table, old_key, new_key):
+        updates = []
+        seen = set()
+        old_values = self._key_values(table, old_key)
+        new_values = self._key_values(table, new_key)
+        for child, foreign_key in self._foreign_key_child_tables(table):
+            for row in self._collection_rows(child):
+                values = self._foreign_key_values(row, foreign_key)
+                if any(value is None for value in values):
+                    continue
+                if tuple(_key_token(value) for value in values) != tuple(
+                    _key_token(value) for value in old_values
+                ):
+                    continue
+                child_key = self._row_key(child, row)
+                if child is table and child_key == old_key:
+                    raise SQLError(
+                        "self-referential ON UPDATE actions are not supported",
+                        "0A000",
+                    )
+                identity = (child.name.lower(), child_key)
+                if identity in seen:
+                    continue
+                action = foreign_key.on_update
+                if action in ("NO ACTION", "RESTRICT"):
+                    columns = ", ".join(foreign_key.columns)
+                    raise SQLError(
+                        "FOREIGN KEY constraint failed: "
+                        f"{child.name}.({columns}) -> {table.name}",
+                        "23503",
+                    )
+                payload = {
+                    name: value
+                    for name, value in row.items()
+                    if name not in (*child.primary_key(), child.vector)
+                }
+                for column_name, new_value in zip(
+                    foreign_key.columns, new_values
+                ):
+                    if action == "CASCADE":
+                        payload[column_name] = new_value
+                        continue
+                    column_def = child.column(column_name)
+                    value = (
+                        column_def.default
+                        if action == "SET DEFAULT" and column_def.has_default
+                        else None
+                    )
+                    if not column_def.nullable and value is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {child.name}.{column_name}",
+                            "23502",
+                        )
+                    payload[column_name] = value
+                seen.add(identity)
+                updates.append((child, child_key, row, payload))
+        return updates
+
+    def _update(self, statement: UpdateStatement, params) -> Result:
+        self._write_check("UPDATE")
+        table = self._write_table(statement.table)
+        target = table.db or self.db
+        assignments = []
+        key_assignments = []
+        primary_key = table.primary_key()
+        primary_lookup = {name.lower(): name for name in primary_key}
+        for name, expression in statement.assignments:
+            column = self._column(table, name)
+            if column.name.lower() in primary_lookup:
+                key_assignments.append((column, expression))
+            else:
+                assignments.append((column, expression))
+        if not assignments and not key_assignments:
+            raise SQLError("UPDATE needs at least one assignment", "42601")
+        if len({column.name.lower() for column, _ in assignments}) != len(assignments):
+            raise SQLError("UPDATE has duplicate columns", "42701")
+        prepared = []
+        child_updates = []
+        old_keys = set()
+        new_keys = set()
+        for row in self._collection_rows(table):
+            if statement.where is not None and not self._truth(
+                self._eval(statement.where, row, params)
+            ):
+                continue
+            old_key = self._row_key(table, row)
+            vector = (
+                np.asarray(row[table.vector], dtype=float)
+                if table.vector is not None
+                else np.zeros(table.dim, dtype=float)
+            )
+            payload = {
+                name: value
+                for name, value in row.items()
+                if name not in (*primary_key, table.vector)
+                and not (self.adapter.has_rowid() and name == "rowid")
+            }
+            for column, expression in assignments:
+                value = self._eval(expression, row, params)
+                if column.name == table.vector:
+                    vector = _as_vector(value, table.dim)
+                else:
+                    payload[column.name] = self.adapter.coerce_value(
+                        value,
+                        column.data_type,
+                        column.declared_type,
+                    )
+            key_values = {name: row.get(name) for name in primary_key}
+            for column, expression in key_assignments:
+                value = self._eval(expression, row, params)
+                value = self.adapter.coerce_value(
+                    value, column.data_type, column.declared_type
+                )
+                if value is None:
+                    raise SQLError(
+                        f"NOT NULL constraint failed: {table.name}.{column.name}",
+                        "23502",
+                    )
+                key_values[column.name] = value
+            new_key = self._key_from_values(
+                table, tuple(key_values[name] for name in primary_key)
+            )
+            if not table.prefix and TABLE_SEPARATOR in new_key:
+                raise SQLError(
+                    "key contains the reserved table separator", "22023"
+                )
+            if new_key != old_key:
+                if (
+                    new_key in old_keys
+                    or new_key in new_keys
+                    or self._existing_row(table, new_key) is not None
+                ):
+                    raise SQLError(
+                        "duplicate key value violates unique constraint: "
+                        f"{self._key_label(table, new_key)}",
+                        "23505",
+                    )
+            old_keys.add(old_key)
+            new_keys.add(new_key)
+            if table.declared:
+                for column in table.columns:
+                    if column.name in primary_key:
+                        continue
+                    value = (
+                        vector
+                        if column.name == table.vector
+                        else payload.get(column.name)
+                    )
+                    if not column.nullable and value is None:
+                        raise SQLError(
+                            f"NOT NULL constraint failed: {table.name}.{column.name}",
+                            "23502",
+                        )
+            new_row = {**payload}
+            self._apply_key(table, new_row, new_key)
+            if table.vector is not None:
+                new_row[table.vector] = vector
+            self._check_foreign_keys(table, new_row)
+            if new_key != old_key and self._foreign_keys:
+                child_updates.extend(
+                    self._foreign_key_update_plan(table, old_key, new_key)
+                )
+            prepared.append((old_key, new_key, vector, payload, row, new_row))
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table,
+                statement.returning,
+                [item[5] for item in prepared],
+                params,
+                f"UPDATE {len(prepared)}",
+            )
+        changed_keys = any(old != str(new) for old, new, *_ in prepared)
+        if not changed_keys and not child_updates:
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "before", "update", old_row, new_row, params
+                )
+                target.put(
+                    self._storage_key(table, new_key), vector, payload
+                )
+                self._fire_triggers(
+                    table, "after", "update", old_row, new_row, params
+                )
+        else:
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "before", "update", old_row, new_row, params
+                )
+            for child, child_key, row, payload in child_updates:
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "before", "update", row, new_row, params
+                )
+            operations = []
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                operations.append(
+                    {"op": "delete", "key": self._storage_key(table, old_key)}
+                )
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(table, new_key),
+                        "vector": vector,
+                        "payload": payload,
+                    }
+                )
+            for child, child_key, row, payload in child_updates:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(child, child_key),
+                        "vector": (
+                            row[child.vector]
+                            if child.vector is not None
+                            else np.zeros(child.dim, dtype=float)
+                        ),
+                        "payload": payload,
+                    }
+                )
+            self._apply_operations(operations, target)
+            for old_key, new_key, vector, payload, old_row, new_row in prepared:
+                self._fire_triggers(
+                    table, "after", "update", old_row, new_row, params
+                )
+            for child, child_key, row, payload in child_updates:
+                new_row = {**payload}
+                self._apply_key(child, new_row, child_key)
+                if child.vector is not None:
+                    new_row[child.vector] = row[child.vector]
+                self._fire_triggers(
+                    child, "after", "update", row, new_row, params
+                )
+        self._last_changes = len(prepared)
+        if result is not None:
+            return result
+        return Result((), (), f"UPDATE {len(prepared)}")
+
+    def _delete(self, statement: DeleteStatement, params) -> Result:
+        self._write_check("DELETE")
+        table = self._write_table(statement.table)
+        target = table.db or self.db
+        rows = []
+        keys = []
+        for row in self._collection_rows(table):
+            if statement.where is not None and not self._truth(
+                self._eval(statement.where, row, params)
+            ):
+                continue
+            rows.append(row)
+            keys.append(self._row_key(table, row))
+        result = None
+        if statement.returning is not None:
+            result = self._returning_result(
+                table, statement.returning, rows, params, f"DELETE {len(keys)}"
+            )
+        cascade_deletes, cascade_updates = (
+            self._foreign_key_delete_plan(table, keys)
+            if self._foreign_keys
+            else ([], [])
+        )
+        for row in rows:
+            self._fire_triggers(table, "before", "delete", row, None, params)
+        for child, child_key, row in cascade_deletes:
+            self._fire_triggers(child, "before", "delete", row, None, params)
+        for child, child_key, row, payload in cascade_updates:
+            new_row = {**payload}
+            self._apply_key(child, new_row, child_key)
+            if child.vector is not None:
+                new_row[child.vector] = row[child.vector]
+            self._fire_triggers(
+                child, "before", "update", row, new_row, params
+            )
+        if not cascade_deletes and not cascade_updates:
+            storage_keys = [self._storage_key(table, key) for key in keys]
+            delete_many = getattr(target, "delete_many_count", None)
+            deleted = (
+                delete_many(storage_keys)
+                if delete_many is not None
+                else target.delete_many(storage_keys)
+            )
+        else:
+            operations = []
+            seen_keys = set()
+            for key in keys:
+                storage_key = self._storage_key(table, key)
+                if storage_key in seen_keys:
+                    continue
+                seen_keys.add(storage_key)
+                operations.append({"op": "delete", "key": storage_key})
+            for child, child_key, row in cascade_deletes:
+                storage_key = self._storage_key(child, child_key)
+                if storage_key in seen_keys:
+                    continue
+                seen_keys.add(storage_key)
+                operations.append({"op": "delete", "key": storage_key})
+            for child, child_key, row, payload in cascade_updates:
+                operations.append(
+                    {
+                        "op": "put",
+                        "key": self._storage_key(child, child_key),
+                        "vector": (
+                            row[child.vector]
+                            if child.vector is not None
+                            else np.zeros(child.dim, dtype=float)
+                        ),
+                        "payload": payload,
+                    }
+                )
+            self._apply_operations(operations, target)
+            deleted = len(keys)
+        for row in rows:
+            self._fire_triggers(table, "after", "delete", row, None, params)
+        for child, child_key, row in cascade_deletes:
+            self._fire_triggers(child, "after", "delete", row, None, params)
+        for child, child_key, row, payload in cascade_updates:
+            new_row = {**payload}
+            self._apply_key(child, new_row, child_key)
+            if child.vector is not None:
+                new_row[child.vector] = row[child.vector]
+            self._fire_triggers(child, "after", "update", row, new_row, params)
+        self._last_changes = deleted
+        if result is not None:
+            return replace(result, tag=f"DELETE {deleted}")
+        return Result((), (), f"DELETE {deleted}")
+
+    def _virtual(self, name: str):
+        lowered = name.lower()
+        if self.adapter.is_sqlite_master(lowered):
+            return self._sqlite_master()
+        if lowered.startswith(("main.", "public.")):
+            bare = lowered.split(".", 1)[1]
+            if self.adapter.is_sqlite_master(bare):
+                return self._sqlite_master()
+        if lowered.endswith((".sqlite_master", ".sqlite_schema")):
+            schema = lowered.rsplit(".", 1)[0]
+            attached = self.catalog.attached.get(schema)
+            if attached is None:
+                raise SQLError(f"unknown database: {schema}", "1")
+            return self._sqlite_master(attached.catalog)
+        if lowered in ("sqlite_master", "sqlite_schema"):
+            raise SQLError(f"relation does not exist: {name}", "42P01")
+        if lowered in ("information_schema.tables", "tables"):
+            return self.catalog.information_schema_tables()
+        if lowered in ("information_schema.columns", "columns"):
+            return self.catalog.information_schema_columns()
+        if lowered in ("information_schema.schemata", "schemata"):
+            return self.catalog.information_schema_schemata()
+        if lowered in ("pg_catalog.pg_namespace", "pg_namespace"):
+            return self.catalog.pg_namespace()
+        if lowered in ("pg_catalog.pg_class", "pg_class"):
+            return self.catalog.pg_class()
+        if lowered in ("pg_catalog.pg_attribute", "pg_attribute"):
+            return self.catalog.pg_attribute()
+        if lowered in ("pg_catalog.pg_type", "pg_type"):
+            return self.catalog.pg_type()
+        if lowered in ("pg_catalog.pg_tables", "pg_tables"):
+            return self.catalog.pg_tables()
+        if lowered in ("pg_catalog.pg_index", "pg_index"):
+            return self.catalog.pg_index()
+        if lowered in ("pg_catalog.pg_constraint", "pg_constraint"):
+            return self.catalog.pg_constraint()
+        if lowered in ("pg_catalog.pg_indexes", "pg_indexes"):
+            return self.catalog.pg_indexes()
+        raise SQLError(f"relation does not exist: {name}", "42P01")
+
+    @staticmethod
+    def _virtual_oid(column: str) -> int:
+        lowered = column.lower()
+        if lowered in _VIRTUAL_INT_COLUMNS:
+            return OID_INT8
+        if lowered in _VIRTUAL_BOOL_COLUMNS:
+            return OID_BOOL
+        return OID_TEXT
+
+    def _sqlite_master(
+        self, catalog: Catalog | None = None
+    ) -> tuple[tuple[str, ...], list[tuple]]:
+        names = ("type", "name", "tbl_name", "rootpage", "sql")
+        rows = []
+        catalog = catalog or self.catalog
+        tables = [
+            table
+            for table in catalog.tables.values()
+            if catalog is not self.catalog or table.db is None
+        ]
+        for table in sorted(tables, key=lambda item: item.name):
+            rows.append(
+                (
+                    "table",
+                    table.name,
+                    table.name,
+                    0,
+                    _sqlite_create_sql(table),
+                )
+            )
+            rows.append(("index", f"{table.name}_pkey", table.name, 0, None))
+            for index in table.indexes:
+                rows.append(
+                    (
+                        "index",
+                        index.name,
+                        table.name,
+                        0,
+                        f"CREATE {'UNIQUE ' if index.unique else ''}INDEX "
+                        f"{index.name} ON {table.name} "
+                        f"({', '.join(index.columns)})",
+                    )
+                )
+        for view in sorted(catalog.views.values(), key=lambda item: item.name):
+            rows.append(
+                (
+                    "view",
+                    view.name,
+                    view.name,
+                    0,
+                    view.sql or f"CREATE VIEW {view.name} AS ...",
+                )
+            )
+        for trigger in sorted(
+            catalog.triggers.values(), key=lambda item: item.name
+        ):
+            rows.append(
+                (
+                    "trigger",
+                    trigger.name,
+                    trigger.table,
+                    0,
+                    trigger.sql or f"CREATE TRIGGER {trigger.name} ...",
+                )
+            )
+        return names, rows
+
+    def _select_columns(
+        self, statement: SelectStatement, ctes: dict[str, tuple[ResultColumn, ...]] | None = None
+    ) -> tuple[ResultColumn, ...]:
+        local = self._cte_columns(statement.ctes, ctes or {})
+        sources = (
+            self._source_columns(statement.from_item, local)
+            if statement.from_item is not None
+            else []
+        )
+        columns = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for source in self._star_sources(sources, item.expression):
+                    oid = source.oid
+                    columns.append(ResultColumn(source.name, oid, TYPE_SIZES[oid]))
+            else:
+                oid = self._expression_oid(item.expression, sources, local)
+                columns.append(
+                    ResultColumn(
+                        item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
+                    )
+                )
+        return tuple(columns)
+
+    def _cte_columns(
+        self, ctes: tuple[CTE, ...], base: dict[str, tuple[ResultColumn, ...]]
+    ) -> dict[str, tuple[ResultColumn, ...]]:
+        local = dict(base)
+        seen = set()
+        for cte in ctes:
+            key = cte.name.lower()
+            if key in seen:
+                raise SQLError(
+                    f"WITH query name {cte.name!r} specified more than once", "42712"
+                )
+            seen.add(key)
+            columns = self._select_columns(cte.select, local)
+            if cte.columns is not None:
+                if len(cte.columns) != len(columns):
+                    raise SQLError(
+                        f"WITH query {cte.name!r} has {len(columns)} columns available "
+                        f"but {len(cte.columns)} columns were specified",
+                        "42P10",
+                    )
+                columns = tuple(
+                    ResultColumn(name, column.oid, column.size)
+                    for name, column in zip(cte.columns, columns)
+                )
+            local[key] = columns
+        return local
+
+    def _source_columns(
+        self, item, ctes: dict[str, tuple[ResultColumn, ...]]
+    ) -> list[SourceColumn]:
+        if isinstance(item, TableRef):
+            alias = item.alias or _bare_name(item.name)
+            key = item.name.lower()
+            if key in ctes:
+                return [
+                    SourceColumn(alias, column.name, column.oid)
+                    for column in ctes[key]
+                ]
+            if self._is_virtual(item.name):
+                names, _ = self._virtual(item.name)
+                return [
+                    SourceColumn(alias, name, self._virtual_oid(name))
+                    for name in names
+                ]
+            table = self._table(item.name)
+            return self._table_sources(table, alias)
+        if isinstance(item, SubqueryRef):
+            columns = self._select_columns(item.select, ctes)
+            return [
+                SourceColumn(item.alias, column.name, column.oid)
+                for column in columns
+            ]
+        if isinstance(item, Join):
+            left = self._source_columns(item.left, ctes)
+            right = self._source_columns(item.right, ctes)
+            if item.using:
+                names = {name.lower() for name in item.using}
+                for name in names:
+                    if not any(column.name.lower() == name for column in left):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                    if not any(column.name.lower() == name for column in right):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                right = [
+                    replace(column, visible=False)
+                    if column.name.lower() in names
+                    else column
+                    for column in right
+                ]
+            return left + right
+        raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    @staticmethod
+    def _star_sources(sources: list[SourceColumn], star: Star) -> list[SourceColumn]:
+        if star.qualifier:
+            selected = [
+                source
+                for source in sources
+                if source.alias.lower() == star.qualifier.lower()
+            ]
+            if not selected:
+                raise SQLError(
+                    f"missing FROM-clause entry for table {star.qualifier!r}", "42P01"
+                )
+            return selected
+        return [source for source in sources if source.visible]
+
+    @staticmethod
+    def _source_oid(expression: ColumnRef, sources: list[SourceColumn]) -> int:
+        name = expression.name.lower()
+        if "." in name:
+            alias, column = name.split(".", 1)
+            for source in sources:
+                if source.alias.lower() == alias and source.name.lower() == column:
+                    return source.oid
+            return OID_TEXT
+        matches = [source for source in sources if source.name.lower() == name]
+        if len(matches) == 1:
+            return matches[0].oid
+        return OID_TEXT
+
+    def _expression_oid(
+        self,
+        expression,
+        sources: list[SourceColumn],
+        ctes: dict[str, tuple[ResultColumn, ...]] | None = None,
+    ) -> int:
+        if isinstance(expression, ColumnRef):
+            return self._source_oid(expression, sources)
+        if isinstance(expression, Literal):
+            return _oid_for_value(expression.value)
+        if isinstance(expression, VariableRef):
+            return OID_TEXT
+        if isinstance(expression, CaseExpr):
+            return OID_TEXT
+        if isinstance(expression, Exists):
+            return OID_BOOL
+        if isinstance(expression, SubqueryExpr):
+            metadata = {
+                key: value.columns if isinstance(value, Materialized) else value
+                for key, value in (ctes or {}).items()
+            }
+            columns = self._select_columns(expression.select, metadata)
+            return columns[0].oid if len(columns) == 1 else OID_TEXT
+        if isinstance(expression, Binary):
+            if expression.op == "<->":
+                return OID_FLOAT8
+            if expression.op in (
+                "=",
+                "!=",
+                "<>",
+                "<",
+                "<=",
+                ">",
+                ">=",
+                "LIKE",
+                "IN",
+                "BETWEEN",
+                "AND",
+                "OR",
+            ):
+                return OID_BOOL
+            if expression.op in ("+", "-", "*", "/"):
+                return OID_FLOAT8
+        if isinstance(expression, Unary):
+            if expression.op in ("IS NULL", "IS NOT NULL", "NOT"):
+                return OID_BOOL
+            if expression.op == "-":
+                return OID_FLOAT8
+        if isinstance(expression, Function):
+            name = expression.name.lower().split(".")[-1]
+            if name in ("count", "changes"):
+                return OID_INT8
+            if name in ("sum", "avg", "min", "max", "vector_distance"):
+                return OID_FLOAT8
+            if name in ("length", "pg_backend_pid"):
+                return OID_INT8
+            if name in ("pg_is_in_recovery",):
+                return OID_BOOL
+            if name in ("coalesce", "ifnull", "nullif") and expression.args:
+                return self._expression_oid(expression.args[0], sources, ctes)
+            return OID_TEXT
+        return OID_TEXT
+
+    def _select(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized] | None = None,
+        outer_row: dict | None = None,
+    ) -> Result:
+        if outer_row is not None:
+            self._outer_rows.append(outer_row)
+        try:
+            return self._select_impl(statement, params, max_rows, ctes or {})
+        finally:
+            if outer_row is not None:
+                self._outer_rows.pop()
+
+    def _select_impl(
+        self,
+        statement: SelectStatement,
+        params,
+        max_rows: int | None,
+        ctes: dict[str, Materialized],
+    ) -> Result:
+        local_ctes = self._materialize_ctes(statement.ctes, params, ctes)
+        self._cte_scope = local_ctes
+        offset = (
+            self._limit_value(statement.offset, params, "OFFSET")
+            if statement.offset is not None
+            else 0
+        )
+        limit = (
+            self._limit_value(statement.limit, params, "LIMIT")
+            if statement.limit is not None
+            else None
+        )
+        self._last_plan = None
+        self._last_explain = None
+        plan = None
+        from_item = statement.from_item
+        sources: list[SourceColumn] = []
+        rows: list[dict] = []
+        if (
+            isinstance(from_item, TableRef)
+            and from_item.name.lower() not in local_ctes
+            and not self._is_virtual(from_item.name)
+            and not self.catalog.has_view(from_item.name)
+        ):
+            table = self._table(from_item.name)
+            alias = from_item.alias or _bare_name(from_item.name)
+            sources = self._table_sources(table, alias)
+            db = table.db or self.db
+            plan = build_select_plan(
+                db,
+                statement,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.adapter,
+            )
+            self._last_plan = plan.to_dict()
+            if plan.strategy == "vector_search":
+                vector = _as_vector(
+                    self._eval(plan.vector_order.expression, {}, params), table.dim
+                )
+                result = db.search_with_budget(
+                    vector,
+                    k=plan.k,
+                    where=plan.where,
+                    budget=self.budget,
+                )
+                self._last_explain = result.explain.to_dict()
+                rows = [
+                    self._match_row(match, table, alias, db)
+                    for match in result.matches
+                ]
+            else:
+                rows = self._scan_rows(
+                    table, plan, bool(statement.order), alias, db
+                )
+        elif from_item is not None:
+            rows, sources = self._relation_rows(from_item, local_ctes, params)
+        else:
+            rows = [{}]
+
+        if statement.where is not None:
+            rows = [
+                row
+                for row in rows
+                if self._truth(self._eval(statement.where, row, params))
+            ]
+        aggregate = (
+            any(_is_aggregate(item.expression) for item in statement.items)
+            or _is_aggregate(statement.having)
+            or any(_is_aggregate(item.expression) for item in statement.order)
+        ) or bool(statement.group_by)
+        if statement.distinct and plan is not None and plan.strategy == "vector_search":
+            raise SQLError("SELECT DISTINCT cannot use vector ordering", "0A000")
+        if statement.distinct_on and plan is not None and plan.strategy == "vector_search":
+            raise SQLError("DISTINCT ON cannot use vector ordering", "0A000")
+        if statement.distinct_on and aggregate:
+            raise SQLError("DISTINCT ON cannot be combined with aggregates", "0A000")
+        windows = []
+        seen_windows = set()
+        for item in statement.items:
+            for window in _iter_windows(item.expression):
+                if id(window) not in seen_windows:
+                    seen_windows.add(id(window))
+                    windows.append(window)
+        for item in statement.order:
+            for window in _iter_windows(item.expression):
+                if id(window) not in seen_windows:
+                    seen_windows.add(id(window))
+                    windows.append(window)
+        if windows:
+            if aggregate:
+                raise SQLError(
+                    "window functions cannot be combined with aggregates", "0A000"
+                )
+            if plan is not None and plan.strategy == "vector_search":
+                raise SQLError(
+                    "window functions cannot use vector ordering", "0A000"
+                )
+            self._apply_windows(windows, rows, params)
+        if aggregate:
+            if plan is not None and plan.strategy == "vector_search":
+                raise SQLError(
+                    "aggregate queries cannot use vector ordering", "0A000"
+                )
+            self._validate_grouping(statement)
+            groups = self._groups(rows, statement.group_by, params)
+            if statement.having is not None:
+                filtered = []
+                for key, group in groups:
+                    first = group[0] if group else {}
+                    aliases = {
+                        item.alias: self._eval(
+                            item.expression,
+                            first,
+                            params,
+                            group_rows=group,
+                        )
+                        for item in statement.items
+                        if item.alias is not None
+                    }
+                    if self._truth(
+                        self._eval(
+                            statement.having,
+                            first,
+                            params,
+                            aliases,
+                            group_rows=group,
+                        )
+                    ):
+                        filtered.append((key, group))
+                groups = filtered
+            if statement.order:
+                groups = self._ordered_groups(
+                    groups, statement.order, params, statement
+                )
+            if offset:
+                groups = groups[offset:]
+            if limit is not None:
+                groups = groups[:limit]
+            if max_rows is not None:
+                groups = groups[:max_rows]
+            columns = self._projection_columns(statement, sources, local_ctes)
+            projected = []
+            for _, group in groups:
+                first = group[0] if group else {}
+                values = []
+                for item in statement.items:
+                    if isinstance(item.expression, Star):
+                        raise SQLError(
+                            "* is not valid in an aggregate select list", "42601"
+                        )
+                    values.append(
+                        self._eval(
+                            item.expression,
+                            first,
+                            params,
+                            group_rows=group,
+                        )
+                    )
+                projected.append(tuple(values))
+            if statement.distinct:
+                projected = _unique_rows(projected)
+            self._apply_result_oids(columns, projected)
+            return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+        if plan is None or plan.strategy != "vector_search":
+            if statement.order:
+                rows = self._ordered(rows, statement.order, params, statement)
+        if statement.distinct_on:
+            rows = self._distinct_on(rows, statement.distinct_on, params)
+        columns = self._projection_columns(statement, sources, local_ctes)
+        if statement.distinct:
+            projected = []
+            seen = set()
+            for row in rows:
+                values = self._project_row(statement, row, sources, params)
+                key = tuple(_value_key(value) for value in values)
+                if key in seen:
+                    continue
+                seen.add(key)
+                projected.append(values)
+            if offset:
+                projected = projected[offset:]
+            if limit is not None:
+                projected = projected[:limit]
+            if max_rows is not None:
+                projected = projected[:max_rows]
+            self._apply_result_oids(columns, projected)
+            return Result(
+                tuple(columns), tuple(projected), f"SELECT {len(projected)}"
+            )
+
+        if offset:
+            rows = rows[offset:]
+        if limit is not None:
+            rows = rows[:limit]
+        if max_rows is not None:
+            rows = rows[:max_rows]
+
+        projected = [
+            self._project_row(statement, row, sources, params) for row in rows
+        ]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), f"SELECT {len(projected)}")
+
+    def _materialize_ctes(
+        self,
+        ctes: tuple[CTE, ...],
+        params,
+        base: dict[str, Materialized],
+    ) -> dict[str, Materialized]:
+        local = dict(base)
+        seen = set()
+        for cte in ctes:
+            key = cte.name.lower()
+            if key in seen:
+                raise SQLError(
+                    f"WITH query name {cte.name!r} specified more than once", "42712"
+                )
+            seen.add(key)
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(cte.select, params, None, local)
+            finally:
+                self._cte_scope = previous_scope
+            columns = result.columns
+            if cte.columns is not None:
+                if len(cte.columns) != len(columns):
+                    raise SQLError(
+                        f"WITH query {cte.name!r} has {len(columns)} columns available "
+                        f"but {len(cte.columns)} columns were specified",
+                        "42P10",
+                    )
+                columns = tuple(
+                    ResultColumn(name, column.oid, column.size)
+                    for name, column in zip(cte.columns, columns)
+                )
+            local[key] = Materialized(columns, result.rows)
+        return local
+
+    @staticmethod
+    def _is_virtual(name: str) -> bool:
+        key = name.lower()
+        if key.endswith((".sqlite_master", ".sqlite_schema")):
+            return True
+        return (
+            key.startswith(("information_schema.", "pg_catalog."))
+            or key in _VIRTUAL_NAMES
+        )
+
+    def _relation_rows(
+        self,
+        item,
+        ctes: dict[str, Materialized],
+        params,
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        if isinstance(item, TableRef):
+            alias = item.alias or _bare_name(item.name)
+            key = item.name.lower()
+            if key in ctes:
+                materialized = ctes[key]
+                rows = self._rows_from_result(
+                    Result(materialized.columns, materialized.rows, ""), alias
+                )[0]
+                return rows, [
+                    SourceColumn(alias, column.name, column.oid)
+                    for column in materialized.columns
+                ]
+            if self._is_virtual(item.name):
+                names, raw_rows = self._virtual(item.name)
+                rows = []
+                for raw in raw_rows:
+                    row = dict(zip(names, raw))
+                    rows.append(self._qualify_row(row, alias))
+                return rows, [
+                    SourceColumn(alias, name, self._virtual_oid(name))
+                    for name in names
+                ]
+            if self.catalog.has_view(item.name):
+                if "." in item.name:
+                    schema = item.name.lower().rsplit(".", 1)[0]
+                    if schema not in ("main", "public"):
+                        raise SQLError(
+                            "attached views are not supported", "0A000"
+                        )
+                view_key = item.name.lower()
+                if view_key in self._view_stack:
+                    raise SQLError(
+                        f"view {item.name} is circular", "42P01"
+                    )
+                self._view_stack.add(view_key)
+                try:
+                    view = self.catalog.view(item.name)
+                    result = self._select(
+                        self._view_query(view), params, None, ctes
+                    )
+                finally:
+                    self._view_stack.discard(view_key)
+                return self._rows_from_result(result, alias)
+            table = self._table(item.name)
+            db = table.db or self.db
+            rows = [
+                self._qualify_row(row, alias)
+                for row in self._collection_rows(table, db)
+            ]
+            return rows, self._table_sources(table, alias)
+        if isinstance(item, SubqueryRef):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(item.select, params, None, ctes)
+            finally:
+                self._cte_scope = previous_scope
+            return self._rows_from_result(result, item.alias)
+        if isinstance(item, Join):
+            left_rows, left_columns = self._relation_rows(item.left, ctes, params)
+            right_rows, right_columns = self._relation_rows(
+                item.right, ctes, params
+            )
+            if item.using:
+                names = {name.lower() for name in item.using}
+                for name in names:
+                    if not any(column.name.lower() == name for column in left_columns):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                    if not any(column.name.lower() == name for column in right_columns):
+                        raise SQLError(f"column does not exist: {name}", "42703")
+                right_columns = [
+                    replace(column, visible=False)
+                    if column.name.lower() in names
+                    else column
+                    for column in right_columns
+                ]
+            rows = self._join_rows(
+                left_rows,
+                right_rows,
+                left_columns,
+                right_columns,
+                item,
+                params,
+            )
+            return rows, left_columns + right_columns
+        raise SQLError(f"unsupported FROM item: {type(item).__name__}", "42601")
+
+    def _rows_from_result(
+        self, result: Result, alias: str
+    ) -> tuple[list[dict], list[SourceColumn]]:
+        rows = []
+        for values in result.rows:
+            row = {}
+            for column, value in zip(result.columns, values):
+                name = column.name
+                if name in row:
+                    row[name] = AMBIGUOUS
+                else:
+                    row[name] = value
+                row[_qualify(alias, name)] = value
+            rows.append(row)
+        return rows, [
+            SourceColumn(alias, column.name, column.oid)
+            for column in result.columns
+        ]
+
+    @staticmethod
+    def _qualify_row(row: dict, alias: str) -> dict:
+        qualified = dict(row)
+        for key, value in row.items():
+            if key.startswith(_QUALIFIED_PREFIX):
+                continue
+            qualified[_qualify(alias, key)] = value
+        return qualified
+
+    @staticmethod
+    def _null_row(columns: list[SourceColumn]) -> dict:
+        row = {}
+        for column in columns:
+            row[column.name] = None
+            row[_qualify(column.alias, column.name)] = None
+        return row
+
+    @staticmethod
+    def _merge_rows(left: dict, right: dict, using: tuple[str, ...]) -> dict:
+        merged = dict(left)
+        using_names = {name.lower() for name in using}
+        for key, value in right.items():
+            if key.startswith(_QUALIFIED_PREFIX):
+                merged[key] = value
+                continue
+            if key in merged:
+                if key.lower() in using_names:
+                    if merged[key] is None:
+                        merged[key] = value
+                else:
+                    merged[key] = AMBIGUOUS
+            else:
+                merged[key] = value
+        return merged
+
+    def _join_rows(
+        self,
+        left_rows: list[dict],
+        right_rows: list[dict],
+        left_columns: list[SourceColumn],
+        right_columns: list[SourceColumn],
+        join: Join,
+        params,
+    ) -> list[dict]:
+        estimated = max(
+            len(left_rows) * len(right_rows), len(left_rows) + len(right_rows)
+        )
+        if estimated > MAX_JOIN_ROWS:
+            raise SQLError(
+                "join result would exceed 1000000 rows; add a WHERE or use a smaller relation",
+                "54000",
+            )
+        rows = []
+        matched_right: set[int] = set()
+        for left in left_rows:
+            matched = False
+            for index, right in enumerate(right_rows):
+                if self._join_match(left, right, join, params):
+                    rows.append(self._merge_rows(left, right, join.using))
+                    matched = True
+                    matched_right.add(index)
+            if not matched and join.kind in ("left", "full"):
+                rows.append(
+                    self._merge_rows(left, self._null_row(right_columns), join.using)
+                )
+        if join.kind in ("right", "full"):
+            for index, right in enumerate(right_rows):
+                if index not in matched_right:
+                    rows.append(
+                        self._merge_rows(
+                            self._null_row(left_columns), right, join.using
+                        )
+                    )
+        return rows
+
+    def _join_match(
+        self, left: dict, right: dict, join: Join, params
+    ) -> bool:
+        if join.kind == "cross":
+            return True
+        if join.using:
+            for name in join.using:
+                left_value = self._side_value(left, name)
+                right_value = self._side_value(right, name)
+                if left_value is None or right_value is None:
+                    return False
+                left_value, right_value = self.adapter.compare_values(
+                    None, None, left_value, right_value
+                )
+                if left_value != right_value:
+                    return False
+            return True
+        if join.condition is not None:
+            merged = self._merge_rows(left, right, join.using)
+            return self._truth(self._eval(join.condition, merged, params))
+        return True
+
+    def _side_value(self, row: dict, name: str):
+        key = name.lower()
+        if key in row:
+            value = row[key]
+            if value is AMBIGUOUS:
+                raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+            return value
+        matches = [
+            candidate
+            for candidate in row
+            if candidate.startswith(_QUALIFIED_PREFIX)
+            and candidate.endswith("." + key)
+        ]
+        if len(matches) == 1:
+            return row[matches[0]]
+        if len(matches) > 1:
+            raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+        raise SQLError(f"column does not exist: {name}", "42703")
+
+    def _project_row(self, statement, row, sources, params):
+        values = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for source in self._star_sources(sources, item.expression):
+                    values.append(row.get(_qualify(source.alias, source.name)))
+            else:
+                values.append(self._eval(item.expression, row, params))
+        return tuple(values)
+
+    def _returning_columns(self, table: Table, returning) -> tuple[ResultColumn, ...]:
+        alias = _bare_name(table.name)
+        sources = self._table_sources(table, alias)
+        statement = SelectStatement(table=table.name, items=returning)
+        return tuple(self._projection_columns(statement, sources))
+
+    def _returning_result(
+        self, table: Table, returning, rows: list[dict], params, tag: str
+    ) -> Result:
+        alias = _bare_name(table.name)
+        sources = self._table_sources(table, alias)
+        statement = SelectStatement(table=table.name, items=returning)
+        columns = list(self._projection_columns(statement, sources))
+        projected = [
+            self._project_row(
+                statement,
+                self._qualify_row(
+                    {
+                        **row,
+                        **(
+                            {"rowid": row.get(table.key)}
+                            if self.adapter.has_rowid()
+                            else {}
+                        ),
+                    },
+                    alias,
+                ),
+                sources,
+                params,
+            )
+            for row in rows
+        ]
+        self._apply_result_oids(columns, projected)
+        return Result(tuple(columns), tuple(projected), tag)
+
+    @staticmethod
+    def _apply_result_oids(columns, projected) -> None:
+        if not projected:
+            return
+        for index, column in enumerate(columns):
+            for row in projected:
+                if row[index] is not None:
+                    oid = _oid_for_value(row[index])
+                    columns[index] = ResultColumn(column.name, oid, TYPE_SIZES[oid])
+                    break
+
+    def _validate_grouping(self, statement: SelectStatement) -> None:
+        if not statement.group_by and not any(
+            _is_aggregate(item.expression) for item in statement.items
+        ):
+            return
+        grouped_full = {
+            expression.name.lower()
+            for expression in statement.group_by
+            if isinstance(expression, ColumnRef)
+        }
+        grouped_bare = {_bare_name(name) for name in grouped_full}
+        grouped_unqualified = {
+            _bare_name(name) for name in grouped_full if "." not in name
+        }
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                raise SQLError("* is not valid in an aggregate select list", "42601")
+            for name in _columns_outside_aggregate(item.expression):
+                lowered = name.lower()
+                if lowered in grouped_full:
+                    continue
+                if "." not in lowered and _bare_name(lowered) in grouped_bare:
+                    continue
+                if "." in lowered and _bare_name(lowered) in grouped_unqualified:
+                    continue
+                raise SQLError(
+                    f"column {name!r} must appear in GROUP BY or be used in an aggregate",
+                    "42803",
+                )
+
+    def _groups(self, rows, expressions, params):
+        if not expressions:
+            return [((), list(rows))]
+        groups: dict[tuple, list[dict]] = {}
+        for row in rows:
+            key = tuple(self._eval(expression, row, params) for expression in expressions)
+            groups.setdefault(key, []).append(row)
+        return list(groups.items())
+
+    def _ordered_groups(self, groups, order, params, statement) -> list:
+        for item in reversed(order):
+            def key(group):
+                _, group_rows = group
+                first = group_rows[0] if group_rows else {}
+                aliases = {
+                    select_item.alias: self._eval(
+                        select_item.expression,
+                        first,
+                        params,
+                        group_rows=group_rows,
+                    )
+                    for select_item in statement.items
+                    if select_item.alias is not None
+                }
+                value = self._eval(
+                    item.expression,
+                    first,
+                    params,
+                    aliases,
+                    group_rows=group_rows,
+                )
+                if value is None:
+                    return (0 if self.dialect.nulls_first else 1, 0, 0)
+                if isinstance(value, (int, float, bool)):
+                    return (1 if self.dialect.nulls_first else 0, 1, value)
+                return (1 if self.dialect.nulls_first else 0, 2, str(value))
+
+            groups = sorted(groups, key=key, reverse=item.descending)
+        return groups
+
+    def _scan_rows(
+        self, table: Table, plan, scan_all: bool, alias: str, db
+    ) -> list[dict]:
+        if scan_all or plan.where is None:
+            limit = max(1, len(db))
+        elif plan.limit is not None:
+            limit = max(1, plan.offset + plan.limit)
+        else:
+            limit = max(1, len(db))
+        scan_prefix = table.prefix or None
+        if scan_prefix is None:
+            limit = max(1, len(db))
+        page = db.scan(
+            prefix=scan_prefix,
+            where=plan.where,
+            limit=limit,
+            include_vectors=True,
+        )
+        rows = []
+        for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
+            payload = item.payload if isinstance(item.payload, dict) else {}
+            storage_key = self._display_storage_key(table, item.key)
+            row = {**payload}
+            self._apply_key(table, row, storage_key)
+            if table.vector is not None:
+                row[table.vector] = item.vector
+            if self.adapter.has_rowid():
+                row["rowid"] = self._rowid_value(table, storage_key)
+            for column in table.columns:
+                row.setdefault(column.name, None)
+            rows.append(self._qualify_row(row, alias))
+        return rows
+
+    def _match_row(self, match, table: Table, alias: str, db) -> dict:
+        vector, payload = db.get(match.key)
+        payload = payload if isinstance(payload, dict) else {}
+        storage_key = self._display_storage_key(table, match.key)
+        row = {**payload}
+        self._apply_key(table, row, storage_key)
+        if table.vector is not None:
+            row[table.vector] = vector
+        if self.adapter.has_rowid():
+            row["rowid"] = self._rowid_value(table, storage_key)
+        for column in table.columns:
+            row.setdefault(column.name, None)
+        return self._qualify_row(row, alias)
+
+    def _explain(self, statement: ExplainStatement, params) -> Result:
+        inner = statement.statement
+        if not isinstance(inner, SelectStatement):
+            raise SQLError("EXPLAIN supports SELECT statements only", "0A000")
+        if statement.query_plan:
+            return self._sqlite_query_plan(inner, params)
+        cte_names = {cte.name.lower() for cte in inner.ctes}
+        simple = (
+            isinstance(inner.from_item, TableRef)
+            and inner.table is not None
+            and inner.table.lower() not in cte_names
+            and not self._is_virtual(inner.table)
+            and not inner.ctes
+        )
+        if simple:
+            table = self._table(inner.table)
+            db = table.db or self.db
+            offset = (
+                self._limit_value(inner.offset, params, "OFFSET")
+                if inner.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(inner.limit, params, "LIMIT")
+                if inner.limit is not None
+                else None
+            )
+            plan = build_select_plan(
+                db,
+                inner,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.adapter,
+            ).to_dict()
+        elif inner.from_item is None:
+            plan = {
+                "version": 1,
+                "strategy": "constant",
+                "table": None,
+                "fallback": None,
+            }
+        else:
+            plan = {
+                "version": 1,
+                "strategy": (
+                    "nested_loop"
+                    if isinstance(inner.from_item, Join)
+                    else "scan"
+                ),
+                "table": inner.table,
+                "from": self._from_plan(inner.from_item),
+                "ctes": [cte.name for cte in inner.ctes],
+                "fallback": None,
+            }
+        plan["execution"] = None
+        if statement.analyze:
+            started = time.perf_counter()
+            result = self._select(inner, params, None)
+            plan["execution"] = {
+                "rows": len(result.rows),
+                "latency_ms": (time.perf_counter() - started) * 1000.0,
+                "tag": result.tag,
+                "search": self._last_explain,
+            }
+        if statement.verbose:
+            plan["verbose"] = True
+        payload = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+        return Result(
+            (ResultColumn("QUERY PLAN", OID_JSON, -1),),
+            ((payload,),),
+            "EXPLAIN",
+        )
+
+    def _sqlite_query_plan(self, statement: SelectStatement, params) -> Result:
+        cte_names = {cte.name.lower() for cte in statement.ctes}
+        simple = (
+            isinstance(statement.from_item, TableRef)
+            and statement.table is not None
+            and statement.table.lower() not in cte_names
+            and not self._is_virtual(statement.table)
+            and not statement.ctes
+        )
+        if simple:
+            table = self._table(statement.table)
+            db = table.db or self.db
+            offset = (
+                self._limit_value(statement.offset, params, "OFFSET")
+                if statement.offset is not None
+                else 0
+            )
+            limit = (
+                self._limit_value(statement.limit, params, "LIMIT")
+                if statement.limit is not None
+                else None
+            )
+            plan = build_select_plan(
+                db,
+                statement,
+                params,
+                table,
+                limit,
+                offset,
+                self.budget,
+                self.adapter,
+            )
+            if plan.strategy == "vector_search":
+                details = [
+                    f"SEARCH {table.name} USING INDEX {plan.index}"
+                ]
+            else:
+                details = [f"SCAN {table.name}"]
+        elif statement.from_item is None:
+            details = ["SCAN CONSTANT ROW"]
+        else:
+            details = self._sqlite_scan_details(statement.from_item)
+        rows = tuple(
+            (index + 1, 0, 0, detail)
+            for index, detail in enumerate(details)
+        )
+        return Result(
+            (
+                ResultColumn("id", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("parent", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("notused", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("detail", OID_TEXT, -1),
+            ),
+            rows,
+            "EXPLAIN",
+        )
+
+    def _sqlite_scan_details(self, item) -> list[str]:
+        if isinstance(item, TableRef):
+            return [f"SCAN {item.name.split('.')[-1]}"]
+        if isinstance(item, SubqueryRef):
+            return [f"SCAN SUBQUERY {item.alias or 'subquery'}"]
+        if isinstance(item, Join):
+            return self._sqlite_scan_details(
+                item.left
+            ) + self._sqlite_scan_details(item.right)
+        return ["SCAN"]
+
+    @staticmethod
+    def _from_plan(item):
+        if isinstance(item, TableRef):
+            return {"type": "table", "name": item.name, "alias": item.alias}
+        if isinstance(item, SubqueryRef):
+            return {"type": "subquery", "alias": item.alias}
+        if isinstance(item, Join):
+            return {
+                "type": "join",
+                "kind": item.kind,
+                "left": Engine._from_plan(item.left),
+                "right": Engine._from_plan(item.right),
+                "using": list(item.using),
+            }
+        return None
+
+    def _collection_rows(self, table: Table, db=None) -> list[dict]:
+        source = db or table.db or self.db
+        page = source.scan(
+            prefix=table.prefix or None,
+            limit=max(1, len(source)),
+            include_vectors=True,
+        )
+        rows = []
+        for item in page.items:
+            if not self._table_key_visible(table, item.key):
+                continue
+            payload = item.payload if isinstance(item.payload, dict) else {}
+            storage_key = self._display_storage_key(table, item.key)
+            row = {**payload}
+            self._apply_key(table, row, storage_key)
+            if table.vector is not None:
+                row[table.vector] = item.vector
+            if self.adapter.has_rowid():
+                row["rowid"] = self._rowid_value(table, storage_key)
+            rows.append(row)
+        return rows
+
+    def _projection_columns(
+        self,
+        statement: SelectStatement,
+        sources: list[SourceColumn],
+        ctes: dict[str, Materialized] | None = None,
+    ) -> list[ResultColumn]:
+        columns = []
+        for item in statement.items:
+            if isinstance(item.expression, Star):
+                for source in self._star_sources(sources, item.expression):
+                    oid = source.oid
+                    columns.append(ResultColumn(source.name, oid, TYPE_SIZES[oid]))
+            else:
+                oid = self._expression_oid(item.expression, sources, ctes or {})
+                columns.append(
+                    ResultColumn(
+                        item.alias or _name_of(item.expression), oid, TYPE_SIZES[oid]
+                    )
+                )
+        return columns
+
+    def _distinct_on(self, rows, expressions, params) -> list[dict]:
+        seen = set()
+        unique = []
+        for row in rows:
+            key = tuple(
+                _value_key(self._eval(expression, row, params))
+                for expression in expressions
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(row)
+        return unique
+
+    def _apply_windows(self, windows, rows, params) -> None:
+        for window in windows:
+            values = self._window_values(window, rows, params)
+            hidden = _WINDOW_PREFIX + str(id(window))
+            for row, value in zip(rows, values):
+                row[hidden] = value
+
+    def _window_sort_key(self, value):
+        if value is None:
+            return (0 if self.dialect.nulls_first else 1, 0, 0)
+        if isinstance(value, (int, float, bool)):
+            return (1 if self.dialect.nulls_first else 0, 1, value)
+        return (1 if self.dialect.nulls_first else 0, 2, str(value))
+
+    def _window_values(self, window: Window, rows, params) -> list:
+        function = window.function
+        name = function.name.lower().split(".")[-1]
+        spec = window.spec
+        partitions: dict[tuple, list[dict]] = {}
+        for row in rows:
+            key = tuple(
+                _value_key(self._eval(expression, row, params))
+                for expression in spec.partition_by
+            )
+            partitions.setdefault(key, []).append(row)
+        results: dict[int, object] = {}
+        for group in partitions.values():
+            ordered = list(group)
+            for item in reversed(spec.order):
+                ordered.sort(
+                    key=lambda row, item=item: self._window_sort_key(
+                        self._eval(item.expression, row, params)
+                    ),
+                    reverse=item.descending,
+                )
+            order_keys = [
+                tuple(
+                    _value_key(self._eval(item.expression, row, params))
+                    for item in spec.order
+                )
+                for row in ordered
+            ]
+            rank = 0
+            dense = 0
+            previous_key = None
+            for index, row in enumerate(ordered):
+                if spec.order and (index == 0 or order_keys[index] != previous_key):
+                    rank = index + 1
+                    dense += 1
+                    previous_key = order_keys[index]
+                if not spec.order:
+                    rank = 1
+                    dense = 1
+                if name == "row_number":
+                    value = index + 1
+                elif name == "rank":
+                    value = rank
+                elif name == "dense_rank":
+                    value = dense
+                elif name in ("first_value", "last_value", "nth_value"):
+                    if not function.args:
+                        raise SQLError(f"{name} needs an argument", "42883")
+                    if spec.order:
+                        frame = ordered[: index + 1]
+                    else:
+                        frame = ordered
+                    if name == "first_value":
+                        value = self._eval(function.args[0], frame[0], params)
+                    elif name == "last_value":
+                        value = self._eval(function.args[0], frame[-1], params)
+                    else:
+                        offset = self._eval(function.args[1], row, params)
+                        try:
+                            offset = int(offset)
+                        except (TypeError, ValueError):
+                            raise SQLError("nth_value offset must be an integer", "22023") from None
+                        value = (
+                            self._eval(function.args[0], frame[offset - 1], params)
+                            if 0 < offset <= len(frame)
+                            else None
+                        )
+                elif name in ("lag", "lead"):
+                    if not function.args:
+                        raise SQLError(f"{name} needs an argument", "42883")
+                    offset = 1
+                    if len(function.args) > 1:
+                        offset = int(self._eval(function.args[1], row, params))
+                    target = index - offset if name == "lag" else index + offset
+                    if 0 <= target < len(ordered):
+                        value = self._eval(function.args[0], ordered[target], params)
+                    elif len(function.args) > 2:
+                        value = self._eval(function.args[2], row, params)
+                    else:
+                        value = None
+                elif name in AGGREGATES:
+                    if spec.frame is not None and (
+                        "UNBOUNDED PRECEDING" not in spec.frame
+                        or "CURRENT ROW" not in spec.frame
+                    ):
+                        raise SQLError(
+                            f"unsupported window frame: {spec.frame}", "0A000"
+                        )
+                    frame = ordered[: index + 1] if spec.order else ordered
+                    if function.filter is not None:
+                        frame = [
+                            candidate
+                            for candidate in frame
+                            if self._truth(
+                                self._eval(function.filter, candidate, params)
+                            )
+                        ]
+                    if function.args and isinstance(function.args[0], Star):
+                        if name != "count":
+                            raise SQLError(f"{name}(*) is not valid", "42883")
+                        value = len(frame)
+                    else:
+                        if len(function.args) != 1:
+                            raise SQLError(f"{name} takes one argument", "42883")
+                        values = [
+                            self._eval(function.args[0], candidate, params)
+                            for candidate in frame
+                        ]
+                        present = [item for item in values if item is not None]
+                        if function.distinct:
+                            present = _unique_values(present)
+                        if name == "count":
+                            value = len(present)
+                        elif not present:
+                            value = None
+                        elif name == "sum":
+                            value = sum(present)
+                        elif name == "avg":
+                            value = sum(float(item) for item in present) / len(present)
+                        elif name == "min":
+                            value = min(present)
+                        else:
+                            value = max(present)
+                else:
+                    raise SQLError(
+                        f"window function does not exist: {function.name}", "42883"
+                    )
+                results[id(row)] = value
+        return [results[id(row)] for row in rows]
+
+    def _ordered(self, rows, order, params, statement) -> list[dict]:
+        for item in reversed(order):
+            def key(row):
+                aliases = {
+                    item.alias: self._eval(item.expression, row, params)
+                    for item in statement.items
+                    if item.alias is not None
+                }
+                value = self._eval(item.expression, row, params, aliases)
+                if value is None:
+                    return (0 if self.dialect.nulls_first else 1, 0, 0)
+                if isinstance(value, (int, float, bool)):
+                    return (1 if self.dialect.nulls_first else 0, 1, value)
+                return (1 if self.dialect.nulls_first else 0, 2, str(value))
+            rows = sorted(rows, key=key, reverse=item.descending)
+        return rows
+
+    def _limit_value(self, expression, params, label: str) -> int | None:
+        value = self._eval(expression, {}, params)
+        if isinstance(value, bool):
+            raise SQLError(f"{label} must be an integer", "42601")
+        try:
+            number = int(value)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise SQLError(f"{label} must be an integer", "42601") from error
+        if number < 0:
+            if label == "LIMIT" and self.adapter.negative_limit_is_unbounded():
+                return None
+            raise SQLError(f"{label} must not be negative", "42601")
+        return number
+
+    def _truth(self, value) -> bool:
+        return bool(value) if value is not None else False
+
+    def _column_affinity(self, name: str) -> str | None:
+        if self._affinity_cache is None:
+            affinities: dict[str, str] = {}
+            ambiguous: set[str] = set()
+            for table in self.catalog.tables.values():
+                for column in table.columns:
+                    affinity = affinity_for(
+                        column.declared_type or column.data_type
+                    )
+                    for key in (
+                        column.name.lower(),
+                        f"{table.name.lower()}.{column.name.lower()}",
+                    ):
+                        previous = affinities.get(key)
+                        if previous is not None and previous != affinity:
+                            ambiguous.add(key)
+                        else:
+                            affinities[key] = affinity
+            for key in ambiguous:
+                affinities.pop(key, None)
+            self._affinity_cache = affinities
+        return self._affinity_cache.get(name.lower())
+
+    def _expression_affinity(self, expression) -> str | None:
+        if not isinstance(expression, ColumnRef):
+            return None
+        return self._column_affinity(expression.name)
+
+    def _lookup_row(self, row: dict, name: str):
+        if "." in name:
+            key = _QUALIFIED_PREFIX + name
+            if key in row:
+                return True, row[key]
+            return False, None
+        if name in row:
+            value = row[name]
+            if value is AMBIGUOUS:
+                raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+            return True, value
+        matches = [
+            candidate
+            for candidate in row
+            if candidate.startswith(_QUALIFIED_PREFIX)
+            and candidate.endswith("." + name)
+        ]
+        if len(matches) == 1:
+            return True, row[matches[0]]
+        if len(matches) > 1:
+            raise SQLError(f"column reference {name!r} is ambiguous", "42702")
+        return False, None
+
+    def _column_value(self, expression: ColumnRef, row: dict, aliases: dict):
+        if expression.name in aliases:
+            return aliases[expression.name]
+        name = expression.name.lower()
+        if name in aliases:
+            return aliases[name]
+        found, value = self._lookup_row(row, name)
+        if found:
+            return value
+        for trigger_row in reversed(self._trigger_rows):
+            found, value = self._lookup_row(trigger_row, name)
+            if found:
+                return value
+        for outer in reversed(self._outer_rows):
+            found, value = self._lookup_row(outer, name)
+            if found:
+                return value
+        if name in ("current_user", "session_user"):
+            return "test"
+        if name == "current_database":
+            return "mycelium"
+        raise SQLError(f"column does not exist: {expression.name}", "42703")
+
+    def _eval(
+        self,
+        expression,
+        row: dict,
+        params,
+        aliases: dict | None = None,
+        group_rows=None,
+    ):
+        aliases = aliases or {}
+        if isinstance(expression, Literal):
+            return expression.value
+        if isinstance(expression, Param):
+            return self._param(params, expression.name)
+        if isinstance(expression, VariableRef):
+            return self._variable(expression.name)
+        if isinstance(expression, SubqueryExpr):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(
+                    expression.select,
+                    params,
+                    None,
+                    self._cte_scope,
+                    outer_row=row,
+                )
+            finally:
+                self._cte_scope = previous_scope
+            if len(result.columns) != 1:
+                raise SQLError("subquery must return only one column", "42601")
+            if len(result.rows) > 1:
+                raise SQLError(
+                    "more than one row returned by a subquery used as an expression",
+                    "21000",
+                )
+            return result.rows[0][0] if result.rows else None
+        if isinstance(expression, CaseExpr):
+            if expression.operand is not None:
+                value = self._eval(
+                    expression.operand, row, params, aliases, group_rows
+                )
+                for when, then in expression.branches:
+                    candidate = self._eval(
+                        when, row, params, aliases, group_rows
+                    )
+                    if value is None or candidate is None:
+                        continue
+                    left, right = self.adapter.compare_values(
+                        expression.operand,
+                        when,
+                        value,
+                        candidate,
+                        self._expression_affinity,
+                    )
+                    if left == right:
+                        return self._eval(
+                            then, row, params, aliases, group_rows
+                        )
+            else:
+                for when, then in expression.branches:
+                    if self._truth(
+                        self._eval(when, row, params, aliases, group_rows)
+                    ):
+                        return self._eval(
+                            then, row, params, aliases, group_rows
+                        )
+            if expression.otherwise is None:
+                return None
+            return self._eval(
+                expression.otherwise, row, params, aliases, group_rows
+            )
+        if isinstance(expression, Exists):
+            previous_scope = self._cte_scope
+            try:
+                result = self._select(
+                    expression.select,
+                    params,
+                    None,
+                    self._cte_scope,
+                    outer_row=row,
+                )
+            finally:
+                self._cte_scope = previous_scope
+            return bool(result.rows)
+        if isinstance(expression, ColumnRef):
+            return self._column_value(expression, row, aliases)
+        if isinstance(expression, Star):
+            raise SQLError("* is only valid in a select list", "42601")
+        if isinstance(expression, Unary):
+            value = self._eval(expression.operand, row, params, aliases, group_rows)
+            if expression.op == "NOT":
+                return not self._truth(value)
+            if expression.op == "-":
+                return -value
+            if expression.op == "IS NULL":
+                return value is None
+            if expression.op == "IS NOT NULL":
+                return value is not None
+            raise SQLError(f"unsupported unary operator: {expression.op}", "42883")
+        if isinstance(expression, Binary):
+            if expression.op == "IN" and isinstance(expression.right, SubqueryExpr):
+                left = self._eval(
+                    expression.left, row, params, aliases, group_rows
+                )
+                previous_scope = self._cte_scope
+                try:
+                    result = self._select(
+                        expression.right.select,
+                        params,
+                        None,
+                        self._cte_scope,
+                        outer_row=row,
+                    )
+                finally:
+                    self._cte_scope = previous_scope
+                if len(result.columns) != 1:
+                    raise SQLError(
+                        "subquery has too many columns for IN", "42601"
+                    )
+                return left in [values[0] for values in result.rows]
+            if expression.op in ("AND", "OR"):
+                left = self._truth(
+                    self._eval(expression.left, row, params, aliases, group_rows)
+                )
+                if expression.op == "AND" and not left:
+                    return False
+                if expression.op == "OR" and left:
+                    return True
+                return self._truth(
+                    self._eval(expression.right, row, params, aliases, group_rows)
+                )
+            if expression.op == "<->":
+                left = self._eval(expression.left, row, params, aliases, group_rows)
+                right = self._eval(expression.right, row, params, aliases, group_rows)
+                left_array = np.asarray(left, dtype=float)
+                if isinstance(right, (str, list, tuple, np.ndarray)):
+                    right = _as_vector(right, len(left_array))
+                return _distance(left_array, right, "l2")
+            left = self._eval(expression.left, row, params, aliases, group_rows)
+            right = self._eval(expression.right, row, params, aliases, group_rows)
+            if expression.op in ("=", "!=", "<>", "<", "<=", ">", ">="):
+                if left is None or right is None:
+                    return False
+                left, right = self.adapter.compare_values(
+                    expression.left,
+                    expression.right,
+                    left,
+                    right,
+                    self._expression_affinity,
+                )
+                if expression.op == "=":
+                    return left == right
+                if expression.op in ("!=", "<>"):
+                    return left != right
+                if expression.op == "<":
+                    return left < right
+                if expression.op == "<=":
+                    return left <= right
+                if expression.op == ">":
+                    return left > right
+                return left >= right
+            if expression.op == "LIKE":
+                return _like(left, right, self.dialect.like_case_insensitive)
+            if expression.op == "ILIKE":
+                return _like(left, right, True)
+            if expression.op in ("->", "->>"):
+                extracted = _json_extract(left, right)
+                if expression.op == "->" and isinstance(extracted, (dict, list)):
+                    return _json_text(extracted)
+                return extracted
+            if expression.op == "IN":
+                candidates = [
+                    self._eval(value, row, params, aliases, group_rows)
+                    for value in expression.right.values
+                ]
+                return self.adapter.contains(
+                    expression.left,
+                    expression.right.values,
+                    left,
+                    candidates,
+                    self._expression_affinity,
+                )
+            if expression.op == "BETWEEN":
+                low = self._eval(
+                    expression.right.values[0], row, params, aliases, group_rows
+                )
+                high = self._eval(
+                    expression.right.values[1], row, params, aliases, group_rows
+                )
+                return self.adapter.between(
+                    expression.left,
+                    expression.right.values[0],
+                    expression.right.values[1],
+                    left,
+                    low,
+                    high,
+                    self._expression_affinity,
+                )
+            if expression.op == "+":
+                return left + right
+            if expression.op == "-":
+                return left - right
+            if expression.op == "*":
+                return left * right
+            if expression.op == "/":
+                return left / right
+            raise SQLError(f"unsupported operator: {expression.op}", "42883")
+        if isinstance(expression, ListExpr):
+            return [
+                self._eval(value, row, params, aliases, group_rows)
+                for value in expression.values
+            ]
+        if isinstance(expression, TupleExpr):
+            return tuple(
+                self._eval(value, row, params, aliases, group_rows)
+                for value in expression.values
+            )
+        if isinstance(expression, Window):
+            hidden = _WINDOW_PREFIX + str(id(expression))
+            if hidden in row:
+                return row[hidden]
+            raise SQLError(
+                "window function is only valid in a SELECT list or ORDER BY", "42P20"
+            )
+        if isinstance(expression, Function):
+            return self._function(expression, row, params, aliases, group_rows)
+        raise SQLError(f"unsupported expression: {expression.__class__.__name__}", "42601")
+
+    def _aggregate(self, expression: Function, name: str, params, aliases, group_rows):
+        if group_rows is None:
+            raise SQLError(
+                f"aggregate function {name} used outside an aggregate query", "42803"
+            )
+        if len(expression.args) != 1:
+            raise SQLError(f"{name} takes exactly one argument", "42883")
+        if expression.filter is not None:
+            group_rows = [
+                row
+                for row in group_rows
+                if self._truth(
+                    self._eval(expression.filter, row, params, aliases)
+                )
+            ]
+        argument = expression.args[0]
+        if isinstance(argument, Star):
+            if name != "count" or expression.distinct:
+                raise SQLError(f"{name}(*) is not valid", "42883")
+            return len(group_rows)
+        if _is_aggregate(argument):
+            raise SQLError("aggregate functions cannot be nested", "42803")
+        values = [
+            self._eval(argument, row, params, aliases, group_rows)
+            for row in group_rows
+        ]
+        present = [value for value in values if value is not None]
+        if expression.distinct:
+            present = _unique_values(present)
+        if name == "count":
+            return len(present)
+        if not present:
+            return None
+        if name == "sum":
+            return sum(present)
+        if name == "avg":
+            return sum(float(value) for value in present) / len(present)
+        if name == "min":
+            return min(present)
+        if name == "max":
+            return max(present)
+        raise SQLError(f"aggregate function does not exist: {name}", "42883")
+
+    def _function(self, expression: Function, row: dict, params, aliases, group_rows=None):
+        name = expression.name.lower().split(".")[-1]
+        if name in ("values", "new") and len(expression.args) == 1:
+            argument = expression.args[0]
+            if isinstance(argument, ColumnRef):
+                key = f"excluded.{argument.name}"
+                if key in aliases:
+                    return aliases[key]
+                key = key.lower()
+                if key in aliases:
+                    return aliases[key]
+        if name in AGGREGATES:
+            return self._aggregate(expression, name, params, aliases, group_rows)
+        if expression.distinct:
+            raise SQLError(
+                f"DISTINCT is only valid in an aggregate function: {name}", "42601"
+            )
+        if expression.filter is not None:
+            raise SQLError(
+                f"FILTER is only valid in an aggregate function: {name}", "42601"
+            )
+        if not self.dialect.supports_function(name):
+            raise SQLError(f"function does not exist: {expression.name}", "42883")
+        args = [
+            self._eval(value, row, params, aliases, group_rows)
+            for value in expression.args
+        ]
+        if name in ("version", "pg_version"):
+            return self.adapter.version_string()
+        if name == "sqlite_version":
+            return "3.45.0-mycelium"
+        if name == "last_insert_rowid":
+            if args:
+                raise SQLError("last_insert_rowid takes no arguments", "42883")
+            return self._last_insert_rowid
+        if name == "changes":
+            if args:
+                raise SQLError("changes takes no arguments", "42883")
+            return self._last_changes
+        if name == "typeof" and len(args) == 1:
+            value = args[0]
+            if value is None:
+                return "null"
+            if isinstance(value, bool):
+                return "integer"
+            if isinstance(value, int):
+                return "integer"
+            if isinstance(value, float):
+                return "real"
+            if isinstance(value, (bytes, bytearray, memoryview, np.ndarray)):
+                return "blob"
+            return "text"
+        if name == "current_schema":
+            return "public"
+        if name in ("current_database", "database"):
+            return "mycelium"
+        if name in ("user", "current_user"):
+            return "mycelium@localhost"
+        if name == "connection_id":
+            return 1
+        if name == "current_setting" and len(args) >= 1:
+            key = str(args[0]).lower()
+            settings = {
+                "server_version": "16.0",
+                "server_encoding": "UTF8",
+                "client_encoding": "UTF8",
+                "search_path": "public",
+                "transaction_isolation": "read committed",
+            }
+            if key not in settings:
+                raise SQLError(f"unrecognized configuration parameter: {key}", "42704")
+            return settings[key]
+        if name == "set_config" and len(args) >= 2:
+            return args[1]
+        if name in ("pg_backend_pid", "pg_postmaster_start_time"):
+            return 1 if name == "pg_backend_pid" else "2026-01-01 00:00:00+00"
+        if name == "pg_is_in_recovery":
+            return False
+        if name == "pg_get_userbyid" and len(args) == 1:
+            return "mycelium"
+        if name == "pg_table_is_visible" and len(args) == 1:
+            return self.catalog.is_table_visible(args[0])
+        if name == "format_type" and args:
+            if args[0] is None:
+                return None
+            return TYPE_NAMES.get(int(args[0]), "text")
+        if name == "has_table_privilege":
+            return True
+        if name == "current_schemas":
+            return ["public"]
+        if name == "vector_distance":
+            if len(args) not in (2, 3):
+                raise SQLError("vector_distance takes 2 or 3 arguments", "42883")
+            metric = str(args[2]).lower() if len(args) == 3 else "l2"
+            if metric not in ("l2", "cosine"):
+                raise SQLError(f"unsupported vector metric: {metric}", "42883")
+            left = np.asarray(args[0], dtype=float)
+            right = _as_vector(args[1], len(left)) if isinstance(args[1], str) else args[1]
+            return _distance(left, right, metric)
+        if name == "lower" and len(args) == 1:
+            return str(args[0]).lower()
+        if name == "upper" and len(args) == 1:
+            return str(args[0]).upper()
+        if name == "length" and len(args) == 1:
+            return len(str(args[0]))
+        if name == "coalesce":
+            for value in args:
+                if value is not None:
+                    return value
+            return None
+        if name == "concat":
+            if any(value is None for value in args):
+                return None
+            return "".join(str(value) for value in args)
+        if name == "ifnull" and len(args) == 2:
+            return args[0] if args[0] is not None else args[1]
+        if name == "nullif" and len(args) == 2:
+            return None if args[0] == args[1] else args[0]
+        if name in ("json_extract", "json_extract_path", "json_extract_path_text"):
+            if len(args) < 2:
+                raise SQLError(f"{name} takes a value and a path", "42883")
+            value = args[0]
+            for path in args[1:]:
+                value = _json_extract(value, path)
+            return value
+        if name in ("json_type", "jsonb_typeof"):
+            if not args:
+                raise SQLError(f"{name} takes a value", "42883")
+            value = _json_extract(args[0], args[1] if len(args) > 1 else None)
+            return _json_type(value)
+        if name in ("json_valid", "jsonb_valid"):
+            if len(args) != 1:
+                raise SQLError(f"{name} takes one argument", "42883")
+            if isinstance(args[0], (dict, list)):
+                return True
+            if not isinstance(args[0], str):
+                return False
+            try:
+                json.loads(args[0])
+            except json.JSONDecodeError:
+                return False
+            return True
+        if name in ("json_array_length", "json_length", "jsonb_array_length"):
+            if not args:
+                raise SQLError(f"{name} takes a value", "42883")
+            value = _json_extract(args[0], args[1] if len(args) > 1 else None)
+            return len(value) if isinstance(value, (list, dict)) else None
+        if name == "json_quote" and len(args) == 1:
+            return _json_text(args[0])
+        if name == "json_unquote" and len(args) == 1:
+            value = args[0]
+            if isinstance(value, str):
+                try:
+                    return json.loads(value)
+                except json.JSONDecodeError:
+                    return value
+            return value
+        if name == "json_object":
+            if len(args) % 2:
+                raise SQLError("json_object needs key/value pairs", "42883")
+            return {
+                str(args[index]): args[index + 1]
+                for index in range(0, len(args), 2)
+            }
+        if name == "json_array":
+            return list(args)
+        raise SQLError(f"function does not exist: {expression.name}", "42883")
+
+    @staticmethod
+    def _pragma_columns(name: str) -> tuple[ResultColumn, ...]:
+        key = name.lower().split(".")[-1]
+        if key == "table_info":
+            return (
+                ResultColumn("cid", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("type", OID_TEXT, -1),
+                ResultColumn("notnull", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("dflt_value", OID_TEXT, -1),
+                ResultColumn("pk", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        if key == "index_list":
+            return (
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("unique", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("origin", OID_TEXT, -1),
+                ResultColumn("partial", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        if key == "database_list":
+            return (
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("file", OID_TEXT, -1),
+            )
+        if key == "table_xinfo":
+            return (
+                ResultColumn("cid", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("name", OID_TEXT, -1),
+                ResultColumn("type", OID_TEXT, -1),
+                ResultColumn("notnull", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("dflt_value", OID_TEXT, -1),
+                ResultColumn("pk", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("hidden", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        if key == "foreign_key_list":
+            return (
+                ResultColumn("id", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("seq", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("table", OID_TEXT, -1),
+                ResultColumn("from", OID_TEXT, -1),
+                ResultColumn("to", OID_TEXT, -1),
+                ResultColumn("on_update", OID_TEXT, -1),
+                ResultColumn("on_delete", OID_TEXT, -1),
+                ResultColumn("match", OID_TEXT, -1),
+            )
+        if key == "foreign_key_check":
+            return (
+                ResultColumn("table", OID_TEXT, -1),
+                ResultColumn("rowid", OID_TEXT, -1),
+                ResultColumn("parent", OID_TEXT, -1),
+                ResultColumn("fkid", OID_INT8, TYPE_SIZES[OID_INT8]),
+            )
+        scalar_pragmas = {
+            "foreign_keys",
+            "journal_mode",
+            "synchronous",
+            "user_version",
+            "schema_version",
+            "application_id",
+            "page_size",
+            "page_count",
+            "freelist_count",
+            "encoding",
+            "integrity_check",
+        }
+        if key in scalar_pragmas:
+            return (ResultColumn(key, OID_TEXT, -1),)
+        if key == "compile_options":
+            return (ResultColumn("compile_options", OID_TEXT, -1),)
+        raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
+
+    def _pragma_table(self, name: str | None) -> Table | None:
+        if name is None:
+            raise SQLError("PRAGMA needs a table name", "42601")
+        try:
+            return self.catalog.table(name)
+        except KeyError:
+            return None
+
+    def _pragma_catalog(self, name: str) -> Catalog:
+        if "." not in name:
+            return self.catalog
+        schema = name.rsplit(".", 1)[0].lower()
+        if schema in ("main", "public"):
+            return self.catalog
+        attached = self.catalog.attached.get(schema)
+        if attached is None:
+            raise SQLError(f"unknown database: {schema}", "1")
+        return attached.catalog
+
+    def _wal_path(self) -> Path:
+        return Path(f"{self._base_db.path}.wal")
+
+    def _configure_wal(self) -> None:
+        store = self._base_db.store
+        if not store.log_enabled:
+            store.log_enabled = True
+            if store.log_path is None:
+                store.log_path = self._wal_path()
+        store.auto_flush = False
+
+    def _configure_checkpoint(self, mode: str) -> None:
+        store = self._base_db.store
+        wal = Path(store.log_path) if store.log_path else self._wal_path()
+        if store.log_enabled:
+            self._base_db.flush()
+        store.log_enabled = False
+        store.log_path = None
+        store.auto_flush = True
+        if mode in ("delete", "memory", "off"):
+            wal.unlink(missing_ok=True)
+        elif mode in ("truncate", "persist"):
+            wal.write_bytes(b"")
+
+    def _apply_journal_mode(self) -> None:
+        if getattr(self._base_db, "readonly", False):
+            return
+        if self._journal_mode == "wal":
+            self._configure_wal()
+        else:
+            self._configure_checkpoint(self._journal_mode)
+
+    def _set_journal_mode(self, value: str) -> None:
+        if self._transaction is not None:
+            raise SQLError(
+                "PRAGMA journal_mode is not supported in a transaction", "0A000"
+            )
+        self._write_check("PRAGMA journal_mode")
+        if value == self._journal_mode:
+            self._apply_journal_mode()
+        elif value == "wal":
+            self._configure_wal()
+        else:
+            self._configure_checkpoint(value)
+        self._journal_mode = value
+        self.catalog.set_pragma("journal_mode", value)
+
+    @staticmethod
+    def _fsync_for_synchronous(value: int) -> bool:
+        # Mycelium has one durability switch, so NORMAL is conservative (FULL).
+        return value != 0
+
+    def _set_synchronous(self, value: int) -> None:
+        if value == 0 and not self._allow_unsafe_fsync:
+            raise SQLError(
+                "PRAGMA synchronous=OFF requires "
+                "MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1",
+                "0A000",
+            )
+        self._synchronous = value
+        self._base_db.store.fsync = self._fsync_for_synchronous(value)
+
+    def _set_foreign_keys(self, value: int) -> None:
+        if self._transaction is not None:
+            raise SQLError(
+                "PRAGMA foreign_keys is not supported in a transaction", "0A000"
+            )
+        self._foreign_keys = value
+
+    def _pragma_set(
+        self,
+        name: str,
+        value_expression,
+        params,
+        catalog: Catalog,
+    ) -> Result:
+        if "." in name:
+            schema = name.rsplit(".", 1)[0].lower()
+            if schema not in ("main", "public"):
+                raise SQLError(
+                    "PRAGMA setters are limited to the primary database", "0A000"
+                )
+        name = name.rsplit(".", 1)[-1]
+        value = self._eval(value_expression, {}, params)
+        if name in ("user_version", "application_id"):
+            if self._transaction is not None:
+                raise SQLError(
+                    "PRAGMA setters are not supported in a transaction", "0A000"
+                )
+            self._write_check("PRAGMA")
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise SQLError(f"PRAGMA {name} needs an integer", "22023")
+            if not -(2**31) <= value < 2**31:
+                raise SQLError(f"PRAGMA {name} is out of range", "22003")
+            catalog.set_pragma(name, value)
+            return Result((), (), "PRAGMA")
+        if name == "journal_mode":
+            if not isinstance(value, str):
+                raise SQLError("PRAGMA journal_mode needs a string", "22023")
+            value = value.lower()
+            if value not in JOURNAL_MODES:
+                raise SQLError(f"unsupported journal_mode: {value}", "22023")
+            self._set_journal_mode(value)
+            return Result(self._pragma_columns(name), ((value,),), "PRAGMA")
+        if name == "synchronous":
+            if isinstance(value, str):
+                modes = {"off": 0, "normal": 1, "full": 2, "extra": 3}
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or not 0 <= value <= 3
+            ):
+                raise SQLError(
+                    "PRAGMA synchronous needs 0, 1, 2, 3, or a mode name", "22023"
+                )
+            self._set_synchronous(value)
+            return Result((), (), "PRAGMA")
+        if name == "foreign_keys":
+            if isinstance(value, str):
+                modes = {
+                    "off": 0,
+                    "on": 1,
+                    "false": 0,
+                    "true": 1,
+                    "no": 0,
+                    "yes": 1,
+                }
+                value = modes.get(value.lower(), value)
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value not in (0, 1)
+            ):
+                raise SQLError(
+                    "PRAGMA foreign_keys needs 0, 1, ON, or OFF", "22023"
+                )
+            self._set_foreign_keys(value)
+            return Result((), (), "PRAGMA")
+        raise SQLError(f"PRAGMA {name} is read-only", "0A000")
+
+    def _pragma(self, statement: PragmaStatement, params) -> Result:
+        full_name = statement.name.lower()
+        name = full_name.split(".")[-1]
+        catalog = self._pragma_catalog(full_name)
+        if statement.setter:
+            return self._pragma_set(full_name, statement.value, params, catalog)
+        columns = self._pragma_columns(name)
+        if name == "table_info":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            primary = {
+                name.lower(): position
+                for position, name in enumerate(table.primary_key(), start=1)
+            }
+            rows = tuple(
+                (
+                    index,
+                    column.name,
+                    _sqlite_declared_type(column),
+                    0 if column.nullable else 1,
+                    None,
+                    primary.get(column.name.lower(), 0),
+                )
+                for index, column in enumerate(table.columns)
+            )
+            return Result(columns, rows, "PRAGMA")
+        if name == "index_list":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            rows = [(0, f"{table.name}_pkey", 1, "pk", 0)]
+            for position, index in enumerate(table.indexes, start=1):
+                rows.append(
+                    (position, index.name, 1 if index.unique else 0, "c", 0)
+                )
+            return Result(columns, tuple(rows), "PRAGMA")
+        if name == "database_list":
+            rows = [(0, "main", str(self._base_db.path))]
+            for position, attached in enumerate(self.catalog.attached.values(), 1):
+                rows.append((position, attached.schema, str(attached.path)))
+            return Result(columns, tuple(rows), "PRAGMA")
+        if name == "foreign_key_list":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            rows = []
+            for position, foreign_key in enumerate(table.foreign_keys):
+                parent, parent_columns = self._foreign_key_parent_columns(
+                    table, foreign_key
+                )
+                if parent is None:
+                    parent_columns = foreign_key.parent_columns
+                for sequence, column in enumerate(foreign_key.columns):
+                    to_column = (
+                        parent_columns[sequence]
+                        if sequence < len(parent_columns)
+                        else None
+                    )
+                    rows.append(
+                        (
+                            position,
+                            sequence,
+                            foreign_key.parent,
+                            column,
+                            to_column,
+                            foreign_key.on_update,
+                            foreign_key.on_delete,
+                            "NONE",
+                        )
+                    )
+            return Result(columns, tuple(rows), "PRAGMA")
+        if name == "foreign_key_check":
+            table = (
+                self._pragma_table(statement.table)
+                if statement.table is not None
+                else None
+            )
+            if statement.table is not None and table is None:
+                return Result(columns, (), "PRAGMA")
+            return Result(
+                columns, tuple(self._foreign_key_violations(table)), "PRAGMA"
+            )
+        if name == "table_xinfo":
+            table = self._pragma_table(statement.table)
+            if table is None:
+                return Result(columns, (), "PRAGMA")
+            primary = {
+                name.lower(): position
+                for position, name in enumerate(table.primary_key(), start=1)
+            }
+            rows = tuple(
+                (
+                    index,
+                    column.name,
+                    _sqlite_declared_type(column),
+                    0 if column.nullable else 1,
+                    None,
+                    primary.get(column.name.lower(), 0),
+                    0,
+                )
+                for index, column in enumerate(table.columns)
+            )
+            return Result(columns, rows, "PRAGMA")
+        scalar_values = {
+            "foreign_keys": self._foreign_keys,
+            "journal_mode": self._journal_mode,
+            "synchronous": self._synchronous,
+            "user_version": catalog.pragma(
+                "user_version", PRAGMA_DEFAULTS["user_version"]
+            ),
+            "schema_version": 1,
+            "application_id": catalog.pragma(
+                "application_id", PRAGMA_DEFAULTS["application_id"]
+            ),
+            "page_size": 4096,
+            "page_count": max(1, len(self._base_db)),
+            "freelist_count": 0,
+            "encoding": "UTF-8",
+            "integrity_check": "ok",
+        }
+        if name in scalar_values:
+            return Result(columns, ((scalar_values[name],),), "PRAGMA")
+        if name == "compile_options":
+            return Result(columns, (("ENABLE_JSON1",),), "PRAGMA")
+        raise SQLError(f"unsupported PRAGMA: {name}", "0A000")
+
+    def _show_columns(self, statement: ShowStatement) -> tuple[ResultColumn, ...]:
+        name = statement.name.lower()
+        if name == "tables":
+            return (ResultColumn("Tables_in_mycelium", OID_TEXT, -1),)
+        if name == "variables":
+            return (
+                ResultColumn("Variable_name", OID_TEXT, -1),
+                ResultColumn("Value", OID_TEXT, -1),
+            )
+        if name in ("warnings", "errors"):
+            return (
+                ResultColumn("Level", OID_TEXT, -1),
+                ResultColumn("Code", OID_INT8, TYPE_SIZES[OID_INT8]),
+                ResultColumn("Message", OID_TEXT, -1),
+            )
+        if name in ("columns", "fields"):
+            return (
+                ResultColumn("Field", OID_TEXT, -1),
+                ResultColumn("Type", OID_TEXT, -1),
+                ResultColumn("Null", OID_TEXT, -1),
+                ResultColumn("Key", OID_TEXT, -1),
+                ResultColumn("Default", OID_TEXT, -1),
+                ResultColumn("Extra", OID_TEXT, -1),
+            )
+        return (ResultColumn(statement.name, OID_TEXT, -1),)
+
+    def _show(self, statement: ShowStatement) -> Result:
+        name = statement.name.lower()
+        columns = self._show_columns(statement)
+        if name == "tables" and self.dialect.show_tables:
+            rows = tuple(
+                (table.name,)
+                for table in sorted(
+                    self.catalog.tables.values(), key=lambda item: item.name
+                )
+            )
+            return Result(columns, rows, "SHOW")
+        if name == "variables" and self.adapter.supports_show_variables():
+            rows = tuple(
+                (key, value)
+                for key, value in sorted(self.adapter.show_variables().items())
+                if _like_matches(key, statement.pattern)
+            )
+            return Result(columns, rows, "SHOW")
+        if name in ("warnings", "errors") and self.adapter.supports_show_warnings():
+            return Result(columns, (), "SHOW")
+        if name in ("columns", "fields") and self.adapter.supports_show_columns():
+            if statement.table is None:
+                raise SQLError("SHOW COLUMNS requires a table", "42601")
+            table = self._table(statement.table)
+            rows = []
+            for column in table.columns:
+                if not _like_matches(column.name, statement.pattern):
+                    continue
+                rows.append(
+                    (
+                        column.name,
+                        column.data_type,
+                        "YES" if column.nullable else "NO",
+                        "PRI" if column.name in table.primary_key() else "",
+                        None,
+                        "",
+                    )
+                )
+            return Result(columns, tuple(rows), "SHOW")
+        values = {
+            "server_version": "16.0",
+            "server_version_num": "160000",
+            "transaction_isolation": "read committed",
+            "client_encoding": "UTF8",
+            "standard_conforming_strings": "on",
+            "timezone": "UTC",
+            "search_path": "public",
+        }
+        if name not in values:
+            raise SQLError(f"unrecognized configuration parameter: {name}", "42704")
+        return Result(columns, ((values[name],),), "SHOW")

@@ -1,0 +1,224 @@
+{
+  "case_ids": [
+    "select-basic",
+    "select-where-order",
+    "select-limit-comma",
+    "select-limit-params",
+    "select-question-params",
+    "select-coalesce",
+    "select-typeof",
+    "select-case",
+    "select-like-in-between",
+    "select-null",
+    "select-distinct",
+    "select-aggregate",
+    "select-join",
+    "select-cte",
+    "select-subquery",
+    "insert-select",
+    "update-select",
+    "delete-select",
+    "on-conflict-update",
+    "on-conflict-nothing",
+    "insert-or-replace",
+    "ddl-create-table",
+    "ddl-create-table-not-null",
+    "ddl-create-table-requires-key",
+    "ddl-drop-table",
+    "ddl-update-not-null",
+    "sqlite-master",
+    "rowid",
+    "last-insert-rowid",
+    "changes",
+    "pragma-table-info",
+    "pragma-index-list",
+    "pragma-database-list",
+    "affinity-dynamic-types",
+    "returning",
+    "explain-query-plan",
+    "completion-json-arrow",
+    "completion-json-functions",
+    "completion-window",
+    "completion-without-rowid",
+    "completion-autoincrement",
+    "completion-savepoints",
+    "completion-pragma",
+    "pragma-setters",
+    "completion-create-index",
+    "completion-alter",
+    "completion-truncate-rejected",
+    "attach-database"
+  ],
+  "cases": {
+    "steps": 129,
+    "total": 48
+  },
+  "corpus": "sql/corpus/sqlite/corpus.json",
+  "corpus_sha256": "86c3d9d400178a5fa8388993751a9749ea9ed8ce1b55fe7019374ac48c2d67fb",
+  "dialect": "sqlite",
+  "format": "mycelium-sqlite-corpus-plan@1",
+  "generated_at": "2026-12-16T06:47:24+00:00",
+  "implemented": true,
+  "implemented_features": {
+    "features": [
+      {
+        "id": "pragma-setters",
+        "reason": "The documented write-side PRAGMA set is durable: user_version, application_id, journal_mode, synchronous, and foreign_keys persist in <database>.pragma.json. Values are validated; setters are rejected on read-only stores, in transactions, and on attached schemas. Full PRAGMA parity is still not claimed.",
+        "sql": "PRAGMA user_version = 7",
+        "status": "done"
+      },
+      {
+        "id": "attach-database",
+        "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+        "sql": "ATTACH DATABASE 'other.npz' AS other",
+        "status": "done"
+      },
+      {
+        "id": "embedded-connector",
+        "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",
+        "sql": "get_connector('embedded').connect('vectors.npz', dim=8)",
+        "status": "done"
+      },
+      {
+        "id": "triggers",
+        "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",
+        "sql": "CREATE TRIGGER audit_title AFTER UPDATE ON documents WHEN OLD.title != NEW.title BEGIN UPDATE documents SET audit = NEW.title WHERE id = NEW.id; END",
+        "status": "done"
+      },
+      {
+        "id": "views",
+        "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",
+        "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'",
+        "status": "done"
+      },
+      {
+        "id": "d1-transactions",
+        "reason": "D1 JSON array batches execute in one transaction, roll back every statement on failure, and see earlier writes. DDL is single-statement only.",
+        "sql": "POST /execute [{\"sql\": \"INSERT ...\"}, {\"sql\": \"UPDATE ...\"}]",
+        "status": "done"
+      },
+      {
+        "id": "json1-path-operators",
+        "reason": "JSON1 -> and ->> operators plus json_extract/json_type/json_valid/json_array_length/json_quote/json_object/json_array are implemented.",
+        "sql": "SELECT doc ->> '$.a' FROM documents",
+        "status": "done"
+      },
+      {
+        "id": "auto-increment",
+        "reason": "INTEGER PRIMARY KEY AUTOINCREMENT and MySQL AUTO_INCREMENT generate caller-visible integer keys.",
+        "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB)",
+        "status": "done"
+      },
+      {
+        "id": "without-rowid",
+        "reason": "WITHOUT ROWID is accepted and recorded; Mycelium has no hidden rowid.",
+        "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB) WITHOUT ROWID",
+        "status": "done"
+      },
+      {
+        "id": "window-functions",
+        "reason": "row_number, rank, dense_rank, first_value, last_value, nth_value, lag, lead, and aggregate windows are implemented.",
+        "sql": "SELECT row_number() OVER (ORDER BY price) FROM documents",
+        "status": "done"
+      },
+      {
+        "id": "savepoints",
+        "reason": "SQLite savepoints use the shared transaction savepoint path.",
+        "sql": "BEGIN; SAVEPOINT s1; ROLLBACK TO SAVEPOINT s1; COMMIT",
+        "status": "done"
+      },
+      {
+        "id": "pragma-documented-set",
+        "reason": "The documented read-only set is supported: table_info, table_xinfo, index_list, database_list, foreign_keys, journal_mode, synchronous, user_version, schema_version, application_id, page_size, page_count, freelist_count, encoding, integrity_check, and compile_options. Full PRAGMA parity is not claimed.",
+        "sql": "PRAGMA foreign_keys",
+        "status": "done"
+      },
+      {
+        "id": "synchronous-fsync",
+        "reason": "PRAGMA synchronous maps to MyceliumDB store.fsync: OFF disables fsync only with the unsafe opt-in, while NORMAL/FULL/EXTRA keep fsync on because Mycelium has one durability switch.",
+        "sql": "PRAGMA synchronous = NORMAL",
+        "status": "done"
+      },
+      {
+        "id": "journal-mode-storage",
+        "reason": "PRAGMA journal_mode selects WAL append/replay or snapshot-on-write. delete, memory, and off remove the WAL; truncate and persist leave a zero-byte marker. The mode is persisted and reapplied on open.",
+        "sql": "PRAGMA journal_mode = DELETE",
+        "status": "done"
+      },
+      {
+        "id": "foreign-key-enforcement",
+        "reason": "Single-column and composite REFERENCES/FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+        "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)",
+        "status": "done"
+      },
+      {
+        "id": "multi-table-storage",
+        "reason": "Schema version 3 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes and optional key_columns. The original documents table stays unprefixed, vectorless tables are allowed, and version 1/2 schemas still load.",
+        "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)",
+        "status": "done"
+      },
+      {
+        "id": "composite-keys",
+        "reason": "PRIMARY KEY (a, b) and FOREIGN KEY (a, b) REFERENCES parent(a, b) use a \\x1e-prefixed typed JSON storage key. Composite ON DELETE/ON UPDATE actions, deferred checks, ON CONFLICT, rowid display, and PRAGMA table_info/foreign_key_list ordinals are supported. Schema version 3 writes key_columns; v1/v2 schemas load as single-key tables.",
+        "sql": "CREATE TABLE parts (sku TEXT, region TEXT, PRIMARY KEY (sku, region))",
+        "status": "done"
+      }
+    ],
+    "path": "sql/corpus/sqlite/implemented.json",
+    "sha256": "b61e4df35bd7af85c5957b14ce3f6ce1f80bc89b28a68427b986f6d81157b3eb",
+    "total": 17
+  },
+  "next_gate": "done",
+  "notes": {
+    "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
+    "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file.",
+    "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
+    "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for SQLite tables; the declared schema persists in <database>.schema.json. Schema v2 can hold multiple tables.",
+    "file_format": "No .sqlite file is read or written.",
+    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
+    "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
+    "rowid": "SQ3 maps rowid to the primary key for SQLite SELECTs; SELECT * does not expose it."
+  },
+  "planned": {
+    "by_gate": {},
+    "features": [],
+    "path": "sql/corpus/sqlite/planned.json",
+    "sha256": "92662b5b25897c06a5411a3461e8a3f5d82115f86275bafdf4a134f01ac39607",
+    "total": 0
+  },
+  "unsupported": {
+    "by_status": {
+      "never": 5
+    },
+    "features": [
+      {
+        "id": "sqlite-file-format",
+        "reason": "No .sqlite/.sqlite3 file is read or written. Mycelium snapshots are the storage format.",
+        "status": "never"
+      },
+      {
+        "id": "fts3-fts4-fts5",
+        "reason": "No full-text extension engine.",
+        "status": "never"
+      },
+      {
+        "id": "r-tree",
+        "reason": "No R-Tree virtual table module.",
+        "status": "never"
+      },
+      {
+        "id": "load-extension",
+        "reason": "No loadable extensions or arbitrary code.",
+        "status": "never"
+      },
+      {
+        "id": "virtual-tables",
+        "reason": "No virtual table modules in v1.",
+        "status": "never"
+      }
+    ],
+    "path": "sql/corpus/sqlite/unsupported.json",
+    "sha256": "1a3f507677f5426a220e7e6554f1262492bb70102b1425c3d66d9a4d6d39df7c",
+    "total": 5
+  }
+}

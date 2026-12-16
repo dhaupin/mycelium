@@ -1,7 +1,7 @@
 # PRD index
 
 **Status:** active
-**Updated:** 2026-12-14
+**Updated:** 2026-12-12
 **Purpose:** entry point for agents and humans. Pick one PRD, respect its gates,
 and leave the repo with evidence.
 
@@ -23,14 +23,15 @@ goes into `DECISIONS.md`.
 | Order | PRD | Builds | Status | Depends on | Start here |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [PRD.md](PRD.md) | product contract and release bar | active | - | package quality bar |
-| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2/R3 open | - | R2 Node workspace or R3 SQL corpus |
+| 0b | [PRD_REPO.md](PRD_REPO.md) | monorepo layout, `web/` root, OSS readiness | active; R0/R1/R4/R5 done, R2 open, R3 corpora and both MySQL wire receipts done | - | R2 Node workspace or R3 `mycelium-sql` crate |
 | 1 | [PRD_ENGINE.md](PRD_ENGINE.md) | shared core contract, then Rust byte core | active; Phases 0-3 done, Phase 4 deferred | PRD.md | Phase 5 only after a measured need |
-| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; Supabase HTTP stage 2 | active; L1 writes, aggregates, planner, and stage-2 HTTP shipped | engine contract | C5 transactions or C7 dialects |
+| 2 | [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md) | PostgreSQL SQL + `pgwire`; MySQL grammar and wire; SQLite/D1; Supabase HTTP stage 2 | active; C0-C8 done; MySQL grammar, wire, prepared statements, metadata surface, and SQLite SQ0-SQ20 shipped | engine contract | no active SQLite gate |
+| 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
 | 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
-| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, separate lane | later | shared SQL core | S0 corpus |
+| 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ20 done; 48/48 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 17 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
 ## Current next action
 
@@ -46,10 +47,48 @@ run on MyceliumDB and export a read-only `MYCS3` snapshot, but no real roster
 or ballots exist and `binding` is false. The default lane remains
 packed-residual-e8 6+5.
 
+C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
+savepoints, staged reads, abort status, and exact transaction-local vector
+search. The HTTP query endpoint stays stateless. The dialect corpus is shipped:
+`sql/corpus/postgres/corpus.json` runs 83 cases with
+`python -m experiments.sql_corpus`, and `pg8000` connects as a real client in
+the dev test lane. C4 joins, derived tables, non-recursive CTEs,
+scalar/correlated/`IN`/`EXISTS` subqueries, and the `pg_catalog`
+namespace/class/attribute/type/tables/index/constraint/indexes views are live,
+including primary-key index rows in `pg_class`, and `INSERT`/`UPDATE`/`DELETE`
+support `RETURNING`. The MySQL grammar adapter is live with a 21-case corpus
+at `sql/corpus/mysql/corpus.json`; it runs with
+`python -m experiments.sql_corpus --dialect mysql`. The MySQL wire door is live
+in `mycelium_ext/connectors/sql/mysql_wire_server.py`: handshake v10, trust auth, text and binary
+results, prepared statements, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`,
+`@@variables`, and SQLSTATE-to-MySQL error numbers. PyMySQL and MySQL
+Connector/Python connect in the dev test lane;
+`python -m experiments.mysql_wire_receipt` passes 9/9 and
+`python -m experiments.mysql_prepared_receipt` passes 6/6. TLS terminates at a
+trusted proxy. SQLite/D1 SQ0-SQ20 are done:
+`sql/corpus/sqlite/corpus.json` has 48 cases and 129 steps, and
+`python -m experiments.sql_corpus --dialect sqlite` passes 48/48. The dialect
+supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
+`INSERT OR REPLACE`, `ON CONFLICT`, `CREATE TABLE [IF NOT EXISTS]`,
+`DROP TABLE [IF EXISTS]`, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`,
+`WITHOUT ROWID`, `AUTOINCREMENT`, JSON1 operators, window functions,
+savepoints, `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`, and
+the documented `PRAGMA` set. The D1-style `POST /query` and
+`POST /execute` endpoints are live in `mycelium_ext/connectors/http_api_server.py`; their receipt is
+`labs/data/sqlite_http_receipt.json` (11/11). SQ5 adds dynamic affinity,
+SQLite-shaped `EXPLAIN QUERY PLAN`, and `RETURNING` coverage; SQ7 makes D1
+batches atomic, views and triggers are supported, `sql.embedded` provides the
+in-process connector, and `ATTACH DATABASE` exposes another Mycelium snapshot
+read-only. SQ12 adds durable documented `PRAGMA` setters; SQ13-SQ16 make
+`journal_mode`, `synchronous`, and `foreign_keys` functional and add
+multi-table storage for foreign keys. The plan carries 0 planned features, 16
+implemented features, and 5 non-goals.
+
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from
 `site.config.js` + `web/src` + `web/public`, and docs deploy to
 `https://docs.creadev.org/mycelium`. R0, R1, R4, and R5 are done. R2 (Node
-workspace) and R3 (SQL corpus/crate) remain open.
+workspace) remains open; R3 has its SQL corpus, while the `mycelium-sql` crate
+remains open.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
 first slices, including FAISS, pgvector, and Qdrant baselines and 1M/10M
@@ -65,9 +104,9 @@ reports, never an automatic upload or a substitute for S1/S2.
 | Gate | Status | Pass condition | If it fails |
 | --- | --- | --- | --- |
 | Engine Phase 2 | passed; browser WASM is a no-go | Rust core matches Python bytes and is not slower than the JS codec | keep Python/JS, record no-go |
-| SQL native compatibility | L0/L1 and `pgwire` pass; joins and full catalogs are open | `pgwire`, `pg_catalog`, and `information_schema` pass the corpus | call it "Postgres-style SQL", not native |
+| SQL native compatibility | L0/L2, `pgwire`, the 83-case Postgres corpus, the 21-case MySQL grammar corpus, the 9-case MySQL text wire receipt, and the 6-case prepared/metadata receipt pass; DDL, upserts, JSON1, window functions, index/constraint catalogs, `RETURNING`, and prepared statements pass; TLS is proxy-only | `pgwire`, `pg_catalog`, `information_schema`, joins, subqueries, CTEs, and real MySQL clients pass | call it "Postgres-style and MySQL-wire SQL", not native |
 | Serverless writes | proposed; decisions needed | durable commit, idempotency, lease fencing, crash tests | do not ship writable serverless |
-| SQLite lane | later | documented subset passes corpus; no file-format claim | ship dialect only, or defer |
+| SQLite lane | active; SQ0-SQ20 done | documented subset passes corpus; D1 HTTP and in-process connectors; atomic batches; views, triggers, ATTACH, functional PRAGMA policy, foreign keys, and multi-table storage; no file-format claim | ship dialect only, or defer |
 | Packaging | passed; Rust is optional | install works without a Rust/C compiler | fix packages before release |
 | Scale claim | 1M/10M receipts exist; 24 h soak and S7 pilot open | S1 report + baseline table + reliability gates | do not publish a universal million-scale or competitor claim |
 | Community layer | C1 done; real roster and ballots open | C1 stores roster/proposals/ballots/receipts in MyceliumDB and exports a read-only snapshot | do not launch on a second database or ad hoc KV |
@@ -97,9 +136,21 @@ A PRD slice is done when:
 
 - **Repo:** `PRD_REPO.md`. Monorepo layout, `web/` root, OSS files.
 - **Engine:** `PRD_ENGINE.md`. Shared bytes, bindings, conformance.
-- **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL first, `pgwire` gate,
-  Supabase-style HTTP stage 2.
-- **SQLite:** `PRD_SQLITE.md`. Separate lane. Do not block Postgres on it.
+- **Compatibility:** `PRD_COMPATIBILITY.md`. PostgreSQL `pgwire`, then MySQL
+  grammar and wire, then Supabase-style HTTP stage 2.
+- **SQLite:** `PRD_SQLITE.md`. Active pipeline lane alongside PostgreSQL and
+  MySQL. SQ0-SQ20 are done, including functional `PRAGMA` semantics and
+  foreign-key enforcement. The corpus passes 48/48, `ATTACH DATABASE` reads
+  another snapshot read-only, and D1 `/query`/`/execute` are live. The durable
+  PRAGMA/FK contract is `PRD_SQLITE_PRAGMAS.md`.
+- **Connectors/adapters:** `PRD_CONNECTORS.md`. Engine-level adapter and
+  connector registries, with SQL as one family, the connector x adapter matrix,
+  and optional `/srv` sidecar/EFI bridges. AC1-AC13 are implemented; the matrix
+  receipt is `labs/data/connector_matrix.json`. The core `mycelium` package does
+  not import the optional `mycelium_ext` package. The public specs, schemas, and
+  guides are `docs/EXTENSIONS.md`, `docs/ADAPTERS.md`, `docs/CONNECTORS.md`,
+  `docs/SRV.md`, and `schemas/`; the gate is
+  `python scripts/check_extensions.py`.
 - **Runtimes:** `PRD_RUNTIMES.md`. Packages, local/server/serverless read,
   browser, and site/operations.
 - **Scale:** `PRD_SCALE.md`. Tiers, external benchmarks, p99/QPS, reliability.

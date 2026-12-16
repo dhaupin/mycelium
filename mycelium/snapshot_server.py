@@ -1,10 +1,11 @@
 """Read-only HTTP server for ``MYCS4`` snapshots with scoped bearer tokens.
 
-The JSON API in :mod:`mycelium.http_api` serves a live collection. A portable
-snapshot is a different artifact: it is immutable, range-readable, and often
-lives behind a CDN or object store. This server exposes named ``MYCS4`` files
-with ``HEAD``, ``Range``, and ``ETag``/``If-Match`` semantics, and gates every
-read behind a bearer token whose scope is ``read``, ``write``, or ``admin``.
+The JSON API in :mod:`mycelium_ext.connectors.http_api_server` serves a live
+collection. A portable snapshot is a different artifact: it is immutable,
+range-readable, and often lives behind a CDN or object store. This server
+exposes named ``MYCS4`` files with ``HEAD``, ``Range``, and ``ETag``/
+``If-Match`` semantics, and gates every read behind a bearer token whose scope
+is ``read``, ``write``, or ``admin``.
 
 Tokens are optional. Without a token or key the server is open and acts as
 ``admin``, matching the JSON API. A ``snapshot_acl`` restricts non-admin tokens

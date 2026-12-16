@@ -88,12 +88,24 @@
     url: /git-delta
   - title: Browser compute
     url: /browser-compute
+- title: Extend
+  items:
+  - title: Extension contracts
+    url: /extensions
+  - title: Adapter contract
+    url: /adapters
+  - title: Connector contract
+    url: /connectors
+  - title: "/srv and EFI"
+    url: /srv
 - title: Site rig
   items:
   - title: Coreforge site CLI
     url: /shell-cli/
   - title: Site theme primitives
     url: /theme/
+  - title: Visual regression with eyestruct
+    url: /visual/
 - title: Research
   items:
   - title: Storage succession

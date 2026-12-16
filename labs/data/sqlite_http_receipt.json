@@ -1,0 +1,79 @@
+{
+  "checks": [
+    {
+      "detail": "D1 query shape and parameter binding",
+      "http": 200,
+      "name": "query-select",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 execute write and meta",
+      "http": 200,
+      "name": "execute-insert",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 query readback",
+      "http": 200,
+      "name": "query-readback",
+      "status": "pass"
+    },
+    {
+      "detail": "sqlite_master through D1",
+      "http": 200,
+      "name": "query-sqlite-master",
+      "status": "pass"
+    },
+    {
+      "detail": "PRAGMA table_info through D1",
+      "http": 200,
+      "name": "query-pragma",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batch result pages",
+      "http": 200,
+      "name": "batch-query",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batch write then read",
+      "http": 200,
+      "name": "batch-write-read",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batch rolls back every statement on failure",
+      "http": 400,
+      "name": "batch-atomic-rollback",
+      "status": "pass"
+    },
+    {
+      "detail": "failed D1 batch leaves no partial row",
+      "http": 200,
+      "name": "batch-rollback-readback",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batches reject DDL instead of claiming atomicity",
+      "http": 400,
+      "name": "batch-ddl-rejected",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 error shape",
+      "http": 400,
+      "name": "unknown-table",
+      "status": "pass"
+    }
+  ],
+  "elapsed_ms": 525.278,
+  "endpoints": {
+    "execute": "/execute",
+    "query": "/query"
+  },
+  "failed": 0,
+  "format": "mycelium-sqlite-http@1",
+  "generated_at": "2026-12-16T03:35:11+00:00",
+  "passed": 11
+}

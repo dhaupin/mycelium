@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "features": [
+    {
+      "id": "pragma-setters",
+      "status": "done",
+      "reason": "The documented write-side PRAGMA set is durable: user_version, application_id, journal_mode, synchronous, and foreign_keys persist in <database>.pragma.json. Values are validated; setters are rejected on read-only stores, in transactions, and on attached schemas. Full PRAGMA parity is still not claimed.",
+      "sql": "PRAGMA user_version = 7"
+    },
+    {
+      "id": "attach-database",
+      "status": "done",
+      "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+      "sql": "ATTACH DATABASE 'other.npz' AS other"
+    },
+    {
+      "id": "embedded-connector",
+      "status": "done",
+      "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",
+      "sql": "get_connector('embedded').connect('vectors.npz', dim=8)"
+    },
+    {
+      "id": "triggers",
+      "status": "done",
+      "reason": "Single-statement BEFORE/AFTER INSERT, UPDATE, and DELETE triggers with WHEN, NEW/OLD, DROP TRIGGER, sqlite_master rows, durable storage, and self-recursion suppression.",
+      "sql": "CREATE TRIGGER audit_title AFTER UPDATE ON documents WHEN OLD.title != NEW.title BEGIN UPDATE documents SET audit = NEW.title WHERE id = NEW.id; END"
+    },
+    {
+      "id": "views",
+      "status": "done",
+      "reason": "Read-only CREATE VIEW / DROP VIEW, optional column aliases, nested views, sqlite_master rows, durable schema storage, and a circular-view guard.",
+      "sql": "CREATE VIEW t1 AS SELECT id, title FROM documents WHERE tenant = 't1'"
+    },
+    {
+      "id": "d1-transactions",
+      "status": "done",
+      "reason": "D1 JSON array batches execute in one transaction, roll back every statement on failure, and see earlier writes. DDL is single-statement only.",
+      "sql": "POST /execute [{\"sql\": \"INSERT ...\"}, {\"sql\": \"UPDATE ...\"}]"
+    },
+    {
+      "id": "json1-path-operators",
+      "status": "done",
+      "reason": "JSON1 -> and ->> operators plus json_extract/json_type/json_valid/json_array_length/json_quote/json_object/json_array are implemented.",
+      "sql": "SELECT doc ->> '$.a' FROM documents"
+    },
+    {
+      "id": "auto-increment",
+      "status": "done",
+      "reason": "INTEGER PRIMARY KEY AUTOINCREMENT and MySQL AUTO_INCREMENT generate caller-visible integer keys.",
+      "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB)"
+    },
+    {
+      "id": "without-rowid",
+      "status": "done",
+      "reason": "WITHOUT ROWID is accepted and recorded; Mycelium has no hidden rowid.",
+      "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB) WITHOUT ROWID"
+    },
+    {
+      "id": "window-functions",
+      "status": "done",
+      "reason": "row_number, rank, dense_rank, first_value, last_value, nth_value, lag, lead, and aggregate windows are implemented.",
+      "sql": "SELECT row_number() OVER (ORDER BY price) FROM documents"
+    },
+    {
+      "id": "savepoints",
+      "status": "done",
+      "reason": "SQLite savepoints use the shared transaction savepoint path.",
+      "sql": "BEGIN; SAVEPOINT s1; ROLLBACK TO SAVEPOINT s1; COMMIT"
+    },
+    {
+      "id": "pragma-documented-set",
+      "status": "done",
+      "reason": "The documented read-only set is supported: table_info, table_xinfo, index_list, database_list, foreign_keys, journal_mode, synchronous, user_version, schema_version, application_id, page_size, page_count, freelist_count, encoding, integrity_check, and compile_options. Full PRAGMA parity is not claimed.",
+      "sql": "PRAGMA foreign_keys"
+    },
+    {
+      "id": "synchronous-fsync",
+      "status": "done",
+      "reason": "PRAGMA synchronous maps to MyceliumDB store.fsync: OFF disables fsync only with the unsafe opt-in, while NORMAL/FULL/EXTRA keep fsync on because Mycelium has one durability switch.",
+      "sql": "PRAGMA synchronous = NORMAL"
+    },
+    {
+      "id": "journal-mode-storage",
+      "status": "done",
+      "reason": "PRAGMA journal_mode selects WAL append/replay or snapshot-on-write. delete, memory, and off remove the WAL; truncate and persist leave a zero-byte marker. The mode is persisted and reapplied on open.",
+      "sql": "PRAGMA journal_mode = DELETE"
+    },
+    {
+      "id": "foreign-key-enforcement",
+      "status": "done",
+      "reason": "Single-column and composite REFERENCES/FOREIGN KEY constraints are parsed, persisted, and enforced on INSERT, UPDATE, and DELETE with NO ACTION, RESTRICT, CASCADE, SET NULL, and SET DEFAULT. PRAGMA foreign_key_list and foreign_key_check are supported.",
+      "sql": "CREATE TABLE children (id TEXT PRIMARY KEY, parent TEXT REFERENCES parents(id) ON DELETE CASCADE)"
+    },
+    {
+      "id": "multi-table-storage",
+      "status": "done",
+      "reason": "Schema version 3 stores multiple SQLite tables in one Mycelium snapshot with per-table key prefixes and optional key_columns. The original documents table stays unprefixed, vectorless tables are allowed, and version 1/2 schemas still load.",
+      "sql": "CREATE TABLE parents (id TEXT PRIMARY KEY, name TEXT)"
+    },
+    {
+      "id": "composite-keys",
+      "status": "done",
+      "reason": "PRIMARY KEY (a, b) and FOREIGN KEY (a, b) REFERENCES parent(a, b) use a \\x1e-prefixed typed JSON storage key. Composite ON DELETE/ON UPDATE actions, deferred checks, ON CONFLICT, rowid display, and PRAGMA table_info/foreign_key_list ordinals are supported. Schema version 3 writes key_columns; v1/v2 schemas load as single-key tables.",
+      "sql": "CREATE TABLE parts (sku TEXT, region TEXT, PRIMARY KEY (sku, region))"
+    }
+  ]
+}

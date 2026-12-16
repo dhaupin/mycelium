@@ -84,3 +84,15 @@ def test_encode_batch_matches_single_vector_encoding():
     for row, vector in enumerate(data):
         expected = [list(block) for block in quantizer.encode(vector)]
         assert batch[row].tolist() == expected
+
+
+def test_pq_index_batch_add_matches_scalar():
+    rng = np.random.default_rng(13)
+    data = rng.normal(size=(120, 16))
+    index = E8PQIndex(16).add(data)
+    expected_codes = [index.pq.encode(vector) for vector in data]
+    assert index._codes == expected_codes
+    expected_decoded = np.asarray(
+        [index.pq.decode(code) for code in expected_codes]
+    )
+    assert np.array_equal(np.asarray(index._decoded), expected_decoded)

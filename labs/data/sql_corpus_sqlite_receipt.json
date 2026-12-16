@@ -1,0 +1,1091 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 48,
+    "total": 48
+  },
+  "corpus": "sql/corpus/sqlite/corpus.json",
+  "corpus_sha256": "734f1ba7e89e6ecb05b7e13c3d964f9bde3baa00a9efdaaa203efaf89abf75c9",
+  "dialect": "sqlite",
+  "failures": [],
+  "format": "mycelium-sql-corpus@1",
+  "generated_at": "2026-12-16T04:32:27+00:00",
+  "results": [
+    {
+      "id": "select-basic",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-where-order",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE tenant = 't1' ORDER BY price DESC",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-comma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT 1, 2",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-limit-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents ORDER BY id LIMIT ? OFFSET ?",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-question-params",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents WHERE tenant = ? ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-coalesce",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, COALESCE(tag, 'none') AS tag FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-typeof",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT typeof(price) AS t FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-case",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, CASE WHEN price >= 20 THEN 'high' ELSE 'low' END AS band FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-like-in-between",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE title LIKE 'b%' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE tenant IN ('t1') ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id FROM documents WHERE price BETWEEN 10 AND 20 ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE tag IS NULL ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "select-distinct",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT DISTINCT tenant FROM documents ORDER BY tenant",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-aggregate",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT tenant, COUNT(*) AS n, SUM(price) AS total FROM documents GROUP BY tenant ORDER BY tenant",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-join",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT d.id, t.name FROM documents AS d JOIN tenants AS t ON d.tenant = t.id ORDER BY d.id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "select-cte",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "WITH expensive AS (SELECT id, price FROM documents WHERE price >= 20) SELECT id FROM expensive ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "select-subquery",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE price > (SELECT AVG(price) FROM documents) ORDER BY id",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('d', '[0,0,0,1]', 't2', 'delta', 40)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'd'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "update-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET price = 25 WHERE id = 'b'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "delete-select",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM documents WHERE id = 'c'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT count(*) AS n FROM documents",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "on-conflict-update",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha2', 11) ON CONFLICT(id) DO UPDATE SET title = excluded.title, price = excluded.price",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'a'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "on-conflict-nothing",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21) ON CONFLICT(id) DO NOTHING",
+          "tag": "INSERT 0 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "insert-or-replace",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT OR REPLACE INTO documents (id, embedding, tenant, title, price) VALUES ('b', '[0,1,0,0]', 't1', 'beta2', 21)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents WHERE id = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT, title TEXT, price INTEGER)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant, title, price) VALUES ('a', '[1,0,0,0]', 't1', 'alpha', '10')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, title, price FROM documents ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "error": {
+            "code": "42P07",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-not-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "error": {
+            "code": "23502",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0]')"
+        }
+      ]
+    },
+    {
+      "id": "ddl-create-table-requires-vector",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": "42601",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, tenant TEXT)"
+        }
+      ]
+    },
+    {
+      "id": "ddl-drop-table",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "SELECT id FROM documents"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE IF EXISTS documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "error": {
+            "code": "42P01",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "DROP TABLE documents"
+        }
+      ]
+    },
+    {
+      "id": "ddl-update-not-null",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, tenant) VALUES ('a', '[1,0,0,0]', 't1')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "error": {
+            "code": "23502",
+            "kind": "SQLError"
+          },
+          "ok": true,
+          "sql": "UPDATE documents SET tenant = NULL WHERE id = 'a'"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-master",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT type, name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT rowid, id FROM documents ORDER BY id",
+          "tag": "SELECT 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT documents.rowid, id FROM documents WHERE rowid = 'b'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "last-insert-rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT last_insert_rowid()",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "changes",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'alpha'), ('b', '[0,1,0,0]', 'beta')",
+          "tag": "INSERT 0 2"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "UPDATE documents SET title = 'beta2' WHERE id = 'b'",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT OR IGNORE INTO documents (id, embedding, title) VALUES ('a', '[1,0,0,0]', 'ignored')",
+          "tag": "INSERT 0 0"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DELETE FROM documents WHERE id = 'a'",
+          "tag": "DELETE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT changes()",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "pragma-table-info",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, tenant TEXT NOT NULL, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "PRAGMA table_info(documents)",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "PRAGMA table_info = documents",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA table_info(missing)",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "pragma-index-list",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA index_list(documents)",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA index_list(missing)",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "pragma-database-list",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA database_list",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "affinity-dynamic-types",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DROP TABLE documents",
+          "tag": "DROP TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, n INTEGER, r REAL, t TEXT, num NUMERIC, flag BOOLEAN)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('a', '[1,0,0,0]', '10', '10', 10, '3.0', '1')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('b', '[0,1,0,0]', '3.5', '3.5', 3.5, '3.5', 0)",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, n, r, t, num, flag) VALUES ('c', '[0,0,1,0]', 'abc', 'abc', 'abc', 'abc', 'abc')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, n, r, t, num, flag, typeof(n), typeof(r), typeof(t), typeof(num), typeof(flag) FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE n = '3.5' ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id FROM documents WHERE t = 10 ORDER BY id",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id FROM documents WHERE n > '3' ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "returning",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta') RETURNING id, title",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "UPDATE documents SET title = 'delta2' WHERE id = 'd' RETURNING id, title",
+          "tag": "UPDATE 1"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "DELETE FROM documents WHERE id = 'd' RETURNING id",
+          "tag": "DELETE 1"
+        }
+      ]
+    },
+    {
+      "id": "explain-query-plan",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN QUERY PLAN SELECT id FROM documents WHERE tenant = 't1'",
+          "tag": "EXPLAIN"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "EXPLAIN QUERY PLAN SELECT 1",
+          "tag": "EXPLAIN"
+        }
+      ]
+    },
+    {
+      "id": "completion-json-arrow",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, doc -> '$.a' AS a, doc ->> '$.b[0]' AS b FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-json-functions",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT json_extract(doc, '$.a') AS a, json_type(doc, '$.b') AS t, json_valid(doc) AS v FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-window",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, row_number() OVER (ORDER BY price) AS rn FROM documents ORDER BY id",
+          "tag": "SELECT 3"
+        }
+      ]
+    },
+    {
+      "id": "completion-without-rowid",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB, title TEXT) WITHOUT ROWID",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT sql FROM sqlite_master WHERE type = 'table'",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-autoincrement",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, embedding BLOB, title TEXT)",
+          "tag": "CREATE TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[1,0,0,0]', 'a')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (embedding, title) VALUES ('[0,1,0,0]', 'b')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT id, title FROM documents ORDER BY id",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-savepoints",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "BEGIN",
+          "tag": "BEGIN"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('d', '[0,0,0,1]', 'delta')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "SAVEPOINT s1",
+          "tag": "SAVEPOINT"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "INSERT INTO documents (id, embedding, title) VALUES ('e', '[0.5,0.5,0,0]', 'epsilon')",
+          "tag": "INSERT 0 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ROLLBACK TO SAVEPOINT s1",
+          "tag": "ROLLBACK"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "COMMIT",
+          "tag": "COMMIT"
+        },
+        {
+          "ok": true,
+          "rows": 4,
+          "sql": "SELECT id FROM documents ORDER BY id",
+          "tag": "SELECT 4"
+        }
+      ]
+    },
+    {
+      "id": "completion-pragma",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA foreign_keys",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "pragma-setters",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA user_version = 7",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA user_version",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA application_id = 12345",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA application_id",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode = WAL",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA journal_mode",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA synchronous = NORMAL",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA synchronous",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "PRAGMA foreign_keys = ON",
+          "tag": "PRAGMA"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "PRAGMA foreign_keys",
+          "tag": "PRAGMA"
+        }
+      ]
+    },
+    {
+      "id": "completion-create-index",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "CREATE INDEX idx_title ON documents (title)",
+          "tag": "CREATE INDEX"
+        },
+        {
+          "ok": true,
+          "rows": 2,
+          "sql": "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name",
+          "tag": "SELECT 2"
+        }
+      ]
+    },
+    {
+      "id": "completion-alter",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ALTER TABLE documents ADD COLUMN note TEXT",
+          "tag": "ALTER TABLE"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT id, note FROM documents ORDER BY id LIMIT 1",
+          "tag": "SELECT 1"
+        }
+      ]
+    },
+    {
+      "id": "completion-truncate-rejected",
+      "ok": true,
+      "steps": [
+        {
+          "error": {
+            "code": null,
+            "kind": "SQLSyntaxError"
+          },
+          "ok": true,
+          "sql": "TRUNCATE TABLE documents"
+        }
+      ]
+    },
+    {
+      "id": "attach-database",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-abhbfbtf/attach-database.tenants.npz' AS tenants",
+          "tag": "ATTACH"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, name FROM tenants.documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT name FROM tenants.sqlite_master WHERE type = 'table'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DETACH DATABASE tenants",
+          "tag": "DETACH"
+        }
+      ]
+    }
+  ]
+}

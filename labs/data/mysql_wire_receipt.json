@@ -1,0 +1,118 @@
+{
+  "cases": {
+    "failed": 0,
+    "passed": 9,
+    "total": 9
+  },
+  "client": "pymysql",
+  "client_version": "2.2.8",
+  "dialect": "mysql",
+  "format": "mycelium-mysql-wire@1",
+  "generated_at": "2026-12-15T06:49:26+00:00",
+  "results": [
+    {
+      "id": "version",
+      "passed": true,
+      "value": [
+        [
+          "8.0.36-mycelium"
+        ]
+      ]
+    },
+    {
+      "id": "select-backticks",
+      "passed": true,
+      "value": {
+        "columns": [
+          "id",
+          "title"
+        ],
+        "rows": [
+          [
+            "b",
+            "beta"
+          ],
+          [
+            "a",
+            "alpha"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "limit-comma",
+      "passed": true,
+      "value": [
+        [
+          "b"
+        ],
+        [
+          "c"
+        ]
+      ]
+    },
+    {
+      "id": "show-tables",
+      "passed": true,
+      "value": [
+        [
+          "documents"
+        ]
+      ]
+    },
+    {
+      "id": "multi-statement",
+      "passed": true,
+      "value": {
+        "first": [
+          [
+            1
+          ]
+        ],
+        "more": true,
+        "second": [
+          [
+            2
+          ]
+        ]
+      }
+    },
+    {
+      "id": "writes",
+      "passed": true,
+      "value": [
+        [
+          "d",
+          "delta2"
+        ]
+      ]
+    },
+    {
+      "id": "transaction-rollback",
+      "passed": true,
+      "value": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "id": "error-unknown-column",
+      "passed": true,
+      "value": {
+        "code": 1054,
+        "sqlstate": null
+      }
+    },
+    {
+      "id": "returning-rejected",
+      "passed": true,
+      "value": {
+        "code": 1064,
+        "sqlstate": null
+      }
+    }
+  ],
+  "server_version": "8.0.36-mycelium",
+  "wire": "mysql"
+}

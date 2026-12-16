@@ -7,10 +7,12 @@ import pytest
 
 from experiments.scale_contract import validate_result
 from experiments.scale_run import exact_top_k
+from experiments import stream_scale
 from experiments.stream_scale import (
     _synthetic_chunks,
     exact_top_k_stream,
     run,
+    search_shards,
 )
 from mycelium.store.sharding import ShardedDB
 
@@ -164,6 +166,22 @@ def test_hdf5_corpus_name_is_explicit(tmp_path):
     assert subset["corpus"]["name"] == "sift10m-subset"
     assert subset["corpus"]["subset"] is True
 
+    deep = run(
+        _args(
+            tmp_path,
+            corpus="deep10m",
+            data_dir=str(path),
+            count=200,
+            shards=2,
+            batch=32,
+            compact=False,
+            root=str(tmp_path / "deep"),
+            out=str(tmp_path / "deep.json"),
+        )
+    )
+    assert deep["corpus"]["name"] == "deep10m"
+    assert "subset" not in deep["corpus"]
+
 
 def test_hdf5_preflight_rejects_query_dim_mismatch(tmp_path):
     rng = np.random.default_rng(10)
@@ -237,3 +255,28 @@ def test_isolated_shards_build_the_same_database(tmp_path):
     assert receipt["metrics"]["recall_at_10"] == 1.0
     assert sum(entry["count"] for entry in receipt["shards"]) == 400
     validate_result(receipt)
+
+
+def test_search_shards_passes_nprobe_and_candidates(monkeypatch, tmp_path):
+    seen = []
+
+    class _Store:
+        index_name = "e8ivf"
+        auto_flush = True
+
+        def nearest(self, vector, k=10, **kwargs):
+            seen.append(kwargs)
+            return []
+
+    monkeypatch.setattr(stream_scale.MyceliumKV, "load", lambda path: _Store())
+    args = Namespace(
+        root=str(tmp_path),
+        nprobe=4,
+        candidates=150,
+        max_rss_mb=0.0,
+        index="e8ivf",
+    )
+    query = np.zeros((2, 8), dtype=np.float32)
+    truth = np.zeros((2, 10), dtype=np.int64)
+    search_shards(args, [{"file": "shard-000.npz"}], query, truth, 10)
+    assert seen == [{"nprobe": 4, "candidates": 150}] * 2

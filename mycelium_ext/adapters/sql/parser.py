@@ -1,0 +1,2167 @@
+"""A deliberately small SQL parser for the PostgreSQL slice.
+
+The parser accepts SELECT, single-table INSERT/UPDATE/DELETE with RETURNING,
+SQLite DDL and PRAGMA, transactions, EXPLAIN, SHOW, SET, and DISCARD. It is not
+a PostgreSQL grammar.
+Unsupported syntax raises a clear error instead of being silently rewritten.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+from .base import SqlAdapter, resolve_sql_adapter
+from .dialect import Dialect
+
+
+class SQLSyntaxError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    value: str
+    quoted: bool = False
+
+
+KEYWORDS = {
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "ORDER",
+    "GROUP",
+    "BY",
+    "HAVING",
+    "LIMIT",
+    "OFFSET",
+    "AS",
+    "AND",
+    "OR",
+    "NOT",
+    "IS",
+    "NULL",
+    "IN",
+    "LIKE",
+    "ILIKE",
+    "BETWEEN",
+    "ASC",
+    "DESC",
+    "TRUE",
+    "FALSE",
+    "SHOW",
+    "SET",
+    "TO",
+    "BEGIN",
+    "START",
+    "COMMIT",
+    "ROLLBACK",
+    "SAVEPOINT",
+    "RELEASE",
+    "WORK",
+    "TRANSACTION",
+    "DISCARD",
+    "ALL",
+    "DISTINCT",
+    "INSERT",
+    "INTO",
+    "VALUES",
+    "UPDATE",
+    "DELETE",
+    "SET",
+    "RETURNING",
+    "CREATE",
+    "VIEW",
+    "TRIGGER",
+    "BEFORE",
+    "AFTER",
+    "INSTEAD",
+    "FOR",
+    "EACH",
+    "OF",
+    "STATEMENT",
+    "TEMP",
+    "TEMPORARY",
+    "DROP",
+    "TABLE",
+    "INDEX",
+    "UNIQUE",
+    "USING",
+    "CONCURRENTLY",
+    "ALTER",
+    "ADD",
+    "COLUMN",
+    "TRUNCATE",
+    "DUPLICATE",
+    "OVER",
+    "PARTITION",
+    "ROWS",
+    "RANGE",
+    "PRECEDING",
+    "FOLLOWING",
+    "CURRENT",
+    "ROW",
+    "UNBOUNDED",
+    "FILTER",
+    "AUTOINCREMENT",
+    "AUTO_INCREMENT",
+    "WITHOUT",
+    "ROWID",
+    "IF",
+    "PRIMARY",
+    "KEY",
+    "EXPLAIN",
+    "QUERY",
+    "PLAN",
+    "ANALYZE",
+    "VERBOSE",
+    "FORMAT",
+    "JSON",
+    "WITH",
+    "RECURSIVE",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "CROSS",
+    "OUTER",
+    "ON",
+    "USING",
+    "EXISTS",
+    "LATERAL",
+    "NATURAL",
+    "COLLATE",
+    "CASE",
+    "WHEN",
+    "THEN",
+    "ELSE",
+    "END",
+    "CONFLICT",
+    "DO",
+    "NOTHING",
+    "REPLACE",
+    "IGNORE",
+    "PRAGMA",
+    "ATTACH",
+    "DETACH",
+    "DATABASE",
+    "FOREIGN",
+    "REFERENCES",
+    "CONSTRAINT",
+    "CASCADE",
+    "RESTRICT",
+    "ACTION",
+    "NO",
+    "DEFAULT",
+    "MATCH",
+    "DEFERRABLE",
+    "INITIALLY",
+    "DEFERRED",
+    "IMMEDIATE",
+}
+
+CLAUSE_KEYWORDS = {
+    "FROM",
+    "WHERE",
+    "GROUP",
+    "HAVING",
+    "ORDER",
+    "LIMIT",
+    "OFFSET",
+    "JOIN",
+    "INNER",
+    "LEFT",
+    "RIGHT",
+    "FULL",
+    "CROSS",
+    "OUTER",
+    "ON",
+    "USING",
+}
+
+
+_BACKSLASH_ESCAPES = {
+    "0": "\0",
+    "b": "\b",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "Z": "\x1a",
+}
+
+
+def tokenize(
+    sql: str, dialect: str | Dialect | SqlAdapter | None = None
+) -> list[Token]:
+    adapter = resolve_sql_adapter(dialect)
+    dialect = adapter.dialect
+    tokens: list[Token] = []
+    index = 0
+    length = len(sql)
+    param_index = 0
+    while index < length:
+        char = sql[index]
+        if char.isspace():
+            index += 1
+            continue
+        if sql.startswith("/*", index):
+            close = sql.find("*/", index + 2)
+            if close < 0:
+                raise SQLSyntaxError("unterminated block comment")
+            index = close + 2
+            continue
+        if sql.startswith("--", index) or (char == "#" and dialect.hash_comments):
+            newline = sql.find("\n", index)
+            index = length if newline < 0 else newline + 1
+            continue
+        if char == "'":
+            index += 1
+            value = []
+            while index < length:
+                if dialect.backslash_escapes and sql[index] == "\\":
+                    index += 1
+                    if index >= length:
+                        raise SQLSyntaxError("unterminated string literal")
+                    escaped = sql[index]
+                    if escaped in ("%", "_"):
+                        value.append("\\" + escaped)
+                    else:
+                        value.append(_BACKSLASH_ESCAPES.get(escaped, escaped))
+                    index += 1
+                    continue
+                if sql[index] == "'":
+                    if index + 1 < length and sql[index + 1] == "'":
+                        value.append("'")
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                value.append(sql[index])
+                index += 1
+            else:
+                raise SQLSyntaxError("unterminated string literal")
+            tokens.append(Token("STRING", "".join(value)))
+            continue
+        if char in dialect.identifier_quotes:
+            quote = char
+            index += 1
+            value = []
+            while index < length:
+                if sql[index] == quote:
+                    if index + 1 < length and sql[index + 1] == quote:
+                        value.append(quote)
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                value.append(sql[index])
+                index += 1
+            else:
+                raise SQLSyntaxError("unterminated quoted identifier")
+            tokens.append(Token("IDENT", "".join(value), quoted=True))
+            continue
+        if char == "?" and dialect.question_params:
+            start = index + 1
+            index = start
+            while index < length and sql[index].isdigit():
+                index += 1
+            if index > start:
+                number = int(sql[start:index])
+                if number < 1:
+                    raise SQLSyntaxError("parameter index must be positive")
+                param_index = max(param_index, number)
+                tokens.append(Token("PARAM", str(number)))
+            else:
+                param_index += 1
+                tokens.append(Token("PARAM", str(param_index)))
+            continue
+        if char == "$":
+            start = index + 1
+            index = start
+            while index < length and sql[index].isdigit():
+                index += 1
+            if index > start:
+                tokens.append(Token("PARAM", sql[start:index]))
+                continue
+            if adapter.supports_named_parameter("$") and index < length and (
+                sql[index].isalpha() or sql[index] == "_"
+            ):
+                index += 1
+                while index < length and (sql[index].isalnum() or sql[index] == "_"):
+                    index += 1
+                tokens.append(Token("NAMED_PARAM", sql[start:index]))
+                continue
+            raise SQLSyntaxError("expected a positional parameter after $")
+        if char == "@" and adapter.supports_named_parameter("@"):
+            start = index + 1
+            index = start
+            while index < length and (sql[index].isalnum() or sql[index] == "_"):
+                index += 1
+            if index == start:
+                raise SQLSyntaxError("expected a named parameter after @")
+            tokens.append(Token("NAMED_PARAM", sql[start:index]))
+            continue
+        if char == ":" and adapter.supports_named_parameter(":"):
+            start = index + 1
+            index = start
+            while index < length and (sql[index].isalnum() or sql[index] == "_"):
+                index += 1
+            if index == start:
+                raise SQLSyntaxError("expected a named parameter after :")
+            tokens.append(Token("NAMED_PARAM", sql[start:index]))
+            continue
+        if char.isdigit() or (
+            char == "." and index + 1 < length and sql[index + 1].isdigit()
+        ):
+            start = index
+            while index < length and (sql[index].isdigit() or sql[index] == "."):
+                index += 1
+            if index < length and sql[index] in "eE":
+                index += 1
+                if index < length and sql[index] in "+-":
+                    index += 1
+                while index < length and sql[index].isdigit():
+                    index += 1
+            tokens.append(Token("NUMBER", sql[start:index]))
+            continue
+        if char.isalpha() or char == "_":
+            start = index
+            while index < length and (sql[index].isalnum() or sql[index] in "_$"):
+                index += 1
+            value = sql[start:index]
+            upper = value.upper()
+            tokens.append(Token("KEYWORD" if upper in KEYWORDS else "IDENT", upper if upper in KEYWORDS else value))
+            continue
+        matched = False
+        for operator in ("<->", "->>", "<=", ">=", "<>", "!=", "->"):
+            if sql.startswith(operator, index):
+                tokens.append(Token("OP", operator))
+                index += len(operator)
+                matched = True
+                break
+        if matched:
+            continue
+        if char in "(),;.*+-/=<>@":
+            tokens.append(Token("PUNCT", char))
+            index += 1
+            continue
+        raise SQLSyntaxError(f"unexpected character {char!r}")
+    tokens.append(Token("EOF", ""))
+    return tokens
+
+
+@dataclass(frozen=True)
+class Star:
+    qualifier: str | None = None
+
+
+@dataclass(frozen=True)
+class Literal:
+    value: object
+
+
+@dataclass(frozen=True)
+class Param:
+    name: int | str
+
+
+@dataclass(frozen=True)
+class VariableRef:
+    name: str
+
+
+@dataclass(frozen=True)
+class ColumnRef:
+    name: str
+
+
+@dataclass(frozen=True)
+class Binary:
+    op: str
+    left: object
+    right: object
+
+
+@dataclass(frozen=True)
+class Unary:
+    op: str
+    operand: object
+
+
+@dataclass(frozen=True)
+class Function:
+    name: str
+    args: tuple
+    distinct: bool = False
+    filter: object | None = None
+
+
+@dataclass(frozen=True)
+class WindowSpec:
+    partition_by: tuple = ()
+    order: tuple[OrderItem, ...] = ()
+    frame: str | None = None
+
+
+@dataclass(frozen=True)
+class Window:
+    function: Function
+    spec: WindowSpec
+
+
+@dataclass(frozen=True)
+class ListExpr:
+    values: tuple
+
+
+@dataclass(frozen=True)
+class TupleExpr:
+    values: tuple
+
+
+@dataclass(frozen=True)
+class CaseExpr:
+    operand: object | None
+    branches: tuple[tuple[object, object], ...]
+    otherwise: object | None = None
+
+
+@dataclass(frozen=True)
+class SubqueryExpr:
+    select: object
+
+
+@dataclass(frozen=True)
+class Exists:
+    select: object
+
+
+@dataclass(frozen=True)
+class TableRef:
+    name: str
+    alias: str | None = None
+
+
+@dataclass(frozen=True)
+class SubqueryRef:
+    select: object
+    alias: str
+
+
+@dataclass(frozen=True)
+class Join:
+    left: object
+    right: object
+    kind: str
+    condition: object | None = None
+    using: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CTE:
+    name: str
+    columns: tuple[str, ...] | None
+    select: object
+
+
+@dataclass(frozen=True)
+class SelectItem:
+    expression: object
+    alias: str | None = None
+
+
+@dataclass(frozen=True)
+class OrderItem:
+    expression: object
+    descending: bool = False
+
+
+@dataclass(frozen=True)
+class SelectStatement:
+    table: str | None
+    items: tuple[SelectItem, ...]
+    distinct: bool = False
+    where: object | None = None
+    order: tuple[OrderItem, ...] = ()
+    limit: object | None = None
+    offset: object | None = None
+    group_by: tuple[object, ...] = ()
+    having: object | None = None
+    from_item: object | None = None
+    ctes: tuple[CTE, ...] = ()
+    distinct_on: tuple[object, ...] = ()
+
+
+@dataclass(frozen=True)
+class InsertStatement:
+    table: str
+    columns: tuple[str, ...] | None
+    rows: tuple[tuple, ...]
+    returning: tuple[SelectItem, ...] | None = None
+    replace_existing: bool = False
+    on_conflict: str | None = None
+    conflict_columns: tuple[str, ...] | None = None
+    conflict_assignments: tuple[tuple[str, object], ...] = ()
+
+
+@dataclass(frozen=True)
+class UpdateStatement:
+    table: str
+    assignments: tuple[tuple[str, object], ...]
+    where: object | None = None
+    returning: tuple[SelectItem, ...] | None = None
+
+
+@dataclass(frozen=True)
+class DeleteStatement:
+    table: str
+    where: object | None = None
+    returning: tuple[SelectItem, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ForeignKeyDef:
+    columns: tuple[str, ...]
+    parent: str
+    parent_columns: tuple[str, ...] = ()
+    on_delete: str = "NO ACTION"
+    on_update: str = "NO ACTION"
+    name: str | None = None
+    deferrable: bool = False
+    initially: str = "IMMEDIATE"
+
+
+@dataclass(frozen=True)
+class ColumnDef:
+    name: str
+    data_type: str
+    primary_key: bool = False
+    not_null: bool = False
+    autoincrement: bool = False
+    references: ForeignKeyDef | None = None
+    default: object = None
+    has_default: bool = False
+
+
+@dataclass(frozen=True)
+class CreateTableStatement:
+    table: str
+    columns: tuple[ColumnDef, ...]
+    if_not_exists: bool = False
+    without_rowid: bool = False
+    foreign_keys: tuple[ForeignKeyDef, ...] = ()
+
+
+@dataclass(frozen=True)
+class CreateViewStatement:
+    name: str
+    query: SelectStatement
+    if_not_exists: bool = False
+    temporary: bool = False
+    sql: str = ""
+
+
+@dataclass(frozen=True)
+class DropViewStatement:
+    name: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
+class CreateTriggerStatement:
+    name: str
+    table: str
+    timing: str
+    event: str
+    when: object | None
+    body: object
+    if_not_exists: bool = False
+    temporary: bool = False
+    sql: str = ""
+
+
+@dataclass(frozen=True)
+class DropTriggerStatement:
+    name: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
+class CreateIndexStatement:
+    index: str
+    table: str
+    columns: tuple[str, ...]
+    unique: bool = False
+    if_not_exists: bool = False
+    method: str | None = None
+
+
+@dataclass(frozen=True)
+class AlterTableStatement:
+    table: str
+    column: ColumnDef
+    if_not_exists: bool = False
+
+
+@dataclass(frozen=True)
+class TruncateStatement:
+    table: str
+
+
+@dataclass(frozen=True)
+class DropTableStatement:
+    table: str
+    if_exists: bool = False
+
+
+@dataclass(frozen=True)
+class PragmaStatement:
+    name: str
+    table: str | None = None
+    value: object | None = None
+    setter: bool = False
+
+
+@dataclass(frozen=True)
+class ExplainStatement:
+    statement: object
+    analyze: bool = False
+    verbose: bool = False
+    format: str = "text"
+    query_plan: bool = False
+
+
+@dataclass(frozen=True)
+class ShowStatement:
+    name: str
+    table: str | None = None
+    pattern: str | None = None
+
+
+@dataclass(frozen=True)
+class SetStatement:
+    name: str
+    value: object | None = None
+
+
+@dataclass(frozen=True)
+class TransactionStatement:
+    kind: str
+
+
+@dataclass(frozen=True)
+class SavepointStatement:
+    action: str
+    name: str
+
+
+@dataclass(frozen=True)
+class DiscardStatement:
+    what: str
+
+
+@dataclass(frozen=True)
+class AttachStatement:
+    path: object
+    schema: str
+
+
+@dataclass(frozen=True)
+class DetachStatement:
+    schema: str
+
+
+PRAGMA_TARGETS = frozenset(
+    ("foreign_key_list", "index_info", "index_list", "table_info", "table_xinfo")
+)
+
+
+class Parser:
+    def __init__(
+        self,
+        tokens: list[Token],
+        dialect: str | Dialect | SqlAdapter | None = None,
+        source: str | None = None,
+    ):
+        self.tokens = tokens
+        self.adapter = resolve_sql_adapter(dialect)
+        self.dialect = self.adapter.dialect
+        self.source = source
+        self.index = 0
+
+    def peek(self, offset: int = 0) -> Token:
+        return self.tokens[min(self.index + offset, len(self.tokens) - 1)]
+
+    def advance(self) -> Token:
+        token = self.peek()
+        self.index += 1
+        return token
+
+    def previous(self) -> Token:
+        return self.tokens[max(0, self.index - 1)]
+
+    def match(self, kind: str, value: str | None = None) -> Token | None:
+        token = self.peek()
+        if token.kind == kind and (value is None or token.value.upper() == value.upper()):
+            return self.advance()
+        return None
+
+    def match_keyword(self, value: str) -> bool:
+        return self.match("KEYWORD", value) is not None
+
+    def expect(self, kind: str, value: str | None = None) -> Token:
+        token = self.match(kind, value)
+        if token is None:
+            found = self.peek()
+            raise SQLSyntaxError(f"expected {value or kind}, found {found.value or found.kind}")
+        return token
+
+    def expect_keyword(self, value: str) -> Token:
+        token = self.match_keyword(value)
+        if token is None:
+            found = self.peek()
+            raise SQLSyntaxError(f"expected {value}, found {found.value or found.kind}")
+        return token
+
+    def parse(self):
+        statement = self._parse_statement()
+        if self.peek().kind != "EOF":
+            token = self.peek()
+            raise SQLSyntaxError(f"unexpected trailing input: {token.value or token.kind}")
+        return statement
+
+    def _parse_statement(self):
+        token = self.peek()
+        if token.kind == "KEYWORD" and token.value == "WITH":
+            return self.parse_with()
+        if token.kind == "KEYWORD" and token.value == "SELECT":
+            return self.parse_select()
+        if token.kind == "KEYWORD" and token.value in ("INSERT", "REPLACE"):
+            return self.parse_insert()
+        if token.kind == "KEYWORD" and token.value == "ALTER":
+            return self.parse_alter()
+        if token.kind == "KEYWORD" and token.value == "TRUNCATE":
+            return self.parse_truncate()
+        if token.kind == "KEYWORD" and token.value == "UPDATE":
+            return self.parse_update()
+        if token.kind == "KEYWORD" and token.value == "DELETE":
+            return self.parse_delete()
+        if token.kind == "KEYWORD" and token.value == "EXPLAIN":
+            return self.parse_explain()
+        if token.kind == "KEYWORD" and token.value == "SHOW":
+            self.advance()
+            if (
+                self.dialect.show_tables
+                and self.peek().value.upper() == "TABLES"
+            ):
+                self.advance()
+                return ShowStatement("tables")
+            if (
+                self.peek().value.upper() in ("SESSION", "GLOBAL")
+                and self.peek(1).value.upper() == "VARIABLES"
+            ):
+                self.advance()
+            if self.peek().value.upper() == "VARIABLES":
+                self.advance()
+                return ShowStatement("variables", pattern=self.parse_show_pattern())
+            if self.peek().value.upper() in ("COLUMNS", "FIELDS"):
+                self.advance()
+                if not (self.match_keyword("FROM") or self.match_keyword("IN")):
+                    raise SQLSyntaxError("SHOW COLUMNS requires FROM")
+                table = self.parse_identifier()
+                return ShowStatement(
+                    "columns", table=table, pattern=self.parse_show_pattern()
+                )
+            if self.peek().value.upper() in ("WARNINGS", "ERRORS"):
+                name = self.advance().value.lower()
+                return ShowStatement(name)
+            name = self.parse_identifier()
+            return ShowStatement(name)
+        if token.kind == "KEYWORD" and token.value == "SET":
+            self.advance()
+            if self.match_keyword("ALL"):
+                return SetStatement("all")
+            if self.peek().value.upper() == "NAMES":
+                self.advance()
+                value = self.parse_expression()
+                if self.match_keyword("COLLATE"):
+                    self.parse_expression()
+                return SetStatement("names", value)
+            if self.peek().value.upper() == "CHARACTER":
+                self.advance()
+                self.match_keyword("SET")
+                return SetStatement("character_set", self.parse_expression())
+            if self.match("PUNCT", "@"):
+                self.match("PUNCT", "@")
+                return SetStatement(self.parse_variable_name(), self.parse_set_value())
+            if self.peek().value.upper() == "TRANSACTION":
+                self.advance()
+                while self.peek().kind != "EOF":
+                    self.advance()
+                return SetStatement("transaction", None)
+            if self.peek().value.upper() in ("SESSION", "LOCAL", "GLOBAL"):
+                self.advance()
+                if self.peek().value.upper() == "TRANSACTION":
+                    self.advance()
+                    while self.peek().kind != "EOF":
+                        self.advance()
+                    return SetStatement("transaction", None)
+            name = self.parse_identifier()
+            return SetStatement(name, self.parse_set_value())
+        if token.kind == "KEYWORD" and token.value == "BEGIN":
+            self.advance()
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("BEGIN")
+        if token.kind == "KEYWORD" and token.value == "START":
+            self.advance()
+            self.expect_keyword("TRANSACTION")
+            return TransactionStatement("BEGIN")
+        if token.kind == "KEYWORD" and token.value == "COMMIT":
+            self.advance()
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("COMMIT")
+        if token.kind == "KEYWORD" and token.value == "ROLLBACK":
+            self.advance()
+            if self.match_keyword("TO"):
+                self.match_keyword("SAVEPOINT")
+                return SavepointStatement("rollback_to", self.parse_identifier())
+            self.match_keyword("WORK") or self.match_keyword("TRANSACTION")
+            return TransactionStatement("ROLLBACK")
+        if token.kind == "KEYWORD" and token.value == "SAVEPOINT":
+            self.advance()
+            return SavepointStatement("savepoint", self.parse_identifier())
+        if token.kind == "KEYWORD" and token.value == "RELEASE":
+            self.advance()
+            self.match_keyword("SAVEPOINT")
+            return SavepointStatement("release", self.parse_identifier())
+        if token.kind == "KEYWORD" and token.value == "DISCARD":
+            self.advance()
+            what = self.parse_identifier() if self.peek().kind != "EOF" else "ALL"
+            return DiscardStatement(what)
+        if token.kind == "KEYWORD" and token.value == "CREATE":
+            return self.parse_create()
+        if token.kind == "KEYWORD" and token.value == "DROP":
+            return self.parse_drop()
+        if token.kind == "KEYWORD" and token.value == "PRAGMA":
+            return self.parse_pragma()
+        if token.kind == "KEYWORD" and token.value == "ATTACH":
+            return self.parse_attach()
+        if token.kind == "KEYWORD" and token.value == "DETACH":
+            return self.parse_detach()
+        raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
+
+    def parse_create(self):
+        self.expect_keyword("CREATE")
+        unique = self.match_keyword("UNIQUE")
+        if self.match_keyword("INDEX"):
+            return self.parse_create_index(unique)
+        if unique:
+            raise SQLSyntaxError("UNIQUE requires INDEX")
+        temporary = self.match_keyword("TEMP") or self.match_keyword("TEMPORARY")
+        if self.match_keyword("VIEW"):
+            return self.parse_create_view(temporary)
+        if self.match_keyword("TRIGGER"):
+            return self.parse_create_trigger(temporary)
+        if temporary:
+            raise SQLSyntaxError("CREATE TEMPORARY requires VIEW or TRIGGER")
+        if not self.match_keyword("TABLE"):
+            raise SQLSyntaxError(
+                "only CREATE TABLE, CREATE INDEX, and CREATE VIEW are supported"
+            )
+        if not self.adapter.supports_create_table():
+            raise SQLSyntaxError(
+                f"CREATE TABLE is not supported by the {self.dialect.name} dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        table = self.parse_identifier()
+        self.expect("PUNCT", "(")
+        columns = []
+        table_keys = None
+        foreign_keys = []
+        while True:
+            constraint_name = None
+            if self.match_keyword("CONSTRAINT"):
+                constraint_name = self.parse_identifier()
+            if (
+                self.peek().kind == "KEYWORD"
+                and self.peek().value == "PRIMARY"
+                and self.peek(1).kind == "KEYWORD"
+                and self.peek(1).value == "KEY"
+            ):
+                self.advance()
+                self.advance()
+                self.expect("PUNCT", "(")
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                if table_keys is not None:
+                    raise SQLSyntaxError("table has more than one primary key")
+                if len(set(name.lower() for name in names)) != len(names):
+                    raise SQLSyntaxError("primary key has duplicate columns")
+                table_keys = names
+            elif self.match_keyword("FOREIGN"):
+                self.expect_keyword("KEY")
+                self.expect("PUNCT", "(")
+                names = []
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+                foreign_keys.append(
+                    self.parse_references(tuple(names), constraint_name)
+                )
+            else:
+                if constraint_name is not None:
+                    raise SQLSyntaxError(
+                        "CONSTRAINT must be followed by PRIMARY KEY or FOREIGN KEY"
+                    )
+                columns.append(self.parse_column_definition())
+            if self.match("PUNCT", ","):
+                continue
+            self.expect("PUNCT", ")")
+            break
+        if not columns:
+            raise SQLSyntaxError("CREATE TABLE needs at least one column")
+        if table_keys is not None:
+            if any(column.primary_key for column in columns):
+                raise SQLSyntaxError("table has more than one primary key")
+            for table_key in table_keys:
+                found = False
+                for index, column in enumerate(columns):
+                    if column.name.lower() == table_key.lower():
+                        columns[index] = replace(column, primary_key=True)
+                        found = True
+                        break
+                if not found:
+                    raise SQLSyntaxError(
+                        f"primary key column does not exist: {table_key}"
+                    )
+        elif sum(column.primary_key for column in columns) > 1:
+            raise SQLSyntaxError("table has more than one primary key")
+        for column in columns:
+            if column.references is not None:
+                foreign_keys.append(column.references)
+        without_rowid = False
+        if self.match_keyword("WITHOUT"):
+            self.expect_keyword("ROWID")
+            if not self.adapter.supports_without_rowid():
+                raise SQLSyntaxError(
+                    f"WITHOUT ROWID is not supported by the {self.dialect.name} dialect"
+                )
+            without_rowid = True
+        if self.dialect.name == "mysql":
+            self.parse_mysql_table_options()
+        self.match("PUNCT", ";")
+        return CreateTableStatement(
+            table,
+            tuple(columns),
+            if_not_exists,
+            without_rowid,
+            tuple(foreign_keys),
+        )
+
+    def parse_references(
+        self,
+        columns: tuple[str, ...],
+        constraint_name: str | None = None,
+    ) -> ForeignKeyDef:
+        self.expect_keyword("REFERENCES")
+        parent = self.parse_identifier()
+        parent_columns: tuple[str, ...] = ()
+        if self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            parent_columns = tuple(names)
+        on_delete = "NO ACTION"
+        on_update = "NO ACTION"
+        while self.match_keyword("ON"):
+            if self.match_keyword("DELETE"):
+                event = "delete"
+            elif self.match_keyword("UPDATE"):
+                event = "update"
+            else:
+                found = self.peek()
+                raise SQLSyntaxError(
+                    f"expected DELETE or UPDATE, found {found.value or found.kind}"
+                )
+            action = self.parse_foreign_key_action()
+            if event == "delete":
+                on_delete = action
+            else:
+                on_update = action
+        if self.match_keyword("MATCH"):
+            self.parse_identifier()
+        deferrable = False
+        initially = "IMMEDIATE"
+        if self.match_keyword("NOT"):
+            self.expect_keyword("DEFERRABLE")
+        elif self.match_keyword("DEFERRABLE"):
+            deferrable = True
+        if self.match_keyword("INITIALLY"):
+            if self.match_keyword("DEFERRED"):
+                initially = "DEFERRED"
+            elif self.match_keyword("IMMEDIATE"):
+                initially = "IMMEDIATE"
+            else:
+                token = self.peek()
+                raise SQLSyntaxError(
+                    "INITIALLY needs DEFERRED or IMMEDIATE, "
+                    f"found {token.value or token.kind}"
+                )
+            if not deferrable:
+                raise SQLSyntaxError("INITIALLY requires DEFERRABLE")
+        return ForeignKeyDef(
+            columns,
+            parent,
+            parent_columns,
+            on_delete,
+            on_update,
+            constraint_name,
+            deferrable,
+            initially,
+        )
+
+    def parse_foreign_key_action(self) -> str:
+        if self.match_keyword("CASCADE"):
+            return "CASCADE"
+        if self.match_keyword("RESTRICT"):
+            return "RESTRICT"
+        if self.match_keyword("SET"):
+            if self.match_keyword("NULL"):
+                return "SET NULL"
+            if self.match_keyword("DEFAULT"):
+                return "SET DEFAULT"
+            found = self.peek()
+            raise SQLSyntaxError(
+                f"expected NULL or DEFAULT, found {found.value or found.kind}"
+            )
+        if self.match_keyword("NO"):
+            self.expect_keyword("ACTION")
+            return "NO ACTION"
+        found = self.peek()
+        raise SQLSyntaxError(
+            f"unsupported foreign key action: {found.value or found.kind}"
+        )
+
+    def parse_create_view(self, temporary: bool) -> CreateViewStatement:
+        if not self.adapter.supports_create_view():
+            raise SQLSyntaxError(
+                f"CREATE VIEW is not supported by the {self.dialect.name} dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        name = self.parse_identifier()
+        columns: tuple[str, ...] | None = None
+        if self.match("PUNCT", "("):
+            names = []
+            while True:
+                names.append(self.parse_identifier())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            columns = tuple(names)
+        self.expect_keyword("AS")
+        if self.peek().kind == "KEYWORD" and self.peek().value == "WITH":
+            query = self.parse_with()
+        else:
+            query = self.parse_select()
+        if columns is not None:
+            if len(columns) != len(query.items) or any(
+                isinstance(item.expression, Star) for item in query.items
+            ):
+                raise SQLSyntaxError(
+                    "view column lists need one alias per non-star select item"
+                )
+            query = replace(
+                query,
+                items=tuple(
+                    replace(item, alias=column)
+                    for item, column in zip(query.items, columns)
+                ),
+            )
+        return CreateViewStatement(
+            name,
+            query,
+            if_not_exists,
+            temporary,
+            self.source or "",
+        )
+
+    def parse_create_trigger(self, temporary: bool) -> CreateTriggerStatement:
+        if not self.adapter.supports_create_trigger():
+            raise SQLSyntaxError(
+                f"CREATE TRIGGER is not supported by the {self.dialect.name} dialect"
+            )
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        name = self.parse_identifier()
+        timing = "before"
+        if self.match_keyword("BEFORE"):
+            timing = "before"
+        elif self.match_keyword("AFTER"):
+            timing = "after"
+        elif self.match_keyword("INSTEAD"):
+            self.expect_keyword("OF")
+            raise SQLSyntaxError("INSTEAD OF triggers are not supported")
+        if self.match_keyword("INSERT"):
+            event = "insert"
+        elif self.match_keyword("UPDATE"):
+            if self.match_keyword("OF"):
+                raise SQLSyntaxError("UPDATE OF triggers are not supported")
+            event = "update"
+        elif self.match_keyword("DELETE"):
+            event = "delete"
+        else:
+            raise SQLSyntaxError(
+                "CREATE TRIGGER needs INSERT, UPDATE, or DELETE"
+            )
+        self.expect_keyword("ON")
+        table = self.parse_identifier()
+        if self.match_keyword("FOR"):
+            self.expect_keyword("EACH")
+            if not self.match_keyword("ROW"):
+                raise SQLSyntaxError("FOR EACH STATEMENT is not supported")
+        when = None
+        if self.match_keyword("WHEN"):
+            when = self.parse_expression()
+        self.expect_keyword("BEGIN")
+        body = self._parse_statement()
+        if not isinstance(
+            body, (InsertStatement, UpdateStatement, DeleteStatement, SelectStatement)
+        ):
+            raise SQLSyntaxError(
+                "trigger bodies support one INSERT, UPDATE, DELETE, or SELECT"
+            )
+        self.expect_keyword("END")
+        self.match("PUNCT", ";")
+        return CreateTriggerStatement(
+            name,
+            table,
+            timing,
+            event,
+            when,
+            body,
+            if_not_exists,
+            temporary,
+            self.source or "",
+        )
+
+    def parse_create_index(self, unique: bool) -> CreateIndexStatement:
+        if not self.adapter.supports_create_index():
+            raise SQLSyntaxError(
+                f"CREATE INDEX is not supported by the {self.dialect.name} dialect"
+            )
+        if self.match_keyword("CONCURRENTLY"):
+            pass
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        index = self.parse_identifier()
+        self.expect_keyword("ON")
+        table = self.parse_identifier()
+        method = None
+        if self.match_keyword("USING"):
+            method = self.parse_identifier()
+        self.expect("PUNCT", "(")
+        columns = []
+        while True:
+            columns.append(self.parse_identifier())
+            if not self.match("PUNCT", ","):
+                break
+        self.expect("PUNCT", ")")
+        if self.match_keyword("USING"):
+            method = self.parse_identifier()
+        self.match("PUNCT", ";")
+        return CreateIndexStatement(
+            index, table, tuple(columns), unique, if_not_exists, method
+        )
+
+    def parse_default_value(self):
+        if self.match("PUNCT", "("):
+            expression = self.parse_expression()
+            self.expect("PUNCT", ")")
+        else:
+            expression = self.parse_unary()
+        return self._literal_default(expression)
+
+    @staticmethod
+    def _literal_default(expression):
+        if isinstance(expression, Literal):
+            return expression.value
+        if (
+            isinstance(expression, Unary)
+            and expression.op in ("+", "-")
+            and isinstance(expression.operand, Literal)
+            and isinstance(expression.operand.value, (int, float))
+        ):
+            return (
+                expression.operand.value
+                if expression.op == "+"
+                else -expression.operand.value
+            )
+        raise SQLSyntaxError("only literal DEFAULT values are supported")
+
+    def parse_column_definition(self) -> ColumnDef:
+        name = self.parse_identifier()
+        data_type = self.parse_type_name()
+        primary_key = False
+        not_null = False
+        autoincrement = False
+        references = None
+        constraint_name = None
+        default = None
+        has_default = False
+        while not (
+            self.peek().kind == "EOF"
+            or (
+                self.peek().kind == "PUNCT"
+                and self.peek().value in (",", ")", ";")
+            )
+        ):
+            if self.match_keyword("CONSTRAINT"):
+                constraint_name = self.parse_identifier()
+            elif self.match_keyword("PRIMARY"):
+                self.expect_keyword("KEY")
+                primary_key = True
+            elif self.match_keyword("NOT"):
+                self.expect_keyword("NULL")
+                not_null = True
+            elif self.match_keyword("AUTOINCREMENT") or self.match_keyword(
+                "AUTO_INCREMENT"
+            ):
+                if not self.adapter.supports_autoincrement():
+                    raise SQLSyntaxError(
+                        f"AUTOINCREMENT is not supported by the {self.dialect.name} dialect"
+                    )
+                autoincrement = True
+            elif self.match_keyword("DEFAULT"):
+                if has_default:
+                    raise SQLSyntaxError("column has more than one DEFAULT")
+                default = self.parse_default_value()
+                has_default = True
+            elif self.peek().kind == "KEYWORD" and self.peek().value == "REFERENCES":
+                references = self.parse_references(
+                    (name,), constraint_name
+                )
+                constraint_name = None
+            else:
+                token = self.peek()
+                raise SQLSyntaxError(
+                    f"unsupported column constraint: {token.value or token.kind}"
+                )
+        return ColumnDef(
+            name,
+            data_type,
+            primary_key,
+            not_null,
+            autoincrement,
+            references,
+            default,
+            has_default,
+        )
+
+    def parse_mysql_table_options(self) -> None:
+        known = {
+            "ENGINE",
+            "CHARSET",
+            "COLLATE",
+            "AUTO_INCREMENT",
+            "COMMENT",
+            "ROW_FORMAT",
+        }
+        while self.peek().kind != "EOF" and not (
+            self.peek().kind == "PUNCT" and self.peek().value == ";"
+        ):
+            token = self.peek()
+            if token.kind not in ("KEYWORD", "IDENT"):
+                raise SQLSyntaxError(
+                    f"unsupported table option: {token.value or token.kind}"
+                )
+            self.advance()
+            key = token.value.upper()
+            if key == "DEFAULT":
+                continue
+            if key == "CHARACTER":
+                self.match_keyword("SET")
+                key = "CHARSET"
+            if key not in known:
+                raise SQLSyntaxError(f"unsupported table option: {token.value}")
+            self.match("PUNCT", "=")
+            if self.peek().kind in ("IDENT", "KEYWORD", "NUMBER", "STRING"):
+                self.advance()
+            else:
+                raise SQLSyntaxError(
+                    f"table option {token.value} needs a value"
+                )
+
+    def parse_alter(self) -> AlterTableStatement:
+        self.expect_keyword("ALTER")
+        self.expect_keyword("TABLE")
+        if not self.adapter.supports_alter_table():
+            raise SQLSyntaxError(
+                f"ALTER TABLE is not supported by the {self.dialect.name} dialect"
+            )
+        table = self.parse_identifier()
+        if not self.match_keyword("ADD"):
+            raise SQLSyntaxError("only ALTER TABLE ... ADD COLUMN is supported")
+        self.match_keyword("COLUMN")
+        if_not_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("NOT")
+            self.expect_keyword("EXISTS")
+            if_not_exists = True
+        column = self.parse_column_definition()
+        self.match("PUNCT", ";")
+        return AlterTableStatement(table, column, if_not_exists)
+
+    def parse_truncate(self) -> TruncateStatement:
+        self.expect_keyword("TRUNCATE")
+        if not self.adapter.supports_truncate():
+            raise SQLSyntaxError(
+                f"TRUNCATE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("TABLE")
+        table = self.parse_identifier()
+        self.match("PUNCT", ";")
+        return TruncateStatement(table)
+
+    def parse_attach(self) -> AttachStatement:
+        self.expect_keyword("ATTACH")
+        if not self.adapter.supports_attach_database():
+            raise SQLSyntaxError(
+                f"ATTACH DATABASE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("DATABASE")
+        path = self.parse_expression()
+        self.expect_keyword("AS")
+        schema = self.parse_identifier()
+        return AttachStatement(path, schema)
+
+    def parse_detach(self) -> DetachStatement:
+        self.expect_keyword("DETACH")
+        if not self.adapter.supports_attach_database():
+            raise SQLSyntaxError(
+                f"DETACH DATABASE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("DATABASE")
+        return DetachStatement(self.parse_identifier())
+
+    def parse_pragma(self) -> PragmaStatement:
+        self.expect_keyword("PRAGMA")
+        if not self.adapter.supports_pragma():
+            raise SQLSyntaxError(
+                "PRAGMA is only supported by the sqlite dialect"
+            )
+        name = self.parse_identifier()
+        if self.match("PUNCT", "="):
+            if name.lower().split(".")[-1] in PRAGMA_TARGETS:
+                return PragmaStatement(name, self.parse_pragma_target())
+            value = self.parse_expression()
+            if isinstance(value, ColumnRef):
+                value = Literal(value.name)
+            return PragmaStatement(name, value=value, setter=True)
+        table = None
+        if self.match("PUNCT", "("):
+            table = self.parse_pragma_target()
+            self.expect("PUNCT", ")")
+        return PragmaStatement(name, table)
+
+    def parse_pragma_target(self) -> str:
+        token = self.peek()
+        if token.kind == "STRING":
+            self.advance()
+            return token.value
+        return self.parse_identifier()
+
+    def parse_drop(self):
+        self.expect_keyword("DROP")
+        if self.match_keyword("TRIGGER"):
+            if not self.adapter.supports_create_trigger():
+                raise SQLSyntaxError(
+                    f"DROP TRIGGER is not supported by the {self.dialect.name} dialect"
+                )
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            return DropTriggerStatement(self.parse_identifier(), if_exists)
+        if self.match_keyword("VIEW"):
+            if not self.adapter.supports_create_view():
+                raise SQLSyntaxError(
+                    f"DROP VIEW is not supported by the {self.dialect.name} dialect"
+                )
+            if_exists = False
+            if self.match_keyword("IF"):
+                self.expect_keyword("EXISTS")
+                if_exists = True
+            return DropViewStatement(self.parse_identifier(), if_exists)
+        if not self.match_keyword("TABLE"):
+            raise SQLSyntaxError("only DROP TABLE and DROP VIEW are supported")
+        if not self.adapter.supports_drop_table():
+            raise SQLSyntaxError(
+                "DROP TABLE is only supported by the sqlite dialect"
+            )
+        if_exists = False
+        if self.match_keyword("IF"):
+            self.expect_keyword("EXISTS")
+            if_exists = True
+        return DropTableStatement(self.parse_identifier(), if_exists)
+
+    def parse_type_name(self) -> str:
+        token = self.advance()
+        if token.kind not in ("IDENT", "KEYWORD"):
+            raise SQLSyntaxError(
+                f"expected a column type, found {token.value or token.kind}"
+            )
+        raw = token.value
+        name = token.value.lower()
+        if (
+            name == "double"
+            and self.peek().kind in ("IDENT", "KEYWORD")
+            and self.peek().value.upper() == "PRECISION"
+        ):
+            precision = self.advance()
+            raw = f"{raw} {precision.value}"
+            name = "double precision"
+        if self.match("PUNCT", "("):
+            depth = 1
+            raw += "("
+            while depth:
+                token = self.advance()
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("unterminated column type")
+                raw += token.value
+                if token.kind == "PUNCT" and token.value == "(":
+                    depth += 1
+                elif token.kind == "PUNCT" and token.value == ")":
+                    depth -= 1
+        return raw
+
+    def parse_explain(self) -> ExplainStatement:
+        self.expect_keyword("EXPLAIN")
+        query_plan = False
+        if self.match_keyword("QUERY"):
+            self.expect_keyword("PLAN")
+            if not self.adapter.supports_explain_query_plan():
+                raise SQLSyntaxError(
+                    "EXPLAIN QUERY PLAN is only supported by the sqlite dialect"
+                )
+            query_plan = True
+        analyze = self.match_keyword("ANALYZE")
+        verbose = self.match_keyword("VERBOSE")
+        output_format = "text"
+        if self.match("PUNCT", "("):
+            while True:
+                key = self.parse_identifier().lower()
+                if key == "analyze":
+                    analyze = True
+                elif key == "verbose":
+                    verbose = True
+                elif key == "format":
+                    value = self.parse_identifier().lower()
+                    if value not in ("json", "text"):
+                        raise SQLSyntaxError(f"unsupported EXPLAIN format: {value}")
+                    output_format = value
+                else:
+                    raise SQLSyntaxError(f"unsupported EXPLAIN option: {key}")
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+        statement = self._parse_statement()
+        return ExplainStatement(
+            statement, analyze, verbose, output_format, query_plan
+        )
+
+    def parse_with(self) -> SelectStatement:
+        self.expect_keyword("WITH")
+        if self.match_keyword("RECURSIVE"):
+            raise SQLSyntaxError("recursive CTEs are not supported")
+        ctes = []
+        names = set()
+        while True:
+            name = self.parse_identifier()
+            if name.lower() in names:
+                raise SQLSyntaxError(f"WITH query name {name!r} specified more than once")
+            names.add(name.lower())
+            columns = None
+            if self.match("PUNCT", "("):
+                names_list = []
+                if not self.match("PUNCT", ")"):
+                    while True:
+                        names_list.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                columns = tuple(names_list)
+            self.expect_keyword("AS")
+            self.expect("PUNCT", "(")
+            select = self._parse_statement()
+            self.expect("PUNCT", ")")
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("WITH is only supported for SELECT")
+            ctes.append(CTE(name, columns, select))
+            if not self.match("PUNCT", ","):
+                break
+        statement = self._parse_statement()
+        if not isinstance(statement, SelectStatement):
+            raise SQLSyntaxError("WITH is only supported for SELECT")
+        return replace(statement, ctes=tuple(ctes))
+
+    def parse_insert(self) -> InsertStatement:
+        replace_existing = False
+        on_conflict = None
+        if self.match_keyword("REPLACE"):
+            if not self.adapter.supports_replace_into():
+                raise SQLSyntaxError(
+                    f"REPLACE INTO is not supported by the {self.dialect.name} dialect"
+                )
+            replace_existing = True
+            self.match_keyword("INTO")
+        else:
+            self.expect_keyword("INSERT")
+            if self.match_keyword("IGNORE"):
+                if not self.adapter.supports_insert_ignore():
+                    raise SQLSyntaxError(
+                        f"INSERT IGNORE is not supported by the {self.dialect.name} dialect"
+                    )
+                on_conflict = "nothing"
+            elif self.match_keyword("OR"):
+                if not self.adapter.supports_insert_or():
+                    raise SQLSyntaxError(
+                        "INSERT OR is only supported by the sqlite dialect"
+                    )
+                if self.match_keyword("REPLACE"):
+                    replace_existing = True
+                elif self.match_keyword("IGNORE"):
+                    on_conflict = "nothing"
+                else:
+                    raise SQLSyntaxError("INSERT OR requires REPLACE or IGNORE")
+            self.expect_keyword("INTO")
+        table = self.parse_identifier()
+        columns = None
+        if self.match("PUNCT", "("):
+            names = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    names.append(self.parse_identifier())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            columns = tuple(names)
+        self.expect_keyword("VALUES")
+        rows = []
+        while True:
+            self.expect("PUNCT", "(")
+            values = []
+            if not self.match("PUNCT", ")"):
+                while True:
+                    values.append(self.parse_expression())
+                    if not self.match("PUNCT", ","):
+                        break
+                self.expect("PUNCT", ")")
+            rows.append(tuple(values))
+            if not self.match("PUNCT", ","):
+                break
+        conflict_columns = None
+        conflict_assignments = ()
+        if self.match_keyword("ON"):
+            if self.match_keyword("CONFLICT"):
+                if not self.adapter.supports_on_conflict():
+                    raise SQLSyntaxError(
+                        f"ON CONFLICT is not supported by the {self.dialect.name} dialect"
+                    )
+                if self.match("PUNCT", "("):
+                    names = []
+                    while True:
+                        names.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                    conflict_columns = tuple(names)
+                self.expect_keyword("DO")
+                if self.match_keyword("NOTHING"):
+                    on_conflict = "nothing"
+                elif self.match_keyword("UPDATE"):
+                    self.expect_keyword("SET")
+                    assignments = []
+                    while True:
+                        name = self.parse_identifier()
+                        self.expect("PUNCT", "=")
+                        assignments.append((name, self.parse_expression()))
+                        if not self.match("PUNCT", ","):
+                            break
+                    conflict_assignments = tuple(assignments)
+                    on_conflict = "update"
+                else:
+                    raise SQLSyntaxError(
+                        "ON CONFLICT requires DO NOTHING or DO UPDATE"
+                    )
+            elif self.match_keyword("DUPLICATE"):
+                if not self.adapter.supports_on_duplicate_key_update():
+                    raise SQLSyntaxError(
+                        f"ON DUPLICATE KEY UPDATE is not supported by the {self.dialect.name} dialect"
+                    )
+                self.expect_keyword("KEY")
+                self.expect_keyword("UPDATE")
+                assignments = []
+                while True:
+                    name = self.parse_identifier()
+                    self.expect("PUNCT", "=")
+                    assignments.append((name, self.parse_expression()))
+                    if not self.match("PUNCT", ","):
+                        break
+                conflict_assignments = tuple(assignments)
+                on_conflict = "update"
+            else:
+                raise SQLSyntaxError("ON must be followed by CONFLICT or DUPLICATE KEY")
+        returning = self.parse_returning()
+        self.match("PUNCT", ";")
+        return InsertStatement(
+            table,
+            columns,
+            tuple(rows),
+            returning,
+            replace_existing,
+            on_conflict,
+            conflict_columns,
+            conflict_assignments,
+        )
+
+    def parse_update(self) -> UpdateStatement:
+        self.expect_keyword("UPDATE")
+        table = self.parse_identifier()
+        self.expect_keyword("SET")
+        assignments = []
+        while True:
+            name = self.parse_identifier()
+            self.expect("PUNCT", "=")
+            assignments.append((name, self.parse_expression()))
+            if not self.match("PUNCT", ","):
+                break
+        where = None
+        if self.match_keyword("WHERE"):
+            where = self.parse_expression()
+        returning = self.parse_returning()
+        self.match("PUNCT", ";")
+        return UpdateStatement(table, tuple(assignments), where, returning)
+
+    def parse_delete(self) -> DeleteStatement:
+        self.expect_keyword("DELETE")
+        self.expect_keyword("FROM")
+        table = self.parse_identifier()
+        where = None
+        if self.match_keyword("WHERE"):
+            where = self.parse_expression()
+        returning = self.parse_returning()
+        self.match("PUNCT", ";")
+        return DeleteStatement(table, where, returning)
+
+    def parse_returning(self):
+        if not self.match_keyword("RETURNING"):
+            return None
+        if not self.dialect.returning:
+            raise SQLSyntaxError(
+                f"RETURNING is not supported by the {self.dialect.name} dialect"
+            )
+        return tuple(self.parse_select_items())
+
+    def parse_show_pattern(self) -> str | None:
+        if not self.match_keyword("LIKE"):
+            return None
+        value = self.parse_expression()
+        if not isinstance(value, Literal) or not isinstance(value.value, str):
+            raise SQLSyntaxError("SHOW ... LIKE requires a string literal")
+        return value.value
+
+    def parse_variable_name(self) -> str:
+        parts = [self.parse_identifier()]
+        while self.match("PUNCT", "."):
+            parts.append(self.parse_identifier())
+        return ".".join(parts)
+
+    def parse_set_value(self):
+        if self.match("PUNCT", "=") or self.match_keyword("TO"):
+            return self.parse_expression()
+        return None
+
+    def parse_select(self) -> SelectStatement:
+        self.expect_keyword("SELECT")
+        distinct = self.match_keyword("DISTINCT")
+        distinct_on: tuple[object, ...] = ()
+        if distinct and self.match_keyword("ON"):
+            if not self.adapter.supports_distinct_on():
+                raise SQLSyntaxError(
+                    f"DISTINCT ON is not supported by the {self.dialect.name} dialect"
+                )
+            self.expect("PUNCT", "(")
+            values = []
+            while True:
+                values.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+            self.expect("PUNCT", ")")
+            distinct_on = tuple(values)
+            distinct = False
+        if self.match_keyword("ALL"):
+            pass
+        items = self.parse_select_items()
+        table = None
+        from_item = None
+        if self.match_keyword("FROM"):
+            from_item = self.parse_from_item()
+            if isinstance(from_item, TableRef):
+                table = from_item.name
+        where = None
+        if self.match_keyword("WHERE"):
+            where = self.parse_expression()
+        group_by: list[object] = []
+        if self.match_keyword("GROUP"):
+            self.expect_keyword("BY")
+            while True:
+                group_by.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+        having = None
+        if self.match_keyword("HAVING"):
+            having = self.parse_expression()
+        order = self.parse_order_items()
+        limit = None
+        offset = None
+        if self.match_keyword("LIMIT"):
+            first = self.parse_expression()
+            if self.dialect.limit_offset_comma and self.match("PUNCT", ","):
+                offset = first
+                limit = self.parse_expression()
+            else:
+                limit = first
+        if self.match_keyword("OFFSET"):
+            offset = self.parse_expression()
+        self.match("PUNCT", ";")
+        return SelectStatement(
+            table,
+            tuple(items),
+            distinct,
+            where,
+            tuple(order),
+            limit,
+            offset,
+            tuple(group_by),
+            having,
+            from_item,
+            (),
+            distinct_on,
+        )
+
+    def parse_order_items(self) -> tuple[OrderItem, ...]:
+        if not self.match_keyword("ORDER"):
+            return ()
+        self.expect_keyword("BY")
+        order = []
+        while True:
+            expression = self.parse_expression()
+            descending = False
+            if self.match_keyword("DESC"):
+                descending = True
+            else:
+                self.match_keyword("ASC")
+            order.append(OrderItem(expression, descending))
+            if not self.match("PUNCT", ","):
+                break
+        return tuple(order)
+
+    def parse_from_item(self):
+        left = self.parse_relation_factor()
+        while True:
+            if self.match_keyword("CROSS"):
+                self.expect_keyword("JOIN")
+                kind = "cross"
+            elif self.match_keyword("INNER"):
+                self.expect_keyword("JOIN")
+                kind = "inner"
+            elif self.match_keyword("JOIN"):
+                kind = "inner"
+            elif self.match_keyword("LEFT"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "left"
+            elif self.match_keyword("RIGHT"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "right"
+            elif self.match_keyword("FULL"):
+                self.match_keyword("OUTER")
+                self.expect_keyword("JOIN")
+                kind = "full"
+            else:
+                break
+            right = self.parse_relation_factor()
+            condition = None
+            using: tuple[str, ...] = ()
+            if kind != "cross":
+                if self.match_keyword("ON"):
+                    condition = self.parse_expression()
+                elif self.match_keyword("USING"):
+                    self.expect("PUNCT", "(")
+                    names = []
+                    while True:
+                        names.append(self.parse_identifier())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                    using = tuple(names)
+                else:
+                    raise SQLSyntaxError("JOIN requires ON or USING")
+            left = Join(left, right, kind, condition, using)
+        return left
+
+    def parse_relation_factor(self):
+        if self.match("PUNCT", "("):
+            select = self._parse_statement()
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("subquery in FROM must be a SELECT")
+            self.expect("PUNCT", ")")
+            alias = self.parse_relation_alias(required=True)
+            return SubqueryRef(select, alias)
+        name = self.parse_identifier()
+        alias = self.parse_relation_alias()
+        return TableRef(name, alias or name.split(".")[-1])
+
+    def parse_relation_alias(self, required: bool = False) -> str | None:
+        if self.match_keyword("AS"):
+            return self.parse_identifier()
+        token = self.peek()
+        if token.kind == "IDENT" and token.value.upper() not in CLAUSE_KEYWORDS:
+            return self.parse_identifier()
+        if required:
+            raise SQLSyntaxError("subquery in FROM must have an alias")
+        return None
+
+    def parse_select_items(self) -> list[SelectItem]:
+        items = []
+        while True:
+            if self.match("PUNCT", "*"):
+                expression = Star()
+            elif self._qualified_star_ahead():
+                qualifier = self.advance().value.lower()
+                self.expect("PUNCT", ".")
+                self.expect("PUNCT", "*")
+                expression = Star(qualifier)
+            else:
+                expression = self.parse_expression()
+            alias = None
+            if self.match_keyword("AS"):
+                alias = self.parse_identifier()
+            elif self.peek().kind == "IDENT" and self.peek().value.upper() not in CLAUSE_KEYWORDS:
+                alias = self.parse_identifier()
+            items.append(SelectItem(expression, alias))
+            if not self.match("PUNCT", ","):
+                break
+        return items
+
+    def _qualified_star_ahead(self) -> bool:
+        return (
+            self.peek().kind in ("IDENT", "KEYWORD")
+            and self.peek(1).kind == "PUNCT"
+            and self.peek(1).value == "."
+            and self.peek(2).kind == "PUNCT"
+            and self.peek(2).value == "*"
+        )
+
+    def parse_identifier(self) -> str:
+        token = self.peek()
+        if token.kind not in ("IDENT", "KEYWORD"):
+            raise SQLSyntaxError(f"expected an identifier, found {token.value or token.kind}")
+        self.advance()
+        value = token.value if token.quoted else token.value.lower()
+        while self.match("PUNCT", "."):
+            nxt = self.peek()
+            if nxt.kind not in ("IDENT", "KEYWORD"):
+                raise SQLSyntaxError(
+                    f"expected an identifier, found {nxt.value or nxt.kind}"
+                )
+            self.advance()
+            value += "." + (nxt.value if nxt.quoted else nxt.value.lower())
+        return value
+
+    def parse_expression(self, min_precedence: int = 0):
+        if self.match_keyword("NOT"):
+            left = Unary("NOT", self.parse_expression(3))
+        else:
+            left = self.parse_unary()
+        precedence = {
+            "OR": 1,
+            "AND": 2,
+            "=": 3,
+            "!=": 3,
+            "<>": 3,
+            "<": 3,
+            "<=": 3,
+            ">": 3,
+            ">=": 3,
+            "LIKE": 3,
+            "ILIKE": 3,
+            "IN": 3,
+            "BETWEEN": 3,
+            "<->": 3,
+            "->": 6,
+            "->>": 6,
+            "+": 4,
+            "-": 4,
+            "*": 5,
+            "/": 5,
+        }
+        while True:
+            token = self.peek()
+            if token.kind == "KEYWORD" and token.value in precedence:
+                op = token.value
+            elif token.kind == "OP" and token.value in precedence:
+                op = token.value
+            elif token.kind == "PUNCT" and token.value in precedence:
+                op = token.value
+            else:
+                break
+            level = precedence[op]
+            if level < min_precedence:
+                break
+            if op == "ILIKE" and not self.adapter.supports_ilike():
+                raise SQLSyntaxError(
+                    f"ILIKE is not supported by the {self.dialect.name} dialect"
+                )
+            if op in ("->", "->>") and not self.adapter.supports_json_arrow():
+                raise SQLSyntaxError(
+                    f"JSON operators are not supported by the {self.dialect.name} dialect"
+                )
+            self.advance()
+            if op == "IN":
+                self.expect("PUNCT", "(")
+                if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                    select = self._parse_statement()
+                    if not isinstance(select, SelectStatement):
+                        raise SQLSyntaxError("IN subquery must be a SELECT")
+                    self.expect("PUNCT", ")")
+                    left = Binary("IN", left, SubqueryExpr(select))
+                    continue
+                values = []
+                if not self.match("PUNCT", ")"):
+                    while True:
+                        values.append(self.parse_expression())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                left = Binary("IN", left, ListExpr(tuple(values)))
+                continue
+            if op == "BETWEEN":
+                low = self.parse_expression(level + 1)
+                self.expect_keyword("AND")
+                high = self.parse_expression(level + 1)
+                left = Binary("BETWEEN", left, TupleExpr((low, high)))
+                continue
+            right = self.parse_expression(level + 1)
+            left = Binary(op, left, right)
+        if self.match_keyword("IS"):
+            negate = self.match_keyword("NOT")
+            self.expect_keyword("NULL")
+            left = Unary("IS NOT NULL" if negate else "IS NULL", left)
+        return left
+
+    def parse_unary(self):
+        if self.match_keyword("EXISTS"):
+            self.expect("PUNCT", "(")
+            select = self._parse_statement()
+            if not isinstance(select, SelectStatement):
+                raise SQLSyntaxError("EXISTS requires a SELECT")
+            self.expect("PUNCT", ")")
+            return Exists(select)
+        if self.match("PUNCT", "-"):
+            return Unary("-", self.parse_unary())
+        if self.match("PUNCT", "+"):
+            return self.parse_unary()
+        return self.parse_primary()
+
+    def parse_window_spec(self) -> WindowSpec:
+        self.expect("PUNCT", "(")
+        partition_by = []
+        if self.match_keyword("PARTITION"):
+            self.expect_keyword("BY")
+            while True:
+                partition_by.append(self.parse_expression())
+                if not self.match("PUNCT", ","):
+                    break
+        order = self.parse_order_items()
+        frame = None
+        if self.match_keyword("ROWS") or self.match_keyword("RANGE"):
+            words = [self.previous().value.upper()]
+            depth = 0
+            while True:
+                token = self.peek()
+                if token.kind == "PUNCT" and token.value == ")" and depth == 0:
+                    break
+                if token.kind == "EOF":
+                    raise SQLSyntaxError("unterminated window frame")
+                if token.kind == "PUNCT" and token.value == "(":
+                    depth += 1
+                elif token.kind == "PUNCT" and token.value == ")":
+                    depth -= 1
+                words.append(self.advance().value.upper())
+            frame = " ".join(words)
+        self.expect("PUNCT", ")")
+        return WindowSpec(tuple(partition_by), order, frame)
+
+    def parse_case(self) -> CaseExpr:
+        self.expect_keyword("CASE")
+        operand = None
+        if not (self.peek().kind == "KEYWORD" and self.peek().value == "WHEN"):
+            operand = self.parse_expression()
+        branches = []
+        while self.match_keyword("WHEN"):
+            condition = self.parse_expression()
+            self.expect_keyword("THEN")
+            result = self.parse_expression()
+            branches.append((condition, result))
+        if not branches:
+            raise SQLSyntaxError("CASE needs at least one WHEN branch")
+        otherwise = None
+        if self.match_keyword("ELSE"):
+            otherwise = self.parse_expression()
+        self.expect_keyword("END")
+        return CaseExpr(operand, tuple(branches), otherwise)
+
+    def parse_primary(self):
+        token = self.peek()
+        if token.kind == "KEYWORD" and token.value == "CASE":
+            return self.parse_case()
+        if self.match("PUNCT", "*"):
+            return Star()
+        if token.kind == "NUMBER":
+            self.advance()
+            return Literal(float(token.value) if any(c in token.value for c in ".eE") else int(token.value))
+        if token.kind == "STRING":
+            self.advance()
+            return Literal(token.value)
+        if token.kind == "PARAM":
+            self.advance()
+            return Param(int(token.value))
+        if self.match("PUNCT", "@"):
+            if not self.match("PUNCT", "@"):
+                raise SQLSyntaxError("user variables are not supported")
+            return VariableRef(self.parse_variable_name())
+        if token.kind == "NAMED_PARAM":
+            self.advance()
+            return Param(token.value)
+        if token.kind == "KEYWORD" and token.value in ("TRUE", "FALSE", "NULL"):
+            self.advance()
+            return Literal({"TRUE": True, "FALSE": False, "NULL": None}[token.value])
+        if token.kind in ("IDENT", "KEYWORD"):
+            name = self.parse_identifier()
+            if self.match("PUNCT", "("):
+                distinct = self.match_keyword("DISTINCT")
+                args = []
+                if not self.match("PUNCT", ")"):
+                    while True:
+                        args.append(self.parse_expression())
+                        if not self.match("PUNCT", ","):
+                            break
+                    self.expect("PUNCT", ")")
+                filter_expression = None
+                if self.match_keyword("FILTER"):
+                    if not self.adapter.supports_aggregate_filter():
+                        raise SQLSyntaxError(
+                            f"FILTER is not supported by the {self.dialect.name} dialect"
+                        )
+                    self.expect("PUNCT", "(")
+                    self.expect_keyword("WHERE")
+                    filter_expression = self.parse_expression()
+                    self.expect("PUNCT", ")")
+                function = Function(name, tuple(args), distinct, filter_expression)
+                if self.match_keyword("OVER"):
+                    if not self.adapter.supports_window():
+                        raise SQLSyntaxError(
+                            f"window functions are not supported by the {self.dialect.name} dialect"
+                        )
+                    return Window(function, self.parse_window_spec())
+                return function
+            return ColumnRef(name)
+        if self.match("PUNCT", "("):
+            if self.peek().kind == "KEYWORD" and self.peek().value in ("SELECT", "WITH"):
+                select = self._parse_statement()
+                if not isinstance(select, SelectStatement):
+                    raise SQLSyntaxError("subquery must be a SELECT")
+                self.expect("PUNCT", ")")
+                return SubqueryExpr(select)
+            expression = self.parse_expression()
+            self.expect("PUNCT", ")")
+            return expression
+        raise SQLSyntaxError(f"unexpected token {token.value or token.kind}")
+
+
+def parse(sql: str, dialect: str | Dialect | SqlAdapter | None = None):
+    adapter = resolve_sql_adapter(dialect)
+    return Parser(tokenize(sql, adapter), adapter, source=sql).parse()
+
+
+def split_statements(
+    sql: str, dialect: str | Dialect | SqlAdapter | None = None
+) -> list[str]:
+    resolved = resolve_sql_adapter(dialect).dialect
+    statements: list[str] = []
+    start = 0
+    index = 0
+    quote: str | None = None
+    while index < len(sql):
+        char = sql[index]
+        if quote:
+            if quote == "'" and resolved.backslash_escapes and char == "\\":
+                index += 2
+                continue
+            if char == quote:
+                if index + 1 < len(sql) and sql[index + 1] == quote:
+                    index += 2
+                    continue
+                quote = None
+            index += 1
+            continue
+        if sql.startswith("/*", index):
+            close = sql.find("*/", index + 2)
+            index = len(sql) if close < 0 else close + 2
+            continue
+        if sql.startswith("--", index) or (
+            char == "#" and resolved.hash_comments
+        ):
+            newline = sql.find("\n", index)
+            index = len(sql) if newline < 0 else newline + 1
+            continue
+        if char == "'" or char in resolved.identifier_quotes:
+            quote = char
+            index += 1
+            continue
+        if char == ";":
+            piece = sql[start:index].strip()
+            if piece:
+                statements.append(piece)
+            start = index + 1
+        index += 1
+    piece = sql[start:].strip()
+    if piece:
+        statements.append(piece)
+    return statements

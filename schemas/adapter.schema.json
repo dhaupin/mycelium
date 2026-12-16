@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mycelium.creadev.org/schemas/adapter.schema.json",
+  "title": "Mycelium adapter manifest",
+  "description": "The JSON-safe description returned by Adapter.describe(). Family-specific fields such as dialect are allowed.",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "family",
+    "capabilities",
+    "metadata"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$",
+      "description": "Namespaced id: <family>.<name>."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "family": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Stable capability flags. Omitted means false."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "JSON-safe descriptive data only; no callables or runtime objects."
+    },
+    "dialect": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Optional family-specific field, used by SQL adapters."
+    }
+  },
+  "additionalProperties": true,
+  "examples": [
+    {
+      "id": "sql.postgres",
+      "version": 1,
+      "family": "sql",
+      "capabilities": {
+        "returning": true,
+        "transactions": true,
+        "vector_order": true
+      },
+      "metadata": {},
+      "dialect": "postgres"
+    },
+    {
+      "id": "sql.sqlite",
+      "version": 1,
+      "family": "sql",
+      "capabilities": {
+        "returning": true,
+        "transactions": true,
+        "vector_order": true,
+        "type_affinity": true
+      },
+      "metadata": {},
+      "dialect": "sqlite"
+    }
+  ]
+}

@@ -16,6 +16,7 @@ Start here:
 - [`PRD_SCALE.md`](PRD_SCALE.md) - scale tiers, external benchmarks, p99/QPS, and reliability gates.
 - [`PRD_FEATURES.md`](PRD_FEATURES.md) - differentiated features and prioritization.
 - [`PRD_COMPATIBILITY.md`](PRD_COMPATIBILITY.md) - PostgreSQL + `pgwire`; Supabase HTTP stage 2.
+- [`PRD_CONNECTORS.md`](PRD_CONNECTORS.md) - engine-side adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges.
 - [`PRD_SQLITE.md`](PRD_SQLITE.md) - SQLite/D1 dialect lane, separate from Postgres.
 - [`PRD_SERVERLESS_WRITES.md`](PRD_SERVERLESS_WRITES.md) - writable serverless decisions.
 - [`PRD_TEMPLATE.md`](PRD_TEMPLATE.md) - required structure for new PRDs.

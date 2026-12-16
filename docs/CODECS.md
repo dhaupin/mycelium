@@ -59,12 +59,20 @@ A codec is an object with:
 | `describe()` | manifest metadata, including `codec` and `code_nbytes` |
 | `encode(vector)` | `bytes` of exactly `nbytes` |
 | `decode(code)` | finite `(dim,)` float array |
-| `encode_batch` / `decode_batch` | batch forms; may be a loop |
+| `encode_batch` / `decode_batch` | batch forms; lattice codecs vectorize in chunks and must match scalar bytes |
 | `compression_ratio` | versus float32 at the same dimension |
 
 `validate_codec(codec)` exercises the contract on a deterministic corpus. It
 checks width, determinism, finite decode, fit-array presence, and that
 `describe()` agrees with the object.
+
+The lattice codecs process batch calls in chunks of 8192 vectors. The batch
+path must produce byte-identical codes and exactly equal decoded arrays; a
+faster batch path that changes either is a bug. Tests pin the chunk path,
+clipped vectors, and the E8 parity tie. Compact WAL replay uses the same batch
+decode, and the D4-PQ/E8-PQ indexes use batch encode/decode when they build or
+reload. Receipt: `labs/data/t204_codec_batch.json`; report:
+`labs/reports/T204_CODEC_BATCH.md`.
 
 A manifest must fail closed on:
 

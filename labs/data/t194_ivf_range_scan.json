@@ -1,0 +1,89 @@
+{
+  "benchmark": {
+    "candidates": 300,
+    "corpus": "synthetic 64-center clusters, dim 64",
+    "nlist": 64,
+    "nprobe": 8,
+    "queries": 200,
+    "range_scan_min_rows": 8192,
+    "repeats": 3,
+    "rows": 100000,
+    "value": "median"
+  },
+  "d4": {
+    "after": {
+      "add_s": 0.538,
+      "fit_s": 0.114,
+      "last_candidates": 300,
+      "last_scanned": 15927,
+      "p50_ms": 0.481,
+      "p95_ms": 0.556,
+      "p99_ms": 0.631,
+      "peak_rss_mb": 262.4,
+      "qps": 2054.9,
+      "warm_s": 0.015
+    },
+    "before": {
+      "add_s": 0.516,
+      "fit_s": 0.115,
+      "last_candidates": 300,
+      "last_scanned": 15927,
+      "p50_ms": 1.551,
+      "p95_ms": 1.818,
+      "p99_ms": 1.875,
+      "peak_rss_mb": 258.3,
+      "qps": 647.7,
+      "warm_s": 0.014
+    },
+    "p50_speedup": 3.22,
+    "qps_speedup": 3.17
+  },
+  "date": "2026-12-15",
+  "e8": {
+    "after": {
+      "add_s": 0.341,
+      "fit_s": 0.142,
+      "last_candidates": 300,
+      "last_scanned": 15927,
+      "p50_ms": 0.483,
+      "p95_ms": 0.58,
+      "p99_ms": 0.684,
+      "peak_rss_mb": 263.1,
+      "qps": 2042.8,
+      "warm_s": 0.014
+    },
+    "before": {
+      "add_s": 0.352,
+      "fit_s": 0.144,
+      "last_candidates": 300,
+      "last_scanned": 15927,
+      "p50_ms": 1.531,
+      "p95_ms": 1.792,
+      "p99_ms": 1.87,
+      "peak_rss_mb": 263.9,
+      "qps": 658.8,
+      "warm_s": 0.014
+    },
+    "p50_speedup": 3.17,
+    "qps_speedup": 3.1
+  },
+  "environment": {
+    "baseline_commit": "d734b2c",
+    "baseline_worktree": "/tmp/mycelium-t193",
+    "native": false,
+    "python": "3.13"
+  },
+  "equivalence": {
+    "d4_order_differences": 0,
+    "d4_set_differences": 0,
+    "e8_order_differences": 0,
+    "e8_set_differences": 0,
+    "queries": 200
+  },
+  "scope": "D4/E8 IVF range-scan distance evaluation",
+  "task": "T194",
+  "tests": {
+    "node": "247 passed",
+    "python": "1103 passed, 23 skipped"
+  }
+}

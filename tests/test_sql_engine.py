@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from mycelium import MyceliumDB
-from mycelium.sql.catalog import Catalog
-from mycelium.sql.executor import Engine, SQLError, _coerce, _like
-from mycelium.sql.parser import SQLSyntaxError
+from mycelium_ext.adapters.sql.catalog import Catalog
+from mycelium_ext.adapters.sql.executor import Engine, SQLError, _coerce, _like
+from mycelium_ext.adapters.sql.parser import SQLSyntaxError
 
 
 @pytest.fixture()
@@ -215,8 +215,75 @@ def test_insert_update_delete(engine):
         "a",
         "b",
     ]
-    with pytest.raises(SQLSyntaxError):
+    with pytest.raises(SQLError, match="relation does not exist"):
         engine.execute("SELECT * FROM documents JOIN other ON documents.id = other.id")
+
+
+def test_insert_update_delete_returning(engine):
+    inserted = engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price, tag) "
+        "VALUES ('d', $1, 't2', 'delta', 40, 'z') RETURNING id, title, price",
+        [[0, 0, 0, 1]],
+    )
+    assert inserted.tag == "INSERT 0 1"
+    assert [column.name for column in inserted.columns] == ["id", "title", "price"]
+    assert inserted.rows == (("d", "delta", 40),)
+
+    updated = engine.execute(
+        "UPDATE documents SET price = price + 5 WHERE id = 'd' "
+        "RETURNING id, price, price * 2 AS doubled"
+    )
+    assert updated.tag == "UPDATE 1"
+    assert updated.rows == (("d", 45, 90),)
+
+    deleted = engine.execute(
+        "DELETE FROM documents WHERE id = 'd' RETURNING documents.*"
+    )
+    assert deleted.tag == "DELETE 1"
+    assert [column.name for column in deleted.columns] == [
+        "id",
+        "embedding",
+        "tenant",
+        "title",
+        "price",
+        "tag",
+    ]
+    assert deleted.rows[0][0] == "d"
+    assert deleted.rows[0][3] == "delta"
+    assert deleted.rows[0][4] == 45
+
+
+def test_returning_empty_result_keeps_columns(engine):
+    result = engine.execute(
+        "UPDATE documents SET price = 0 WHERE id = 'missing' RETURNING id, price"
+    )
+    assert result.tag == "UPDATE 0"
+    assert result.rows == ()
+    assert [column.name for column in result.columns] == ["id", "price"]
+
+    result = engine.execute(
+        "DELETE FROM documents WHERE id = 'missing' RETURNING id"
+    )
+    assert result.tag == "DELETE 0"
+    assert result.rows == ()
+    assert [column.name for column in result.columns] == ["id"]
+
+
+def test_returning_validation_has_no_side_effect(engine):
+    with pytest.raises(SQLError, match="column does not exist"):
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('f', $1) RETURNING missing",
+            [[0, 0, 0, 1]],
+        )
+    assert engine.execute("SELECT count(*) FROM documents").rows == ((3,),)
+
+    with pytest.raises(SQLError, match="duplicate key"):
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('f', $1), ('f', $1) "
+            "RETURNING id",
+            [[0, 0, 0, 1]],
+        )
+    assert engine.execute("SELECT count(*) FROM documents").rows == ((3,),)
 
 
 def test_write_validation_and_read_only(tmp_path):
@@ -266,8 +333,14 @@ def test_write_validation_and_read_only(tmp_path):
                 "INSERT INTO documents (id, embedding, title) VALUES ('a', $1, 'again')",
                 [[0, 1]],
             )
-        with pytest.raises(SQLError, match="primary key"):
-            engine.execute("UPDATE documents SET id = 'b'")
+        engine.execute(
+            "INSERT INTO documents (id, embedding) VALUES ('b', $1)", [[0, 1]]
+        )
+        with pytest.raises(SQLError, match="duplicate key"):
+            engine.execute("UPDATE documents SET id = 'b' WHERE id = 'a'")
+        assert engine.execute("UPDATE documents SET id = 'z' WHERE id = 'a'").tag == (
+            "UPDATE 1"
+        )
     finally:
         db.close()
 
@@ -319,3 +392,96 @@ def test_catalog_merges_numeric_types_and_keeps_the_store_key(tmp_path):
         assert result.rows[1] == ("other", 2.5)
     finally:
         db.close()
+
+
+def test_transaction_rollback_hides_writes(engine):
+    assert engine.execute("BEGIN").tag == "BEGIN"
+    assert engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    ).tag == "INSERT 0 1"
+    assert engine.execute("SELECT id FROM documents ORDER BY id").rows == (
+        ("a",),
+        ("b",),
+        ("c",),
+        ("d",),
+    )
+    assert engine.execute("ROLLBACK").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id").rows == (
+        ("a",),
+        ("b",),
+        ("c",),
+    )
+
+
+def test_transaction_commit_and_savepoint(engine):
+    engine.execute("BEGIN")
+    engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    )
+    engine.execute("SAVEPOINT before_update")
+    engine.execute("UPDATE documents SET price = 99 WHERE id = 'd'")
+    engine.execute("DELETE FROM documents WHERE id = 'b'")
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("c", 30),
+        ("d", 99),
+    )
+    assert engine.execute("ROLLBACK TO SAVEPOINT before_update").tag == "ROLLBACK"
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("b", 20),
+        ("c", 30),
+        ("d", 40),
+    )
+    assert engine.execute("RELEASE SAVEPOINT before_update").tag == "RELEASE"
+    assert engine.execute("COMMIT").tag == "COMMIT"
+    assert engine.execute("SELECT id, price FROM documents ORDER BY id").rows == (
+        ("a", 10),
+        ("b", 20),
+        ("c", 30),
+        ("d", 40),
+    )
+
+
+def test_transaction_vector_search_sees_staged_rows(engine):
+    engine.execute("BEGIN")
+    engine.execute(
+        "INSERT INTO documents (id, embedding, tenant, title, price) "
+        "VALUES ('d', '{0,0,0,1}', 't2', 'delta', 40)"
+    )
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY embedding <-> '{0,0,0,1}' LIMIT 1"
+    ).rows == (("d",),)
+    engine.execute("ROLLBACK")
+    assert engine.execute(
+        "SELECT id FROM documents ORDER BY embedding <-> '{0,0,0,1}' LIMIT 1"
+    ).rows == (("a",),)
+
+
+def test_transaction_abort_and_savepoint_errors(engine):
+    with pytest.raises(SQLError) as error:
+        engine.execute("SAVEPOINT outside")
+    assert error.value.code == "25P01"
+    engine.execute("BEGIN")
+    with pytest.raises(SQLError) as error:
+        engine.execute("BEGIN")
+    assert error.value.code == "25001"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT missing FROM documents")
+    assert error.value.code == "42703"
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT id FROM documents")
+    assert error.value.code == "25P02"
+    assert engine.execute("COMMIT").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
+
+    engine.execute("BEGIN")
+    engine.execute("SAVEPOINT recover")
+    with pytest.raises(SQLError) as error:
+        engine.execute("SELECT missing FROM documents")
+    assert error.value.code == "42703"
+    assert engine.execute("ROLLBACK TO SAVEPOINT recover").tag == "ROLLBACK"
+    assert engine.execute("SELECT id FROM documents ORDER BY id LIMIT 1").rows == (("a",),)
+    engine.execute("ROLLBACK")

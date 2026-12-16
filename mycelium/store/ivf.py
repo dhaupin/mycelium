@@ -60,6 +60,7 @@ def kmeans(
 
 
 Q8_MIN_ROWS = 4096
+RANGE_SCAN_MIN_ROWS = 8192
 
 
 class D4IVFPQIndex:
@@ -118,11 +119,11 @@ class D4IVFPQIndex:
         self.adaptive_nprobe = adaptive_nprobe
         self.adaptive_extra = max(1, int(adaptive_extra))
         self.centroids: np.ndarray | None = None
-        self._lists: list[list[int]] = []
         self._list_arrays: list[np.ndarray | None] = []
         self._list_offsets: np.ndarray | None = None
         self._list_ids: np.ndarray | None = None
         self._decoded_order: np.ndarray | None = None
+        self._decoded_norms: np.ndarray | None = None
         self._decoded_q8: np.ndarray | None = None
         self._decoded_scale: np.ndarray | None = None
         self._decoded_released = False
@@ -157,11 +158,11 @@ class D4IVFPQIndex:
         self.centroids = kmeans(sample, self.nlist, seed=self.seed)
         labels = self._assign(sample)
         self.pq.fit(sample - self.centroids[labels])
-        self._lists = [[] for _ in range(self.nlist)]
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
@@ -177,7 +178,13 @@ class D4IVFPQIndex:
         )
         return np.argmin(distances, axis=1)
 
-    def add(self, vectors, payloads=None, _copy=True) -> "D4IVFPQIndex":
+    def add(
+        self,
+        vectors,
+        payloads=None,
+        _copy=True,
+        keep_vectors: bool = True,
+    ) -> "D4IVFPQIndex":
         array = np.asarray(vectors, dtype=float)
         if array.ndim != 2 or array.shape[1] != self.dim:
             raise ValueError(f"expected an (N, {self.dim}) array")
@@ -199,19 +206,17 @@ class D4IVFPQIndex:
             self.centroids[labels].astype(np.float32)
             + self.pq.decode_batch(codes_chunk)
         )
-        for offset, (payload, label) in enumerate(zip(payloads, labels)):
-            index = self._length + offset
-            self._payloads.append(payload)
-            self._lists[int(label)].append(index)
-            self._labels.append(int(label))
+        self._payloads.extend(payloads)
+        self._labels.extend(labels.tolist())
         self._code_chunks.append(codes_chunk)
-        if self._vector_rows is None:
+        if keep_vectors and self._vector_rows is None:
             self._vector_chunks.append(vector_chunk)
         self._decoded_chunks.append(decoded_chunk)
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
@@ -220,9 +225,25 @@ class D4IVFPQIndex:
         self._decoded_matrix = None
         return self
 
-    def add_matrix(self, matrix, payloads=None) -> "D4IVFPQIndex":
-        """Add an owned matrix without copying it again."""
-        return self.add(matrix, payloads, _copy=False)
+    def add_matrix(
+        self,
+        matrix,
+        payloads=None,
+        *,
+        keep_vectors: bool = True,
+    ) -> "D4IVFPQIndex":
+        """Add an owned matrix without copying it again.
+
+        ``keep_vectors=False`` is for a caller that keeps its own row matrix
+        and will call :meth:`set_vector_rows` before searching. It avoids a
+        second retained copy during a large build.
+        """
+        return self.add(
+            matrix,
+            payloads,
+            _copy=False,
+            keep_vectors=keep_vectors,
+        )
 
     def _encode_chunk(self, vectors, labels) -> np.ndarray:
         if not len(vectors):
@@ -311,6 +332,7 @@ class D4IVFPQIndex:
             decoded = decoded[self._decoded_order]
         self._decoded_chunks = [decoded]
         self._decoded_matrix = decoded
+        self._decoded_norms = None
         self._decoded_released = False
 
     def _release_decoded(self) -> None:
@@ -318,6 +340,7 @@ class D4IVFPQIndex:
             return
         self._decoded_chunks = []
         self._decoded_matrix = None
+        self._decoded_norms = None
         self._decoded_released = True
 
     def _ensure_decoded_order(self) -> None:
@@ -338,9 +361,31 @@ class D4IVFPQIndex:
         self._decoded_chunks = [matrix[self._list_ids]]
         self._decoded_matrix = self._decoded_chunks[0]
         self._decoded_order = self._list_ids
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False
+
+    def _ensure_decoded_norms(self) -> np.ndarray:
+        if self._decoded_norms is None:
+            self._ensure_decoded_order()
+            matrix = self._decoded_chunks[0]
+            self._decoded_norms = np.einsum("ij,ij->i", matrix, matrix)
+        return self._decoded_norms
+
+    @staticmethod
+    def _range_ids(ranges, positions) -> np.ndarray:
+        starts = np.fromiter(
+            (start for start, _ in ranges), dtype=np.int64, count=len(ranges)
+        )
+        ends = np.fromiter(
+            (end for _, end in ranges), dtype=np.int64, count=len(ranges)
+        )
+        offsets = np.empty(len(ranges) + 1, dtype=np.int64)
+        offsets[0] = 0
+        np.cumsum(ends - starts, out=offsets[1:])
+        which = np.searchsorted(offsets[1:], positions, side="right")
+        return starts[which] + positions - offsets[which]
 
     def _ensure_q8(self) -> None:
         """Quantize the decoded matrix once; rerank still uses exact vectors."""
@@ -381,8 +426,25 @@ class D4IVFPQIndex:
             for cell in cells
         ]
 
-    @staticmethod
-    def _scan_sorted(matrix, ranges, query, limit: int, q8=None, scale=None):
+    def _scan_sorted(self, matrix, ranges, query, limit: int, q8=None, scale=None):
+        if q8 is not None and scale is not None:
+            ids = (
+                np.concatenate(
+                    [np.arange(start, end, dtype=np.int64) for start, end in ranges]
+                )
+                if ranges
+                else np.empty(0, dtype=np.int64)
+            )
+            positions, distances = l2.nearest_subset_i8_arrays(
+                q8, scale, ids, query, limit
+            )
+            return ids[positions], distances
+        if sum(end - start for start, end in ranges) >= RANGE_SCAN_MIN_ROWS:
+            norms = self._ensure_decoded_norms()
+            positions, distances = l2.nearest_ranges_arrays(
+                self._decoded_chunks[0], ranges, query, limit, norms
+            )
+            return self._range_ids(ranges, positions), distances
         ids = (
             np.concatenate(
                 [np.arange(start, end, dtype=np.int64) for start, end in ranges]
@@ -390,11 +452,10 @@ class D4IVFPQIndex:
             if ranges
             else np.empty(0, dtype=np.int64)
         )
-        if q8 is not None and scale is not None:
-            positions, distances = l2.nearest_subset_i8(q8, scale, ids, query, limit)
-        else:
-            positions, distances = l2.nearest_subset(matrix, ids, query, limit)
-        return [int(ids[position]) for position in positions], distances
+        positions, distances = l2.nearest_subset_arrays(
+            matrix, ids, query, limit
+        )
+        return ids[positions], distances
 
     @staticmethod
     def _scan_chunks(chunks, ids, query, limit: int):
@@ -509,19 +570,19 @@ class D4IVFPQIndex:
             self._decoded_scale,
         )
         assert self._decoded_order is not None
-        candidate_ids = [int(self._decoded_order[position]) for position in positions]
+        candidate_ids = self._decoded_order[positions]
         scan_ms = (time.perf_counter() - scan_started) * 1000
         self.last_candidate_count = len(candidate_ids)
         rerank_started = time.perf_counter()
         vectors = self._gather(self._vector_chunks, candidate_ids)
-        positions, distances = l2.nearest(vectors, query_array, k)
+        found, distances = l2.nearest(vectors, query_array, k)
         rerank_ms = (time.perf_counter() - rerank_started) * 1000
         self.last_timing = {
             "scan_ms": round(scan_ms, 3),
             "rerank_ms": round(rerank_ms, 3),
             "total_ms": round((time.perf_counter() - started) * 1000, 3),
         }
-        return [int(candidate_ids[i]) for i in positions], distances
+        return [int(candidate_ids[int(i)]) for i in found], distances
 
     def search_batch(self, queries, k: int = 1, nprobe=None, candidates=None):
         """Search a batch while sharing one warmed index and centroid table."""
@@ -588,7 +649,7 @@ class D4IVFPQIndex:
         elif codes.dtype != self.code_dtype:
             codes = codes.astype(self.code_dtype)
         self._code_chunks = [codes]
-        self._labels = [int(value) for value in arrays["labels"]]
+        self._labels = arrays["labels"].tolist()
         vector_chunk = np.asarray(vectors)
         if vector_chunk.dtype.kind != "f":
             vector_chunk = vector_chunk.astype(np.float64)
@@ -602,13 +663,11 @@ class D4IVFPQIndex:
         self._decoded_chunks = [decoded_chunk]
         self._length = len(vector_chunk)
         self._payloads = list(payloads)
-        self._lists = [[] for _ in range(self.nlist)]
-        for index, label in enumerate(self._labels):
-            self._lists[label].append(index)
         self._list_arrays = [None] * self.nlist
         self._list_offsets = None
         self._list_ids = None
         self._decoded_order = None
+        self._decoded_norms = None
         self._decoded_q8 = None
         self._decoded_scale = None
         self._decoded_released = False

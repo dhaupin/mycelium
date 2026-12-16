@@ -1,0 +1,255 @@
+"""SQL adapter contract layered over the generic engine adapter."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from mycelium import __version__
+
+from .dialect import Dialect
+from .errors import SQLError
+from ..base import Adapter
+
+
+@dataclass(frozen=True)
+class SqlAdapter(Adapter):
+    """An adapter that owns one SQL grammar and value-semantics dialect."""
+
+    dialect: Dialect
+
+    def describe(self) -> dict:
+        described = super().describe()
+        described["dialect"] = self.dialect.name
+        return described
+
+    def named_parameter_prefixes(self) -> frozenset[str]:
+        return frozenset({":"})
+
+    def supports_named_parameter(self, prefix: str) -> bool:
+        return prefix in self.named_parameter_prefixes()
+
+    def supports_create_table(self) -> bool:
+        return True
+
+    def supports_drop_table(self) -> bool:
+        return True
+
+    def supports_create_index(self) -> bool:
+        return True
+
+    def supports_create_view(self) -> bool:
+        return False
+
+    def supports_create_trigger(self) -> bool:
+        return False
+
+    def supports_attach_database(self) -> bool:
+        return False
+
+    def supports_alter_table(self) -> bool:
+        return True
+
+    def supports_truncate(self) -> bool:
+        return True
+
+    def supports_replace_into(self) -> bool:
+        return False
+
+    def supports_insert_ignore(self) -> bool:
+        return False
+
+    def supports_on_duplicate_key_update(self) -> bool:
+        return False
+
+    def supports_ilike(self) -> bool:
+        return False
+
+    def supports_distinct_on(self) -> bool:
+        return False
+
+    def supports_json_arrow(self) -> bool:
+        return True
+
+    def supports_window(self) -> bool:
+        return True
+
+    def supports_aggregate_filter(self) -> bool:
+        return True
+
+    def supports_without_rowid(self) -> bool:
+        return False
+
+    def supports_autoincrement(self) -> bool:
+        return False
+
+    def column_type(self, declared_type: str) -> str:
+        name = declared_type.lower().split("(", 1)[0].strip()
+        if name in {"text", "varchar", "char", "character", "character varying", "clob", "string", "uuid", "date", "time", "timestamp", "timestamptz", "datetime"}:
+            return "text"
+        if name in {"integer", "int", "bigint", "smallint", "tinyint", "serial", "bigserial"}:
+            return "bigint"
+        if name in {"real", "double", "double precision", "float", "numeric", "decimal"}:
+            return "double precision"
+        if name in {"blob", "bytea", "vector"}:
+            return "vector"
+        if name in {"boolean", "bool"}:
+            return "boolean"
+        if name in {"json", "jsonb"}:
+            return "json"
+        raise SQLError(f"unsupported column type: {declared_type}", "0A000")
+
+    def supports_pragma(self) -> bool:
+        return False
+
+    def supports_explain_query_plan(self) -> bool:
+        return False
+
+    def supports_insert_or(self) -> bool:
+        return False
+
+    def supports_on_conflict(self) -> bool:
+        return False
+
+    def has_rowid(self) -> bool:
+        return False
+
+    def is_sqlite_master(self, name: str) -> bool:
+        return False
+
+    def negative_limit_is_unbounded(self) -> bool:
+        return False
+
+    def supports_system_variables(self) -> bool:
+        return False
+
+    def system_variable(self, name: str) -> str | None:
+        return None
+
+    def supports_show_variables(self) -> bool:
+        return False
+
+    def supports_show_warnings(self) -> bool:
+        return False
+
+    def supports_show_columns(self) -> bool:
+        return False
+
+    def show_variables(self) -> dict[str, str]:
+        return {}
+
+    def supports_payload_range_pushdown(self) -> bool:
+        return True
+
+    def version_string(self) -> str:
+        return f"MyceliumDB {__version__} on PostgreSQL-compatible wire 3.0"
+
+    def coerce_value(self, value, data_type: str, declared_type: str | None = None):
+        if value is None:
+            return None
+        lowered = data_type.lower()
+        if lowered == "vector":
+            raise SQLError("vector values are handled separately", "22000")
+        if lowered in ("boolean", "bool"):
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, str) and value.strip().lower() in (
+                "t",
+                "true",
+                "1",
+                "yes",
+                "on",
+            ):
+                return True
+            if isinstance(value, str) and value.strip().lower() in (
+                "f",
+                "false",
+                "0",
+                "no",
+                "off",
+            ):
+                return False
+            raise SQLError(f"invalid boolean value: {value!r}", "22P02")
+        if lowered in ("bigint", "integer", "smallint"):
+            try:
+                number = float(value) if isinstance(value, str) else value
+                if isinstance(number, float) and not number.is_integer():
+                    raise ValueError
+                return int(number)
+            except (TypeError, ValueError, OverflowError):
+                raise SQLError(f"invalid integer value: {value!r}", "22P02") from None
+        if lowered in ("double precision", "real", "numeric", "float"):
+            try:
+                return float(value)
+            except (TypeError, ValueError, OverflowError):
+                raise SQLError(f"invalid numeric value: {value!r}", "22P02") from None
+        if lowered == "json":
+            if isinstance(value, str):
+                try:
+                    return json.loads(value)
+                except json.JSONDecodeError:
+                    raise SQLError(
+                        f"invalid JSON value: {value!r}", "22P02"
+                    ) from None
+            return value
+        return value if isinstance(value, str) else str(value)
+
+    def compare_values(
+        self,
+        left_expr: Any,
+        right_expr: Any,
+        left: Any,
+        right: Any,
+        expression_affinity: Callable[[Any], str | None] | None = None,
+    ) -> tuple[Any, Any]:
+        return _compare(left, right)
+
+    def contains(
+        self,
+        left_expr: Any,
+        candidate_exprs: tuple[Any, ...],
+        left: Any,
+        candidates: list[Any],
+        expression_affinity: Callable[[Any], str | None] | None = None,
+    ) -> bool:
+        return left in candidates
+
+    def between(
+        self,
+        left_expr: Any,
+        low_expr: Any,
+        high_expr: Any,
+        left: Any,
+        low: Any,
+        high: Any,
+        expression_affinity: Callable[[Any], str | None] | None = None,
+    ) -> bool:
+        return low <= left <= high
+
+
+def _compare(left, right):
+    if isinstance(left, (int, float)) and isinstance(right, str):
+        try:
+            return left, float(right)
+        except ValueError:
+            return str(left), right
+    if isinstance(right, (int, float)) and isinstance(left, str):
+        try:
+            return float(left), right
+        except ValueError:
+            return left, str(right)
+    return left, right
+
+
+def resolve_sql_adapter(value=None) -> SqlAdapter:
+    # The registry imports this module, so resolve it only when called.
+    from . import get_sql_adapter
+
+    adapter = get_sql_adapter(value)
+    if not isinstance(adapter, SqlAdapter):
+        raise TypeError("expected a SqlAdapter")
+    return adapter
+
+
+__all__ = ["SqlAdapter", "resolve_sql_adapter"]

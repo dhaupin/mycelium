@@ -6,6 +6,13 @@
 [![npm](https://img.shields.io/npm/v/mycelium-db)](https://www.npmjs.com/package/mycelium-db)
 [![crates.io](https://img.shields.io/crates/v/mycelium-db)](https://crates.io/crates/mycelium-db)
 
+**[Website](https://mycelium.creadev.org)** ·
+**[Docs](https://docs.creadev.org/mycelium)** ·
+**[npm](https://www.npmjs.com/package/mycelium-db)** ·
+**[PyPI](https://pypi.org/project/mycelium-db/)** ·
+**[crates.io](https://crates.io/crates/mycelium-db)** ·
+**[Creadev.org](https://creadev.org)**
+
 **A database engine for geometric vector codes.**
 
 **Research preview** · **MIT** · **[mycelium.creadev.org](https://mycelium.creadev.org)**
@@ -143,6 +150,21 @@ The installed path is deliberately small: `MyceliumDB`, `MyceliumKV`,
 DB contract is in
 [docs/DB.md](docs/DB.md); the package bar is in [docs/PACKAGE.md](docs/PACKAGE.md).
 
+## Extend
+
+The core package stays small because optional surfaces live in a separate
+`mycelium_ext` package: `mycelium_ext/adapters/` for semantics and dialects,
+`mycelium_ext/connectors/` for protocols and transports, and
+`mycelium_ext/srv/` for typed sidecar functions. `import mycelium` does not
+import the extension package. The contracts and JSON schemas are in
+[docs/EXTENSIONS.md](docs/EXTENSIONS.md); the gate is
+`python scripts/check_extensions.py`.
+
+- [Adapter contract](docs/ADAPTERS.md)
+- [Connector contract](docs/CONNECTORS.md)
+- [`/srv` and EFI](docs/SRV.md)
+- [Extension schemas](schemas/README.md)
+
 ## What is real
 
 **Shipping today**
@@ -154,8 +176,14 @@ DB contract is in
   branches, backups, and one-way local replication.
 - Payload filters, prefix/range reads, conditional writes, scans, and bounded
   counts.
-- A PostgreSQL-wire SQL subset with L1 writes, plus a JSON HTTP API with scoped
-  auth.
+- Optional `mycelium_ext` adapters, connectors, `/srv`, JSON HTTP server, and
+  read-only replicas. The core `mycelium` package never imports it. SQL is one
+  family: the engine lives in `mycelium_ext/adapters/sql/`; the PostgreSQL/MySQL
+  wire doors and runner live in `mycelium_ext/connectors/sql/`. PostgreSQL-wire
+  and MySQL-wire subsets
+  support L1 writes, `RETURNING`, and prepared statements, alongside
+  PostgreSQL/MySQL/SQLite grammar adapters, SQLite DDL and catalog surfaces,
+  D1-style `/query` and `/execute`, and a JSON HTTP API with scoped auth.
 - Local key-hash shards, vector-aware shards, and bounded remote `MYCS4`
   readers.
 - Local 4-shard fanout and a bounded browser lab.
@@ -232,7 +260,9 @@ viewers are still public.
 | Looking for codec lanes | [docs/LANES.md](docs/LANES.md), [docs/CODECS.md](docs/CODECS.md), [labs/CODEC_SEARCH.md](labs/CODEC_SEARCH.md) |
 | Looking for byte formats | [docs/FORMAT.md](docs/FORMAT.md) — `MYCS3`, `MYCD3`, packed codes, checksums |
 | Merging delta journals in git | [docs/GIT_DELTA.md](docs/GIT_DELTA.md) — driver, replay order, duplicate counts |
-| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL wire, L1 writes, planner, `EXPLAIN` |
+| Running SQL over Mycelium | [docs/SQL.md](docs/SQL.md) — PostgreSQL and MySQL wire, prepared statements, L1 writes, adapters/connectors, SQLite catalog/`PRAGMA`, D1 HTTP, planner, `EXPLAIN` |
+| Designing a new SQL dialect or connector | [labs/PRD_CONNECTORS.md](labs/PRD_CONNECTORS.md) — engine adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges |
+| Running a sidecar or typed external function | [srv/CONTRACT.md](srv/CONTRACT.md) — `/health`, `/call`, `/stop`, tokens, bounds, EFI registry |
 | Calling Mycelium over HTTP | [docs/HTTP_API.md](docs/HTTP_API.md) — JSON query, search, records, auth, CORS |
 | Looking for the shard contract | [docs/SHARDING.md](docs/SHARDING.md) — key-hash shards; [docs/VECTOR_SHARDS.md](docs/VECTOR_SHARDS.md) — vector-aware shards |
 | Reading snapshots over HTTP | [docs/REMOTE.md](docs/REMOTE.md) — Python and browser/Node bounded range readers |

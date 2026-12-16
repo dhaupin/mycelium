@@ -1,45 +1,68 @@
 ---
 permalink: sql
 layout: default
-title: "SQL surface (PostgreSQL wire, stage 1)"
-description: "The PostgreSQL-wire SQL surface: stage 1 SELECT plus a writable INSERT, UPDATE, and DELETE subset over one collection."
+title: "SQL surface (PostgreSQL, MySQL, and SQLite)"
+description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, joins, subqueries, CTEs, RETURNING, and dialect adapters over the same engine."
 ---
 
-# SQL surface (PostgreSQL wire, stage 1)
+# SQL surface (PostgreSQL, MySQL, and SQLite)
 
-Status: L1 write slice, aggregates, and planner v1. The server speaks
-PostgreSQL protocol v3 and executes a deliberately small single-table SELECT,
-INSERT, UPDATE, and DELETE subset over one Mycelium collection. It is not a general PostgreSQL server and does not
-claim PostgreSQL compatibility beyond the messages and queries listed here.
+Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
+grammar adapters, a hardened MySQL wire slice with prepared statements, and an
+active SQLite/D1 lane with an in-process `sql.embedded` connector and
+read-only `ATTACH DATABASE`. The server
+speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
+deliberately small SELECT subset with joins, derived tables, CTEs, and
+scalar/IN/EXISTS subqueries. Writes stay
+single-table over one Mycelium collection. It is not a general PostgreSQL or
+MySQL server and does not claim compatibility beyond the messages, grammar, and
+queries listed here.
 
 The decision record is [labs/PRD_COMPATIBILITY.md](https://github.com/dhaupin/mycelium/blob/main/labs/PRD_COMPATIBILITY.md):
 PostgreSQL plus `pgwire` is stage 1; a Supabase-style HTTP API is stage 2;
-SQLite/D1 is a separate lane with no file-format compatibility claim.
+SQLite/D1 is an active lane alongside PostgreSQL and MySQL, with no file-format
+compatibility claim. All three corpora run in the same CI pipeline.
 
 ## Run it
 
 ```bash
-python -m mycelium.sql \
+python -m mycelium_ext.connectors.sql \
   --db ./vectors.npz \
   --table documents \
   --key id \
   --vector embedding \
   --host 127.0.0.1 \
   --port 5432 \
+  --wire postgres \
   --budget '{"max_candidates":256,"latency_budget_ms":25}'
+
+python -m mycelium_ext.connectors.sql \
+  --db ./vectors.npz \
+  --host 127.0.0.1 \
+  --port 3306 \
+  --wire mysql
 ```
 
 The database must already exist. The server opens it writable by default; pass
-`--read-only` to reject writes. It maps:
+`--read-only` to reject writes. `--wire` selects the protocol door and
+`--dialect` defaults to that wire. The MySQL door uses the MySQL grammar; see
+[Dialect adapters](#dialect-adapters) and [MySQL wire](#mysql-wire).
+It maps:
 
 - `id` to the Mycelium key;
 - `embedding` to the stored vector;
 - every other payload field to a SQL column.
 
-Then connect with any PostgreSQL client:
+Then connect with a PostgreSQL client or the certified PyMySQL client:
 
 ```bash
 psql "host=127.0.0.1 port=5432 user=test dbname=test"
+```
+
+```python
+import pymysql
+
+connection = pymysql.connect(host="127.0.0.1", port=3306, user="test", database="mycelium")
 ```
 
 ```sql
@@ -55,11 +78,21 @@ send the same JSON text through `$1`.
 
 ## Supported grammar
 
-- `SELECT [DISTINCT]` from one table, with `*` or a column/expression
-  list. `DISTINCT` deduplicates projected rows before `LIMIT`/`OFFSET`; it is
-  rejected with vector ordering.
+- `SELECT [DISTINCT]` from one or more relations, with `*`, `alias.*`, or a
+  column/expression list. `DISTINCT` deduplicates projected rows before
+  `LIMIT`/`OFFSET`; it is rejected with vector ordering.
+- `FROM` table aliases, derived tables (`FROM (SELECT ...) AS name`), and
+  `INNER`, `LEFT`, `RIGHT`, `FULL`, and `CROSS` joins. Non-cross joins require
+  `ON` or `USING`.
+- Non-recursive `WITH` CTEs, including multiple CTEs, optional column aliases
+  (`WITH t(k, v) AS (...)`), and references from later CTEs or subqueries.
+- Scalar subqueries, `IN (SELECT ...)`, and `EXISTS (SELECT ...)` /
+  `NOT EXISTS (SELECT ...)`. Correlated references to the outer row are
+  supported.
 - `WHERE` with `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`,
   parentheses, `IN`, `LIKE`, `BETWEEN`, `IS NULL`, and `IS NOT NULL`.
+- `CASE` expressions, both searched (`CASE WHEN ... THEN ... ELSE ... END`)
+  and simple (`CASE value WHEN ... THEN ... END`).
 - `GROUP BY` one or more expressions and `HAVING` over grouped rows. `HAVING`
   can refer to a select alias.
 - Aggregates `count`, `sum`, `avg`, `min`, and `max`; `count(*)` is supported.
@@ -72,24 +105,85 @@ send the same JSON text through `$1`.
   `ORDER BY vector_distance(embedding, $1, 'l2'|'cosine')`.
 - `LIMIT` and `OFFSET`.
 - `SELECT` without `FROM` for constants and `version()`.
-- `SHOW` for a small set of settings (`server_version`, `client_encoding`,
-  `transaction_isolation`, `search_path`, and similar).
-- `SET`, `BEGIN`, `COMMIT`, `ROLLBACK`, and `DISCARD` as no-ops so client
-  startup probes do not fail.
-- `information_schema.tables` and `information_schema.columns`.
+- `SHOW` for a small set of PostgreSQL settings, and MySQL `SHOW VARIABLES
+  [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`, and `SHOW
+  WARNINGS|ERRORS`.
+- MySQL `@@variable` and `@@session.variable` reads for the documented
+  variable set.
+- `SET` and `DISCARD` as no-ops so client startup probes do not fail, including
+  `SET NAMES ... COLLATE ...`, `SET @@session.variable`, and
+  `SET SESSION TRANSACTION ISOLATION LEVEL ...`.
+- `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
+  `RELEASE`, and `ROLLBACK TO SAVEPOINT` on a PostgreSQL or MySQL wire
+  connection.
+- `information_schema.tables`, `information_schema.columns`, and
+  `information_schema.schemata`.
+- Compatibility views `pg_catalog.pg_namespace`, `pg_catalog.pg_class`,
+  `pg_catalog.pg_attribute`, `pg_catalog.pg_type`, `pg_catalog.pg_tables`,
+  `pg_catalog.pg_index`, `pg_catalog.pg_constraint`, and
+  `pg_catalog.pg_indexes`. The public namespace OID is `2200`; table OIDs start
+  at `16384` in table-name order.
+- Every table has an implicit primary-key index named `<table>_pkey` on its key
+  column. Index OIDs start at `20000`, constraint OIDs start at `21000`, and
+  `pg_class` lists the table (`relkind = 'r'`) plus its primary-key index and
+  every `CREATE INDEX` index (`relkind = 'i'`; btree is `403`, hash is `405`,
+  and the Mycelium method is `0`). `pg_attribute` and `pg_index` describe those
+  index columns, and
+  `pg_indexes` carries their definitions.
+- Catalog helpers `pg_table_is_visible`, `pg_get_userbyid`, `format_type`,
+  `has_table_privilege`, and `current_schemas`.
 - `INSERT INTO table (columns) VALUES (...), (...)` with expressions and
   parameters; the key column must be unique and the vector column must match
   the collection dimension.
+- `INSERT ... ON CONFLICT [(columns)] DO NOTHING|DO UPDATE SET ...` with
+  `excluded.*` for PostgreSQL and SQLite; `ON CONFLICT` targets must be the
+  primary key. MySQL rejects it.
+- MySQL `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and
+  `INSERT IGNORE`; SQLite also accepts `INSERT OR REPLACE` and
+  `INSERT OR IGNORE`.
 - `UPDATE table SET column = expression [, ...] [WHERE ...]`; primary-key
   updates are rejected, vector and payload columns are allowed.
 - `DELETE FROM table [WHERE ...]`; no `WHERE` deletes every row.
+- `CREATE TABLE [IF NOT EXISTS]`, `DROP TABLE [IF EXISTS]`,
+  `CREATE INDEX [IF NOT EXISTS]`, `ALTER TABLE ... ADD COLUMN`, and `TRUNCATE`
+  (PostgreSQL and MySQL; SQLite has no native `TRUNCATE`). DDL declares a
+  table schema and persists it in `<database>.schema.json`; DDL inside a
+  transaction fails with `0A000`. A table needs one or more text or integer
+  primary-key columns; composite primary keys are supported. A vector column
+  is optional. SQLite schema version 3 can hold multiple tables in one
+  snapshot, each with an isolated key prefix.
+- SQLite `sqlite_master` / `sqlite_schema`, `rowid` mapped to the primary key,
+  `last_insert_rowid()`, `changes()`, `WITHOUT ROWID`, `AUTOINCREMENT`, and
+  `PRAGMA table_info`, `table_xinfo`, `index_list`, `database_list`,
+  `foreign_key_list`, `foreign_key_check`, `foreign_keys`, `journal_mode`, and
+  the documented read-only scalar set.
+- SQLite JSON1 `->` and `->>` operators plus `json_extract`, `json_type`,
+  `json_valid`, `json_array_length`, `json_quote`, `json_object`, and
+  `json_array`.
+- Window functions (`row_number`, `rank`, `dense_rank`, `first_value`,
+  `last_value`, `nth_value`, `lag`, `lead`, and aggregate windows) and
+  aggregate `FILTER (WHERE ...)` for all three dialects.
+- PostgreSQL `ILIKE` and `SELECT DISTINCT ON (...)`.
+- `RETURNING` on `INSERT`, `UPDATE`, and `DELETE`, including `*`,
+  `table.*`, expressions, and aliases. The returned rows are the inserted,
+  updated, or deleted rows; an empty match returns columns with no rows.
 - `EXPLAIN [ANALYZE] [VERBOSE] [ ( FORMAT JSON ) ] SELECT ...`; the result is
   one `QUERY PLAN` JSON column. `ANALYZE` executes the query and adds row,
   latency, tag, and search-explain fields.
 
-Every other statement fails with a SQLSTATE error. There are no joins,
-subqueries, CTEs, DDL, `RETURNING`, or transactions with effects. Writes
-autocommit; `BEGIN`, `COMMIT`, and `ROLLBACK` are still no-ops.
+Every other statement fails with a SQLSTATE error. Recursive CTEs, `LATERAL`,
+`NATURAL` joins, `UNION`/`INTERSECT`/`EXCEPT`, multi-statement triggers,
+`INSTEAD OF` triggers, `UPDATE OF` triggers, and full-text search are not
+supported. The SQLite lane adds read-only views and single-statement triggers;
+PostgreSQL and MySQL reject both DDL forms. Writes autocommit outside a
+transaction block.
+
+Joins run as nested loops and materialize their result in memory. A join whose
+estimated pair count exceeds 1,000,000 rows fails with SQLSTATE `54000`; add a
+selective `WHERE` or use a smaller relation. Only tables in the primary
+database are writable. A catalog may expose additional tables backed by
+separate read-only stores, which is how the corpus exercises a cross-collection
+join.
 
 Grouped example:
 
@@ -106,9 +200,174 @@ A grouped select must put every non-aggregate column in `GROUP BY`; otherwise
 the query fails with SQLSTATE `42803`. An empty aggregate input returns
 `count = 0` and `NULL` for `sum`, `avg`, `min`, and `max`.
 
+Join and CTE example:
+
+```sql
+WITH totals AS (
+  SELECT tenant, count(*) AS n
+  FROM documents
+  GROUP BY tenant
+)
+SELECT d.id, t.name, totals.n
+FROM documents d
+JOIN tenants t ON d.tenant = t.id
+JOIN totals ON totals.tenant = d.tenant
+WHERE d.price >= 10
+ORDER BY d.id;
+```
+
+A derived table needs an alias. Unqualified duplicate names across joined
+relations are ambiguous (SQLSTATE `42702`); use the table alias. `USING` hides
+the duplicate right-hand column from an unqualified `SELECT *`, but
+`right_alias.column` remains available.
+
+## Dialect adapters
+
+A dialect changes grammar, not storage. `Engine(dialect=...)`, the
+`python -m mycelium_ext.connectors.sql --dialect` flag, and
+`mycelium serve-http --sql-dialect` select one. The default is `postgres`.
+
+| Dialect | Grammar |
+| --- | --- |
+| `postgres` | The grammar above. `$1` parameters, `"quoted"` identifiers, `--` and `/* */` comments, `LIMIT n OFFSET m`. |
+| `mysql` | Backtick or ANSI double-quoted identifiers, `?` parameters, `#` comments, backslash string escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`, `IFNULL`, `NULLIF`, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, and `INSERT IGNORE`. |
+| `sqlite` | `?`, `?NNN`, `:name`, `@name`, and `$name` parameters; ANSI or backtick identifiers; `--` and `/* */` comments; `LIMIT offset, count`; ASCII case-insensitive `LIKE`; `CASE`; `typeof`; `INSERT OR REPLACE`/`IGNORE`; `ON CONFLICT`; JSON1 operators; `WITHOUT ROWID`; `AUTOINCREMENT`; savepoints; window functions; and the documented `PRAGMA` set. |
+
+```bash
+python -m mycelium_ext.connectors.sql --db ./vectors.npz --dialect mysql
+```
+
+```sql
+SELECT `id`, CONCAT(`title`, '-', `id`) AS label
+FROM `documents`
+WHERE `tenant` = ?
+ORDER BY `id`
+LIMIT 1, 2;
+```
+
+The MySQL grammar adapter is SQL-text compatibility. It can run over either
+wire door, but only `--wire mysql` speaks the MySQL protocol. `ON DUPLICATE KEY
+UPDATE`, `REPLACE INTO`, and `INSERT IGNORE` are implemented. `INSERT ...
+SELECT`, recursive CTEs, and MySQL vector functions remain unsupported; use the
+native API or the PostgreSQL vector ordering for vector search.
+
+## MySQL wire
+
+`--wire mysql` starts `mycelium_ext/connectors/sql/mysql_wire_server.py` on port 3306. It speaks MySQL
+protocol 4.1 with `mysql_native_password` and trust authentication: any username
+and password are accepted, and the connection must stay on localhost or a
+trusted network.
+
+TLS policy: the door does not advertise or terminate TLS. Put it behind a
+trusted proxy that terminates TLS, or use a client with TLS disabled on a
+trusted network. A client that sends `CLIENT_SSL` fails closed with SQLSTATE
+`08S01`.
+
+The wire implements:
+
+- handshake v10 and auth switch;
+- `COM_QUERY` with text result sets, column definitions, EOF, and OK packets;
+- `COM_STMT_PREPARE`, `COM_STMT_EXECUTE`, `COM_STMT_CLOSE`, and
+  `COM_STMT_RESET` with typed integer, float, decimal, string, blob, bit, and
+  null parameters and binary result rows;
+- `COM_FIELD_LIST` with `%` / `_` wildcards;
+- `COM_PING`, `COM_INIT_DB`, `COM_STATISTICS`, `COM_RESET_CONNECTION`,
+  `COM_SET_OPTION`, and `COM_QUIT`;
+- multi-statement queries with `SERVER_MORE_RESULTS_EXISTS`;
+- MySQL error numbers for the shared SQLSTATEs, for example `42703` becomes
+  `1054`;
+- `SET NAMES ... [COLLATE ...]`, `SET CHARACTER SET`, `SET @@session.variable`,
+  `SET SESSION TRANSACTION ...`, and `SET SESSION/GLOBAL` no-ops so client
+  startup probes succeed;
+- `SHOW VARIABLES [LIKE ...]`, `SHOW COLUMNS|FIELDS FROM table [LIKE ...]`,
+  `SHOW WARNINGS|ERRORS`, `@@variable` reads, and
+  `information_schema.schemata`.
+
+```bash
+python -m mycelium_ext.connectors.sql --db ./vectors.npz --wire mysql --port 3306
+python -m experiments.mysql_wire_receipt
+# mysql wire: 9/9 passed, 0 failed
+python -m experiments.mysql_prepared_receipt
+# mysql prepared: 6/6 passed, 0 failed
+```
+
+`tests/test_mysql_pymysql.py` certifies the real PyMySQL client: startup,
+`SELECT VERSION()`, parameterized reads and writes, `SHOW TABLES`, transactions,
+`ping()`, and the unknown-column error code. `tests/test_mysql_connector.py`
+certifies MySQL Connector/Python with `prepared=True`: prepared reads, writes,
+metadata, and system variables. `tests/test_mysql_wire.py` checks the raw packet
+sequence, field list, prepared packets, binary rows, error packets, and
+`RETURNING` rejection.
+
+Still not implemented: compression, cursors (`COM_STMT_FETCH`),
+`COM_STMT_SEND_LONG_DATA`, full `information_schema` / `SHOW VARIABLES`
+compatibility, and the `mysql` CLI startup probe. Those are not required for
+the documented subset. Prepared statements are certified by MySQL
+Connector/Python; PyMySQL does not use them.
+
+## Transactions
+
+Transactions are per wire connection. `BEGIN` (or `START TRANSACTION`) opens
+one, `COMMIT` applies every staged write as a single `write_batch` WAL frame,
+and `ROLLBACK` discards it. Reads on the same connection see staged writes,
+including `INSERT`, `UPDATE`, `DELETE`, aggregates, and vector ordering.
+Vector search inside a transaction scans exact staged vectors instead of using
+an approximate lane.
+
+`SAVEPOINT name`, `RELEASE [SAVEPOINT] name`, and
+`ROLLBACK TO [SAVEPOINT] name` provide savepoints inside the block. An error
+aborts the transaction; later statements fail with SQLSTATE `25P02` until
+`ROLLBACK` or `ROLLBACK TO SAVEPOINT` recovers. `COMMIT` in an aborted
+transaction rolls back and returns the `ROLLBACK` tag.
+
+The HTTP `/v1/query` endpoint is stateless and rejects transaction statements
+with 400. Use `/v1/collections/{name}/transaction` for one bounded write batch,
+or connect over pgwire for a multi-statement transaction.
+
+## Compatibility corpus
+
+The committed PostgreSQL corpus is
+`sql/corpus/postgres/corpus.json`. It has 75 cases over one deterministic
+fixture plus a second `tenants` table: projection, constants, `SHOW`, filters,
+`IN`, `LIKE`, `BETWEEN`, `IS NULL`, boolean logic, ordering, `LIMIT`/`OFFSET`,
+`DISTINCT`, vector L2 and cosine order, aggregates, `GROUP BY`/`HAVING`,
+inner/left/right/full/cross/self/`USING` joins, derived tables, scalar and
+correlated subqueries, `IN`/`EXISTS` subqueries, CTEs, `RETURNING`,
+`pg_catalog` views and helpers, writes, transactions, savepoints, abort state,
+`EXPLAIN`,
+`EXPLAIN ANALYZE`, `ILIKE`, `DISTINCT ON`, `ON CONFLICT`, DDL, index and
+column metadata, window functions, aggregate `FILTER`, and expected SQLSTATE
+failures.
+
+The MySQL corpus is `sql/corpus/mysql/corpus.json`. It has 21 cases over the
+same fixture: backtick identifiers, `LIMIT offset, count`, `?` parameters in
+reads and writes, `#` comments, backslash strings, `CONCAT`/`IFNULL`,
+`SHOW TABLES`, joins, grouping, `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`,
+`INSERT IGNORE`, `AUTO_INCREMENT`, DDL, window functions, and expected
+failures.
+
+```bash
+python -m experiments.sql_corpus
+# postgres corpus: 83/83 passed, 0 failed
+python -m experiments.sql_corpus --dialect mysql
+# mysql corpus: 21/21 passed, 0 failed
+```
+
+The runner writes `labs/data/sql_corpus_receipt.json` and
+`labs/data/sql_corpus_mysql_receipt.json` with the corpus SHA-256, per-case
+results, and failures. The dev extra includes `pg8000` and `pymysql`, and
+`tests/test_pgwire_pg8000.py` certifies a real Python Postgres driver over
+pgwire: connection startup, column descriptions, `SHOW`, transactions,
+savepoints, rollback, error abort status, aggregates, and vector ordering.
+`tests/test_mysql_pymysql.py` certifies PyMySQL over the MySQL wire, and
+`python -m experiments.mysql_wire_receipt` writes
+`labs/data/mysql_wire_receipt.json` (9/9 cases). Unsupported SQL is part of the
+corpus, so a new grammar feature must add a passing case and a clear failure
+case.
+
 ## Wire behavior
 
-`mycelium/sql/pgwire.py` implements:
+`mycelium_ext/connectors/sql/pgwire_server.py` implements:
 
 - startup, `SSLRequest` refusal (`N`), trust authentication, parameter status,
   backend key data, and `ReadyForQuery`;
@@ -132,14 +391,19 @@ The key is `text`; the vector column is reported as `vector` in
 
 The catalog is a snapshot of the schema at server start. Add a column by writing
 a payload field and restarting the server; there is no online schema migration
-yet.
+yet. A SQLite `CREATE TABLE` writes `<database>.schema.json`, which is read on
+the next `Catalog.from_store()` even when the collection is empty. The sidecar
+is validated and fails closed when it is malformed or names a different table.
 
 ## Safety
 
-- `INSERT`, `UPDATE`, and `DELETE` are available by default; `--read-only`
-  rejects them with SQLSTATE `25006`. DDL is rejected by the parser.
+- `INSERT`, `UPDATE`, `DELETE`, and DDL are available by default; `--read-only`
+  rejects them with SQLSTATE `25006`. DDL takes the same write guard and is
+  rejected inside a transaction with SQLSTATE `0A000`.
 - Writes autocommit and take the normal Mycelium single-writer lock. There is no
-  rollback after a multi-row statement has started writing.
+  rollback after a multi-row statement has started writing. `SET autocommit` is
+  accepted as a no-op; use explicit `BEGIN`/`COMMIT`/`ROLLBACK` for session
+  transactions.
 - `LIKE` uses a wildcard matcher, not a backtracking regular expression. `%` and
   `_` are the only wildcards; there is no escape character.
 - Authentication is trust-only. Bind to `127.0.0.1` or a trusted network. Do
@@ -151,7 +415,7 @@ yet.
 
 ## Planner and performance
 
-`mycelium/planner.py` chooses one of two strategies:
+`mycelium_ext/adapters/sql/planner.py` chooses one of two strategies:
 
 - **vector_search**: a single `ORDER BY embedding <-> query LIMIT n` runs
   through `MyceliumDB.search_with_budget()`, so the configured index, source
@@ -176,7 +440,7 @@ The `--budget` server flag accepts the same JSON as the Python
 `SearchBudget`. For example:
 
 ```bash
-python -m mycelium.sql --db ./vectors.npz \
+python -m mycelium_ext.connectors.sql --db ./vectors.npz \
   --budget '{"max_candidates":256,"bytes_budget":4096,"recall_target":0.95}'
 ```
 
@@ -187,13 +451,15 @@ calibrated recall, and index-aware `ORDER BY` combined with joins.
 ## Tests
 
 ```bash
-python -m pytest -q tests/test_sql_engine.py tests/test_sql_pgwire.py tests/test_sql_planner.py
+python -m pytest -q tests/test_sql_engine.py tests/test_sql_c4.py tests/test_sql_corpus.py tests/test_sql_dialects.py tests/test_sql_pgwire.py tests/test_sql_planner.py tests/test_mysql_wire.py tests/test_mysql_pymysql.py
 ```
 
-The wire test drives startup, SSL refusal, simple reads and writes, an extended
-query with portal suspension, and an error response using raw protocol bytes. A local
+The wire tests drive startup, SSL refusal, simple reads and writes, an extended
+query with portal suspension, MySQL packet sequencing, text result sets, error
+packets, and multi-statement status flags using raw protocol bytes. A local
 smoke with `psycopg` 3.3 (not a project dependency) also returned typed rows for
-simple and parameterized queries.
+simple and parameterized queries. PyMySQL is the real MySQL client in the dev
+test lane.
 
 ## Stage 2
 
@@ -201,3 +467,312 @@ The Supabase-compatible HTTP surface is not implemented. The generic JSON API
 in [HTTP_API.md](/mycelium/http-api) exists, but it is not the Supabase contract. A
 Supabase lane should reuse the same `Engine`, `Catalog`, and result types so the
 wire and HTTP surfaces cannot diverge. Do not add a second SQL parser for HTTP.
+Dialect adapters live in `mycelium_ext/adapters/sql/dialect.py` and configure the shared
+tokenizer and parser; they do not fork the engine.
+
+## SQLite/D1 lane
+
+SQLite and Cloudflare D1 are an active lane alongside PostgreSQL and MySQL, not
+part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
+`sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
+the committed corpus:
+
+- `sql/corpus/sqlite/corpus.json` - 48 executable cases, 129 steps;
+- `sql/corpus/sqlite/planned.json` - no planned features;
+- `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
+- `labs/data/sql_corpus_sqlite_receipt.json` - 48/48 corpus pass;
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: done`.
+
+`python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
+use `{extra:<name>}` to refer to the temporary file for an `extra_tables`
+entry, which is how the `ATTACH DATABASE` case gets a second snapshot. The
+dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
+comments, `LIMIT offset, count`, `LIMIT -1` as unlimited, `RETURNING`, ASCII
+case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
+`INSERT OR REPLACE`, `INSERT OR IGNORE`, and `ON CONFLICT DO NOTHING|UPDATE`
+with `excluded.*`. `ON CONFLICT` targets must be the primary key. `NULL` sorts
+first in ascending order, matching SQLite.
+
+DDL is shared across the three dialects. A table needs one or more text or
+integer primary-key columns and an optional vector column; `NOT NULL` is
+enforced for declared columns.
+The declared schema is stored in `<database>.schema.json`, so an empty table
+survives a reopen. The sidecar is not inside the snapshot; copy it with the
+database when moving or backing up a SQLite-schema database. `CREATE TABLE`
+adopts an inferred schema on an existing collection, and a later duplicate
+fails with SQLSTATE `42P07`. `DROP TABLE` deletes that table's rows and writes
+the schema sidecar, so the table stays gone after a reopen. DDL inside a
+transaction fails with SQLSTATE `0A000`.
+
+Schema version 3 stores a `tables` list. The original `documents` table keeps
+prefix `""`; a new table `notes` uses prefix `"notes\x1f"`. The separator is
+reserved in the unprefixed table and a key containing it fails with SQLSTATE
+`22023`. A vectorless table stores a hidden zero vector because every
+Mycelium record has one; `SELECT *` does not expose it. Version 1 and version 2
+schemas still load as single-key tables; a missing `key_columns` list means
+`[key]`, so their storage keys do not change.
+
+SQ3 adds the SQLite catalog and connection state. `sqlite_master` and
+`sqlite_schema` expose the catalog tables and their implicit `<table>_pkey`
+indexes; extra read-only collections are not in the main catalog.
+`rowid` maps to the primary key for explicit references but is not part of
+`SELECT *`. `last_insert_rowid()` returns the last key written on the
+connection, and `changes()` returns the affected-row count of the last
+`INSERT`, `UPDATE`, or `DELETE`. `PRAGMA table_info`, `index_list`, and
+`database_list` are read-only; `table_info` and `index_list` return no rows for
+a missing table. `table_xinfo`, `foreign_keys`, `journal_mode`, `synchronous`,
+`user_version`, `schema_version`, `application_id`, `page_size`, `page_count`,
+`freelist_count`, `encoding`, `integrity_check`, and `compile_options` are also
+available. SQ12 adds write-side setters for `user_version`, `application_id`,
+`journal_mode`, `synchronous`, and `foreign_keys`. Other `PRAGMA` names fail
+closed with SQLSTATE `0A000`.
+
+SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.py`.
+`POST /query` and `POST /execute` always use the SQLite grammar, accept
+`{"sql": "...", "params": [...]}`, and return the D1 envelope
+`{"success", "errors", "messages", "result"}`. Each result page carries
+`results` as objects and `meta` with `changed_db`, `changes`, `last_row_id`,
+`rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
+`/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
+reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
+parser. Transaction statements (`BEGIN`, `COMMIT`, `SAVEPOINT`) and
+`ATTACH`/`DETACH` are still rejected on the D1 endpoint. Mycelium keys are text,
+so `meta.last_row_id` is the written key string rather than SQLite's integer
+rowid. A JSON array body is
+a D1 batch of up to 100 statements. SQ7 executes the whole batch in one
+transaction: every statement commits together or rolls back on the first
+failure, and later statements see earlier writes. DDL is accepted only as a
+single statement; a batch that contains DDL fails with `0A000` rather than
+claiming atomicity. The D1 receipt is 11/11.
+
+SQ5 adds SQLite dynamic type affinity.
+`mycelium_ext/adapters/sql/sqlite/affinity.py` applies the INTEGER, REAL, TEXT, BLOB, and NUMERIC
+affinity rules, including lossless integer conversion and text that stays text
+when it is not numeric. The declared type is preserved in
+`<database>.schema.json`, so `VARCHAR(255)` and `DECIMAL(10,2)` survive a
+reopen and appear in `PRAGMA table_info`. Comparisons apply the column
+affinity and order mixed storage classes as SQLite does; ordered range
+predicates fall back to an exact scan instead of a numeric payload-index
+pushdown. `EXPLAIN QUERY PLAN` returns the SQLite `id`, `parent`, `notused`,
+and `detail` columns. `RETURNING` is covered for `INSERT`, `UPDATE`, and
+`DELETE`.
+
+SQ8 adds read-only views. `CREATE VIEW [IF NOT EXISTS] name [(column, ...)] AS
+SELECT ...` stores the query in the schema sidecar, returns a `type = 'view'`
+row from `sqlite_master`/`sqlite_schema`, and supports nested views. `DROP VIEW
+[IF EXISTS]` removes the definition. A circular view fails closed, a view
+cannot be a write target, and `CREATE TEMP VIEW` stays in memory. D1 accepts
+view DDL as a single statement and rejects it in a batch.
+
+SQ9 adds single-statement triggers. `CREATE TRIGGER [IF NOT EXISTS] name
+[BEFORE|AFTER] {INSERT|UPDATE|DELETE} ON table [FOR EACH ROW] [WHEN ...] BEGIN
+<one INSERT, UPDATE, DELETE, or SELECT>; END` stores the definition in the
+schema sidecar, returns a `type = 'trigger'` row from `sqlite_master`, and
+supports `NEW`/`OLD` row references. `DROP TRIGGER [IF EXISTS]` removes it. A
+trigger does not recursively invoke itself; a `CREATE TEMP TRIGGER` stays in
+memory. D1 accepts trigger DDL as a single statement and rejects it in a batch.
+
+SQ10 adds the in-process `sql.embedded` connector. It opens a `MyceliumDB`,
+builds the shared `Catalog` and `Engine`, and exposes `execute`, `query`,
+`begin`, `commit`, `rollback`, and `transaction()` without HTTP. It uses the
+same schema, views, triggers, transactions, and one-writer lock; it does not
+read or write a SQLite file. `sqlite` aliases `sql.embedded`; `d1` remains the
+HTTP surface.
+
+```python
+from mycelium_ext.connectors import get_connector
+
+with get_connector("embedded").connect("vectors.npz", dim=8) as sql:
+    sql.execute("CREATE TABLE documents (id TEXT PRIMARY KEY, embedding BLOB)")
+    sql.execute(
+        "INSERT INTO documents (id, embedding) VALUES ('a', '[1,0,0,0,0,0,0,0]')"
+    )
+    print(sql.query("SELECT id FROM documents").rows)
+```
+
+`connect()` requires `dim` only when it creates a new database. A read-only
+session uses `readonly=True` and still rejects writes through the engine.
+
+SQ11 adds read-only `ATTACH DATABASE` over another Mycelium snapshot:
+
+```sql
+ATTACH DATABASE 'other.npz' AS other;
+SELECT d.id, o.name
+FROM documents AS d
+JOIN other.documents AS o ON d.id = o.id;
+PRAGMA database_list;
+SELECT type, name FROM other.sqlite_master;
+DETACH DATABASE other;
+```
+
+The attached database opens read-only, so `INSERT`, `UPDATE`, `DELETE`, and DDL
+against `other.*` fail with SQLSTATE `0A000`. `PRAGMA table_info(other.documents)`
+and `other.sqlite_master` resolve inside the attached schema. The path must be a
+Mycelium snapshot; `.sqlite` / `.sqlite3` paths, the primary path, reserved
+schema names, duplicate schema names, and missing or invalid files fail closed.
+D1 and the stateless HTTP query endpoint reject `ATTACH`; use the in-process
+connector for it. Attached views are rejected with `0A000` rather than resolved
+against the wrong catalog. The attached handles close on `DETACH` and on session
+close.
+
+SQ12 adds durable documented `PRAGMA` setters:
+
+```sql
+PRAGMA user_version = 7;
+PRAGMA application_id = 12345;
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA foreign_keys = ON;
+```
+
+`user_version`, `application_id`, and `journal_mode` persist in
+`<database>.pragma.json` and survive a reopen. The setters validate their
+inputs, return the new `journal_mode` as a row, and reject read-only stores
+(`25006`), transactions (`0A000`), and attached schemas (`0A000`).
+`synchronous` and `foreign_keys` stay connection-local, matching SQLite.
+The `synchronous` value is held per engine, but the underlying `store.fsync`
+switch is shared by the database, so two engines do not get independent fsync
+policies. `schema_version` and the other catalog PRAGMAs stay read-only.
+
+SQ13-SQ16 make the settings functional:
+
+- `synchronous = OFF|NORMAL|FULL|EXTRA` maps to `store.fsync`. `OFF` requires
+  `MYCELIUM_SQL_ALLOW_UNSAFE_FSYNC=1`; `NORMAL` is conservative because
+  Mycelium has one durability switch.
+- `journal_mode = wal` keeps the append/replay WAL and disables snapshot-on-
+  write. `delete`, `memory`, and `off` flush and remove the WAL;
+  `truncate` and `persist` flush and leave a zero-byte WAL marker. All
+  non-`wal` modes use atomic snapshot-on-write.
+- Foreign-key DDL is parsed, persisted, and enforced on `INSERT`, `UPDATE`, and
+  `DELETE`. `PRAGMA foreign_key_list(table)` returns SQLite-shaped rows and
+  `PRAGMA foreign_key_check[(table)]` reports orphan rows without writing.
+- Multiple tables share one snapshot through per-table key prefixes, which is
+  what makes cross-table foreign keys possible.
+
+```sql
+CREATE TABLE parents (
+    id TEXT PRIMARY KEY,
+    name TEXT
+);
+
+CREATE TABLE children (
+    id TEXT PRIMARY KEY,
+    parent TEXT REFERENCES parents(id) ON DELETE CASCADE,
+    name TEXT
+);
+
+PRAGMA foreign_keys = ON;
+INSERT INTO parents (id, name) VALUES ('p', 'Parent');
+INSERT INTO children (id, parent, name) VALUES ('c', 'p', 'Child');
+DELETE FROM parents WHERE id = 'p';  -- cascades to children
+PRAGMA foreign_key_check;
+```
+
+Supported actions are `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
+`SET DEFAULT`; `SET DEFAULT` uses the declared column default, or `NULL` when
+none exists. `ON UPDATE` actions run when a parent primary key changes.
+`DEFERRABLE INITIALLY DEFERRED` constraints are checked at `COMMIT`;
+`INITIALLY IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A
+foreign key must target the parent primary key, and a missing parent table
+fails closed. Self-referential `ON UPDATE` actions fail closed. `MATCH` is
+parsed and ignored, matching SQLite's own behavior.
+
+Composite keys use a structured storage key, not concatenated text. The hidden
+key is `\x1e` plus a compact JSON array of typed components
+(`["s", ...]`, `["i", ...]`, `["f", ...]`, `["b", ...]`, `["x", ...]`,
+`["n"]`), so a value containing the table separator cannot collide with
+another row. The primary-key columns remain in the payload and are projected
+back on read. `INSERT`, `UPDATE`, `DELETE`, `ON CONFLICT`, `rowid` display,
+`PRAGMA table_info` ordinals, and `PRAGMA foreign_key_list` all understand the
+composite key:
+
+```sql
+CREATE TABLE parts (
+    sku TEXT,
+    region TEXT,
+    name TEXT,
+    PRIMARY KEY (sku, region)
+);
+
+CREATE TABLE shipments (
+    id TEXT PRIMARY KEY,
+    sku TEXT,
+    region TEXT,
+    FOREIGN KEY (sku, region) REFERENCES parts(sku, region)
+        ON DELETE CASCADE ON UPDATE CASCADE
+);
+```
+
+Composite primary keys reject `AUTOINCREMENT` and any missing key component
+with `23502`. Duplicate composite keys fail with `23505`. A composite foreign
+key must name every parent primary-key column in the same order; a shorter,
+longer, or reordered target fails with `0A000`.
+
+`ATTACH DATABASE` opens another Mycelium snapshot read-write. DML and DDL work
+through the schema prefix, but attached writes are rejected inside a
+transaction and do not share an atomic commit with the primary database.
+Attached views and triggers fail closed.
+
+PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
+accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
+See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
+`labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
+`labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
+`labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
+`labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
+`labs/reports/SQ11_ATTACH_DATABASE.md`,
+`labs/reports/SQ12_PRAGMA_SETTERS.md`,
+`labs/reports/SQ13_PRAGMA_SEMANTICS.md`,
+`labs/reports/SQ20_COMPOSITE_KEYS.md`, and
+`labs/reports/C8_SQL_COMPLETION.md`. The durable PRAGMA/FK contract is
+`labs/PRD_SQLITE_PRAGMAS.md`.
+
+
+## Connectors, adapters, and `/srv`
+
+The engine-side boundary is explicit and SQL is one family inside it. The old
+`mycelium/sql/` package is retired; `python -m mycelium.sql` is now
+`python -m mycelium_ext.connectors.sql`. The core `mycelium` package never
+imports `mycelium_ext`; SQL is optional at runtime.
+
+- `mycelium_ext/adapters/` owns the generic `Adapter` contract, the registry, and
+  family registration. `adapters/sql/` owns PostgreSQL, MySQL, and SQLite
+  dialect semantics plus the shared SQL family implementation: `dialect.py`,
+  `types.py`, `parser.py`, `planner.py`, `catalog.py`, and `executor.py`.
+  SQLite affinity lives at `adapters/sql/sqlite/affinity.py`.
+- `mycelium_ext/connectors/` owns the generic `Connector`, `Principal`, `Binding`,
+  `Session`, and `ConnectorSpec` contracts. `connectors/sql/` owns
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, and `sql.embedded`; the packet
+  implementations live in `pgwire_server.py` and `mysql_wire_server.py`,
+  `embedded.py` owns the in-process connector, and `__main__.py` is the SQL
+  runner. `connectors/http_api.py` is the
+  adapter-agnostic `http.api` surface. The D1 `/query` and `/execute` handlers
+  live in `connectors/sql/d1_http.py` and are mixed into the HTTP handler.
+- Canonical ids are namespaced: `sql.postgres`, `sql.mysql`, `sql.sqlite`,
+  `sql.pgwire`, `sql.mysql_wire`, `sql.d1_http`, `sql.embedded`, and `http.api`.
+  Short aliases such as `postgres`, `pgwire`, `d1`, `embedded`, `local`, and
+  `http` remain available; `sqlite` now aliases `sql.embedded`.
+- `mycelium_ext/srv/` owns the typed sidecar contract. `SrvRegistry` is a closed
+  function registry; `builtin_registry()` exposes `echo`, `l2_topk`, and
+  store-bound `count`/`store_stats`. Reserved names such as `eval` and `exec`
+  are never callable.
+- `srv/` is the process contract and language implementations. The Python Vant
+  sidecar remains the compatibility path and now serves `/call`; the Vant
+  connector adds `callAsync()`, and `srv/julia/` is the optional second-runtime
+  spike with the same `l2_topk` golden vector.
+
+The registry receipt is `labs/data/connector_matrix.json`:
+
+```bash
+python -m experiments.connector_matrix
+python -m experiments.connector_matrix --check
+```
+
+Supported pairs are `sql.pgwire` x `sql.postgres`,
+`sql.mysql_wire` x `sql.mysql`, `sql.d1_http` x `sql.sqlite`,
+`sql.embedded` x `sql.sqlite`, and `http.api` x all three adapters. The
+`sqlite_file` file-format connector remains out of scope; `sql.embedded` is
+in-process SQLite dialect over Mycelium snapshots. See
+`labs/PRD_CONNECTORS.md` and `srv/CONTRACT.md`. The extension contracts are in
+[Extension contracts](/mycelium/extensions), [Adapters](/mycelium/adapters),
+[Connectors](/mycelium/connectors), and [`/srv` and EFI](/mycelium/srv).

@@ -1225,5 +1225,47 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(body["top_k"], 1000)
 
 
+    # -- EFI: typed sidecar functions ---------------------------------
+
+    def test_efi_health_and_typed_call(self):
+        status, body = _request(self.base + "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["srv_contract"], 1)
+        self.assertEqual(
+            [item["name"] for item in body["functions"]],
+            ["count", "echo", "l2_topk", "store_stats"],
+        )
+
+        status, body = _request(
+            self.base + "/call",
+            "POST",
+            {
+                "function": "l2_topk",
+                "args": {
+                    "query": [0, 0],
+                    "rows": [[1, 0], [0, 2]],
+                    "k": 2,
+                },
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["result"]["indices"], [0, 1])
+        self.assertEqual(body["result"]["distances"], [1.0, 4.0])
+
+    def test_efi_rejects_eval_and_unknown_function(self):
+        status, body = _request_status(
+            self.base + "/call", "POST", {"function": "eval", "args": {}}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(body["code"], "EFI_FORBIDDEN")
+
+        status, body = _request_status(
+            self.base + "/call", "POST", {"function": "missing", "args": {}}
+        )
+        self.assertEqual(status, 404)
+        self.assertEqual(body["code"], "EFI_NOT_FOUND")
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

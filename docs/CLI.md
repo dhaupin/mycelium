@@ -11,7 +11,9 @@ description: "python -m mycelium and the installed mycelium console script expos
 local database without importing `experiments/`, `web/`, or `web/functions/`.
 The local database commands are a thin shell over `MyceliumDB` and make no
 network calls. The same binary also exposes opt-in network surfaces:
-`serve-http`, `remote-info`, and `replicate --target-url`.
+`serve-http`, `remote-info`, and `replicate --target-url`. `serve-http` imports
+the optional `mycelium_ext` package only when the command runs; importing
+`mycelium.cli` does not load extension code.
 
 ## Install and run
 
