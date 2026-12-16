@@ -445,7 +445,7 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C6 | Supabase-style HTTP stage 2 | not started: the generic JSON HTTP API exists, but it is not the Supabase/PostgREST contract |
 | C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 21-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
-| C7c | SQLite/D1 lane | done: 48/48 corpus, D1 HTTP 11/11, SQ0-SQ20 complete in `PRD_SQLITE.md` |
+| C7c | SQLite/D1 lane | done: 48/48 corpus, D1 HTTP 16/16, SQ0-SQ20 complete in `PRD_SQLITE.md` |
 | C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 83/83, MySQL 21/21, SQLite 48/48; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
 
 ## Open questions
@@ -496,7 +496,7 @@ python -m experiments.sql_corpus --dialect sqlite
 python -m experiments.sqlite_corpus
 # sqlite SQ0: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
-# sqlite D1 HTTP: 11/11 passed, 0 failed
+# sqlite D1 HTTP: 16/16 passed, 0 failed
 ```
 
 C7c and C8 are closed. Do not advertise MySQL protocol support beyond the

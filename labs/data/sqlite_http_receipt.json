@@ -65,15 +65,45 @@
       "http": 400,
       "name": "unknown-table",
       "status": "pass"
+    },
+    {
+      "detail": "D1 rejects an orphan child row",
+      "http": 400,
+      "name": "foreign-key-reject",
+      "status": "pass"
+    },
+    {
+      "detail": "D1 batch inherits connection-local FK enforcement",
+      "http": 400,
+      "name": "foreign-key-batch",
+      "status": "pass"
+    },
+    {
+      "detail": "rejected D1 FK batch leaves no partial child row",
+      "http": 200,
+      "name": "foreign-key-rollback",
+      "status": "pass"
+    },
+    {
+      "detail": "parent delete cascades through D1",
+      "http": 200,
+      "name": "foreign-key-cascade",
+      "status": "pass"
+    },
+    {
+      "detail": "PRAGMA foreign_key_check is clean after D1 cascade",
+      "http": 200,
+      "name": "foreign-key-check",
+      "status": "pass"
     }
   ],
-  "elapsed_ms": 525.278,
+  "elapsed_ms": 667.549,
   "endpoints": {
     "execute": "/execute",
     "query": "/query"
   },
   "failed": 0,
   "format": "mycelium-sqlite-http@1",
-  "generated_at": "2026-12-16T03:35:11+00:00",
-  "passed": 11
+  "generated_at": "2026-12-16T07:41:19+00:00",
+  "passed": 16
 }

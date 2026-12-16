@@ -75,13 +75,14 @@ supports `?` parameters, `LIMIT offset, count`, `CASE`, `typeof`,
 savepoints, `sqlite_master`, `rowid`, `last_insert_rowid()`, `changes()`, and
 the documented `PRAGMA` set. The D1-style `POST /query` and
 `POST /execute` endpoints are live in `mycelium_ext/connectors/http_api_server.py`; their receipt is
-`labs/data/sqlite_http_receipt.json` (11/11). SQ5 adds dynamic affinity,
-SQLite-shaped `EXPLAIN QUERY PLAN`, and `RETURNING` coverage; SQ7 makes D1
-batches atomic, views and triggers are supported, `sql.embedded` provides the
-in-process connector, and `ATTACH DATABASE` exposes another Mycelium snapshot
-read-only. SQ12 adds durable documented `PRAGMA` setters; SQ13-SQ16 make
+`labs/data/sqlite_http_receipt.json` (16/16, including multi-table foreign
+keys). SQ5 adds dynamic affinity, SQLite-shaped `EXPLAIN QUERY PLAN`, and
+`RETURNING` coverage; SQ7 makes D1 batches atomic, views and triggers are supported,
+`sql.embedded` provides the in-process connector, and `ATTACH DATABASE` reads
+and writes another Mycelium snapshot. SQ12 adds durable documented `PRAGMA`
+setters; SQ13-SQ16 make
 `journal_mode`, `synchronous`, and `foreign_keys` functional and add
-multi-table storage for foreign keys. The plan carries 0 planned features, 16
+multi-table storage for foreign keys. The plan carries 0 planned features, 17
 implemented features, and 5 non-goals.
 
 The site and docs cutover is complete: coreforge 1.7.0 builds 27 routes from

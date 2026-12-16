@@ -106,7 +106,8 @@ Supported actions: `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`, and
 `SET DEFAULT`. `SET DEFAULT` assigns the declared column default when one
 exists, otherwise `NULL`. Column defaults are literal values (`NULL`, strings,
 numbers, and booleans); expression defaults fail closed. `MATCH` is parsed and
-ignored. Composite foreign keys still fail closed with SQLSTATE `0A000`.
+ignored. Composite foreign keys are supported when they name every parent
+primary-key column in order (SQ20).
 
 `DEFERRABLE INITIALLY DEFERRED` is checked at `COMMIT`. `DEFERRABLE INITIALLY
 IMMEDIATE` and `NOT DEFERRABLE` are checked at statement end. A deferred
@@ -130,6 +131,9 @@ Enforcement points:
   enforcement is off. Columns are `table`, `rowid`, `parent`, and `fkid`.
 - `PRAGMA foreign_key_list(table)`: returns SQLite-shaped rows with
   `id`, `seq`, `table`, `from`, `to`, `on_update`, `on_delete`, and `match`.
+- D1 HTTP uses the server engine's connection-local `foreign_keys` value. A
+  D1 batch forks that engine and keeps the value, so enforcement and deferred
+  `COMMIT` checks apply inside the batch transaction.
 
 Limitations:
 
@@ -202,18 +206,24 @@ cross-table references, attached parents, `foreign_key_list`,
 `foreign_key_check`, `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`,
 `SET DEFAULT`, `ON UPDATE` actions, deferred commit checks, literal column
 defaults, `NOT NULL` conflicts, transaction visibility, rollback, composite
-keys, and fail-closed non-primary targets. The attach lane covers writable DML
-and DDL, transaction rejection, and fail-closed attached views/triggers.
+keys, fail-closed non-primary targets, and `Engine.fork()` preserving
+connection-local PRAGMAs. The attach lane covers writable DML
+and DDL, transaction rejection, and fail-closed attached views/triggers. The
+D1 lane covers multi-table FK DDL, single-statement and batch enforcement,
+batch rollback, cascade delete, and `foreign_key_check` over `/query` and
+`/execute` (`tests/test_sqlite_http.py`, 16-check receipt).
 
 ## Evidence
 
 - `tests/test_sqlite_pragmas.py`: 11 passed.
-- `tests/test_sqlite_foreign_keys.py`: 24 passed.
+- `tests/test_sqlite_foreign_keys.py`: 26 passed.
 - `tests/test_sqlite_attach.py`: 14 passed.
 - `tests/test_sqlite_ddl.py`: 10 passed.
+- `tests/test_sqlite_http.py`: 13 passed, including multi-table FK enforcement.
 - `tests/test_sqlite_composite_keys.py`: 7 passed.
-- Focused SQL suite: 97 passed.
-- Full Python suite: 1271 passed.
+- Focused SQL suite: 73 passed (five SQLite/SQL test files).
+- Full Python suite: 1271 passed before T210; run the full suite for the current
+  tree.
 - SQLite corpus: 48/48 after changing the old "requires vector" case to
   "requires primary key".
 - SQLite plan: 48 cases, 129 steps, 0 planned, 17 implemented, 5 unsupported.
@@ -233,8 +243,8 @@ and DDL, transaction rejection, and fail-closed attached views/triggers.
 - `sql/corpus/sqlite/corpus.json`: old vector-required case now checks the
   primary-key requirement.
 - `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py`,
-  `tests/test_sqlite_ddl.py`, `tests/test_sql_completion.py`,
-  `tests/test_sql_c4.py`.
+  `tests/test_sqlite_http.py`, `tests/test_sqlite_ddl.py`,
+  `tests/test_sql_completion.py`, `tests/test_sql_c4.py`.
 
 ## Tracker reconciliation
 
@@ -258,7 +268,10 @@ The session tracker held eight items. Logical mapping:
    schema v3, a `\x1e` typed JSON storage key, v1/v2 read compatibility, and
    composite FK actions. Tests: `tests/test_sqlite_composite_keys.py`.
 2. Decide whether `INSERT OR REPLACE` should run parent-side delete actions.
-3. Add a D1/HTTP test that opens a multi-table schema and exercises a FK.
+3. ~~Add a D1/HTTP test that opens a multi-table schema and exercises a FK.~~
+   Done in T210: a D1 batch keeps connection-local `foreign_keys`; the test
+   covers multi-table FK DDL, enforcement, atomic rollback, cascade delete, and
+   `foreign_key_check`. Tests: `tests/test_sqlite_http.py`, receipt 16/16.
 4. Consider a `PRAGMA legacy_alter_table` no-op or rejection; do not silently
    accept it.
 5. Keep SQLite file-format and rollback-journal work out of this dialect lane.
