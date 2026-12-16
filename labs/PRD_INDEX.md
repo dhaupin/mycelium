@@ -29,17 +29,19 @@ goes into `DECISIONS.md`.
 | 2b | [PRD_CONNECTORS.md](PRD_CONNECTORS.md) | engine-level adapters, connectors, connector x adapter matrix, `/srv` and typed EFI bridges | AC1-AC13 implemented; SQL adapter behavior extraction done | PRD_COMPATIBILITY + PRD_SQLITE | next compatibility lane |
 | 3 | [PRD_RUNTIMES.md](PRD_RUNTIMES.md) | packaging, local/server/serverless read/browser/site operations, sharding | active; packaging, local/server, shards, and remote reads shipped | engine Phase 3 | browser product mode or writable serverless decision |
 | 3b | [PRD_SCALE.md](PRD_SCALE.md) | scale tiers, external benchmarks, p99/QPS, reliability gates | active; S0-S6 first slices measured | S0-S6 | 24 h soak on a durable host; S7 pilot |
-| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active (feature 0 shipped) | engine Phase 2/3 | next feature review |
+| 4 | [PRD_FEATURES.md](PRD_FEATURES.md) | differentiated features | active; public/private lanes, MYCS4, query budgets, branches, community dogfood, and browser arena shipped | engine Phase 2/3 | next feature review |
 | 5 | [PRD_SERVERLESS_WRITES.md](PRD_SERVERLESS_WRITES.md) | managed single-writer serverless writes | proposed; decisions needed | runtimes + engine | S0 decisions |
 | 6 | [PRD_SQLITE.md](PRD_SQLITE.md) | SQLite dialect and D1-style HTTP, active pipeline lane | active; SQ0-SQ22 done; 51/51 corpus passes; D1 HTTP and in-process connectors live; functional PRAGMA/FK semantics and composite keys; 0 planned / 21 implemented / 5 non-goals | shared SQL core | no active SQLite gate; contract in [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md) |
 
 ## Current next action
 
-T217-T219 close the release lane; T220-T223 close the SQL compatibility lane.
-T220 adds shared schema migration, T221 grows the MySQL corpus to 81 cases,
-T222 serves the PostgREST-style read slice, and T223 adds unsupported
-manifests, 14 shared cross-dialect cases, and `EXPLAIN` snapshots. No SQL
-compatibility gate is open; the next lane comes from `PRD_INDEX.md`.
+T217-T219 closed the release lane; T220-T223 closed the SQL compatibility lane.
+T224 opened T42/T52 roster collection at issue #119, and T225 recorded a
+single-maintainer decision to keep 6+5. T226 adds the optional graph lane,
+batch search, and larger IVF lists. T227 adds the chained GitHub-hosted 24-hour
+soak workflow, and T228 is the in-progress 24-hour soak gate run (`49800274737`).
+No SQL compatibility gate is open; the next product gate is the completed
+24-hour soak receipt and the S7 site/operations pilot.
 
 **The current release is tagged (T163).** The tag is pushed at `a92c88e`;
 release run `49229716769` is green; npm, PyPI, native PyPI (four wheels), and
@@ -48,16 +50,16 @@ confirmations, T166 closes 1M service tuning, T210 closes the D1/HTTP
 multi-table foreign-key gap, and T211 records a true SIFT 10M probe. The
 bootstrap upload stays untagged.
 
-The next product gate is the durable-host 24-hour soak. T42/T52 recorded a
+The next product gate is the completed 24-hour soak receipt (T228). T42/T52 recorded a
 single-maintainer decision on 2026-12-16: keep packed-residual-e8 6+5. There is
 no real roster and no community ballot; `binding` is true for that maintainer
 decision, not for a vote. The C1 store still runs roster, proposals, ballots,
 and receipts on MyceliumDB and exports a read-only `MYCS3` snapshot. Issue #119
 stays open for a future four-seat vote.
 
-SQL lane order: T220 schema-migration parity, T221 MySQL corpus expansion,
-T222 PostgREST-style stage-2 read slice, then T223 unsupported manifests and
-cross-dialect conformance. C6 is decided; Supabase platform parity is deferred.
+T220-T223 are done: shared schema migration, MySQL corpus expansion, the
+PostgREST-style read slice, and unsupported manifests with cross-dialect
+conformance. C6 is decided; Supabase platform parity is deferred.
 
 C5 is done: pgwire connections now support `BEGIN`/`COMMIT`/`ROLLBACK`,
 savepoints, staged reads, abort status, and exact transaction-local vector
@@ -94,7 +96,7 @@ keys). SQ5 adds dynamic affinity, SQLite-shaped `EXPLAIN QUERY PLAN`, and
 and writes another Mycelium snapshot. SQ12 adds durable documented `PRAGMA`
 setters; SQ13-SQ16 make
 `journal_mode`, `synchronous`, and `foreign_keys` functional and add
-multi-table storage for foreign keys. The plan carries 0 planned features, 17
+multi-table storage for foreign keys. The plan carries 0 planned features, 21
 implemented features, and 5 non-goals.
 
 The site and docs cutover is complete: coreforge 1.8.1 builds 27 routes from
@@ -105,8 +107,7 @@ remains open.
 
 The scale contract is in [PRD_SCALE.md](PRD_SCALE.md). S0-S6 have measured
 first slices, including FAISS, pgvector, and Qdrant baselines and 1M/10M
-receipts. The 24-hour soak and S7 site/operations pilot still need a durable
-host and a real pilot. Do not turn a named-corpus receipt into a universal
+receipts. The 24-hour soak receipt (T228) and S7 site/operations pilot remain open. Do not turn a named-corpus receipt into a universal
 million-scale, competitor-parity, or safety-certification claim.
 
 B1 is shipped: `/bench` runs fixed local workloads and opt-in aggregate field

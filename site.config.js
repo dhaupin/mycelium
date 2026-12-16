@@ -266,7 +266,7 @@ export default {
       meta: {
         title: 'Community store | mycelium',
         description:
-          'A read-only MYCS3 snapshot generated from MyceliumDB: roster, proposal, evidence, and receipt records, with no invented votes.',
+          'A read-only MYCS3 snapshot generated from MyceliumDB: proposal, evidence, decision, and receipt records, with no invented votes.',
       },
     },
     {
@@ -306,7 +306,7 @@ export default {
       meta: {
         title: 'Penrose tiling | mycelium',
         description:
-          'A Penrose pentagrid: 4,293 rhombi with five-fold symmetry and the golden ratio, rendered in an interactive 2D canvas.',
+          'A Penrose pentagrid: 4,293 rhombi with five-fold symmetry and a thick/thin ratio near the golden ratio, rendered in an interactive 2D canvas.',
       },
     },
     {
@@ -316,7 +316,7 @@ export default {
       meta: {
         title: 'Duoprisms in 4D | mycelium',
         description:
-          'Interactive 4D duoprism viewers: the {5}x{12} at three rotations, with the vertex intersection each one shares with the 600-cell.',
+          'Interactive 4D duoprism viewers: half-step and generic rotations of the {5}x{12} duoprism, with their convex intersections and a 600-cell comparison.',
       },
     },
     {
@@ -394,7 +394,7 @@ export default {
       priority: '0.6',
       changefreq: 'monthly',
       meta: {
-        title: 'Style guide - every primitive the shell ships',
+        title: 'Style guide - every primitive the shell ships | mycelium',
         description:
           'Color, type, forms, feedback, overlays, media, tooltips, and icons on one page: the theme as a contract you can look at.',
       },

@@ -41,7 +41,7 @@ Start here:
 6. `labs/data/` holds small committed reports the site can read without
    rerunning a download.
 
-## Current state (2026-12-14)
+## Current state (2026-12-16)
 
 - D4 quantizer: exact decoder, integer keys, 24-cell Voronoi cell.
 - D4 4D index: 99.7% recall@10 at 8.8% candidates on synthetic data, 2-3x
@@ -91,20 +91,23 @@ Start here:
 - Lane visibility: public/private scope on `LaneSpec`, `SearchSpec` identity,
   `lane_visibility` in local/MYCS3/shard manifests, export gate; Python/edge
   canonical parity. `SearchSpec` is not a runtime query planner yet.
-- Promotion dry run: 13 keep / 11 promote, advisory; binding gates are next.
+- Promotion: T225 records a maintainer decision to keep 6+5; no community
+  ballot or fake roster exists; the default lane is unchanged.
 - Browser lab: 56 lanes, 1-1000 runs; 5 runs in 1.85 s; no upload path.
 - Community store: 26 records in MyceliumDB, public `MYCS3` + pointer +
   receipt, `/community`; roster and votes empty; decision record included.
 - Browser arena: six fixed workloads at 1k/10k/100k/1M, `/bench`, typed 512 MiB
   gate, committed 1k field example.
-- Main-thread tasks through T166 are done. T10 remains an open research fork;
-  T11 closed negative. C1 shipped the community store and `/community`; B1
-  shipped `/bench`. T42/T52 still need a real roster and real votes before
-  collection opens.
+- Main-thread tasks through T228 are recorded; T228 is the in-progress
+  24-hour soak gate run. T10 remains an open research fork; T11 closed
+  negative. C1 shipped the community store and `/community`; B1 shipped
+  `/bench`. T42/T52 recorded a maintainer decision to keep 6+5; issue #119
+  stays open for a future four-seat vote.
 - Release lane: the current release is tagged and live on npm, PyPI, PyPI
   native (four wheels), and crates.io. T161 creates the GitHub Release object; T162
   verifies the served artifacts by hash; T163 was the first live exercise of
-  both jobs. Next is the durable-host 24-hour soak.
+  both jobs. The 24-hour soak gate run is in progress (T228); the S7
+  site/operations pilot remains open.
 - Site/docs: coreforge 1.8.1 builds 27 routes from `site.config.js` +
   `web/src` + `web/public`; `web/dist` is generated and ignored. Docs deploy to
   `https://docs.creadev.org/mycelium`.
@@ -116,4 +119,4 @@ Start here:
 - Codec-search framing: `labs/CODEC_SEARCH.md`.
 - Runtime family extended with a site/operations profile for on-prem and
   factory-floor deployments; scale, benchmarking, and reliability contract
-  drafted in `labs/PRD_SCALE.md`. No million-scale claim yet.
+  drafted in `labs/PRD_SCALE.md`. No universal million-scale claim yet.

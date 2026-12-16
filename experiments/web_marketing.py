@@ -1,8 +1,9 @@
-"""Marketing and onboarding copy for the committed static site.
+"""Legacy marketing and onboarding copy for the committed static site.
 
-The site is generated, not hand-edited. These bodies are intentionally plain
-HTML so ``experiments/build_web.py`` can keep one page shell, one stylesheet,
-and one set of canonical/OG/sitemap rules for every route.
+The current public site is the coreforge React app under ``web/src``. These
+plain HTML bodies remain for ``experiments/build_web.py`` and the legacy
+static build/tests; keep them accurate without treating them as the live React
+source.
 """
 
 from __future__ import annotations
@@ -126,7 +127,7 @@ the vocabulary, defaults, and on-ramp do.</p>
 <p class="lead">A 60-second smoke, a 24-hour soak, or a SIFT 100k/1M profile
 all use one command and a durable receipt. Opt in to data-only lane solves
 while you test if you want to contribute to the frontier.</p>
-<p><a class="btn" href="/audit">Open the community audit ladder</a></p>
+<p><a class="btn" href="https://docs.creadev.org/mycelium/audit">Open the community audit ladder</a></p>
 
 <h2>Proof, not vibes</h2>
 <p class="lead">The public holdout is 20 Newsgroups LSA. Recall is against exact
@@ -207,8 +208,8 @@ browser lab, and site build.</p>
 </div>
 
 <h2>From a checkout</h2>
-<p>Clone when you want the research tree, runnable examples, and the generated
-site source:</p>
+<p>Clone when you want the research tree, runnable examples, and the site
+source:</p>
 <pre><code>git clone https://github.com/dhaupin/mycelium.git
 cd mycelium
 pip install -e ".[dev,plot,experiments]"
@@ -282,8 +283,8 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
   <article class="card"><div class="bar" style="background:#7ef0b2"></div>
     <h3>Compact</h3><p>A code-only snapshot is a fraction of float32 storage.</p></article>
   <article class="card"><div class="bar" style="background:#6ab7ff"></div>
-    <h3>Exact enough</h3><p>The decoded vector reranks candidates, so search
-    returns real neighbours, not approximate labels.</p></article>
+    <h3>Decoded rerank</h3><p>The decoded vector reranks candidates, so search
+    uses the stored code rather than a second full-precision copy.</p></article>
   <article class="card"><div class="bar" style="background:#ffbf69"></div>
     <h3>Portable</h3><p>One checksummed file moves between Python and Node.</p></article>
   <article class="card"><div class="bar" style="background:#c6a2ff"></div>
@@ -301,7 +302,7 @@ with MyceliumDB.open("notes.npz", dim=64, compact=True) as db:
 <h2>Help test it while you use it</h2>
 <p>Run the 60-second soak on your laptop, or opt in to a few data-only lane
 solves. Nothing uploads automatically, and the commands work offline.</p>
-<p><a class="btn ghost" href="/audit">Run a community audit</a></p>
+<p><a class="btn ghost" href="https://docs.creadev.org/mycelium/audit">Run a community audit</a></p>
 
 <h2>When you outgrow the default</h2>
 <p>The developer lane exposes the codec registry, the <code>MYCS3</code> and
@@ -357,7 +358,7 @@ mycelium-db search demo.mycs --vector "[0.1, 0.2, ...]" --k 5 --json</code></pre
 <tr><td><code>MYCS3</code></td><td>magic, compressed manifest, codes, and a
 SHA-256 checksum over the body.</td></tr>
 <tr><td><code>MYCD3</code></td><td>append-only puts and tombstones with a CRC32
-per journal.</td></tr>
+per record.</td></tr>
 <tr><td>codec manifest</td><td>codec id, dimension, bits, block count, fitted
 center/scale, and code width.</td></tr>
 <tr><td>portable shards</td><td>relative filenames, per-shard SHA-256, and a
@@ -379,7 +380,7 @@ visibility. A private lane stays local until <code>mycelium export ...
 output is bytes per code, MSE, recall, and latency. The public leaderboard keeps
 the Pareto frontier and the negative results.</p>
 <p><a class="btn" href="/lanes">Open the lane leaderboard</a>
-<a class="btn ghost" href="/audit">Run a community audit</a></p>
+<a class="btn ghost" href="https://docs.creadev.org/mycelium/audit">Run a community audit</a></p>
 
 <h2>What can change without rewriting bytes</h2>
 <ul>
@@ -431,6 +432,7 @@ before a result is reported.</p>
 <tr><td><code>0</code></td><td>success</td></tr>
 <tr><td><code>2</code></td><td>usage or validation error</td></tr>
 <tr><td><code>3</code></td><td>missing path or key</td></tr>
+<tr><td><code>4</code></td><td>locked or conflict</td></tr>
 <tr><td><code>5</code></td><td>integrity or verification failure</td></tr>
 </table>
 <p>Errors are machine-readable and include a remediation hint where the
@@ -457,7 +459,7 @@ command can offer one. A missing key is not a crash.</p>
 </ul>
 <p>The opt-in audit runner follows the same rule: no background upload, no
 network in the local path, and a receipt for every run.</p>
-<p><a class="btn ghost" href="/audit">Run a community audit</a></p>
+<p><a class="btn ghost" href="https://docs.creadev.org/mycelium/audit">Run a community audit</a></p>
 
 <h2>Agent-friendly surfaces</h2>
 <pre><code>mycelium --json stats demo.npz
@@ -537,8 +539,9 @@ were tested.</p>
 def releases_body() -> str:
     return """
 <h1>Releases.</h1>
-<p class="lead">The release ledger is generated from <code>CHANGELOG.md</code>
-and the public registries, so it always shows the current versions.</p>
+<p class="lead">The release ledger on the main site is generated from
+<code>CHANGELOG.md</code> and the public registries, so it shows the current
+versions. The links below go to the live projects.</p>
 
 <div class="grid">
   <a class="card" href="https://www.npmjs.com/package/mycelium-db">
@@ -549,14 +552,14 @@ and the public registries, so it always shows the current versions.</p>
   <a class="card" href="https://pypi.org/project/mycelium-db/">
     <div class="bar" style="background:#6ab7ff"></div>
     <h3>PyPI</h3>
-    <p><code>mycelium-db</code><br>Wheel and sdist with integrity
-    bundles.</p>
+    <p><code>mycelium-db</code><br>Wheel and sdist with provenance
+    attestations.</p>
   </a>
   <a class="card" href="https://pypi.org/project/mycelium-db-native/">
     <div class="bar" style="background:#7ef0b2"></div>
     <h3>Native PyPI</h3>
-    <p><code>mycelium-db-native</code><br>Linux, macOS, and Windows
-    wheels.</p>
+    <p><code>mycelium-db-native</code><br>Linux x86_64 and aarch64, macOS
+    arm64, and Windows x86_64 wheels.</p>
   </a>
   <a class="card" href="https://crates.io/crates/mycelium-db">
     <div class="bar" style="background:#c6a2ff"></div>
@@ -567,8 +570,8 @@ and the public registries, so it always shows the current versions.</p>
 </div>
 
 <h2>Release ledger</h2>
-<p>Versions and provenance are read from the public registries by the release
-ledger. Historical notes stay in
+<p>The generated release ledger reads versions and provenance from the public
+registries. Historical notes stay in
 <a href="https://github.com/dhaupin/mycelium/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>
 
 <h2>Verify a release</h2>

@@ -50,9 +50,10 @@ they never guess a decoder. New lanes get a new codec id and a new DB/collection
 rather than silently changing an existing one. The registry and its promotion
 bar are in [CODECS.md](/mycelium/codecs); `scalar-int8` is the first pilot.
 
-The Node reader currently implements E8 only. A new lane can either be ported to
-Node or read through the Python sidecar. That is a deployment choice, not a
-format lock-in.
+The Node reader implements `packed-residual-e8`, `packed-e8`, and `packed-d4`.
+It writes only the E8 codecs; D4 is read-only there. A new lane can either be
+ported to Node or read through the Python sidecar. That is a deployment choice,
+not a format lock-in.
 
 ## Public and private lanes
 

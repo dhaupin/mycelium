@@ -27,7 +27,7 @@ export default function Scale() {
           <p className="lede">
             S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out queries, and FAISS,
             pgvector, and Qdrant baselines tuned on a disjoint 200-query slice. This is evidence,
-            not a million-scale claim.
+            not a million-scale or SLO claim.
           </p>
           <div className="chips">
             <span className="chip">corpus SHA-256 dd6f0a6e...ca5984</span>
@@ -77,7 +77,7 @@ export default function Scale() {
             </article>
             <article className="card">
               <h3>What this is not</h3>
-              <p>No universal ranking, no managed service comparison, and no claim that one index wins on every corpus. The receipts are reproducible.</p>
+              <p>No universal ranking, no managed cloud service comparison, and no claim that one index wins on every corpus. The receipts are reproducible.</p>
             </article>
           </div>
         </div>

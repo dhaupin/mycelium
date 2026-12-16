@@ -189,7 +189,7 @@ shards, `nprobe` 1/2/4 reads 18.1/36.1/71.9% of snapshot bytes at recall
 
 Node has the same reader: `VectorShardedRemote` and `routeVectorShards()` in
 `integrations/vant/lib/mycelium-range.js`. It validates the portable manifest,
-routes the query, and reads only the probed shards. `ShardedDB.export_portable(
-format="mycs4")` writes the same per-shard format for key-hash shards.
-`ShardedDB.load_portable()` rejects MYCS4 on purpose; use `RemoteSnapshot` or
-`VectorShardedRemote` for the range path.
+routes the query, and reads only the probed shards.
+`ShardedDB.export_portable(format="mycs4")` writes the same per-shard format
+for key-hash shards. `ShardedDB.load_portable()` rejects MYCS4 on purpose; use
+`RemoteSnapshot` or `VectorShardedRemote` for the range path.

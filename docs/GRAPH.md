@@ -2,14 +2,15 @@
 permalink: graph
 layout: default
 title: "Optional graph lane"
-description: "HNSW graph search is an optional accelerator in Mycelium; the IVF lanes stay the default."
+description: "HNSW graph search is an optional accelerator in Mycelium; the default auto index stays flat or IVF."
 ---
 
 # Optional graph lane
 
-Mycelium's default indexes are IVF lanes. A graph lane is available as an
-optional accelerator for read-heavy collections where query latency matters
-more than snapshot bytes.
+Mycelium's default index is `auto`, which stays flat for small stores and uses
+IVF lanes for larger ones. A graph lane is available as an optional accelerator
+for read-heavy collections where query latency matters more than snapshot
+bytes.
 
 The graph lane wraps an HNSW graph from `faiss-cpu`. The base install does not
 import or require faiss:

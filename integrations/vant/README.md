@@ -20,7 +20,7 @@ integrations/vant/
     mycelium-snapshot.js             Node MYCS1/2/3, E8+D4 read, E8 base/residual write
     sharded-snapshot.js              read-only portable shard fanout
   bin/
-    mycelium-db.js                   inspect/search/scan/write/verify CLI
+    mycelium-db.js                   inspect/search/scan/write/verify/doctor CLI
   patches/
     0001-addbulk-connector.patch     legacy pinned-copy patch (upstream #708 fixed)
   demo/
@@ -42,8 +42,9 @@ const { MyceliumConnector } = require('mycelium-db/vant');
 const { MyceliumAdapter } = require('mycelium-db/vant/adapter');
 ```
 
-`npm pack` includes all four Vant files, and `scripts/check-npm-package.cjs`
-fails the publish if one is missing.
+`npm pack` includes the Vant connector, adapter, snapshot readers, payload
+helpers, and CLI; `scripts/check-npm-package.cjs` fails the publish if a
+required file is missing.
 
 ## Wire contract
 
@@ -52,10 +53,11 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | Endpoint | Body | Response |
 | --- | --- | --- |
 | `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"dim":384,"locked":true,"index":"flat","nprobe":null,...}` |
+| `POST /call` | `{"function":"l2_topk","args":{...}}` | `{"ok":true,"function":"l2_topk","result":{...}}` |
 | `POST /index` | `{"items":[{"id","vector","text","metadata"}]}` | `{"ok":true,"indexed":N,"count":N,...}` |
 | `POST /put` | `{"id","vector","text?","metadata?"}` | `{"ok":true,"count":N}` |
 | `POST /write-batch` | `{"ops":[{"op":"put",...},{"op":"delete","id"}]}` | `{"ok":true,"written":N,"deleted":N,"count":N}` |
-| `POST /compare-and-set` | `{"id","vector","expected":"<absent>"|{text,metadata}}` | `{"ok":true,"applied":true,"current":{...}}` |
+| `POST /compare-and-set` | `{"id","vector","expected":"<absent>" or {text,metadata}}` | `{"ok":true,"applied":true,"current":{...}}` |
 | `POST /update` | `{"id","vector?","payload?","merge_payload?"}` | `{"ok":true,"count":N}` |
 | `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[...],"top_k":5,"where?":{},"prefix?":"...","explain?":false}` | `{"ok":true,"top_k":5,"results":[...],"plan?":{"mode":"index","indexed":true,"candidate_count":N}}` |
@@ -64,6 +66,8 @@ Loopback-only, token-checked when `MYCELIUM_SIDECAR_TOKEN` is set.
 | `POST /delete-where` | `{"where?":{},"prefix?":"..."}` | `{"ok":true,"deleted":N}` |
 | `POST /delete-range` | `{"start":"...","end":"..."}` | `{"ok":true,"deleted":N}` |
 | `POST /flush` | `{}` | `{"ok":true,"count":N,"snapshot_mb":...}` |
+| `POST /verify` | `{}` | `{"ok":true,"count":N,"dim":384,"compact":true,"codes_ok":true,"snapshot":{...}}` |
+| `POST /backup` | `{"path":"/tmp/copy.npz"}` | `{"ok":true,"path":"/tmp/copy.npz","bytes":...,"count":N,"dim":384,"sha256":"..."}` |
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then exits |
 
@@ -479,8 +483,9 @@ to the local map or returning an empty result.
   and single-process writes can use the writable snapshot (T20). The sidecar
   remains the durable WAL/group-commit path for multi-process or crash-heavy
   writes.
-- Vant's `lib/geometry` is 3D icosahedral addressing; Mycelium is an 8D E8
+- Vant's `lib/geometry` is 3D icosahedral addressing; Mycelium is a D4/E8
   vector index. They compose: geometry gives stable addresses, Mycelium gives
   approximate nearest-neighbor lookup over the addressed content.
 - This is a prototype, not a Vant release. No Vant files were modified in this
-  repo; the connector/adapter are copied into Vant for a real install.
+  repo; use the npm package, or copy the connector/adapter into Vant for a
+  local install.

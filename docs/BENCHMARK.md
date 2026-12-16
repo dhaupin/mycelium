@@ -176,11 +176,14 @@ and license in `experiments/corpora.json` when the corpus is fetched.
 failure receipt instead of letting the OOM killer end the run. The 10M synthetic
 result is 0.994 recall@10, p50 1005 ms, 4.6 GB peak RSS, 1.85 GB snapshot, and
 832.7 s of shard build time (`labs/reports/S3_10M_NATIVE.md`). The 20k SIFT smoke
-is in `labs/reports/S3_STREAM.md`; the SIFT1M 10M corpus and a durable host are
-still needed for the SIFT gate. A laptop or small VM can run the 60-second soak and
-small slices, but not the 10M gate: the non-streaming 1M peak is 10.4 GB, while
-the streaming 10M synthetic build peaked at 4.6 GB with about 1.4 GB per shard
-worker. Use a 16-24 GB host with the native wheel for the gate.
+is in `labs/reports/S3_STREAM.md`. The true SIFT 10M probe is done (T211:
+recall@10 0.990 at nprobe 40, p50 35.33 ms, 5.49 GB RSS;
+`labs/reports/T211_SIFT_10M.md`), and T226 adds the graph and batch results.
+The 24-hour soak gate is tracked by T228 and still needs a durable host. A
+laptop or small VM can run the 60-second soak and small slices, but not the
+10M gate: the non-streaming 1M peak is 10.4 GB, while the streaming 10M
+synthetic build peaked at 4.6 GB with about 1.4 GB per shard worker. Use a
+16-24 GB host with the native wheel for the gate.
 
 The current native wheel covers Linux x86_64, Linux aarch64, macOS arm64, and
 Windows x86_64. Build from source (`docs/NATIVE.md`) only for older releases or

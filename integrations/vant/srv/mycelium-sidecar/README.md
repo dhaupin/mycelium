@@ -10,7 +10,13 @@ wire.
 | Endpoint | Body | Response |
 | --- | --- | --- |
 | `GET /health` | none | `{"ok":true,"service":"mycelium","contract":2,"version":"mycelium-sidecar/<version>","store":"open","count":0,"dim":384,"compact":true,"snapshot_mb":0,"snapshot_sha256":null,"wal_mb":0,"wal_bytes":0,"path":"...","locked":true,"readonly":false}` |
+| `POST /call` | `{"function":"l2_topk","args":{"query":[...],"rows":[...],"k":2}}` | `{"ok":true,"function":"l2_topk","result":{"indices":[...],"distances":[...]}}` |
 | `POST /index` | `{"items":[{"id":"doc-1","vector":[0.1,...],"text":"...","metadata":{}}]}` | `{"ok":true,"indexed":1,"count":1,"dim":384,"compact":true}` |
+| `POST /put` | `{"id":"doc-1","vector":[0.1,...],"text?":"...","metadata?":{}}` | `{"ok":true,"count":1}` |
+| `POST /write-batch` | `{"ops":[{"op":"put",...},{"op":"delete","id":"doc-1"}]}` | `{"ok":true,"written":1,"deleted":1,"count":1}` |
+| `POST /compare-and-set` | `{"id":"doc-1","vector":[...],"expected":"<absent>" or {text,metadata}}` | `{"ok":true,"applied":true,"current":{"id":"doc-1","text":"...","metadata":{}}}` |
+| `POST /update` | `{"id":"doc-1","vector?":[...],"payload?":{},"merge_payload?":{}}` | `{"ok":<bool>,"count":N}` |
+| `POST /delete-prefix` | `{"prefix":"doc-"}` | `{"ok":true,"deleted":N}` |
 | `POST /search` | `{"vector":[0.1,...],"top_k":5,"where?":{},"prefix?":"doc-","after?":null,"before?":null,"explain?":false}` | `{"ok":true,"top_k":5,"results":[{"id":"doc-1","text":"...","metadata":{},"score":0.99,"distance":0.01}],"candidates":N,"searched":N,"plan?":{"mode":"index","indexed":true,"candidate_count":1}}` |
 | `POST /get` | `{"id":"doc-1"}` | `{"ok":true,"key":"doc-1","vector":[...],"payload":{},"found":true}` |
 | `POST /get-many` | `{"ids":["doc-1","missing"]}` | `{"ok":true,"items":[{"key":"doc-1","vector":[...],"payload":{},"found":true},{"key":"missing","vector":null,"payload":null,"found":false}]}` |
@@ -25,6 +31,9 @@ wire.
 | `POST /backup` | `{"path":"/tmp/copy.npz"}` | `{"ok":true,"path":"/tmp/copy.npz","bytes":...,"count":1,"dim":384,"sha256":"..."}` |
 | `POST /reset` | `{}` | `{"ok":true,"count":0,...}` |
 | `POST /stop` | `{}` | `{"ok":true}` then the server exits |
+
+The health payload also includes `srv_contract`, `auth`, `role`, `functions`,
+`collections`, `index`, `nprobe`, and `snapshot_bytes`.
 
 Every POST requires the token when one is configured. Send it as
 `X-Mycelium-Token: <token>` or `Authorization: Bearer <token>`. The credential
@@ -44,7 +53,8 @@ is checked before the body is read; wrong or missing tokens get HTTP 401 with
 ]
 ```
 
-`read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, and `/verify`.
+`read` allows `/search`, `/get`, `/get-many`, `/scan`, `/count`, `/verify`, and
+`/call`.
 `write` adds `/index`, `/put`, `/write-batch`, `/compare-and-set`, `/update`,
 and the `/delete*` routes. `admin` adds `/reset`, `/stop`, `/backup`, and `/flush`. A refusal is
 HTTP 403 `{"ok":false,"code":"MYCELIUM_FORBIDDEN"}` with `Connection: close`
@@ -63,9 +73,9 @@ value gets 400 `length_invalid`; a short read gets 400 `body_incomplete`.
 
 ## Store verdicts
 
-`/health` reports `store` as `open`, `closed`, or `damaged`. A snapshot that
-disappears or shrinks to zero bytes under a live sidecar turns `store` to
-`damaged` and `/health` to HTTP 503. `/search`, `/index`, and `/delete` then
+`/health` reports `store` as `open`, `empty`, `closed`, or `damaged`. A
+snapshot that disappears or shrinks to zero bytes under a live sidecar turns
+`store` to `damaged` and `/health` to HTTP 503. `/search`, `/index`, and `/delete` then
 answer HTTP 503 with `MYCELIUM_STORE_DAMAGED` instead of an empty result.
 `/verify` returns the same report shape as `MyceliumDB.verify()`; a corrupt or
 mismatched snapshot answers HTTP 200 with `ok:false` and a
@@ -134,7 +144,8 @@ index.<collection>.npz    # named collection
 The first write fixes a collection's width; a later write with a different
 width answers 400 `vector_invalid`, naming the collection's width. Search,
 scan, count, and delete stay inside the requested collection. `/health` lists
-each collection with `name`, `count`, `dim`, `compact`, `index`, and `store`.
+each collection with `name`, `count`, `dim`, `compact`, `index`, `nprobe`,
+`store`, and `path`.
 `/flush` and `/reset` cover every collection unless the body names one.
 `/backup` and `/verify` cover every collection unless the body names one; a
 multi-collection backup is one zip of the collection snapshots. The connector
@@ -188,7 +199,11 @@ MYCELIUM_SIDECAR_PORT=8765
 MYCELIUM_SIDECAR_PATH=data/index.npz
 MYCELIUM_SIDECAR_DIM=384
 MYCELIUM_SIDECAR_TOKEN=...
+MYCELIUM_SIDECAR_TOKENS=...
 MYCELIUM_SIDECAR_COMPACT=1
+MYCELIUM_SIDECAR_INDEX=flat
+MYCELIUM_SIDECAR_NPROBE=...
+MYCELIUM_SIDECAR_MAX_BODY_BYTES=1048576
 ```
 
 `--dim 0` defers the width to the first indexed vector. Compact snapshots are
@@ -211,9 +226,10 @@ sidecar never writes a snapshot unless it still holds that lock.
 python3 test_mycelium_sidecar.py
 ```
 
-The suite boots the real server on an ephemeral port and covers health, index,
-search, flush, delete, reset, restart, token rejection, writer-lock refusal,
-lock-loss health/flush, and `/search` request validation.
+The suite boots the real server on an ephemeral port and covers health,
+collections, write and compare-and-set, search filters and validation, delete
+routes, flush, reset, restart, token roles, writer-lock refusal, lock-loss
+health/flush, and EFI calls.
 
 ## Threat model
 

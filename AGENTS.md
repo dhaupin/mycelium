@@ -463,9 +463,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   the library crate remains `mycelium_core`. PyPI `mycelium-core` belongs to
   `giskard09` and is not ours; crates.io `mycelium-core` is taken by an
   unrelated 2019 crate.
-- Next product work: the durable-host 24-hour soak. The release is tagged and
-  live; the bootstrap upload stays untagged and its registry READMEs are frozen
-  snapshots. The `mode: dry-run` lane is green (run `49776685188`). Non-tag
+- Next product work: finish the S5 24-hour soak gate run (`49800274737`). The
+  release is tagged and live; the bootstrap upload stays untagged and its
+  registry READMEs are frozen snapshots. The `mode: dry-run` lane is green (run
+  `49776685188`). Non-tag
   `mode: publish` is accepted only for a version already live on all four
   registries; a branch dispatch for an unreleased version is refused. C1 now
   writes roster, proposals, ballots, receipts, and the lane decision to
@@ -530,9 +531,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   aggregates, `GROUP BY`/`HAVING`, joins, and `INSERT`/`UPDATE`/`DELETE`).
   T97 adds writes; `--read-only` opts out. Trust auth only; no TLS.
   `docs/SQL.md`.
-- Current suite: 1255 Python with the native wheel, 249 Node, 29 sidecar; conformance
-  123/123; CI green with the native-wheel, npm-pack, and python-wheel smoke
-  jobs.
+- Current suite: CI runs the Python suite with and without the native wheel,
+  Node tests, sidecar tests, native-wheel builds, and clean installs of the npm
+  tarball and Python wheel. SQL corpora: PostgreSQL 84/84, MySQL 81/81, SQLite
+  51/51; shared conformance 14/14.
 - C1: `experiments/community_store.py` writes 26 records to MyceliumDB and
   exports `labs/data/community/community.mycs` with a pointer and receipt.
   `web/src/pages/Community.jsx` reads it through
@@ -610,9 +612,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `MYCELIUM_LANE_EDGE_KV` with a canonical id, 30-day TTL, 60s per-client write gate,
   CORS, and fail-closed `503`. Production KV binding is live; staging preview is
   degraded and optional.
-- T44f: browser jobs emit an optional `calibration` object
-  (`float32-dot-64x1000`, ops, dim, elapsed_ms). Edge and Python validate and
-  store it, but the receipt id excludes it so device speed does not split
+- T44 browser receipt calibration: browser jobs emit an optional `calibration`
+  object (`float32-dot-64x1000`, ops, dim, elapsed_ms). Edge and Python validate
+  and store it, but the receipt id excludes it so device speed does not split
   otherwise identical quality receipts.
 - T57: payloads are strict JSON. `mycelium/jsonutil.py` rejects non-finite
   numbers and non-string object keys before WAL/snapshot writes; `verify()`
@@ -1046,9 +1048,9 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `python -m experiments.reliability --soak-only --soak-dir /tmp/soak
   --soak-seconds 86400 --rss-interval 30 --window-seconds 3600
   --max-rss-mb 12000 --retain-cycles 100 --checkpoint-interval 60
-  --out labs/data/s5_soak_24h.json`. Run it on a 24+ GB durable host, not this
-  sandbox. GitHub-hosted jobs cap at 6 h; self-hosted caps at 5 days. Runbook:
-  `docs/SOAK.md`.
+  --out labs/data/s5_soak_24h.json`. Run it on a 24+ GB durable host, or use
+  the T227 chained GitHub-hosted workflow below. A single GitHub-hosted job
+  caps at 6 h; self-hosted caps at 5 days. Runbook: `docs/SOAK.md`.
 - Range receipt: `python -m experiments.range_read_receipt --count 2000` reads
   2,022 of 128,856 bytes (1.57%) in 8 requests. `docs/REMOTE.md`.
 - S2: `experiments/baselines_services.py` adds pgvector IVFFlat/HNSW and
@@ -1460,7 +1462,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ22: the SQLite dialect is registered, the 50-case corpus passes 50/50,
+- SQ0-SQ22: the SQLite dialect is registered, the 51-case corpus passes 51/51,
   D1 batches are atomic, read-only views are supported, single-statement
   triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
   without HTTP, `ATTACH DATABASE` reads another snapshot read-only, durable `PRAGMA` setters
@@ -1693,13 +1695,13 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   and the SQL runner. The old package and the `affinity.py` shim are gone;
   `python -m mycelium_ext.connectors.sql` replaces `python -m mycelium.sql`.
   SQL corpora, D1, MySQL wire, and prepared-statement receipts remain green.
-- Workspace: Vant `axolotl` is at `/workspace/project/vant` (`52ab060d`,
-  0.8.6) with the CLI symlinked at `/usr/local/bin/vant`; the Hypha brain is
-  installed at `models/private/hypha`, and the boot stone is installed at
-  `models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg`; `vant start`
-  loads it. The tracked source is `horcrux/hypha-p_mycelium-lattice-2026.svg`;
-  the 2026-12-15 refresh is SHA-256
-  `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`.
+- Workspace memory: the original Canvas workspace had Vant `axolotl` at
+  `/workspace/project/vant` (`52ab060d`, 0.8.6) with the CLI symlinked at
+  `/usr/local/bin/vant`, the Hypha brain at `models/private/hypha`, and the boot
+  stone at `models/public/hypha/boot/hypha-p_mycelium-lattice-2026.svg`. Check
+  the current host before relying on these paths. The tracked source is
+  `horcrux/hypha-p_mycelium-lattice-2026.svg`; the 2026-12-15 refresh is
+  SHA-256 `a89187aea95e6ce7b6e692056df696f816ef22e45a119cd8096988d40d5b6e49`.
 - SQ20: SQLite composite primary and foreign keys. `Table.key_columns` and
   `Table.primary_key()` are the source of truth; `key` stays the first column
   for compatibility. Composite storage keys are `\x1e` plus a compact typed

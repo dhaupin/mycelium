@@ -1,9 +1,11 @@
-"""Build the committed static site in /web/dist (Cloudflare Pages ready).
+"""Legacy static-site builder and public-data copier.
 
 Run: python -m experiments.build_web
 
-The output is plain HTML/JS with no build step or server code. Cloudflare Pages
-uses ``web`` as the project root and serves ``web/dist`` as the output.
+The current public site is the coreforge React app under ``web/src`` and is
+built with ``npm run build``. This legacy builder still refreshes
+``web/public/data`` and ``web/public/js/codec-core.js`` and writes the ignored
+plain-HTML site into ``web/dist`` when run deliberately.
 """
 
 from __future__ import annotations
@@ -203,7 +205,7 @@ SITE = "https://mycelium.creadev.org"
 ORIGIN_SITE = "https://mycelium-pub.pages.dev"
 # Bumped when the published content changes. The build clock is not a source
 # of truth: a lastmod that moves on every rebuild tells crawlers nothing.
-SITE_UPDATED = "2026-12-12"
+SITE_UPDATED = "2026-12-16"
 
 DEFAULT_DESCRIPTION = (
     "mycelium-db is a research-preview vector store built on E8 and D4 codes, "
@@ -236,7 +238,7 @@ PACKAGES = [
 DESCRIPTIONS = {
     "": "mycelium-db is a research-preview vector store built on E8 and D4 codes, with portable snapshots Python and Node read and write.",
     "install": "Install mycelium-db from npm, PyPI, or crates.io, or clone the repository for the examples, experiments, and site source.",
-    "hobbyist": "Start with mycelium-db in ten minutes: install, index your notes, search them locally, and export one portable snapshot.",
+    "hobbyist": "Start with mycelium-db locally: install, index your notes, search them, and export one portable snapshot.",
     "developer": "Use the Python and Node APIs, choose a codec lane, prove it on your corpus, and ship checksummed MYCS3 snapshots.",
     "agent": "Stable JSON commands, explicit exit codes, and checksummed snapshots make mycelium-db safe to plan, execute, and verify.",
     "research": "The geometry behind mycelium: Penrose tilings, duoprisms, the 600-cell, D4/E8 lattices, and the findings that survived.",
@@ -248,11 +250,11 @@ DESCRIPTIONS = {
     "d4-store": "The proof behind mycelium-db: codec lanes, recall, snapshot size, and Python/Node parity on real and synthetic corpora.",
     "lanes": "The mycelium lane leaderboard: E8 and D4 codec candidates ranked by bytes per code, MSE, and decode cost, with a submission schema.",
     "succession": "Storage succession proof: one corpus survives exact, D4, E8, sharded, and portable generations, rollback, mutation, and tamper checks.",
-    "community": "The community records page: a read-only MYCS3 snapshot of roles, a proposal, ballot metadata, evidence, and receipts stored in MyceliumDB.",
+    "community": "The community records page: a read-only MYCS3 snapshot of the maintainer decision, proposal, evidence, and receipts stored in MyceliumDB.",
     "lab": "The browser lab: run the lane codec in a Web Worker, measure it locally, and compare what you get with the Python benchmark.",
     "bench": "A local browser benchmark arena: fixed workloads, p50/p95/p99, memory gates, and opt-in aggregate field reports with no raw vectors or identifiers.",
     "findings": "What the mycelium experiments found: quantizer recall, sharding costs, and where the lattice index wins or loses against brute force.",
-    "releases": "mycelium-db release history: the first tagged release carried provenance on npm, PyPI, and crates.io; the release ledger shows the live versions.",
+    "releases": "mycelium-db release history: the first tagged release carried provenance on npm and both PyPI projects; registry links and verification steps are on the page.",
     "scale": "Mycelium scale evidence: SIFT1M recall, p50/p95/p99, QPS, RSS, and fair-tuned FAISS, pgvector, and Qdrant baselines with the tuning split and negative results.",
 }
 
@@ -444,7 +446,7 @@ def build_scale() -> str:
 <h1>Scale &amp; baselines</h1>
 <p class="lead">S2 first slice: SIFT1M, one million 128D vectors, 1,000 held-out
 queries, and FAISS, pgvector, and Qdrant baselines tuned on a disjoint 200-query
-slice. This is evidence, not a million-scale claim.</p>
+slice. This is one measured slice, not a general million-scale claim.</p>
 <p><span class="k">corpus SHA-256</span>
 <code>{html.escape(data['corpus']['sha256'])}</code>
 &middot; <span class="k">base</span> {data['corpus']['count']:,}
@@ -1293,7 +1295,8 @@ data. These are the receipts: recall against exact brute force, candidate
 fractions, snapshot size, and Python/Node parity. Two indexes are built on D4
 cells: a direct 4D index with exact reranking, and a product-quantized index for
 higher dimensions. Synthetic clustered data comes first, then real text
-embeddings. Timings are pure Python/numpy on one core.</p>
+embeddings. Unless a row names Node or a service, timings are pure Python/numpy on
+one core.</p>
 
 <h2>4D index (20,000 vectors)</h2>
 <table>
@@ -1454,7 +1457,8 @@ and cannot change the default.</p>
 &middot; <span class="k">binding</span> {vote['binding']}</p>
 <p>The split is the useful part: storage/migration roles kept 6+5; accuracy and
 agent roles promoted 7+5. The real holdout gain is +0.6 recall points for
-+8 B/code. The default remains <code>packed-residual-e8</code> 6+5.</p>
++8 B/code. The default remains <code>packed-residual-e8</code> 6+5 by a
+single-maintainer decision; no community roster or ballot exists.</p>
 <ul>{objections}</ul>
 <p>Raw vote: <a href="data/lane_promotion_vote.json"><code>lane_promotion_vote.json</code></a>.
 Mechanism: <code>docs/PROMOTION.md</code>.</p>
@@ -1810,9 +1814,9 @@ def build_community_page() -> str:
 </style>
 <h1>Community, on MyceliumDB</h1>
 <p class="lead">This page reads a read-only <code>MYCS3</code> snapshot generated
-from a local MyceliumDB store. The roster and vote list are empty on purpose:
-the project has not opened real roster or ballot collection. No voters, aliases,
-or votes are invented here.</p>
+from a local MyceliumDB store. The roster and ballot lists are empty: no real
+roster entries or community ballots exist. A single-maintainer decision keeps
+the 6+5 default. No voters, aliases, or votes are invented here.</p>
 
 <div class="communitybox">
   <div class="communityrow">

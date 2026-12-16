@@ -31,12 +31,14 @@ primitive? It is a research preview, not a drop-in vector database.
 - **Geometry:** duoprisms, intersections, Penrose tilings, regular 4-polytopes,
   projections, D4/E8 cell logic.
 - **Store:** `MyceliumKV` and `MyceliumDB` with flat, D4, D4-PQ, E8-PQ, IVF,
-  and E8-IVF indexes; WAL, compact snapshots, batch puts/deletes, transactions,
-  branches, backups, and one-way local replication.
+  E8-IVF, and optional faiss HNSW graph indexes; WAL, compact snapshots, batch
+  puts/deletes, transactions, branches, backups, and one-way local replication.
 - **Portability:** `MYCS3` checksummed snapshots, `MYCS4` section directories
   and range reads, `MYCD3` delta journals, Python read/write, Node read/write.
-- **Service surfaces:** a PostgreSQL-wire SQL subset with L1 writes, and a JSON
-  HTTP API with scoped bearer auth.
+- **Service surfaces:** PostgreSQL-wire and MySQL-wire SQL subsets with L1
+  writes and prepared statements, SQLite/D1 grammar with embedded and HTTP
+  connectors, a PostgREST-style read slice, and a JSON HTTP API with scoped
+  bearer auth.
 - **Lanes:** versioned data-only `LaneSpec` with `SearchSpec` and a
   public/private publication scope, fixed-corpus sweep, real-corpus holdout
   sweep, Pareto leaderboard, validator, community worker.
@@ -232,15 +234,22 @@ Vector-aware shards and bounded remote `MYCS4` readers are separate contracts.
 
 ## Current status
 
-T163 is complete: the current release is tagged, release run `49229716769` is
-fully green, and all four registries publish it. The tag lane created the
-GitHub Release and verified the served npm, PyPI, native PyPI, and crates.io
-artifacts by hash; this was the first live exercise of T161/T162. T164 and
-T165 close the direct 1M p99 and streaming confirmations. T166 is done: one
-native Rayon worker per request plus `nprobe` and `candidates` overrides
-measured recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency 4.
-T168 is the current docs/truth pass; T171-T173 add search-plan calibration, calibration-backed CLI and HTTP search, and a faster no-native top-k fallback. The next product gate is the durable-host 24-hour
-soak, then T42/T52 collection.
+The current release is tagged and live; release run `49229716769` is fully
+green, and all four registries publish it. The tag lane created the GitHub
+Release and verified the served npm, PyPI, native PyPI, and crates.io artifacts
+by hash. T164 and T165 close the direct 1M p99 and streaming confirmations.
+T166 measured one native Rayon worker per request plus `nprobe` and `candidates`
+overrides at recall 0.9695, p99 13.42 ms, and 504 QPS on 1M SIFT at concurrency
+4. T220-T223 add shared SQL schema migration, the expanded MySQL corpus, the
+PostgREST-style read slice, and cross-dialect conformance.
+
+T225 records a single-maintainer decision to keep the 6+5 default
+(`e8.v1.d64.b8.q6.r5`) because no four distinct real voters exist;
+`community_vote` is false and issue #119 remains the future four-seat path.
+T226 adds the optional faiss HNSW graph lane, batch search, and larger IVF
+lists. T227 adds the chained GitHub-hosted 24-hour soak workflow; the real
+24-hour gate run `49800274737` is in progress. The next product gate is that
+S5 24-hour soak receipt.
 
 The community audit ladder wraps the S0 scale and S5 soak harnesses, and
 `solve --jobs` runs the existing data-only lane worker. The 24-hour soak and
@@ -250,8 +259,8 @@ receipts are in `labs/data/audit/`.
 The earlier work is also live: S0/S1 scale receipts, T39/T40 real holdout
 frontier, T43 browser lab, T44/T44h production edge and kill-switch drill,
 T54 succession proof, C1 community store, B1 browser arena, and T141-T145
-storage/query work. T42/T52 still need a real roster and real ballots; the
-default lane remains packed-residual-e8 6+5.
+storage/query work. T42/T52 has a maintainer decision to keep 6+5; no real
+roster or ballots exist, and the default lane remains packed-residual-e8 6+5.
 
 The runtime family includes a site/operations profile for on-prem,
 business-backend, factory-floor, and automation deployments. It is a profile

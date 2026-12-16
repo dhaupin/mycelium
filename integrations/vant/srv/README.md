@@ -8,8 +8,9 @@ is a process Vant starts (or a developer runs beside Vant).
 | --- | --- | --- | --- | --- |
 | mycelium-sidecar | 8765 | compact `MyceliumKV` | Vector index/search for Vant `VectorStorage` | [mycelium-sidecar/README.md](./mycelium-sidecar/README.md) |
 
-The sidecar is stdlib-only apart from the Mycelium package and NumPy. It binds
-`127.0.0.1` by default and uses one shared token for mutating routes.
+The sidecar is stdlib-only apart from the Mycelium packages and NumPy. It binds
+`127.0.0.1` by default and uses a shared token by default, with optional
+read/write/admin token roles.
 
 ```bash
 python3 mycelium-sidecar/main.py --path mycelium-sidecar/data/index.npz --dim 384

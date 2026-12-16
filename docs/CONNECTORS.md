@@ -12,8 +12,9 @@ principal binding, session state, and protocol errors. It calls an adapter for
 semantics and the store for data. It does not own SQL grammar or value coercion.
 
 The base contract is `mycelium_ext.connectors.base.Connector`. The pgwire, MySQL
-wire, D1, and HTTP surfaces are the built-in examples. Connectors live in the
-optional `mycelium_ext` package; the core `mycelium` package never imports them.
+wire, D1, embedded SQL, and HTTP surfaces are the built-in examples. Connectors
+live in the optional `mycelium_ext` package; the core `mycelium` package never
+imports them.
 
 ## Manifest
 
@@ -120,7 +121,7 @@ one connector. Do not encode a 1:1 assumption in the registry.
 - a default adapter that is not `null` or a namespaced id;
 - an empty description.
 
-`register_connector()` additionally rejects a class that does not define a
+`register_connector()` additionally rejects a connector that does not define a
 `ConnectorSpec` or a callable `create_server`.
 
 ## Adding a connector

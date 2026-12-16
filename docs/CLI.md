@@ -11,9 +11,10 @@ description: "python -m mycelium and the installed mycelium console script expos
 local database without importing `experiments/`, `web/`, or `web/functions/`.
 The local database commands are a thin shell over `MyceliumDB` and make no
 network calls. The same binary also exposes opt-in network surfaces:
-`serve-http`, `remote-info`, and `replicate --target-url`. `serve-http` imports
-the optional `mycelium_ext` package only when the command runs; importing
-`mycelium.cli` does not load extension code.
+`serve-http`, `serve-snapshots`, `remote-info`, `remote-record`, and
+`replicate --target-url`. `serve-http` imports the optional `mycelium_ext`
+package only when the command runs; importing `mycelium.cli` does not load
+extension code.
 
 ## Install and run
 
@@ -49,9 +50,12 @@ compare-and-set PATH --key KEY --vector JSON [--payload JSON]
 delete-if PATH --key KEY [--expected-payload JSON] [--expected-vector JSON]
 search   PATH --vector JSON [-k N] [--where JSON] [--budget JSON] [--source vectors|codes] [--explain]
 scan     PATH [--prefix P] [--where JSON] [--limit N] [--after KEY]
-         [--before KEY] [--reverse] [--vectors]
+         [--before KEY] [--start KEY] [--end KEY] [--reverse] [--vectors]
 count    PATH [--where JSON] [--prefix P] [--after KEY] [--before KEY]
+         [--start KEY] [--end KEY]
 compact  PATH
+warm-index PATH
+build-payload-index PATH
 update-where PATH --where JSON (--payload JSON | --merge-payload JSON)
 update-range PATH [--start KEY] [--end KEY] (--payload JSON | --merge-payload JSON)
 delete-where PATH --where JSON
@@ -69,7 +73,9 @@ lane-recommend --dim N [--report PATH] [--max-bytes N] [--min-recall F]
 vector-shard-train --input FILE --shards N [--dim N] [--metric l2|cosine]
                    [--seed N] [--iterations N] [--output FILE]
 vector-shard-route --spec FILE --vector JSON [--nprobe N]
-changes PATH [--feed FILE] [--after N] [--limit N]
+changes PATH [--feed FILE] [--after N] [--limit N] [--consumer NAME]
+        [--checkpoint] [--no-save] [--follow] [--interval SECONDS]
+        [--max-polls N] [--verify] [--prune-keep N]
 backup-snapshot PATH [--root DIR] [--name NAME] [--message TEXT]
 backups PATH [--root DIR]
 backup-show PATH NAME [--root DIR]
@@ -77,17 +83,26 @@ backup-verify PATH NAME [--root DIR]
 backup-restore PATH NAME TARGET [--root DIR] [--overwrite]
 backup-delete PATH NAME [--root DIR]
 backup-prune PATH [--root DIR] [--keep N]
-replicate SOURCE TARGET [--keep-extra] [--batch-size N] [--dim N] [--dry-run]
+replicate SOURCE [TARGET] [--target-url URL] [--collection NAME]
+          [--target-token-env VAR] [--target-token-file FILE] [--after KEY]
+          [--expect-count N] [--expect-fit-sha256 HASH] [--keep-extra]
+          [--batch-size N] [--dim N] [--dry-run]
 serve-http PATH [--host HOST] [--port PORT] [--table NAME] [--key NAME]
             [--vector NAME] [--token TOKEN] [--api-key TOKEN:SCOPE]
             [--cors ORIGIN] [--max-body BYTES] [--read-only]
-            [--native-threads N] [--nprobe N] [--candidates N]
-            [--calibration FILE]
+            [--native-in-workers] [--native-threads N] [--nprobe N]
+            [--candidates N] [--calibration FILE] [--max-concurrent N]
+            [--request-timeout SECONDS] [--workers N] [--warm-index]
+            [--no-preload] [--sql-dialect DIALECT]
+serve-snapshots [--snapshot NAME=PATH] [--snapshot-dir DIR]
+            [--snapshot-allow TOKEN=NAME[,NAME]] [--host HOST] [--port PORT]
+            [--token TOKEN] [--api-key TOKEN:SCOPE] [--cors ORIGIN]
 lane-list ROOT [--visibility public|private]
 lane-show ROOT LANE_ID
 lane-release ROOT LANE_ID [--metadata JSON]
-remote-info URL [--header NAME=VALUE]
-remote-record URL INDEX [--header NAME=VALUE] [--verify]
+remote-info URL [--header NAME=VALUE] [--token-file FILE] [--token-env VAR]
+remote-record URL INDEX [--header NAME=VALUE] [--token-file FILE]
+            [--token-env VAR] [--verify]
 branch PATH NAME [--message TEXT] [--parent NAME] [--root DIR]
 branches PATH [--root DIR]
 branch-log PATH [NAME] [--root DIR]
@@ -103,7 +118,7 @@ branch-gc PATH [--keep N] [--root DIR]
 
 | Command | Meaning |
 | --- | --- |
-| `init` | Create a new local database. Refuses to overwrite an existing path. `--codec` is `packed-residual-e8` (default, dimension multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
+| `init` | Create a new local database. Refuses to overwrite an existing path. Compact storage is on by default only when `--dim` is a multiple of 8. `--codec` is `packed-residual-e8` (default for a multiple of 8), `packed-e8`, `packed-d4` (dimension multiple of 4), or the `scalar-int8` registry pilot (any dimension; not a default lane). `--lane-visibility private` keeps the lane (index + codec) local until an export explicitly releases it. |
 | `put` | Write or replace one key. `--vector` is a JSON array of numbers; `--payload` is any JSON value. |
 | `put-many` | Write a JSON or JSONL batch. Each record is `{"key", "vector", "payload"}`; `id` is accepted as a key alias. |
 | `batch` | Apply ordered `put` and `delete` operations as one atomic WAL frame. See [BATCHES.md](/mycelium/batches). |
@@ -114,9 +129,11 @@ branch-gc PATH [--keep N] [--root DIR]
 | `compare-and-set` | Write only when the current payload and/or vector matches. `--create` creates a missing key. A mismatch returns `updated: false`, not an error. |
 | `delete-if` | Delete only when the current payload and/or vector matches. Requires at least one expected value. |
 | `search` | Squared-L2 nearest-neighbour search over the stored vectors. `--where` filters payloads before ranking; `--budget` adds a query budget and explain record; `--explain` reports the filter plan. See [FILTERS.md](/mycelium/filters) and [BUDGET.md](/mycelium/budget). |
-| `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](/mycelium/scan). |
-| `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper. Node accepts a portable shard directory and returns `kind: "sharded"`. |
+| `scan` | Enumerate records in key order with exclusive `--after` and `--before` bounds, or inclusive `--start` and exclusive `--end` bounds. `--prefix` and `--where` filter; `--reverse` reverses order; `--vectors` includes decoded vectors. See [SCAN.md](/mycelium/scan). |
+| `count` | Count all records, or only those matching a payload filter and/or key bounds. `--after` is exclusive lower, `--before` exclusive upper; `--start` is inclusive lower and `--end` exclusive upper. Node accepts a portable shard directory and returns `kind: "sharded"`. |
 | `compact` | Flush pending WAL frames into the snapshot and report reclaimed WAL bytes. |
+| `warm-index` | Build and persist the configured search index so the first search does not pay the build cost. |
+| `build-payload-index` | Build and persist the payload index for filtered search, scan, count, update, and delete. |
 | `update-where` | Replace or shallow-merge payloads on every record matching a payload filter; vectors are preserved and the batch is one WAL frame. |
 | `update-range` | Replace or shallow-merge payloads for keys in `[start, end)`; vectors are preserved and the batch is one WAL frame. |
 | `delete-range` | Delete keys in `[start, end)`; either bound may be omitted. |
@@ -133,8 +150,9 @@ branch-gc PATH [--keep N] [--root DIR]
 | `backup-show` / `backup-verify` | Show or verify one backup manifest. |
 | `backup-restore` | Restore a backup into a new database; `--overwrite` replaces an existing target. |
 | `backup-delete` / `backup-prune` | Delete one backup or keep only recent backups. |
-| `replicate` | Incrementally copy one local database into another. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
-| `serve-http` | Serve the JSON HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches. |
+| `replicate` | Incrementally copy one local database into a local database or an HTTP target. `--keep-extra` keeps target-only keys; `--dry-run` only compares. |
+| `serve-http` | Serve the JSON and D1-style SQLite HTTP API over one collection. `--read-only` rejects writes; `--token` enables bearer auth; `--native-threads`, `--nprobe`, and `--candidates` tune search at startup; `--calibration` loads a measured plan receipt for budgeted searches; `--sql-dialect` selects the SQL grammar dialect. |
+| `serve-snapshots` | Serve `MYCS4` snapshots over HTTP Range requests with optional bearer tokens and per-token snapshot access. |
 | `lane-list` | List catalog entries in read order, private first then public. `--visibility` filters one root. |
 | `lane-show` | Show one catalog entry by lane id. |
 | `lane-release` | Move a private lane to the public root, write the public spec and new hash, and record `released_from`. |
@@ -190,10 +208,12 @@ Operations run in order. Deletes of missing keys are ignored. `--file` and
 ### Export and import
 
 `export` writes the portable format that Node readers consume. It needs a
-compact database. `init` defaults to `packed-residual-e8` for dimensions that
-are a multiple of 8, and picks `packed-d4` for other multiples of 4 when
-`--compact` is explicit. Use `--no-compact` only when portable export is not
-required.
+compact database. `init` enables compact storage by default when `--dim` is a
+multiple of 8, using `packed-residual-e8`. For other dimensions, compact
+storage is off unless `--compact` is passed; a multiple of 4 that is not a
+multiple of 8 then defaults to `packed-d4`, and other dimensions need an
+explicit codec such as `scalar-int8`. Use `--no-compact` to disable compact
+storage for a multiple-of-8 dimension when portable export is not required.
 
 For a reproducible export, pass `--sort-keys --no-timestamps`. Records are
 ordered by key and the volatile `created` field is omitted, so two databases
@@ -265,7 +285,7 @@ Failure:
 Error codes match the exit-code names: `validation`, `not_found`, `conflict`,
 `locked`, `integrity`, plus `internal` for an unexpected failure.
 
-Command fields:
+Core command fields:
 
 | Command | Fields |
 | --- | --- |
@@ -283,9 +303,11 @@ Command fields:
 | `compare-and-set` | `path`, `key`, `updated`, `count` |
 | `delete-if` | `path`, `key`, `deleted`, `count` |
 | `search` | `path`, `k`, `dim`, `where`, `plan`, `results[{key, distance, payload}]` |
-| `scan` | `path`, `prefix`, `where`, `limit`, `after`, `before`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
-| `count` | `path`, `where`, `prefix`, `after`, `before`, `count` |
+| `scan` | `path`, `prefix`, `where`, `limit`, `after`, `before`, `start`, `end`, `reverse`, `has_more`, `next_after`, `results[{key, payload}]`; `--vectors` adds `vector` |
+| `count` | `path`, `where`, `prefix`, `after`, `before`, `start`, `end`, `count` |
 | `compact` | `path`, `dim`, `count`, `wal_bytes`, `snapshot_bytes`, `compacted` |
+| `warm-index` | `path`, `index`, `count`, `built`, `persisted`, `snapshot_bytes` |
+| `build-payload-index` | `path`, `built`, `keys`, `fields`, `values`, `postings`, `persisted`, `snapshot_bytes` |
 | `update-where` | `path`, `where`, `updated`, `count` |
 | `update-range` | `path`, `start`, `end`, `updated`, `count` |
 | `delete-range` | `path`, `start`, `end`, `deleted`, `count` |
@@ -296,6 +318,10 @@ Command fields:
 | `backup` | `path`, `output`, `count`, `bytes` |
 | `restore` | `backup`, `path`, `count`, `dim` |
 | `verify` | `path`, `kind` (`local` or `portable`), `count`, `dim`, `checks` |
+| `serve-snapshots` | `host`, `port`, `snapshots` |
+
+Branch, backup, change-feed, lane, remote, and server commands return the
+fields shown by their `--json` output and command descriptions above.
 
 `search` distances are squared L2 distances, matching `MyceliumDB.search`.
 `--where` accepts the JSON predicate documented in [FILTERS.md](/mycelium/filters);

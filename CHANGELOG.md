@@ -17,6 +17,44 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `nlist=1024, nprobe=80` keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14.
   `persist_q8=False` opts out of the int8 scan cache. Report:
   `labs/reports/T226_GRAPH_BATCH.md`.
+- **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
+  chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
+  segment runs `--segment-seconds 19800`, uploads `soak-state-N`, and the next
+  segment downloads it and resumes. The final job uploads `soak-24h-receipt`
+  and fails unless the receipt is complete with zero soak errors. Manual
+  dispatch only; smoke run `49799017784` passed all five jobs with 60.098 s
+  cumulative, 2,580 cycles, 246,970 operations, and zero errors. Receipt:
+  `labs/data/t227_soak_smoke.json`; report:
+  `labs/reports/T227_SOAK_WORKFLOW.md`. The real 24-hour run is `49800274737`.
+- **Shared SQL schema migration (T220).** PostgreSQL, MySQL, and SQLite share
+  `DROP INDEX [IF EXISTS] [ON table]` and `ALTER TABLE ... DROP [COLUMN]
+  [IF EXISTS]`. The drop refuses the primary key, vector column, indexed
+  columns, foreign-key columns, and columns referenced by a view or trigger.
+  Rename table/column has corpus coverage in all three dialects. Corpora:
+  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests:
+  `tests/test_sql_migration.py`; report:
+  `labs/reports/T220_SCHEMA_MIGRATION.md`.
+- **Expanded MySQL grammar corpus (T221).** The MySQL corpus grows from 22 to
+  81 cases and 124 steps. It covers filters, aggregates/`DISTINCT`, vector
+  order, joins, subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON
+  `->`/`->>`, `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row
+  insert, windows, and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have
+  explicit rejection cases. Report: `labs/reports/T221_MYSQL_CORPUS.md`.
+- **PostgREST-style HTTP read slice (T222).** `HttpApiServer` serves
+  `GET /rest/v1/{table}` over the configured SQL `Engine` and `Catalog`. It
+  supports `select`, `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`like`/`ilike`,
+  `in.(...)`, `is.null|true|false`, `not.`, `order`, `limit` (max 1000), and
+  `offset`. Errors use `{code,details,hint,message}`; a missing table is 404
+  `42P01`. Writes, embedded resources, `or=`, counts, and Supabase Auth/RLS/
+  Realtime/Storage remain deferred. Tests: `tests/test_postgrest.py`; docs:
+  `docs/POSTGREST.md`; report: `labs/reports/T222_POSTGREST_READ.md`.
+- **Cross-dialect SQL conformance (T223).** Each implemented SQL dialect has an
+  explicit `sql/corpus/<dialect>/unsupported.json` manifest.
+  `experiments/sql_conformance.py` validates the manifests, runs 14 shared
+  cases on PostgreSQL, MySQL, and SQLite, and records scan/vector `EXPLAIN`
+  snapshots. All three pass 14/14; receipt: `labs/data/sql_conformance.json`;
+  tests: `tests/test_sql_conformance.py`; report:
+  `labs/reports/T223_SQL_CONFORMANCE.md`.
 - **Persisted int8 scan matrix (T216).** A warmed `e8ivf`/`ivf` index now
   writes `q8` and `q8_scale` with its compact snapshot. `load_state()` restores
   them and skips the float32 decode; legacy snapshots still decode. True SIFT
@@ -365,6 +403,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **T42/T52 maintainer decision (T225).** T224 opened roster collection at
+  issue #119; T225 superseded it because no four distinct real voters exist.
+  `labs/data/lane_vote_packet.json` is `status=decided`, `binding=true` for
+  `decision.authority=maintainer`, `community_vote=false`, `quorum_met=false`,
+  and `default_changed=false`. The decision keeps `e8.v1.d64.b8.q6.r5` (6+5).
+  `record_maintainer_decision()` and `lane_vote_collect maintainer-decide`
+  refuse to override recorded ballots; the community snapshot carries the
+  decision record. Issue #119 remains the future four-seat path. Report:
+  `labs/reports/T225_MAINTAINER_DECISION.md`.
 - **Exact flat search keeps float32 rows (T207).** `FlatIndex.add()` no longer
   casts float32 rows to float64. A compact float32 store used to decode to
   float32 and then build a second float64 matrix for exact search, doubling the

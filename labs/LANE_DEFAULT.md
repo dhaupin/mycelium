@@ -64,7 +64,10 @@ submitter's command.
 - [ ] holdout or real-corpus benchmark
 - [ ] reviewer sign-off and rationale
 - [ ] changelog + release notes
-- [ ] `pyproject.toml` and `mycelium.__version__` bumped
+- [ ] every version surface checked by `scripts/check_release.py` bumped
+      (`pyproject.toml`, `mycelium/__init__.py`, `Cargo.toml`,
+      `crates/mycelium-core/pyproject.toml`, `package.json`,
+      `package-lock.json`, `Cargo.lock`)
 - [ ] `labs/PRD.md`, `labs/LANE_DEFAULT.md`, and
       `labs/data/lane_default.json` updated
 - [ ] old collections remain on their original lane

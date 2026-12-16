@@ -1,8 +1,8 @@
 # PRD - differentiated features
 
 **Version:** 0.1 draft
-**Status:** active; feature 0 shipped, remaining candidates proposed
-**Updated:** 2026-12-14
+**Status:** active; public/private lanes, range-readable MYCS4, query budgets/explain, snapshot branches, community dogfood, and browser arena shipped; remaining candidates proposed
+**Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
@@ -94,7 +94,9 @@ runtime search plan; `SearchSpec` is identity and validation metadata for now.
 **First slice shipped:** `SearchSpec` and lane-level `LaneSpec.visibility`,
 `lane_visibility` in local snapshots, `MYCS3`, and shard manifests, the export
 gate, CLI flags, Python/edge canonical parity, and Python/Node tests. The lane
-catalog (`private/` then `public/` roots) is the next slice.
+catalog (`private/` then `public/` roots) is also shipped: `lane-add`,
+`lane-list`, `lane-show`, `lane-release`, and `lane-recommend` operate on
+those roots (see `docs/LANES.md`).
 
 ## 1. Range-readable snapshots
 
@@ -126,16 +128,17 @@ serverless, CDN, and browser modes.
 - old `MYCS3` readers still work;
 - a format version bump is documented with succession evidence.
 
-**Format decisions needed in engine Phase 0.**
+**Status.** Shipped as `MYCS4` v1; `MYCS3` stays frozen and is still the default
+writer. ADR-55 records the format decisions:
 
-- section table shape and alignment;
-- whether sections are independently compressed;
-- checksum granularity;
-- IVF list locality;
-- compatibility with `MYCS3` and future `MYCS4`.
+- 64-byte header with bytes 40-63 reserved and validated as zero;
+- 32-byte section-directory entries with per-section CRC-32;
+- `MYCS3` compatibility stays frozen; `MYCS4` is the range-readable export;
+- IVF list locality is not persisted in v1; lists rebuild from labels on load;
+- E8 IVF codes use `int32`; D4 IVF codes stay `int64`.
 
-Do not freeze the format without deciding these. A range-readable layout is much
-cheaper to design now than to retrofit later.
+The range readers and vector fanout are live. A future index revision may
+persist IVF list offsets without changing `MYCS3` or `MYCS4` bytes.
 
 ## 2. Query budget API and planner
 
@@ -162,6 +165,9 @@ bytes read, estimated recall, and actual latency.
 
 **Why it is different.** It turns storage geometry into a service-level
 contract. The user asks for an outcome, not an index knob.
+
+**Status.** Shipped: `search_with_budget()`, CLI `--budget`/`--calibration`,
+and the `explain` record; see `docs/BUDGET.md`.
 
 **Acceptance.**
 
@@ -202,6 +208,10 @@ succession and delta primitives, not a bolt-on backup system.
 - rollback is a manifest swap;
 - GC never removes a reachable generation;
 - tampered deltas are rejected.
+
+**Status.** A local branch store ships with named snapshot copies, parent
+lineage, diff, three-way merge, and checkout (`docs/BRANCHES.md`). The
+delta-backed branch proposal below remains future work.
 
 This is not multi-writer. Branches are separate single-writer histories.
 
@@ -277,6 +287,8 @@ why recall changed.
 
 **Why it is different.** It makes the geometry and the cost model visible. It
 also gives the planner and benchmarks a shared vocabulary.
+
+**Status.** Shipped with the query budget API; see `docs/BUDGET.md`.
 
 **Acceptance.**
 
@@ -400,7 +412,8 @@ familiar query is a hard sell outside a narrow SDK audience.
 **Proposal.** A SQL front-end that parses and plans into the same Mycelium
 operations. Start with a documented single-table subset, then add writes,
 aggregates, joins, and wire protocol. PostgreSQL + `pgwire` is stage 1;
-Supabase-style HTTP is stage 2. SQLite/D1 is an active lane in
+the PostgREST-style HTTP read slice is shipped as stage 2, while Supabase
+platform parity remains deferred. SQLite/D1 is an active lane in
 `PRD_SQLITE.md`, alongside PostgreSQL and MySQL. Treat AWS as a dialect family:
 PostgreSQL first, then
 MySQL/Redshift/Athena/Spark. PartiQL is not SQL.
@@ -507,30 +520,22 @@ S1/S2 in `PRD_SCALE.md`; field reports are labeled separately.
 
 ## Prioritization
 
-### P0 - before the format freezes
+### Shipped
 
-- section directory and offsets for range reads;
-- checksum granularity;
-- IVF list locality;
-- compatibility plan for `MYCS3`.
+- public/private lanes and the local lane catalog;
+- range-readable `MYCS4` v1 and vector-aware sharding;
+- query budget API and `explain`;
+- local snapshot branches, diff, merge, and checkout;
+- community dogfood and the browser benchmark arena.
 
-### P1 - after the core spike
+### Open
 
-- query budget API and explain;
 - adaptive lane selection;
-- snapshot branches.
-
-### P2 - after range reads
-
-- vector-aware sharding;
-- browser-local search;
-- zero-copy reads.
-
-### P3 - research
-
+- browser-local private search;
+- zero-copy reads and mmap;
 - verifiable build receipts beyond T44;
 - local-first sync;
-- encryption.
+- encryption at rest.
 
 ## Acceptance for the first three
 
@@ -545,8 +550,9 @@ The first three features should be considered ready only when:
 
 ## Open questions
 
-1. Is `MYCS4` the range-readable format, or can `MYCS3` gain a compatible
-   section table?
+1. ~~Is `MYCS4` the range-readable format, or can `MYCS3` gain a compatible
+   section table?~~ Resolved: `MYCS4` v1 is the range-readable format; `MYCS3`
+   stays frozen (ADR-55).
 2. Do we compress sections independently, or only the code section?
 3. Is the budget API a hard cap or a target with a fallback?
 4. How much recall drift is acceptable for vector-aware sharding?

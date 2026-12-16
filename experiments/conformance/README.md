@@ -82,6 +82,7 @@ to open it. `tests/test_conformance.py` asserts every one is rejected:
 | `MYCS3` manifest | a byte inside the compressed manifest (digest and zlib Adler-32) |
 | packed code | a byte inside the codes blob (digest); the checksum-free variant changes decoded vectors |
 | `MYCS3` digest | a byte in the sha256 trailer |
+| `MYCD3` magic | magic byte |
 | `MYCD3` frame | a byte inside a record body |
 | `MYCD3` CRC | a byte in the CRC trailer |
 | truncation | snapshot and journal tails |

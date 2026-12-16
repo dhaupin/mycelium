@@ -15,7 +15,7 @@
   acknowledge before durable; allow cross-shard writes.
 - **Done when:** the local fake provider and the Cloudflare DO/R2 path pass
   crash, idempotency, lease, and fencing tests.
-- **Blocked by:** decisions D1-D15 and the serverless read path.
+- **Blocked by:** decisions D1-D15; the serverless read path is shipped.
 - **Read next:** `PRD_RUNTIMES.md`, `PRD_INDEX.md`, `TASKS.md`.
 
 ## The actual question

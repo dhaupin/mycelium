@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify that public registries serve the artifacts built for a release.
 
-The release lane builds four artifact sets: the Python wheel/sdist, the native
+The publish lane builds four artifact sets: the Python wheel/sdist, the native
 wheels, the npm tarball, and the crates.io package. This script compares their
 local SHA-256 digests with the registry metadata, and compares the npm tarball's
 SHA-512 integrity. It retries registry reads so a slow CDN does not fail a good

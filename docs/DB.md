@@ -183,7 +183,9 @@ so a bad tail cannot block later appends.
 - Cross-process transactions or rollback of a committed batch.
 - Offset pagination. Live `scan()` is not isolated; use `scan_view()` for a
   consistent multi-page view.
-- Range queries, general secondary indexes beyond the payload index, or SQL.
+- Range queries, general secondary indexes beyond the payload index, or SQL on
+  the core `MyceliumDB` object. SQL runs through the optional `mycelium_ext`
+  adapters and connectors; see [SQL.md](/mycelium/sql).
 - Online rebalancing across shards.
 - Automatic stale-lock cleanup: the OS lock is authoritative, so a stale
   `.lock` file is harmless but remains on disk.

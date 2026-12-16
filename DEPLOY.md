@@ -101,8 +101,9 @@ the production and preview settings editable.
 
 ### The static contract
 
-The files that make Pages behave live in `web/public` and are copied into
-`web/dist` by the build:
+The static contract files live in `web/public` (headers, redirects, routes,
+and host policy) or are generated into `web/dist` by the build (`404.html`,
+`robots.txt`, `sitemap.xml`):
 
 | file | why it ships |
 | --- | --- |
@@ -472,7 +473,7 @@ and, on a tag run, the tag name.
 | --- | --- | --- | --- | --- |
 | npm | `mycelium-db` | live | manual npm token | OIDC + provenance, environment `npm` |
 | PyPI | `mycelium-db` | live | OIDC | OIDC, environment `pypi` |
-| PyPI | `mycelium-db-native` | live, 3 wheels | manual PyPI token | OIDC, environment `pypi` |
+| PyPI | `mycelium-db-native` | live, 3 wheels (bootstrap) | manual PyPI token | OIDC, environment `pypi` |
 | crates.io | `mycelium-db` | live | manual `publish-new` token | OIDC via `rust-lang/crates-io-auth-action`, environment `crates-io` |
 
 The first npm upload could not carry provenance. The first crates.io upload could
@@ -539,9 +540,10 @@ install smoke, and `cargo package`. It uploads workflow artifacts only. Registry
 uploads, OIDC exchanges, the GitHub Release, and live verification are skipped.
 
 A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
-version is already live on npm, PyPI, native PyPI, and crates.io. It
-exercises the PyPI OIDC exchange and `skip-existing`; npm and crates.io stop
-at their version checks. It skips the release and verify jobs. A
+version is already live on npm, PyPI, native PyPI, and crates.io. The native
+PyPI job runs the OIDC publish action with `skip-existing`, so it exercises
+the PyPI OIDC exchange; the pure PyPI, npm, and crates.io jobs stop at their
+version checks. It skips the release and verify jobs. A
 `mode: verify-only` dispatch runs no publish job and re-checks the version in
 `package.json` on the dispatched ref in every registry and the GitHub Release.
 That version must be the current latest npm version and have a matching GitHub

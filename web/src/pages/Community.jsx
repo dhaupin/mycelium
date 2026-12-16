@@ -92,7 +92,7 @@ export default function Community() {
                 <article className="card"><h3>{state.records.length}</h3><p>records</p></article>
                 <article className="card"><h3>{state.store.data.status || 'unknown'}</h3><p>status</p></article>
                 <article className="card"><h3>{state.store.data.roster_status || 'unknown'}</h3><p>roster</p></article>
-                <article className="card"><h3>{state.store.data.collection?.ballots_open ? 'open' : 'closed'}</h3><p>ballots</p></article>
+                <article className="card"><h3>{state.store.data.collection?.ballots_open ? 'open' : 'not open'}</h3><p>ballots</p></article>
                 <article className="card"><h3>{state.store.data.binding ? 'true' : 'false'}</h3><p>binding</p></article>
                 <article className="card"><h3>{state.store.data.decision?.authority || 'none'}</h3><p>authority</p></article>
                 <article className="card"><h3>{state.store.data.decision?.result || 'none'}</h3><p>decision</p></article>

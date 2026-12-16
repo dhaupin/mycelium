@@ -6,7 +6,7 @@ const cards = [
   { href: '/penrose', title: 'Penrose tiling', text: '2D aperiodic, five-fold, golden ratio.', color: '#ffbf69' },
   { href: '/duoprism', title: 'Duoprisms', text: '{5}x{12} intersections and rotated copies in 4D.', color: '#6ab7ff' },
   { href: '/600cell', title: '600-cell', text: '120 vertices, the unit quaternions, closed under multiplication.', color: '#c6a2ff' },
-  { href: '/24cell', title: '24-cell', text: 'The D4 lattice cell and the densest 4D packing.', color: '#7ef0b2' },
+  { href: '/24cell', title: '24-cell', text: 'The D4 lattice Voronoi cell and the densest 4D lattice packing.', color: '#7ef0b2' },
   { href: '/d4', title: 'D4 quantizer', text: 'Exact nearest-point keys and 24-cell search.', color: '#6ab7ff' },
   { href: '/findings', title: 'Findings', text: 'What worked, what did not, and what is still open.', color: '#ff7aa2' },
   { href: '/succession', title: 'Succession', text: 'One corpus across exact, D4, E8, shard, and portable generations.', color: '#ffbf69' },

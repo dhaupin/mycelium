@@ -72,6 +72,7 @@ reports `worker_id`. This is POSIX-only because it uses `SO_REUSEPORT`.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Version, count, dimension, read-only flag, `concurrent_reads`, `max_concurrent`, `request_timeout`, `worker_id`, and the loaded index (`name`, `nlist`, `nprobe`, `candidates`). |
+| `GET` | `/v1/metrics` | Per-process Prometheus counters and gauges for connections, requests, admission, errors, durations, and response statuses. |
 | `GET` | `/v1/tables` | Collection and column metadata; SQLite declared columns include `declared_type`. |
 | `GET` | `/rest/v1/{table}` | Read-only PostgREST-style table slice: `select`, filters, `order`, `limit`, and `offset`. See [POSTGREST.md](/mycelium/postgrest). |
 | `POST` | `/v1/query` | Execute one SQL statement with parameters. `max_rows` defaults to 1000 and cannot exceed it. |

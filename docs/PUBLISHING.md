@@ -242,7 +242,9 @@ dist, native wheels, npm tarball, and crate, then runs
 `scripts/verify_release.py` against PyPI, native PyPI, npm, and crates.io. It
 checks the npm asset integrity and target commit, and retries for up to five
 minutes before failing. The npm and GitHub Release trust ladders run as
-separate steps, so a failure in one does not hide the other.
+separate steps, so a failure in one does not hide the other. On tag and publish
+runs, `verify` requires `release` to succeed; in `verify-only` mode it runs
+when the publish and release jobs are skipped.
 `publish-pypi` and `publish-crates` prove the served bytes are the bytes they
 built at publish time; `publish-pypi-native` proves the version is served on
 all four platforms. A missing platform wheel, a stale version, or a changed
@@ -321,10 +323,11 @@ python -m venv /tmp/native-clean
   them.
 - A non-tag `workflow_dispatch` in `mode: publish` is refused unless the
   version is already live on npm, PyPI, native PyPI, and crates.io. For an
-  already-live version, PyPI uses `skip-existing`, npm and crates.io skip at
-  their version checks, and the release and verify jobs are skipped. It
-  verifies the PyPI OIDC exchange but not npm/crates.io OIDC; those run on the
-  next version. `mode: verify-only` skips every publish job and re-checks npm,
+  already-live version, the native PyPI job still runs the OIDC publish action
+  with `skip-existing`, so it exercises the PyPI OIDC exchange; the pure PyPI,
+  npm, and crates.io jobs skip at their version checks, and the release and
+  verify jobs are skipped. The npm and crates.io OIDC exchanges run on the next
+  version. `mode: verify-only` skips every publish job and re-checks npm,
   PyPI, native PyPI, crates.io, and the GitHub Release for the version in
   `package.json` on the dispatched ref. That version must be the current latest
   npm version and have a matching GitHub Release; verify-only cannot check an

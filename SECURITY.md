@@ -20,7 +20,7 @@ upgrade to the latest release or the latest commit on `main`.
 In scope:
 
 - snapshot, delta, and WAL parsing;
-- SQL parsing and `pgwire` framing;
+- SQL parsing and `pgwire`/MySQL-wire framing;
 - path traversal, symlink, and lock handling in the Python and Node hosts;
 - denial of service through unbounded bodies, rows, or frames;
 - Pages Functions input validation and KV receipt handling.

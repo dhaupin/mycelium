@@ -4,9 +4,9 @@
 **Status:** active; C0-C7c and the C8 completion pass are done for the
 documented subset. PostgreSQL `pgwire`, the MySQL grammar adapter and wire
 door, prepared statements, the field-list/metadata surface, the SQLite/D1
-lane, and the remaining grammar/DDL gaps are shipped. Stage 2
-(Supabase/PostgREST HTTP) is explicitly not started.
-**Updated:** 2026-12-12
+lane, and the remaining grammar/DDL gaps are shipped. The PostgREST-style HTTP
+read slice is shipped as stage 2; Supabase platform parity remains deferred.
+**Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_RUNTIMES.md](PRD_RUNTIMES.md), [PRD_FEATURES.md](PRD_FEATURES.md),
 [PRD_SQLITE.md](PRD_SQLITE.md), [PRD_INDEX.md](PRD_INDEX.md),
@@ -16,8 +16,9 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
 
 - **Build:** stage 1 is PostgreSQL SQL plus `pgwire`. C7 adds MySQL: first the
   grammar adapter, then the MySQL wire door, then the SQLite/D1 lane in
-  `PRD_SQLITE.md`. Stage 2 is a Supabase-style HTTP surface.
-- **Start here:** C8 is closed. It adds PostgreSQL `ON CONFLICT`, DDL,
+  `PRD_SQLITE.md`. Stage 2 is the PostgREST-style HTTP read slice; Supabase
+  platform parity is deferred.
+- **Start here:** No SQL compatibility gate is active. C8 is closed; it adds PostgreSQL `ON CONFLICT`, DDL,
   `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, `TRUNCATE`, `ILIKE`, `DISTINCT ON`,
   JSON1 operators, window functions, and aggregate `FILTER`; MySQL
   `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, DDL, and
@@ -55,7 +56,8 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
 ## Completion scope
 
 This pass closed the remaining in-scope grammar and DDL gaps for the three
-committed dialects. It does not start Stage 2.
+committed dialects. It did not add new HTTP behavior; the PostgREST-style read
+slice is tracked under C6 and Stage 2 below.
 
 - **PostgreSQL:** `INSERT ... ON CONFLICT` for the primary key, `CREATE TABLE`,
   `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`,
@@ -72,9 +74,10 @@ committed dialects. It does not start Stage 2.
   window functions, SQLite savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`,
   `ALTER TABLE ... RENAME`, `PRAGMA recursive_triggers`, and the documented
   read-only `PRAGMA` additions. No SQLite file format is read or written.
-- **Explicitly out of scope:** Supabase/PostgREST HTTP, Auth/RLS/Realtime/
-  Storage, Redshift/Athena/Spark, full MySQL protocol parity, SQLite file-format
-  compatibility, and a second storage engine.
+- **Explicitly out of scope:** Supabase platform parity (Auth/RLS/Realtime/
+  Storage) beyond the shipped PostgREST-style read slice, Redshift/Athena/Spark,
+  full MySQL protocol parity, SQLite file-format compatibility, and a second
+  storage engine.
 
 ## Thesis
 
@@ -189,10 +192,11 @@ Product sequence now: **PostgreSQL, MySQL, and SQLite are all active**. The
 MySQL grammar adapter is done (T184), the first wire slice is done (T186), and
 C7b hardening is done (T187): prepared statements, the TLS proxy policy,
 `COM_FIELD_LIST`, and a small `information_schema` / `SHOW VARIABLES` surface.
-The SQLite/D1 lane passes its 48-case corpus and the 11-check D1 receipt; SQ7
+The SQLite/D1 lane passes its 51-case corpus and the 16/16 D1 receipt; SQ7
 atomic batches, SQ8 views, SQ9 triggers, SQ10 in-process connector, SQ11
-`ATTACH DATABASE`, SQ12 durable `PRAGMA` setters, and SQ13-SQ16 functional
-PRAGMA/foreign-key semantics are done.
+`ATTACH DATABASE`, SQ12 durable `PRAGMA` setters, SQ13-SQ16 functional
+PRAGMA/foreign-key semantics, and SQ17-SQ22 deferred/composite keys, REPLACE
+actions, rename, and recursive triggers are done.
 Redshift, Athena, and Spark stay behind the three active dialects.
 
 Before we commit to AWS compatibility, decide:
@@ -357,7 +361,7 @@ The planner must answer:
 | Time | timestamp type, timezone, formatting |
 | Vector | dimension, metric, normalization, NULL vectors |
 | Transactions | autocommit only, batch transactions, or savepoints |
-| Joins | nested loop first, hash join later, or no joins in v1 | nested loop with a 1,000,000-pair guard; hash/index-aware joins later |
+| Joins | nested loop with a 1,000,000-pair guard; hash and index-aware joins later |
 | Aggregates | exact only, or approximate for large sets |
 | Errors | SQLSTATE-like codes or Mycelium errors |
 | Limits | max query size, max result size, max vector k |
@@ -410,7 +414,9 @@ corpus. Do not let stage 2 delay `pgwire`.
   in-process TLS, and the full `information_schema` / `SHOW VARIABLES` surface
   remain out of scope.
 - Redshift, Athena, or Spark in stage 1. They stay behind MySQL and SQLite.
-- Stored procedures, triggers, foreign keys, and user-defined functions.
+- Stored procedures, triggers, foreign keys, and user-defined functions for
+  PostgreSQL and MySQL; SQLite covers triggers and foreign keys in
+  `PRD_SQLITE.md`.
 - Multi-writer or cross-shard transactions.
 - A general-purpose relational optimizer.
 - Silent acceptance of unsupported syntax.
@@ -518,7 +524,7 @@ python -m experiments.mysql_prepared_receipt
 python -m experiments.sql_corpus --dialect sqlite
 # sqlite corpus: 51/51 passed, 0 failed
 python -m experiments.sqlite_corpus
-# sqlite SQ0: 51 cases, 151 steps, 0 planned, 21 implemented, 5 unsupported
+# sqlite plan: 51 cases, 151 steps, 0 planned, 21 implemented, 5 unsupported
 python -m experiments.sqlite_http_receipt
 # sqlite D1 HTTP: 16/16 passed, 0 failed
 ```

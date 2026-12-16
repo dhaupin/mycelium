@@ -4,7 +4,7 @@
 **Status:** active; packaging, embedded parity, local/server, sharding, and
 remote range reads are shipped. A product browser mode, writable serverless,
 and the site/operations pilot remain open; browser WASM is a no-go for now.
-**Updated:** 2026-12-14
+**Updated:** 2026-12-16
 **Related:** [PRD.md](PRD.md), [PRD_ENGINE.md](PRD_ENGINE.md),
 [PRD_FEATURES.md](PRD_FEATURES.md), [PRD_SCALE.md](PRD_SCALE.md),
 [PRD_REPO.md](PRD_REPO.md), [TASKS.md](TASKS.md),
@@ -62,11 +62,12 @@ multi-writer consensus are not promised.
 Target:
 
 ```bash
-pip install mycelium
+pip install mycelium-db
 ```
 
-The default install should pull a platform wheel with the native core. It must
-not require Rust, Cargo, or a compiler.
+The base `mycelium-db` install is pure Python and needs no compiler. The
+optional `mycelium-db-native` wheel adds the PyO3 core; it must not require
+Rust, Cargo, or a compiler.
 
 - Use PyO3 with `abi3-py311` where practical, so one wheel covers Python
   3.11+ on a platform.
@@ -74,7 +75,7 @@ not require Rust, Cargo, or a compiler.
   practical), macOS x86_64/arm64, and Windows x86_64.
 - Keep a pure-Python fallback for unsupported platforms and research.
 - Select native vs fallback automatically. A user can force the fallback with
-  `MYCELIUM_PURE_PYTHON=1`.
+  `MYCELIUM_NATIVE=off`.
 - A source build is opt-in, never the default.
 - The package version and the on-disk format version are separate. A reader
   supports the current format and at least the previous one.
@@ -88,7 +89,7 @@ or optional extras.
 Target:
 
 ```bash
-npm install <package>
+npm install mycelium-db
 ```
 
 The default install uses the shared JavaScript codec and must not require a
@@ -111,7 +112,7 @@ idiomatic Node, not a transliteration of Python.
 There are three versions:
 
 - **package version** - semver for the Python/npm package;
-- **core format version** - `MYCS3`, `MYCD3`, and future formats;
+- **core format version** - `MYCS3`, `MYCS4`, `MYCD3`, and future formats;
 - **core ABI version** - the binding boundary.
 
 They must not be conflated. A package can update without changing bytes; a
@@ -160,7 +161,7 @@ Python or Node host.
 
 A long-running process should expose the same database over HTTP:
 
-- `mycelium serve --path ...`;
+- `mycelium serve-http PATH ...`;
 - one writer per database;
 - read-only replicas from immutable snapshots;
 - authentication and request limits;
@@ -283,9 +284,9 @@ Sharding is a manifest and query-fanout problem, not a new file format.
 | Tenant | tenant id | isolation and per-tenant snapshots | uneven sizes |
 | Time / generation | generation or time range | retention and time travel | range scans cross shards |
 
-Start with key-hash sharding because the repo already has deterministic key
-routing and a checksummed shard manifest. Add vector-aware sharding only after
-the range-readable snapshot layout exists.
+Key-hash sharding shipped first because the repo already has deterministic key
+routing and a checksummed shard manifest. Vector-aware sharding builds on the
+range-readable `MYCS4` layout and is shipped as well.
 
 ### Manifest
 
@@ -341,7 +342,7 @@ the Phase 4 no-go.
 
 ### Packaging
 
-- `pip install mycelium` works on a supported platform without Rust.
+- `pip install mycelium-db` works on a supported platform without Rust.
 - `npm install` works without a native compiler.
 - The pure-Python fallback passes the same functional tests.
 - The shared JS codec runs in Node and a browser-like environment.
@@ -415,7 +416,8 @@ the Phase 4 no-go.
 
 SQL and dialect compatibility are covered in
 [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md): PostgreSQL and `pgwire` first,
-Supabase-style HTTP stage 2. SQLite/D1 is an active lane in
+with the PostgREST-style HTTP read slice shipped as stage 2 and Supabase
+platform parity deferred. SQLite/D1 is an active lane in
 [PRD_SQLITE.md](PRD_SQLITE.md), alongside PostgreSQL and MySQL. All are
 front-ends over the same engine, not a second database.
 

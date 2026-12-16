@@ -3,7 +3,7 @@
 **Version:** 0.5
 **Status:** active; SQ0-SQ22 done; no active SQLite gate
 **Owner:** unassigned
-**Updated:** 2026-12-12
+**Updated:** 2026-12-16
 **Related:** [PRD_COMPATIBILITY.md](PRD_COMPATIBILITY.md),
 [PRD_ENGINE.md](PRD_ENGINE.md), [PRD_RUNTIMES.md](PRD_RUNTIMES.md),
 [PRD_INDEX.md](PRD_INDEX.md), [TASKS.md](TASKS.md),
@@ -142,13 +142,12 @@ D1 HTTP.
 
 ### Done in SQ12
 
-- Durable write-side `PRAGMA` setters for `user_version`, `application_id`,
-  `journal_mode`, `synchronous`, and `foreign_keys`.
-- Values persist in `<database>.pragma.json`; setters validate inputs and reject
-  read-only stores, transactions, and attached schemas.
-- The SQ12 setters validate and persist their values. The SQ13-SQ16 follow-up
-  makes `journal_mode`, `synchronous`, and `foreign_keys` functional; see
-  [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md).
+- Durable write-side `PRAGMA` setters for `user_version`, `application_id`, and
+  `journal_mode`; connection-local `synchronous` and `foreign_keys`.
+- Persisted values live in `<database>.pragma.json`; setters validate inputs and
+  reject read-only stores, transactions, and attached schemas.
+- The SQ13-SQ16 follow-up makes `journal_mode`, `synchronous`, and
+  `foreign_keys` functional; see [PRD_SQLITE_PRAGMAS.md](PRD_SQLITE_PRAGMAS.md).
 
 ### Done in SQ13-SQ16
 
@@ -158,8 +157,8 @@ D1 HTTP.
   whether `<database>.wal` is removed or left as a zero-byte marker.
 - Foreign-key DDL is parsed and persisted. `foreign_key_list` and
   `foreign_key_check` are implemented. `INSERT`, `UPDATE`, and `DELETE` enforce
-  single-column and composite foreign keys with `NO ACTION`, `RESTRICT`,
-  `CASCADE`, `SET NULL`, and `SET DEFAULT`.
+  single-column foreign keys with `NO ACTION`, `RESTRICT`, `CASCADE`, `SET NULL`,
+  and `SET DEFAULT`; SQ20 adds composite keys.
 - Schema version 3 stores multiple tables in one snapshot using per-table key
   prefixes and optional `key_columns`. Existing `documents` keys stay
   unprefixed; vectorless relational tables are allowed; v1/v2 schemas load.

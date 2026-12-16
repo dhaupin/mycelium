@@ -1,9 +1,10 @@
 # Julia `/srv` spike
 
 This is the optional second runtime from `labs/PRD_CONNECTORS.md`. It exposes
-the same closed EFI surface as the Python sidecar: `/health`, `/call`, and
-`/stop`, with a token header and a typed `l2_topk` function. It is not a base
-dependency and it never evaluates source text.
+the same `/health`, `/call`, and `/stop` routes as the Python sidecar, with a
+token header and typed `echo` and `l2_topk` functions. It is not a base
+dependency and it never evaluates source text. When `MYCELIUM_SRV_TOKEN` is
+set, every route, including `/health`, requires the token.
 
 ```bash
 julia --project=srv/julia -e 'using Pkg; Pkg.instantiate()'

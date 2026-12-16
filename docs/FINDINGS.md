@@ -575,6 +575,8 @@ T42a cleared the Node half of the 7+5 gate: a 256-vector E8 7+5 snapshot is
 101 B/code; Node loads it, reports the same codec and checksum, and returns the
 same top-1 as Python. The remaining T42 gates are a second corpus/larger holdout,
 real role votes with conflict-of-interest disclosure, and a migration note.
+Later, T225 recorded a single-maintainer decision to keep 6+5; no community vote
+was claimed.
 
 ## Result 46: Package vertical slice
 

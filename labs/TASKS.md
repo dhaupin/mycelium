@@ -14,9 +14,11 @@ real 24-hour gate run (`49800274737`). T215 lands coreforge 1.8.1, resolves the 
 conflicts, drops the `release.yml` tag trigger, ports the 1.8.1 release-job
 fixes, and fixes the PyPI/crates verifier setup; PR #116 merges T215 and fixes
 the Windows parallel-shard metadata race. PR #107 merged at `16cedd8`, PR #112
-at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, and PR #118 at
-`818d45b`. The release lane lives in `.github/workflows/publish.yml`; repoint
-all four Trusted Publishers from `release.yml` to `publish.yml` and run
+at `6e4e330`, PR #113 at `628de61`, PR #116 at `29c0bdc`, PR #117 at `542830e`,
+PR #118 at `818d45b`, and PR #120 at `f0099a0`. PR #121 is the open draft
+docs/fiction/accuracy pass. The release lane lives in
+`.github/workflows/publish.yml`; confirm
+all four Trusted Publishers point at `publish.yml` and run
 `mode: verify-only` before the next tag.
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
@@ -176,7 +178,7 @@ comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`,
 `CONCAT`/`IFNULL`/`NULLIF`, and a 21-case corpus at
 `sql/corpus/mysql/corpus.json`; the wire stays PostgreSQL. The next SQL task is
 the next C7 door, either another Postgres-family grammar or the separate MySQL
-wire protocol; the next product gate remains the durable-host 24-hour soak.
+wire protocol; the next product gate remains the 24-hour soak.
 T159 added the content gates. Packstruct and poststruct are
 pinned devDependencies; the web CI job lints `/packs/public` and audits the
 baked tree with the prose pack. T158 finished the shell chrome and content pass: the
@@ -202,8 +204,8 @@ preserves float32 vectors and int8 E8 codes: 1M SIFT steady RSS is 1.41 GiB
 GiB), and recall is 0.973. Chunked fit/receipts and 100k index adds remove the
 build peak. Adaptive nprobe is opt-in and raises recall to 0.985 at +1 ms p99.
 Forked COW replicas share ~1.33 GiB PSS across four 1M workers; native Rayon is
-disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; the full
-24-hour soak still needs a durable host. T140 freezes the formats and T145 adds
+disabled after fork. T139 has a bounded 1M SIGKILL/replay drill; T228 is the full
+24-hour soak gate run. T140 freezes the formats and T145 adds
 `persist_index=False`; 0.3.0 is released and T164 closes the direct 1M p99 gate. 0.2.0 is tagged at `v0.2.0` (`74b6e31`)
 and fully
 published. T156 is the generated release ledger: `scripts/generate_releases.py`
@@ -222,11 +224,11 @@ and R0 web cutover are complete. T42 real votes/sign-off and T52 ballots are
 blocked on a real roster; roster nominations are open at issue #119. Engine/runtime/feature/compatibility/
 serverless PRDs are drafted; the scale contract is in `labs/PRD_SCALE.md`.
 S3 now has a bounded-memory streaming loader, Python/Node MYCS4 vector fanout,
-and a 10M synthetic native build; the SIFT1M 10M corpus and 24-hour soak still
-need a durable host. T122 adds a read-only snapshot server (`serve-snapshots`)
+and a 10M synthetic native build; the SIFT1M 10M probe is done (T211), and the
+24-hour soak runs through the chained GitHub workflow (T227) with T228 as the
+real gate run. T122 adds a read-only snapshot server (`serve-snapshots`)
 with scoped tokens and a per-token snapshot allow list. S5b makes the soak
-checkpoint/resume, segmentable, and key-bounded; the 24-hour gate still needs a
-host. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
+checkpoint/resume, segmentable, and key-bounded. Runbook: `docs/SOAK.md`. S3E adds Linux aarch64 to the native-wheel test
 and release matrices; the next release publishes the fourth wheel. T123 cuts
 the 1M SIFT E8-IVF p50 from 87.87 ms to 13.48 ms at nprobe 8 (recall 0.99849,
 65.7 QPS); p99 is 23.00 ms, so the PRD p99 20 ms gate is still open. T124
@@ -405,7 +407,7 @@ future hypha work must not reuse the branch name.
 | T135 | `SELECT DISTINCT` | done | Parser flag and executor dedupe projected rows before `LIMIT`/`OFFSET`; vector ordering is rejected with `0A000`. Tests cover ordered distinct, limit-before-dedupe, NULL values, `SELECT DISTINCT *`, and the vector-order rejection. Docs: `docs/SQL.md`; tests: `tests/test_sql_engine.py` |
 | T136 | Release the decoded IVF matrix after q8 | done | The q8 candidate view is the normal scan path; the decoded float32 code matrix is rebuilt from stored codes only for code-space reads or a pre-q8 fallback. Saves about 366 MiB steady RSS on 1M x 128; add-after-release rebuild is covered. Report: `labs/reports/T136_DECODED_RELEASE.md`; receipt: `labs/data/t136_memory.json`; test: `tests/test_ivf.py` |
 | T138 | Automatic 1M index profile | done | `index="auto"` is the default for new stores: exact flat below 50k vectors, then e8ivf for 8-aligned dims or ivf for 4-aligned dims. Resolved index persists; existing snapshots keep their index. E8/D4 batch encoding cuts a 1M SIFT build from ~295 s to 54.8 s. 1M SIFT: 0.971 recall@10, direct p50/p99 3.38/5.96 ms, HTTP c4 p99 19.47 ms, 2.26 GiB steady RSS. Report: `labs/reports/T138_AUTO_PROFILE.md`; receipt: `labs/data/t138_auto_profile.json`; tests: `tests/test_auto_index.py`, `tests/test_e8.py`, `tests/test_d4.py` |
-| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak still needs a durable host. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
+| T139 | 24-hour soak and crash matrix | in_progress | Bounded 1M SIGKILL/replay/reader drill passes 3/3; 24-hour soak is tracked by T228. `python -m experiments.durability_drill --path /tmp/sift1m.db --cycles 3 --crash-after 2.0`; receipt: `labs/data/t139_crash_matrix.json` |
 | T140 | Format freeze for 0.3.0 | done | Frozen magic/header versions, default descriptor digests, snapshot meta v1; `tests/test_format_freeze.py`; report `labs/reports/T140_FORMAT_FREEZE.md`. 0.3.0 tag/publish remains |
 | T141 | Compact vector and code storage | done | float32 vector rows, int8 E8 codes with promotion, 1.41 GiB steady RSS, 224 MB snapshot; report `labs/reports/T141_COMPACT_STORAGE.md` |
 | T142 | Copy-on-write replica memory | done | Four forked 1M workers share 1.33 GiB PSS; native Rayon disabled after fork by default; `--native-in-workers` opt-in |
@@ -474,7 +476,7 @@ future hypha work must not reuse the branch name.
 | T213 | SIFT 10M stability rounds | done | Three independent query passes each at nprobe 40/48 on the T212 SIFT 10M index. nprobe 40 p50 35.69-36.09 ms, p99 84.07-86.88 ms; nprobe 48 p50 41.69-41.87 ms, p99 90.85-91.57 ms; recall 0.990/0.992 and RSS 5.48 GB every run; cold max 3.83-3.95 s. Report `labs/reports/T213_STABILITY.md`; PR #115, merged at `9e04e75` |
 | T216 | Persist the IVF int8 scan matrix | done | `state_dict()` persists `q8`/`q8_scale`; `load_state()` restores them and skips the float32 decode. True SIFT 10M nprobe 40: p50 35.35 ms (same), p99 45.27 ms (was 89.76), max 46.77 ms (was 3,883.89), QPS 27.76 (was 13.38), RSS 3.39 GB (was 5.48), index 2.838 GB (+25.8%). Three passes; recall 0.990. Report `labs/reports/T216_Q8_CACHE.md`; PR #118, merged at `818d45b` |
 | T226 | Graph lane, batch search, and larger IVF lists | done | Optional faiss HNSW `graph` lane with snapshot persistence; `nearest_batch`/`search_batch`; `--batch-queries`; `persist_q8=False`. True SIFT 10M graph M16 efS256: recall 0.998, p50 5.37 ms, p99 7.74 ms, QPS 187.17, RSS 4.01 GB, index 4.11 GB, build wall 2,446 s; batch p50 2.01 ms, QPS 498.52. e8ivf nlist 1024 nprobe 80: 0.990, 24.62 ms, p99 34.52 ms, QPS 39.14, index 2.90 GB. Report `labs/reports/T226_GRAPH_BATCH.md`; PR #120, merged at `f0099a0` |
-| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. Real 24-hour dispatch remains the open S5 gate |
+| T227 | Chained 24-hour soak workflow | done | `.github/workflows/soak.yml` chains five explicit `soak-segment.yml` jobs with `needs`, artifact handoff, `--segment-seconds 19800`, and a final `complete`/zero-error check. Manual dispatch only; runbook `docs/SOAK.md`. Smoke run `49799017784`: all 5 jobs green, 60.098 s cumulative, 2,580 cycles, 246,970 ops, zero errors; receipt `labs/data/t227_soak_smoke.json`; report `labs/reports/T227_SOAK_WORKFLOW.md`. T228 tracks the real 24-hour dispatch |
 | T228 | S5 24-hour soak gate run | in_progress | Run `49800274737` on `main`, dispatched 2026-12-16: five chained segments, `soak_seconds=86400`, `segment_seconds=19800`, `retain_cycles=100`, `max_rss_mb=12000`. The final `soak-24h-receipt` artifact and `complete=true` are the gate evidence. Do not call S5 done before that receipt lands |
 | T211 | True SIFT 10M probe | done | first 10M BigANN SIFT vectors (128D), 100 queries, exact L2 truth; 8 compact shards, e8ivf nlist 256. nprobe 32 0.988 @30.38 ms; 40 0.990 @35.33; 48 0.992 @42.36; flat 0.992 @260.94; 5.49 GB RSS under 6 GB. Report `labs/reports/T211_SIFT_10M.md`; PR #111, merged at `6aa8044` |
 | T209 | Real 10M corpus ANN probe | done | `deep-image-96-angular` (9.99M x 96, real, angular; L2 on normalized vectors), 8 compact shards, e8ivf nlist 256: nprobe 8/16/32/64/128 recall 0.944/0.976/0.992/0.994/0.994 at p50 10.97/16.61/27.12/47.50/86.91 ms; flat control 0.995 at 227.46 ms; nprobe 32 is 8.4x faster at p50 for 0.003 recall loss; build peak 4.23 GB under a 6 GB guard; report `labs/reports/T209_REAL_10M.md`; receipts `labs/data/stream_10m_deep_*.json`; PR #108, merged at `88372e3` |
@@ -550,7 +552,7 @@ the engine gates; S1+ need the current release work to settle.
 | S0 | Benchmark contract, corpus manifest, result schema | done | `docs/BENCHMARK.md`; `experiments/corpora.json`; `experiments/scale-run.schema.json`; validator + 8 tests |
 | S1 | 1M-vector harness on SIFT1M | done | `labs/reports/T72_SCALE.md`; 0.998 recall@10, p50 336.9 ms, 2.9 QPS, RSS 4.87 GiB |
 | S2 | External baselines with fair tuning | done | SIFT1M FAISS flat/IVF-Flat/IVF-PQ/HNSW, pgvector IVFFlat/HNSW, Qdrant HNSW; 1,000 eval + 200 disjoint tune queries; `labs/reports/S2_BASELINES.md` |
-| S3 | 10M-vector and shard fanout | in_progress | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, and 10M synthetic native build done; SIFT1M 10M and durable-host run pending. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md` |
+| S3 | 10M-vector and shard fanout | in_progress | Streaming loader, 20k SIFT smoke, 100k SIFT 0.3.0 confirmation, 10M synthetic native build, and SIFT1M 10M probe (T211) done; 24-hour soak is tracked by T228. `experiments/stream_scale.py`, `labs/reports/S3_STREAM.md`, `labs/reports/T165_STREAM_030.md` |
 | S3a | Streaming corpus loader and shard-by-shard build | done | Fixed-block synthetic/HDF5 source; per-shard build; chunked exact truth; `--max-rss-mb` failure receipt; 20k SIFT, 4 shards, 0.997 recall, 127.1 MB RSS |
 | S3b | MYCS4 vector-routed fanout | done | Python `VectorShardedDB.export_portable` + `VectorShardedRemote`, Node `VectorShardedRemote`/`routeVectorShards`; 2k/4-shard receipt: nprobe 1/2/4 reads 18.1/36.1/71.9% of bytes at 0.396/0.672/0.996 recall |
 | S3c | 10M native streaming build | done | 10M synthetic, 8 isolated shards, native 0.2.0: 0.994 recall, p50 1005 ms, 4.6 GB RSS, 1.85 GB snapshot, 832.7 s build; 0.3.0 repeat: 0.994 recall, p99 1098.04 ms, 3.97 GB RSS, 845.7 s; `labs/reports/S3_10M_NATIVE.md`, `labs/reports/T165_STREAM_030.md` |
@@ -562,7 +564,7 @@ the engine gates; S1+ need the current release work to settle.
 | S4c | Read-only replicas, request timeouts, queue metrics | done | `HttpReplicaCluster`, `serve-http --workers`, shared `SO_REUSEPORT` read-only snapshot, non-empty WAL rejection, `--request-timeout` 408/57014, `/v1/metrics` connection/admission/duration counters; `tests/test_http_replicas.py`, `tests/test_http_api.py`; local 100k replica slice 402 QPS at 4 workers/c8 vs 102 single, report `labs/reports/S4_REPLICAS.md`, receipt `labs/data/s4_replicas.json`; POSIX-only |
 | S4e | Shared replica snapshot preload | done | Parent opens/warms one read-only snapshot then forks; workers share arrays COW; `--no-preload` fallback; 100k x 64D, 4 workers: 286.4 MB total PSS vs 916.6 MB per-worker (68.8% saved); `experiments/replica_memory.py`, receipt `labs/data/s4_replica_memory.json`; `tests/test_http_replicas.py` |
 | S6 | Cost model and CI regression gates | done | `experiments/cost_model.py`, `experiments/scale_gate.py`, `docs/COST.md`, `scale-gate` workflow; report `labs/reports/S6_COST_MODEL.md` |
-| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; 24 h soak remains |
+| S5 | Fault injection, fuzz, 24h soak | in_progress | 60 s slice done: 11/11 fault scenarios, 600 fuzz cases, 41,770 soak ops, 0 failures; resumable/segmentable/key-bounded runner (S5b); `labs/reports/S5_RELIABILITY.md`; T228 is the 24 h soak gate run |
 | S5b | Resumable long soak | done | `--soak-dir`/`--resume`/`--segment-seconds`/`--retain-cycles`; unclean segments and WAL repairs recorded; `docs/SOAK.md`; crash/resume test passes |
 | S7 | Site/operations runtime pilot | todo | `labs/PRD_RUNTIMES.md`; depends on S3/S4/S5 |
 
@@ -4076,10 +4078,25 @@ SQ12 setters.
   publish lane is green. `docs/PUBLISHING.md` now describes the T216/T218
   verify flow and explains that `check_published.py` runs before the version
   bump. `scripts/check_published.py` docstring matches.
-- Checks: direct fiction-signature gate PASS (427 files scanned, 4 signatures);
-  `check_docs.py` 232 files 0 missing/0 drift; `check_release.py` 0.3.0;
+- Checks: direct fiction-signature gate PASS (440 files scanned, 4 signatures);
+  `check_docs.py` 243 files 0 missing/0 drift; `check_release.py` 0.3.0;
   `generate_releases.py --check` matches; release-lane gate PASS;
   `git diff --check` clean. Soak pid `3684` alive.
 - Added the `docs/fiction` opt-in marker. `coreforge check --all` now runs
-  `FICTION SIGNATURES: PASS (427 files scanned, 4 signatures)` with 39 gates
+  `FICTION SIGNATURES: PASS (440 files scanned, 4 signatures)` with 39 gates
   ran and 1 skipped (exit 0); `sync:check` and docs checks still pass.
+
+## 2026-12-16 - Multi-area docs, web, and labs accuracy pass
+
+- Read and fixed root docs, `docs/`, web content and SEO, legacy web copy,
+  labs PRDs, labs references, and component docs across 76 files. Fixed stale
+  SQL, scale, soak, and release claims; added missing CLI, HTTP, connector,
+  and sidecar entries; fixed broken links, format issues, fiction wording, and
+  SEO descriptions. Updated generated `web/src/site.config.js` and
+  `web/src/data/releases.json` from the source changes.
+- Checks: `coreforge check --all` 39 gates ran, 1 skipped,
+  `FICTION SIGNATURES: PASS (440 files scanned, 4 signatures)`;
+  `coreforge sync --check` PASS; `scripts/check_docs.py` 243 files 0 missing/0
+  drift; `scripts/check_release.py` 0.3.0; `scripts/generate_releases.py --check`
+  matches; `npm run build` 27/27 pages, SEO audit 0 failures, poststruct clean;
+  focused tests 59 passed; `git diff --check` clean. Soak pid `3684` alive.

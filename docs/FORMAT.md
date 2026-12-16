@@ -302,8 +302,9 @@ field. Python exposes `codec_descriptor()` and `validate_codec_descriptor()`;
 Node exposes `validateCodecDescriptor()` and `normalizeCodecId()`.
 
 `MYCS3` remains the default writer. `export_portable(..., format="mycs4")` and
-`mycelium export --format mycs4` opt in. A `MYCS3` reader rejects `MYCS4` with an
-unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
+`mycelium export --format mycs4` opt in. A `MYCS3`-only reader rejects `MYCS4`
+with an unsupported-version error; the current Python and Node readers accept
+`MYCS1` through `MYCS4`.
 
 ### 3.8 Compatibility
 
@@ -311,8 +312,8 @@ unsupported-version error; a `MYCS4` reader accepts `MYCS1` through `MYCS4`.
 - A `MYCS2` reader must not silently accept `MYCS3`; it must reject an unknown
   magic.
 - A writer may emit `MYCS1`/`MYCS2` only through an explicit compatibility flag.
-- A `MYCS4` reader may accept `MYCS3`; a `MYCS3` reader must reject `MYCS4` with
-  a clear unsupported-version error.
+- A `MYCS4` reader may accept `MYCS3`; a `MYCS3`-only reader must reject `MYCS4`
+  with a clear unsupported-version error.
 - No in-place upgrade is allowed. Conversion is export plus import.
 
 ### 3.9 Malformed input
@@ -810,7 +811,6 @@ still open or explicitly out of scope:
 14. Python `LaneSpec.from_lane_id` and the JavaScript edge parser both reject
     non-canonical ids, including non-canonical transform suffixes. Keep the two
     parsers in sync when a new transform tag is added.
-
 15. Closed: the `MYCS4` header bytes 40-63 are outside the header CRC. Both
     readers require them to be zero (ADR-55), so they are a reserved zero field
     rather than unchecked padding.

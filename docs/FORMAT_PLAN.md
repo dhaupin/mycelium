@@ -200,22 +200,14 @@ with its storage API. A local reader can still memory-map the whole file.
 
 | Reader | `MYCS1` | `MYCS2` | `MYCS3` | `MYCS4` |
 | --- | --- | --- | --- | --- |
-| current Python | yes | yes | yes | reject |
-| current Node | yes | yes | yes | reject |
-| `MYCS4` Python | yes | yes | yes | yes |
-| `MYCS4` Node | yes | yes | yes | yes |
+| Python `read_snapshot` / `load_portable` | yes | yes | yes | yes |
+| Node `MyceliumSnapshot.load` | yes | yes | yes | yes |
+| `MYCS3`-only reader (contract) | yes | yes | yes | reject |
 
-Migration steps when the format is implemented:
-
-1. Add `read_snapshot_sections()` and keep `read_snapshot()` as a wrapper.
-2. Add `MYCS4` dispatch to Node `MyceliumSnapshot.load`.
-3. Add a browser range helper that reads header, directory, and one record.
-4. Add the conformance corpus: one `MYCS3` fixture and one `MYCS4` fixture with
-   the same keys, payloads, and codes.
-5. Compare decoded vectors and search top-k, not only bytes.
-6. Keep `MYCS3` as the default until the harness, both readers, and the
-   browser helper pass on the same corpus.
-7. Record the cutover in `labs/DECISIONS.md` and `labs/TASKS.md`.
+The v1 implementation uses `mycelium.portable4.parse_snapshot()` and
+`read_record()` in Python, and `parseMycs4()` and `readMycs4Record()` in Node.
+`mycelium.portable.read_snapshot()` and `load_portable()` accept `MYCS4`, and
+`MyceliumSnapshot.load()` accepts it in Node. `MYCS3` stays the default writer.
 
 ## 8. Acceptance tests
 
@@ -233,9 +225,11 @@ Migration steps when the format is implemented:
   `LaneSpec` and input vectors.
 - A `MYCS3` fixture and an equivalent `MYCS4` fixture decode to the same
   keys, payloads, vectors, and top-k.
-- The `MYCS3` reader still rejects a `MYCS4` file with a clear error.
+- A `MYCS3`-only reader still rejects a `MYCS4` file with a clear error.
 
-## 9. Open questions
+## 9. Design questions (v1 outcomes)
+
+These were the open design questions before v1. Section 10 records the freeze.
 
 1. Should `payload_blob` store canonical JSON or a length-prefixed opaque byte
    string? Canonical JSON is easier to diff and hash; opaque bytes are easier
