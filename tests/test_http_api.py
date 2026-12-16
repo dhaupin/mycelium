@@ -839,3 +839,15 @@ def test_jsonable_turns_non_finite_numpy_values_into_null():
         None,
         {"x": [None]},
     ]
+
+
+def test_http_query_rejects_attach_database(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/v1/query",
+        {"sql": "ATTACH DATABASE 'other.npz' AS other"},
+    )
+    assert status == 400
+    assert "not supported" in body["error"]["message"]

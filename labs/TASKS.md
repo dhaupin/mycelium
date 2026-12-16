@@ -1,12 +1,12 @@
 # TASKS
 
 Last updated: 2026-12-16
-Current focus: SQLite is an active dialect lane (SQ10 done; SQ11 next).
-PostgreSQL 83/83, MySQL 21/21, and SQLite 46/46 corpus cases pass; the SQLite
-plan carries 2 planned features, 10 implemented, and 5 non-goals. D1 batches
-are atomic, views and triggers are supported, `sql.embedded` is the in-process
-connector, and the PostgreSQL/MySQL/SQLite corpora run together in the
-`sql-dialects` CI job.
+Current focus: SQLite is an active dialect lane (SQ11 done; SQ12 next).
+PostgreSQL 83/83, MySQL 21/21, and SQLite 47/47 corpus cases pass; the SQLite
+plan carries 1 planned feature, 11 implemented, and 5 non-goals. D1 batches are
+atomic, views and triggers are supported, `sql.embedded` is the in-process
+connector, `ATTACH DATABASE` reads another snapshot read-only, and the
+PostgreSQL/MySQL/SQLite corpora run together in the `sql-dialects` CI job.
 The core `mycelium` package owns the DB, store, codecs, and engine. The optional
 `mycelium_ext` package owns adapters, connectors, `/srv`, validation, the JSON
 HTTP server, and the replica cluster. `import mycelium` never imports
@@ -395,6 +395,7 @@ future hypha work must not reuse the branch name.
 | T195 | SQL adapter dialect behavior extraction | done | `SqlAdapter` owns named-parameter prefixes, DDL/PRAGMA/EXPLAIN/INSERT-OR/ON-CONFLICT gates, rowid and `sqlite_master`, negative LIMIT, type coercion, comparisons/IN/BETWEEN, MySQL system variables/SHOW surfaces/version text, and SQLite payload-range pushdown; parser, planner, and executor call those methods instead of `dialect.name`; `dialect.name` remains only in error text; tests `tests/test_sql_dialects.py`; SQL corpora 75/75, 15/15, 36/36; D1 8/8 |
 | T196 | SQL adapter review follow-up | done | `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors now pass the engine's `SqlAdapter` object to `parse`/`split_statements` instead of only its `Dialect`, so a custom adapter's grammar hooks are honored end to end; planner helpers keep the `dialect=` keyword while accepting an adapter; regression tests `tests/test_sql_dialects.py::test_engine_uses_adapter_grammar_hooks`, `tests/test_sql_planner.py::test_planner_keeps_the_dialect_keyword`; full Python 1166, Node 249, sidecar 29, docs/release/extensions checks pass |
 | T197 | SQL dialect completion (C8) | done | shared parser/executor now covers PostgreSQL `ON CONFLICT`, `ILIKE`, `DISTINCT ON`, JSON1 operators, window functions, aggregate `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`, `ALTER TABLE ADD COLUMN`, and `TRUNCATE`; MySQL `ON DUPLICATE KEY UPDATE`, `REPLACE INTO`, `INSERT IGNORE`, `AUTO_INCREMENT`, DDL, JSON1, and windows; SQLite JSON1 `->`/`->>`, `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set; `sql/corpus/{postgres,mysql,sqlite}` pass 83/83, 21/21, 46/46; tests `tests/test_sql_completion.py`; docs `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md` |
+| T202 | SQLite `ATTACH DATABASE` (SQ11) | done | `ATTACH DATABASE '<path>' AS <schema>` opens another Mycelium snapshot read-only; schema-qualified SELECT/joins, attached `sqlite_master`, `PRAGMA table_info`, and `PRAGMA database_list` work; writes/DDL to attached schemas fail `0A000`; `.sqlite`/`.sqlite3`, primary path, reserved/duplicate schemas, missing/invalid files, and ATTACH in a transaction fail closed; D1 and HTTP reject ATTACH; corpus gains `attach-database` (47 cases / 119 steps) and `{extra:<name>}` path placeholders; tests `tests/test_sqlite_attach.py`, `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report `labs/reports/SQ11_ATTACH_DATABASE.md` |
 | T201 | In-process SQLite connector (SQ10) | done | `sql.embedded` opens a MyceliumDB, builds Catalog + Engine, and exposes execute/query, explicit transactions, context-managed close, read-only mode, and the one-writer lock with no HTTP or SQLite file format; `sqlite` aliases `sql.embedded`; tests `tests/test_sql_embedded.py`; report `labs/reports/SQ10_SQL_EMBEDDED.md` |
 | T200 | SQLite triggers (SQ9) | done | single-statement `BEFORE`/`AFTER` `INSERT`/`UPDATE`/`DELETE` triggers, `WHEN`, `NEW`/`OLD`, `DROP TRIGGER`, `sqlite_master` rows, durable schema storage, self-recursion suppression; D1 trigger DDL is single-statement only; tests `tests/test_sqlite_triggers.py`; report `labs/reports/SQ9_SQLITE_TRIGGERS.md` |
 | T199 | SQLite views (SQ8) | done | read-only `CREATE VIEW [IF NOT EXISTS]` / `DROP VIEW [IF EXISTS]`, optional column aliases, nested views, `sqlite_master` rows, durable schema sidecar storage, circular-view guard; D1 view DDL is single-statement only; tests `tests/test_sqlite_views.py`; report `labs/reports/SQ8_SQLITE_VIEWS.md` |

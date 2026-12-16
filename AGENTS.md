@@ -926,7 +926,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   SHOW surfaces, and version text. `parser.py`, `planner.py`, and `executor.py`
   call those methods; `dialect.name` remains only in error text. SQLite affinity
   comparison lives in `sqlite/affinity.py`; MySQL variables live in `mysql.py`.
-  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 46/46; D1 11/11.
+  Tests: `tests/test_sql_dialects.py`. SQL corpora: 83/83, 21/21, 47/47; D1 11/11.
 - T196: the adapter object must reach the parser, not only the executor.
   `Engine.execute`/`describe` and the pgwire, MySQL, D1, and HTTP query doors
   now pass `engine.adapter` to `parse`/`split_statements`. A custom
@@ -943,8 +943,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `WITHOUT ROWID`, `AUTOINCREMENT`, windows, savepoints, `CREATE INDEX`,
   `ALTER TABLE ADD COLUMN`, and the documented `PRAGMA` set. DDL is shared and
   write-gated; integer primary keys auto-generate when declared. Corpora pass
-  PostgreSQL 83/83, MySQL 21/21, SQLite 46/46; the SQLite plan now carries
-  2 planned features, 10 implemented features, and 5 non-goals. Tests:
+  PostgreSQL 83/83, MySQL 21/21, SQLite 47/47; the SQLite plan now carries
+  1 planned feature, 11 implemented features, and 5 non-goals. Tests:
   `tests/test_sql_completion.py`;
   docs: `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - T199: SQ8 adds read-only SQLite views. `CREATE VIEW [IF NOT EXISTS] name
@@ -969,6 +969,20 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   connector has no server, no SQLite file format, and keeps the one-writer lock
   and read-only mode. Tests: `tests/test_sql_embedded.py`; report:
   `labs/reports/SQ10_SQL_EMBEDDED.md`.
+- T202: SQ11 adds read-only `ATTACH DATABASE` over another Mycelium snapshot.
+  `ATTACH DATABASE '<path>' AS <schema>` opens a read-only `MyceliumDB`, builds
+  an attached `Catalog`, and registers schema-qualified tables; `DETACH
+  DATABASE <schema>` closes it. Schema-qualified `SELECT`, joins,
+  `other.sqlite_master`, `PRAGMA table_info(other.table)`, and `PRAGMA
+  database_list` work. Writes and DDL to an attached schema fail with `0A000`;
+  `.sqlite`/`.sqlite3` paths, the primary path, reserved or duplicate schema
+  names, missing/invalid snapshots, and `ATTACH` inside a transaction fail
+  closed. D1 and the stateless HTTP query endpoint reject `ATTACH`; embedded
+  sessions close attached handles. The SQLite corpus gains
+  `attach-database`, and corpus steps may use `{extra:<name>}` for an
+  `extra_tables` path. Tests: `tests/test_sqlite_attach.py`,
+  `tests/test_sqlite_http.py`, `tests/test_http_api.py`; report:
+  `labs/reports/SQ11_ATTACH_DATABASE.md`.
 - T121: the 1M crash was two indexes in one process, not disk. `scale_run`
   deletes the build DB and runs `gc.collect()` before `--reopen`; the observed
   RSS drops from 10.4 GB to 2.68 GB. IVF decodes in bounded chunks, gathers
@@ -1358,10 +1372,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `tests/test_sql_dialects.py`; receipts: `labs/data/mysql_prepared_receipt.json`
   (6/6); docs: `docs/SQL.md`; report: `labs/reports/T187_MYSQL_HARDENING.md`;
   ADR-58.
-- SQ0-SQ10: the SQLite dialect is registered, the 46-case corpus passes 46/46,
-  D1 batches are atomic, read-only views are supported, and single-statement
-  triggers fire with `WHEN` and `NEW`/`OLD`, and `sql.embedded` serves local
-  SQL without HTTP. `SQLITE` enables `?`/`?NNN` and named parameters, block
+- SQ0-SQ11: the SQLite dialect is registered, the 47-case corpus passes 47/47,
+  D1 batches are atomic, read-only views are supported, single-statement
+  triggers fire with `WHEN` and `NEW`/`OLD`, `sql.embedded` serves local SQL
+  without HTTP, and `ATTACH DATABASE` reads another snapshot read-only. `SQLITE` enables `?`/`?NNN` and named parameters, block
   comments, `LIMIT offset, count` and `LIMIT -1`, `RETURNING`, ASCII
   case-insensitive `LIKE`, `CASE`, `typeof`, `sqlite_version`, `ifnull`,
   `INSERT OR REPLACE`/`IGNORE`, `ON CONFLICT DO NOTHING|UPDATE` with
@@ -1380,10 +1394,11 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   tests: `tests/test_sqlite_corpus.py`, `tests/test_sqlite_dialect.py`,
   `tests/test_sqlite_ddl.py`, `tests/test_sqlite_sq3.py`,
   `tests/test_sqlite_affinity.py`, `tests/test_sqlite_http.py`,
-  `tests/test_sql_completion.py`; reports:
+  `tests/test_sql_completion.py`, `tests/test_sqlite_attach.py`; reports:
   `labs/reports/SQ1_SQLITE_SELECT.md`, `labs/reports/SQ2_SQLITE_DDL.md`,
   `labs/reports/SQ3_SQLITE_CATALOG.md`, `labs/reports/SQ4_SQLITE_HTTP.md`,
-  `labs/reports/SQ5_SQLITE_AFFINITY.md`.
+  `labs/reports/SQ5_SQLITE_AFFINITY.md`,
+  `labs/reports/SQ11_ATTACH_DATABASE.md`.
 - SQ4: `mycelium_ext/connectors/http_api_server.py` adds D1-style `POST /query` and `POST /execute`
   (plus `/d1/...` and `/v1/d1/...` aliases). They always use the SQLite
   grammar, return the D1 envelope `{success, errors, messages, result}` with
@@ -1399,11 +1414,10 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   Ordered range predicates fall back to an exact scan instead of a numeric
   payload-index pushdown. `EXPLAIN QUERY PLAN` returns `id`, `parent`,
   `notused`, and `detail`; `RETURNING` is covered for INSERT, UPDATE, and
-  DELETE. PostgreSQL and MySQL keep strict coercion. The active SQLite gates are
-  SQ11-SQ12 for `ATTACH DATABASE` and documented `PRAGMA` setters. SQ5
-  merged at `eec0610` (#100).
-- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ10
-  are closed; SQ11-SQ12 are next.
+  DELETE. PostgreSQL and MySQL keep strict coercion. The active SQLite gate is
+  SQ12 for documented `PRAGMA` setters. SQ5 merged at `eec0610` (#100).
+- Sequence: PostgreSQL, MySQL, and SQLite are all active. C7b, C8, and SQ0-SQ11
+  are closed; SQ12 is next.
 - Visual regression: `eyestruct` 1.5.0 owns `labs/.eyes/`. The manifest captures
   `/`, `/install`, `/lanes`, `/lab`, `/bench`, and `/community` at 1280x800 and
   390x844 in dark and light. `web/index.html` accepts `?theme=dark|light` (and

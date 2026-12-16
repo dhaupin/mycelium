@@ -145,11 +145,23 @@ def _infer_columns(rows: list[dict], key: str, vector: str) -> list[Column]:
 
 
 @dataclass
+class AttachedDatabase:
+    schema: str
+    path: Path
+    db: MyceliumDB
+    catalog: "Catalog"
+
+    def close(self) -> None:
+        self.db.close()
+
+
+@dataclass
 class Catalog:
     tables: dict[str, Table] = field(default_factory=dict)
     views: dict[str, View] = field(default_factory=dict)
     triggers: dict[str, Trigger] = field(default_factory=dict)
     schema_path: Path | None = None
+    attached: dict[str, AttachedDatabase] = field(default_factory=dict)
 
     @classmethod
     def from_store(
@@ -181,17 +193,70 @@ class Catalog:
     def add(self, table: Table) -> None:
         self.tables[table.name.lower()] = table
 
+    def add_attached(
+        self,
+        schema: str,
+        path: Path,
+        db: MyceliumDB,
+        catalog: "Catalog",
+    ) -> AttachedDatabase:
+        key = schema.lower()
+        if key in ("main", "temp", "local", "public") or key.startswith(
+            "sqlite_"
+        ):
+            raise ValueError(f"reserved schema name: {schema}")
+        if key in self.attached:
+            raise ValueError(f"database {schema} is already in use")
+        if len(self.attached) >= 10:
+            raise ValueError("too many attached databases")
+        attached = AttachedDatabase(key, path, db, catalog)
+        self.attached[key] = attached
+        return attached
+
+    def detach(self, schema: str) -> AttachedDatabase:
+        key = schema.lower()
+        if key not in self.attached:
+            raise KeyError(schema)
+        return self.attached.pop(key)
+
+    def close_attached(self) -> None:
+        error = None
+        for attached in list(self.attached.values()):
+            try:
+                attached.close()
+            except Exception as exc:
+                error = error or exc
+            finally:
+                self.attached.pop(attached.schema, None)
+        if error is not None:
+            raise error
+
+    def _catalog_for(self, name: str) -> tuple["Catalog", str]:
+        if "." in name:
+            schema, bare = name.lower().rsplit(".", 1)
+            if schema in ("main", "public"):
+                return self, bare
+            attached = self.attached.get(schema)
+            if attached is None:
+                raise KeyError(name)
+            return attached.catalog, bare
+        return self, name.lower()
+
     def add_view(self, view: View) -> None:
         self.views[view.name.lower()] = view
 
     def view(self, name: str) -> View:
-        key = name.lower().split(".")[-1]
-        if key not in self.views:
+        catalog, key = self._catalog_for(name)
+        if key not in catalog.views:
             raise KeyError(name)
-        return self.views[key]
+        return catalog.views[key]
 
     def has_view(self, name: str) -> bool:
-        return name.lower().split(".")[-1] in self.views
+        try:
+            catalog, key = self._catalog_for(name)
+        except KeyError:
+            return False
+        return key in catalog.views
 
     def remove_view(self, name: str) -> None:
         self.views.pop(name.lower().split(".")[-1], None)
@@ -497,10 +562,10 @@ class Catalog:
             self.add_view(View(name, sql))
 
     def table(self, name: str) -> Table:
-        key = name.lower().split(".")[-1]
-        if key not in self.tables:
+        catalog, key = self._catalog_for(name)
+        if key not in catalog.tables:
             raise KeyError(name)
-        return self.tables[key]
+        return catalog.tables[key]
 
     def information_schema_tables(self) -> tuple[list[str], list[tuple]]:
         columns = ["table_schema", "table_name", "table_type"]

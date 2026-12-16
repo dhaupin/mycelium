@@ -42,6 +42,9 @@ class SQLiteAdapter(SqlAdapter):
     def supports_create_trigger(self) -> bool:
         return True
 
+    def supports_attach_database(self) -> bool:
+        return True
+
     def supports_drop_table(self) -> bool:
         return True
 

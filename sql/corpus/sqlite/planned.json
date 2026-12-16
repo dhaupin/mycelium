@@ -3,13 +3,6 @@
   "dialect": "sqlite",
   "features": [
     {
-      "id": "attach-database",
-      "status": "planned",
-      "gate": "SQ11",
-      "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
-      "sql": "ATTACH DATABASE 'other.npz' AS other"
-    },
-    {
       "id": "pragma-setters",
       "status": "planned",
       "gate": "SQ12",

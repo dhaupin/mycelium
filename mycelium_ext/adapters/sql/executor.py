@@ -13,6 +13,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 
@@ -35,6 +36,7 @@ from .types import (
 )
 from .parser import (
     AlterTableStatement,
+    AttachStatement,
     Binary,
     CaseExpr,
     CTE,
@@ -44,6 +46,7 @@ from .parser import (
     CreateTriggerStatement,
     CreateViewStatement,
     DeleteStatement,
+    DetachStatement,
     DropTableStatement,
     DropTriggerStatement,
     DropViewStatement,
@@ -718,6 +721,10 @@ class Engine:
             return self._show(statement)
         if isinstance(statement, PragmaStatement):
             return self._pragma(statement)
+        if isinstance(statement, AttachStatement):
+            return self._attach(statement, params)
+        if isinstance(statement, DetachStatement):
+            return self._detach(statement)
         if statement.__class__.__name__ == "SetStatement":
             return Result((), (), "SET")
         if statement.__class__.__name__ == "DiscardStatement":
@@ -811,6 +818,66 @@ class Engine:
             )
         return table
 
+    def _write_schema(self, name: str) -> None:
+        if "." in name:
+            schema = name.rsplit(".", 1)[0].lower()
+            if schema not in ("main", "public"):
+                raise SQLError(
+                    "writes are limited to the primary collection", "0A000"
+                )
+
+    def _attach(self, statement: AttachStatement, params) -> Result:
+        if self._transaction is not None:
+            raise SQLError("ATTACH is not supported inside a transaction", "0A000")
+        schema = statement.schema.lower()
+        if schema in ("main", "temp", "local", "public") or schema.startswith(
+            "sqlite_"
+        ):
+            raise SQLError(f"cannot attach database with reserved name: {schema}", "1")
+        if schema in self.catalog.attached:
+            raise SQLError(f"database {schema} is already in use", "1")
+        path = self._eval(statement.path, {}, params)
+        if not isinstance(path, str) or not path:
+            raise SQLError("database path must be a non-empty string", "22023")
+        if path.lower().endswith((".sqlite", ".sqlite3")):
+            raise SQLError(
+                "SQLite files are not supported; attach a Mycelium snapshot", "0A000"
+            )
+        try:
+            if Path(path).resolve() == Path(self._base_db.path).resolve():
+                raise SQLError("cannot attach the primary database", "1")
+        except OSError:
+            pass
+        try:
+            db = MyceliumDB.open(path, readonly=True)
+        except Exception as error:
+            raise SQLError(f"cannot open database {path}: {error}", "58030") from None
+        try:
+            catalog = Catalog.from_store(db)
+            for table in catalog.tables.values():
+                table.db = db
+            self.catalog.add_attached(schema, Path(path), db, catalog)
+        except ValueError as error:
+            db.close()
+            raise SQLError(str(error), "1") from None
+        except Exception:
+            db.close()
+            raise
+        return Result((), (), "ATTACH")
+
+    def _detach(self, statement: DetachStatement) -> Result:
+        if self._transaction is not None:
+            raise SQLError("DETACH is not supported inside a transaction", "0A000")
+        schema = statement.schema.lower()
+        if schema in ("main", "temp", "local", "public"):
+            raise SQLError(f"cannot detach database {schema}", "1")
+        try:
+            attached = self.catalog.detach(schema)
+        except KeyError:
+            raise SQLError(f"no such database: {schema}", "1") from None
+        attached.close()
+        return Result((), (), "DETACH")
+
     def _primary_table(self) -> Table | None:
         for table in self.catalog.tables.values():
             if table.db is None:
@@ -821,6 +888,7 @@ class Engine:
         self._write_check("CREATE TABLE")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.table)
         name = statement.table.split(".")[-1]
         if self.catalog.has_view(name):
             raise SQLError(f"relation {name} already exists", "42P07")
@@ -936,6 +1004,7 @@ class Engine:
         self._write_check("CREATE VIEW")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
         name = statement.name.split(".")[-1]
         if self.catalog.tables.get(name.lower()) is not None:
             raise SQLError(f"relation {name} already exists", "42P07")
@@ -957,6 +1026,7 @@ class Engine:
         self._write_check("DROP VIEW")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
         name = statement.name.split(".")[-1]
         if not self.catalog.has_view(name):
             if statement.if_exists:
@@ -980,6 +1050,8 @@ class Engine:
         self._write_check("CREATE TRIGGER")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
+        self._write_schema(statement.table)
         table = self.catalog.tables.get(statement.table.lower().split(".")[-1])
         if table is None:
             if self.catalog.has_view(statement.table):
@@ -1010,6 +1082,7 @@ class Engine:
         self._write_check("DROP TRIGGER")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.name)
         if not self.catalog.has_trigger(statement.name):
             if statement.if_exists:
                 return Result((), (), "DROP TRIGGER")
@@ -1064,6 +1137,8 @@ class Engine:
         self._write_check("CREATE INDEX")
         if self._transaction is not None:
             raise SQLError("DDL is not supported inside a transaction", "0A000")
+        self._write_schema(statement.index)
+        self._write_schema(statement.table)
         table = self._write_table(statement.table)
         name = statement.index.split(".")[-1]
         if name.lower() == f"{table.name}_pkey".lower():
@@ -1150,6 +1225,7 @@ class Engine:
             raise SQLError(
                 "DDL is not supported inside a transaction", "0A000"
             )
+        self._write_schema(statement.table)
         name = statement.table.split(".")[-1]
         table = self.catalog.tables.get(name.lower())
         if table is None:
@@ -1493,6 +1569,16 @@ class Engine:
         lowered = name.lower()
         if self.adapter.is_sqlite_master(lowered):
             return self._sqlite_master()
+        if lowered.startswith(("main.", "public.")):
+            bare = lowered.split(".", 1)[1]
+            if self.adapter.is_sqlite_master(bare):
+                return self._sqlite_master()
+        if lowered.endswith((".sqlite_master", ".sqlite_schema")):
+            schema = lowered.rsplit(".", 1)[0]
+            attached = self.catalog.attached.get(schema)
+            if attached is None:
+                raise SQLError(f"unknown database: {schema}", "1")
+            return self._sqlite_master(attached.catalog)
         if lowered in ("sqlite_master", "sqlite_schema"):
             raise SQLError(f"relation does not exist: {name}", "42P01")
         if lowered in ("information_schema.tables", "tables"):
@@ -1528,15 +1614,18 @@ class Engine:
             return OID_BOOL
         return OID_TEXT
 
-    def _sqlite_master(self) -> tuple[tuple[str, ...], list[tuple]]:
+    def _sqlite_master(
+        self, catalog: Catalog | None = None
+    ) -> tuple[tuple[str, ...], list[tuple]]:
         names = ("type", "name", "tbl_name", "rootpage", "sql")
         rows = []
-        primary = [
+        catalog = catalog or self.catalog
+        tables = [
             table
-            for table in self.catalog.tables.values()
-            if table.db is None
+            for table in catalog.tables.values()
+            if catalog is not self.catalog or table.db is None
         ]
-        for table in sorted(primary, key=lambda item: item.name):
+        for table in sorted(tables, key=lambda item: item.name):
             rows.append(
                 (
                     "table",
@@ -1559,7 +1648,7 @@ class Engine:
                         f"({', '.join(index.columns)})",
                     )
                 )
-        for view in sorted(self.catalog.views.values(), key=lambda item: item.name):
+        for view in sorted(catalog.views.values(), key=lambda item: item.name):
             rows.append(
                 (
                     "view",
@@ -1570,7 +1659,7 @@ class Engine:
                 )
             )
         for trigger in sorted(
-            self.catalog.triggers.values(), key=lambda item: item.name
+            catalog.triggers.values(), key=lambda item: item.name
         ):
             rows.append(
                 (
@@ -2039,7 +2128,12 @@ class Engine:
     @staticmethod
     def _is_virtual(name: str) -> bool:
         key = name.lower()
-        return key.startswith(("information_schema.", "pg_catalog.")) or key in _VIRTUAL_NAMES
+        if key.endswith((".sqlite_master", ".sqlite_schema")):
+            return True
+        return (
+            key.startswith(("information_schema.", "pg_catalog."))
+            or key in _VIRTUAL_NAMES
+        )
 
     def _relation_rows(
         self,
@@ -2070,7 +2164,13 @@ class Engine:
                     for name in names
                 ]
             if self.catalog.has_view(item.name):
-                view_key = item.name.lower().split(".")[-1]
+                if "." in item.name:
+                    schema = item.name.lower().rsplit(".", 1)[0]
+                    if schema not in ("main", "public"):
+                        raise SQLError(
+                            "attached views are not supported", "0A000"
+                        )
+                view_key = item.name.lower()
                 if view_key in self._view_stack:
                     raise SQLError(
                         f"view {item.name} is circular", "42P01"
@@ -3424,11 +3524,10 @@ class Engine:
                 )
             return Result(columns, tuple(rows), "PRAGMA")
         if name == "database_list":
-            return Result(
-                columns,
-                ((0, "main", str(self._base_db.path)),),
-                "PRAGMA",
-            )
+            rows = [(0, "main", str(self._base_db.path))]
+            for position, attached in enumerate(self.catalog.attached.values(), 1):
+                rows.append((position, attached.schema, str(attached.path)))
+            return Result(columns, tuple(rows), "PRAGMA")
         if name == "table_xinfo":
             table = self._pragma_table(statement.table)
             if table is None:

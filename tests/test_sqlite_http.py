@@ -441,3 +441,16 @@ def test_d1_http_receipt():
     assert receipt["format"] == "mycelium-sqlite-http@1"
     assert receipt["failed"] == 0
     assert receipt["passed"] == len(receipt["checks"]) == 11
+
+
+def test_d1_rejects_attach_database(server):
+    api, _ = server
+    status, body = call(
+        api,
+        "POST",
+        "/query",
+        {"sql": "ATTACH DATABASE 'other.npz' AS other"},
+    )
+    assert status == 400
+    assert body["success"] is False
+    assert "not supported" in body["errors"][0]["message"]

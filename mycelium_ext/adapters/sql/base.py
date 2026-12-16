@@ -45,6 +45,9 @@ class SqlAdapter(Adapter):
     def supports_create_trigger(self) -> bool:
         return False
 
+    def supports_attach_database(self) -> bool:
+        return False
+
     def supports_alter_table(self) -> bool:
         return True
 

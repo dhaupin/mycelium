@@ -45,20 +45,27 @@
     "completion-pragma",
     "completion-create-index",
     "completion-alter",
-    "completion-truncate-rejected"
+    "completion-truncate-rejected",
+    "attach-database"
   ],
   "cases": {
-    "steps": 115,
-    "total": 46
+    "steps": 119,
+    "total": 47
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
+  "corpus_sha256": "2b7f9ca11a0bcb7a8dd3742ec442345a2ac5679c4efaaadb1a88d4ee5ba3f6f7",
   "dialect": "sqlite",
   "format": "mycelium-sqlite-corpus-plan@1",
-  "generated_at": "2026-12-16T03:32:45+00:00",
+  "generated_at": "2026-12-16T03:50:58+00:00",
   "implemented": true,
   "implemented_features": {
     "features": [
+      {
+        "id": "attach-database",
+        "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+        "sql": "ATTACH DATABASE 'other.npz' AS other",
+        "status": "done"
+      },
       {
         "id": "embedded-connector",
         "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",
@@ -121,12 +128,13 @@
       }
     ],
     "path": "sql/corpus/sqlite/implemented.json",
-    "sha256": "e04fed2c69504fa4cd76e89b29ab81cf48532384e2a6ee1cbf71209db48c36d5",
-    "total": 10
+    "sha256": "f583d058c3e59ecbaed838c1460b9a22cbafc5be8dcefca75e979460ce94827f",
+    "total": 11
   },
-  "next_gate": "SQ11",
+  "next_gate": "SQ12",
   "notes": {
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
+    "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file.",
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "ddl": "SQ2 implements CREATE TABLE [IF NOT EXISTS] and DROP TABLE for the primary collection; the declared schema persists in <database>.schema.json.",
     "file_format": "No .sqlite file is read or written.",
@@ -136,17 +144,9 @@
   },
   "planned": {
     "by_gate": {
-      "SQ11": 1,
       "SQ12": 1
     },
     "features": [
-      {
-        "gate": "SQ11",
-        "id": "attach-database",
-        "reason": "ATTACH DATABASE may attach another Mycelium snapshot for read-only schema-qualified access. It never opens a .sqlite/.sqlite3 file.",
-        "sql": "ATTACH DATABASE 'other.npz' AS other",
-        "status": "planned"
-      },
       {
         "gate": "SQ12",
         "id": "pragma-setters",
@@ -156,8 +156,8 @@
       }
     ],
     "path": "sql/corpus/sqlite/planned.json",
-    "sha256": "d1bb8f528d94ed880b8b91fe2da64878e475a78e5a5872ee9258233e9b76c698",
-    "total": 2
+    "sha256": "a942fd3d9cdfbc646bc00749ec94c8467e7a1d2efec5e4c0c2bf0f9aa2f43c69",
+    "total": 1
   },
   "unsupported": {
     "by_status": {

@@ -32,6 +32,8 @@ from .sql.d1_http import D1Connector, D1Mixin, MAX_LIMIT
 from .values import database_bytes as _database_bytes, jsonable as _jsonable
 from ..adapters.sql.executor import Engine, SQLError
 from ..adapters.sql.parser import (
+    AttachStatement,
+    DetachStatement,
     DeleteStatement,
     InsertStatement,
     SavepointStatement,
@@ -469,6 +471,10 @@ class _Handler(D1Mixin, BaseHTTPRequestHandler):
         if isinstance(statement, (TransactionStatement, SavepointStatement)):
             raise ValueError(
                 "transactions are not supported on the HTTP query endpoint"
+            )
+        if isinstance(statement, (AttachStatement, DetachStatement)):
+            raise ValueError(
+                "ATTACH is not supported on the HTTP query endpoint"
             )
         if isinstance(statement, (InsertStatement, UpdateStatement, DeleteStatement)):
             self._writable()

@@ -9,7 +9,8 @@ description: "The SQL surface: PostgreSQL wire, MySQL wire, the SQLite dialect, 
 
 Status: L2 read slice, L1 write slice, aggregates, planner v1, MySQL and SQLite
 grammar adapters, a hardened MySQL wire slice with prepared statements, and an
-active SQLite/D1 lane with an in-process `sql.embedded` connector. The server
+active SQLite/D1 lane with an in-process `sql.embedded` connector and
+read-only `ATTACH DATABASE`. The server
 speaks PostgreSQL protocol v3 and MySQL protocol 4.1 and executes a
 deliberately small SELECT subset with joins, derived tables, CTEs, and
 scalar/IN/EXISTS subqueries. Writes stay
@@ -472,13 +473,15 @@ part of the MySQL adapter. `sql.embedded` is the in-process SQLite surface;
 `sql.d1_http` is the remote D1 surface. The SQLite dialect is implemented for
 the committed corpus:
 
-- `sql/corpus/sqlite/corpus.json` - 46 executable cases, 115 steps;
-- `sql/corpus/sqlite/planned.json` - 2 planned features: SQ11-SQ12;
+- `sql/corpus/sqlite/corpus.json` - 47 executable cases, 119 steps;
+- `sql/corpus/sqlite/planned.json` - 1 planned feature: SQ12;
 - `sql/corpus/sqlite/unsupported.json` - 5 explicit non-goals;
-- `labs/data/sql_corpus_sqlite_receipt.json` - 46/46 corpus pass;
-- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ11`.
+- `labs/data/sql_corpus_sqlite_receipt.json` - 47/47 corpus pass;
+- `labs/data/sqlite_corpus_plan.json` - plan receipt with `next_gate: SQ12`.
 
-`python -m experiments.sql_corpus --dialect sqlite` runs the corpus. The
+`python -m experiments.sql_corpus --dialect sqlite` runs the corpus. A step may
+use `{extra:<name>}` to refer to the temporary file for an `extra_tables`
+entry, which is how the `ATTACH DATABASE` case gets a second snapshot. The
 dialect enables `?`, `?NNN`, and `:name`/`@name`/`$name` parameters, `/* */`
 comments, `LIMIT offset, count`, `LIMIT -1` as unlimited, `RETURNING`, ASCII
 case-insensitive `LIKE`, `CASE`, `typeof()`, `sqlite_version()`, `ifnull()`,
@@ -518,9 +521,10 @@ SQ4 adds the D1-style HTTP surface in `mycelium_ext/connectors/http_api_server.p
 `rows_read`, `rows_written`, `size_after`, and timing. `/d1/query`,
 `/d1/execute`, `/v1/d1/query`, and `/v1/d1/execute` are aliases. The endpoints
 reuse the same `Engine` and `Catalog` as `/v1/query`; they do not add a second
-parser. Transaction statements (`BEGIN`, `COMMIT`, `SAVEPOINT`) are still
-rejected on the D1 endpoint. Mycelium keys are text, so `meta.last_row_id` is
-the written key string rather than SQLite's integer rowid. A JSON array body is
+parser. Transaction statements (`BEGIN`, `COMMIT`, `SAVEPOINT`) and
+`ATTACH`/`DETACH` are still rejected on the D1 endpoint. Mycelium keys are text,
+so `meta.last_row_id` is the written key string rather than SQLite's integer
+rowid. A JSON array body is
 a D1 batch of up to 100 statements. SQ7 executes the whole batch in one
 transaction: every statement commits together or rolls back on the first
 failure, and later statements see earlier writes. DDL is accepted only as a
@@ -575,13 +579,36 @@ with get_connector("embedded").connect("vectors.npz", dim=8) as sql:
 `connect()` requires `dim` only when it creates a new database. A read-only
 session uses `readonly=True` and still rejects writes through the engine.
 
+SQ11 adds read-only `ATTACH DATABASE` over another Mycelium snapshot:
+
+```sql
+ATTACH DATABASE 'other.npz' AS other;
+SELECT d.id, o.name
+FROM documents AS d
+JOIN other.documents AS o ON d.id = o.id;
+PRAGMA database_list;
+SELECT type, name FROM other.sqlite_master;
+DETACH DATABASE other;
+```
+
+The attached database opens read-only, so `INSERT`, `UPDATE`, `DELETE`, and DDL
+against `other.*` fail with SQLSTATE `0A000`. `PRAGMA table_info(other.documents)`
+and `other.sqlite_master` resolve inside the attached schema. The path must be a
+Mycelium snapshot; `.sqlite` / `.sqlite3` paths, the primary path, reserved
+schema names, duplicate schema names, and missing or invalid files fail closed.
+D1 and the stateless HTTP query endpoint reject `ATTACH`; use the in-process
+connector for it. Attached views are rejected with `0A000` rather than resolved
+against the wrong catalog. The attached handles close on `DETACH` and on session
+close.
+
 PostgreSQL and MySQL keep their strict coercion; the SQLite-only forms are not
 accepted by those dialects. No `.sqlite` / `.sqlite3` file is read or written.
 See `labs/PRD_SQLITE.md`, `labs/reports/SQ1_SQLITE_SELECT.md`,
 `labs/reports/SQ2_SQLITE_DDL.md`, `labs/reports/SQ3_SQLITE_CATALOG.md`,
 `labs/reports/SQ4_SQLITE_HTTP.md`, `labs/reports/SQ5_SQLITE_AFFINITY.md`,
 `labs/reports/SQ7_D1_TRANSACTIONS.md`, `labs/reports/SQ8_SQLITE_VIEWS.md`,
-`labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`, and
+`labs/reports/SQ9_SQLITE_TRIGGERS.md`, `labs/reports/SQ10_SQL_EMBEDDED.md`,
+`labs/reports/SQ11_ATTACH_DATABASE.md`, and
 `labs/reports/C8_SQL_COMPLETION.md`.
 
 

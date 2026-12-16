@@ -1,0 +1,79 @@
+# SQ11 - SQLite `ATTACH DATABASE`
+
+Status: done. The SQLite dialect can attach another Mycelium snapshot read-only
+under a schema name and query it alongside the primary snapshot.
+
+## What changed
+
+- `mycelium_ext/adapters/sql/parser.py` adds `ATTACH [DATABASE] <path> AS
+  <schema>` and `DETACH [DATABASE] <schema>` statements, gated to the SQLite
+  dialect. PostgreSQL and MySQL reject both at parse time.
+- `mycelium_ext/adapters/sql/catalog.py` tracks attached databases. An
+  `AttachedDatabase` holds the schema, path, read-only `MyceliumDB`, and its
+  `Catalog`. The main catalog resolves `schema.table`; `main` and `public` keep
+  resolving to the primary catalog.
+- `mycelium_ext/adapters/sql/executor.py` opens the attached snapshot with
+  `readonly=True`, registers its tables, dispatches `DETACH`, and rejects
+  writes/DDL to an attached schema with SQLSTATE `0A000`.
+- `sqlite_master` / `sqlite_schema`, `PRAGMA table_info`, and `PRAGMA
+  database_list` resolve inside an attached schema. The main `sqlite_master`
+  still excludes extra read-only collections.
+- `mycelium_ext/connectors/sql/embedded.py` closes attached handles when the
+  session closes. D1 and the stateless HTTP query endpoint reject `ATTACH`.
+- The SQLite corpus gains `attach-database` (47 cases, 119 steps). Corpus steps
+  may use `{extra:<name>}` to resolve the temporary file for an `extra_tables`
+  entry.
+
+## Contract
+
+```sql
+ATTACH DATABASE 'other.npz' AS other;
+SELECT d.id, o.name
+FROM documents AS d
+JOIN other.documents AS o ON d.id = o.id;
+PRAGMA database_list;
+SELECT type, name FROM other.sqlite_master;
+DETACH DATABASE other;
+```
+
+Reads and joins are supported. Writes, DDL, and `PRAGMA` setters against an
+attached schema fail closed. The attached database is always opened read-only,
+so it can share the file with a read-only reader.
+
+## Failure cases
+
+- `.sqlite` / `.sqlite3` paths: `0A000`; this lane never opens a SQLite file.
+- The primary database path: SQLSTATE `1`.
+- Reserved schema names (`main`, `temp`, `local`, `public`, `sqlite_*`) and
+  duplicate schema names: SQLSTATE `1`.
+- Missing or invalid snapshots: SQLSTATE `58030`.
+- `ATTACH` or `DETACH` inside a transaction: SQLSTATE `0A000`.
+- D1 and `/v1/query`: rejected with a 400 error.
+
+## Evidence
+
+```bash
+python -m experiments.sql_corpus --dialect sqlite
+# sqlite corpus: 47/47 passed, 0 failed
+
+python -m experiments.sqlite_corpus
+# sqlite SQ0: 47 cases, 119 steps, 1 planned, 11 implemented, 5 unsupported
+
+python -m pytest -q tests/test_sqlite_attach.py tests/test_sqlite_http.py \
+  tests/test_http_api.py tests/test_sqlite_corpus.py
+```
+
+Receipts: `labs/data/sql_corpus_sqlite_receipt.json`,
+`labs/data/sqlite_corpus_plan.json`.
+
+## Limits
+
+- Attached snapshots are read-only. There is no writable cross-database
+  transaction and no multi-database commit.
+- `ATTACH` is local to the connection; it is not a global catalog change.
+- The path is a Mycelium snapshot, not a SQLite file. File-format compatibility
+  remains a non-goal.
+- Attached views are rejected with `0A000`; attached triggers are never fired
+  because writes to an attached schema are rejected.
+- Attached tables use the schema inferred by `Catalog.from_store`; a snapshot
+  without a schema sidecar exposes the default `documents` table.

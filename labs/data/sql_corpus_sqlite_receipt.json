@@ -1,15 +1,15 @@
 {
   "cases": {
     "failed": 0,
-    "passed": 46,
-    "total": 46
+    "passed": 47,
+    "total": 47
   },
   "corpus": "sql/corpus/sqlite/corpus.json",
-  "corpus_sha256": "213b7f63240c38f7329070d57dd26eda82dbab56912b5aa58c55306e08f75cec",
+  "corpus_sha256": "2b7f9ca11a0bcb7a8dd3742ec442345a2ac5679c4efaaadb1a88d4ee5ba3f6f7",
   "dialect": "sqlite",
   "failures": [],
   "format": "mycelium-sql-corpus@1",
-  "generated_at": "2026-12-16T03:35:11+00:00",
+  "generated_at": "2026-12-16T03:50:58+00:00",
   "results": [
     {
       "id": "select-basic",
@@ -988,6 +988,36 @@
           },
           "ok": true,
           "sql": "TRUNCATE TABLE documents"
+        }
+      ]
+    },
+    {
+      "id": "attach-database",
+      "ok": true,
+      "steps": [
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "ATTACH DATABASE '/tmp/mycelium-sql-corpus-sxym25f8/attach-database.tenants.npz' AS tenants",
+          "tag": "ATTACH"
+        },
+        {
+          "ok": true,
+          "rows": 3,
+          "sql": "SELECT id, name FROM tenants.documents ORDER BY id",
+          "tag": "SELECT 3"
+        },
+        {
+          "ok": true,
+          "rows": 1,
+          "sql": "SELECT name FROM tenants.sqlite_master WHERE type = 'table'",
+          "tag": "SELECT 1"
+        },
+        {
+          "ok": true,
+          "rows": 0,
+          "sql": "DETACH DATABASE tenants",
+          "tag": "DETACH"
         }
       ]
     }

@@ -143,6 +143,9 @@ KEYWORDS = {
     "REPLACE",
     "IGNORE",
     "PRAGMA",
+    "ATTACH",
+    "DETACH",
+    "DATABASE",
 }
 
 CLAUSE_KEYWORDS = {
@@ -627,6 +630,17 @@ class DiscardStatement:
     what: str
 
 
+@dataclass(frozen=True)
+class AttachStatement:
+    path: object
+    schema: str
+
+
+@dataclass(frozen=True)
+class DetachStatement:
+    schema: str
+
+
 class Parser:
     def __init__(
         self,
@@ -795,6 +809,10 @@ class Parser:
             return self.parse_drop()
         if token.kind == "KEYWORD" and token.value == "PRAGMA":
             return self.parse_pragma()
+        if token.kind == "KEYWORD" and token.value == "ATTACH":
+            return self.parse_attach()
+        if token.kind == "KEYWORD" and token.value == "DETACH":
+            return self.parse_detach()
         raise SQLSyntaxError(f"unsupported statement: {token.value or token.kind}")
 
     def parse_create(self):
@@ -1124,6 +1142,27 @@ class Parser:
         table = self.parse_identifier()
         self.match("PUNCT", ";")
         return TruncateStatement(table)
+
+    def parse_attach(self) -> AttachStatement:
+        self.expect_keyword("ATTACH")
+        if not self.adapter.supports_attach_database():
+            raise SQLSyntaxError(
+                f"ATTACH DATABASE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("DATABASE")
+        path = self.parse_expression()
+        self.expect_keyword("AS")
+        schema = self.parse_identifier()
+        return AttachStatement(path, schema)
+
+    def parse_detach(self) -> DetachStatement:
+        self.expect_keyword("DETACH")
+        if not self.adapter.supports_attach_database():
+            raise SQLSyntaxError(
+                f"DETACH DATABASE is not supported by the {self.dialect.name} dialect"
+            )
+        self.match_keyword("DATABASE")
+        return DetachStatement(self.parse_identifier())
 
     def parse_pragma(self) -> PragmaStatement:
         self.expect_keyword("PRAGMA")

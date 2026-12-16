@@ -7,11 +7,13 @@ import time
 from ...adapters.sql.executor import SQLError
 from ...adapters.sql.parser import (
     AlterTableStatement,
+    AttachStatement,
     CreateIndexStatement,
     CreateTableStatement,
     CreateTriggerStatement,
     CreateViewStatement,
     DeleteStatement,
+    DetachStatement,
     DiscardStatement,
     DropTableStatement,
     DropTriggerStatement,
@@ -49,6 +51,8 @@ D1_WRITE_STATEMENTS = (InsertStatement, UpdateStatement, DeleteStatement) + (
 )
 D1_READ_STATEMENTS = (SelectStatement, PragmaStatement)
 D1_UNSUPPORTED_STATEMENTS = (
+    AttachStatement,
+    DetachStatement,
     ExplainStatement,
     ShowStatement,
     SetStatement,

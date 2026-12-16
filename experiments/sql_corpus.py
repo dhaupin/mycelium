@@ -7,7 +7,8 @@
 The corpora are data in ``sql/corpus/<dialect>/corpus.json``. Every case starts
 from the same deterministic fixture, so a DML case can assert its own read-back
 without leaking state into the next case. An optional ``extra_tables`` block
-adds read-only collections for cross-table joins.
+adds read-only collections for cross-table joins. A step may use
+``{extra:<name>}`` to substitute that collection's temporary file path.
 """
 
 from __future__ import annotations
@@ -231,8 +232,10 @@ def _same(actual, expected, path: str) -> None:
         raise CorpusError(f"{path}: expected {expected!r}, got {actual!r}")
 
 
-def _run_step(engine: Engine, case_id: str, step: dict) -> dict:
+def _run_step(engine: Engine, case_id: str, step: dict, paths=None) -> dict:
     sql = step["sql"]
+    for name, path in (paths or {}).items():
+        sql = sql.replace(f"{{extra:{name}}}", str(path))
     try:
         result = engine.execute(
             sql,
@@ -300,6 +303,7 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
         fsync=False,
     )
     extra_dbs = []
+    extra_paths = {}
     try:
         if not case.get("empty"):
             for row in corpus["rows"]:
@@ -308,17 +312,24 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
             db, table=corpus["table"], key=corpus["key"], vector=corpus["vector"]
         )
         for spec in corpus.get("extra_tables", []):
+            extra_path = workdir / f"{case['id']}.{spec['table']}.npz"
+            extra_paths[spec["table"]] = extra_path
             extra_db = MyceliumDB.open(
-                workdir / f"{case['id']}.{spec['table']}.npz",
+                extra_path,
                 dim=spec["dim"],
                 compact=False,
                 auto_flush=False,
                 log=False,
                 fsync=False,
             )
+            try:
+                for row in spec["rows"]:
+                    extra_db.put(row["key"], row["vector"], row["payload"])
+                extra_db.flush()
+            finally:
+                extra_db.close()
+            extra_db = MyceliumDB.open(extra_path, readonly=True)
             extra_dbs.append(extra_db)
-            for row in spec["rows"]:
-                extra_db.put(row["key"], row["vector"], row["payload"])
             extra_catalog = Catalog.from_store(
                 extra_db,
                 table=spec["table"],
@@ -328,7 +339,10 @@ def run_case(corpus: dict, case: dict, workdir: Path) -> dict:
             catalog.add(replace(extra_catalog.table(spec["table"]), db=extra_db))
         engine = Engine(db, catalog, dialect=corpus["dialect"])
         try:
-            steps = [_run_step(engine, case["id"], step) for step in case["steps"]]
+            steps = [
+                _run_step(engine, case["id"], step, extra_paths)
+                for step in case["steps"]
+            ]
         finally:
             engine.close_transaction()
         return {"id": case["id"], "ok": True, "steps": steps}

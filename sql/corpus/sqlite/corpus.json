@@ -1850,6 +1850,59 @@
           }
         }
       ]
+    },
+    {
+      "id": "attach-database",
+      "steps": [
+        {
+          "sql": "ATTACH DATABASE '{extra:tenants}' AS tenants",
+          "expect": {
+            "tag": "ATTACH"
+          }
+        },
+        {
+          "sql": "SELECT id, name FROM tenants.documents ORDER BY id",
+          "expect": {
+            "columns": [
+              "id",
+              "name"
+            ],
+            "rows": [
+              [
+                "t1",
+                "Tenant One"
+              ],
+              [
+                "t2",
+                "Tenant Two"
+              ],
+              [
+                "t3",
+                "Tenant Three"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "SELECT name FROM tenants.sqlite_master WHERE type = 'table'",
+          "expect": {
+            "columns": [
+              "name"
+            ],
+            "rows": [
+              [
+                "documents"
+              ]
+            ]
+          }
+        },
+        {
+          "sql": "DETACH DATABASE tenants",
+          "expect": {
+            "tag": "DETACH"
+          }
+        }
+      ]
     }
   ],
   "notes": {
@@ -1859,6 +1912,7 @@
     "catalog": "sqlite_master/sqlite_schema list the catalog tables and the implicit primary-key index; PRAGMA table_info, index_list, and database_list are read-only.",
     "affinity": "SQ5 applies SQLite type affinity: INTEGER, REAL, TEXT, BLOB, and NUMERIC columns convert only lossless values; non-numeric text stays text.",
     "returning": "SQ5 covers INSERT, UPDATE, and DELETE RETURNING on the SQLite dialect.",
-    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns."
+    "plan": "SQ5 adds SQLite-shaped EXPLAIN QUERY PLAN rows with id, parent, notused, and detail columns.",
+    "attach": "SQ11 ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name; it never opens a .sqlite/.sqlite3 file."
   }
 }

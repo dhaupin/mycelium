@@ -3,6 +3,12 @@
   "dialect": "sqlite",
   "features": [
     {
+      "id": "attach-database",
+      "status": "done",
+      "reason": "ATTACH DATABASE opens another Mycelium snapshot read-only under a schema name. Schema-qualified SELECTs, joins, sqlite_master, table_info, database_list, and DETACH work; writes to attached schemas are rejected. It never opens a .sqlite/.sqlite3 file.",
+      "sql": "ATTACH DATABASE 'other.npz' AS other"
+    },
+    {
       "id": "embedded-connector",
       "status": "done",
       "reason": "sql.embedded is an in-process SQLite-dialect connector over MyceliumDB. It uses the same engine, schema, views, triggers, transactions, and one-writer lock without HTTP or a SQLite file format.",

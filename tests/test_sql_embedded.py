@@ -168,3 +168,28 @@ def test_embedded_connector_is_in_process_and_matrixed():
     assert pair["status"] == "supported"
     assert pair["default"] is True
     assert pairs[("sql.embedded", "sql.postgres")]["status"] == "not-supported"
+
+
+def test_embedded_attach_closes_with_session(tmp_path):
+    other = tmp_path / "attached.npz"
+    writer = connect(other)
+    schema(writer)
+    insert(writer, "a", "attached")
+    writer.close()
+
+    with connect(tmp_path / "main.npz") as session:
+        schema(session)
+        insert(session, "a", "alpha")
+        session.execute("ATTACH DATABASE ? AS other", [str(other)])
+        assert session.describe()["attached"] == ["other"]
+        assert session.query("SELECT title FROM other.documents").rows == (
+            ("attached",),
+        )
+
+    reopened = connect(other)
+    try:
+        assert reopened.query("SELECT title FROM documents").rows == (
+            ("attached",),
+        )
+    finally:
+        reopened.close()

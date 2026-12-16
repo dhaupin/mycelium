@@ -19,7 +19,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `CREATE INDEX`, `ALTER TABLE ADD COLUMN`, and the documented read-only
   `PRAGMA` set. DDL is shared, schema-persisted, and rejected inside a
   transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and
-  SQLite 46/46; the SQLite plan reports 2 planned, 10 implemented, and 5
+  SQLite 47/47; the SQLite plan reports 1 planned, 11 implemented, and 5
   non-goal features. Tests: `tests/test_sql_completion.py`. Docs:
   `docs/SQL.md`, `labs/PRD_COMPATIBILITY.md`, `labs/PRD_SQLITE.md`.
 - **SQLite joins the active dialect pipeline (SQ7).** PostgreSQL, MySQL, and
@@ -47,6 +47,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   transactions; `sqlite` aliases `sql.embedded`, while `d1` remains the HTTP
   surface. It does not read or write a SQLite file. Tests:
   `tests/test_sql_embedded.py`.
+- **SQLite `ATTACH DATABASE` (SQ11).** `ATTACH DATABASE '<path>' AS <schema>`
+  opens another Mycelium snapshot read-only, and `DETACH DATABASE` closes it.
+  Schema-qualified `SELECT`, joins, `sqlite_master`, `PRAGMA table_info`, and
+  `PRAGMA database_list` work across the main and attached snapshots. Writes
+  and DDL against an attached schema fail with `0A000`; `.sqlite`/`.sqlite3`
+  paths, the primary path, reserved or duplicate schema names, missing or
+  invalid snapshots, and `ATTACH` inside a transaction fail closed. D1 and the
+  stateless HTTP query endpoint reject `ATTACH`. The SQLite corpus grows to 47
+  cases and 119 steps. Tests: `tests/test_sqlite_attach.py`,
+  `tests/test_sqlite_http.py`, `tests/test_http_api.py`. Report:
+  `labs/reports/SQ11_ATTACH_DATABASE.md`.
 - **Engine adapters, connectors, and `/srv` (AC1-AC11).** Adapters and
   connectors are engine-level peers of `/srv`, not SQL submodules.
   `mycelium_ext/adapters/` owns the generic `Adapter` registry and the SQL

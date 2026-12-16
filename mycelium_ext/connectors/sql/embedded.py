@@ -101,6 +101,7 @@ class EmbeddedSqlSession:
             "key": self.key,
             "vector": self.vector,
             "readonly": self.readonly,
+            "attached": sorted(self.catalog.attached),
             "in_transaction": self.in_transaction,
             "closed": self.closed,
         }
@@ -111,6 +112,7 @@ class EmbeddedSqlSession:
         try:
             if self.engine.in_transaction:
                 self.engine.close_transaction()
+            self.catalog.close_attached()
         finally:
             self.db.close()
             self._closed = True
