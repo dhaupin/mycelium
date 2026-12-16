@@ -1613,6 +1613,12 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   `--batch-queries` gives p50 2.01 ms and QPS 498.52. e8ivf nlist 1024 nprobe
   80 keeps 0.990 at p50 24.62 ms, p99 34.52 ms, QPS 39.14. `persist_q8=False`
   opts out of the q8 cache. Report: `labs/reports/T226_GRAPH_BATCH.md`.
+- T227: `.github/workflows/soak.yml` chains five explicit
+  `soak-segment.yml` jobs for the S5 24-hour soak. Each job runs
+  `--segment-seconds 19800`, uploads `soak-state-N`, and the next job downloads
+  it and resumes. The final job uploads `soak-24h-receipt` and fails unless the
+  receipt is complete with zero soak errors. Manual dispatch only; the short
+  smoke path is in `docs/SOAK.md`.
 - T213: SIFT 10M stability is steady across independent runs. Three passes
   each at nprobe 40/48: p50 35.69-36.09 / 41.69-41.87 ms, p99 84.07-86.88 /
   90.85-91.57 ms, recall 0.990/0.992, RSS 5.48 GB. The p99 gap is systematic,

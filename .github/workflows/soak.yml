@@ -1,0 +1,86 @@
+name: soak 24h
+
+# The S5 24-hour soak, split into five chained GitHub-hosted jobs because each
+# job is capped at six hours. A segment stops cleanly at --segment-seconds and
+# uploads its durable state; the next segment downloads it and resumes. The
+# final job fails unless the cumulative target is complete with no soak errors.
+#
+# This is manual on purpose. It is not a pull-request check and it does not run
+# on a schedule.
+
+on:
+  workflow_dispatch:
+    inputs:
+      soak_seconds:
+        description: "Cumulative active seconds for the whole soak"
+        default: "86400"
+        type: string
+      segment_seconds:
+        description: "Active seconds per job; keep below the 6-hour cap"
+        default: "19800"
+        type: string
+      retain_cycles:
+        description: "Bounded key retention window"
+        default: "100"
+        type: string
+      max_rss_mb:
+        description: "Abort the soak above this RSS budget"
+        default: "12000"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-24h
+  cancel-in-progress: false
+
+jobs:
+  segment-1:
+    uses: ./.github/workflows/soak-segment.yml
+    with:
+      segment: 1
+      soak_seconds: ${{ inputs.soak_seconds }}
+      segment_seconds: ${{ inputs.segment_seconds }}
+      retain_cycles: ${{ inputs.retain_cycles }}
+      max_rss_mb: ${{ inputs.max_rss_mb }}
+
+  segment-2:
+    needs: segment-1
+    uses: ./.github/workflows/soak-segment.yml
+    with:
+      segment: 2
+      soak_seconds: ${{ inputs.soak_seconds }}
+      segment_seconds: ${{ inputs.segment_seconds }}
+      retain_cycles: ${{ inputs.retain_cycles }}
+      max_rss_mb: ${{ inputs.max_rss_mb }}
+
+  segment-3:
+    needs: segment-2
+    uses: ./.github/workflows/soak-segment.yml
+    with:
+      segment: 3
+      soak_seconds: ${{ inputs.soak_seconds }}
+      segment_seconds: ${{ inputs.segment_seconds }}
+      retain_cycles: ${{ inputs.retain_cycles }}
+      max_rss_mb: ${{ inputs.max_rss_mb }}
+
+  segment-4:
+    needs: segment-3
+    uses: ./.github/workflows/soak-segment.yml
+    with:
+      segment: 4
+      soak_seconds: ${{ inputs.soak_seconds }}
+      segment_seconds: ${{ inputs.segment_seconds }}
+      retain_cycles: ${{ inputs.retain_cycles }}
+      max_rss_mb: ${{ inputs.max_rss_mb }}
+
+  segment-5:
+    needs: segment-4
+    uses: ./.github/workflows/soak-segment.yml
+    with:
+      segment: 5
+      soak_seconds: ${{ inputs.soak_seconds }}
+      segment_seconds: ${{ inputs.segment_seconds }}
+      retain_cycles: ${{ inputs.retain_cycles }}
+      max_rss_mb: ${{ inputs.max_rss_mb }}

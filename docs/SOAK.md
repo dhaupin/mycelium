@@ -170,44 +170,36 @@ soak segments. The synthetic 10M build took 832.7 s of shard time on 4 cores,
 but the SIFT 10M build, exact truth, and search can exceed the 6-hour hosted
 cap. Use the self-hosted A1 or another durable host, and budget 16-24 GB RAM.
 
-A GitHub-hosted matrix sketch:
+The chained workflow is committed as `.github/workflows/soak.yml`; each
+segment calls `.github/workflows/soak-segment.yml`. Five explicit jobs use
+`needs` for hard ordering, upload `soak-state-N`, and the next job downloads
+`soak-state-(N-1)` and resumes. The final job uploads `soak-24h-receipt` and
+fails unless `complete` is true with no soak errors.
 
-```yaml
-name: soak-24h
-on: workflow_dispatch
-jobs:
-  soak:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    strategy:
-      max-parallel: 1
-      matrix:
-        segment: [1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: pip install -e .
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: soak-state-${{ matrix.segment - 1 }}
-          path: /tmp/soak
-      - run: |
-          python -m experiments.reliability --soak-only --soak-dir /tmp/soak \
-            --soak-seconds 86400 --segment-seconds 19800 \
-            --retain-cycles 100 --checkpoint-interval 60 \
-            --max-rss-mb 12000 --out /tmp/soak/receipt.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: soak-state-${{ matrix.segment }}
-          path: /tmp/soak
+Start the real gate from `main`:
+
+```bash
+gh workflow run soak.yml --ref main \
+  -f soak_seconds=86400 \
+  -f segment_seconds=19800 \
+  -f retain_cycles=100 \
+  -f max_rss_mb=12000
 ```
 
-Matrix order with `max-parallel: 1` is the practical pattern. If you need a hard
-ordering guarantee, use five explicit jobs with `needs` and the same artifact
-handoff.
+Validate the chaining and artifact handoff with a short run first:
+
+```bash
+gh workflow run soak.yml --ref main \
+  -f soak_seconds=60 \
+  -f segment_seconds=30 \
+  -f retain_cycles=100 \
+  -f max_rss_mb=12000
+```
+
+The short run completes in the second segment; the remaining segments resume a
+completed state and exit. Watch it with `gh run list --workflow soak.yml` and
+`gh run watch <run-id>`. Download the final receipt with
+`gh run download <run-id> -n soak-24h-receipt`.
 
 Do not run the 24-hour gate in the development sandbox. It is also not the right
 host for the 10M build; see `labs/PRD_SCALE.md` and `labs/reports/T121_MEMORY.md`.

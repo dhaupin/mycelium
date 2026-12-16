@@ -1,0 +1,98 @@
+name: soak segment
+
+# One bounded segment of the S5 24-hour soak. The caller chains five of these
+# because GitHub-hosted runners stop a job at six hours. State travels between
+# jobs as an artifact; --resume keeps the cumulative clock and latency samples.
+
+on:
+  workflow_call:
+    inputs:
+      segment:
+        required: true
+        type: number
+      soak_seconds:
+        required: true
+        type: string
+      segment_seconds:
+        required: true
+        type: string
+      retain_cycles:
+        required: true
+        type: string
+      max_rss_mb:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -e .
+      - if: inputs.segment > 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: soak-state-${{ inputs.segment - 1 }}
+          path: /tmp/soak
+      - name: Run soak segment
+        env:
+          SEGMENT: ${{ inputs.segment }}
+          SOAK_SECONDS: ${{ inputs.soak_seconds }}
+          SEGMENT_SECONDS: ${{ inputs.segment_seconds }}
+          RETAIN_CYCLES: ${{ inputs.retain_cycles }}
+          MAX_RSS_MB: ${{ inputs.max_rss_mb }}
+        run: |
+          set -euo pipefail
+          args=(
+            --soak-dir /tmp/soak
+            --soak-seconds "$SOAK_SECONDS"
+            --segment-seconds "$SEGMENT_SECONDS"
+            --retain-cycles "$RETAIN_CYCLES"
+            --max-rss-mb "$MAX_RSS_MB"
+            --rss-interval 30
+            --window-seconds 3600
+            --checkpoint-interval 60
+            --out "/tmp/soak/receipt-${SEGMENT}.json"
+          )
+          if [ "$SEGMENT" -gt 1 ]; then
+            args+=(--resume)
+          fi
+          python -m experiments.reliability "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-state-${{ inputs.segment }}
+          path: /tmp/soak
+          retention-days: 7
+      - if: inputs.segment == 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: soak-24h-receipt
+          path: /tmp/soak/receipt-5.json
+          retention-days: 30
+      - if: inputs.segment == 5
+        name: Require a complete soak
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          receipt = json.loads(Path("/tmp/soak/receipt-5.json").read_text())
+          summary = receipt["summary"]
+          if not summary["complete"] or summary["soak_errors"]:
+              raise SystemExit(
+                  f"soak did not complete: {summary['reason']} "
+                  f"({summary['soak_errors']} errors)"
+              )
+          print(
+              f"soak complete: {summary['cycles']} cycles, "
+              f"{summary['operations']} operations, "
+              f"{summary['cumulative_seconds']}s"
+          )
+          PY
