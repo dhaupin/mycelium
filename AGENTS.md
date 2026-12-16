@@ -1493,6 +1493,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1.551 -> 0.481 ms (3.22x), E8-IVF 1.531 -> 0.483 ms (3.17x), with identical
   top-10 order. Report: `labs/reports/T194_IVF_RANGE_SCAN.md`; receipt:
   `labs/data/t194_ivf_range_scan.json`.
+- T204: packed D4/E8/residual codecs batch encode/decode in 8192-vector chunks
+  and stay byte-identical to the scalar path, including the E8 parity tie.
+  Compact `put_many` at 5k x 64D falls from 2.50 s to 0.105 s (23.8x), compact
+  WAL replay from 0.306 s to 0.063 s (4.9x), D4-PQ first-query index build from
+  0.897 s to 0.100 s, and E8-PQ from 1.408 s to 0.112 s; recall is unchanged.
+  `put_many_code` WAL replay decodes one batch per record, and D4-PQ/E8-PQ
+  `add`/`load_state` use batch encode/decode. Report:
+  `labs/reports/T204_CODEC_BATCH.md`; receipt:
+  `labs/data/t204_codec_batch.json`.
 - AC9: adapters and connectors are engine-level peers of `/srv`, not SQL
   submodules. `mycelium_ext/adapters/` owns the generic `Adapter` contract and
   registry; `adapters/sql/` owns PostgreSQL, MySQL, and SQLite dialect

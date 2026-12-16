@@ -9,6 +9,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Vectorized packed-codec batch paths (T204).** `PackedD4Codec`,
+  `PackedE8Codec`, and `PackedResidualE8Codec` now encode and decode batches in
+  chunks of 8192 instead of one vector at a time. The batch path is
+  byte-identical to the scalar path, including the E8 parity tie. Compact
+  `put_many` of 5,000 64D vectors drops from 2.50 s to 0.105 s (23.8x), compact
+  WAL replay from 0.306 s to 0.063 s (4.9x), D4-PQ index build from 0.897 s to
+  0.100 s, and E8-PQ index build from 1.408 s to 0.112 s. Receipt:
+  `labs/data/t204_codec_batch.json`; report:
+  `labs/reports/T204_CODEC_BATCH.md`.
 - **SQL dialect completion (C8).** PostgreSQL adds `INSERT ... ON CONFLICT`,
   `ILIKE`, `SELECT DISTINCT ON`, JSON1 operators, window functions, aggregate
   `FILTER`, `CREATE TABLE`, `DROP TABLE`, `CREATE INDEX ... USING mycelium`,

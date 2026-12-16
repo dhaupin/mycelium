@@ -1,0 +1,71 @@
+{
+  "schema": "mycelium-codec-batch-bench@1",
+  "n": 5000,
+  "dim": 64,
+  "seed": 1,
+  "codecs": {
+    "packed-d4": {
+      "code_nbytes": 48,
+      "scalar_encode_us": 201.86,
+      "batch_encode_us": 3.52,
+      "encode_speedup": 57.3,
+      "scalar_decode_us": 46.17,
+      "batch_decode_us": 2.48,
+      "decode_speedup": 18.6
+    },
+    "packed-e8": {
+      "code_nbytes": 49,
+      "scalar_encode_us": 426.44,
+      "batch_encode_us": 6.16,
+      "encode_speedup": 69.2,
+      "scalar_decode_us": 35.93,
+      "batch_decode_us": 2.51,
+      "decode_speedup": 14.3
+    },
+    "packed-residual-e8": {
+      "code_nbytes": 93,
+      "scalar_encode_us": 482.95,
+      "batch_encode_us": 10.4,
+      "encode_speedup": 46.4,
+      "scalar_decode_us": 52.54,
+      "batch_decode_us": 5.49,
+      "decode_speedup": 9.6
+    }
+  },
+  "pq": {
+    "d4": {
+      "scalar_encode_ms": 177.3,
+      "batch_encode_ms": 13.4,
+      "encode_speedup": 13.2,
+      "scalar_decode_ms": 204.4,
+      "batch_decode_ms": 12.0,
+      "decode_speedup": 17.0
+    },
+    "e8": {
+      "scalar_encode_ms": 726.0,
+      "batch_encode_ms": 12.0,
+      "encode_speedup": 60.4,
+      "scalar_decode_ms": 38.4,
+      "batch_decode_ms": 0.8,
+      "decode_speedup": 47.4
+    }
+  },
+  "compact_wal": {
+    "scalar": {
+      "put_many_ms": 2528.3,
+      "put_many_us_per_vector": 505.65,
+      "load_ms": 305.8,
+      "wal_mb": 0.549,
+      "base_snapshot_mb": 0.002
+    },
+    "batch": {
+      "put_many_ms": 106.1,
+      "put_many_us_per_vector": 21.21,
+      "load_ms": 62.7,
+      "wal_mb": 0.549,
+      "base_snapshot_mb": 0.002
+    },
+    "put_many_speedup": 23.8,
+    "load_speedup": 4.9
+  }
+}

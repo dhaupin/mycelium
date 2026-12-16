@@ -4,6 +4,7 @@ import numpy as np
 
 from mycelium.lattice import d4
 from mycelium.store import PackedD4Codec, PackedD4PQIndex
+from mycelium.store import packed
 
 
 def test_packed_codec_fixed_width_and_ratio():
@@ -55,3 +56,24 @@ def test_packed_index_reports_fixed_size():
     data = rng.normal(0, 1, (50, 64))
     index = PackedD4PQIndex(64, bits=6).fit(data).add(data)
     assert index.packed_bytes == 50 * 48
+
+
+def test_batch_matches_scalar_across_chunks(monkeypatch):
+    monkeypatch.setattr(packed, "_BATCH_CHUNK", 7)
+    rng = np.random.default_rng(4)
+    data = np.vstack([rng.normal(0, 2, (20, 32)), np.full((2, 32), 1e6)])
+    codec = PackedD4Codec(32, bits=6).fit(data)
+    expected = [codec.encode(vector) for vector in data]
+    assert codec.encode_batch(data) == expected
+    decoded = np.asarray([codec.decode(code) for code in expected])
+    assert np.array_equal(codec.decode_batch(expected), decoded)
+
+
+def test_batch_rejects_wrong_code_width():
+    codec = PackedD4Codec(32, bits=6).fit(np.zeros((2, 32)))
+    try:
+        codec.decode_batch([b"\x00"])
+    except ValueError as error:
+        assert "packed codes" in str(error)
+    else:
+        raise AssertionError("short packed code was accepted")

@@ -75,3 +75,15 @@ def test_affine_pq_index_exact_with_full_candidates():
         truth = int(np.argmin(np.sum((data - query) ** 2, axis=1)))
         found, _ = index.search(query, k=1, candidates=len(data), mode="adc")
         assert found[0] == truth
+
+
+def test_pq_index_batch_add_matches_scalar():
+    rng = np.random.default_rng(6)
+    data = rng.normal(size=(120, 16))
+    index = D4PQIndex(16).add(data)
+    expected_codes = [index.pq.encode(vector) for vector in data]
+    assert index._codes == expected_codes
+    expected_decoded = np.asarray(
+        [index.pq.decode(code) for code in expected_codes]
+    )
+    assert np.array_equal(np.asarray(index._decoded), expected_decoded)

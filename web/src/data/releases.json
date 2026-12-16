@@ -1,9 +1,9 @@
 {
   "schema": "mycelium-releases@1",
   "local_version": "0.3.0",
-  "generated_at": "2026-12-16T04:09:37Z",
+  "generated_at": "2026-12-16T04:28:46Z",
   "registry_status": "live",
-  "registry_checked_at": "2026-12-16T04:09:37Z",
+  "registry_checked_at": "2026-12-16T04:28:46Z",
   "registries": [
     {
       "id": "npm",
@@ -334,6 +334,7 @@
       {
         "name": "Added",
         "notes": [
+          "Vectorized packed-codec batch paths (T204). PackedD4Codec, PackedE8Codec, and PackedResidualE8Codec now encode and decode batches in chunks of 8192 instead of one vector at a time. The batch path is byte-identical to the scalar path, including the E8 parity tie. Compact put_many of 5,000 64D vectors drops from 2.50 s to 0.105 s (23.8x), compact WAL replay from 0.306 s to 0.063 s (4.9x), D4-PQ index build from 0.897 s to 0.100 s, and E8-PQ index build from 1.408 s to 0.112 s. Receipt: labs/data/t204_codec_batch.json; report: labs/reports/T204_CODEC_BATCH.md.",
           "SQL dialect completion (C8). PostgreSQL adds INSERT ... ON CONFLICT, ILIKE, SELECT DISTINCT ON, JSON1 operators, window functions, aggregate FILTER, CREATE TABLE, DROP TABLE, CREATE INDEX ... USING mycelium, ALTER TABLE ADD COLUMN, and TRUNCATE. MySQL adds ON DUPLICATE KEY UPDATE, REPLACE INTO, INSERT IGNORE, AUTO_INCREMENT, DDL, JSON1 operators, and window functions. SQLite adds JSON1 ->/->>, WITHOUT ROWID, AUTOINCREMENT, window functions, savepoints, CREATE INDEX, ALTER TABLE ADD COLUMN, and the documented PRAGMA surface. DDL is shared, schema-persisted, and rejected inside a transaction. The committed corpora pass PostgreSQL 83/83, MySQL 21/21, and SQLite 48/48; the SQLite plan reports 0 planned, 12 implemented, and 5 non-goal features. Tests: tests/test_sql_completion.py, tests/test_sqlite_pragmas.py. Docs: docs/SQL.md, labs/PRD_COMPATIBILITY.md, labs/PRD_SQLITE.md.",
           "SQLite joins the active dialect pipeline (SQ7). PostgreSQL, MySQL, and SQLite now run as one compatibility pipeline in CI. D1 batches execute in one transaction and roll back every statement on failure; DDL remains single-statement. SQ8-SQ12 followed: views, triggers, sql.embedded, ATTACH DATABASE over Mycelium snapshots, and durable documented PRAGMA setters. The D1 receipt is 11/11. ADR-60 records the plan change.",
           "SQLite views (SQ8). CREATE VIEW [IF NOT EXISTS] and DROP VIEW [IF EXISTS] are read-only SQLite DDL. Views support optional column aliases, nested views, sqlite_master rows, durable storage in the schema sidecar, and fail closed on cycles. D1 accepts view DDL as a single statement and rejects it in a batch. Tests: tests/test_sqlite_views.py.",
