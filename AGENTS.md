@@ -1680,7 +1680,7 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   1,969 s build. M16 efC200 efS256 remains 0.998 at 5.37 ms / 187 QPS.
   M8 trades 0.020 recall for 1.48x p50 and 1.59x build; M12 trades 0.002 for
   1.18x p50 and 1.24x build. Report: `labs/reports/T229_GRAPH_PROFILES.md`.
-- T230: 32-shard vector routing is rejected as the next 10M build. True SIFT
+- T233: 32-shard vector routing is rejected as the next 10M build. True SIFT
   1M, 32 vector shards, `e8ivf`: `nlist=256` per 31k-vector shard caps recall
   at 0.830 even at route 32; `nlist=32` route 8/16 gives 0.961/0.967 at
   10.49/20.28 ms; `index_nprobe=16` route 16 gives 0.993 at 19.73 ms. The
@@ -1688,8 +1688,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   per-shard IVF probes are separate: `search_vector_shards(..., index_nprobe=N)`.
   `vector_stream_scale` now loads real HDF5 corpora, computes subset truth, and
   supports `--index-nprobe` and `--nprobe-sweep`. Report:
-  `labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
-- T231: `experiments.stream_scale --search-workers N` loads one group of N
+  `labs/reports/T233_VECTOR_SHARD_ROUTING.md`.
+- T234: `experiments.stream_scale --search-workers N` loads one group of N
   shards, searches the group, releases it, then loads the next group. True SIFT
   1M, 8 compact graph shards, M12 efC160 efS256: sequential 3.67 ms p50 /
   280.73 QPS; 2 workers 2.53 ms / 395.91 QPS; 4 workers 1.80 ms / 557.57 QPS at
@@ -1701,8 +1701,8 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   8.76 GB: 2.48 ms / 388.43 QPS, or 1.69 ms / 593.03 QPS batch. It is
   search-only; `get()` and `nearest(keys=...)` raise. Batch stays sequential at
   1M (1.24 ms / 809.66 QPS). Report:
-  `labs/reports/T231_PARALLEL_FANOUT.md`.
-- T233: product shard fanout. `ShardedDB` and `VectorShardedDB` accept
+  `labs/reports/T234_PARALLEL_FANOUT.md`.
+- T235: product shard fanout. `ShardedDB` and `VectorShardedDB` accept
   `search_workers`; routed shards search concurrently and the
   `(distance, key)` merge is unchanged. Read-only handles accept
   `load_vectors=False` for graph shards, so product search can use the

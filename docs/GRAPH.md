@@ -95,7 +95,7 @@ WAL is refused. The product shard handles expose the same load:
 Keep `--batch-queries` sequential: FAISS already parallelizes a query matrix.
 Sequential batch search measured 1.24 ms and 809.66 QPS; eight parallel batch
 workers measured 1.52 ms and 658.03 QPS. See
-`labs/reports/T231_PARALLEL_FANOUT.md`.
+`labs/reports/T234_PARALLEL_FANOUT.md`.
 
 ## Measured 10M lane
 

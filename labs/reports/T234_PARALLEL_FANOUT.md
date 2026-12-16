@@ -1,4 +1,4 @@
-# T231: bounded parallel shard fanout for graph search
+# T234: bounded parallel shard fanout for graph search
 
 Status: measured on true SIFT 1M and 10M. Bounded residency makes the 10M
 four-worker path succeed; an index-only graph load makes all eight 10M shards

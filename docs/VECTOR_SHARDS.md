@@ -74,7 +74,7 @@ distinction matters: `nlist=256` per 31k-vector shard caps recall at 0.83 even
 when every shard is probed; `nlist=32` with `index_nprobe=16` reaches 0.993 but
 costs 19.73 ms p50. The graph lane reaches 1.000 at 3.67 ms sequential and
 1.80 ms with four-worker bounded fanout. See
-`labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
+`labs/reports/T233_VECTOR_SHARD_ROUTING.md`.
 
 ## VectorShardedDB
 

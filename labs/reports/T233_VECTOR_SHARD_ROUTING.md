@@ -1,4 +1,4 @@
-# T230: 32-shard vector routing on true SIFT 1M
+# T233: 32-shard vector routing on true SIFT 1M
 
 Status: measured and rejected as the next 10M build.
 
@@ -65,7 +65,7 @@ candidate lists in every routed shard:
 | 16 | 32 | 0.994 | 34.51 ms | 45.33 ms | 28.97 |
 
 The 1M graph control is 1.000 recall at 3.67 ms sequentially and 1.80 ms with
-four parallel shard workers (T231). At 0.99 recall the 32-shard vector layout
+four parallel shard workers (T234). At 0.99 recall the 32-shard vector layout
 is about 6-12x slower on the same 1M rows.
 
 ## Bytes per query

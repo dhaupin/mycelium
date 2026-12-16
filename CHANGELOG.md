@@ -49,7 +49,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   564 QPS, 3.89 GB RSS, 3.95 GB index, and a 1,969 s build. The M=16 quality
   profile remains recall 0.998 at 5.37 ms / 187 QPS. Report:
   `labs/reports/T229_GRAPH_PROFILES.md`.
-- **Independent vector-shard index probes (T230).** `search_vector_shards()`
+- **Independent vector-shard index probes (T233).** `search_vector_shards()`
   and `VectorShardedDB.search()` accept `index_nprobe`; routing `nprobe` and
   per-shard IVF probes are separate. A 32-shard true SIFT 1M receipt rejects
   vector routing as the next 10M build: `nlist=256` per 31k-vector shard caps
@@ -57,8 +57,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   19.73 ms p50 versus 1.000 at 3.67 ms for the graph lane.
   `experiments/vector_stream_scale.py` now loads a real HDF5 corpus, computes
   exact subset truth, and supports `--index-nprobe` and `--nprobe-sweep`.
-  Report: `labs/reports/T230_VECTOR_SHARD_ROUTING.md`.
-- **Bounded parallel shard fanout (T231).** `experiments/stream_scale.py` adds
+  Report: `labs/reports/T233_VECTOR_SHARD_ROUTING.md`.
+- **Bounded parallel shard fanout (T234).** `experiments/stream_scale.py` adds
   `--search-workers N`; only one group of N shards is resident at a time. On
   true SIFT 1M, 8 compact graph shards, `M=12`, four workers cut p50 from
   3.67 ms to 1.80 ms, p99 from 4.55 ms to 2.43 ms, and raise QPS from 280.73
@@ -70,12 +70,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   fanout, `--graph-index-only` uses `MyceliumKV.load(..., load_vectors=False)`
   and fits all eight 10M shards in 8.76 GB: 2.48 ms p50 and 388.43 QPS, or
   1.69 ms and 593.03 QPS batch. `get()` and `nearest(keys=...)` are unavailable
-  in that mode. Report: `labs/reports/T231_PARALLEL_FANOUT.md`.
-- **Product shard fanout (T233).** `ShardedDB` and `VectorShardedDB` accept
+  in that mode. Report: `labs/reports/T234_PARALLEL_FANOUT.md`.
+- **Product shard fanout (T235).** `ShardedDB` and `VectorShardedDB` accept
   `search_workers`; routed shards are searched concurrently and results keep
   the `(distance, key)` merge order. Read-only handles accept
   `load_vectors=False` for graph shards, so the product path can use the
-  index-only load from T231. Parallel and sequential searches return the same
+  index-only load from T234. Parallel and sequential searches return the same
   keys, distances, and shard ids in tests.
 - **Chained 24-hour soak workflow (T227).** `.github/workflows/soak.yml`
   chains five explicit `soak-segment.yml` jobs for the S5 24-hour soak. Each
