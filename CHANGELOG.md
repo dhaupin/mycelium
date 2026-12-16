@@ -12,8 +12,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - **SQLite composite primary and foreign keys (SQ20).** `CREATE TABLE` accepts
   `PRIMARY KEY (a, b)` and `FOREIGN KEY (a, b) REFERENCES parent(a, b)`. Rows
   use a `\x1e`-prefixed typed JSON storage key rather than a concatenated text
-  key, and the primary-key columns stay in the payload. Schema version 3 adds
-  `key_columns`; v1 and v2 schemas load as single-key tables, so existing
+  key, and primary-key columns are rebuilt from the key on read. Schema version
+  3 adds `key_columns`; v1 and v2 schemas load as single-key tables, so existing
   storage keys do not move. Composite `ON DELETE`/`ON UPDATE` actions,
   `SET NULL`/`SET DEFAULT`, deferred checks, `ON CONFLICT`, `rowid` display,
   and `PRAGMA table_info`/`foreign_key_list` ordinals work. Tests:
