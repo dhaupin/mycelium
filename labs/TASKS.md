@@ -1,7 +1,11 @@
 # TASKS
 
-Last updated: 2026-12-12
-Current focus: SQLite SQ0-SQ20 are complete; no SQLite gate is active.
+Last updated: 2026-12-16
+Current focus: SQLite SQ0-SQ20 are complete; the D1/HTTP FK test is the next
+compatibility gap. PR #107 merged at `16cedd8`; PR #111 (true SIFT 10M probe)
+remains a draft until its corpus hash, exact-truth timing, and probe table land.
+The release lane now lives in `.github/workflows/publish.yml`; repoint all four
+Trusted Publishers from `release.yml` to `publish.yml` before the next tag.
 Composite primary/foreign keys are implemented with schema v3.
 Engine lane: T204 vectorizes packed-codec batch encode/decode, compact WAL
 replay, and D4-PQ/E8-PQ index build (merged at `118b7b7`, #104); T205
