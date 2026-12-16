@@ -202,7 +202,7 @@ connector test and a corpus or real-client test.
 | Connector | Adapter | Current status | Evidence |
 | --- | --- | --- | --- |
 | `sql.pgwire` | `sql.postgres` | live | `pg8000`; 84/84 corpus |
-| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 22/22 corpus; 9/9 + 6/6 wire receipts |
+| `sql.mysql_wire` | `sql.mysql` | live | PyMySQL; Connector/Python; 81/81 corpus; 9/9 + 6/6 wire receipts |
 | `sql.d1_http` | `sql.sqlite` | live | 51/51 corpus; 16/16 D1 receipt; atomic batches; multi-table foreign keys |
 | `sql.embedded` | `sql.sqlite` | live | in-process connector; `tests/test_sql_embedded.py`; no network |
 | `http.api` | `sql.postgres`, `sql.mysql`, `sql.sqlite` | partial | `/v1/query` dialect flag; no real-client matrix |
@@ -395,7 +395,7 @@ git diff --check
 
 And these remain true:
 
-- PostgreSQL 84/84, MySQL 22/22, SQLite 51/51.
+- PostgreSQL 84/84, MySQL 81/81, SQLite 51/51.
 - D1 receipt 16/16; MySQL wire 9/9; prepared 6/6.
 - `import mycelium` pulls no new optional runtime and does not import
   `mycelium_ext`.

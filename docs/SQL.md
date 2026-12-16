@@ -355,7 +355,7 @@ failures.
 python -m experiments.sql_corpus
 # postgres corpus: 84/84 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 22/22 passed, 0 failed
+# mysql corpus: 81/81 passed, 0 failed
 ```
 
 The runner writes `labs/data/sql_corpus_receipt.json` and

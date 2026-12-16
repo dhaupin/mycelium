@@ -1324,8 +1324,15 @@ technical proof pages stay under `/d4-store`, `/lanes`, `/succession`, and
   rows and refuses the primary key, vector column, indexed columns,
   foreign-key columns, and columns referenced by a view or trigger. Rename
   table/column now has corpus coverage in all three dialects. Corpora:
-  PostgreSQL 84/84, MySQL 22/22, SQLite 51/51 (151 steps). Tests:
+  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51 (151 steps). Tests:
   `tests/test_sql_migration.py`; report: `labs/reports/T216_SCHEMA_MIGRATION.md`.
+- T217: the MySQL grammar corpus grows from 22 to 81 cases and 124 steps.
+  It now covers filters, aggregates/`DISTINCT`, vector order, join variants,
+  subqueries, CTEs, transactions/savepoints, `EXPLAIN`, JSON `->`/`->>`,
+  `SHOW VARIABLES`/`COLUMNS`, `@@version_comment`, multi-row insert, windows,
+  and DDL. `RETURNING`, `ILIKE`, and `ON CONFLICT` have explicit rejection
+  cases. Corpora: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51. Report:
+  `labs/reports/T217_MYSQL_CORPUS.md`.
 - T178: SQL transactions are real on pgwire. Each `PgConnection` forks a
   connection-local `Engine`; `BEGIN`/`START TRANSACTION`, `COMMIT`, `ROLLBACK`,
   `SAVEPOINT`, `RELEASE`, and `ROLLBACK TO SAVEPOINT` stage writes, and `COMMIT`

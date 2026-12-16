@@ -24,7 +24,7 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   `AUTO_INCREMENT`; and SQLite JSON1 operators, `WITHOUT ROWID`,
   `AUTOINCREMENT`, window functions, savepoints, and the documented extra
   `PRAGMA` set. The committed corpora are `sql/corpus/postgres/corpus.json`
-  (84 cases), `sql/corpus/mysql/corpus.json` (22 cases), and
+  (84 cases), `sql/corpus/mysql/corpus.json` (81 cases), and
   `sql/corpus/sqlite/corpus.json` (51 cases); the MySQL wire receipts are
   `labs/data/mysql_wire_receipt.json` and
   `labs/data/mysql_prepared_receipt.json`. C4 joins, subqueries, CTEs, and the
@@ -41,7 +41,7 @@ lane, and the remaining grammar/DDL gaps are shipped. Stage 2
   writes, use prepared statements and metadata probes, receive MySQL error
   numbers, and pass both wire receipts; the MySQL grammar corpus, the
   PostgreSQL client lane, and the SQLite corpus still pass. C8 evidence:
-  PostgreSQL 84/84, MySQL 22/22, SQLite 51/51; the SQLite plan now carries 0
+  PostgreSQL 84/84, MySQL 81/81, SQLite 51/51; the SQLite plan now carries 0
   planned features, 21 implemented features, and 5 non-goals.
 - **Blocked by:** nothing. SQLite is an active lane: SQ7 (atomic D1 batches),
   SQ8 (views), SQ9 (triggers), SQ10 (`sql.embedded`), SQ11 (`ATTACH
@@ -448,10 +448,10 @@ The compatibility claim is the test corpus, not the parser's grammar.
 | C4 | aggregates, group by, joins, subqueries, CTEs | done: aggregates/`GROUP BY`, inner/left/right/full/cross/`USING` joins, derived tables, non-recursive CTEs, and scalar/correlated/`IN`/`EXISTS` subqueries; 83-case corpus |
 | C5 | transactions/savepoints within one shard | done for PostgreSQL and MySQL wire connections; `BEGIN`/`COMMIT`/`ROLLBACK`, savepoints, abort status, and staged reads |
 | C6 | Supabase-style HTTP stage 2 | decided: PostgREST-style HTTP first (T218); Supabase Auth/RLS/Realtime/Storage stay deferred |
-| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 22-case corpus |
+| C7a | MySQL grammar adapter | done: backtick/ANSI identifiers, `?` parameters, `#` comments, backslash escapes, `LIMIT offset, count`, `SHOW TABLES`, `CONCAT`/`IFNULL`/`NULLIF`; 81-case corpus |
 | C7b | MySQL wire hardening | done: prepared statements with binary rows, `COM_FIELD_LIST`, `SHOW VARIABLES`/`COLUMNS`/`WARNINGS`, `@@variables`, `information_schema.schemata`; TLS terminates at a proxy; PyMySQL receipt 9/9 and MySQL Connector/Python prepared receipt 6/6 |
 | C7c | SQLite/D1 lane | done: 51/51 corpus, D1 HTTP 16/16, SQ0-SQ22 complete in `PRD_SQLITE.md` |
-| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 84/84, MySQL 22/22, SQLite 51/51; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
+| C8 | grammar/DDL completion across PostgreSQL, MySQL, and SQLite | done: PostgreSQL 84/84, MySQL 81/81, SQLite 51/51; DDL, upserts, JSON1, window functions, aggregate `FILTER`, and documented `PRAGMA` surface; tests `tests/test_sql_completion.py`, `tests/test_sqlite_pragmas.py`, `tests/test_sqlite_foreign_keys.py` |
 
 ## Stage 2 decision
 
@@ -504,7 +504,7 @@ SQL fails clearly. A documented dialect corpus proves the compatibility claim:
 python -m experiments.sql_corpus
 # postgres corpus: 84/84 passed, 0 failed
 python -m experiments.sql_corpus --dialect mysql
-# mysql corpus: 22/22 passed, 0 failed
+# mysql corpus: 81/81 passed, 0 failed
 python -m experiments.mysql_wire_receipt
 # mysql wire: 9/9 passed, 0 failed
 python -m experiments.mysql_prepared_receipt
