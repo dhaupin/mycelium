@@ -432,6 +432,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The native lane's fragment is the job again.** `pypi.native.adopter.yml`
+  had drifted from the `publish-pypi-native` job it renders: the job carried
+  `needs: publish`, the `verify-only` gate, a dry-run `environment`, a smoke
+  install, and mode guards on its publish and proof steps, and the fragment
+  carried none of them - so any `coreforge publish declare` would have thrown
+  the job away and produced a lane that published a wheel ahead of the npm
+  job's tag==version gate and proved a registry nothing had reached. The
+  fragment now reproduces the job key for key, and its proof step is declared
+  `x-proof: true` so the renderer composes the dry-run guard instead of the
+  file carrying it by hand. Verified by rendering the lane to a scratch file
+  and diffing the job: identical except that `if:` sorts before `name:` in the
+  lane's own text.
 - **Streaming scale honors probe settings (T208).** `search_shards()` in
   `experiments/stream_scale.py` ignored `--nprobe` and `--candidates` and used
   the index defaults, so a resumed probe could report the wrong plan. It now
